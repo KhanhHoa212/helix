@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Helix.API/Helix.API.csproj" />
+    <Project Path="src/Helix.Application/Helix.Application.csproj" />
+    <Project Path="src/Helix.Domain/Helix.Domain.csproj" />
+    <Project Path="src/Helix.Infrastructure/Helix.Infrastructure.csproj" />
+    <Project Path="src/Helix.Shared/Helix.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Helix.IntegrationTests/Helix.IntegrationTests.csproj" />
+    <Project Path="tests/Helix.UnitTests/Helix.UnitTests.csproj" />
+  </Folder>
+</Solution>

@@ -4,5 +4,6 @@ public enum AssignmentStatus
 {
     Draft = 0,
     Published = 1,
-    Closed = 2
+    PastDue = 2,
+    Closed = 3
 }

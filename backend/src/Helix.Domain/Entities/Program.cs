@@ -3,18 +3,28 @@ using Helix.Domain.Enums;
 
 namespace Helix.Domain.Entities;
 
-public class Program : BaseAuditableEntity
+/// <summary>
+/// Academic program containing courses.
+/// Maps to DB table: programs
+/// </summary>
+public class Program : BaseEntity
 {
     public string Name { get; set; } = string.Empty;
 
     public string? Description { get; set; }
 
-    public DateTime StartDate { get; set; }
+    public ProgramStatus Status { get; set; } = ProgramStatus.Draft;
 
-    public DateTime? EndDate { get; set; }
+    public DateOnly? StartDate { get; set; }
 
-    public ProgramStatus Status { get; set; } = ProgramStatus.Active;
+    public DateOnly? EndDate { get; set; }
+
+    public long? CoordinatorId { get; set; }
+
+    public string? HopeSchoolLink { get; set; }
 
     // Navigation properties
+    public virtual User? Coordinator { get; set; }
+
     public virtual ICollection<Course> Courses { get; set; } = new List<Course>();
 }

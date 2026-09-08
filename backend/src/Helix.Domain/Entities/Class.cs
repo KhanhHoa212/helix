@@ -3,34 +3,38 @@ using Helix.Domain.Enums;
 
 namespace Helix.Domain.Entities;
 
-public class Class : BaseAuditableEntity
+/// <summary>
+/// Teaching class within a course, assigned to a mentor.
+/// Maps to DB table: classes
+/// </summary>
+public class Class : BaseEntity
 {
+    public long CourseId { get; set; }
+
     public string Name { get; set; } = string.Empty;
 
-    public string ClassCode { get; set; } = string.Empty;
+    public long? MentorId { get; set; }
 
-    public string? Room { get; set; }
+    public short Capacity { get; set; } = 30;
 
-    public string? Schedule { get; set; }
+    public ClassStatus Status { get; set; } = ClassStatus.Upcoming;
 
-    public DateTime StartDate { get; set; }
+    public DateOnly? StartDate { get; set; }
 
-    public DateTime? EndDate { get; set; }
+    public DateOnly? EndDate { get; set; }
 
-    public ClassStatus Status { get; set; } = ClassStatus.Scheduled;
-
-    public Guid CourseId { get; set; }
-
-    public Guid? MentorId { get; set; }
+    public string? SchedulePattern { get; set; }
 
     // Navigation properties
     public virtual Course Course { get; set; } = null!;
 
-    public virtual Mentor? Mentor { get; set; }
+    public virtual User? Mentor { get; set; }
 
-    public virtual ICollection<ClassStudent> ClassStudents { get; set; } = new List<ClassStudent>();
+    public virtual ICollection<Session> Sessions { get; set; } = new List<Session>();
+
+    public virtual ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
 
     public virtual ICollection<Assignment> Assignments { get; set; } = new List<Assignment>();
 
-    public virtual ICollection<Attendance> Attendances { get; set; } = new List<Attendance>();
+    public virtual ICollection<Material> Materials { get; set; } = new List<Material>();
 }

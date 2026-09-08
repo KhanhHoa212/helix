@@ -1,14 +1,65 @@
+using Helix.Application.Contracts.Identity;
+using Helix.Application.Contracts.Persistence;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Auth.Commands.Login;
 
 public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 {
-    // TODO: Inject IIdentityService and ITokenService
+    private readonly IApplicationDbContext _context;
+    private readonly IIdentityService _identityService;
+    private readonly ITokenService _tokenService;
+
+    public LoginCommandHandler(
+        IApplicationDbContext context,
+        IIdentityService identityService,
+        ITokenService tokenService)
+    {
+        _context = context;
+        _identityService = identityService;
+        _tokenService = tokenService;
+    }
 
     public async Task<LoginResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
-        // TODO: Implement authentication logic
-        throw new NotImplementedException("Login functionality will be implemented in the Auth feature.");
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
+
+        if (user == null || string.IsNullOrEmpty(user.PasswordHash))
+        {
+            throw new UnauthorizedAccessException("Invalid email or password.");
+        }
+
+        if (user.Status != UserStatus.Active)
+        {
+            throw new UnauthorizedAccessException("Your account is currently inactive.");
+        }
+
+        var isPasswordValid = _identityService.VerifyPassword(user.PasswordHash, request.Password);
+        if (!isPasswordValid)
+        {
+            throw new UnauthorizedAccessException("Invalid email or password.");
+        }
+
+        var roleString = user.Role.ToString().ToLowerInvariant();
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
+        var refreshTokenString = _tokenService.GenerateRefreshToken();
+        var expiresAt = DateTimeOffset.UtcNow.AddDays(7);
+
+        var refreshToken = new RefreshToken
+        {
+            UserId = user.Id,
+            Token = refreshTokenString,
+            ExpiresAt = expiresAt,
+            IsRevoked = false
+        };
+
+        _context.RefreshTokens.Add(refreshToken);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new LoginResponse(accessToken, refreshTokenString, expiresAt);
     }
 }

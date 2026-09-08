@@ -2,11 +2,13 @@ namespace Helix.Application.Contracts.Identity;
 
 public interface IIdentityService
 {
-    Task<string?> GetUserNameAsync(string userId);
+    /// <summary>
+    /// Verifies a plaintext password against a stored hash.
+    /// </summary>
+    bool VerifyPassword(string passwordHash, string password);
 
-    Task<bool> IsInRoleAsync(string userId, string role);
-
-    Task<(bool Succeeded, string UserId)> CreateUserAsync(string userName, string password);
-
-    Task<bool> DeleteUserAsync(string userId);
+    /// <summary>
+    /// Hashes a plaintext password for storage.
+    /// </summary>
+    string HashPassword(string password);
 }

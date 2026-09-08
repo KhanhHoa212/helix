@@ -1,3 +1,10 @@
+/**
+ * Shared API types
+ *
+ * Contains generic types used across multiple features.
+ * Feature-specific types (e.g. LoginRequest, LoginResponse) belong inside their respective feature's types/.
+ */
+
 export interface ApiResponse<T> {
   success: boolean
   message?: string
@@ -13,17 +20,6 @@ export interface PagedResponse<T> {
   totalPages: number
   hasPreviousPage: boolean
   hasNextPage: boolean
-}
-
-export interface LoginRequest {
-  email: string
-  password: string
-}
-
-export interface LoginResponse {
-  accessToken: string
-  refreshToken: string
-  expiresAt: string
 }
 
 export interface UserInfo {

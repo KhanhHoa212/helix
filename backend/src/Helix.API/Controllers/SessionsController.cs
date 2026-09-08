@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Helix.API.Controllers;
 
 [Authorize]
-public class ReportsController : BaseApiController
+public class SessionsController : BaseApiController
 {
     [HttpGet]
-    public IActionResult GetReports() => Ok("Reports endpoint - to be implemented");
+    public IActionResult GetSessions() => Ok("Sessions endpoint - to be implemented");
 }

@@ -27,9 +27,10 @@ builder.Services.AddSwaggerConfiguration();
 
 var app = builder.Build();
 
-// Initialize database
-using (var scope = app.Services.CreateScope())
+// Local startup is convenient during development; deployment applies migrations explicitly.
+if (app.Environment.IsDevelopment())
 {
+    using var scope = app.Services.CreateScope();
     var initializer = scope.ServiceProvider.GetRequiredService<ApplicationDbContextInitializer>();
     await initializer.InitializeAsync();
     await initializer.SeedAsync();

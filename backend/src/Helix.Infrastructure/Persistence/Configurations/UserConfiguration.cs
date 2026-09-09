@@ -12,7 +12,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.ToTable("users", table =>
         {
             table.HasCheckConstraint("ck_users_role", "role IN ('admin', 'coordinator', 'mentor', 'student', 'hope_school_representative')");
-            table.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive')");
+            table.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'pending')");
         });
 
         builder.HasKey(u => u.Id);

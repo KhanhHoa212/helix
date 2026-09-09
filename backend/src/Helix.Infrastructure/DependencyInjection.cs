@@ -57,6 +57,7 @@ public static class DependencyInjection
         // Services
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<ITokenService, TokenService>();
+        services.AddScoped<IGoogleAuthService, GoogleAuthService>();
         services.AddSingleton<IDateTimeService, DateTimeService>();
 
         return services;

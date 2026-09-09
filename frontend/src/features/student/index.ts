@@ -1,7 +1,7 @@
 /**
- * Student feature placeholder
+ * Student feature
  *
- * Domain: Student role — courses, sessions, assignments, grades, etc.
- * Sub-features will be added under features/student/<domain>/ as development progresses.
+ * Domain: Student role — courses, sessions, assignments, grades, AI coach
  */
-export {}
+
+export { default as StudentDashboardPage } from './pages/StudentDashboardPage'

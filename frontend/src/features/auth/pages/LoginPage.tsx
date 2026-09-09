@@ -1,4 +1,7 @@
 import { useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { GoogleLogin } from '@react-oauth/google'
+import { toast } from 'sonner'
 import {
   Lock,
   Eye,
@@ -10,15 +13,18 @@ import {
   ShieldAlert,
   CheckCircle2,
   HelpCircle,
-  School,
   Headphones,
   Calendar,
   GraduationCap,
   Info,
   UserCheck,
+  AlertCircle,
+  Loader2,
 } from 'lucide-react'
 import { Button, Input } from '@/components/ui'
 import loginHero from '@/assets/login-ai-companion.jpg'
+import { useAuth } from '@/features/auth'
+import { ROLES } from '@/shared/constants'
 
 type LoginMode = 'google' | 'admin'
 
@@ -28,18 +34,50 @@ function LoginPage() {
   const [adminUsername, setAdminUsername] = useState('')
   const [adminPassword, setAdminPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  const handleGoogleSignIn = () => {
-    // In production, initiates Google OAuth2 redirect flow
-    console.log('Initiating Google SSO sign-in...')
+  const { loginWithGoogle, getDefaultRouteForRole } = useAuth()
+  const navigate = useNavigate()
+
+  const handleGoogleSuccess = async (credential: string) => {
+    try {
+      setIsLoading(true)
+      setErrorMessage(null)
+
+      const authenticatedUser = await loginWithGoogle(credential)
+
+      toast.success(`Xin chào, ${authenticatedUser.fullName || authenticatedUser.email}!`)
+      const targetRoute = getDefaultRouteForRole(authenticatedUser.role)
+      navigate(targetRoute, { replace: true })
+    } catch (err: unknown) {
+      const axiosError = err as { response?: { data?: { message?: string } }; message?: string }
+      const message =
+        axiosError?.response?.data?.message ||
+        axiosError?.message ||
+        'Đăng nhập Google thất bại. Tài khoản của bạn có thể chưa được cấp quyền.'
+      setErrorMessage(message)
+      toast.error(message)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleGoogleError = () => {
+    const message = 'Xác thực Google bị gián đoạn hoặc thất bại. Vui lòng thử lại.'
+    setErrorMessage(message)
+    toast.error(message)
   }
 
   const handleAdminSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setIsLoading(true)
+    setErrorMessage(null)
+
+    // Admin local credential authentication flow placeholder
     setTimeout(() => {
       setIsLoading(false)
-    }, 800)
+      toast.info('Tính năng đăng nhập tài khoản cục bộ của Quản trị viên đang được bảo trì.')
+    }, 600)
   }
 
   return (
@@ -70,39 +108,42 @@ function LoginPage() {
 
               {/* Primary Google Action Block */}
               <div className="space-y-3">
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  className="w-full h-14 bg-white hover:bg-slate-50/90 border-2 border-slate-200 hover:border-sky-500 text-slate-800 rounded-2xl flex items-center justify-center gap-3.5 transition-all shadow-xs hover:shadow-md hover:shadow-sky-500/5 cursor-pointer group active:scale-[0.99]"
-                >
-                  <div className="w-7 h-7 flex items-center justify-center shrink-0">
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="w-6 h-6 shrink-0 group-hover:scale-105 transition-transform"
-                      aria-hidden="true"
-                    >
-                      <path
-                        fill="#4285F4"
-                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                      />
-                      <path
-                        fill="#EA4335"
-                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                      />
-                    </svg>
+                {errorMessage && (
+                  <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200/90 text-rose-800 text-xs leading-relaxed flex items-start gap-2.5 animate-in fade-in duration-200">
+                    <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="font-semibold text-rose-900">{errorMessage}</p>
+                      <p className="text-[11px] text-rose-700/80 mt-0.5">
+                        Nếu bạn là học viên hoặc mentor mới, vui lòng liên hệ điều phối viên để được thêm vào danh sách lớp.
+                      </p>
+                    </div>
                   </div>
-                  <span className="text-[15.5px] sm:text-base font-bold text-slate-800 tracking-tight">
-                    Continue with Google
-                  </span>
-                </button>
+                )}
+
+                <div className="relative w-full flex flex-col items-center">
+                  {isLoading ? (
+                    <div className="w-full h-12 bg-slate-50 border-2 border-slate-200 rounded-xl flex items-center justify-center gap-3 text-slate-600 text-sm font-medium">
+                      <Loader2 className="w-5 h-5 text-sky-600 animate-spin" />
+                      <span>Đang xác thực với Google...</span>
+                    </div>
+                  ) : (
+                    <div className="w-full flex justify-center [&>div]:w-full [&_iframe]:w-full">
+                      <GoogleLogin
+                        onSuccess={(response) => {
+                          if (response.credential) {
+                            handleGoogleSuccess(response.credential)
+                          }
+                        }}
+                        onError={handleGoogleError}
+                        theme="outline"
+                        shape="rectangular"
+                        size="large"
+                        text="continue_with"
+                        width="380"
+                      />
+                    </div>
+                  )}
+                </div>
 
                 <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500 font-medium">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -152,7 +193,10 @@ function LoginPage() {
               <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
                 <button
                   type="button"
-                  onClick={() => setMode('admin')}
+                  onClick={() => {
+                    setErrorMessage(null)
+                    setMode('admin')
+                  }}
                   className="inline-flex items-center gap-1.5 text-slate-500 hover:text-sky-700 font-semibold transition-colors cursor-pointer group"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
@@ -177,7 +221,10 @@ function LoginPage() {
               <div className="space-y-5">
                 <button
                   type="button"
-                  onClick={() => setMode('google')}
+                  onClick={() => {
+                    setErrorMessage(null)
+                    setMode('google')
+                  }}
                   className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-sky-700 transition-all group cursor-pointer"
                 >
                   <div className="w-6 h-6 rounded-lg bg-slate-100 group-hover:bg-sky-100 flex items-center justify-center transition-colors">

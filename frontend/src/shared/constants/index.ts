@@ -18,6 +18,12 @@ export const ROUTES = {
   HOME: '/',
   LOGIN: '/login',
   DASHBOARD: '/dashboard',
+  STUDENT_DASHBOARD: '/student/dashboard',
+  MENTOR_DASHBOARD: '/mentor/dashboard',
+  COORDINATOR_DASHBOARD: '/coordinator/dashboard',
+  HOPE_SCHOOL_DASHBOARD: '/hope-school/dashboard',
+  ADMIN_DASHBOARD: '/admin/dashboard',
+  UNAUTHORIZED: '/unauthorized',
   STUDENTS: '/students',
   MENTORS: '/mentors',
   PROGRAMS: '/programs',
@@ -33,4 +39,8 @@ export const ROLES = {
   COORDINATOR: 'Coordinator',
   MENTOR: 'Mentor',
   STUDENT: 'Student',
+  HOPE_SCHOOL: 'HopeSchoolRepresentative',
 } as const
+
+export type RoleType = (typeof ROLES)[keyof typeof ROLES]
+

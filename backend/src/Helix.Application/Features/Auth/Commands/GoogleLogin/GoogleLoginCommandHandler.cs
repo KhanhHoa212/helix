@@ -1,0 +1,104 @@
+using Helix.Application.Contracts.Identity;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Auth.DTOs;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.Auth.Commands.GoogleLogin;
+
+public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, AuthResult>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly IGoogleAuthService _googleAuthService;
+    private readonly ITokenService _tokenService;
+
+    public GoogleLoginCommandHandler(
+        IApplicationDbContext context,
+        IGoogleAuthService googleAuthService,
+        ITokenService tokenService)
+    {
+        _context = context;
+        _googleAuthService = googleAuthService;
+        _tokenService = tokenService;
+    }
+
+    public async Task<AuthResult> Handle(GoogleLoginCommand request, CancellationToken cancellationToken)
+    {
+        var googleUser = await _googleAuthService.ValidateIdTokenAsync(request.Credential, cancellationToken);
+        if (googleUser == null)
+        {
+            throw new UnauthorizedAccessException("Xác thực tài khoản Google không thành công. Token không hợp lệ.");
+        }
+
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == googleUser.Email.ToLower(), cancellationToken);
+
+        if (user == null)
+        {
+            throw new UnauthorizedAccessException("Tài khoản Google này chưa được cấp quyền truy cập hệ thống HELIX. Vui lòng liên hệ Quản trị viên.");
+        }
+
+        if (user.Status != UserStatus.Active)
+        {
+            throw new UnauthorizedAccessException("Tài khoản của bạn đang ở trạng thái không hoạt động hoặc đang chờ duyệt. Vui lòng liên hệ Quản trị viên.");
+        }
+
+        // Sync profile details from Google if empty or changed
+        var isModified = false;
+        if (string.IsNullOrEmpty(user.GoogleId) || user.GoogleId != googleUser.GoogleId)
+        {
+            user.GoogleId = googleUser.GoogleId;
+            isModified = true;
+        }
+
+        if (!string.IsNullOrEmpty(googleUser.AvatarUrl) && user.AvatarUrl != googleUser.AvatarUrl)
+        {
+            user.AvatarUrl = googleUser.AvatarUrl;
+            isModified = true;
+        }
+
+        if ((string.IsNullOrWhiteSpace(user.FullName) || user.FullName == user.Email) && !string.IsNullOrWhiteSpace(googleUser.FullName))
+        {
+            user.FullName = googleUser.FullName;
+            isModified = true;
+        }
+
+        var roleString = user.Role.ToString();
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString.ToLowerInvariant());
+        var refreshTokenString = _tokenService.GenerateRefreshToken();
+        var expiresAt = DateTimeOffset.UtcNow.AddDays(7);
+
+        var refreshToken = new RefreshToken
+        {
+            UserId = user.Id,
+            Token = refreshTokenString,
+            ExpiresAt = expiresAt,
+            IsRevoked = false,
+            IpAddress = request.IpAddress,
+            UserAgent = request.UserAgent,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        _context.RefreshTokens.Add(refreshToken);
+
+        if (isModified)
+        {
+            user.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var userDto = new AuthUserDto(
+            user.Id,
+            user.Email,
+            user.FullName,
+            roleString,
+            user.Status.ToString(),
+            user.AvatarUrl
+        );
+
+        return new AuthResult(accessToken, refreshTokenString, expiresAt, userDto);
+    }
+}

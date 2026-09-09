@@ -11,9 +11,12 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+    },
     proxy: {
       '/api': {
-        target: process.env.VITE_API_URL || 'https://localhost:7273',
+        target: process.env.VITE_API_URL || 'http://localhost:5250',
         changeOrigin: true,
         secure: false,
       },

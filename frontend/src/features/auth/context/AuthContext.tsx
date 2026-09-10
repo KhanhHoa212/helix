@@ -20,6 +20,8 @@ export interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
   loginWithGoogle: (credential: string) => Promise<AuthUser>
+  loginAsDevRole: (targetRole: RoleType) => AuthUser
+  switchDevRole: (targetRole: RoleType) => AuthUser
   logout: () => Promise<void>
   getDefaultRouteForRole: (role?: string | null) => string
 }
@@ -147,6 +149,85 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return normalizedUser
   }
 
+  const getDevUserForRole = useCallback((targetRole: RoleType): AuthUser => {
+    switch (targetRole) {
+      case ROLES.ADMIN:
+        return {
+          id: 'dev-admin-id',
+          email: 'admin@helix.com',
+          fullName: 'Nguyễn Hữu Sơn (Admin)',
+          firstName: 'Sơn',
+          lastName: 'Nguyễn Hữu',
+          role: ROLES.ADMIN,
+          status: 'Active',
+        }
+      case ROLES.COORDINATOR:
+        return {
+          id: 'dev-coord-id',
+          email: 'coordinator@helix.fpt.edu.vn',
+          fullName: 'Dương Khánh Hòa (Coordinator)',
+          firstName: 'Hòa',
+          lastName: 'Dương Khánh',
+          role: ROLES.COORDINATOR,
+          status: 'Active',
+        }
+      case ROLES.MENTOR:
+        return {
+          id: 'dev-mentor-id',
+          email: 'mentor.thanh@helix.edu.vn',
+          fullName: 'Trần Bá Đại (Mentor)',
+          firstName: 'Đại',
+          lastName: 'Trần Bá',
+          role: ROLES.MENTOR,
+          status: 'Active',
+        }
+      case ROLES.STUDENT:
+        return {
+          id: 'dev-student-id',
+          email: 'student.hope01@helix.edu.vn',
+          fullName: 'Nguyễn Phúc Hào (Student)',
+          firstName: 'Hào',
+          lastName: 'Nguyễn Phúc',
+          role: ROLES.STUDENT,
+          status: 'Active',
+        }
+      case ROLES.HOPE_SCHOOL:
+        return {
+          id: 'dev-hope-id',
+          email: 'representative@hopeschool.edu.vn',
+          fullName: 'Lê Tất Kiên (Hope School Rep)',
+          firstName: 'Kiên',
+          lastName: 'Lê Tất',
+          role: ROLES.HOPE_SCHOOL,
+          status: 'Active',
+        }
+      default:
+        return {
+          id: 'dev-admin-id',
+          email: 'admin@helix.com',
+          fullName: 'Nguyễn Hữu Sơn (Admin)',
+          firstName: 'Sơn',
+          lastName: 'Nguyễn Hữu',
+          role: ROLES.ADMIN,
+          status: 'Active',
+        }
+    }
+  }, [])
+
+  const loginAsDevRole = useCallback((targetRole: RoleType): AuthUser => {
+    const devUser = getDevUserForRole(targetRole)
+    const fakeToken = `dev-token-${targetRole.toLowerCase()}`
+    setUser(devUser)
+    setToken(fakeToken)
+    setAccessToken(fakeToken)
+    localStorage.setItem('helix_has_session', '1')
+    return devUser
+  }, [getDevUserForRole])
+
+  const switchDevRole = useCallback((targetRole: RoleType): AuthUser => {
+    return loginAsDevRole(targetRole)
+  }, [loginAsDevRole])
+
   const logout = async () => {
     try {
       await authApi.logout()
@@ -167,6 +248,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: Boolean(user),
     isLoading,
     loginWithGoogle,
+    loginAsDevRole,
+    switchDevRole,
     logout,
     getDefaultRouteForRole,
   }

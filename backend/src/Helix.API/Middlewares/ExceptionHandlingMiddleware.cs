@@ -42,6 +42,10 @@ public class ExceptionHandlingMiddleware
                 HttpStatusCode.NotFound,
                 exception.Message,
                 (IDictionary<string, string[]>?)null),
+            UnauthorizedAccessException => (
+                HttpStatusCode.Unauthorized,
+                exception.Message,
+                (IDictionary<string, string[]>?)null),
             ForbiddenAccessException => (
                 HttpStatusCode.Forbidden,
                 exception.Message,

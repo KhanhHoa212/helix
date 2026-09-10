@@ -5,16 +5,23 @@ namespace Helix.Application.Contracts.Persistence;
 
 public interface IApplicationDbContext
 {
-    DbSet<Student> Students { get; }
-    DbSet<Mentor> Mentors { get; }
+    DbSet<User> Users { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<Domain.Entities.Program> Programs { get; }
     DbSet<Course> Courses { get; }
     DbSet<Class> Classes { get; }
-    DbSet<ClassStudent> ClassStudents { get; }
-    DbSet<Attendance> Attendances { get; }
+    DbSet<Session> Sessions { get; }
+    DbSet<Enrollment> Enrollments { get; }
+    DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<SkillArea> SkillAreas { get; }
+    DbSet<Material> Materials { get; }
     DbSet<Assignment> Assignments { get; }
+    DbSet<AssignmentAttachment> AssignmentAttachments { get; }
     DbSet<Submission> Submissions { get; }
-    DbSet<Report> Reports { get; }
+    DbSet<SubmissionFile> SubmissionFiles { get; }
+    DbSet<Grade> Grades { get; }
+    DbSet<GradeComment> GradeComments { get; }
+    DbSet<Notification> Notifications { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

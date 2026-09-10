@@ -3,26 +3,32 @@ using Helix.Domain.Enums;
 
 namespace Helix.Domain.Entities;
 
-public class Submission : BaseAuditableEntity
+/// <summary>
+/// Student's submission attempt for an assignment.
+/// Maps to DB table: submissions
+/// </summary>
+public class Submission : BaseEntity
 {
-    public Guid AssignmentId { get; set; }
+    public long AssignmentId { get; set; }
 
-    public Guid StudentId { get; set; }
+    public long StudentId { get; set; }
 
-    public string? Content { get; set; }
+    public short AttemptNumber { get; set; } = 1;
 
-    public string? FileUrl { get; set; }
+    public string? TextResponse { get; set; }
 
-    public decimal? Score { get; set; }
+    public DateTimeOffset? SubmittedAt { get; set; }
 
-    public string? Feedback { get; set; }
-
-    public DateTime SubmittedAt { get; set; } = DateTime.UtcNow;
-
-    public SubmissionStatus Status { get; set; } = SubmissionStatus.Submitted;
+    public SubmissionStatus Status { get; set; } = SubmissionStatus.NotSubmitted;
 
     // Navigation properties
     public virtual Assignment Assignment { get; set; } = null!;
 
-    public virtual Student Student { get; set; } = null!;
+    public virtual User Student { get; set; } = null!;
+
+    public virtual ICollection<SubmissionFile> Files { get; set; } = new List<SubmissionFile>();
+
+    public virtual ICollection<Grade> Grades { get; set; } = new List<Grade>();
+
+    public virtual ICollection<GradeComment> Comments { get; set; } = new List<GradeComment>();
 }

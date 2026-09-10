@@ -1,0 +1,98 @@
+using Helix.Application.Contracts.Identity;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Auth.DTOs;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.Auth.Commands.RefreshSession;
+
+public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionCommand, AuthResult>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly ITokenService _tokenService;
+
+    public RefreshSessionCommandHandler(
+        IApplicationDbContext context,
+        ITokenService tokenService)
+    {
+        _context = context;
+        _tokenService = tokenService;
+    }
+
+    public async Task<AuthResult> Handle(RefreshSessionCommand request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Token))
+        {
+            throw new UnauthorizedAccessException("Refresh token không được để trống.");
+        }
+
+        var storedToken = await _context.RefreshTokens
+            .Include(rt => rt.User)
+            .FirstOrDefaultAsync(rt => rt.Token == request.Token, cancellationToken);
+
+        if (storedToken == null)
+        {
+            throw new UnauthorizedAccessException("Phiên đăng nhập không tồn tại hoặc không hợp lệ.");
+        }
+
+        // Detect reuse attack
+        if (storedToken.IsRevoked)
+        {
+            throw new UnauthorizedAccessException("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.");
+        }
+
+        if (storedToken.ExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            storedToken.IsRevoked = true;
+            storedToken.RevokedAt = DateTimeOffset.UtcNow;
+            storedToken.RevokedReason = "expired";
+            await _context.SaveChangesAsync(cancellationToken);
+            throw new UnauthorizedAccessException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+        }
+
+        var user = storedToken.User;
+        if (user.Status != UserStatus.Active)
+        {
+            throw new UnauthorizedAccessException("Tài khoản của bạn đang ở trạng thái không hoạt động hoặc đang chờ duyệt.");
+        }
+
+        // Token rotation: revoke old token and issue a new one
+        var newRefreshTokenString = _tokenService.GenerateRefreshToken();
+        var newExpiresAt = DateTimeOffset.UtcNow.AddDays(7);
+
+        storedToken.IsRevoked = true;
+        storedToken.RevokedAt = DateTimeOffset.UtcNow;
+        storedToken.RevokedReason = "rotated";
+        storedToken.ReplacedByToken = newRefreshTokenString;
+
+        var newRefreshToken = new RefreshToken
+        {
+            UserId = user.Id,
+            Token = newRefreshTokenString,
+            ExpiresAt = newExpiresAt,
+            IsRevoked = false,
+            IpAddress = request.IpAddress,
+            UserAgent = request.UserAgent,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        _context.RefreshTokens.Add(newRefreshToken);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var roleString = user.Role.ToString();
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString.ToLowerInvariant());
+
+        var userDto = new AuthUserDto(
+            user.Id,
+            user.Email,
+            user.FullName,
+            roleString,
+            user.Status.ToString(),
+            user.AvatarUrl
+        );
+
+        return new AuthResult(accessToken, newRefreshTokenString, newExpiresAt, userDto);
+    }
+}

@@ -1,12 +1,12 @@
 namespace Helix.Domain.Common;
 
-public abstract class BaseEntity
+public abstract class BaseEntity : IHasUpdatedAt
 {
-    public Guid Id { get; set; }
+    public long Id { get; set; }
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
-    public DateTime? UpdatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     private readonly List<IDomainEvent> _domainEvents = new();
 

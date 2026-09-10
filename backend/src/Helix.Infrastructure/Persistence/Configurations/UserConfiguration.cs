@@ -1,0 +1,94 @@
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Helix.Infrastructure.Persistence.Configurations;
+
+public class UserConfiguration : IEntityTypeConfiguration<User>
+{
+    public void Configure(EntityTypeBuilder<User> builder)
+    {
+        builder.ToTable("users", table =>
+        {
+            table.HasCheckConstraint("ck_users_role", "role IN ('admin', 'coordinator', 'mentor', 'student', 'hope_school_representative')");
+            table.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'pending')");
+        });
+
+        builder.HasKey(u => u.Id);
+        builder.Property(u => u.Id)
+            .HasColumnName("user_id")
+            .UseIdentityAlwaysColumn();
+
+        builder.Property(u => u.FullName)
+            .HasColumnName("full_name")
+            .IsRequired()
+            .HasMaxLength(150);
+
+        builder.Property(u => u.Email)
+            .HasColumnName("email")
+            .IsRequired()
+            .HasMaxLength(150);
+
+        builder.Property(u => u.PasswordHash)
+            .HasColumnName("password_hash")
+            .HasMaxLength(255);
+
+        builder.Property(u => u.GoogleId)
+            .HasColumnName("google_id")
+            .HasMaxLength(255);
+
+        builder.Property(u => u.Phone)
+            .HasColumnName("phone")
+            .HasMaxLength(20);
+
+        builder.Property(u => u.Role)
+            .HasColumnName("role")
+            .IsRequired()
+            .HasMaxLength(50)
+            .HasConversion(
+                v => ConvertEnumToSnakeCase(v),
+                v => ConvertSnakeCaseToEnum<UserRole>(v));
+
+        builder.Property(u => u.Status)
+            .HasColumnName("status")
+            .IsRequired()
+            .HasMaxLength(20)
+            .HasDefaultValue(UserStatus.Active)
+            .HasConversion(
+                v => v.ToString().ToLowerInvariant(),
+                v => ConvertSnakeCaseToEnum<UserStatus>(v));
+
+        builder.Property(u => u.AvatarUrl)
+            .HasColumnName("avatar_url")
+            .HasMaxLength(500);
+
+        builder.Property(u => u.CreatedAt)
+            .HasColumnName("created_at")
+            .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+        builder.Property(u => u.UpdatedAt)
+            .HasColumnName("updated_at")
+            .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+        // Indexes
+        builder.HasIndex(u => u.Email).IsUnique().HasDatabaseName("uq_users_email");
+        builder.HasIndex(u => u.GoogleId).IsUnique().HasDatabaseName("uq_users_google_id");
+        builder.HasIndex(u => new { u.Role, u.Status }).HasDatabaseName("idx_users_role_status");
+        builder.HasIndex(u => u.FullName).HasDatabaseName("idx_users_name");
+    }
+
+    private static string ConvertEnumToSnakeCase<TEnum>(TEnum value) where TEnum : struct, Enum
+    {
+        var name = value.ToString()!;
+        return string.Concat(name.Select((c, i) =>
+            i > 0 && char.IsUpper(c) ? "_" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
+    }
+
+    private static TEnum ConvertSnakeCaseToEnum<TEnum>(string value) where TEnum : struct, Enum
+    {
+        var pascalCase = string.Concat(value.Split('_').Select(s =>
+            char.ToUpperInvariant(s[0]) + s[1..]));
+        return Enum.Parse<TEnum>(pascalCase, ignoreCase: true);
+    }
+}

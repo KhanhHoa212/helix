@@ -4,11 +4,11 @@ namespace Helix.Domain.Events;
 
 public class StudentEnrolledEvent : DomainEvent
 {
-    public Guid StudentId { get; }
+    public long StudentId { get; }
 
-    public Guid ClassId { get; }
+    public long ClassId { get; }
 
-    public StudentEnrolledEvent(Guid studentId, Guid classId)
+    public StudentEnrolledEvent(long studentId, long classId)
     {
         StudentId = studentId;
         ClassId = classId;

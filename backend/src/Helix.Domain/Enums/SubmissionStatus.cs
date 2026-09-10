@@ -2,7 +2,9 @@ namespace Helix.Domain.Enums;
 
 public enum SubmissionStatus
 {
-    Submitted = 0,
-    Graded = 1,
-    Late = 2
+    NotSubmitted = 0,
+    Submitted = 1,
+    Late = 2,
+    Graded = 3,
+    Returned = 4
 }

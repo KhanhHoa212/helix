@@ -15,7 +15,7 @@ public class BaseRepository<T> where T : BaseEntity
         _dbSet = context.Set<T>();
     }
 
-    public virtual async Task<T?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public virtual async Task<T?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
     {
         return await _dbSet.FindAsync(new object[] { id }, cancellationToken);
     }
@@ -41,7 +41,7 @@ public class BaseRepository<T> where T : BaseEntity
         _dbSet.Remove(entity);
     }
 
-    public virtual async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default)
+    public virtual async Task<bool> ExistsAsync(long id, CancellationToken cancellationToken = default)
     {
         return await _dbSet.AnyAsync(e => e.Id == id, cancellationToken);
     }

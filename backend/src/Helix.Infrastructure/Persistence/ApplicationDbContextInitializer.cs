@@ -1,4 +1,6 @@
-using Microsoft.AspNetCore.Identity;
+using Helix.Application.Contracts.Identity;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -8,19 +10,16 @@ public class ApplicationDbContextInitializer
 {
     private readonly ILogger<ApplicationDbContextInitializer> _logger;
     private readonly ApplicationDbContext _context;
-    private readonly UserManager<ApplicationUser> _userManager;
-    private readonly RoleManager<IdentityRole> _roleManager;
+    private readonly IIdentityService _identityService;
 
     public ApplicationDbContextInitializer(
         ILogger<ApplicationDbContextInitializer> logger,
         ApplicationDbContext context,
-        UserManager<ApplicationUser> userManager,
-        RoleManager<IdentityRole> roleManager)
+        IIdentityService identityService)
     {
         _logger = logger;
         _context = context;
-        _userManager = userManager;
-        _roleManager = roleManager;
+        _identityService = identityService;
     }
 
     public async Task InitializeAsync()
@@ -51,31 +50,24 @@ public class ApplicationDbContextInitializer
 
     private async Task TrySeedAsync()
     {
-        // Seed default roles
-        var roles = new[] { "Admin", "Coordinator", "Mentor", "Student" };
-
-        foreach (var role in roles)
+        // Seed default admin user if not exists
+        if (!await _context.Users.AnyAsync(u => u.Email == "admin@helix.com"))
         {
-            if (!await _roleManager.RoleExistsAsync(role))
+            var adminUser = new User
             {
-                await _roleManager.CreateAsync(new IdentityRole(role));
-            }
-        }
+                FullName = "System Admin",
+                Email = "admin@helix.com",
+                PasswordHash = _identityService.HashPassword("Admin@123"),
+                Role = UserRole.Admin,
+                Status = UserStatus.Active
+            };
 
-        // Seed default admin user
-        var adminUser = new ApplicationUser
-        {
-            UserName = "admin@helix.com",
-            Email = "admin@helix.com",
-            FirstName = "System",
-            LastName = "Admin",
-            EmailConfirmed = true
-        };
+            _context.Users.Add(adminUser);
+            await _context.SaveChangesAsync();
 
-        if (await _userManager.FindByEmailAsync(adminUser.Email) is null)
-        {
-            await _userManager.CreateAsync(adminUser, "Admin@123");
-            await _userManager.AddToRoleAsync(adminUser, "Admin");
+            _logger.LogInformation("Default admin user seeded successfully.");
         }
     }
 }
+
+

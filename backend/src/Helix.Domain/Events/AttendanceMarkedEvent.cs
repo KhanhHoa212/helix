@@ -5,15 +5,15 @@ namespace Helix.Domain.Events;
 
 public class AttendanceMarkedEvent : DomainEvent
 {
-    public Guid ClassId { get; }
+    public long SessionId { get; }
 
-    public Guid StudentId { get; }
+    public long StudentId { get; }
 
     public AttendanceStatus Status { get; }
 
-    public AttendanceMarkedEvent(Guid classId, Guid studentId, AttendanceStatus status)
+    public AttendanceMarkedEvent(long sessionId, long studentId, AttendanceStatus status)
     {
-        ClassId = classId;
+        SessionId = sessionId;
         StudentId = studentId;
         Status = status;
     }

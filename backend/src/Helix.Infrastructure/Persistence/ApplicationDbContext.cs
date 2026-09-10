@@ -1,28 +1,45 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Common;
 using Helix.Domain.Entities;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Infrastructure.Persistence;
 
-public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbContext
+public class ApplicationDbContext : DbContext, IApplicationDbContext
 {
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
     {
     }
 
-    public DbSet<Student> Students => Set<Student>();
-    public DbSet<Mentor> Mentors => Set<Mentor>();
+    // Module 1: Users & Auth
+    public DbSet<User> Users => Set<User>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    // Module 2: Academic Structure
     public DbSet<Domain.Entities.Program> Programs => Set<Domain.Entities.Program>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<Class> Classes => Set<Class>();
-    public DbSet<ClassStudent> ClassStudents => Set<ClassStudent>();
-    public DbSet<Attendance> Attendances => Set<Attendance>();
+    public DbSet<Session> Sessions => Set<Session>();
+
+    // Module 3: Enrollment & Attendance
+    public DbSet<Enrollment> Enrollments => Set<Enrollment>();
+    public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+
+    // Module 4: Materials
+    public DbSet<SkillArea> SkillAreas => Set<SkillArea>();
+    public DbSet<Material> Materials => Set<Material>();
+
+    // Module 5: Assignments & Grading
     public DbSet<Assignment> Assignments => Set<Assignment>();
+    public DbSet<AssignmentAttachment> AssignmentAttachments => Set<AssignmentAttachment>();
     public DbSet<Submission> Submissions => Set<Submission>();
-    public DbSet<Report> Reports => Set<Report>();
+    public DbSet<SubmissionFile> SubmissionFiles => Set<SubmissionFile>();
+    public DbSet<Grade> Grades => Set<Grade>();
+    public DbSet<GradeComment> GradeComments => Set<GradeComment>();
+
+    // Module 6: Notifications
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -38,12 +55,16 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IApplica
             switch (entry.State)
             {
                 case EntityState.Added:
-                    entry.Entity.CreatedAt = DateTime.UtcNow;
-                    break;
-                case EntityState.Modified:
-                    entry.Entity.UpdatedAt = DateTime.UtcNow;
+                    entry.Entity.CreatedAt = DateTimeOffset.UtcNow;
+                    entry.Entity.UpdatedAt = DateTimeOffset.UtcNow;
                     break;
             }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<IHasUpdatedAt>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.UpdatedAt = DateTimeOffset.UtcNow;
         }
 
         return await base.SaveChangesAsync(cancellationToken);

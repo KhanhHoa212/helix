@@ -3,22 +3,46 @@ using Helix.Domain.Enums;
 
 namespace Helix.Domain.Entities;
 
-public class Assignment : BaseAuditableEntity
+/// <summary>
+/// Homework/assignment for a class with resubmission and late submission policies.
+/// Maps to DB table: assignments
+/// </summary>
+public class Assignment : BaseEntity
 {
+    public long ClassId { get; set; }
+
     public string Title { get; set; } = string.Empty;
 
-    public string? Description { get; set; }
+    public string? Instructions { get; set; }
 
-    public DateTime? DueDate { get; set; }
+    public int SkillAreaId { get; set; }
 
-    public decimal? MaxScore { get; set; }
+    public DateTimeOffset Deadline { get; set; }
+
+    public decimal MaxScore { get; set; } = 100.00m;
 
     public AssignmentStatus Status { get; set; } = AssignmentStatus.Draft;
 
-    public Guid ClassId { get; set; }
+    public bool AllowLateSubmission { get; set; }
+
+    public decimal LatePenaltyPercent { get; set; }
+
+    public bool AllowResubmission { get; set; }
+
+    public short MaxResubmissionCount { get; set; }
+
+    public short MaxSubmissionFiles { get; set; } = 1;
+
+    public long CreatedBy { get; set; }
 
     // Navigation properties
     public virtual Class Class { get; set; } = null!;
+
+    public virtual SkillArea SkillArea { get; set; } = null!;
+
+    public virtual User Creator { get; set; } = null!;
+
+    public virtual ICollection<AssignmentAttachment> Attachments { get; set; } = new List<AssignmentAttachment>();
 
     public virtual ICollection<Submission> Submissions { get; set; } = new List<Submission>();
 }

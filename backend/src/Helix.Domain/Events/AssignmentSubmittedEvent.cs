@@ -4,13 +4,13 @@ namespace Helix.Domain.Events;
 
 public class AssignmentSubmittedEvent : DomainEvent
 {
-    public Guid SubmissionId { get; }
+    public long SubmissionId { get; }
 
-    public Guid AssignmentId { get; }
+    public long AssignmentId { get; }
 
-    public Guid StudentId { get; }
+    public long StudentId { get; }
 
-    public AssignmentSubmittedEvent(Guid submissionId, Guid assignmentId, Guid studentId)
+    public AssignmentSubmittedEvent(long submissionId, long assignmentId, long studentId)
     {
         SubmissionId = submissionId;
         AssignmentId = assignmentId;

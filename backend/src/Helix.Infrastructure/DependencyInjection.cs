@@ -1,14 +1,18 @@
 using System.Text;
+using Amazon.Runtime;
+using Amazon.S3;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Infrastructure.Identity;
+using Helix.Infrastructure.Options;
 using Helix.Infrastructure.Persistence;
 using Helix.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Helix.Infrastructure;
@@ -59,6 +63,30 @@ public static class DependencyInjection
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IGoogleAuthService, GoogleAuthService>();
         services.AddSingleton<IDateTimeService, DateTimeService>();
+
+        // Cloudflare R2 Storage (S3-compatible). Fail-fast on misconfiguration
+        // instead of silently running with dummy credentials.
+        services.AddOptions<R2Options>()
+            .Bind(configuration.GetSection(R2Options.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // Singleton: AmazonS3Client is thread-safe and reuses HTTP connections.
+        services.AddSingleton<IAmazonS3>(provider =>
+        {
+            var r2Options = provider.GetRequiredService<IOptions<R2Options>>().Value;
+            var s3Config = new AmazonS3Config
+            {
+                ServiceURL = r2Options.Endpoint,
+                ForcePathStyle = true, // Required by Cloudflare R2.
+                Timeout = TimeSpan.FromSeconds(100),
+                MaxErrorRetry = 3
+            };
+            var credentials = new BasicAWSCredentials(r2Options.AccessKeyId, r2Options.SecretAccessKey);
+            return new AmazonS3Client(credentials, s3Config);
+        });
+
+        services.AddScoped<IFileStorageService, CloudflareR2StorageService>();
 
         return services;
     }

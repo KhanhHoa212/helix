@@ -7,41 +7,47 @@ using Helix.Infrastructure;
 using Helix.Infrastructure.Persistence;
 using Serilog;
 
-// Load environment variables from .env file (searching upwards if in subdirectory)
-DotEnv.Load(options: new DotEnvOptions(probeForEnv: true, probeLevelsToSearch: 4));
+// .env is a LOCAL development convenience only.
+// Production must use real environment variables / Key Vault so a stray file can never override them.
+var currentEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+if (!string.Equals(currentEnvironment, "Production", StringComparison.OrdinalIgnoreCase))
+{
+    var envPath = FindEnvFilePath();
+    if (envPath is not null)
+    {
+        DotEnv.Load(options: new DotEnvOptions(envFilePaths: new[] { envPath }));
+    }
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Ensure .env variables properly override Configuration sections
+// Ensure .env variables properly override Configuration sections.
+// Each setting accepts the hierarchical name (Jwt__Secret) or the flat alias (JWT_SECRET).
 var inMemoryOverrides = new Dictionary<string, string?>();
 
-var connectionString = (Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-    ?? Environment.GetEnvironmentVariable("DEFAULT_CONNECTION"))?.Trim().Trim('\r', '\n', ' ', '"', '\'');
-if (!string.IsNullOrWhiteSpace(connectionString))
+void AddOverride(string configKey, string primaryVar, string fallbackVar)
 {
-    inMemoryOverrides["ConnectionStrings:DefaultConnection"] = connectionString;
+    var value = (Environment.GetEnvironmentVariable(primaryVar)
+        ?? Environment.GetEnvironmentVariable(fallbackVar))?.Trim().Trim('\r', '\n', ' ', '"', '\'');
+    if (!string.IsNullOrWhiteSpace(value))
+    {
+        inMemoryOverrides[configKey] = value;
+    }
 }
 
-var jwtSecret = (Environment.GetEnvironmentVariable("Jwt__Secret")
-    ?? Environment.GetEnvironmentVariable("JWT_SECRET"))?.Trim().Trim('\r', '\n', ' ', '"', '\'');
-if (!string.IsNullOrWhiteSpace(jwtSecret))
-{
-    inMemoryOverrides["Jwt:Secret"] = jwtSecret;
-}
+AddOverride("ConnectionStrings:DefaultConnection", "ConnectionStrings__DefaultConnection", "DEFAULT_CONNECTION");
+AddOverride("Jwt:Secret", "Jwt__Secret", "JWT_SECRET");
+AddOverride("Google:ClientId", "Google__ClientId", "GOOGLE_CLIENT_ID");
+AddOverride("Google:ClientSecret", "Google__ClientSecret", "GOOGLE_CLIENT_SECRET");
 
-var googleClientId = (Environment.GetEnvironmentVariable("Google__ClientId")
-    ?? Environment.GetEnvironmentVariable("GOOGLE_CLIENT_ID"))?.Trim().Trim('\r', '\n', ' ', '"', '\'');
-if (!string.IsNullOrWhiteSpace(googleClientId))
-{
-    inMemoryOverrides["Google:ClientId"] = googleClientId;
-}
-
-var googleClientSecret = (Environment.GetEnvironmentVariable("Google__ClientSecret")
-    ?? Environment.GetEnvironmentVariable("GOOGLE_CLIENT_SECRET"))?.Trim().Trim('\r', '\n', ' ', '"', '\'');
-if (!string.IsNullOrWhiteSpace(googleClientSecret))
-{
-    inMemoryOverrides["Google:ClientSecret"] = googleClientSecret;
-}
+// Cloudflare R2 (non-secret knobs fall back to appsettings.json defaults when unset)
+AddOverride("R2:AccessKeyId", "R2__AccessKeyId", "R2_ACCESS_KEY_ID");
+AddOverride("R2:SecretAccessKey", "R2__SecretAccessKey", "R2_SECRET_ACCESS_KEY");
+AddOverride("R2:Endpoint", "R2__Endpoint", "R2_ENDPOINT");
+AddOverride("R2:BucketName", "R2__BucketName", "R2_BUCKET_NAME");
+AddOverride("R2:PublicUrl", "R2__PublicUrl", "R2_PUBLIC_URL");
+AddOverride("R2:MaxFileSizeBytes", "R2__MaxFileSizeBytes", "R2_MAX_FILE_SIZE_BYTES");
+AddOverride("R2:PresignedUrlExpiryMinutes", "R2__PresignedUrlExpiryMinutes", "R2_PRESIGNED_URL_EXPIRY_MINUTES");
 
 if (inMemoryOverrides.Count > 0)
 {
@@ -108,3 +114,44 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// Finds backend/.env regardless of the working directory:
+// - `dotnet run` from repo root (CWD = root, .env is one level DOWN in backend/)
+// - F5 / VS (CWD = Helix.API project dir, .env is two levels UP)
+// - published output (CWD anywhere, binary sits under backend/.../bin/...)
+// Probes both the app-binary directory tree and the CWD tree.
+static string? FindEnvFilePath()
+{
+    var candidates = new List<string>();
+    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    void AddTree(DirectoryInfo? dir, int levels)
+    {
+        for (var i = 0; i < levels && dir is not null; i++, dir = dir.Parent)
+        {
+            foreach (var path in new[]
+            {
+                Path.Combine(dir.FullName, ".env"),
+                Path.Combine(dir.FullName, "backend", ".env")
+            })
+            {
+                if (seen.Add(path))
+                {
+                    candidates.Add(path);
+                }
+            }
+        }
+    }
+
+    AddTree(new DirectoryInfo(AppContext.BaseDirectory), 8);
+    try
+    {
+        AddTree(new DirectoryInfo(Directory.GetCurrentDirectory()), 6);
+    }
+    catch
+    {
+        // Non-critical: binary-directory probing above already covers published runs.
+    }
+
+    return candidates.FirstOrDefault(File.Exists);
+}

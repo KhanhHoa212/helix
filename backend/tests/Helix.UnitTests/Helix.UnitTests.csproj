@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="Moq" Version="4.20.72" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
@@ -22,6 +23,7 @@
     <ProjectReference Include="..\..\src\Helix.Application\Helix.Application.csproj" />
     <ProjectReference Include="..\..\src\Helix.Domain\Helix.Domain.csproj" />
     <ProjectReference Include="..\..\src\Helix.Shared\Helix.Shared.csproj" />
+    <ProjectReference Include="..\..\src\Helix.Infrastructure\Helix.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

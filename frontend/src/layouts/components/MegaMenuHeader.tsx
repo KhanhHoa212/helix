@@ -677,13 +677,13 @@ export function MegaMenuHeader() {
               {
                 title: 'Khóa học của tôi',
                 description: 'Danh sách các môn học tiếng Anh đang tham gia, giáo trình và đề cương.',
-                path: '#my-courses',
+                path: '/student/courses',
                 icon: BookOpen,
               },
               {
                 title: 'Thời khóa biểu & Lịch học',
                 description: 'Xem lịch các buổi học trực tuyến hàng tuần và hạn chót nộp bài tập.',
-                path: '#my-schedule',
+                path: '/student/sessions',
                 icon: Calendar,
               },
             ],
@@ -691,7 +691,7 @@ export function MegaMenuHeader() {
           {
             id: 'student-sessions',
             label: 'Lớp học',
-            path: '#sessions',
+            path: '/student/sessions',
             icon: Video,
             featuredTip: {
               tag: 'PHÒNG HỌC ONLINE',
@@ -699,14 +699,14 @@ export function MegaMenuHeader() {
               description:
                 'Vào lớp học đúng giờ, tải trước tài liệu để chuẩn bị phát biểu tích cực nhé!',
               actionText: 'Vào phòng học online',
-              actionPath: '#join-session',
+              actionPath: '/student/sessions',
               bgGradient: 'from-orange-500 to-amber-700',
             },
             subItems: [
               {
                 title: 'Phòng học trực tuyến',
                 description: 'Tham gia buổi học trực tuyến (Google Meet/Zoom) chỉ với 1 cú nhấp chuột.',
-                path: '#join-session',
+                path: '/student/sessions',
                 icon: Video,
                 badge: 'Vào học',
                 badgeColor: 'emerald',
@@ -714,7 +714,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Tài liệu & Bài giảng',
                 description: 'Tải slide bài giảng, bài đọc chuẩn bị trước và xem lại video bài học.',
-                path: '#student-materials',
+                path: '/student/sessions',
                 icon: DownloadCloud,
               },
             ],
@@ -722,13 +722,13 @@ export function MegaMenuHeader() {
           {
             id: 'student-assignments',
             label: 'Bài tập',
-            path: '#assignments',
+            path: '/student/assignments',
             icon: ListTodo,
             subItems: [
               {
                 title: 'Danh sách bài tập',
                 description: 'Bài tập cần nộp, bài đang làm dở và bài tập đã hoàn thành.',
-                path: '#my-assignments',
+                path: '/student/assignments',
                 icon: ListTodo,
                 badge: 'Nhiệm vụ',
                 badgeColor: 'orange',
@@ -736,13 +736,13 @@ export function MegaMenuHeader() {
               {
                 title: 'Nộp bài tập',
                 description: 'Nộp file bài làm hoặc trả lời bài tập trực tiếp trên nền tảng.',
-                path: '#submit-assignment',
+                path: '/student/assignments',
                 icon: UploadCloud,
               },
               {
                 title: 'Điểm số & Nhận xét',
                 description: 'Xem điểm số chi tiết, lời khuyên và góp ý từ giảng viên phụ trách.',
-                path: '#grades-feedback',
+                path: '/student/grades',
                 icon: Award,
                 badge: 'Kết quả',
                 badgeColor: 'sky',
@@ -752,22 +752,22 @@ export function MegaMenuHeader() {
           {
             id: 'student-ai',
             label: 'Luyện AI',
-            path: '#ai-coach',
+            path: '/student/progress',
             icon: Sparkles,
             featuredTip: {
               tag: 'AI SPEAKING COMPANION',
               title: 'Luyện phản xạ tiếng Anh',
               description:
                 'Thực hành giao tiếp không áp lực, AI sửa lỗi phát âm và động viên bạn mỗi ngày.',
-              actionText: 'Thử AI Speaking ngay',
-              actionPath: '#ai-speaking',
+              actionText: 'Xem tiến trình rèn luyện',
+              actionPath: '/student/progress',
               bgGradient: 'from-amber-600 to-purple-700',
             },
             subItems: [
               {
                 title: 'Luyện nói cùng AI Coach',
                 description: 'Phòng luyện phát âm và đàm thoại tiếng Anh tương tác với AI thông minh.',
-                path: '#ai-speaking',
+                path: '/student/dashboard',
                 icon: Headphones,
                 badge: 'AI Voice',
                 badgeColor: 'purple',
@@ -775,7 +775,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Gợi ý học tập cá nhân',
                 description: 'Bài luyện tập và tài liệu bổ trợ được AI chọn riêng theo năng lực của bạn.',
-                path: '#ai-recommendations',
+                path: '/student/courses',
                 icon: Sparkles,
                 badge: 'Gợi ý AI',
                 badgeColor: 'amber',
@@ -783,7 +783,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Tiến trình nâng cao năng lực',
                 description: 'Biểu đồ phát triển các kỹ năng Nghe, Nói, Đọc, Viết và điểm trung bình.',
-                path: '#my-progress',
+                path: '/student/progress',
                 icon: TrendingUp,
                 badge: 'Tiến độ',
                 badgeColor: 'emerald',

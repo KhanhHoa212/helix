@@ -9,7 +9,14 @@ import { ProtectedRoute, useAuth } from '@/features/auth'
 import { ROLES, ROUTES } from '@/shared/constants'
 
 // Feature pages (Feature-based structure)
-import { StudentDashboardPage } from '@/features/student'
+import {
+  StudentDashboardPage,
+  StudentCoursesPage,
+  StudentSessionsPage,
+  StudentAssignmentsPage,
+  StudentGradesPage,
+  StudentProgressPage,
+} from '@/features/student'
 import { MentorDashboardPage } from '@/features/mentor'
 import { CoordinatorDashboardPage } from '@/features/coordinator'
 import { HopeSchoolDashboardPage } from '@/features/hope-school'
@@ -56,9 +63,14 @@ function AppRoutes() {
           {/* Generic dashboard route redirects to role's dashboard */}
           <Route path="/dashboard" element={<DashboardRedirect />} />
 
-          {/* Student Routes */}
+          {/* Student Routes (Member 4 - Sơn) */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.STUDENT]} />}>
             <Route path={ROUTES.STUDENT_DASHBOARD} element={<StudentDashboardPage />} />
+            <Route path="/student/courses" element={<StudentCoursesPage />} />
+            <Route path="/student/sessions" element={<StudentSessionsPage />} />
+            <Route path="/student/assignments" element={<StudentAssignmentsPage />} />
+            <Route path="/student/grades" element={<StudentGradesPage />} />
+            <Route path="/student/progress" element={<StudentProgressPage />} />
             <Route path="/student" element={<Navigate to={ROUTES.STUDENT_DASHBOARD} replace />} />
           </Route>
 

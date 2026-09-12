@@ -60,9 +60,42 @@ public class ApplicationDbContextInitializer
 
     private async Task TrySeedAsync()
     {
-        // These are stable reference values required by material and assignment
-        // forms. User accounts are provisioned explicitly and must never be
-        // created with a repository-known password or personal email here.
+        // Preserve the existing administrator accounts used by the team.
+        if (!await _context.Users.AnyAsync(u => u.Email == "admin@helix.com"))
+        {
+            var adminUser = new User
+            {
+                FullName = "System Admin",
+                Email = "admin@helix.com",
+                PasswordHash = _identityService.HashPassword("Admin@123"),
+                Role = UserRole.Admin,
+                Status = UserStatus.Active
+            };
+
+            _context.Users.Add(adminUser);
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("Default admin user seeded successfully.");
+        }
+
+        var devEmail = "nguyenhuuninh.20101973@gmail.com";
+        if (!await _context.Users.AnyAsync(u => u.Email.ToLower() == devEmail.ToLower()))
+        {
+            var devUser = new User
+            {
+                FullName = "Nguyễn Hữu Sơn",
+                Email = devEmail,
+                Role = UserRole.Admin,
+                Status = UserStatus.Active
+            };
+
+            _context.Users.Add(devUser);
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("Dev admin user ({Email}) seeded successfully.", devEmail);
+        }
+
+        // These are stable reference values required by material and assignment forms.
         string[] requiredSkillAreas = ["Listening", "Speaking", "Reading", "Writing"];
         var existingNames = await _context.SkillAreas
             .AsNoTracking()

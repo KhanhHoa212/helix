@@ -3,7 +3,7 @@ using System.Net;
 namespace Helix.Application.Features.Notifications;
 
 /// <summary>
-/// Single source of truth for email wording and layout (Member 5).
+/// Single source of truth for email wording and layout.
 /// Feature handlers build (subject, body) here and send via <see cref="Contracts.Services.IEmailService"/>.
 /// All user inputs are HTML-encoded — never interpolate raw strings into the body.
 /// </summary>

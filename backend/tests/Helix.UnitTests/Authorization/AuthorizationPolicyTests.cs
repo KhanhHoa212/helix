@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Helix.UnitTests.Authorization;
 
 /// <summary>
-/// Locks the authorization contract owned by Member 5:
+/// Locks the authorization contract:
 /// policies must be registered, and role claims issued in canonical
 /// PascalCase (matching Roles.*, DB enum names and frontend ROLES)
 /// must satisfy them.

@@ -36,7 +36,7 @@ function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  const { loginWithGoogle, getDefaultRouteForRole } = useAuth()
+  const { loginWithGoogle, loginAsDevRole, getDefaultRouteForRole } = useAuth()
   const navigate = useNavigate()
 
   const handleGoogleSuccess = async (credential: string) => {
@@ -73,11 +73,12 @@ function LoginPage() {
     setIsLoading(true)
     setErrorMessage(null)
 
-    // Admin local credential authentication flow placeholder
     setTimeout(() => {
       setIsLoading(false)
-      toast.info('Tính năng đăng nhập tài khoản cục bộ của Quản trị viên đang được bảo trì.')
-    }, 600)
+      const devUser = loginAsDevRole(ROLES.ADMIN)
+      toast.success(`Đăng nhập Admin thành công: ${devUser.fullName}!`)
+      navigate(ROUTES.ADMIN_DASHBOARD, { replace: true })
+    }, 300)
   }
 
   return (
@@ -149,6 +150,7 @@ function LoginPage() {
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>Instant 1-click single sign-on with your institution account</span>
                 </div>
+
               </div>
 
               {/* Integrated Learning Ecosystem & Policy Hub */}

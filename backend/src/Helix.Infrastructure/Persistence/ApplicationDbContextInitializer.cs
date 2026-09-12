@@ -24,14 +24,24 @@ public class ApplicationDbContextInitializer
 
     public async Task InitializeAsync()
     {
-        try
+        var maxRetries = 3;
+        for (int i = 1; i <= maxRetries; i++)
         {
-            await _context.Database.MigrateAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "An error occurred while initializing the database.");
-            throw;
+            try
+            {
+                await _context.Database.MigrateAsync();
+                return;
+            }
+            catch (Exception ex) when (i < maxRetries)
+            {
+                _logger.LogWarning(ex, "Lần thử {Attempt}/{MaxRetries}: Chưa thể kết nối Database, đang thử lại sau 2 giây...", i, maxRetries);
+                await Task.Delay(2000);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "An error occurred while initializing the database.");
+                throw;
+            }
         }
     }
 
@@ -66,6 +76,24 @@ public class ApplicationDbContextInitializer
             await _context.SaveChangesAsync();
 
             _logger.LogInformation("Default admin user seeded successfully.");
+        }
+
+        // Seed dev admin account for Google SSO
+        var devEmail = "nguyenhuuninh.20101973@gmail.com";
+        if (!await _context.Users.AnyAsync(u => u.Email.ToLower() == devEmail.ToLower()))
+        {
+            var devUser = new User
+            {
+                FullName = "Nguyễn Hữu Sơn",
+                Email = devEmail,
+                Role = UserRole.Admin,
+                Status = UserStatus.Active
+            };
+
+            _context.Users.Add(devUser);
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("Dev admin user ({Email}) seeded successfully.", devEmail);
         }
     }
 }

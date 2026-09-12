@@ -1,7 +1,7 @@
 namespace Helix.Shared.Constants;
 
 /// <summary>
-/// Authorization policies registered in Infrastructure DI (Member 5).
+/// Authorization policies registered in Infrastructure DI.
 /// Internal hierarchy: Admin &gt; Coordinator &gt; Mentor &gt; Student.
 /// HopeSchoolRepresentative sits OUTSIDE this hierarchy — use
 /// <c>[Authorize(Roles = Roles.HopeSchoolRepresentative)]</c> for its endpoints (BR-06).

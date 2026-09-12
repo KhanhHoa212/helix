@@ -38,9 +38,8 @@ backend/
 │   │   ├── Repositories/         # BaseRepository<T>
 │   │   └── Services/             # DateTimeService...
 │   │
-│   ├── Helix.Shared/             # Cross-Cutting Concerns
-│   │   ├── Constants/            # Roles.cs, Policies.cs
-│   │   └── Result/               # Result<T> pattern
+│   ├── Helix.Shared/             # Cross-Cutting Concerns (technical only, no business logic)
+│   │   └── Constants/            # Roles.cs, Policies.cs
 │   │
 │   └── Helix.API/                # Presentation Layer (ASP.NET Core Web API)
 │       ├── Controllers/          # BaseApiController, AuthController, ClassesController...

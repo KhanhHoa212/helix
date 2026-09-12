@@ -154,31 +154,31 @@ export function StudentDashboardPage() {
             Hôm nay em có buổi học trực tuyến cùng Mentor và {pendingAssignments.length} nhiệm vụ cần hoàn thành. Chúc em một ngày học tập thật hứng khởi!
           </p>
 
-          <div className="pt-2 flex flex-wrap gap-2.5 sm:gap-3">
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
             {nextSession && (
               <a
                 href={nextSession.meetingUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full sm:w-auto"
+                className="w-full sm:w-auto inline-block"
               >
                 <Button
                   variant="primary"
-                  className="w-full sm:w-auto min-h-[44px] bg-white text-orange-600 hover:bg-orange-50 border-white shadow-sm font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] bg-white text-orange-600 hover:bg-orange-50 border-white shadow-sm font-bold text-xs flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap px-4 py-2.5"
                 >
-                  <Video className="w-4 h-4 text-orange-500" />
+                  <Video className="w-4 h-4 text-orange-500 shrink-0" />
                   <span>Vào phòng học ngay</span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+                  <ExternalLink className="w-3.5 h-3.5 opacity-70 shrink-0" />
                 </Button>
               </a>
             )}
-            <Link to="/student/assignments" className="w-full sm:w-auto">
+            <Link to="/student/assignments" className="w-full sm:w-auto inline-block">
               <Button
                 variant="outline"
-                className="w-full sm:w-auto min-h-[44px] bg-orange-600/30 text-white border-white/40 hover:bg-orange-600/50 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] bg-orange-600/30 text-white border-white/40 hover:bg-orange-600/50 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap px-4 py-2.5"
               >
                 <span>Xem danh sách bài tập ({pendingAssignments.length})</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </Button>
             </Link>
           </div>
@@ -259,18 +259,18 @@ export function StudentDashboardPage() {
       {/* ========================================================= */}
       {latestGraded && latestGraded.feedback && (
         <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
               <Award className="w-5 h-5 text-emerald-600" />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">
                 Kết quả bài tập vừa chấm
               </span>
-              <p className="font-bold text-slate-900 text-sm">
+              <p className="font-bold text-slate-900 text-sm leading-snug">
                 {latestGraded.title}: <strong className="text-emerald-700">{latestGraded.score}/{latestGraded.maxScore} điểm</strong>
               </p>
-              <p className="text-xs text-slate-600 italic line-clamp-1 mt-0.5">
+              <p className="text-xs text-slate-600 italic line-clamp-2 mt-0.5">
                 "{latestGraded.feedback.comment}"
               </p>
             </div>
@@ -280,7 +280,7 @@ export function StudentDashboardPage() {
             type="button"
             variant="outline"
             onClick={() => handleOpenAssignment(latestGraded)}
-            className="text-xs font-bold border-emerald-300 text-emerald-800 hover:bg-emerald-100 shrink-0 min-h-[40px] cursor-pointer"
+            className="w-full sm:w-auto text-xs font-bold border-emerald-300 text-emerald-800 hover:bg-emerald-100 shrink-0 min-h-[40px] cursor-pointer whitespace-nowrap"
           >
             <span>Xem lời khen của Mentor</span>
             <ArrowRight className="w-3.5 h-3.5 ml-1" />
@@ -338,7 +338,13 @@ export function StudentDashboardPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {courses.map((course) => (
                 <div key={course.id} onClick={() => { setSelectedCourse(course); setIsCourseModalOpen(true); }}>
-                  <CourseCard course={course} />
+                  <CourseCard
+                    course={course}
+                    onViewDetails={() => {
+                      setSelectedCourse(course)
+                      setIsCourseModalOpen(true)
+                    }}
+                  />
                 </div>
               ))}
             </div>

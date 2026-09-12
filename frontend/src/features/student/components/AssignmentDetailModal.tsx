@@ -133,11 +133,11 @@ export function AssignmentDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
-        className="relative w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[88vh] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden text-left animate-in slide-in-from-bottom sm:zoom-in-95 duration-200"
+        className="relative w-full sm:max-w-2xl max-h-[94vh] sm:max-h-[88vh] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden text-left animate-in slide-in-from-bottom sm:zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile Swipe Bar indicator */}
@@ -146,8 +146,8 @@ export function AssignmentDetailModal({
         </div>
 
         {/* Modal Header */}
-        <div className="px-5 sm:px-7 py-4 border-b border-slate-100 flex items-start justify-between gap-4 bg-slate-50/70">
-          <div className="space-y-1">
+        <div className="px-5 sm:px-7 py-4 border-b border-slate-100 flex items-start justify-between gap-4 bg-slate-50/70 shrink-0">
+          <div className="space-y-1 min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-orange-600 bg-orange-100/80 px-2.5 py-0.5 rounded-full">
                 {assignment.courseTitle}
@@ -184,7 +184,7 @@ export function AssignmentDetailModal({
         </div>
 
         {/* Scrollable Content Body */}
-        <div className="overflow-y-auto p-5 sm:p-7 space-y-5">
+        <div className="overflow-y-auto p-5 sm:p-7 space-y-5 flex-1 pb-8 sm:pb-7">
           {/* Step 1: Đề bài & Học liệu liên quan */}
           <div className="space-y-3">
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">

@@ -74,23 +74,28 @@ export function CourseCard({ course }: CourseCardProps) {
         </div>
 
         {/* Action Buttons */}
-        <div className="pt-2 flex items-center gap-2">
-          <Link to="/student/sessions" className="flex-1">
+        <div className="pt-2 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onViewDetails?.(course.id)
+            }}
+            className="min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 hover:border-orange-300 hover:bg-orange-50/60 text-slate-700 hover:text-orange-600 text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1"
+          >
+            <span>Chi tiết</span>
+          </button>
+          <Link
+            to="/student/sessions"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-block"
+          >
             <Button
               variant="primary"
-              className="w-full text-xs font-bold py-2.5 flex items-center justify-center gap-1.5 shadow-sm"
+              className="w-full min-h-[40px] text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
             >
-              <BookOpen className="w-4 h-4" />
-              <span>Vào học tiếp</span>
-            </Button>
-          </Link>
-          <Link to="/student/sessions">
-            <Button
-              variant="outline"
-              className="text-xs px-3 py-2.5 text-slate-600 hover:text-orange-600"
-              title="Xem danh sách buổi học"
-            >
-              <ChevronRight className="w-4 h-4" />
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span>Vào học</span>
             </Button>
           </Link>
         </div>

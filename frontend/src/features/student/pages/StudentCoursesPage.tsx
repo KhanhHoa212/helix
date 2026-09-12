@@ -136,7 +136,10 @@ export function StudentCoursesPage() {
             onClick={() => handleOpenDetail(course)}
             className="cursor-pointer"
           >
-            <CourseCard course={course} />
+            <CourseCard
+              course={course}
+              onViewDetails={() => handleOpenDetail(course)}
+            />
           </div>
         ))}
       </div>

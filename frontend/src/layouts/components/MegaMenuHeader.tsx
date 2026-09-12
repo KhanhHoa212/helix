@@ -940,9 +940,9 @@ export function MegaMenuHeader() {
 
             <span className="h-5 w-px bg-slate-200 hidden sm:block" />
 
-            {/* Current Active Role Badge */}
+            {/* Current Active Role Badge (Hidden on mobile phones to prevent crowding the top bar, displayed inside mobile menu drawer) */}
             <div
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${currentConfig.badgeBg}`}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${currentConfig.badgeBg}`}
             >
               <RoleIcon className="w-3.5 h-3.5" />
               <span>{currentConfig.title}</span>

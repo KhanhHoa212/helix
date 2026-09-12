@@ -14,11 +14,11 @@ export function CourseDetailModal({ isOpen, course, onClose }: CourseDetailModal
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
-        className="relative w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[88vh] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden text-left animate-in slide-in-from-bottom sm:zoom-in-95 duration-200"
+        className="relative w-full sm:max-w-2xl max-h-[94vh] sm:max-h-[88vh] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden text-left animate-in slide-in-from-bottom sm:zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile Swipe Bar indicator */}
@@ -27,7 +27,7 @@ export function CourseDetailModal({ isOpen, course, onClose }: CourseDetailModal
         </div>
 
         {/* Hero Gradient Header */}
-        <div className={`p-6 sm:p-7 bg-gradient-to-r ${course.bannerGradient} text-white relative`}>
+        <div className={`p-6 sm:p-7 bg-gradient-to-r ${course.bannerGradient} text-white relative shrink-0`}>
           <button
             type="button"
             onClick={onClose}
@@ -56,7 +56,7 @@ export function CourseDetailModal({ isOpen, course, onClose }: CourseDetailModal
         </div>
 
         {/* Content Body */}
-        <div className="overflow-y-auto p-5 sm:p-7 space-y-5">
+        <div className="overflow-y-auto p-5 sm:p-7 space-y-5 flex-1 pb-8 sm:pb-7">
           {/* Quick Schedule & Mentor Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Mentor Info */}

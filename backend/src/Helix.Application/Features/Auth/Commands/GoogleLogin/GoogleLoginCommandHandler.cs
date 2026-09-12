@@ -66,7 +66,7 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         }
 
         var roleString = user.Role.ToString();
-        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString.ToLowerInvariant());
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
         var refreshTokenString = _tokenService.GenerateRefreshToken();
         var expiresAt = DateTimeOffset.UtcNow.AddDays(7);
 

@@ -11,6 +11,7 @@ public interface IApplicationDbContext
     DbSet<Course> Courses { get; }
     DbSet<Class> Classes { get; }
     DbSet<Session> Sessions { get; }
+    DbSet<SessionMaterial> SessionMaterials { get; }
     DbSet<Enrollment> Enrollments { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
     DbSet<SkillArea> SkillAreas { get; }

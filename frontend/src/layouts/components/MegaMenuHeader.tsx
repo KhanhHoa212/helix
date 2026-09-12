@@ -386,7 +386,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Xếp thời khóa biểu (Schedule Builder)',
                 description: 'Tạo lịch học hàng tuần, cấu hình phòng học online, link Google Meet/Zoom.',
-                path: '#schedule-builder',
+                path: ROUTES.COORDINATOR_SESSIONS,
                 icon: CalendarPlus,
                 badge: 'Lịch học',
                 badgeColor: 'sky',
@@ -536,7 +536,7 @@ export function MegaMenuHeader() {
           {
             id: 'mentor-sessions',
             label: 'Buổi học',
-            path: '#sessions',
+            path: ROUTES.MENTOR_SESSIONS,
             icon: CheckCircle2,
             featuredTip: {
               tag: 'BUỔI HỌC TRỰC TUYẾN',
@@ -544,20 +544,20 @@ export function MegaMenuHeader() {
               description:
                 'Điểm danh học sinh ngay trong buổi học và đăng tải video recording để các em ôn tập.',
               actionText: 'Điểm danh buổi học',
-              actionPath: '#live-attendance',
+              actionPath: ROUTES.MENTOR_SESSIONS,
               bgGradient: 'from-teal-600 to-emerald-800',
             },
             subItems: [
               {
                 title: 'Chi tiết buổi học',
                 description: 'Cập nhật link phòng học online, link video ghi hình và ghi chú sau buổi.',
-                path: '#sessions-detail',
+                path: ROUTES.MENTOR_SESSIONS,
                 icon: Video,
               },
               {
                 title: 'Điểm danh lớp học',
                 description: 'Điểm danh trực tiếp trong buổi học: Có mặt / Đi muộn / Vắng có phép.',
-                path: '#live-attendance',
+                path: ROUTES.MENTOR_SESSIONS,
                 icon: CheckCircle2,
                 badge: 'Trực tiếp',
                 badgeColor: 'emerald',
@@ -565,7 +565,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Kho tài liệu bài giảng',
                 description: 'Đăng tải slide, tài liệu đọc trước và bài tập củng cố sau buổi học.',
-                path: '#materials-library',
+                path: ROUTES.MENTOR_SESSIONS,
                 icon: FolderArchive,
               },
             ],
@@ -573,7 +573,7 @@ export function MegaMenuHeader() {
           {
             id: 'mentor-grading',
             label: 'Chấm điểm',
-            path: '#grading',
+            path: ROUTES.MENTOR_ASSIGNMENTS,
             icon: Award,
             featuredTip: {
               tag: 'CHẤM ĐIỂM THÔNG MINH',
@@ -581,20 +581,20 @@ export function MegaMenuHeader() {
               description:
                 'Hệ thống AI tự động phát hiện lỗi phát âm, ngữ pháp lặp lại và gợi ý điểm số tham khảo.',
               actionText: 'Vào hàng đợi chấm bài',
-              actionPath: '#grading-queue',
+              actionPath: ROUTES.MENTOR_ASSIGNMENTS,
               bgGradient: 'from-emerald-700 to-indigo-800',
             },
             subItems: [
               {
                 title: 'Quản lý bài tập',
                 description: 'Tạo bài tập mới, đặt hạn nộp bài (Deadline) và xuất bản bài tập cho học viên.',
-                path: '#assignments-list',
+                path: ROUTES.MENTOR_ASSIGNMENTS,
                 icon: FileText,
               },
               {
                 title: 'Hàng đợi chấm bài',
                 description: 'Danh sách bài nộp của học sinh, nhập điểm và gửi phản hồi chi tiết.',
-                path: '#grading-queue',
+                path: ROUTES.MENTOR_ASSIGNMENTS,
                 icon: ClipboardCheck,
                 badge: 'Cần chấm',
                 badgeColor: 'amber',

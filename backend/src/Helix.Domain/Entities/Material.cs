@@ -36,4 +36,6 @@ public class Material
     public virtual Class? Class { get; set; }
 
     public virtual User Uploader { get; set; } = null!;
+
+    public virtual ICollection<SessionMaterial> SessionMaterials { get; set; } = new List<SessionMaterial>();
 }

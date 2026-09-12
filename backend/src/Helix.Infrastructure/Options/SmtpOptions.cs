@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace Helix.Infrastructure.Options;
 
 /// <summary>
-/// SMTP settings for the shared email service (Member 5).
+/// SMTP settings for the shared email service.
 /// Deliberately NOT validated on startup: email is best-effort infrastructure and
 /// must never prevent the API from booting on machines without mailbox config.
 /// <see cref="Services.SmtpEmailService"/> throws a clear error at send-time instead.

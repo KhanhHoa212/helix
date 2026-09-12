@@ -20,6 +20,7 @@ export interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
   loginWithGoogle: (credential: string) => Promise<AuthUser>
+  loginWithCredentials: (email: string, password: string) => Promise<AuthUser>
   loginAsDevRole: (targetRole: RoleType) => AuthUser
   switchDevRole: (targetRole: RoleType) => AuthUser
   logout: () => Promise<void>
@@ -149,6 +150,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return normalizedUser
   }
 
+  const loginWithCredentials = async (email: string, password: string): Promise<AuthUser> => {
+    const data = await authApi.login({ email, password })
+    const normalizedUser = parseUser(data.user)
+
+    // Save access token strictly in-memory (never in localStorage)
+    setUser(normalizedUser)
+    setToken(data.accessToken)
+    setAccessToken(data.accessToken)
+    localStorage.setItem('helix_has_session', '1')
+
+    return normalizedUser
+  }
+
   const getDevUserForRole = useCallback((targetRole: RoleType): AuthUser => {
     switch (targetRole) {
       case ROLES.ADMIN:
@@ -248,6 +262,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: Boolean(user),
     isLoading,
     loginWithGoogle,
+    loginWithCredentials,
     loginAsDevRole,
     switchDevRole,
     logout,

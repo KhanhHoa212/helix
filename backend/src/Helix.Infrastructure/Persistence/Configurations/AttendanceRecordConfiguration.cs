@@ -35,7 +35,10 @@ public class AttendanceRecordConfiguration : IEntityTypeConfiguration<Attendance
         builder.Property(a => a.RecordedBy).HasColumnName("recorded_by");
         builder.Property(a => a.RecordedAt).HasColumnName("recorded_at");
         builder.Property(a => a.IsLocked).HasColumnName("is_locked").HasDefaultValue(false);
-        builder.Property(a => a.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+        builder.Property(a => a.UpdatedAt)
+            .HasColumnName("updated_at")
+            .HasDefaultValueSql("CURRENT_TIMESTAMP")
+            .IsConcurrencyToken();
 
         builder.HasIndex(a => new { a.SessionId, a.StudentId })
             .IsUnique()

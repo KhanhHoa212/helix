@@ -105,7 +105,8 @@ public class AuthController : BaseApiController
         return Ok(new
         {
             accessToken = result.AccessToken,
-            expiresAt = result.ExpiresAt
+            expiresAt = result.ExpiresAt,
+            user = result.User
         });
     }
 

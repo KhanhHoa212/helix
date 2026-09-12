@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Auth.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -44,7 +45,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
-        var roleString = user.Role.ToString().ToLowerInvariant();
+        // Canonical PascalCase — must match Roles.* (policies), frontend ROLES and AuthUserDto. Do NOT lowercase.
+        var roleString = user.Role.ToString();
         var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
         var refreshTokenString = _tokenService.GenerateRefreshToken();
         var expiresAt = DateTimeOffset.UtcNow.AddDays(7);
@@ -60,6 +62,15 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         _context.RefreshTokens.Add(refreshToken);
         await _context.SaveChangesAsync(cancellationToken);
 
-        return new LoginResponse(accessToken, refreshTokenString, expiresAt);
+        var userDto = new AuthUserDto(
+            user.Id,
+            user.Email,
+            user.FullName,
+            roleString,
+            user.Status.ToString(),
+            user.AvatarUrl
+        );
+
+        return new LoginResponse(accessToken, refreshTokenString, expiresAt, userDto);
     }
 }

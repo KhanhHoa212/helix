@@ -73,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IGoogleAuthService, GoogleAuthService>();
         services.AddSingleton<IDateTimeService, DateTimeService>();
+        services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
 
         // Cloudflare R2 Storage (S3-compatible). Fail-fast on misconfiguration
         // instead of silently running with dummy credentials.

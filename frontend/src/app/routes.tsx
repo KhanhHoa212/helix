@@ -11,7 +11,14 @@ import { ROLES, ROUTES } from '@/shared/constants'
 // Feature pages (Feature-based structure)
 import { StudentDashboardPage } from '@/features/student'
 import { MentorDashboardPage } from '@/features/mentor'
-import { CoordinatorDashboardPage } from '@/features/coordinator'
+import {
+  CoordinatorDashboardPage,
+  ProgramsManagementPage,
+  ProgramDetailPage,
+  CoursesManagementPage,
+  CourseDetailPage,
+  ClassesManagementPage,
+} from '@/features/coordinator'
 import { HopeSchoolDashboardPage } from '@/features/hope-school'
 import { AdminDashboardPage } from '@/features/admin'
 
@@ -71,6 +78,11 @@ function AppRoutes() {
           {/* Coordinator Routes */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.COORDINATOR]} />}>
             <Route path={ROUTES.COORDINATOR_DASHBOARD} element={<CoordinatorDashboardPage />} />
+            <Route path={ROUTES.COORDINATOR_PROGRAMS} element={<ProgramsManagementPage />} />
+            <Route path="/coordinator/programs/:programId" element={<ProgramDetailPage />} />
+            <Route path={ROUTES.COORDINATOR_COURSES} element={<CoursesManagementPage />} />
+            <Route path="/coordinator/programs/:programId/courses/:courseId" element={<CourseDetailPage />} />
+            <Route path={ROUTES.COORDINATOR_CLASSES} element={<ClassesManagementPage />} />
             <Route path="/coordinator" element={<Navigate to={ROUTES.COORDINATOR_DASHBOARD} replace />} />
           </Route>
 

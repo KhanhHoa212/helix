@@ -59,7 +59,7 @@ public static class DependencyInjection
             };
         });
 
-        // Authorization policies (Member 5 infrastructure).
+        // Authorization policies.
         // Role claims are issued in canonical PascalCase matching Roles.* (see Auth handlers) —
         // identical to DB enum names and frontend ROLES. See Policies for the mapping.
         services.AddAuthorizationBuilder()
@@ -99,7 +99,7 @@ public static class DependencyInjection
 
         services.AddScoped<IFileStorageService, CloudflareR2StorageService>();
 
-        // SMTP email (Member 5 infrastructure). Bound but NOT validated on startup:
+        // SMTP email. Bound but NOT validated on startup:
         // email is best-effort and must never prevent the API from booting.
         // SmtpEmailService throws a clear error at send-time when unconfigured.
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));

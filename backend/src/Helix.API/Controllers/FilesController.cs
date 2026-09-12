@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Helix.API.Controllers;
 
 /// <summary>
-/// Shared file endpoints (Member 5 infrastructure).
+/// Shared file endpoints.
 /// Feature modules (Materials, Submissions, …) should prefer calling the
 /// underlying MediatR requests from their OWN authorized handlers so
 /// per-resource permission checks stay with the feature (BR-06).

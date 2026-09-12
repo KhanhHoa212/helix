@@ -1,13 +1,34 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { BookOpen, Sparkles, Search, CheckCircle2 } from 'lucide-react'
-import { CourseCard } from '../components'
-import { mockStudentCourses } from '../data/studentMockData'
+import { CourseCard, CourseDetailModal, StudentLoadingSkeleton } from '../components'
+import { studentApi } from '../api/studentApi'
+import type { StudentCourse } from '../types/student'
 
 export function StudentCoursesPage() {
+  const [courses, setCourses] = useState<StudentCourse[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'all' | 'Communication' | 'AI Speaking'>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedCourse, setSelectedCourse] = useState<StudentCourse | null>(null)
+  const [isModalOpen, setIsModalOpen] = useState(false)
 
-  const filteredCourses = mockStudentCourses.filter((course) => {
+  useEffect(() => {
+    let isMounted = true
+    const loadCourses = async () => {
+      try {
+        const data = await studentApi.getCourses()
+        if (isMounted) setCourses(data)
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+    loadCourses()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const filteredCourses = courses.filter((course) => {
     const matchesTab = activeTab === 'all' || course.category === activeTab
     const matchesSearch =
       course.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -15,6 +36,20 @@ export function StudentCoursesPage() {
       course.code.toLowerCase().includes(searchQuery.toLowerCase())
     return matchesTab && matchesSearch
   })
+
+  const handleOpenDetail = (course: StudentCourse) => {
+    setSelectedCourse(course)
+    setIsModalOpen(true)
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
+        <div className="h-28 bg-slate-200 rounded-3xl animate-pulse" />
+        <StudentLoadingSkeleton count={2} />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
@@ -37,29 +72,29 @@ export function StudentCoursesPage() {
           <div className="flex items-center gap-2 self-start sm:self-center">
             <div className="px-4 py-2 rounded-2xl bg-orange-50 border border-orange-200/70 text-orange-800 text-xs font-bold flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-orange-500" />
-              <span>{mockStudentCourses.length} khóa đang tham gia</span>
+              <span>{courses.length} khóa đang tham gia</span>
             </div>
           </div>
         </div>
 
         {/* Filter Tabs & Search Bar */}
         <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-slate-100">
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-2xl self-start">
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-2xl self-start overflow-x-auto max-w-full">
             <button
               type="button"
               onClick={() => setActiveTab('all')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 activeTab === 'all'
                   ? 'bg-white text-orange-600 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Tất cả ({mockStudentCourses.length})
+              Tất cả ({courses.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('Communication')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 activeTab === 'Communication'
                   ? 'bg-white text-orange-600 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -70,7 +105,7 @@ export function StudentCoursesPage() {
             <button
               type="button"
               onClick={() => setActiveTab('AI Speaking')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 activeTab === 'AI Speaking'
                   ? 'bg-white text-orange-600 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -87,7 +122,7 @@ export function StudentCoursesPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm theo tên môn học hoặc mentor..."
-              className="w-full text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-200 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none transition-all placeholder:text-slate-400"
+              className="w-full text-xs pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none transition-all placeholder:text-slate-400"
             />
           </div>
         </div>
@@ -96,7 +131,13 @@ export function StudentCoursesPage() {
       {/* Courses Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filteredCourses.map((course) => (
-          <CourseCard key={course.id} course={course} />
+          <div
+            key={course.id}
+            onClick={() => handleOpenDetail(course)}
+            className="cursor-pointer"
+          >
+            <CourseCard course={course} />
+          </div>
         ))}
       </div>
 
@@ -120,6 +161,13 @@ export function StudentCoursesPage() {
           </p>
         </div>
       </div>
+
+      {/* Course Detail Modal */}
+      <CourseDetailModal
+        isOpen={isModalOpen}
+        course={selectedCourse}
+        onClose={() => setIsModalOpen(false)}
+      />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/features/auth'
 import {
@@ -13,31 +13,78 @@ import {
   ArrowRight,
   Headphones,
   CheckCircle2,
+  ExternalLink,
 } from 'lucide-react'
 import { Button } from '@/components/ui'
-import { CourseCard, UpcomingSessionCard, AssignmentItemCard, SubmissionModal } from '../components'
 import {
-  mockStudentCourses,
-  mockStudentSessions,
-  mockStudentAssignments,
-  mockStudentProgress,
-} from '../data/studentMockData'
-import type { StudentAssignment } from '../types/student'
+  CourseCard,
+  UpcomingSessionCard,
+  AssignmentItemCard,
+  AssignmentDetailModal,
+  CourseDetailModal,
+  StudentLoadingSkeleton,
+} from '../components'
+import { studentApi } from '../api/studentApi'
+import type { StudentCourse, StudentSession, StudentAssignment, StudentProgressSummary } from '../types/student'
 
 export function StudentDashboardPage() {
   const { user } = useAuth()
-  const [assignments, setAssignments] = useState(mockStudentAssignments)
-  const [selectedAssignmentForSubmit, setSelectedAssignmentForSubmit] = useState<StudentAssignment | null>(null)
-  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false)
+  const [courses, setCourses] = useState<StudentCourse[]>([])
+  const [sessions, setSessions] = useState<StudentSession[]>([])
+  const [assignments, setAssignments] = useState<StudentAssignment[]>([])
+  const [progress, setProgress] = useState<StudentProgressSummary | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+
+  // Interactive Modals
+  const [selectedAssignment, setSelectedAssignment] = useState<StudentAssignment | null>(null)
+  const [isAssignmentModalOpen, setIsAssignmentModalOpen] = useState(false)
+  const [selectedCourse, setSelectedCourse] = useState<StudentCourse | null>(null)
+  const [isCourseModalOpen, setIsCourseModalOpen] = useState(false)
+
+  useEffect(() => {
+    let isMounted = true
+    const fetchData = async () => {
+      try {
+        const [cList, sList, aList, pSummary] = await Promise.all([
+          studentApi.getCourses(),
+          studentApi.getSessions(),
+          studentApi.getAssignments(),
+          studentApi.getProgressSummary(),
+        ])
+        if (isMounted) {
+          setCourses(cList)
+          setSessions(sList)
+          setAssignments(aList)
+          setProgress(pSummary)
+        }
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+    fetchData()
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   // Find next upcoming session
-  const nextSession = mockStudentSessions.find((s) => s.status === 'Upcoming') || mockStudentSessions[0]
+  const nextSession = sessions.find((s) => s.status === 'Upcoming' || s.status === 'Live') || sessions[0]
   // Find pending assignments (due soon)
   const pendingAssignments = assignments.filter((a) => a.status === 'Pending')
+  // Find latest graded assignment for feedback encouragement
+  const latestGraded = assignments.find((a) => a.status === 'Graded' && a.feedback)
 
-  const handleOpenSubmit = (assignment: StudentAssignment) => {
-    setSelectedAssignmentForSubmit(assignment)
-    setIsSubmitModalOpen(true)
+  const handleOpenAssignment = (assignment: StudentAssignment) => {
+    setSelectedAssignment(assignment)
+    setIsAssignmentModalOpen(true)
+  }
+
+  const handleOpenAssignmentById = (assignmentId: string) => {
+    const target = assignments.find((a) => a.id === assignmentId)
+    if (target) {
+      setSelectedAssignment(target)
+      setIsAssignmentModalOpen(true)
+    }
   }
 
   const handleSuccessSubmit = (
@@ -55,11 +102,35 @@ export function StudentDashboardPage() {
                 fileName: submissionData.fileName,
                 textAnswer: submissionData.textAnswer,
                 resubmitAllowed: true,
-                resubmitCount: 1,
+                resubmitCount: (item.submission?.resubmitCount || 0) + 1,
               },
             }
           : item
       )
+    )
+  }
+
+  const handleWithdraw = (assignmentId: string) => {
+    setAssignments((prev) =>
+      prev.map((item) =>
+        item.id === assignmentId
+          ? {
+              ...item,
+              status: 'Pending',
+              submission: undefined,
+            }
+          : item
+      )
+    )
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200">
+        <div className="h-44 bg-slate-200 rounded-3xl animate-pulse" />
+        <StudentLoadingSkeleton type="kpi" />
+        <StudentLoadingSkeleton type="session" count={2} />
+      </div>
     )
   }
 
@@ -80,27 +151,34 @@ export function StudentDashboardPage() {
           </h1>
 
           <p className="text-xs sm:text-sm text-orange-100 leading-relaxed">
-            Hôm nay bạn có buổi học tiếp theo với Mentor và {pendingAssignments.length} bài tập đang chờ hoàn thành. Chúc bạn một ngày học tập thật hứng khởi!
+            Hôm nay em có buổi học trực tuyến cùng Mentor và {pendingAssignments.length} nhiệm vụ cần hoàn thành. Chúc em một ngày học tập thật hứng khởi!
           </p>
 
           <div className="pt-2 flex flex-wrap gap-2.5 sm:gap-3">
             {nextSession && (
-              <a href={nextSession.meetingUrl} target="_blank" rel="noopener noreferrer">
+              <a
+                href={nextSession.meetingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto"
+              >
                 <Button
                   variant="primary"
-                  className="bg-white text-orange-600 hover:bg-orange-50 border-white shadow-sm font-bold text-xs flex items-center gap-1.5"
+                  className="w-full sm:w-auto min-h-[44px] bg-white text-orange-600 hover:bg-orange-50 border-white shadow-sm font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Video className="w-4 h-4 text-orange-500" />
                   <span>Vào phòng học ngay</span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-70" />
                 </Button>
               </a>
             )}
-            <Link to="/student/assignments">
+            <Link to="/student/assignments" className="w-full sm:w-auto">
               <Button
                 variant="outline"
-                className="bg-orange-600/30 text-white border-white/40 hover:bg-orange-600/50 text-xs font-bold"
+                className="w-full sm:w-auto min-h-[44px] bg-orange-600/30 text-white border-white/40 hover:bg-orange-600/50 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Xem danh sách bài tập</span>
+                <span>Xem danh sách bài tập ({pendingAssignments.length})</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             </Link>
           </div>
@@ -111,7 +189,7 @@ export function StudentDashboardPage() {
       </div>
 
       {/* ========================================================= */}
-      {/* 2. QUICK KPI METRICS                                      */}
+      {/* 2. QUICK KPI METRICS (Mobile-first, clean & rounded)      */}
       {/* ========================================================= */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Metric 1: Khóa học */}
@@ -123,7 +201,7 @@ export function StudentDashboardPage() {
             </div>
           </div>
           <p className="text-xl sm:text-2xl font-black text-slate-900">
-            {mockStudentCourses.length}
+            {courses.length}
           </p>
           <p className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
             <CheckCircle2 className="w-3 h-3" />
@@ -140,7 +218,7 @@ export function StudentDashboardPage() {
             </div>
           </div>
           <p className="text-xl sm:text-2xl font-black text-slate-900">
-            {mockStudentProgress.streakDays} ngày
+            {progress?.streakDays || 7} ngày
           </p>
           <p className="text-[11px] text-amber-600 font-semibold">Giữ vững phong độ nhé!</p>
         </div>
@@ -154,10 +232,10 @@ export function StudentDashboardPage() {
             </div>
           </div>
           <p className="text-xl sm:text-2xl font-black text-slate-900">
-            {mockStudentProgress.attendanceRate}%
+            {progress?.attendanceRate || 100}%
           </p>
           <p className="text-[11px] text-slate-500 font-medium">
-            {mockStudentProgress.completedSessions}/{mockStudentProgress.totalSessions} buổi đã học
+            {progress?.completedSessions || 12}/{progress?.totalSessions || 16} buổi đã học
           </p>
         </div>
 
@@ -170,19 +248,53 @@ export function StudentDashboardPage() {
             </div>
           </div>
           <p className="text-xl sm:text-2xl font-black text-slate-900">
-            {mockStudentProgress.averageScore}/10
+            {progress?.averageScore || 9.2}/10
           </p>
           <p className="text-[11px] text-purple-600 font-semibold">Thành tích xuất sắc</p>
         </div>
       </div>
 
       {/* ========================================================= */}
-      {/* 3. MAIN DASHBOARD CONTENT (2 COLUMNS)                     */}
+      {/* 3. TODAY'S LEARNING FOCUS: THE STREAMLINED LEARNING LOOP  */}
+      {/* ========================================================= */}
+      {latestGraded && latestGraded.feedback && (
+        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5 text-emerald-600" />
+            </div>
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">
+                Kết quả bài tập vừa chấm
+              </span>
+              <p className="font-bold text-slate-900 text-sm">
+                {latestGraded.title}: <strong className="text-emerald-700">{latestGraded.score}/{latestGraded.maxScore} điểm</strong>
+              </p>
+              <p className="text-xs text-slate-600 italic line-clamp-1 mt-0.5">
+                "{latestGraded.feedback.comment}"
+              </p>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => handleOpenAssignment(latestGraded)}
+            className="text-xs font-bold border-emerald-300 text-emerald-800 hover:bg-emerald-100 shrink-0 min-h-[40px] cursor-pointer"
+          >
+            <span>Xem lời khen của Mentor</span>
+            <ArrowRight className="w-3.5 h-3.5 ml-1" />
+          </Button>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* 4. MAIN DASHBOARD CONTENT (2 COLUMNS)                     */}
       {/* ========================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* LEFT COLUMN: UPCOMING SESSION & COURSES (2 COLS) */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Section: Next Session */}
+          {/* Section: Next Session with direct Assignment connection */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
@@ -198,7 +310,13 @@ export function StudentDashboardPage() {
               </Link>
             </div>
 
-            {nextSession && <UpcomingSessionCard session={nextSession} featured />}
+            {nextSession && (
+              <UpcomingSessionCard
+                session={nextSession}
+                featured
+                onOpenAssignment={handleOpenAssignmentById}
+              />
+            )}
           </div>
 
           {/* Section: My Courses */}
@@ -206,7 +324,7 @@ export function StudentDashboardPage() {
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-orange-500" />
-                <span>Khóa học đang tham gia ({mockStudentCourses.length})</span>
+                <span>Khóa học đang tham gia ({courses.length})</span>
               </h2>
               <Link
                 to="/student/courses"
@@ -218,8 +336,10 @@ export function StudentDashboardPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {mockStudentCourses.map((course) => (
-                <CourseCard key={course.id} course={course} />
+              {courses.map((course) => (
+                <div key={course.id} onClick={() => { setSelectedCourse(course); setIsCourseModalOpen(true); }}>
+                  <CourseCard course={course} />
+                </div>
               ))}
             </div>
           </div>
@@ -232,9 +352,9 @@ export function StudentDashboardPage() {
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
                 <Clock className="w-4 h-4 text-orange-500" />
-                <span>Nhiệm vụ cần nộp</span>
+                <span>Nhiệm vụ cần nộp gấp</span>
               </h2>
-              <span className="text-xs font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-bold text-orange-600 bg-orange-50 px-2.5 py-0.5 rounded-full border border-orange-200/60">
                 {pendingAssignments.length} bài
               </span>
             </div>
@@ -245,7 +365,7 @@ export function StudentDashboardPage() {
                   <AssignmentItemCard
                     key={assignment.id}
                     assignment={assignment}
-                    onSubmitClick={handleOpenSubmit}
+                    onSubmitClick={handleOpenAssignment}
                   />
                 ))
               ) : (
@@ -260,7 +380,7 @@ export function StudentDashboardPage() {
             <Link to="/student/assignments" className="block pt-2">
               <Button
                 variant="outline"
-                className="w-full text-xs font-bold border-slate-200 text-slate-700 hover:bg-slate-50"
+                className="w-full min-h-[44px] text-xs font-bold border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 <span>Xem tất cả bài tập & điểm số</span>
               </Button>
@@ -286,7 +406,7 @@ export function StudentDashboardPage() {
             <div className="pt-2">
               <Button
                 variant="outline"
-                className="w-full bg-white text-slate-900 hover:bg-orange-50 border-white text-xs font-bold shadow-sm"
+                className="w-full min-h-[44px] bg-white text-slate-900 hover:bg-orange-50 border-white text-xs font-bold shadow-sm cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-orange-500 mr-1.5" />
                 <span>Bắt đầu luyện nói ngay</span>
@@ -299,12 +419,20 @@ export function StudentDashboardPage() {
         </div>
       </div>
 
-      {/* Submission Modal */}
-      <SubmissionModal
-        isOpen={isSubmitModalOpen}
-        assignment={selectedAssignmentForSubmit}
-        onClose={() => setIsSubmitModalOpen(false)}
+      {/* Interactive All-in-One Assignment Modal */}
+      <AssignmentDetailModal
+        isOpen={isAssignmentModalOpen}
+        assignment={selectedAssignment}
+        onClose={() => setIsAssignmentModalOpen(false)}
         onSuccessSubmit={handleSuccessSubmit}
+        onWithdraw={handleWithdraw}
+      />
+
+      {/* Interactive Course Detail Modal */}
+      <CourseDetailModal
+        isOpen={isCourseModalOpen}
+        course={selectedCourse}
+        onClose={() => setIsCourseModalOpen(false)}
       />
     </div>
   )

@@ -1,7 +1,38 @@
+import { useState, useEffect } from 'react'
 import { TrendingUp, Sparkles, Award, CheckCircle2, Calendar, Flame, Headphones } from 'lucide-react'
-import { mockStudentProgress } from '../data/studentMockData'
+import { StudentLoadingSkeleton } from '../components'
+import { studentApi } from '../api/studentApi'
+import type { StudentProgressSummary } from '../types/student'
 
 export function StudentProgressPage() {
+  const [progress, setProgress] = useState<StudentProgressSummary | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+
+  useEffect(() => {
+    let isMounted = true
+    const loadProgress = async () => {
+      try {
+        const data = await studentApi.getProgressSummary()
+        if (isMounted) setProgress(data)
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+    loadProgress()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  if (isLoading || !progress) {
+    return (
+      <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
+        <div className="h-28 bg-slate-200 rounded-3xl animate-pulse" />
+        <StudentLoadingSkeleton count={3} />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
       {/* Header Banner */}
@@ -23,7 +54,7 @@ export function StudentProgressPage() {
           <div className="flex items-center gap-2">
             <div className="px-4 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-2">
               <Flame className="w-4 h-4 text-amber-500" />
-              <span>Chuỗi chuyên cần {mockStudentProgress.streakDays} ngày liên tiếp</span>
+              <span>Chuỗi chuyên cần {progress.streakDays} ngày liên tiếp</span>
             </div>
           </div>
         </div>
@@ -39,16 +70,16 @@ export function StudentProgressPage() {
           </div>
           <div>
             <span className="text-3xl font-black text-slate-900">
-              {mockStudentProgress.attendanceRate}%
+              {progress.attendanceRate}%
             </span>
             <p className="text-xs text-slate-500 mt-1">
-              Đã tham gia {mockStudentProgress.completedSessions}/{mockStudentProgress.totalSessions} buổi học trực tuyến
+              Đã tham gia {progress.completedSessions}/{progress.totalSessions} buổi học trực tuyến
             </p>
           </div>
           <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
             <div
               className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-              style={{ width: `${mockStudentProgress.attendanceRate}%` }}
+              style={{ width: `${progress.attendanceRate}%` }}
             />
           </div>
           <p className="text-[11px] text-emerald-600 font-bold flex items-center gap-1">
@@ -65,7 +96,7 @@ export function StudentProgressPage() {
           </div>
           <div>
             <span className="text-3xl font-black text-slate-900">
-              {mockStudentProgress.averageScore}
+              {progress.averageScore}
               <span className="text-sm font-semibold text-slate-400"> / 10</span>
             </span>
             <p className="text-xs text-slate-500 mt-1">
@@ -75,7 +106,7 @@ export function StudentProgressPage() {
           <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
             <div
               className="bg-purple-500 h-full rounded-full transition-all duration-500"
-              style={{ width: `${mockStudentProgress.averageScore * 10}%` }}
+              style={{ width: `${progress.averageScore * 10}%` }}
             />
           </div>
           <p className="text-[11px] text-purple-600 font-bold flex items-center gap-1">
@@ -92,8 +123,8 @@ export function StudentProgressPage() {
           </div>
           <div>
             <span className="text-3xl font-black text-slate-900">
-              {mockStudentProgress.completedAssignments}
-              <span className="text-sm font-semibold text-slate-400"> / {mockStudentProgress.totalAssignments}</span>
+              {progress.completedAssignments}
+              <span className="text-sm font-semibold text-slate-400"> / {progress.totalAssignments}</span>
             </span>
             <p className="text-xs text-slate-500 mt-1">
               Bài nộp đã được chấm và phản hồi đầy đủ
@@ -103,12 +134,12 @@ export function StudentProgressPage() {
             <div
               className="bg-sky-500 h-full rounded-full transition-all duration-500"
               style={{
-                width: `${(mockStudentProgress.completedAssignments / mockStudentProgress.totalAssignments) * 100}%`,
+                width: `${(progress.completedAssignments / progress.totalAssignments) * 100}%`,
               }}
             />
           </div>
           <p className="text-[11px] text-sky-600 font-bold">
-            Chỉ còn 1 bài tập đang chờ nộp
+            Chỉ còn {progress.totalAssignments - progress.completedAssignments} bài tập đang chờ nộp
           </p>
         </div>
       </div>
@@ -128,7 +159,7 @@ export function StudentProgressPage() {
         </div>
 
         <div className="space-y-4">
-          {mockStudentProgress.skillsBreakdown.map((item) => (
+          {progress.skillsBreakdown.map((item) => (
             <div key={item.skill} className="space-y-1.5">
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-slate-800 flex items-center gap-2">

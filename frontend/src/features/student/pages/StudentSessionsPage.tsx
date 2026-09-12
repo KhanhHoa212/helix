@@ -1,18 +1,94 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Video, Calendar, Clock, Sparkles } from 'lucide-react'
-import { UpcomingSessionCard } from '../components'
-import { mockStudentSessions } from '../data/studentMockData'
+import { UpcomingSessionCard, AssignmentDetailModal, StudentLoadingSkeleton } from '../components'
+import { studentApi } from '../api/studentApi'
+import type { StudentSession, StudentAssignment } from '../types/student'
 
 export function StudentSessionsPage() {
+  const [sessions, setSessions] = useState<StudentSession[]>([])
+  const [assignments, setAssignments] = useState<StudentAssignment[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [sessionFilter, setSessionFilter] = useState<'all' | 'Upcoming' | 'Completed'>('all')
 
-  const filteredSessions = mockStudentSessions.filter((s) => {
+  // Assignment Modal for connected learning loop
+  const [selectedAssignment, setSelectedAssignment] = useState<StudentAssignment | null>(null)
+  const [isAssignmentModalOpen, setIsAssignmentModalOpen] = useState(false)
+
+  useEffect(() => {
+    let isMounted = true
+    const loadData = async () => {
+      try {
+        const [sData, aData] = await Promise.all([
+          studentApi.getSessions(),
+          studentApi.getAssignments(),
+        ])
+        if (isMounted) {
+          setSessions(sData)
+          setAssignments(aData)
+        }
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+    loadData()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const filteredSessions = sessions.filter((s) => {
     if (sessionFilter === 'all') return true
     return s.status === sessionFilter
   })
 
-  const upcomingCount = mockStudentSessions.filter((s) => s.status === 'Upcoming').length
-  const completedCount = mockStudentSessions.filter((s) => s.status === 'Completed').length
+  const upcomingCount = sessions.filter((s) => s.status === 'Upcoming' || s.status === 'Live').length
+  const completedCount = sessions.filter((s) => s.status === 'Completed').length
+
+  const handleOpenAssignment = (assignmentId: string) => {
+    const target = assignments.find((a) => a.id === assignmentId)
+    if (target) {
+      setSelectedAssignment(target)
+      setIsAssignmentModalOpen(true)
+    }
+  }
+
+  const handleSuccessSubmit = (
+    assignmentId: string,
+    submissionData: { fileName: string; textAnswer: string }
+  ) => {
+    setAssignments((prev) =>
+      prev.map((item) =>
+        item.id === assignmentId
+          ? {
+              ...item,
+              status: 'Submitted',
+              submission: {
+                submittedAt: new Date().toISOString(),
+                fileName: submissionData.fileName,
+                textAnswer: submissionData.textAnswer,
+                resubmitAllowed: true,
+                resubmitCount: (item.submission?.resubmitCount || 0) + 1,
+              },
+            }
+          : item
+      )
+    )
+    // Update session badge
+    setSessions((prev) =>
+      prev.map((s) =>
+        s.assignmentId === assignmentId ? { ...s, assignmentStatus: 'Submitted' } : s
+      )
+    )
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
+        <div className="h-28 bg-slate-200 rounded-3xl animate-pulse" />
+        <StudentLoadingSkeleton type="session" count={3} />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
@@ -28,7 +104,7 @@ export function StudentSessionsPage() {
               <span>Buổi học & Tài liệu bài giảng</span>
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 max-w-xl leading-relaxed">
-              Truy cập nhanh vào phòng học Google Meet, tải slide bài giảng đọc trước và xem lại lịch sử điểm danh của em.
+              Truy cập nhanh vào phòng học Google Meet, tải slide bài giảng đọc trước và làm bài tập sau buổi học một cách liền mạch.
             </p>
           </div>
 
@@ -41,22 +117,22 @@ export function StudentSessionsPage() {
         </div>
 
         {/* Filter Pills */}
-        <div className="pt-2 flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-2xl self-start max-w-fit border-t border-slate-100">
+        <div className="pt-2 flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-2xl self-start max-w-full overflow-x-auto border-t border-slate-100">
           <button
             type="button"
             onClick={() => setSessionFilter('all')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               sessionFilter === 'all'
                 ? 'bg-white text-orange-600 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Tất cả ({mockStudentSessions.length})
+            Tất cả ({sessions.length})
           </button>
           <button
             type="button"
             onClick={() => setSessionFilter('Upcoming')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               sessionFilter === 'Upcoming'
                 ? 'bg-white text-orange-600 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -67,13 +143,13 @@ export function StudentSessionsPage() {
           <button
             type="button"
             onClick={() => setSessionFilter('Completed')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               sessionFilter === 'Completed'
                 ? 'bg-white text-orange-600 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Đã hoàn thành ({completedCount})
+            Đã kết thúc ({completedCount})
           </button>
         </div>
       </div>
@@ -85,6 +161,7 @@ export function StudentSessionsPage() {
             key={session.id}
             session={session}
             featured={idx === 0 && session.status === 'Upcoming'}
+            onOpenAssignment={handleOpenAssignment}
           />
         ))}
 
@@ -109,6 +186,14 @@ export function StudentSessionsPage() {
           <li>Nếu có lý do ốm hoặc bận việc đột xuất, hãy nhắn trước cho Mentor hoặc thầy cô phụ trách tại Trường Hy Vọng để được điểm danh có phép nhé!</li>
         </ul>
       </div>
+
+      {/* Interactive Assignment Detail Modal */}
+      <AssignmentDetailModal
+        isOpen={isAssignmentModalOpen}
+        assignment={selectedAssignment}
+        onClose={() => setIsAssignmentModalOpen(false)}
+        onSuccessSubmit={handleSuccessSubmit}
+      />
     </div>
   )
 }

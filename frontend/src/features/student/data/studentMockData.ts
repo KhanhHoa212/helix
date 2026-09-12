@@ -21,6 +21,32 @@ export const mockStudentCourses: StudentCourse[] = [
       'Chương trình tiếng Anh nhập môn phản xạ giao tiếp cơ bản, luyện nghe nói theo các chủ đề gần gũi đời sống hàng ngày.',
     bannerGradient: 'from-amber-500 via-orange-500 to-amber-600',
     category: 'Communication',
+    syllabusModules: [
+      {
+        moduleNumber: 1,
+        title: 'Chào hỏi, Giới thiệu bản thân & Mái trường',
+        sessionCount: 4,
+        keyTopics: ['Greetings & Name', 'Classroom Objects', 'Numbers 1-100', 'Polite Expressions'],
+      },
+      {
+        moduleNumber: 2,
+        title: 'Gia đình & Những khoảnh khắc đặc biệt',
+        sessionCount: 4,
+        keyTopics: ['Family Members', 'Describing Appearance', 'Feelings & Emotions', 'Special Days'],
+      },
+      {
+        moduleNumber: 3,
+        title: 'Hoạt động hàng ngày & Sở thích (Đang học)',
+        sessionCount: 4,
+        keyTopics: ['Daily Routines', 'Sports & Games', 'Music & Arts', 'Weekend Fun'],
+      },
+      {
+        moduleNumber: 4,
+        title: 'Khám phá thiên nhiên & Dự án cuối khóa',
+        sessionCount: 4,
+        keyTopics: ['Animals & Pets', 'Weather in Vietnam', 'My Dream Job', 'Mini Presentation'],
+      },
+    ],
   },
   {
     id: 'course-hope-102',
@@ -37,6 +63,26 @@ export const mockStudentCourses: StudentCourse[] = [
       'Thực hành phát âm chuẩn bảng ký hiệu phiên âm quốc tế IPA, nối âm và ngữ điệu tự nhiên cùng gia sư AI thông minh.',
     bannerGradient: 'from-sky-500 via-blue-500 to-indigo-600',
     category: 'AI Speaking',
+    syllabusModules: [
+      {
+        moduleNumber: 1,
+        title: 'Nguyên âm đơn & Nguyên âm đôi cơ bản',
+        sessionCount: 4,
+        keyTopics: ['Short vowels /ɪ, e, æ/', 'Long vowels /iː, ɑː, uː/', 'Diphthongs /eɪ, aɪ/'],
+      },
+      {
+        moduleNumber: 2,
+        title: 'Phụ âm khó & Cặp âm dễ nhầm lẫn (Đang học)',
+        sessionCount: 4,
+        keyTopics: ['Voiced vs Unvoiced /θ/ & /ð/', 'Pairs /s/ & /ʃ/', 'Ending sounds /t, d, ɪd/'],
+      },
+      {
+        moduleNumber: 3,
+        title: 'Trọng âm từ, Ngữ điệu câu & Nối âm',
+        sessionCount: 4,
+        keyTopics: ['Word Stress in 2-syllable words', 'Intonation in questions', 'Connected speech'],
+      },
+    ],
   },
 ]
 
@@ -54,6 +100,9 @@ export const mockStudentSessions: StudentSession[] = [
     status: 'Upcoming',
     attendanceStatus: 'Present',
     notes: 'Các em nhớ đọc trước slide bài giảng trang 4-10 để sẵn sàng phát biểu nhận sao khen thưởng nhé!',
+    assignmentId: 'assign-01',
+    assignmentTitle: 'Bài tập 05: Ghi âm đoạn hội thoại ngắn về sở thích của em',
+    assignmentStatus: 'Pending',
     materials: [
       {
         id: 'mat-01',
@@ -105,6 +154,9 @@ export const mockStudentSessions: StudentSession[] = [
     status: 'Completed',
     attendanceStatus: 'Present',
     notes: 'Học sinh tham gia phát biểu tích cực, hoàn thành tốt phần đàm thoại đôi.',
+    assignmentId: 'assign-03',
+    assignmentTitle: 'Bài tập 04: Điền từ và viết 4 câu miêu tả thời tiết hôm nay',
+    assignmentStatus: 'Graded',
     materials: [
       {
         id: 'mat-04',
@@ -136,6 +188,11 @@ export const mockStudentAssignments: StudentAssignment[] = [
     id: 'assign-01',
     courseId: 'course-hope-101',
     courseTitle: 'Giao tiếp Tiếng Anh Cơ bản',
+    sessionId: 'session-01',
+    sessionTitle: 'Buổi 13: Daily Activities & Hobbies',
+    referenceMaterialTitle: 'Slide bài giảng Buổi 13 - Daily Activities.pdf',
+    referenceMaterialUrl: '#download-mat-01',
+    referenceMaterialType: 'pdf',
     title: 'Bài tập 05: Ghi âm đoạn hội thoại ngắn về sở thích của em',
     description:
       'Em hãy chuẩn bị một đoạn giới thiệu ngắn (3-5 câu) về hoạt động yêu thích vào cuối tuần (cuối tuần em thích đọc sách, đá bóng hay vẽ tranh?). Ghi âm file âm thanh hoặc quay video ngắn gửi lên hệ thống.',
@@ -147,6 +204,9 @@ export const mockStudentAssignments: StudentAssignment[] = [
     id: 'assign-02',
     courseId: 'course-hope-102',
     courseTitle: 'Phát âm Chuẩn Quốc tế & Ngữ điệu',
+    referenceMaterialTitle: 'Bảng phiên âm IPA & Audio mẫu.mp3',
+    referenceMaterialUrl: '#download-mat-02',
+    referenceMaterialType: 'audio',
     title: 'Luyện đọc 10 từ có âm /θ/ và /ð/ cùng AI Coach',
     description:
       'Luyện tập phát âm chính xác các từ vựng: Think, Thank, Three, Birthday, Father, Mother, Brother, Together. Hoàn thành bài luyện trong phòng AI Speaking.',
@@ -166,6 +226,11 @@ export const mockStudentAssignments: StudentAssignment[] = [
     id: 'assign-03',
     courseId: 'course-hope-101',
     courseTitle: 'Giao tiếp Tiếng Anh Cơ bản',
+    sessionId: 'session-03',
+    sessionTitle: 'Buổi 12: School Life & Favorite Subjects',
+    referenceMaterialTitle: 'Slide ôn tập tổng hợp Buổi 12.pdf',
+    referenceMaterialUrl: '#download-mat-04',
+    referenceMaterialType: 'pdf',
     title: 'Bài tập 04: Điền từ và viết 4 câu miêu tả thời tiết hôm nay',
     description:
       'Đọc đoạn văn mẫu và hoàn thành các chỗ trống bằng từ vựng thời tiết phù hợp (Sunny, Rainy, Windy, Cloudy).',

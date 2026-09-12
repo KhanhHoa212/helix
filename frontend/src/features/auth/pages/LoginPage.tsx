@@ -36,7 +36,7 @@ function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  const { loginWithGoogle, loginAsDevRole, getDefaultRouteForRole } = useAuth()
+  const { loginWithGoogle, loginWithCredentials, getDefaultRouteForRole } = useAuth()
   const navigate = useNavigate()
 
   const handleGoogleSuccess = async (credential: string) => {
@@ -68,17 +68,27 @@ function LoginPage() {
     toast.error(message)
   }
 
-  const handleAdminSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleAdminSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setIsLoading(true)
     setErrorMessage(null)
 
-    setTimeout(() => {
+    try {
+      const authenticatedUser = await loginWithCredentials(adminUsername.trim(), adminPassword)
+      toast.success(`Đăng nhập thành công: ${authenticatedUser.fullName || authenticatedUser.email}!`)
+      const targetRoute = getDefaultRouteForRole(authenticatedUser.role)
+      navigate(targetRoute, { replace: true })
+    } catch (err: unknown) {
+      const axiosError = err as { response?: { data?: { message?: string } }; message?: string }
+      const message =
+        axiosError?.response?.data?.message ||
+        axiosError?.message ||
+        'Đăng nhập thất bại. Vui lòng kiểm tra lại email hoặc mật khẩu.'
+      setErrorMessage(message)
+      toast.error(message)
+    } finally {
       setIsLoading(false)
-      const devUser = loginAsDevRole(ROLES.ADMIN)
-      toast.success(`Đăng nhập Admin thành công: ${devUser.fullName}!`)
-      navigate(ROUTES.ADMIN_DASHBOARD, { replace: true })
-    }, 300)
+    }
   }
 
   return (
@@ -202,7 +212,7 @@ function LoginPage() {
                   className="inline-flex items-center gap-1.5 text-slate-500 hover:text-sky-700 font-semibold transition-colors cursor-pointer group"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
-                  <span>Admin Sign In</span>
+                  <span>Password / Staff Sign In</span>
                 </button>
 
                 <a
@@ -239,24 +249,35 @@ function LoginPage() {
                 <div>
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-950 text-slate-200 text-xs font-bold tracking-wider mb-3 shadow-xs">
                     <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span>System Administration · Restricted</span>
+                    <span>Internal Credentials · Role-based Access</span>
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 leading-tight">
-                    Admin Console Sign In
+                    Account Sign In
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-500 mt-2 leading-relaxed">
-                    Privileged access for system administrators and platform engineers.
+                    Sign in with your assigned email and password (Admin, Coordinator, Mentor, Hope School, Student).
                   </p>
                 </div>
+
+                {/* Error Banner */}
+                {errorMessage && (
+                  <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200/90 text-rose-800 text-xs leading-relaxed flex items-start gap-2.5 animate-in fade-in duration-200">
+                    <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="font-semibold text-rose-900">{errorMessage}</p>
+                    </div>
+                  </div>
+                )}
 
                 {/* Admin Form */}
                 <form className="space-y-3.5" onSubmit={handleAdminSubmit}>
                   <Input
                     id="admin-username"
                     name="username"
-                    label="Administrator Username or Email *"
-                    placeholder="admin@helix.fpt.edu.vn"
+                    type="email"
+                    label="Email Address *"
+                    placeholder="coordinator@helix.com, mentor1@helix.com..."
                     value={adminUsername}
                     onChange={(e) => setAdminUsername(e.target.value)}
                     required
@@ -267,7 +288,7 @@ function LoginPage() {
                     id="admin-password"
                     name="password"
                     type={showPassword ? 'text' : 'password'}
-                    label="Master Password *"
+                    label="Password *"
                     placeholder="••••••••••••••••"
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
@@ -296,14 +317,8 @@ function LoginPage() {
                         type="checkbox"
                         className="w-3.5 h-3.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
                       />
-                      <span>Keep console active (8 hours)</span>
+                      <span>Keep session active (8 hours)</span>
                     </label>
-                    <a
-                      href="#support"
-                      className="text-slate-500 hover:text-slate-800 font-semibold hover:underline"
-                    >
-                      Emergency Key?
-                    </a>
                   </div>
 
                   <Button
@@ -313,7 +328,7 @@ function LoginPage() {
                     className="w-full h-14 text-sm font-bold shadow-md shadow-slate-950/20 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl cursor-pointer"
                     trailingIcon={<ArrowRight className="w-4 h-4" />}
                   >
-                    Authenticate &amp; Open Console
+                    Authenticate &amp; Sign In
                   </Button>
                 </form>
               </div>

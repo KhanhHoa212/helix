@@ -23,7 +23,19 @@ public class ExceptionHandlingMiddleware
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "An unhandled exception occurred.");
+            if (ex is ValidationException or NotFoundException or UnauthorizedAccessException
+                or ForbiddenAccessException or ConflictException)
+            {
+                _logger.LogWarning(
+                    "Request rejected by {ExceptionType}: {Message}",
+                    ex.GetType().Name,
+                    ex.Message);
+            }
+            else
+            {
+                _logger.LogError(ex, "An unexpected exception occurred.");
+            }
+
             await HandleExceptionAsync(context, ex);
         }
     }

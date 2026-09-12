@@ -8,6 +8,8 @@ using Moq;
 
 namespace Helix.UnitTests.Features.Classes;
 
+using Program = Helix.Domain.Entities.Program;
+
 public class UpdateClassCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();

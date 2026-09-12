@@ -36,7 +36,7 @@ public class DeleteProgramCommandHandler : IRequestHandler<DeleteProgramCommand,
 
         // 2. Chặn xóa nếu có lớp học đang diễn ra (InProgress) hoặc sắp mở (Upcoming)
         var hasActiveClasses = await _context.Classes
-            .AnyAsync(c => c.Course.ProgramId == request.Id && 
+            .AnyAsync(c => c.Course.ProgramId == request.Id &&
                           (c.Status == ClassStatus.InProgress || c.Status == ClassStatus.Upcoming), cancellationToken);
 
         if (hasActiveClasses)

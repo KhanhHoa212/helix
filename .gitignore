@@ -57,9 +57,6 @@ project.fragment.lock.json
 artifacts/
 ScaffoldingReadMe.txt
 
-## Entity Framework Migrations
-**/Migrations/*.Designer.cs
-
 ## ASP.NET
 **/wwwroot/lib/
 

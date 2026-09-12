@@ -8,6 +8,8 @@ using Moq;
 
 namespace Helix.UnitTests.Features.Classes;
 
+using Program = Helix.Domain.Entities.Program;
+
 public class AssignMentorToClassCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
@@ -110,5 +112,27 @@ public class AssignMentorToClassCommandHandlerTests
 
         // Act & Assert
         await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_WhenClassIsArchived_ThrowsConflictException()
+    {
+        // Arrange
+        var targetClass = new Class
+        {
+            Id = 10,
+            Status = ClassStatus.Archived,
+            Course = new Course { Program = new Program() }
+        };
+
+        var classesMock = new List<Class> { targetClass }.BuildMockDbSet();
+        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+
+        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object);
+        var command = new AssignMentorToClassCommand(10, 50);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
+        Assert.Contains("lưu trữ", ex.Message);
     }
 }

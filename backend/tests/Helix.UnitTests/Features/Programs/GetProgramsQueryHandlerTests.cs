@@ -7,6 +7,8 @@ using Moq;
 
 namespace Helix.UnitTests.Features.Programs;
 
+using Program = Helix.Domain.Entities.Program;
+
 public class GetProgramsQueryHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();

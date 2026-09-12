@@ -1,0 +1,61 @@
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Responses;
+using Helix.Application.Common.Security;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Materials.DTOs;
+using Helix.Domain.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.Materials.Queries.GetMaterials;
+
+public class GetMaterialsQueryHandler : IRequestHandler<GetMaterialsQuery, PagedResponse<MaterialDto>>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
+
+    public GetMaterialsQueryHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    {
+        _context = context;
+        _currentUser = currentUser;
+    }
+
+    public async Task<PagedResponse<MaterialDto>> Handle(GetMaterialsQuery request, CancellationToken cancellationToken)
+    {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        var authorized = actor.Role switch
+        {
+            UserRole.Mentor => await _context.Classes.AsNoTracking().AnyAsync(
+                item => item.Id == request.ClassId && item.MentorId == actor.Id, cancellationToken),
+            UserRole.Student => await _context.Enrollments.AsNoTracking().AnyAsync(
+                item => item.ClassId == request.ClassId && item.StudentId == actor.Id
+                    && item.Status == EnrollmentStatus.Active, cancellationToken),
+            _ => false
+        };
+
+        if (!authorized)
+        {
+            throw new ForbiddenAccessException("The class materials are outside the user's allowed scope.");
+        }
+
+        var query = _context.Materials.AsNoTracking().Where(item => item.ClassId == request.ClassId);
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query.OrderByDescending(item => item.CreatedAt)
+            .Skip((request.PageNumber - 1) * request.PageSize)
+            .Take(request.PageSize)
+            .Select(item => new MaterialDto(
+                item.Id, item.Title, item.Description, item.FileType, item.FileSize,
+                item.SkillAreaId, item.SkillArea.Name, item.Level, item.ClassId!.Value,
+                item.UploadedBy, item.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        return new PagedResponse<MaterialDto>
+        {
+            Items = items,
+            PageNumber = request.PageNumber,
+            PageSize = request.PageSize,
+            TotalCount = totalCount
+        };
+    }
+}

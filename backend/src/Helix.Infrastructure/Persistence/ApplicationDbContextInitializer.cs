@@ -60,40 +60,25 @@ public class ApplicationDbContextInitializer
 
     private async Task TrySeedAsync()
     {
-        // Seed default admin user if not exists
-        if (!await _context.Users.AnyAsync(u => u.Email == "admin@helix.com"))
+        // These are stable reference values required by material and assignment
+        // forms. User accounts are provisioned explicitly and must never be
+        // created with a repository-known password or personal email here.
+        string[] requiredSkillAreas = ["Listening", "Speaking", "Reading", "Writing"];
+        var existingNames = await _context.SkillAreas
+            .AsNoTracking()
+            .Select(skill => skill.Name)
+            .ToListAsync();
+
+        var missingSkills = requiredSkillAreas
+            .Where(name => !existingNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+            .Select(name => new SkillArea { Name = name })
+            .ToList();
+
+        if (missingSkills.Count > 0)
         {
-            var adminUser = new User
-            {
-                FullName = "System Admin",
-                Email = "admin@helix.com",
-                PasswordHash = _identityService.HashPassword("Admin@123"),
-                Role = UserRole.Admin,
-                Status = UserStatus.Active
-            };
-
-            _context.Users.Add(adminUser);
+            _context.SkillAreas.AddRange(missingSkills);
             await _context.SaveChangesAsync();
-
-            _logger.LogInformation("Default admin user seeded successfully.");
-        }
-
-        // Seed dev admin account for Google SSO
-        var devEmail = "nguyenhuuninh.20101973@gmail.com";
-        if (!await _context.Users.AnyAsync(u => u.Email.ToLower() == devEmail.ToLower()))
-        {
-            var devUser = new User
-            {
-                FullName = "Nguyễn Hữu Sơn",
-                Email = devEmail,
-                Role = UserRole.Admin,
-                Status = UserStatus.Active
-            };
-
-            _context.Users.Add(devUser);
-            await _context.SaveChangesAsync();
-
-            _logger.LogInformation("Dev admin user ({Email}) seeded successfully.", devEmail);
+            _logger.LogInformation("Seeded {Count} missing skill-area reference values.", missingSkills.Count);
         }
 
         // Seed test accounts for manual login across roles

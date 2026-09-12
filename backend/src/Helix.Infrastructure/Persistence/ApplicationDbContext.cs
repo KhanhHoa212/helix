@@ -1,7 +1,9 @@
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Common.Exceptions;
 using Helix.Domain.Common;
 using Helix.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Helix.Infrastructure.Persistence;
 
@@ -21,6 +23,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<Class> Classes => Set<Class>();
     public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<SessionMaterial> SessionMaterials => Set<SessionMaterial>();
 
     // Module 3: Enrollment & Attendance
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
@@ -67,6 +70,20 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entry.Entity.UpdatedAt = DateTimeOffset.UtcNow;
         }
 
-        return await base.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await base.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "session_schedule_overlap"
+            })
+        {
+            throw new ConflictException(
+                "The class or assigned mentor already has an overlapping session.",
+                exception);
+        }
     }
 }

@@ -52,4 +52,12 @@ export interface LoginRequest {
 export interface LoginResponse {
   accessToken: string
   expiresAt: string
+  user: {
+    id: number | string
+    email: string
+    fullName: string
+    role: string
+    status?: 'Active' | 'Pending' | 'Inactive'
+    avatarUrl?: string
+  }
 }

@@ -98,6 +98,12 @@ public static class DependencyInjection
 
         services.AddScoped<IFileStorageService, CloudflareR2StorageService>();
 
+        // SMTP email (Member 5 infrastructure). Bound but NOT validated on startup:
+        // email is best-effort and must never prevent the API from booting.
+        // SmtpEmailService throws a clear error at send-time when unconfigured.
+        services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
+        services.AddScoped<IEmailService, SmtpEmailService>();
+
         return services;
     }
 }

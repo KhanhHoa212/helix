@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { coordinatorApi } from '../api/coordinatorApi'
-import type { ClassStatus, CourseLevel } from '../types'
+import type { ClassStatus, CourseLevel, ClassSummaryDto } from '../types'
 import {
   ChevronRight,
   Layers,
@@ -23,10 +23,13 @@ import {
   AlertCircle,
   Clock,
   User,
+  UserCheck,
+  UserX,
   Hash,
   FileText,
 } from 'lucide-react'
 import { Button, Input } from '@/components/ui'
+import { AssignMentorModal } from '../components/AssignMentorModal'
 import { toast } from 'sonner'
 import { formatDate } from '@/shared/utils/date'
 import { ROUTES } from '@/shared/constants'
@@ -84,6 +87,7 @@ export function CourseDetailPage() {
   const [isEditCourseOpen, setIsEditCourseOpen] = useState(false)
   const [isCreateClassOpen, setIsCreateClassOpen] = useState(false)
   const [editingClassId, setEditingClassId] = useState<number | null>(null)
+  const [assigningClass, setAssigningClass] = useState<ClassSummaryDto | null>(null)
 
   // Edit course form
   const [editCourseName, setEditCourseName] = useState('')
@@ -567,14 +571,37 @@ export function CourseDetailPage() {
 
                   <h3 className="font-semibold text-slate-800 leading-snug">{cls.name}</h3>
 
-                  {/* Mentor */}
+                  {/* Mentor Section */}
                   {cls.mentorName ? (
-                    <p className="mt-2 text-xs text-slate-500 flex items-center gap-1.5">
-                      <User className="h-3.5 w-3.5 text-slate-400" />
-                      {cls.mentorName}
-                    </p>
+                    <div className="mt-2.5 flex items-center justify-between rounded-lg bg-slate-50 border border-slate-100 px-2.5 py-1.5">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-700 min-w-0">
+                        <UserCheck className="h-3.5 w-3.5 text-emerald-600 flex-shrink-0" />
+                        <span className="font-semibold truncate">{cls.mentorName}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAssigningClass(cls)}
+                        disabled={cls.status === 'Archived'}
+                        className="text-[11px] font-medium text-indigo-600 hover:text-indigo-800 hover:underline flex-shrink-0 ml-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Đổi
+                      </button>
+                    </div>
                   ) : (
-                    <p className="mt-2 text-xs text-slate-400 italic">Chưa có Mentor</p>
+                    <div className="mt-2.5 flex items-center justify-between rounded-lg bg-amber-50/70 border border-amber-200/60 px-2.5 py-1.5">
+                      <span className="text-[11px] font-medium text-amber-800 flex items-center gap-1">
+                        <UserX className="h-3.5 w-3.5 text-amber-600" />
+                        Chưa có Mentor
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAssigningClass(cls)}
+                        disabled={cls.status === 'Archived'}
+                        className="text-[11px] font-bold text-amber-900 bg-amber-200/80 hover:bg-amber-300 px-2 py-0.5 rounded transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        + Gán Mentor
+                      </button>
+                    </div>
                   )}
 
                   {/* Dates */}
@@ -940,6 +967,25 @@ export function CourseDetailPage() {
           </div>
         </div>
       )}
+
+      {/* ── Assign Mentor Modal ─────────────────────────────────────────── */}
+      <AssignMentorModal
+        isOpen={!!assigningClass}
+        onClose={() => setAssigningClass(null)}
+        classItem={
+          assigningClass
+            ? {
+                id: assigningClass.id,
+                name: assigningClass.name,
+                courseName: course?.name,
+                mentorId: assigningClass.mentorId,
+                mentorName: assigningClass.mentorName,
+                schedulePattern: assigningClass.schedulePattern,
+                status: assigningClass.status,
+              }
+            : null
+        }
+      />
     </div>
   )
 }

@@ -21,6 +21,7 @@ public class SessionConfiguration : IEntityTypeConfiguration<Session>
             .UseIdentityAlwaysColumn();
 
         builder.Property(s => s.ClassId).HasColumnName("class_id").IsRequired();
+        builder.Property(s => s.MentorId).HasColumnName("mentor_id").IsRequired();
         builder.Property(s => s.SessionDate).HasColumnName("session_date").IsRequired();
         builder.Property(s => s.StartTime).HasColumnName("start_time").IsRequired();
         builder.Property(s => s.EndTime).HasColumnName("end_time").IsRequired();
@@ -37,13 +38,22 @@ public class SessionConfiguration : IEntityTypeConfiguration<Session>
         builder.Property(s => s.RecordingLink).HasColumnName("recording_link").HasMaxLength(500);
         builder.Property(s => s.Notes).HasColumnName("notes");
         builder.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
-        builder.Property(s => s.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+        builder.Property(s => s.UpdatedAt)
+            .HasColumnName("updated_at")
+            .HasDefaultValueSql("CURRENT_TIMESTAMP")
+            .IsConcurrencyToken();
 
         builder.HasIndex(s => new { s.ClassId, s.SessionDate }).HasDatabaseName("idx_sessions_class_date");
+        builder.HasIndex(s => new { s.MentorId, s.SessionDate }).HasDatabaseName("idx_sessions_mentor_date");
 
         builder.HasOne(s => s.Class)
             .WithMany(c => c.Sessions)
             .HasForeignKey(s => s.ClassId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(s => s.Mentor)
+            .WithMany()
+            .HasForeignKey(s => s.MentorId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

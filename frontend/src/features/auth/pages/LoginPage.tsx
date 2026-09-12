@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { GoogleLogin } from '@react-oauth/google'
-import { toast } from 'sonner'
+import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { GoogleLogin } from "@react-oauth/google";
+import { toast } from "sonner";
 import {
   Lock,
   Eye,
@@ -20,76 +20,91 @@ import {
   UserCheck,
   AlertCircle,
   Loader2,
-} from 'lucide-react'
-import { Button, Input } from '@/components/ui'
-import loginHero from '@/assets/login-ai-companion.jpg'
-import { useAuth } from '@/features/auth'
-import { ROLES, ROUTES } from '@/shared/constants'
+} from "lucide-react";
+import { Button, Input } from "@/components/ui";
+import loginHero from "@/assets/login-ai-companion.jpg";
+import { useAuth } from "@/features/auth";
+import { ROLES, ROUTES } from "@/shared/constants";
 
-type LoginMode = 'google' | 'admin'
+type LoginMode = "google" | "admin";
 
 function LoginPage() {
-  const [mode, setMode] = useState<LoginMode>('google')
-  const [showPassword, setShowPassword] = useState(false)
-  const [adminUsername, setAdminUsername] = useState('')
-  const [adminPassword, setAdminPassword] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [mode, setMode] = useState<LoginMode>("google");
+  const [showPassword, setShowPassword] = useState(false);
+  const [adminUsername, setAdminUsername] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const { loginWithGoogle, loginWithCredentials, getDefaultRouteForRole } = useAuth()
-  const navigate = useNavigate()
+  const { loginWithGoogle, loginWithCredentials, getDefaultRouteForRole } =
+    useAuth();
+  const navigate = useNavigate();
 
   const handleGoogleSuccess = async (credential: string) => {
     try {
-      setIsLoading(true)
-      setErrorMessage(null)
+      setIsLoading(true);
+      setErrorMessage(null);
 
-      const authenticatedUser = await loginWithGoogle(credential)
+      const authenticatedUser = await loginWithGoogle(credential);
 
-      toast.success(`Xin chào, ${authenticatedUser.fullName || authenticatedUser.email}!`)
-      const targetRoute = getDefaultRouteForRole(authenticatedUser.role)
-      navigate(targetRoute, { replace: true })
+      toast.success(
+        `Xin chào, ${authenticatedUser.fullName || authenticatedUser.email}!`,
+      );
+      const targetRoute = getDefaultRouteForRole(authenticatedUser.role);
+      navigate(targetRoute, { replace: true });
     } catch (err: unknown) {
-      const axiosError = err as { response?: { data?: { message?: string } }; message?: string }
+      const axiosError = err as {
+        response?: { data?: { message?: string } };
+        message?: string;
+      };
       const message =
         axiosError?.response?.data?.message ||
         axiosError?.message ||
-        'Đăng nhập Google thất bại. Tài khoản của bạn có thể chưa được cấp quyền.'
-      setErrorMessage(message)
-      toast.error(message)
+        "Đăng nhập Google thất bại. Tài khoản của bạn có thể chưa được cấp quyền.";
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
-  }
+  };
 
   const handleGoogleError = () => {
-    const message = 'Xác thực Google bị gián đoạn hoặc thất bại. Vui lòng thử lại.'
-    setErrorMessage(message)
-    toast.error(message)
-  }
+    const message =
+      "Xác thực Google bị gián đoạn hoặc thất bại. Vui lòng thử lại.";
+    setErrorMessage(message);
+    toast.error(message);
+  };
 
   const handleAdminSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setIsLoading(true)
-    setErrorMessage(null)
+    event.preventDefault();
+    setIsLoading(true);
+    setErrorMessage(null);
 
     try {
-      const authenticatedUser = await loginWithCredentials(adminUsername.trim(), adminPassword)
-      toast.success(`Đăng nhập thành công: ${authenticatedUser.fullName || authenticatedUser.email}!`)
-      const targetRoute = getDefaultRouteForRole(authenticatedUser.role)
-      navigate(targetRoute, { replace: true })
+      const authenticatedUser = await loginWithCredentials(
+        adminUsername.trim(),
+        adminPassword,
+      );
+      toast.success(
+        `Đăng nhập thành công: ${authenticatedUser.fullName || authenticatedUser.email}!`,
+      );
+      const targetRoute = getDefaultRouteForRole(authenticatedUser.role);
+      navigate(targetRoute, { replace: true });
     } catch (err: unknown) {
-      const axiosError = err as { response?: { data?: { message?: string } }; message?: string }
+      const axiosError = err as {
+        response?: { data?: { message?: string } };
+        message?: string;
+      };
       const message =
         axiosError?.response?.data?.message ||
         axiosError?.message ||
-        'Đăng nhập thất bại. Vui lòng kiểm tra lại email hoặc mật khẩu.'
-      setErrorMessage(message)
-      toast.error(message)
+        "Đăng nhập thất bại. Vui lòng kiểm tra lại email hoặc mật khẩu.";
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
     }
-  }
+  };
 
   return (
     <div className="w-full flex justify-center items-center py-4 sm:py-6">
@@ -98,7 +113,7 @@ function LoginPage() {
         {/* LEFT COLUMN: AUTHENTICATION PANEL                         */}
         {/* ========================================================= */}
         <div className="p-8 sm:p-10 lg:p-11 flex flex-col justify-between h-full">
-          {mode === 'google' ? (
+          {mode === "google" ? (
             /* ------------------------------------------------------- */
             /* SCREEN 1: GOOGLE SSO (Students, Mentors & Coordinators) */
             /* ------------------------------------------------------- */
@@ -113,7 +128,8 @@ function LoginPage() {
                   Welcome back to HELIX
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 mt-2 leading-relaxed max-w-md">
-                  Access your interactive courses, class schedules, and personalized AI speaking coach.
+                  Access your interactive courses, class schedules, and
+                  personalized AI speaking coach.
                 </p>
               </div>
 
@@ -123,9 +139,12 @@ function LoginPage() {
                   <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200/90 text-rose-800 text-xs leading-relaxed flex items-start gap-2.5 animate-in fade-in duration-200">
                     <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="font-semibold text-rose-900">{errorMessage}</p>
+                      <p className="font-semibold text-rose-900">
+                        {errorMessage}
+                      </p>
                       <p className="text-[11px] text-rose-700/80 mt-0.5">
-                        Nếu bạn là học viên hoặc mentor mới, vui lòng liên hệ điều phối viên để được thêm vào danh sách lớp.
+                        Nếu bạn là học viên hoặc mentor mới, vui lòng liên hệ
+                        điều phối viên để được thêm vào danh sách lớp.
                       </p>
                     </div>
                   </div>
@@ -142,7 +161,7 @@ function LoginPage() {
                       <GoogleLogin
                         onSuccess={(response) => {
                           if (response.credential) {
-                            handleGoogleSuccess(response.credential)
+                            handleGoogleSuccess(response.credential);
                           }
                         }}
                         onError={handleGoogleError}
@@ -158,9 +177,10 @@ function LoginPage() {
 
                 <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500 font-medium">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                  <span>Instant 1-click single sign-on with your institution account</span>
+                  <span>
+                    Instant 1-click single sign-on with your institution account
+                  </span>
                 </div>
-
               </div>
 
               {/* Integrated Learning Ecosystem & Policy Hub */}
@@ -171,24 +191,36 @@ function LoginPage() {
                     <div className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center mb-1.5 shrink-0">
                       <Headphones className="w-3.5 h-3.5" />
                     </div>
-                    <span className="text-[11px] sm:text-xs font-bold text-slate-800 leading-tight">AI Speaking</span>
-                    <span className="text-[10px] text-slate-500 font-medium mt-0.5">Practice 24/7</span>
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-800 leading-tight">
+                      AI Speaking
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-medium mt-0.5">
+                      Practice 24/7
+                    </span>
                   </div>
 
                   <div className="flex flex-col items-center text-center p-2.5 rounded-xl bg-white border border-slate-200/70 shadow-2xs hover:border-emerald-300 transition-colors">
                     <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center mb-1.5 shrink-0">
                       <Calendar className="w-3.5 h-3.5" />
                     </div>
-                    <span className="text-[11px] sm:text-xs font-bold text-slate-800 leading-tight">Live Schedule</span>
-                    <span className="text-[10px] text-slate-500 font-medium mt-0.5">Attendance sync</span>
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-800 leading-tight">
+                      Live Schedule
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-medium mt-0.5">
+                      Attendance sync
+                    </span>
                   </div>
 
                   <div className="flex flex-col items-center text-center p-2.5 rounded-xl bg-white border border-slate-200/70 shadow-2xs hover:border-amber-300 transition-colors">
                     <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center mb-1.5 shrink-0">
                       <GraduationCap className="w-3.5 h-3.5" />
                     </div>
-                    <span className="text-[11px] sm:text-xs font-bold text-slate-800 leading-tight">FPT Mentors</span>
-                    <span className="text-[10px] text-slate-500 font-medium mt-0.5">Direct feedback</span>
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-800 leading-tight">
+                      FPT Mentors
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-medium mt-0.5">
+                      Direct feedback
+                    </span>
                   </div>
                 </div>
 
@@ -196,7 +228,11 @@ function LoginPage() {
                 <div className="flex items-start gap-2.5 pt-2 border-t border-slate-200/70 text-[11.5px] text-slate-600 leading-relaxed">
                   <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                   <p>
-                    <strong className="text-slate-800 font-semibold">Hope School Account Policy:</strong> Only Google accounts pre-approved by the program coordinator can access the learning portal.
+                    <strong className="text-slate-800 font-semibold">
+                      Hope School Account Policy:
+                    </strong>{" "}
+                    Only Google accounts pre-approved by the program coordinator
+                    can access the learning portal.
                   </p>
                 </div>
               </div>
@@ -206,8 +242,8 @@ function LoginPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setErrorMessage(null)
-                    setMode('admin')
+                    setErrorMessage(null);
+                    setMode("admin");
                   }}
                   className="inline-flex items-center gap-1.5 text-slate-500 hover:text-sky-700 font-semibold transition-colors cursor-pointer group"
                 >
@@ -234,8 +270,8 @@ function LoginPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setErrorMessage(null)
-                    setMode('google')
+                    setErrorMessage(null);
+                    setMode("google");
                   }}
                   className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-sky-700 transition-all group cursor-pointer"
                 >
@@ -256,7 +292,8 @@ function LoginPage() {
                     Account Sign In
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-500 mt-2 leading-relaxed">
-                    Sign in with your assigned email and password (Admin, Coordinator, Mentor, Hope School, Student).
+                    Sign in with your assigned email and password (Admin,
+                    Coordinator, Mentor, Hope School, Student).
                   </p>
                 </div>
 
@@ -265,7 +302,9 @@ function LoginPage() {
                   <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200/90 text-rose-800 text-xs leading-relaxed flex items-start gap-2.5 animate-in fade-in duration-200">
                     <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="font-semibold text-rose-900">{errorMessage}</p>
+                      <p className="font-semibold text-rose-900">
+                        {errorMessage}
+                      </p>
                     </div>
                   </div>
                 )}
@@ -281,13 +320,15 @@ function LoginPage() {
                     value={adminUsername}
                     onChange={(e) => setAdminUsername(e.target.value)}
                     required
-                    leadingIcon={<UserCheck className="w-4 h-4 text-slate-400" />}
+                    leadingIcon={
+                      <UserCheck className="w-4 h-4 text-slate-400" />
+                    }
                   />
 
                   <Input
                     id="admin-password"
                     name="password"
-                    type={showPassword ? 'text' : 'password'}
+                    type={showPassword ? "text" : "password"}
                     label="Password *"
                     placeholder="••••••••••••••••"
                     value={adminPassword}
@@ -298,7 +339,9 @@ function LoginPage() {
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-label={
+                          showPassword ? "Hide password" : "Show password"
+                        }
                         aria-pressed={showPassword}
                         className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
                       >
@@ -379,7 +422,9 @@ function LoginPage() {
 
             {/* Headline */}
             <h2 className="text-xl sm:text-2xl lg:text-[1.65rem] font-black text-white leading-tight drop-shadow-md">
-              Practice out loud.<br />Grow without pressure.
+              Practice out loud.
+              <br />
+              Grow without pressure.
             </h2>
 
             {/* Actions */}
@@ -395,7 +440,7 @@ function LoginPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }
 
-export default LoginPage
+export default LoginPage;

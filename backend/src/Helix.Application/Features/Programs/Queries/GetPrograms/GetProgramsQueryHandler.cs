@@ -1,0 +1,69 @@
+using Helix.Application.Common.Responses;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Programs.DTOs;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.Programs.Queries.GetPrograms;
+
+public class GetProgramsQueryHandler : IRequestHandler<GetProgramsQuery, PagedResponse<ProgramDto>>
+{
+    private readonly IApplicationDbContext _context;
+
+    public GetProgramsQueryHandler(IApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<PagedResponse<ProgramDto>> Handle(GetProgramsQuery request, CancellationToken cancellationToken)
+    {
+        var query = _context.Programs
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (request.Status.HasValue)
+        {
+            query = query.Where(p => p.Status == request.Status.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.SearchTerm))
+        {
+            var search = request.SearchTerm.Trim().ToLower();
+            query = query.Where(p => p.Name.ToLower().Contains(search) ||
+                                     (p.Description != null && p.Description.ToLower().Contains(search)));
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var pageNumber = request.PageNumber > 0 ? request.PageNumber : 1;
+        var pageSize = request.PageSize > 0 ? request.PageSize : 20;
+
+        var items = await query
+            .OrderByDescending(p => p.CreatedAt)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(p => new ProgramDto(
+                p.Id,
+                p.Name,
+                p.Description,
+                p.Status,
+                p.StartDate,
+                p.EndDate,
+                p.CoordinatorId,
+                p.Coordinator != null ? p.Coordinator.FullName : null,
+                p.HopeSchoolLink,
+                p.Courses.Count,
+                p.CreatedAt,
+                p.UpdatedAt
+            ))
+            .ToListAsync(cancellationToken);
+
+        return new PagedResponse<ProgramDto>
+        {
+            Items = items,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
+    }
+}

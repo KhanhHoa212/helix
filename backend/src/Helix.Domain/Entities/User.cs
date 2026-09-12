@@ -35,4 +35,6 @@ public class User : BaseEntity
     public virtual ICollection<Submission> Submissions { get; set; } = new List<Submission>();
 
     public virtual ICollection<Notification> Notifications { get; set; } = new List<Notification>();
+
+    public virtual LearningProfile? LearningProfile { get; set; }
 }

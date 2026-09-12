@@ -548,6 +548,46 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("grade_comments", (string)null);
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.LearningProfile", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LearningGoals")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("PreferredSchedule")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("SelfAssessedLevel")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId")
+                        .IsUnique();
+
+                    b.ToTable("learning_profiles", (string)null);
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Material", b =>
                 {
                     b.Property<long>("Id")
@@ -1292,6 +1332,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.LearningProfile", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithOne("LearningProfile")
+                        .HasForeignKey("Helix.Domain.Entities.LearningProfile", "StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Material", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.Class", "Class")
@@ -1445,6 +1496,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("AttendanceRecords");
 
                     b.Navigation("Enrollments");
+
+                    b.Navigation("LearningProfile");
 
                     b.Navigation("Notifications");
 

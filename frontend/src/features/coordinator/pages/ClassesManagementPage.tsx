@@ -24,10 +24,12 @@ import {
 import { Button, Input } from '@/components/ui'
 import { toast } from 'sonner'
 import { formatDate } from '@/shared/utils/date'
+import { AssignMentorModal } from '../components/AssignMentorModal'
 
 export function ClassesManagementPage() {
   const queryClient = useQueryClient()
   const [selectedStatus, setSelectedStatus] = useState<ClassStatus | 'All'>('All')
+  const [mentorFilter, setMentorFilter] = useState<'All' | 'Assigned' | 'Unassigned'>('All')
   const [searchTerm, setSearchTerm] = useState('')
 
   // Modals
@@ -63,9 +65,6 @@ export function ClassesManagementPage() {
   const [endTime, setEndTime] = useState('20:30')
   const [meetingLink, setMeetingLink] = useState('https://meet.google.com/')
 
-  // Selected Mentor state
-  const [assignedMentorId, setAssignedMentorId] = useState<number | ''>('')
-
   // Queries
   const { data: classesData, isLoading } = useQuery({
     queryKey: ['coordinator-classes', selectedStatus, searchTerm],
@@ -97,30 +96,6 @@ export function ClassesManagementPage() {
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.message || 'Không thể tạo lớp học.')
-    },
-  })
-
-  const assignMentorMutation = useMutation({
-    mutationFn: ({ classId, mentorId }: { classId: number; mentorId: number }) =>
-      coordinatorApi.assignMentor(classId, mentorId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['coordinator-classes'] })
-      toast.success('Phân công Mentor vào lớp học thành công!')
-      closeAllModals()
-    },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || 'Không thể phân công Mentor.')
-    },
-  })
-
-  const removeMentorMutation = useMutation({
-    mutationFn: coordinatorApi.removeMentor,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['coordinator-classes'] })
-      toast.success('Đã gỡ Mentor khỏi lớp học!')
-    },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.message || 'Không thể gỡ Mentor.')
     },
   })
 
@@ -237,7 +212,6 @@ export function ClassesManagementPage() {
 
   const openAssignMentorModal = (c: ClassDto) => {
     setSelectedClass(c)
-    setAssignedMentorId(c.mentorId || '')
     setIsAssignMentorModalOpen(true)
   }
 
@@ -270,19 +244,6 @@ export function ClassesManagementPage() {
       endDate: endDate || null,
       schedulePattern: schedulePattern.trim() || null,
       mentorId: mentorId ? Number(mentorId) : null,
-    })
-  }
-
-  const handleAssignMentorSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!selectedClass || !assignedMentorId) {
-      toast.error('Vui lòng chọn Mentor.')
-      return
-    }
-
-    assignMentorMutation.mutate({
-      classId: selectedClass.id,
-      mentorId: Number(assignedMentorId),
     })
   }
 
@@ -319,7 +280,12 @@ export function ClassesManagementPage() {
     }
   }
 
-  const classes = classesData?.items || []
+  const rawClasses = classesData?.items || []
+  const classes = rawClasses.filter((cl) => {
+    if (mentorFilter === 'Assigned') return !!cl.mentorId
+    if (mentorFilter === 'Unassigned') return !cl.mentorId
+    return true
+  })
 
   return (
     <div className="space-y-6">
@@ -350,7 +316,7 @@ export function ClassesManagementPage() {
       {/* Filters & Search */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Status Tabs */}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(['All', 'Upcoming', 'InProgress', 'Completed', 'Archived'] as const).map((st) => (
             <button
               key={st}
@@ -362,7 +328,7 @@ export function ClassesManagementPage() {
               }`}
             >
               {st === 'All'
-                ? 'Tất cả lớp'
+                ? 'Tất cả trạng thái'
                 : st === 'Upcoming'
                 ? 'Sắp diễn ra'
                 : st === 'InProgress'
@@ -372,6 +338,30 @@ export function ClassesManagementPage() {
                 : 'Lưu trữ'}
             </button>
           ))}
+
+          {/* Mentor Filter separator */}
+          <div className="h-5 w-px bg-slate-200 mx-1 hidden sm:block" />
+
+          {/* Mentor Filter Pills */}
+          <div className="flex items-center gap-1">
+            {(['All', 'Assigned', 'Unassigned'] as const).map((mf) => (
+              <button
+                key={mf}
+                onClick={() => setMentorFilter(mf)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                  mentorFilter === mf
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {mf === 'All'
+                  ? 'Tất cả Mentor'
+                  : mf === 'Assigned'
+                  ? 'Đã có Mentor'
+                  : 'Chưa có Mentor'}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Search */}
@@ -702,83 +692,11 @@ export function ClassesManagementPage() {
       )}
 
       {/* Modal 2: Assign Mentor */}
-      {isAssignMentorModalOpen && selectedClass && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-emerald-600" /> Phân Công Mentor
-              </h2>
-              <button onClick={closeAllModals} className="p-1 text-slate-400 hover:text-slate-600">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl space-y-1 text-xs">
-              <p className="font-bold text-slate-800">Lớp: {selectedClass.name}</p>
-              <p className="text-slate-500">Khóa học: {selectedClass.courseName}</p>
-              {selectedClass.mentorName && (
-                <p className="text-emerald-700 font-medium">
-                  Mentor hiện tại: <strong>{selectedClass.mentorName}</strong>
-                </p>
-              )}
-            </div>
-
-            <form onSubmit={handleAssignMentorSubmit} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700">Chọn Mentor mới</label>
-                <select
-                  value={assignedMentorId}
-                  onChange={(e) => setAssignedMentorId(Number(e.target.value))}
-                  className="w-full text-xs rounded-xl border border-slate-200 p-2.5 bg-white"
-                  required
-                >
-                  <option value="">-- Chọn Mentor --</option>
-                  {availableMentors?.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.fullName} ({m.email}) · Đang dạy {m.assignedClassesCount} lớp
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="pt-2 flex items-center justify-between">
-                {selectedClass.mentorId ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      if (confirm('Bạn có chắc muốn gỡ Mentor khỏi lớp học này?')) {
-                        removeMentorMutation.mutate(selectedClass.id)
-                        closeAllModals()
-                      }
-                    }}
-                    className="text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
-                  >
-                    Gỡ Mentor
-                  </Button>
-                ) : (
-                  <div />
-                )}
-
-                <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={closeAllModals} className="text-xs">
-                    Hủy
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    isLoading={assignMentorMutation.isPending}
-                    className="text-xs font-bold bg-emerald-600 hover:bg-emerald-700"
-                  >
-                    Xác nhận gán
-                  </Button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <AssignMentorModal
+        isOpen={isAssignMentorModalOpen}
+        onClose={closeAllModals}
+        classItem={selectedClass}
+      />
 
       {/* Modal 3: Schedule Builder (Generate Sessions) */}
       {isScheduleModalOpen && selectedClass && (

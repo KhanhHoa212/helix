@@ -1,0 +1,92 @@
+using Helix.Application.Features.Submissions.Commands.CreateSubmission;
+using Helix.Application.Features.Submissions.Commands.WithdrawSubmission;
+using Helix.Application.Features.Submissions.Queries.GetSubmissionById;
+using Helix.Application.Features.Submissions.Queries.GetSubmissionFileAccessUrl;
+using Helix.Application.Features.Submissions.Queries.GetSubmissions;
+using Helix.Shared.Constants;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Helix.API.Controllers;
+
+[Authorize]
+public class SubmissionsController : BaseApiController
+{
+    private const long RequestSizeLimitBytes = 55 * 1024 * 1024;
+    private readonly IMediator _mediator;
+
+    public SubmissionsController(IMediator mediator)
+    {
+        _mediator = mediator;
+    }
+
+    [HttpPost]
+    [Authorize(Roles = Roles.Student)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(RequestSizeLimitBytes)]
+    public async Task<IActionResult> Submit(
+        [FromForm] CreateSubmissionRequest request,
+        [FromHeader(Name = "Idempotency-Key")] Guid idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        var uploads = request.Files.Select(file => new SubmissionUpload(
+            file.OpenReadStream(), file.FileName, file.ContentType, file.Length)).ToList();
+
+        try
+        {
+            var command = new CreateSubmissionCommand(request.AssignmentId, request.TextResponse, uploads, idempotencyKey);
+            return Ok(await _mediator.Send(command, cancellationToken));
+        }
+        finally
+        {
+            foreach (var upload in uploads)
+            {
+                await upload.Stream.DisposeAsync();
+            }
+        }
+    }
+
+    [HttpDelete("{submissionId:long}")]
+    [Authorize(Roles = Roles.Student)]
+    public async Task<IActionResult> Withdraw(
+        long submissionId,
+        [FromBody] WithdrawSubmissionRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(
+            new WithdrawSubmissionCommand(submissionId, request.ExpectedUpdatedAt), cancellationToken));
+
+    [HttpGet("{submissionId:long}")]
+    [Authorize(Roles = Roles.Student + "," + Roles.Mentor)]
+    public async Task<IActionResult> GetById(long submissionId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetSubmissionByIdQuery(submissionId), cancellationToken));
+
+    [HttpGet]
+    [Authorize(Roles = Roles.Student + "," + Roles.Mentor)]
+    public async Task<IActionResult> GetSubmissions(
+        [FromQuery] GetSubmissionsQuery query,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(query, cancellationToken));
+
+    [HttpGet("{submissionId:long}/files/{fileId:long}/access-url")]
+    [Authorize(Roles = Roles.Student + "," + Roles.Mentor)]
+    public async Task<IActionResult> GetFileAccessUrl(
+        long submissionId,
+        long fileId,
+        CancellationToken cancellationToken) =>
+        Ok(new
+        {
+            url = await _mediator.Send(
+                new GetSubmissionFileAccessUrlQuery(submissionId, fileId), cancellationToken),
+            expiresInMinutes = 15
+        });
+}
+
+public record WithdrawSubmissionRequest(DateTimeOffset ExpectedUpdatedAt);
+
+public sealed class CreateSubmissionRequest
+{
+    public long AssignmentId { get; set; }
+    public string? TextResponse { get; set; }
+    public List<IFormFile> Files { get; set; } = [];
+}

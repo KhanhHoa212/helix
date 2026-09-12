@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Helix.API\Helix.API.csproj" />
     <ProjectReference Include="..\..\src\Helix.Application\Helix.Application.csproj" />
     <ProjectReference Include="..\..\src\Helix.Domain\Helix.Domain.csproj" />
     <ProjectReference Include="..\..\src\Helix.Shared\Helix.Shared.csproj" />

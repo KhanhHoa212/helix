@@ -13,8 +13,9 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
         {
             table.HasCheckConstraint("ck_assignments_status", "status IN ('draft', 'published', 'past_due', 'closed')");
             table.HasCheckConstraint("ck_assignments_max_score", "max_score >= 0");
-            table.HasCheckConstraint("ck_assignments_late_penalty", "late_penalty_percent BETWEEN 0 AND 100");
-            table.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count >= 0");
+            table.HasCheckConstraint("ck_assignments_late_penalty", "allow_late_submission = FALSE AND late_penalty_percent = 0");
+            table.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count BETWEEN 0 AND 2");
+            table.HasCheckConstraint("ck_assignments_resubmission_policy", "allow_resubmission = TRUE OR max_resubmission_count = 0");
             table.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files >= 1");
         });
 
@@ -53,7 +54,10 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
         builder.Property(a => a.MaxSubmissionFiles).HasColumnName("max_submission_files").HasDefaultValue((short)1);
         builder.Property(a => a.CreatedBy).HasColumnName("created_by").IsRequired();
         builder.Property(a => a.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
-        builder.Property(a => a.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+        builder.Property(a => a.UpdatedAt)
+            .HasColumnName("updated_at")
+            .HasDefaultValueSql("CURRENT_TIMESTAMP")
+            .IsConcurrencyToken();
 
         builder.HasIndex(a => new { a.ClassId, a.Status }).HasDatabaseName("idx_assignments_class_status");
         builder.HasIndex(a => a.Deadline).HasDatabaseName("idx_assignments_deadline");

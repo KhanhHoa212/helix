@@ -15,6 +15,10 @@ public class Submission : BaseEntity
 
     public short AttemptNumber { get; set; } = 1;
 
+    public Guid? IdempotencyKey { get; set; }
+
+    public string? RequestFingerprint { get; set; }
+
     public string? TextResponse { get; set; }
 
     public DateTimeOffset? SubmittedAt { get; set; }

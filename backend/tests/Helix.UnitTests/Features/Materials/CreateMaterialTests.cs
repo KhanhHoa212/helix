@@ -1,0 +1,98 @@
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Materials.Commands.CreateMaterial;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using Helix.UnitTests.TestSupport;
+using Moq;
+
+namespace Helix.UnitTests.Features.Materials;
+
+public class CreateMaterialTests
+{
+    [Fact]
+    public void Validate_WhenLinkUsesHttp_IsInvalid()
+    {
+        // Arrange
+        var validator = new CreateMaterialCommandValidator();
+        var command = new CreateMaterialCommand(
+            1, "Link", null, FileType.Link, 1, MaterialLevel.All,
+            null, null, null, null, "http://example.com");
+
+        // Act
+        var result = validator.Validate(command);
+
+        // Assert
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public async Task Handle_WithFile_UploadsToR2AndStoresKey()
+    {
+        // Arrange
+        var fixture = CreateFixture();
+        var handler = fixture.CreateHandler();
+        var command = new CreateMaterialCommand(
+            10, "Lesson", null, FileType.Pdf, 1, MaterialLevel.All,
+            new MemoryStream([1, 2]), "lesson.pdf", "application/pdf", 2, null);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(FileType.Pdf, result.FileType);
+        Assert.Single(fixture.Materials);
+        Assert.Equal("materials/lesson.pdf", fixture.Materials[0].FileUrl);
+    }
+
+    [Fact]
+    public async Task Handle_WithUnassignedMentor_ThrowsForbiddenBeforeUpload()
+    {
+        // Arrange
+        var fixture = CreateFixture(classMentorId: 8);
+        var handler = fixture.CreateHandler();
+        var command = new CreateMaterialCommand(
+            10, "Lesson", null, FileType.Pdf, 1, MaterialLevel.All,
+            new MemoryStream([1]), "lesson.pdf", "application/pdf", 1, null);
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => handler.Handle(command, CancellationToken.None));
+
+        // Assert
+        Assert.IsType<ForbiddenAccessException>(exception);
+        fixture.Storage.Verify(service => service.UploadFileAsync(
+            It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static Fixture CreateFixture(long classMentorId = 2)
+    {
+        var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
+        var classEntity = new Class { Id = 10, MentorId = classMentorId };
+        var skill = new SkillArea { Id = 1, Name = "Reading" };
+        var materials = new List<Material>();
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
+        context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);
+        context.SetupGet(item => item.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea> { skill }).Object);
+        context.SetupGet(item => item.Materials).Returns(MockDbSetFactory.Create(materials).Object);
+        context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
+        currentUser.SetupGet(item => item.UserId).Returns("2");
+        var storage = new Mock<IFileStorageService>();
+        storage.Setup(service => service.UploadFileAsync(
+                It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("materials/lesson.pdf");
+        return new Fixture(context, currentUser, storage, materials);
+    }
+
+    private sealed record Fixture(
+        Mock<IApplicationDbContext> Context,
+        Mock<ICurrentUserService> CurrentUser,
+        Mock<IFileStorageService> Storage,
+        IList<Material> Materials)
+    {
+        public CreateMaterialCommandHandler CreateHandler() => new(Context.Object, CurrentUser.Object, Storage.Object);
+    }
+}

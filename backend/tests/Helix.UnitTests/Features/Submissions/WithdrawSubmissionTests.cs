@@ -1,0 +1,89 @@
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Submissions.Commands.WithdrawSubmission;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using Helix.UnitTests.TestSupport;
+using Microsoft.Extensions.Logging;
+using Moq;
+
+namespace Helix.UnitTests.Features.Submissions;
+
+public class WithdrawSubmissionTests
+{
+    private static readonly DateTimeOffset Version = new(2026, 9, 12, 0, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Handle_BeforeDeadline_RemovesCurrentContentAndStorageObject()
+    {
+        var fixture = CreateFixture(new DateTime(2026, 9, 12, 0, 0, 0, DateTimeKind.Utc));
+
+        var result = await fixture.Handler.Handle(new WithdrawSubmissionCommand(5, Version), CancellationToken.None);
+
+        Assert.Equal(SubmissionStatus.NotSubmitted, result.Status);
+        Assert.Null(fixture.Submission.TextResponse);
+        Assert.Empty(fixture.Submission.Files);
+        fixture.Storage.Verify(service => service.DeleteFileAsync("submissions/answer.pdf", CancellationToken.None), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_AtDeadline_RejectsRemoval()
+    {
+        var fixture = CreateFixture(new DateTime(2026, 9, 13, 0, 0, 0, DateTimeKind.Utc));
+
+        var exception = await Record.ExceptionAsync(() => fixture.Handler.Handle(
+            new WithdrawSubmissionCommand(5, Version), CancellationToken.None));
+
+        Assert.IsType<ConflictException>(exception);
+        Assert.Equal(SubmissionStatus.Submitted, fixture.Submission.Status);
+        fixture.Storage.Verify(service => service.DeleteFileAsync(
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static Fixture CreateFixture(DateTime now)
+    {
+        var student = new User { Id = 3, FullName = "Student", Role = UserRole.Student, Status = UserStatus.Active };
+        var assignment = new Assignment
+        {
+            Id = 1,
+            Title = "Essay",
+            Deadline = new DateTimeOffset(2026, 9, 13, 0, 0, 0, TimeSpan.Zero)
+        };
+        var file = new SubmissionFile { Id = 9, SubmissionId = 5, FileName = "answer.pdf", FileUrl = "submissions/answer.pdf" };
+        var submission = new Submission
+        {
+            Id = 5,
+            AssignmentId = assignment.Id,
+            Assignment = assignment,
+            StudentId = student.Id,
+            AttemptNumber = 1,
+            TextResponse = "Answer",
+            Status = SubmissionStatus.Submitted,
+            UpdatedAt = Version,
+            Files = new List<SubmissionFile> { file }
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { student }).Object);
+        context.SetupGet(item => item.Submissions).Returns(MockDbSetFactory.Create(new List<Submission> { submission }).Object);
+        context.SetupGet(item => item.SubmissionFiles).Returns(MockDbSetFactory.Create(new List<SubmissionFile> { file }).Object);
+        context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
+        currentUser.SetupGet(item => item.UserId).Returns(student.Id.ToString());
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(item => item.UtcNow).Returns(now);
+        var storage = new Mock<IFileStorageService>();
+        storage.Setup(service => service.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var logger = new Mock<ILogger<WithdrawSubmissionCommandHandler>>();
+        return new Fixture(
+            submission,
+            storage,
+            new WithdrawSubmissionCommandHandler(context.Object, currentUser.Object, clock.Object, storage.Object, logger.Object));
+    }
+
+    private sealed record Fixture(
+        Submission Submission,
+        Mock<IFileStorageService> Storage,
+        WithdrawSubmissionCommandHandler Handler);
+}

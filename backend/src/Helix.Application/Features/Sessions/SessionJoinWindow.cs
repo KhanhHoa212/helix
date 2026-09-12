@@ -1,0 +1,14 @@
+namespace Helix.Application.Features.Sessions;
+
+internal static class SessionJoinWindow
+{
+    private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
+
+    public static bool CanJoin(DateOnly date, TimeOnly start, DateTime utcNow)
+    {
+        var startLocal = date.ToDateTime(start, DateTimeKind.Unspecified);
+        var startUtc = new DateTimeOffset(startLocal, VietnamOffset).UtcDateTime;
+        var normalizedNow = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        return normalizedNow >= startUtc.AddMinutes(-15);
+    }
+}

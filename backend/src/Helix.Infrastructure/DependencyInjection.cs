@@ -8,6 +8,7 @@ using Helix.Infrastructure.Identity;
 using Helix.Infrastructure.Options;
 using Helix.Infrastructure.Persistence;
 using Helix.Infrastructure.Services;
+using Helix.Shared.Constants;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -58,11 +59,21 @@ public static class DependencyInjection
             };
         });
 
+        // Authorization policies (Member 5 infrastructure).
+        // Role claims are issued in canonical PascalCase matching Roles.* (see Auth handlers) —
+        // identical to DB enum names and frontend ROLES. See Policies for the mapping.
+        services.AddAuthorizationBuilder()
+            .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(Roles.Admin))
+            .AddPolicy(Policies.CoordinatorOrAbove, policy => policy.RequireRole(Roles.Admin, Roles.Coordinator))
+            .AddPolicy(Policies.MentorOrAbove, policy => policy.RequireRole(Roles.Admin, Roles.Coordinator, Roles.Mentor))
+            .AddPolicy(Policies.StudentOrAbove, policy => policy.RequireRole(Roles.Admin, Roles.Coordinator, Roles.Mentor, Roles.Student));
+
         // Services
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IGoogleAuthService, GoogleAuthService>();
         services.AddSingleton<IDateTimeService, DateTimeService>();
+        services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
 
         // Cloudflare R2 Storage (S3-compatible). Fail-fast on misconfiguration
         // instead of silently running with dummy credentials.
@@ -87,6 +98,12 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IFileStorageService, CloudflareR2StorageService>();
+
+        // SMTP email (Member 5 infrastructure). Bound but NOT validated on startup:
+        // email is best-effort and must never prevent the API from booting.
+        // SmtpEmailService throws a clear error at send-time when unconfigured.
+        services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
+        services.AddScoped<IEmailService, SmtpEmailService>();
 
         return services;
     }

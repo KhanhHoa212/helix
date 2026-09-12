@@ -49,6 +49,16 @@ AddOverride("R2:PublicUrl", "R2__PublicUrl", "R2_PUBLIC_URL");
 AddOverride("R2:MaxFileSizeBytes", "R2__MaxFileSizeBytes", "R2_MAX_FILE_SIZE_BYTES");
 AddOverride("R2:PresignedUrlExpiryMinutes", "R2__PresignedUrlExpiryMinutes", "R2_PRESIGNED_URL_EXPIRY_MINUTES");
 
+// SMTP email (optional best-effort infra — unset values fall back to appsettings.json defaults)
+AddOverride("Smtp:Host", "Smtp__Host", "SMTP_HOST");
+AddOverride("Smtp:Port", "Smtp__Port", "SMTP_PORT");
+AddOverride("Smtp:Username", "Smtp__Username", "SMTP_USERNAME");
+AddOverride("Smtp:Password", "Smtp__Password", "SMTP_PASSWORD");
+AddOverride("Smtp:FromEmail", "Smtp__FromEmail", "SMTP_FROM_EMAIL");
+AddOverride("Smtp:FromName", "Smtp__FromName", "SMTP_FROM_NAME");
+AddOverride("Smtp:EnableSsl", "Smtp__EnableSsl", "SMTP_ENABLE_SSL");
+AddOverride("Smtp:TimeoutSeconds", "Smtp__TimeoutSeconds", "SMTP_TIMEOUT_SECONDS");
+
 if (inMemoryOverrides.Count > 0)
 {
     builder.Configuration.AddInMemoryCollection(inMemoryOverrides);
@@ -59,7 +69,11 @@ builder.Host.UseSerilog((context, configuration) =>
     configuration.ReadFrom.Configuration(context.Configuration));
 
 // Add services
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    });
 builder.Services.AddEndpointsApiExplorer();
 
 // Layer DI registration

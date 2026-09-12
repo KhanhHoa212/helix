@@ -95,6 +95,68 @@ public class ApplicationDbContextInitializer
 
             _logger.LogInformation("Dev admin user ({Email}) seeded successfully.", devEmail);
         }
+
+        // Seed test accounts for manual login across roles
+        var testUsers = new List<(string Email, string FullName, UserRole Role)>
+        {
+            // Coordinators (2)
+            ("coordinator@helix.com", "Nguyễn Thị Mai", UserRole.Coordinator),
+            ("coordinator2@helix.com", "Trần Văn Hưng", UserRole.Coordinator),
+
+            // Mentors (4)
+            ("mentor1@helix.com", "Lê Hoàng Nam", UserRole.Mentor),
+            ("mentor2@helix.com", "Phạm Thùy Linh", UserRole.Mentor),
+            ("mentor3@helix.com", "Đỗ Minh Đức", UserRole.Mentor),
+            ("mentor4@helix.com", "Vũ Hải Yến", UserRole.Mentor),
+
+            // Hope School Representatives (2)
+            ("hoperep@helix.com", "Cô Hoàng Lan", UserRole.HopeSchoolRepresentative),
+            ("hoperep2@helix.com", "Thầy Nguyễn Văn Bình", UserRole.HopeSchoolRepresentative),
+
+            // Students (10)
+            ("student1@helix.com", "Nguyễn Văn An", UserRole.Student),
+            ("student2@helix.com", "Trần Thị Bình", UserRole.Student),
+            ("student3@helix.com", "Lê Quốc Cường", UserRole.Student),
+            ("student4@helix.com", "Phạm Thùy Dung", UserRole.Student),
+            ("student5@helix.com", "Hoàng Minh Em", UserRole.Student),
+            ("student6@helix.com", "Đặng Thu Giang", UserRole.Student),
+            ("student7@helix.com", "Bùi Thế Hùng", UserRole.Student),
+            ("student8@helix.com", "Đỗ Hải Yến", UserRole.Student),
+            ("student9@helix.com", "Ngô Gia Kiên", UserRole.Student),
+            ("student10@helix.com", "Lương Thảo Linh", UserRole.Student),
+        };
+
+        var emails = testUsers.Select(x => x.Email.ToLower()).ToList();
+        var existingEmails = await _context.Users
+            .Where(u => emails.Contains(u.Email.ToLower()))
+            .Select(u => u.Email.ToLower())
+            .ToListAsync();
+
+        var usersToAdd = new List<User>();
+        string? defaultPasswordHash = null;
+
+        foreach (var (email, fullName, role) in testUsers)
+        {
+            if (!existingEmails.Contains(email.ToLower()))
+            {
+                defaultPasswordHash ??= _identityService.HashPassword("Helix@123");
+                usersToAdd.Add(new User
+                {
+                    FullName = fullName,
+                    Email = email,
+                    PasswordHash = defaultPasswordHash,
+                    Role = role,
+                    Status = UserStatus.Active
+                });
+            }
+        }
+
+        if (usersToAdd.Count > 0)
+        {
+            _context.Users.AddRange(usersToAdd);
+            await _context.SaveChangesAsync();
+            _logger.LogInformation("Seeded {Count} test accounts successfully (Password: Helix@123).", usersToAdd.Count);
+        }
     }
 }
 

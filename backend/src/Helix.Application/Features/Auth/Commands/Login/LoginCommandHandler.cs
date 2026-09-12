@@ -44,7 +44,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
-        var roleString = user.Role.ToString().ToLowerInvariant();
+        // Canonical PascalCase — must match Roles.* (policies), frontend ROLES and AuthUserDto. Do NOT lowercase.
+        var roleString = user.Role.ToString();
         var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
         var refreshTokenString = _tokenService.GenerateRefreshToken();
         var expiresAt = DateTimeOffset.UtcNow.AddDays(7);

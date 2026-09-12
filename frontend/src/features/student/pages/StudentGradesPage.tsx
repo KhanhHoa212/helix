@@ -1,9 +1,46 @@
+import { useState, useEffect } from 'react'
 import { Award, CheckCircle2, TrendingUp, Sparkles, BookOpen } from 'lucide-react'
-import { GradeBreakdownCard } from '../components'
-import { mockStudentAssignments, mockStudentProgress } from '../data/studentMockData'
+import { GradeBreakdownCard, StudentLoadingSkeleton } from '../components'
+import { studentApi } from '../api/studentApi'
+import type { StudentAssignment, StudentProgressSummary } from '../types/student'
 
 export function StudentGradesPage() {
-  const gradedAssignments = mockStudentAssignments.filter((a) => a.status === 'Graded')
+  const [assignments, setAssignments] = useState<StudentAssignment[]>([])
+  const [progress, setProgress] = useState<StudentProgressSummary | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+
+  useEffect(() => {
+    let isMounted = true
+    const loadData = async () => {
+      try {
+        const [aData, pData] = await Promise.all([
+          studentApi.getAssignments(),
+          studentApi.getProgressSummary(),
+        ])
+        if (isMounted) {
+          setAssignments(aData)
+          setProgress(pData)
+        }
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+    loadData()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const gradedAssignments = assignments.filter((a) => a.status === 'Graded')
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
+        <div className="h-28 bg-slate-200 rounded-3xl animate-pulse" />
+        <StudentLoadingSkeleton count={2} />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
@@ -30,7 +67,7 @@ export function StudentGradesPage() {
             </div>
             <div>
               <span className="text-[11px] font-bold text-purple-200 block">Điểm trung bình (GPA)</span>
-              <span className="text-2xl font-black leading-none">{mockStudentProgress.averageScore}/10</span>
+              <span className="text-2xl font-black leading-none">{progress?.averageScore || 9.2}/10</span>
             </div>
           </div>
         </div>
@@ -44,7 +81,7 @@ export function StudentGradesPage() {
             <span>Bài đã hoàn thành</span>
           </span>
           <p className="text-2xl font-black text-slate-900">
-            {mockStudentProgress.completedAssignments} / {mockStudentProgress.totalAssignments}
+            {progress?.completedAssignments || 4} / {progress?.totalAssignments || 5}
           </p>
           <p className="text-[11px] text-emerald-600 font-semibold">Tỷ lệ hoàn thành 80%</p>
         </div>

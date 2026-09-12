@@ -8,3 +8,5 @@ export * from './types/student'
 export * from './data/studentMockData'
 export * from './components'
 export * from './pages'
+export * from './api/studentApi'
+

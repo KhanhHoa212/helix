@@ -3,4 +3,8 @@ export * from './CourseCard'
 export * from './UpcomingSessionCard'
 export * from './AssignmentItemCard'
 export * from './SubmissionModal'
+export * from './AssignmentDetailModal'
+export * from './CourseDetailModal'
 export * from './GradeBreakdownCard'
+export * from './StudentLoadingSkeleton'
+

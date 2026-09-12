@@ -27,6 +27,12 @@ export interface StudentCourse {
   description: string
   bannerGradient: string
   category: 'Communication' | 'Pronunciation' | 'Grammar' | 'AI Speaking'
+  syllabusModules?: {
+    moduleNumber: number
+    title: string
+    sessionCount: number
+    keyTopics: string[]
+  }[]
 }
 
 export interface StudentSession {
@@ -43,6 +49,9 @@ export interface StudentSession {
   materials: SessionMaterial[]
   attendanceStatus?: AttendanceStatus
   notes?: string
+  assignmentId?: string
+  assignmentTitle?: string
+  assignmentStatus?: AssignmentStatus
 }
 
 export interface AssignmentSubmission {
@@ -59,6 +68,11 @@ export interface StudentAssignment {
   id: string
   courseId: string
   courseTitle: string
+  sessionId?: string
+  sessionTitle?: string
+  referenceMaterialTitle?: string
+  referenceMaterialUrl?: string
+  referenceMaterialType?: 'pdf' | 'slide' | 'audio' | 'video' | 'doc'
   title: string
   description: string
   deadline: string // ISO string

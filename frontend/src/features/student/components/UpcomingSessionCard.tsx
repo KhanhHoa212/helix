@@ -6,9 +6,14 @@ import type { StudentSession } from '../types/student'
 interface UpcomingSessionCardProps {
   session: StudentSession
   featured?: boolean
+  onOpenAssignment?: (assignmentId: string) => void
 }
 
-export function UpcomingSessionCard({ session, featured = false }: UpcomingSessionCardProps) {
+export function UpcomingSessionCard({
+  session,
+  featured = false,
+  onOpenAssignment,
+}: UpcomingSessionCardProps) {
   // Format readable time
   const formatDateTime = (dateStr: string) => {
     try {
@@ -119,9 +124,58 @@ export function UpcomingSessionCard({ session, featured = false }: UpcomingSessi
         </div>
       )}
 
+      {/* Attached Homework Assignment (Connecting Learning Loop) */}
+      {session.assignmentTitle && (
+        <div className="pt-1 pb-3">
+          <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 bg-amber-200/60 px-2 py-0.5 rounded-md">
+                  Bài tập sau buổi học
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    session.assignmentStatus === 'Graded'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : session.assignmentStatus === 'Submitted'
+                      ? 'bg-sky-100 text-sky-800'
+                      : 'bg-orange-100 text-orange-800'
+                  }`}
+                >
+                  {session.assignmentStatus === 'Graded'
+                    ? 'Đã chấm'
+                    : session.assignmentStatus === 'Submitted'
+                    ? 'Đã nộp'
+                    : 'Cần làm'}
+                </span>
+              </div>
+              <p className="font-bold text-slate-900 truncate">
+                {session.assignmentTitle}
+              </p>
+            </div>
+
+            {onOpenAssignment && session.assignmentId && (
+              <button
+                type="button"
+                onClick={() => onOpenAssignment(session.assignmentId!)}
+                className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shrink-0 flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+              >
+                <span>
+                  {session.assignmentStatus === 'Graded'
+                    ? 'Xem điểm & Lời phê'
+                    : session.assignmentStatus === 'Submitted'
+                    ? 'Xem bài đã nộp'
+                    : 'Làm bài tập ngay'}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Direct Google Meet / Classroom Join Button */}
       {session.status !== 'Completed' && (
-        <div className="pt-2 flex items-center gap-3">
+        <div className="pt-1 flex items-center gap-3">
           <a
             href={session.meetingUrl}
             target="_blank"
@@ -130,7 +184,7 @@ export function UpcomingSessionCard({ session, featured = false }: UpcomingSessi
           >
             <Button
               variant="primary"
-              className="w-full text-xs font-bold py-2.5 flex items-center justify-center gap-2 shadow-xs"
+              className="w-full min-h-[44px] text-xs font-bold py-2.5 flex items-center justify-center gap-2 shadow-xs cursor-pointer"
             >
               <Video className="w-4 h-4" />
               <span>Vào phòng học trực tuyến</span>

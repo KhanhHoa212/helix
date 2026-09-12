@@ -67,11 +67,19 @@ export function AssignmentItemCard({
           {assignment.description}
         </p>
 
-        <div className="flex items-center gap-4 text-xs text-slate-400 pt-1">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400 pt-1">
           <span className="flex items-center gap-1 text-slate-500 font-medium">
             <Clock className="w-3.5 h-3.5 text-orange-500" />
             Hạn nộp: <strong className="text-slate-700">{formatDeadline(assignment.deadline)}</strong>
           </span>
+
+          {assignment.referenceMaterialTitle && (
+            <span className="flex items-center gap-1 text-sky-600 bg-sky-50 px-2 py-0.5 rounded-md font-semibold text-[11px] truncate max-w-xs">
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>Học liệu: {assignment.referenceMaterialTitle}</span>
+            </span>
+          )}
+
           {assignment.submission?.fileName && (
             <span className="flex items-center gap-1 text-slate-500 truncate max-w-xs">
               <FileText className="w-3.5 h-3.5 text-slate-400" />
@@ -87,25 +95,26 @@ export function AssignmentItemCard({
           <Button
             variant="outline"
             onClick={() => onViewGradeClick(assignment)}
-            className="w-full sm:w-auto text-xs font-bold border-sky-200 text-sky-700 hover:bg-sky-50 flex items-center justify-center gap-1.5"
+            className="w-full sm:w-auto min-h-[44px] text-xs font-bold border-sky-200 text-sky-700 hover:bg-sky-50 flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Award className="w-3.5 h-3.5" />
-            <span>Xem nhận xét</span>
+            <Award className="w-3.5 h-3.5 text-amber-500" />
+            <span>Xem điểm & Lời phê</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </Button>
         ) : assignment.status === 'Submitted' ? (
           <Button
             variant="outline"
             onClick={() => onSubmitClick(assignment)}
-            className="w-full sm:w-auto text-xs font-bold border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5"
+            className="w-full sm:w-auto min-h-[44px] text-xs font-bold border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <span>Nộp lại bài</span>
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+            <span>Xem bài / Nộp lại</span>
           </Button>
         ) : (
           <Button
             variant="primary"
             onClick={() => onSubmitClick(assignment)}
-            className="w-full sm:w-auto text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs"
+            className="w-full sm:w-auto min-h-[44px] text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
           >
             <UploadCloud className="w-4 h-4" />
             <span>Nộp bài ngay</span>

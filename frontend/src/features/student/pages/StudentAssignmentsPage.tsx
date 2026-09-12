@@ -1,15 +1,31 @@
-import { useState } from 'react'
-import { ListTodo, CheckCircle2, Award, Clock } from 'lucide-react'
-import { AssignmentItemCard, SubmissionModal, GradeBreakdownCard } from '../components'
-import { mockStudentAssignments } from '../data/studentMockData'
+import { useState, useEffect } from 'react'
+import { ListTodo, Clock, Sparkles } from 'lucide-react'
+import { AssignmentItemCard, AssignmentDetailModal, StudentLoadingSkeleton } from '../components'
+import { studentApi } from '../api/studentApi'
 import type { StudentAssignment } from '../types/student'
 
 export function StudentAssignmentsPage() {
-  const [assignments, setAssignments] = useState<StudentAssignment[]>(mockStudentAssignments)
+  const [assignments, setAssignments] = useState<StudentAssignment[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'all' | 'Pending' | 'Submitted' | 'Graded'>('all')
-  const [selectedForSubmit, setSelectedForSubmit] = useState<StudentAssignment | null>(null)
-  const [selectedForGradeView, setSelectedForGradeView] = useState<StudentAssignment | null>(null)
-  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false)
+  const [selectedAssignment, setSelectedAssignment] = useState<StudentAssignment | null>(null)
+  const [isModalOpen, setIsModalOpen] = useState(false)
+
+  useEffect(() => {
+    let isMounted = true
+    const loadAssignments = async () => {
+      try {
+        const data = await studentApi.getAssignments()
+        if (isMounted) setAssignments(data)
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+    loadAssignments()
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   const pendingCount = assignments.filter((a) => a.status === 'Pending').length
   const submittedCount = assignments.filter((a) => a.status === 'Submitted').length
@@ -20,15 +36,9 @@ export function StudentAssignmentsPage() {
     return a.status === activeTab
   })
 
-  const handleOpenSubmit = (assignment: StudentAssignment) => {
-    setSelectedForSubmit(assignment)
-    setIsSubmitModalOpen(true)
-  }
-
-  const handleViewGrade = (assignment: StudentAssignment) => {
-    setSelectedForGradeView(assignment)
-    // Scroll smoothly to feedback breakdown if needed
-    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })
+  const handleOpenDetail = (assignment: StudentAssignment) => {
+    setSelectedAssignment(assignment)
+    setIsModalOpen(true)
   }
 
   const handleSuccessSubmit = (
@@ -54,6 +64,29 @@ export function StudentAssignmentsPage() {
     )
   }
 
+  const handleWithdraw = (assignmentId: string) => {
+    setAssignments((prev) =>
+      prev.map((item) =>
+        item.id === assignmentId
+          ? {
+              ...item,
+              status: 'Pending',
+              submission: undefined,
+            }
+          : item
+      )
+    )
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
+        <div className="h-28 bg-slate-200 rounded-3xl animate-pulse" />
+        <StudentLoadingSkeleton type="session" count={3} />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
       {/* Header Banner */}
@@ -68,7 +101,7 @@ export function StudentAssignmentsPage() {
               <span>Danh sách bài tập & Nộp bài</span>
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 max-w-xl leading-relaxed">
-              Hoàn thành các bài tập về nhà, ghi âm phát âm và tải file bài làm để nhận điểm thưởng và lời nhận xét chi tiết từ Mentor.
+              Làm bài tập về nhà, ghi âm phản xạ phát âm và xem lời nhận xét chi tiết, lời khen từ Mentor trường Hy Vọng.
             </p>
           </div>
 
@@ -81,7 +114,7 @@ export function StudentAssignmentsPage() {
         </div>
 
         {/* Filter Tabs */}
-        <div className="pt-2 flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-2xl self-start max-w-fit border-t border-slate-100 overflow-x-auto">
+        <div className="pt-2 flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-2xl self-start max-w-full border-t border-slate-100 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab('all')}
@@ -113,7 +146,7 @@ export function StudentAssignmentsPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Đã nộp ({submittedCount})
+            Chờ chấm ({submittedCount})
           </button>
           <button
             type="button"
@@ -129,52 +162,33 @@ export function StudentAssignmentsPage() {
         </div>
       </div>
 
-      {/* Assignments List */}
+      {/* Assignment Items List */}
       <div className="space-y-4">
         {filteredAssignments.map((assignment) => (
           <AssignmentItemCard
             key={assignment.id}
             assignment={assignment}
-            onSubmitClick={handleOpenSubmit}
-            onViewGradeClick={handleViewGrade}
+            onSubmitClick={handleOpenDetail}
+            onViewGradeClick={handleOpenDetail}
           />
         ))}
 
         {filteredAssignments.length === 0 && (
           <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 text-slate-400 space-y-2">
-            <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500" />
-            <h3 className="font-bold text-sm text-slate-700">Không có bài tập trong mục này</h3>
-            <p className="text-xs">Em đã hoàn thành tốt các nhiệm vụ của mình!</p>
+            <Sparkles className="w-10 h-10 mx-auto text-slate-300" />
+            <h3 className="font-bold text-sm text-slate-700">Không có bài tập nào trong mục này</h3>
+            <p className="text-xs">Em đã hoàn thành xuất sắc hoặc hãy chọn tab khác nhé!</p>
           </div>
         )}
       </div>
 
-      {/* Selected Grade Feedback View Panel */}
-      {selectedForGradeView && (
-        <div className="space-y-2 pt-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
-              <Award className="w-5 h-5 text-sky-600" />
-              <span>Chi tiết nhận xét của Thầy/Cô</span>
-            </h3>
-            <button
-              type="button"
-              onClick={() => setSelectedForGradeView(null)}
-              className="text-xs font-bold text-slate-400 hover:text-slate-600"
-            >
-              Đóng xem
-            </button>
-          </div>
-          <GradeBreakdownCard assignment={selectedForGradeView} />
-        </div>
-      )}
-
-      {/* Submission Modal Popup */}
-      <SubmissionModal
-        isOpen={isSubmitModalOpen}
-        assignment={selectedForSubmit}
-        onClose={() => setIsSubmitModalOpen(false)}
+      {/* Interactive All-in-One Assignment Modal */}
+      <AssignmentDetailModal
+        isOpen={isModalOpen}
+        assignment={selectedAssignment}
+        onClose={() => setIsModalOpen(false)}
         onSuccessSubmit={handleSuccessSubmit}
+        onWithdraw={handleWithdraw}
       />
     </div>
   )

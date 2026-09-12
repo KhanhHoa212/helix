@@ -5,3 +5,4 @@
  */
 
 export { default as StudentDashboardPage } from './pages/StudentDashboardPage'
+export { LearningProfileWizard } from './pages/LearningProfileWizard'

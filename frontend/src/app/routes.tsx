@@ -9,7 +9,7 @@ import { ProtectedRoute, useAuth } from '@/features/auth'
 import { ROLES, ROUTES } from '@/shared/constants'
 
 // Feature pages (Feature-based structure)
-import { StudentDashboardPage } from '@/features/student'
+import { StudentDashboardPage, LearningProfileWizard } from '@/features/student'
 import { MentorDashboardPage } from '@/features/mentor'
 import { CoordinatorDashboardPage } from '@/features/coordinator'
 import { HopeSchoolDashboardPage } from '@/features/hope-school'
@@ -59,6 +59,7 @@ function AppRoutes() {
           {/* Student Routes */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.STUDENT]} />}>
             <Route path={ROUTES.STUDENT_DASHBOARD} element={<StudentDashboardPage />} />
+            <Route path="/student/profile" element={<LearningProfileWizard />} />
             <Route path="/student" element={<Navigate to={ROUTES.STUDENT_DASHBOARD} replace />} />
           </Route>
 

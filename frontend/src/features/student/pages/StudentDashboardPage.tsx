@@ -1,4 +1,7 @@
 import { useAuth } from '@/features/auth'
+import { useQuery } from '@tanstack/react-query'
+import { Navigate, Link } from 'react-router-dom'
+import { getMyProfile } from '../api/studentProfileApi'
 import {
   GraduationCap,
   Sparkles,
@@ -14,6 +17,19 @@ import { Button } from '@/components/ui'
 
 export function StudentDashboardPage() {
   const { user } = useAuth()
+  
+  const { data: profile, isLoading } = useQuery({
+    queryKey: ['myProfile'],
+    queryFn: getMyProfile,
+  })
+
+  if (isLoading) {
+    return <div>Loading...</div>
+  }
+
+  if (!profile || !profile.isCompleted) {
+    return <Navigate to="/student/profile" replace />
+  }
 
   return (
     <div className="space-y-6">
@@ -30,21 +46,21 @@ export function StudentDashboardPage() {
           <p className="text-sm text-orange-100 leading-relaxed">
             Hôm nay bạn có 1 buổi học với Mentor và 2 bài tập phát âm đang chờ hoàn thành. Hãy cùng bắt đầu nhé!
           </p>
-          <div className="pt-2 flex flex-wrap gap-3">
-            <Button
-              variant="primary"
-              className="bg-white text-orange-600 hover:bg-orange-50 border-white shadow-sm font-bold text-xs"
-            >
-              <Bot className="w-4 h-4 mr-1.5 text-orange-500" />
-              Luyện nói với AI Companion
-            </Button>
-            <Button
-              variant="outline"
-              className="bg-orange-600/30 text-white border-white/40 hover:bg-orange-600/50 text-xs"
-            >
-              Vào lớp học kế tiếp
-            </Button>
-          </div>
+            <div className="pt-2 flex flex-wrap gap-3">
+              <Button
+                variant="primary"
+                className="bg-white text-orange-600 hover:bg-orange-50 border-white shadow-sm font-bold text-xs"
+              >
+                <Bot className="w-4 h-4 mr-1.5 text-orange-500" />
+                Luyện nói với AI Companion
+              </Button>
+              <Button
+                variant="outline"
+                className="bg-orange-600/30 text-white border-white/40 hover:bg-orange-600/50 text-xs"
+              >
+                Vào lớp học kế tiếp
+              </Button>
+            </div>
         </div>
 
         {/* Decorative background shape */}

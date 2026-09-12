@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Helix.Application.Contracts.Identity;
+using Helix.Shared.Constants;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
@@ -19,11 +20,23 @@ public class TokenService : ITokenService
 
     public string GenerateAccessToken(long userId, string email, string role)
     {
+        var canonicalRole = role.ToLowerInvariant() switch
+        {
+            "coordinator" => Roles.Coordinator,
+            "admin" => Roles.Admin,
+            "mentor" => Roles.Mentor,
+            "student" => Roles.Student,
+            "hope_school_representative" or "hopeschoolrepresentative" => Roles.HopeSchoolRepresentative,
+            _ => role
+        };
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, userId.ToString()),
             new(ClaimTypes.Email, email),
-            new(ClaimTypes.Role, role),
+            new(ClaimTypes.Role, canonicalRole),
+            new(ClaimTypes.Role, canonicalRole.ToLowerInvariant()),
+            new("role", canonicalRole),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 

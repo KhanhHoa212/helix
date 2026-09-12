@@ -14,6 +14,21 @@ import { ROLES, ROUTES } from "@/shared/constants";
 const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
 );
+const StudentCoursesPage = lazy(
+  () => import("@/features/student/pages/StudentCoursesPage"),
+);
+const StudentSessionsPage = lazy(
+  () => import("@/features/student/pages/StudentSessionsPage"),
+);
+const StudentAssignmentsPage = lazy(
+  () => import("@/features/student/pages/StudentAssignmentsPage"),
+);
+const StudentGradesPage = lazy(
+  () => import("@/features/student/pages/StudentGradesPage"),
+);
+const StudentProgressPage = lazy(
+  () => import("@/features/student/pages/StudentProgressPage"),
+);
 const MentorDashboardPage = lazy(
   () => import("@/features/mentor/pages/MentorDashboardPage"),
 );
@@ -115,12 +130,17 @@ function AppRoutes() {
             {/* Generic dashboard route redirects to role's dashboard */}
             <Route path="/dashboard" element={<DashboardRedirect />} />
 
-            {/* Student Routes */}
+            {/* Student Routes (Member 4 - Sơn) */}
             <Route element={<ProtectedRoute allowedRoles={[ROLES.STUDENT]} />}>
               <Route
                 path={ROUTES.STUDENT_DASHBOARD}
                 element={<StudentDashboardPage />}
               />
+              <Route path="/student/courses" element={<StudentCoursesPage />} />
+              <Route path="/student/sessions" element={<StudentSessionsPage />} />
+              <Route path="/student/assignments" element={<StudentAssignmentsPage />} />
+              <Route path="/student/grades" element={<StudentGradesPage />} />
+              <Route path="/student/progress" element={<StudentProgressPage />} />
               <Route
                 path="/student"
                 element={<Navigate to={ROUTES.STUDENT_DASHBOARD} replace />}

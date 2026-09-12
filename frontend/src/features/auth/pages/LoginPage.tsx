@@ -24,7 +24,7 @@ import {
 import { Button, Input } from '@/components/ui'
 import loginHero from '@/assets/login-ai-companion.jpg'
 import { useAuth } from '@/features/auth'
-import { ROLES } from '@/shared/constants'
+import { ROLES, ROUTES } from '@/shared/constants'
 
 type LoginMode = 'google' | 'admin'
 

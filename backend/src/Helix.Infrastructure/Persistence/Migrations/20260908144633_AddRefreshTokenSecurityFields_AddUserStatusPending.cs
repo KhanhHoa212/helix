@@ -1,4 +1,6 @@
 ﻿using System;
+using Helix.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -6,6 +8,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Helix.Infrastructure.Persistence.Migrations
 {
     /// <inheritdoc />
+    [DbContext(typeof(ApplicationDbContext))]
+    [Migration("20260908144633_AddRefreshTokenSecurityFields_AddUserStatusPending")]
     public partial class AddRefreshTokenSecurityFields_AddUserStatusPending : Migration
     {
         /// <inheritdoc />

@@ -5,6 +5,7 @@
  */
 
 export { default as CoordinatorDashboardPage } from './pages/CoordinatorDashboardPage'
+export { default as SessionManagementPage } from './sessions/pages/SessionManagementPage'
 export * from './pages/ProgramsManagementPage'
 export * from './pages/ProgramDetailPage'
 export * from './pages/CoursesManagementPage'

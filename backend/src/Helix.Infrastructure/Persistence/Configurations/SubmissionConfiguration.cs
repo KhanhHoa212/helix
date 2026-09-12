@@ -23,6 +23,8 @@ public class SubmissionConfiguration : IEntityTypeConfiguration<Submission>
         builder.Property(s => s.AssignmentId).HasColumnName("assignment_id").IsRequired();
         builder.Property(s => s.StudentId).HasColumnName("student_id").IsRequired();
         builder.Property(s => s.AttemptNumber).HasColumnName("attempt_number").HasDefaultValue((short)1);
+        builder.Property(s => s.IdempotencyKey).HasColumnName("idempotency_key");
+        builder.Property(s => s.RequestFingerprint).HasColumnName("request_fingerprint").HasMaxLength(64);
         builder.Property(s => s.TextResponse).HasColumnName("text_response");
         builder.Property(s => s.SubmittedAt).HasColumnName("submitted_at");
         builder.Property(s => s.Status)
@@ -35,11 +37,18 @@ public class SubmissionConfiguration : IEntityTypeConfiguration<Submission>
                 v => Enum.Parse<SubmissionStatus>(ConvertToPascalCase(v), true));
 
         builder.Property(s => s.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
-        builder.Property(s => s.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+        builder.Property(s => s.UpdatedAt)
+            .HasColumnName("updated_at")
+            .HasDefaultValueSql("CURRENT_TIMESTAMP")
+            .IsConcurrencyToken();
 
         builder.HasIndex(s => new { s.AssignmentId, s.StudentId, s.AttemptNumber })
             .IsUnique()
             .HasDatabaseName("uq_submission_attempt");
+
+        builder.HasIndex(s => new { s.AssignmentId, s.StudentId, s.IdempotencyKey })
+            .IsUnique()
+            .HasDatabaseName("uq_submission_idempotency");
 
         builder.HasIndex(s => new { s.AssignmentId, s.Status }).HasDatabaseName("idx_submissions_assignment_status");
         builder.HasIndex(s => s.StudentId).HasDatabaseName("idx_submissions_student");

@@ -341,7 +341,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Chương trình đào tạo (Programs)',
                 description: 'Quản lý danh sách chương trình, tiến độ và trạng thái lưu trữ các khóa học.',
-                path: '#programs-list',
+                path: ROUTES.COORDINATOR_PROGRAMS,
                 icon: Layers,
                 badge: 'Active',
                 badgeColor: 'sky',
@@ -349,13 +349,13 @@ export function MegaMenuHeader() {
               {
                 title: 'Danh mục khóa học (Courses)',
                 description: 'Thiết lập môn học, mục tiêu đầu ra và cấu trúc học phần chi tiết.',
-                path: '#courses-list',
+                path: ROUTES.COORDINATOR_COURSES,
                 icon: BookOpen,
               },
               {
                 title: 'Tạo khóa học mới',
                 description: 'Soạn thảo giáo trình, chuẩn kỹ năng Nghe - Nói - Đọc - Viết.',
-                path: '#create-course',
+                path: ROUTES.COORDINATOR_COURSES,
                 icon: PlusCircle,
                 badge: 'Mới',
                 badgeColor: 'emerald',
@@ -365,7 +365,7 @@ export function MegaMenuHeader() {
           {
             id: 'coord-classes',
             label: 'Lớp học',
-            path: '#classes',
+            path: ROUTES.COORDINATOR_CLASSES,
             icon: Calendar,
             featuredTip: {
               tag: 'LỊCH BIỂU & GIÁM SÁT',
@@ -380,7 +380,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Quản lý lớp học (Classes)',
                 description: 'Danh sách các lớp học, chỉ định Mentor phụ trách và theo dõi sĩ số.',
-                path: '#classes-list',
+                path: ROUTES.COORDINATOR_CLASSES,
                 icon: School,
               },
               {
@@ -967,18 +967,16 @@ export function MegaMenuHeader() {
                   {/* Top-Level Tab Button */}
                   <button
                     type="button"
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                      isTabHovered
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${isTabHovered
                         ? `${currentConfig.activeColor} bg-slate-100/80`
                         : 'text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <TabIcon className="w-4 h-4 opacity-75 shrink-0" />
                     <span className="whitespace-nowrap">{tab.label}</span>
                     <ChevronDown
-                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 shrink-0 ${
-                        isTabHovered ? 'rotate-180 text-orange-500' : ''
-                      }`}
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 shrink-0 ${isTabHovered ? 'rotate-180 text-orange-500' : ''
+                        }`}
                     />
                   </button>
 
@@ -996,9 +994,6 @@ export function MegaMenuHeader() {
                           <div className="flex items-center justify-between pb-2 border-b border-slate-100 mb-2">
                             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                               Chức năng chi tiết ({tab.subItems.length})
-                            </span>
-                            <span className="text-[11px] font-semibold text-orange-600">
-                              SRS v3.0 Specification
                             </span>
                           </div>
 
@@ -1049,9 +1044,8 @@ export function MegaMenuHeader() {
                         <div className="col-span-4 flex flex-col">
                           {tab.featuredTip ? (
                             <div
-                              className={`h-full rounded-xl bg-gradient-to-br ${
-                                tab.featuredTip.bgGradient || 'from-orange-500 to-amber-600'
-                              } p-4 text-white flex flex-col justify-between shadow-sm relative overflow-hidden`}
+                              className={`h-full rounded-xl bg-gradient-to-br ${tab.featuredTip.bgGradient || 'from-orange-500 to-amber-600'
+                                } p-4 text-white flex flex-col justify-between shadow-sm relative overflow-hidden`}
                             >
                               <div className="relative z-10 space-y-2">
                                 <span className="inline-block text-[9px] font-black uppercase tracking-wider bg-white/20 backdrop-blur-sm px-2 py-0.5 rounded-full text-white">
@@ -1270,9 +1264,8 @@ export function MegaMenuHeader() {
                     <span>{tab.label}</span>
                   </div>
                   <ChevronDown
-                    className={`w-4 h-4 text-slate-400 transition-transform ${
-                      isExpanded ? 'rotate-180' : ''
-                    }`}
+                    className={`w-4 h-4 text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''
+                      }`}
                   />
                 </button>
 

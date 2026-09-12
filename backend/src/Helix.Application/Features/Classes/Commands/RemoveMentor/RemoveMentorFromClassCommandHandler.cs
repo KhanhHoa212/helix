@@ -31,6 +31,11 @@ public class RemoveMentorFromClassCommandHandler : IRequestHandler<RemoveMentorF
             throw new NotFoundException(nameof(Class), request.ClassId);
         }
 
+        if (targetClass.Status == ClassStatus.Archived)
+        {
+            throw new ConflictException("Không thể gỡ Mentor khỏi lớp học đã được lưu trữ (Archived).");
+        }
+
         targetClass.MentorId = null;
         await _context.SaveChangesAsync(cancellationToken);
 

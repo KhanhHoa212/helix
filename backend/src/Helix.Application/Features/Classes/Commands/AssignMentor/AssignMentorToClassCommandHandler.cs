@@ -31,6 +31,11 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
             throw new NotFoundException(nameof(Class), request.ClassId);
         }
 
+        if (targetClass.Status == ClassStatus.Archived)
+        {
+            throw new ConflictException("Không thể phân công Mentor cho lớp học đã được lưu trữ (Archived).");
+        }
+
         var mentor = await _context.Users
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == request.MentorId, cancellationToken);

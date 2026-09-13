@@ -7,8 +7,10 @@ import type {
   CourseDetailDto,
   ClassDto,
   ClassDetailDto,
+  CourseSummaryDto,
   SessionSummaryDto,
   AvailableMentorDto,
+  ScheduleSlot,
   ProgramStatus,
   CourseLevel,
   CourseStatus,
@@ -140,6 +142,7 @@ export const coordinatorApi = {
     startDate?: string | null
     endDate?: string | null
     schedulePattern?: string | null
+    scheduleSlots?: ScheduleSlot[] | null
     mentorId?: number | null
   }) => {
     const res = await axiosInstance.post<ClassDto>('/classes', data)
@@ -156,6 +159,7 @@ export const coordinatorApi = {
       startDate?: string | null
       endDate?: string | null
       schedulePattern?: string | null
+      scheduleSlots?: ScheduleSlot[] | null
       mentorId?: number | null
     }
   ) => {
@@ -183,11 +187,12 @@ export const coordinatorApi = {
     data: {
       startDate: string
       endDate: string
-      daysOfWeek: number[]
-      startTime: string
-      endTime: string
+      daysOfWeek?: number[]
+      startTime?: string
+      endTime?: string
       meetingLink?: string | null
       notes?: string | null
+      slots?: ScheduleSlot[] | null
     }
   ) => {
     const res = await axiosInstance.post<SessionSummaryDto[]>(

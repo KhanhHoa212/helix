@@ -19,5 +19,6 @@ public record ClassDto(
     int ActiveEnrollmentsCount,
     int SessionsCount,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<ClassScheduleSlotDto>? ScheduleSlots = null
 );

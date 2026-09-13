@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { coordinatorApi } from '../api/coordinatorApi'
-import type { ClassDto, ClassStatus } from '../types'
+import type { ClassDto, ClassStatus, ScheduleSlot } from '../types'
+import { ScheduleConfigurator, formatSlotsToPattern } from '../components/ScheduleConfigurator'
 import {
   School,
   Plus,
@@ -25,12 +26,47 @@ import { Button, Input } from '@/components/ui'
 import { toast } from 'sonner'
 import { formatDate } from '@/shared/utils/date'
 import { AssignMentorModal } from '../components/AssignMentorModal'
+import { useSearchParams } from 'react-router-dom'
 
 export function ClassesManagementPage() {
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialProgramId = searchParams.get('programId')
+  const initialCourseId = searchParams.get('courseId')
+
   const [selectedStatus, setSelectedStatus] = useState<ClassStatus | 'All'>('All')
   const [mentorFilter, setMentorFilter] = useState<'All' | 'Assigned' | 'Unassigned'>('All')
+  const [selectedSpecificMentorId, setSelectedSpecificMentorId] = useState<number | 'All'>('All')
+  const [selectedProgramId, setSelectedProgramId] = useState<number | 'All'>(
+    initialProgramId ? Number(initialProgramId) : 'All'
+  )
+  const [selectedCourseId, setSelectedCourseId] = useState<number | 'All'>(
+    initialCourseId ? Number(initialCourseId) : 'All'
+  )
   const [searchTerm, setSearchTerm] = useState('')
+
+  const handleProgramChange = (val: number | 'All') => {
+    setSelectedProgramId(val)
+    if (val === 'All') {
+      searchParams.delete('programId')
+    } else {
+      searchParams.set('programId', val.toString())
+    }
+    // Clear course filter when program changes
+    setSelectedCourseId('All')
+    searchParams.delete('courseId')
+    setSearchParams(searchParams)
+  }
+
+  const handleCourseChange = (val: number | 'All') => {
+    setSelectedCourseId(val)
+    if (val === 'All') {
+      searchParams.delete('courseId')
+    } else {
+      searchParams.set('courseId', val.toString())
+    }
+    setSearchParams(searchParams)
+  }
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
@@ -47,6 +83,7 @@ export function ClassesManagementPage() {
   const [editEndDate, setEditEndDate] = useState('')
   const [editSchedulePattern, setEditSchedulePattern] = useState('')
   const [editMentorId, setEditMentorId] = useState<number | ''>('')
+  const [editSlots, setEditSlots] = useState<ScheduleSlot[]>([])
 
   // Create Form states
   const [courseId, setCourseId] = useState<number>(0)
@@ -56,29 +93,52 @@ export function ClassesManagementPage() {
   const [endDate, setEndDate] = useState('')
   const [schedulePattern, setSchedulePattern] = useState('')
   const [mentorId, setMentorId] = useState<number | ''>('')
+  const [createSlots, setCreateSlots] = useState<ScheduleSlot[]>([
+    { dayOfWeek: 1, startTime: '19:00', endTime: '20:30' },
+    { dayOfWeek: 4, startTime: '19:00', endTime: '20:30' },
+  ])
 
   // Schedule Generator states
   const [scheduleStartDate, setScheduleStartDate] = useState('')
   const [scheduleEndDate, setScheduleEndDate] = useState('')
-  const [selectedDays, setSelectedDays] = useState<number[]>([1, 4]) // Default: Monday (1) & Thursday (4)
-  const [startTime, setStartTime] = useState('19:00')
-  const [endTime, setEndTime] = useState('20:30')
+  const [generatorSlots, setGeneratorSlots] = useState<ScheduleSlot[]>([
+    { dayOfWeek: 1, startTime: '19:00', endTime: '20:30' },
+    { dayOfWeek: 4, startTime: '19:00', endTime: '20:30' },
+  ])
   const [meetingLink, setMeetingLink] = useState('https://meet.google.com/')
 
   // Queries
   const { data: classesData, isLoading } = useQuery({
-    queryKey: ['coordinator-classes', selectedStatus, searchTerm],
+    queryKey: [
+      'coordinator-classes',
+      selectedStatus,
+      selectedSpecificMentorId,
+      searchTerm,
+      selectedProgramId,
+      selectedCourseId,
+    ],
     queryFn: () =>
       coordinatorApi.getClasses({
         status: selectedStatus === 'All' ? undefined : selectedStatus,
+        programId: selectedProgramId === 'All' ? undefined : selectedProgramId,
+        courseId: selectedCourseId === 'All' ? undefined : selectedCourseId,
+        mentorId: selectedSpecificMentorId === 'All' ? undefined : selectedSpecificMentorId,
         search: searchTerm.trim() || undefined,
-        pageSize: 50,
+        pageSize: 100,
       }),
   })
 
+  const { data: programsData } = useQuery({
+    queryKey: ['coordinator-programs-lookup'],
+    queryFn: () => coordinatorApi.getPrograms({ pageSize: 100 }),
+  })
+
   const { data: coursesData } = useQuery({
-    queryKey: ['coordinator-courses-dropdown'],
-    queryFn: () => coordinatorApi.getCourses({ pageSize: 100 }),
+    queryKey: ['coordinator-courses-dropdown', selectedProgramId],
+    queryFn: () => coordinatorApi.getCourses({
+      programId: selectedProgramId === 'All' ? undefined : selectedProgramId,
+      pageSize: 100
+    }),
   })
 
   const { data: availableMentors } = useQuery({
@@ -153,6 +213,7 @@ export function ClassesManagementPage() {
     setEditEndDate(cl.endDate || '')
     setEditSchedulePattern(cl.schedulePattern || '')
     setEditMentorId(cl.mentorId || '')
+    setEditSlots(cl.scheduleSlots || [])
     setIsEditModalOpen(true)
   }
 
@@ -174,6 +235,7 @@ export function ClassesManagementPage() {
         startDate: editStartDate || null,
         endDate: editEndDate || null,
         schedulePattern: editSchedulePattern.trim() || null,
+        scheduleSlots: editSlots.length > 0 ? editSlots : null,
         mentorId: editMentorId ? Number(editMentorId) : null,
       },
     })
@@ -191,6 +253,7 @@ export function ClassesManagementPage() {
           startDate: cl.startDate || null,
           endDate: cl.endDate || null,
           schedulePattern: cl.schedulePattern || null,
+          scheduleSlots: cl.scheduleSlots || null,
           mentorId: cl.mentorId || null,
         },
       })
@@ -202,7 +265,12 @@ export function ClassesManagementPage() {
     setCapacity(30)
     setStartDate('')
     setEndDate('')
-    setSchedulePattern('T2, T5 (19:00 - 20:30)')
+    const initialSlots: ScheduleSlot[] = [
+      { dayOfWeek: 1, startTime: '19:00', endTime: '20:30' },
+      { dayOfWeek: 4, startTime: '19:00', endTime: '20:30' },
+    ]
+    setCreateSlots(initialSlots)
+    setSchedulePattern(formatSlotsToPattern(initialSlots))
     setMentorId('')
     if (coursesData?.items && coursesData.items.length > 0) {
       setCourseId(coursesData.items[0].id)
@@ -219,9 +287,14 @@ export function ClassesManagementPage() {
     setSelectedClass(c)
     setScheduleStartDate(c.startDate || '')
     setScheduleEndDate(c.endDate || '')
-    setSelectedDays([1, 4])
-    setStartTime('19:00')
-    setEndTime('20:30')
+    if (c.scheduleSlots && c.scheduleSlots.length > 0) {
+      setGeneratorSlots(c.scheduleSlots)
+    } else {
+      setGeneratorSlots([
+        { dayOfWeek: 1, startTime: '19:00', endTime: '20:30' },
+        { dayOfWeek: 4, startTime: '19:00', endTime: '20:30' },
+      ])
+    }
     setIsScheduleModalOpen(true)
   }
 
@@ -243,6 +316,7 @@ export function ClassesManagementPage() {
       startDate: startDate || null,
       endDate: endDate || null,
       schedulePattern: schedulePattern.trim() || null,
+      scheduleSlots: createSlots.length > 0 ? createSlots : null,
       mentorId: mentorId ? Number(mentorId) : null,
     })
   }
@@ -254,8 +328,14 @@ export function ClassesManagementPage() {
       toast.error('Vui lòng chọn khoảng thời gian bắt đầu và kết thúc.')
       return
     }
-    if (selectedDays.length === 0) {
-      toast.error('Vui lòng chọn ít nhất một thứ trong tuần.')
+    if (generatorSlots.length === 0) {
+      toast.error('Vui lòng thiết lập ít nhất một ngày học trong tuần.')
+      return
+    }
+
+    const invalidSlot = generatorSlots.find((s) => s.startTime >= s.endTime)
+    if (invalidSlot) {
+      toast.error('Giờ bắt đầu phải trước giờ kết thúc ở tất cả các ngày học.')
       return
     }
 
@@ -264,20 +344,11 @@ export function ClassesManagementPage() {
       data: {
         startDate: scheduleStartDate,
         endDate: scheduleEndDate,
-        daysOfWeek: selectedDays,
-        startTime,
-        endTime,
+        slots: generatorSlots,
+        daysOfWeek: generatorSlots.map((s) => s.dayOfWeek),
         meetingLink: meetingLink.trim() || null,
       },
     })
-  }
-
-  const toggleDay = (day: number) => {
-    if (selectedDays.includes(day)) {
-      setSelectedDays(selectedDays.filter((d) => d !== day))
-    } else {
-      setSelectedDays([...selectedDays, day].sort())
-    }
   }
 
   const rawClasses = classesData?.items || []
@@ -347,9 +418,14 @@ export function ClassesManagementPage() {
             {(['All', 'Assigned', 'Unassigned'] as const).map((mf) => (
               <button
                 key={mf}
-                onClick={() => setMentorFilter(mf)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
-                  mentorFilter === mf
+                onClick={() => {
+                  setMentorFilter(mf)
+                  if (mf !== 'All') {
+                    setSelectedSpecificMentorId('All')
+                  }
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  mentorFilter === mf && selectedSpecificMentorId === 'All'
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
@@ -364,6 +440,62 @@ export function ClassesManagementPage() {
           </div>
         </div>
 
+        {/* Program, Course, Mentor Selectors + Search */}
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-end">
+          {/* Program Select Filter */}
+          <div className="w-full sm:w-auto">
+            <select
+              value={selectedProgramId}
+              onChange={(e) => handleProgramChange(e.target.value === 'All' ? 'All' : Number(e.target.value))}
+              className="w-full sm:w-40 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value="All">Tất cả chương trình</option>
+              {programsData?.items?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Course Select Filter */}
+          <div className="w-full sm:w-auto">
+            <select
+              value={selectedCourseId}
+              onChange={(e) => handleCourseChange(e.target.value === 'All' ? 'All' : Number(e.target.value))}
+              className="w-full sm:w-40 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value="All">Tất cả khóa học</option>
+              {coursesData?.items?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Specific Mentor Select Filter */}
+          <div className="w-full sm:w-auto">
+            <select
+              value={selectedSpecificMentorId}
+              onChange={(e) => {
+                const val = e.target.value === 'All' ? 'All' : Number(e.target.value)
+                setSelectedSpecificMentorId(val)
+                if (val !== 'All') {
+                  setMentorFilter('All')
+                }
+              }}
+              className="w-full sm:w-44 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value="All">Tất cả giảng viên</option>
+              {availableMentors?.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.fullName} ({m.assignedClassesCount} lớp)
+                </option>
+              ))}
+            </select>
+          </div>
+
         {/* Search */}
         <div className="relative min-w-[260px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -374,6 +506,7 @@ export function ClassesManagementPage() {
             placeholder="Tìm theo tên lớp, khóa học, mentor..."
             className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
           />
+        </div>
         </div>
       </div>
 
@@ -473,14 +606,22 @@ export function ClassesManagementPage() {
                     <div className="flex items-center justify-between">
                       <span className="text-slate-400 font-medium">Giảng viên (Mentor):</span>
                       {cl.mentorName ? (
-                        <span className="font-bold text-slate-900 flex items-center gap-1">
-                          <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                          {cl.mentorName}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openAssignMentorModal(cl)}
+                          className="font-bold text-slate-900 flex items-center gap-1 hover:text-indigo-600 transition-colors cursor-pointer group/mentor text-left"
+                          title="Nhấn để đổi hoặc quản lý Mentor"
+                        >
+                          <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span className="underline decoration-dotted decoration-slate-300 group-hover/mentor:decoration-indigo-500">
+                            {cl.mentorName}
+                          </span>
+                        </button>
                       ) : (
                         <button
+                          type="button"
                           onClick={() => openAssignMentorModal(cl)}
-                          className="text-xs font-bold text-blue-600 hover:text-blue-700 underline"
+                          className="text-xs font-bold text-blue-600 hover:text-blue-700 underline cursor-pointer"
                         >
                           + Gán Mentor
                         </button>
@@ -523,8 +664,17 @@ export function ClassesManagementPage() {
                           variant="outline"
                           className="text-[11px] h-8 px-2.5"
                         >
-                          <Sparkles className="w-3.5 h-3.5 mr-1 text-emerald-600" />
-                          Gán Mentor
+                          {cl.mentorId ? (
+                            <>
+                              <UserCheck className="w-3.5 h-3.5 mr-1 text-indigo-600" />
+                              Đổi Mentor
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+                              Gán Mentor
+                            </>
+                          )}
                         </Button>
                         <Button
                           onClick={() => openScheduleModal(cl)}
@@ -645,11 +795,12 @@ export function ClassesManagementPage() {
                 </div>
               </div>
 
-              <Input
-                label="Mô tả lịch học tuần"
-                value={schedulePattern}
-                onChange={(e) => setSchedulePattern(e.target.value)}
-                placeholder="Ví dụ: T2, T5 (19:00 - 20:30)"
+              <ScheduleConfigurator
+                slots={createSlots}
+                onChange={(newSlots, summary) => {
+                  setCreateSlots(newSlots)
+                  setSchedulePattern(summary)
+                }}
               />
 
               <div className="grid grid-cols-2 gap-3">
@@ -742,60 +893,11 @@ export function ClassesManagementPage() {
                 </div>
               </div>
 
-              {/* Day of Week Selector */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">Các thứ học trong tuần *</label>
-                <div className="grid grid-cols-7 gap-1">
-                  {[
-                    { label: 'T2', day: 1 },
-                    { label: 'T3', day: 2 },
-                    { label: 'T4', day: 3 },
-                    { label: 'T5', day: 4 },
-                    { label: 'T6', day: 5 },
-                    { label: 'T7', day: 6 },
-                    { label: 'CN', day: 0 },
-                  ].map(({ label, day }) => {
-                    const isSelected = selectedDays.includes(day)
-                    return (
-                      <button
-                        type="button"
-                        key={day}
-                        onClick={() => toggleDay(day)}
-                        className={`py-2 text-xs font-bold rounded-xl border transition-all ${
-                          isSelected
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Giờ bắt đầu</label>
-                  <input
-                    type="time"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                    className="w-full text-xs rounded-xl border border-slate-200 p-2.5 bg-white"
-                    required
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Giờ kết thúc</label>
-                  <input
-                    type="time"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className="w-full text-xs rounded-xl border border-slate-200 p-2.5 bg-white"
-                    required
-                  />
-                </div>
-              </div>
+              {/* Schedule Configurator (supports uniform time or custom time per day) */}
+              <ScheduleConfigurator
+                slots={generatorSlots}
+                onChange={(newSlots) => setGeneratorSlots(newSlots)}
+              />
 
               <Input
                 label="Đường dẫn phòng học trực tuyến (Google Meet / Zoom)"
@@ -907,11 +1009,12 @@ export function ClassesManagementPage() {
                 </div>
               </div>
 
-              <Input
-                label="Mô tả lịch học tuần"
-                value={editSchedulePattern}
-                onChange={(e) => setEditSchedulePattern(e.target.value)}
-                placeholder="Ví dụ: T2, T5 (19:00 - 20:30)"
+              <ScheduleConfigurator
+                slots={editSlots}
+                onChange={(newSlots, summary) => {
+                  setEditSlots(newSlots)
+                  setEditSchedulePattern(summary)
+                }}
               />
 
               <div className="pt-2 flex justify-end gap-2">

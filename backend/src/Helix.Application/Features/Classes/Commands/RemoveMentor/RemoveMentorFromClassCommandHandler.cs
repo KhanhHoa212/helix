@@ -36,6 +36,21 @@ public class RemoveMentorFromClassCommandHandler : IRequestHandler<RemoveMentorF
             throw new ConflictException("Không thể gỡ Mentor khỏi lớp học đã được lưu trữ (Archived).");
         }
 
+        if (targetClass.Status == ClassStatus.InProgress)
+        {
+            throw new ConflictException("Không thể gỡ Mentor khỏi lớp học đang giảng dạy (InProgress). Vui lòng sử dụng tính năng Đổi Mentor.");
+        }
+
+        if (targetClass.Status == ClassStatus.Completed)
+        {
+            throw new ConflictException("Không thể gỡ Mentor khỏi lớp học đã hoàn thành.");
+        }
+
+        if (targetClass.Sessions.Any(s => s.Status != SessionStatus.Cancelled))
+        {
+            throw new ConflictException("Lớp học đã có buổi học được thiết lập. Vui lòng sử dụng tính năng Đổi Mentor hoặc xóa các buổi học trước khi gỡ Mentor.");
+        }
+
         targetClass.MentorId = null;
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -58,7 +73,8 @@ public class RemoveMentorFromClassCommandHandler : IRequestHandler<RemoveMentorF
             activeCount,
             targetClass.Sessions.Count,
             targetClass.CreatedAt,
-            targetClass.UpdatedAt
+            targetClass.UpdatedAt,
+            targetClass.ScheduleSlots?.Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime)).ToList()
         );
     }
 }

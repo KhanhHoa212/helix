@@ -1,0 +1,79 @@
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Users.Commands.UpdateUser;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using MockQueryable.Moq;
+using Moq;
+
+namespace Helix.UnitTests.Features.Users;
+
+public class UpdateUserCommandHandlerTests
+{
+    private readonly Mock<IApplicationDbContext> _contextMock = new();
+    private readonly Mock<ICurrentUserService> _currentUserMock = new();
+
+    [Fact]
+    public async Task Handle_WhenUserDoesNotExist_ThrowsNotFoundException()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            handler.Handle(new UpdateUserCommand(999, "New Name", null, UserRole.Student, UserStatus.Active), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_WhenAdminChangesOwnRole_ThrowsConflictException()
+    {
+        // Arrange
+        var user = new User { Id = 1, FullName = "Admin", Role = UserRole.Admin, Status = UserStatus.Active };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new UpdateUserCommand(1, "Admin Renamed", null, UserRole.Mentor, UserStatus.Active), CancellationToken.None));
+        Assert.Equal("You cannot change your own role.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAdminDeactivatesOwnAccount_ThrowsConflictException()
+    {
+        // Arrange
+        var user = new User { Id = 1, FullName = "Admin", Role = UserRole.Admin, Status = UserStatus.Active };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new UpdateUserCommand(1, "Admin", null, UserRole.Admin, UserStatus.Inactive), CancellationToken.None));
+        Assert.Equal("You cannot deactivate your own account.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Handle_WhenValidUpdate_UpdatesAndReturnsUserDto()
+    {
+        // Arrange
+        var user = new User { Id = 2, FullName = "Old Name", Phone = "0123", Role = UserRole.Student, Status = UserStatus.Active };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object);
+
+        // Act
+        var result = await handler.Handle(
+            new UpdateUserCommand(2, "New Name", "0999888777", UserRole.Mentor, UserStatus.Active),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal("New Name", result.FullName);
+        Assert.Equal("0999888777", result.Phone);
+        Assert.Equal(UserRole.Mentor, result.Role);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+}

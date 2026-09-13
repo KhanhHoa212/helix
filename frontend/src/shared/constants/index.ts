@@ -26,6 +26,7 @@ export const ROUTES = {
   COORDINATOR_SESSIONS: '/coordinator/sessions',
   HOPE_SCHOOL_DASHBOARD: '/hope-school/dashboard',
   ADMIN_DASHBOARD: '/admin/dashboard',
+  ADMIN_USERS: '/admin/users',
   UNAUTHORIZED: '/unauthorized',
   STUDENTS: '/students',
   MENTORS: '/mentors',

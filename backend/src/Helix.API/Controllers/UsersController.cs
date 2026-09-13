@@ -1,6 +1,7 @@
 using Helix.Application.Features.Users.Commands.ChangeUserRole;
 using Helix.Application.Features.Users.Commands.CreateUser;
 using Helix.Application.Features.Users.Commands.SetUserStatus;
+using Helix.Application.Features.Users.Commands.UpdateUser;
 using Helix.Application.Features.Users.Queries.GetUserById;
 using Helix.Application.Features.Users.Queries.GetUsers;
 using Helix.Domain.Enums;
@@ -14,6 +15,14 @@ namespace Helix.API.Controllers;
 public record SetUserStatusRequest(UserStatus Status);
 
 public record ChangeUserRoleRequest(UserRole Role);
+
+public record UpdateUserRequest(
+    string FullName,
+    string? Phone,
+    UserRole Role,
+    UserStatus Status
+);
+
 
 [Authorize(Policy = Policies.AdminOnly)]
 public class UsersController : BaseApiController
@@ -30,16 +39,19 @@ public class UsersController : BaseApiController
         [FromQuery] UserRole? role,
         [FromQuery] UserStatus? status,
         [FromQuery] string? searchTerm,
+        [FromQuery] DateTimeOffset? createdFrom,
+        [FromQuery] DateTimeOffset? createdTo,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(
-            new GetUsersQuery(role, status, searchTerm, pageNumber, pageSize),
+            new GetUsersQuery(role, status, searchTerm, createdFrom, createdTo, pageNumber, pageSize),
             cancellationToken);
 
         return Ok(result);
     }
+
 
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetUserById(long id, CancellationToken cancellationToken)
@@ -84,4 +96,18 @@ public class UsersController : BaseApiController
 
         return Ok(result);
     }
+
+    [HttpPut("{id:long}")]
+    public async Task<IActionResult> UpdateUser(
+        long id,
+        [FromBody] UpdateUserRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(
+            new UpdateUserCommand(id, request.FullName, request.Phone, request.Role, request.Status),
+            cancellationToken);
+
+        return Ok(result);
+    }
 }
+

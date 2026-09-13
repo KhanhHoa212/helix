@@ -8,7 +8,7 @@ interface CourseCardProps {
   onViewDetails?: (courseId: string) => void
 }
 
-export function CourseCard({ course }: CourseCardProps) {
+export function CourseCard({ course, onViewDetails }: CourseCardProps) {
   return (
     <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between group">
       {/* Card Header Banner */}

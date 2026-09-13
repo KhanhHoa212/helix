@@ -57,6 +57,12 @@ export interface CourseDto {
   updatedAt: string
 }
 
+export interface ScheduleSlot {
+  dayOfWeek: number // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
+  startTime: string // "HH:mm"
+  endTime: string // "HH:mm"
+}
+
 export interface ClassSummaryDto {
   id: number
   name: string
@@ -67,6 +73,7 @@ export interface ClassSummaryDto {
   startDate?: string | null
   endDate?: string | null
   schedulePattern?: string | null
+  scheduleSlots?: ScheduleSlot[] | null
   activeEnrollmentsCount: number
 }
 
@@ -98,6 +105,7 @@ export interface ClassDto {
   startDate?: string | null
   endDate?: string | null
   schedulePattern?: string | null
+  scheduleSlots?: ScheduleSlot[] | null
   activeEnrollmentsCount: number
   sessionsCount: number
   createdAt: string
@@ -137,6 +145,7 @@ export interface ClassDetailDto {
   startDate?: string | null
   endDate?: string | null
   schedulePattern?: string | null
+  scheduleSlots?: ScheduleSlot[] | null
   activeEnrollmentsCount: number
   createdAt: string
   updatedAt: string

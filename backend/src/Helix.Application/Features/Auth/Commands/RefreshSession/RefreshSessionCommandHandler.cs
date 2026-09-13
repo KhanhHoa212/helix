@@ -82,7 +82,7 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
         await _context.SaveChangesAsync(cancellationToken);
 
         var roleString = user.Role.ToString();
-        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString.ToLowerInvariant());
+        var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
 
         var userDto = new AuthUserDto(
             user.Id,

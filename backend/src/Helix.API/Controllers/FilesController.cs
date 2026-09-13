@@ -1,5 +1,6 @@
 using Helix.Application.Features.Files.Commands.UploadFile;
 using Helix.Application.Features.Files.Queries.GetFileAccessUrl;
+using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Helix.API.Controllers;
 
 /// <summary>
-/// Shared file endpoints (Member 5 infrastructure).
+/// Shared file endpoints.
 /// Feature modules (Materials, Submissions, …) should prefer calling the
 /// underlying MediatR requests from their OWN authorized handlers so
 /// per-resource permission checks stay with the feature (BR-06).
@@ -54,6 +55,7 @@ public class FilesController : BaseApiController
     /// Mints a short-lived read URL for a private object (default 15 minutes).
     /// </summary>
     [HttpGet("access-url")]
+    [Authorize(Roles = Roles.Admin)]
     public async Task<IActionResult> GetAccessUrl(
         [FromQuery] string storageKey,
         [FromQuery] int? expiryMinutes,

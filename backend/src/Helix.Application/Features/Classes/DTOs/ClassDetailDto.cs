@@ -1,0 +1,42 @@
+using Helix.Domain.Enums;
+
+namespace Helix.Application.Features.Classes.DTOs;
+
+public record SessionSummaryDto(
+    long Id,
+    long ClassId,
+    DateOnly SessionDate,
+    TimeOnly StartTime,
+    TimeOnly EndTime,
+    SessionStatus Status,
+    string? MeetingLink,
+    string? RecordingLink,
+    string? Notes
+);
+
+public record MentorSummaryDto(
+    long Id,
+    string FullName,
+    string Email,
+    string? Phone,
+    string? AvatarUrl
+);
+
+public record ClassDetailDto(
+    long Id,
+    long CourseId,
+    string CourseName,
+    long ProgramId,
+    string ProgramName,
+    string Name,
+    short Capacity,
+    ClassStatus Status,
+    MentorSummaryDto? Mentor,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
+    string? SchedulePattern,
+    int ActiveEnrollmentsCount,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<SessionSummaryDto> Sessions
+);

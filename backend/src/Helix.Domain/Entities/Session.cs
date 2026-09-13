@@ -11,6 +11,8 @@ public class Session : BaseEntity
 {
     public long ClassId { get; set; }
 
+    public long MentorId { get; set; }
+
     public DateOnly SessionDate { get; set; }
 
     public TimeOnly StartTime { get; set; }
@@ -28,5 +30,9 @@ public class Session : BaseEntity
     // Navigation properties
     public virtual Class Class { get; set; } = null!;
 
+    public virtual User Mentor { get; set; } = null!;
+
     public virtual ICollection<AttendanceRecord> AttendanceRecords { get; set; } = new List<AttendanceRecord>();
+
+    public virtual ICollection<SessionMaterial> SessionMaterials { get; set; } = new List<SessionMaterial>();
 }

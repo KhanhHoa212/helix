@@ -1,0 +1,28 @@
+using FluentValidation;
+
+namespace Helix.Application.Features.Assignments.Commands.UpdateAssignment;
+
+public class UpdateAssignmentCommandValidator : AbstractValidator<UpdateAssignmentCommand>
+{
+    public UpdateAssignmentCommandValidator()
+    {
+        RuleFor(command => command.AssignmentId).GreaterThan(0);
+        RuleFor(command => command.Title).NotEmpty().MaximumLength(255);
+        RuleFor(command => command.SkillAreaId).GreaterThan(0);
+        RuleFor(command => command.Deadline).NotEqual(default(DateTimeOffset));
+        RuleFor(command => command.MaxScore).GreaterThan(0).PrecisionScale(6, 2, false);
+        RuleFor(command => command.LatePenaltyPercent).InclusiveBetween(0, 100).PrecisionScale(5, 2, false);
+        RuleFor(command => command.MaxResubmissionCount).InclusiveBetween((short)0, (short)2);
+        RuleFor(command => command.MaxSubmissionFiles).GreaterThanOrEqualTo((short)1);
+        RuleFor(command => command.MaxResubmissionCount)
+            .Equal((short)0)
+            .When(command => !command.AllowResubmission)
+            .WithMessage("Max resubmission count must be zero when resubmission is disabled.");
+        RuleFor(command => command.LatePenaltyPercent)
+            .Equal(0)
+            .WithMessage("Late submission is not supported; the penalty must be zero.");
+        RuleFor(command => command.AllowLateSubmission)
+            .Equal(false)
+            .WithMessage("Late submission is not supported. A mentor may reopen with a new deadline instead.");
+    }
+}

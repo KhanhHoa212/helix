@@ -1,0 +1,23 @@
+using Helix.Domain.Enums;
+
+namespace Helix.Application.Features.Classes.DTOs;
+
+public record ClassDto(
+    long Id,
+    long CourseId,
+    string CourseName,
+    long ProgramId,
+    string ProgramName,
+    string Name,
+    short Capacity,
+    ClassStatus Status,
+    long? MentorId,
+    string? MentorName,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
+    string? SchedulePattern,
+    int ActiveEnrollmentsCount,
+    int SessionsCount,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt
+);

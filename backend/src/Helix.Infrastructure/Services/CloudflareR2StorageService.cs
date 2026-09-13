@@ -174,8 +174,13 @@ public class CloudflareR2StorageService : IFileStorageService
 
     private static string BuildStorageKey(string fileName)
     {
-        var extension = Path.GetExtension(fileName);
-        var baseName = Path.GetFileNameWithoutExtension(fileName);
+        // Normalize separators first: some clients send a full path (e.g. C:\fakepath\x.pdf),
+        // and '\' is a legal filename char on Linux — without this the key would embed backslashes.
+        var leafName = fileName.Replace('\\', '/');
+        leafName = leafName[(leafName.LastIndexOf('/') + 1)..];
+
+        var extension = Path.GetExtension(leafName);
+        var baseName = Path.GetFileNameWithoutExtension(leafName);
         var safeBaseName = string.Concat(baseName.Split(Path.GetInvalidFileNameChars())).Trim();
 
         if (string.IsNullOrWhiteSpace(safeBaseName))
@@ -197,7 +202,17 @@ public class CloudflareR2StorageService : IFileStorageService
             return string.Empty;
         }
 
-        if (Uri.TryCreate(fileUrlOrKey, UriKind.Absolute, out var uri))
+        var input = fileUrlOrKey.Trim();
+
+        // Legacy full public URL (https://cdn.example.com/<path>/<key>): strip the base first.
+        if (!string.IsNullOrWhiteSpace(_options.PublicUrl) &&
+            input.StartsWith(_options.PublicUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+        {
+            input = input[_options.PublicUrl.TrimEnd('/').Length..].TrimStart('/');
+            return Uri.UnescapeDataString(input);
+        }
+
+        if (Uri.TryCreate(input, UriKind.Absolute, out var uri))
         {
             // AbsolutePath excludes any presigned query string; unescape %XX sequences.
             var path = Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/');
@@ -212,6 +227,6 @@ public class CloudflareR2StorageService : IFileStorageService
             return path;
         }
 
-        return Uri.UnescapeDataString(fileUrlOrKey.Trim()).TrimStart('/');
+        return Uri.UnescapeDataString(input).TrimStart('/');
     }
 }

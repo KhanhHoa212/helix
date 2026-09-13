@@ -1,0 +1,51 @@
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Sessions.DTOs;
+using Helix.Domain.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.Sessions.Queries.GetSessionOptions;
+
+public class GetSessionOptionsQueryHandler : IRequestHandler<GetSessionOptionsQuery, SessionOptionsDto>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
+
+    public GetSessionOptionsQueryHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    {
+        _context = context;
+        _currentUser = currentUser;
+    }
+
+    public async Task<SessionOptionsDto> Handle(
+        GetSessionOptionsQuery request,
+        CancellationToken cancellationToken)
+    {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        if (actor.Role != UserRole.Coordinator)
+        {
+            throw new ForbiddenAccessException("Only coordinators may load scheduling options.");
+        }
+
+        var classes = await _context.Classes
+            .AsNoTracking()
+            .Where(item => item.Course.Program.CoordinatorId == actor.Id
+                && item.Status != ClassStatus.Completed
+                && item.Status != ClassStatus.Archived)
+            .OrderBy(item => item.Name)
+            .Select(item => new SessionClassOptionDto(item.Id, item.Name))
+            .ToListAsync(cancellationToken);
+
+        var mentors = await _context.Users
+            .AsNoTracking()
+            .Where(user => user.Role == UserRole.Mentor && user.Status == UserStatus.Active)
+            .OrderBy(user => user.FullName)
+            .Select(user => new SessionMentorOptionDto(user.Id, user.FullName))
+            .ToListAsync(cancellationToken);
+
+        return new SessionOptionsDto(classes, mentors);
+    }
+}

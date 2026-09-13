@@ -2,9 +2,9 @@ namespace Helix.Shared.Constants;
 
 public static class Roles
 {
-    public const string Admin = "Admin";
-    public const string Coordinator = "Coordinator";
-    public const string Mentor = "Mentor";
-    public const string Student = "Student";
-    public const string HopeSchoolRepresentative = "HopeSchoolRepresentative";
+    public const string Admin = "admin";
+    public const string Coordinator = "coordinator";
+    public const string Mentor = "mentor";
+    public const string Student = "student";
+    public const string HopeSchoolRepresentative = "hope_school_representative";
 }

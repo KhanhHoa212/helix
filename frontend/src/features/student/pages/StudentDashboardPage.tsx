@@ -28,7 +28,7 @@ import {
   StudentLoadingSkeleton,
 } from '../components'
 import { studentApi } from '../api/studentApi'
-import type { StudentCourse, StudentSession, StudentAssignment, StudentProgressSummary } from '../types/student'
+import type { AssignmentSubmissionUpdate, StudentCourse, StudentSession, StudentAssignment, StudentProgressSummary } from '../types/student'
 
 export function StudentDashboardPage() {
   const { user } = useAuth()
@@ -106,24 +106,20 @@ export function StudentDashboardPage() {
 
   const handleSuccessSubmit = (
     assignmentId: string,
-    submissionData: { fileName: string; textAnswer: string }
+    submissionData: AssignmentSubmissionUpdate
   ) => {
+    const applySubmission = (item: StudentAssignment): StudentAssignment => ({
+      ...item,
+      status: 'Submitted',
+      submission: submissionData,
+    })
     setAssignments((prev) =>
       prev.map((item) =>
-        item.id === assignmentId
-          ? {
-            ...item,
-            status: 'Submitted',
-            submission: {
-              submittedAt: new Date().toISOString(),
-              fileName: submissionData.fileName,
-              textAnswer: submissionData.textAnswer,
-              resubmitAllowed: true,
-              resubmitCount: (item.submission?.resubmitCount || 0) + 1,
-            },
-          }
-          : item
+        item.id === assignmentId ? applySubmission(item) : item
       )
+    )
+    setSelectedAssignment((current) =>
+      current?.id === assignmentId ? applySubmission(current) : current
     )
   }
 
@@ -138,6 +134,11 @@ export function StudentDashboardPage() {
           }
           : item
       )
+    )
+    setSelectedAssignment((current) =>
+      current?.id === assignmentId
+        ? { ...current, status: 'Pending', submission: undefined }
+        : current
     )
   }
 

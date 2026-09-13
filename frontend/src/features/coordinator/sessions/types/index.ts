@@ -1,6 +1,6 @@
 import type { PagedResponse } from '@/shared/types'
 
-export type SessionStatus = 0 | 1 | 2
+export type SessionStatus = 'Upcoming' | 'Done' | 'Cancelled'
 
 export interface SessionDto {
   id: number

@@ -11,4 +11,11 @@ internal static class SessionJoinWindow
         var normalizedNow = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         return normalizedNow >= startUtc.AddMinutes(-15);
     }
+
+    public static bool HasEnded(DateOnly date, TimeOnly end, DateTime utcNow)
+    {
+        var endLocal = date.ToDateTime(end, DateTimeKind.Unspecified);
+        var endUtc = new DateTimeOffset(endLocal, VietnamOffset).UtcDateTime;
+        return DateTime.SpecifyKind(utcNow, DateTimeKind.Utc) >= endUtc;
+    }
 }

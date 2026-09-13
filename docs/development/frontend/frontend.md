@@ -248,3 +248,17 @@ import { Button } from '../../../components/ui'
 ```
 
 Alias được cấu hình trong `tsconfig.json` và `vite.config.ts`.
+
+---
+
+## 10. API Enum Contract
+
+Backend cấu hình `JsonStringEnumConverter`, vì vậy enum trong JSON và query string phải dùng tên enum dạng chuỗi.
+
+Các rule bắt buộc:
+
+1. TypeScript phải khai báo đúng chuỗi backend trả về, ví dụ `"Upcoming" | "Done" | "Cancelled"`.
+2. UI phải so sánh enum bằng chuỗi; không so sánh với số như `status === 0`.
+3. Filter và request body phải gửi tên enum dạng chuỗi; không dùng `Number(status)`.
+4. Không khai báo kiểu dung hòa `number | string` hoặc thêm hàm normalize để che giấu contract sai.
+5. Khi backend đổi tên hoặc thêm enum, phải cập nhật type, request và mọi nhánh hiển thị frontend trong cùng thay đổi.

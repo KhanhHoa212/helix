@@ -73,10 +73,18 @@ export function UpcomingSessionCard({
                 ? 'bg-red-50 text-red-600 border-red-200 animate-pulse'
                 : session.status === 'Completed'
                 ? 'bg-slate-100 text-slate-600 border-slate-200'
+                : session.status === 'Cancelled'
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
                 : 'bg-amber-50 text-amber-700 border-amber-200'
             }`}
           >
-            {session.status === 'Live' ? 'Đang diễn ra' : session.status === 'Completed' ? 'Đã kết thúc' : 'Sắp diễn ra'}
+            {session.status === 'Live'
+              ? 'Đang diễn ra'
+              : session.status === 'Completed'
+              ? 'Đã kết thúc'
+              : session.status === 'Cancelled'
+              ? 'Đã hủy'
+              : 'Sắp diễn ra'}
           </span>
         </div>
       </div>
@@ -176,7 +184,7 @@ export function UpcomingSessionCard({
       )}
 
       {/* Direct Google Meet / Classroom Join Button */}
-      {session.status !== 'Completed' && (
+      {session.status !== 'Completed' && session.status !== 'Cancelled' && session.meetingUrl && (
         <div className="pt-1 flex items-center gap-3">
           <a
             href={session.meetingUrl}

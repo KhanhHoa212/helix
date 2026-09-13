@@ -2,7 +2,7 @@ export type AttendanceStatus = 'Present' | 'Late' | 'Excused' | 'Absent'
 
 export type AssignmentStatus = 'Pending' | 'Submitted' | 'Graded' | 'Overdue'
 
-export type SessionStatus = 'Upcoming' | 'Live' | 'Completed'
+export type SessionStatus = 'Upcoming' | 'Live' | 'Completed' | 'Cancelled'
 
 export interface SessionMaterial {
   id: string
@@ -55,11 +55,23 @@ export interface StudentSession {
 }
 
 export interface AssignmentSubmission {
+  id: number
+  updatedAt: string
   submittedAt: string
   fileName?: string
   fileSize?: string
   fileUrl?: string
   textAnswer?: string
+  resubmitAllowed: boolean
+  resubmitCount: number
+}
+
+export interface AssignmentSubmissionUpdate {
+  id: number
+  updatedAt: string
+  submittedAt: string
+  fileName?: string
+  textAnswer: string
   resubmitAllowed: boolean
   resubmitCount: number
 }
@@ -77,6 +89,8 @@ export interface StudentAssignment {
   description: string
   deadline: string // ISO string
   maxScore: number
+  allowResubmission?: boolean
+  maxResubmissionCount?: number
   status: AssignmentStatus
   score?: number
   feedback?: {

@@ -1,3 +1,4 @@
+using Helix.Application.Features.Submissions.DTOs;
 using Helix.Domain.Enums;
 
 namespace Helix.Application.Features.Assignments.DTOs;
@@ -20,4 +21,5 @@ public record AssignmentDto(
     short MaxResubmissionCount,
     short MaxSubmissionFiles,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    SubmissionDto? CurrentSubmission = null);

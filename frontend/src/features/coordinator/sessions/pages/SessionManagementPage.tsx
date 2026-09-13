@@ -51,7 +51,7 @@ export default function SessionManagementPage() {
     pageNumber: page,
     pageSize: PAGE_SIZE,
     classId: classFilter ? Number(classFilter) : undefined,
-    status: statusFilter === '' ? undefined : (Number(statusFilter) as SessionStatus),
+    status: statusFilter === '' ? undefined : (statusFilter as SessionStatus),
   }
 
   // TanStack Query: Sessions List

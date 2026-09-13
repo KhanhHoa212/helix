@@ -16,7 +16,7 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
             table.HasCheckConstraint("ck_assignments_late_penalty", "allow_late_submission = FALSE AND late_penalty_percent = 0");
             table.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count BETWEEN 0 AND 2");
             table.HasCheckConstraint("ck_assignments_resubmission_policy", "allow_resubmission = TRUE OR max_resubmission_count = 0");
-            table.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files >= 1");
+            table.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files BETWEEN 1 AND 5");
         });
 
         builder.HasKey(a => a.Id);

@@ -30,8 +30,23 @@ public class CreateMaterialCommandValidator : AbstractValidator<CreateMaterialCo
             RuleFor(command => command.FileName).NotEmpty().MaximumLength(255)
                 .Must(name => name is not null && FileUploadPolicy.AllowedExtensions.Contains(Path.GetExtension(name)))
                 .WithMessage("File type is not allowed.");
+            RuleFor(command => command)
+                .Must(HaveMatchingFileType)
+                .WithMessage("The declared file type does not match the file extension.");
             RuleFor(command => command.FileSize)
                 .NotNull().GreaterThan(0).LessThanOrEqualTo(FileUploadPolicy.MaxFileSizeBytes);
         });
+    }
+
+    private static bool HaveMatchingFileType(CreateMaterialCommand command)
+    {
+        var extension = Path.GetExtension(command.FileName ?? string.Empty);
+        return command.FileType switch
+        {
+            FileType.Pdf => extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase),
+            FileType.Docx => extension.Equals(".docx", StringComparison.OrdinalIgnoreCase),
+            FileType.Video => extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase),
+            _ => false
+        };
     }
 }

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Helix.Application.Features.Materials.Commands.CreateMaterial;
+using Helix.Application.Features.Materials.Commands.DeleteMaterial;
 using Helix.Application.Features.Materials.Queries.GetMaterialAccessUrl;
 using Helix.Application.Features.Materials.Queries.GetMaterials;
 using Helix.Domain.Enums;
@@ -59,6 +60,14 @@ public class MaterialsController : BaseApiController
             url = await _mediator.Send(new GetMaterialAccessUrlQuery(materialId), cancellationToken),
             expiresInMinutes = 15
         });
+
+    [HttpDelete("{materialId:long}")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> Delete(long materialId, CancellationToken cancellationToken)
+    {
+        await _mediator.Send(new DeleteMaterialCommand(materialId), cancellationToken);
+        return NoContent();
+    }
 }
 
 public sealed class CreateMaterialRequest

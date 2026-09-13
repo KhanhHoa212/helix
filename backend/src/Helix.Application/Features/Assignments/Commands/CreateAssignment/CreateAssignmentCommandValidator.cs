@@ -13,7 +13,7 @@ public class CreateAssignmentCommandValidator : AbstractValidator<CreateAssignme
         RuleFor(command => command.MaxScore).GreaterThan(0).PrecisionScale(6, 2, false);
         RuleFor(command => command.LatePenaltyPercent).InclusiveBetween(0, 100).PrecisionScale(5, 2, false);
         RuleFor(command => command.MaxResubmissionCount).InclusiveBetween((short)0, (short)2);
-        RuleFor(command => command.MaxSubmissionFiles).GreaterThanOrEqualTo((short)1);
+        RuleFor(command => command.MaxSubmissionFiles).InclusiveBetween((short)1, (short)5);
         RuleFor(command => command.MaxResubmissionCount)
             .Equal((short)0)
             .When(command => !command.AllowResubmission)

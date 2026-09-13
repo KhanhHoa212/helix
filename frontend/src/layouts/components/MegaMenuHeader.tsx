@@ -172,46 +172,46 @@ export function MegaMenuHeader() {
         tabs: [
           {
             id: 'admin-monitoring',
-            label: 'Tổng quan',
+            label: 'Overview',
             path: ROUTES.ADMIN_DASHBOARD,
             icon: LayoutDashboard,
             featuredTip: {
-              tag: 'QUẢN TRỊ NỀN TẢNG',
-              title: 'Trung tâm Vận hành HELIX',
+              tag: 'PLATFORM GOVERNANCE',
+              title: 'HELIX Operations Hub',
               description:
-                'Theo dõi sức khỏe hệ thống, bảo mật phân quyền OAuth/JWT và nhật ký kiểm toán toàn diện.',
-              actionText: 'Xem KPIs hệ thống',
+                'Monitor system health, OAuth/JWT role permissions, and comprehensive security audit logs.',
+              actionText: 'View System KPIs',
               actionPath: ROUTES.ADMIN_DASHBOARD,
               bgGradient: 'from-purple-600 to-indigo-700',
             },
             subItems: [
               {
-                title: 'Bảng điều khiển hệ thống',
-                description: 'Xem KPIs toàn nền tảng, số lượng người dùng hoạt động và tài nguyên máy chủ.',
+                title: 'System Dashboard',
+                description: 'View platform KPIs, active users count, and server resources.',
                 path: ROUTES.ADMIN_DASHBOARD,
                 icon: BarChart3,
                 badge: 'Dashboard',
                 badgeColor: 'purple',
               },
               {
-                title: 'Nhật ký kiểm toán (Audit Log)',
-                description: 'Tra cứu, lọc vết lịch sử đăng nhập và thay đổi dữ liệu của người dùng.',
+                title: 'Security Audit Logs',
+                description: 'Lookup and audit user login history and data modifications.',
                 path: '#audit-logs',
                 icon: ShieldCheck,
-                badge: 'Bảo mật',
+                badge: 'Security',
                 badgeColor: 'sky',
               },
               {
-                title: 'Thông báo toàn hệ thống',
-                description: 'Tạo, lên lịch thông báo khẩn cấp hoặc định kỳ phát tới toàn thể người dùng.',
+                title: 'System Announcements',
+                description: 'Broadcast urgent alerts and scheduled announcements to all users.',
                 path: '#announcements',
                 icon: Bell,
                 badge: 'Broadcast',
                 badgeColor: 'amber',
               },
               {
-                title: 'Tình trạng tích hợp (Health Check)',
-                description: 'Kiểm tra trạng thái kết nối Supabase PostgreSQL, dịch vụ Email và Google SSO.',
+                title: 'Integration Health Check',
+                description: 'Monitor connectivity for PostgreSQL, Email SMTP, and Google SSO.',
                 path: '#system-health',
                 icon: Activity,
                 badge: 'Live',
@@ -221,87 +221,87 @@ export function MegaMenuHeader() {
           },
           {
             id: 'admin-users',
-            label: 'Người dùng',
-            path: '#users',
+            label: 'Users',
+            path: ROUTES.ADMIN_USERS,
             icon: Users,
             featuredTip: {
-              tag: 'QUẢN LÝ DANH TÍNH',
-              title: 'Cấp quyền & Quản lý vai trò',
+              tag: 'IDENTITY MANAGEMENT',
+              title: 'Permissions & Role Governance',
               description:
-                'Đảm bảo chỉ người dùng được phê duyệt mới có quyền truy cập vào hệ thống trường Hy Vọng.',
-              actionText: 'Nhập danh sách CSV',
-              actionPath: '#users-import',
+                'Ensure only authorized users have access to the Hope School educational system.',
+              actionText: 'Manage Users',
+              actionPath: ROUTES.ADMIN_USERS,
               bgGradient: 'from-indigo-600 to-blue-700',
             },
             subItems: [
               {
-                title: 'Danh sách người dùng',
-                description: 'Tìm kiếm, lọc theo vai trò (Mentor, Coordinator, Học viên), kích hoạt/khóa tài khoản.',
-                path: '#users-list',
+                title: 'User Directory',
+                description: 'Search, filter by role (Mentor, Coordinator, Student), and manage status.',
+                path: ROUTES.ADMIN_USERS,
                 icon: Users,
                 badge: 'All Roles',
                 badgeColor: 'sky',
               },
               {
-                title: 'Thêm mới tài khoản',
-                description: 'Khởi tạo tài khoản đơn lẻ cho Mentor hoặc Điều phối viên mới.',
-                path: '#users-create',
+                title: 'Create Account',
+                description: 'Initialize a single account for new Mentors or Coordinators.',
+                path: ROUTES.ADMIN_USERS,
                 icon: UserPlus,
-                badge: 'Mới',
+                badge: 'New',
                 badgeColor: 'emerald',
               },
               {
-                title: 'Nhập hàng loạt qua CSV',
-                description: 'Tải template mẫu, tải lên danh sách người dùng và xác thực tự động.',
+                title: 'Bulk CSV Import',
+                description: 'Download CSV templates and batch import users with automated validation.',
                 path: '#users-import',
                 icon: FileSpreadsheet,
                 badge: 'CSV Bulk',
                 badgeColor: 'purple',
               },
               {
-                title: 'Cấp lại mật khẩu (Admin Reset)',
-                description: 'Tạo liên kết đặt lại mật khẩu an toàn và gửi về email cho người dùng.',
+                title: 'Admin Password Reset',
+                description: 'Generate secure password reset links and deliver to users.',
                 path: '#users-reset-password',
                 icon: KeyRound,
-                badge: 'Hỗ trợ',
+                badge: 'Support',
                 badgeColor: 'amber',
               },
             ],
           },
           {
             id: 'admin-settings',
-            label: 'Cấu hình',
+            label: 'Settings',
             path: '#settings',
             icon: Settings,
             featuredTip: {
-              tag: 'HỆ THỐNG & DỊCH VỤ',
-              title: 'Tham số & Kết nối API',
+              tag: 'SYSTEM & SERVICES',
+              title: 'Parameters & API Connections',
               description:
-                'Tùy biến các tham số hoạt động, cổng gửi email SMTP và phân quyền hệ thống.',
-              actionText: 'Kiểm tra Email SMTP',
+                'Customize runtime parameters, SMTP email gateway, and role authorization.',
+              actionText: 'Test Email SMTP',
               actionPath: '#smtp-settings',
               bgGradient: 'from-slate-800 to-purple-900',
             },
             subItems: [
               {
-                title: 'Tham số hệ thống',
-                description: 'Thiết lập niên khóa, thời gian tối đa mỗi kỳ, hạn mức upload tài liệu.',
+                title: 'System Parameters',
+                description: 'Configure academic years, term durations, and upload file size limits.',
                 path: '#general-settings',
                 icon: SlidersHorizontal,
                 badge: 'Core',
                 badgeColor: 'sky',
               },
               {
-                title: 'Cấu hình Email (SMTP)',
-                description: 'Thiết lập máy chủ email tự động và kiểm tra chức năng gửi mail (Test Email).',
+                title: 'Email Configuration (SMTP)',
+                description: 'Set up automated email server and test outgoing email deliverability.',
                 path: '#smtp-settings',
                 icon: Mail,
                 badge: 'SMTP',
                 badgeColor: 'emerald',
               },
               {
-                title: 'Bảo mật & Phiên làm việc',
-                description: 'Cấu hình thời hạn JWT Access Token, xoay vòng Refresh Token bảo vệ người dùng.',
+                title: 'Security & Sessions',
+                description: 'Configure JWT Access Token lifetime and Refresh Token rotation policies.',
                 path: '#security-tokens',
                 icon: Lock,
                 badge: 'Security',
@@ -309,6 +309,7 @@ export function MegaMenuHeader() {
               },
             ],
           },
+
         ],
       },
 
@@ -677,13 +678,13 @@ export function MegaMenuHeader() {
               {
                 title: 'Khóa học của tôi',
                 description: 'Danh sách các môn học tiếng Anh đang tham gia, giáo trình và đề cương.',
-                path: '#my-courses',
+                path: '/student/courses',
                 icon: BookOpen,
               },
               {
                 title: 'Thời khóa biểu & Lịch học',
                 description: 'Xem lịch các buổi học trực tuyến hàng tuần và hạn chót nộp bài tập.',
-                path: '#my-schedule',
+                path: '/student/sessions',
                 icon: Calendar,
               },
             ],
@@ -691,7 +692,7 @@ export function MegaMenuHeader() {
           {
             id: 'student-sessions',
             label: 'Lớp học',
-            path: '#sessions',
+            path: '/student/sessions',
             icon: Video,
             featuredTip: {
               tag: 'PHÒNG HỌC ONLINE',
@@ -699,14 +700,14 @@ export function MegaMenuHeader() {
               description:
                 'Vào lớp học đúng giờ, tải trước tài liệu để chuẩn bị phát biểu tích cực nhé!',
               actionText: 'Vào phòng học online',
-              actionPath: '#join-session',
+              actionPath: '/student/sessions',
               bgGradient: 'from-orange-500 to-amber-700',
             },
             subItems: [
               {
                 title: 'Phòng học trực tuyến',
                 description: 'Tham gia buổi học trực tuyến (Google Meet/Zoom) chỉ với 1 cú nhấp chuột.',
-                path: '#join-session',
+                path: '/student/sessions',
                 icon: Video,
                 badge: 'Vào học',
                 badgeColor: 'emerald',
@@ -714,7 +715,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Tài liệu & Bài giảng',
                 description: 'Tải slide bài giảng, bài đọc chuẩn bị trước và xem lại video bài học.',
-                path: '#student-materials',
+                path: '/student/sessions',
                 icon: DownloadCloud,
               },
             ],
@@ -722,13 +723,13 @@ export function MegaMenuHeader() {
           {
             id: 'student-assignments',
             label: 'Bài tập',
-            path: '#assignments',
+            path: '/student/assignments',
             icon: ListTodo,
             subItems: [
               {
                 title: 'Danh sách bài tập',
                 description: 'Bài tập cần nộp, bài đang làm dở và bài tập đã hoàn thành.',
-                path: '#my-assignments',
+                path: '/student/assignments',
                 icon: ListTodo,
                 badge: 'Nhiệm vụ',
                 badgeColor: 'orange',
@@ -736,13 +737,13 @@ export function MegaMenuHeader() {
               {
                 title: 'Nộp bài tập',
                 description: 'Nộp file bài làm hoặc trả lời bài tập trực tiếp trên nền tảng.',
-                path: '#submit-assignment',
+                path: '/student/assignments',
                 icon: UploadCloud,
               },
               {
                 title: 'Điểm số & Nhận xét',
                 description: 'Xem điểm số chi tiết, lời khuyên và góp ý từ giảng viên phụ trách.',
-                path: '#grades-feedback',
+                path: '/student/grades',
                 icon: Award,
                 badge: 'Kết quả',
                 badgeColor: 'sky',
@@ -752,22 +753,22 @@ export function MegaMenuHeader() {
           {
             id: 'student-ai',
             label: 'Luyện AI',
-            path: '#ai-coach',
+            path: '/student/progress',
             icon: Sparkles,
             featuredTip: {
               tag: 'AI SPEAKING COMPANION',
               title: 'Luyện phản xạ tiếng Anh',
               description:
                 'Thực hành giao tiếp không áp lực, AI sửa lỗi phát âm và động viên bạn mỗi ngày.',
-              actionText: 'Thử AI Speaking ngay',
-              actionPath: '#ai-speaking',
+              actionText: 'Xem tiến trình rèn luyện',
+              actionPath: '/student/progress',
               bgGradient: 'from-amber-600 to-purple-700',
             },
             subItems: [
               {
                 title: 'Luyện nói cùng AI Coach',
                 description: 'Phòng luyện phát âm và đàm thoại tiếng Anh tương tác với AI thông minh.',
-                path: '#ai-speaking',
+                path: '/student/dashboard',
                 icon: Headphones,
                 badge: 'AI Voice',
                 badgeColor: 'purple',
@@ -775,7 +776,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Gợi ý học tập cá nhân',
                 description: 'Bài luyện tập và tài liệu bổ trợ được AI chọn riêng theo năng lực của bạn.',
-                path: '#ai-recommendations',
+                path: '/student/courses',
                 icon: Sparkles,
                 badge: 'Gợi ý AI',
                 badgeColor: 'amber',
@@ -783,7 +784,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Tiến trình nâng cao năng lực',
                 description: 'Biểu đồ phát triển các kỹ năng Nghe, Nói, Đọc, Viết và điểm trung bình.',
-                path: '#my-progress',
+                path: '/student/progress',
                 icon: TrendingUp,
                 badge: 'Tiến độ',
                 badgeColor: 'emerald',
@@ -940,9 +941,9 @@ export function MegaMenuHeader() {
 
             <span className="h-5 w-px bg-slate-200 hidden sm:block" />
 
-            {/* Current Active Role Badge */}
+            {/* Current Active Role Badge (Hidden on mobile phones to prevent crowding the top bar, displayed inside mobile menu drawer) */}
             <div
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${currentConfig.badgeBg}`}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${currentConfig.badgeBg}`}
             >
               <RoleIcon className="w-3.5 h-3.5" />
               <span>{currentConfig.title}</span>
@@ -1202,6 +1203,15 @@ export function MegaMenuHeader() {
                       <Settings className="w-4 h-4 text-slate-400" />
                       <span>Cài đặt tài khoản</span>
                     </Link>
+                    {currentRole === ROLES.STUDENT && (
+                      <Link
+                        to={ROUTES.LEARNING_PROFILE}
+                        className="px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                      >
+                        <GraduationCap className="w-4 h-4 text-slate-400" />
+                        <span>Hồ sơ học tập</span>
+                      </Link>
+                    )}
                   </div>
 
                   <div className="pt-1 border-t border-slate-100">

@@ -16,6 +16,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     // Module 1: Users & Auth
     public DbSet<User> Users => Set<User>();
+    public DbSet<LearningProfile> LearningProfiles => Set<LearningProfile>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     // Module 2: Academic Structure

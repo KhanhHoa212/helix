@@ -29,17 +29,15 @@ public class RecordAttendanceTests
     }
 
     [Fact]
-    public async Task Correct_WithinTwentyFourHoursAfterSessionEnd_Succeeds()
+    public async Task Correct_BeforeMidnightVietnamTime_Succeeds()
     {
         // Arrange
         var updatedAt = new DateTimeOffset(2026, 9, 11, 12, 0, 0, TimeSpan.Zero);
         var fixture = CreateFixture(
-            now: new DateTime(2026, 9, 12, 12, 59, 0, DateTimeKind.Utc),
+            now: new DateTime(2026, 9, 12, 16, 59, 0, DateTimeKind.Utc),
             existingRecordedAt: updatedAt,
             existingUpdatedAt: updatedAt,
-            sessionDate: new DateOnly(2026, 9, 11),
-            startTime: new TimeOnly(19, 0),
-            endTime: new TimeOnly(20, 0));
+            sessionDate: new DateOnly(2026, 9, 12));
         var handler = fixture.CreateHandler();
 
         // Act
@@ -52,17 +50,15 @@ public class RecordAttendanceTests
     }
 
     [Fact]
-    public async Task Correct_AfterTwentyFourHoursFromSessionEnd_ThrowsConflict()
+    public async Task Correct_AtMidnightNextDayVietnamTime_ThrowsConflict()
     {
         // Arrange
         var updatedAt = new DateTimeOffset(2026, 9, 11, 12, 0, 0, TimeSpan.Zero);
         var fixture = CreateFixture(
-            now: new DateTime(2026, 9, 12, 13, 1, 0, DateTimeKind.Utc),
+            now: new DateTime(2026, 9, 12, 17, 0, 0, DateTimeKind.Utc),
             existingRecordedAt: updatedAt,
             existingUpdatedAt: updatedAt,
-            sessionDate: new DateOnly(2026, 9, 11),
-            startTime: new TimeOnly(19, 0),
-            endTime: new TimeOnly(20, 0));
+            sessionDate: new DateOnly(2026, 9, 12));
         var handler = fixture.CreateHandler();
 
         // Act
@@ -75,23 +71,21 @@ public class RecordAttendanceTests
     }
 
     [Fact]
-    public async Task Record_BeforeSessionStarts_ThrowsConflict()
+    public async Task Record_BeforeSessionStartsButOnSessionDate_Succeeds()
     {
         // Arrange
         var fixture = CreateFixture(
             now: new DateTime(2026, 9, 12, 11, 59, 0, DateTimeKind.Utc),
-            sessionDate: new DateOnly(2026, 9, 12),
-            startTime: new TimeOnly(19, 0),
-            endTime: new TimeOnly(20, 0));
+            sessionDate: new DateOnly(2026, 9, 12));
         var handler = fixture.CreateHandler();
 
         // Act
-        var exception = await Record.ExceptionAsync(() => handler.Handle(
-            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+        var result = await handler.Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None);
 
         // Assert
-        Assert.IsType<ConflictException>(exception);
-        Assert.Empty(fixture.Records);
+        Assert.Equal(AttendanceStatus.Present, result.Status);
+        Assert.Single(fixture.Records);
     }
 
     [Fact]
@@ -157,9 +151,7 @@ public class RecordAttendanceTests
         DateTime? now = null,
         DateTimeOffset? existingRecordedAt = null,
         DateTimeOffset? existingUpdatedAt = null,
-        DateOnly? sessionDate = null,
-        TimeOnly? startTime = null,
-        TimeOnly? endTime = null)
+        DateOnly? sessionDate = null)
     {
         var actor = new User { Id = actorId, Role = actorRole, Status = UserStatus.Active };
         var student = new User { Id = 3, FullName = "Student", Role = UserRole.Student, Status = UserStatus.Active };
@@ -173,8 +165,6 @@ public class RecordAttendanceTests
             Class = classEntity,
             MentorId = 2,
             SessionDate = sessionDate ?? localDate,
-            StartTime = startTime ?? TimeOnly.MinValue,
-            EndTime = endTime ?? TimeOnly.MinValue,
             Status = SessionStatus.Upcoming
         };
         var enrollments = enrolled

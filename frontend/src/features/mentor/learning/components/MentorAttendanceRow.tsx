@@ -9,7 +9,7 @@ import type {
 interface MentorAttendanceRowProps {
   row: AttendanceDto;
   isSaving: boolean;
-  onSave: (studentId: number, status: AttendanceStatus, note?: string) => void;
+  onSave: (row: AttendanceDto, status: AttendanceStatus, note?: string) => void;
 }
 
 export function MentorAttendanceRow({
@@ -96,7 +96,7 @@ export function MentorAttendanceRow({
           size="sm"
           disabled={row.isLocked || !changed}
           isLoading={isSaving}
-          onClick={() => onSave(row.studentId, status, note.trim() || undefined)}
+          onClick={() => onSave(row, status, note.trim() || undefined)}
           className={`h-8 px-2.5 text-xs ${changed ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
           leadingIcon={<Save className="h-3.5 w-3.5" />}
         >

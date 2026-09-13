@@ -54,15 +54,14 @@ export const mentorLearningApi = {
     ).data;
   },
   async recordAttendance(
-    sessionId: number,
-    studentId: number,
+    attendance: AttendanceDto,
     status: AttendanceStatus,
     note?: string,
   ): Promise<AttendanceDto> {
     return (
       await axiosInstance.put<AttendanceDto>(
-        `/attendance/sessions/${sessionId}/students/${studentId}`,
-        { status, note },
+        `/attendance/sessions/${attendance.sessionId}/students/${attendance.studentId}`,
+        { status, note, expectedUpdatedAt: attendance.updatedAt },
       )
     ).data;
   },

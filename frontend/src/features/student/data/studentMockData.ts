@@ -214,6 +214,8 @@ export const mockStudentAssignments: StudentAssignment[] = [
     maxScore: 10,
     status: 'Submitted',
     submission: {
+      id: 9001,
+      updatedAt: '2026-09-10T15:30:00+07:00',
       submittedAt: '2026-09-10T15:30:00+07:00',
       fileName: 'NguyenPhucHao_PhatAm_Unit4.mp3',
       fileSize: '3.4 MB',
@@ -239,6 +241,8 @@ export const mockStudentAssignments: StudentAssignment[] = [
     status: 'Graded',
     score: 9.5,
     submission: {
+      id: 9002,
+      updatedAt: '2026-09-05T18:20:00+07:00',
       submittedAt: '2026-09-05T18:20:00+07:00',
       fileName: 'NguyenPhucHao_BaiTap4_Weather.docx',
       fileSize: '1.2 MB',

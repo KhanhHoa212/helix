@@ -29,19 +29,83 @@ public class RecordAttendanceTests
     }
 
     [Fact]
-    public async Task Correct_OnNextCalendarDay_ThrowsConflict()
+    public async Task Correct_WithinTwentyFourHoursAfterSessionEnd_Succeeds()
     {
         // Arrange
-        var recordedAt = new DateTimeOffset(2026, 9, 11, 0, 0, 0, TimeSpan.Zero);
+        var updatedAt = new DateTimeOffset(2026, 9, 11, 12, 0, 0, TimeSpan.Zero);
         var fixture = CreateFixture(
-            now: recordedAt.UtcDateTime.AddHours(24),
-            existingRecordedAt: recordedAt,
-            sessionDate: new DateOnly(2026, 9, 11));
+            now: new DateTime(2026, 9, 12, 12, 59, 0, DateTimeKind.Utc),
+            existingRecordedAt: updatedAt,
+            existingUpdatedAt: updatedAt,
+            sessionDate: new DateOnly(2026, 9, 11),
+            startTime: new TimeOnly(19, 0),
+            endTime: new TimeOnly(20, 0));
+        var handler = fixture.CreateHandler();
+
+        // Act
+        var result = await handler.Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Late, null, updatedAt), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(AttendanceStatus.Late, result.Status);
+        Assert.False(result.IsLocked);
+    }
+
+    [Fact]
+    public async Task Correct_AfterTwentyFourHoursFromSessionEnd_ThrowsConflict()
+    {
+        // Arrange
+        var updatedAt = new DateTimeOffset(2026, 9, 11, 12, 0, 0, TimeSpan.Zero);
+        var fixture = CreateFixture(
+            now: new DateTime(2026, 9, 12, 13, 1, 0, DateTimeKind.Utc),
+            existingRecordedAt: updatedAt,
+            existingUpdatedAt: updatedAt,
+            sessionDate: new DateOnly(2026, 9, 11),
+            startTime: new TimeOnly(19, 0),
+            endTime: new TimeOnly(20, 0));
         var handler = fixture.CreateHandler();
 
         // Act
         var exception = await Record.ExceptionAsync(() => handler.Handle(
-            new RecordAttendanceCommand(1, 3, AttendanceStatus.Late, null), CancellationToken.None));
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Late, null, updatedAt), CancellationToken.None));
+
+        // Assert
+        Assert.IsType<ConflictException>(exception);
+        Assert.Equal(AttendanceStatus.Absent, fixture.Records[0].Status);
+    }
+
+    [Fact]
+    public async Task Record_BeforeSessionStarts_ThrowsConflict()
+    {
+        // Arrange
+        var fixture = CreateFixture(
+            now: new DateTime(2026, 9, 12, 11, 59, 0, DateTimeKind.Utc),
+            sessionDate: new DateOnly(2026, 9, 12),
+            startTime: new TimeOnly(19, 0),
+            endTime: new TimeOnly(20, 0));
+        var handler = fixture.CreateHandler();
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => handler.Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+
+        // Assert
+        Assert.IsType<ConflictException>(exception);
+        Assert.Empty(fixture.Records);
+    }
+
+    [Fact]
+    public async Task Correct_WithStaleVersion_ThrowsConflict()
+    {
+        // Arrange
+        var updatedAt = new DateTimeOffset(2026, 9, 12, 0, 0, 0, TimeSpan.Zero);
+        var fixture = CreateFixture(existingRecordedAt: updatedAt, existingUpdatedAt: updatedAt);
+        var handler = fixture.CreateHandler();
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => handler.Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null, updatedAt.AddSeconds(-1)),
+            CancellationToken.None));
 
         // Assert
         Assert.IsType<ConflictException>(exception);
@@ -62,7 +126,9 @@ public class RecordAttendanceTests
 
         // Act
         var result = await handler.Handle(
-            new RecordAttendanceCommand(1, 3, AttendanceStatus.Excused, "Approved"), CancellationToken.None);
+            new RecordAttendanceCommand(
+                1, 3, AttendanceStatus.Excused, "Approved", fixture.Records[0].UpdatedAt),
+            CancellationToken.None);
 
         // Assert
         Assert.Equal(AttendanceStatus.Excused, result.Status);
@@ -90,14 +156,27 @@ public class RecordAttendanceTests
         bool enrolled = true,
         DateTime? now = null,
         DateTimeOffset? existingRecordedAt = null,
-        DateOnly? sessionDate = null)
+        DateTimeOffset? existingUpdatedAt = null,
+        DateOnly? sessionDate = null,
+        TimeOnly? startTime = null,
+        TimeOnly? endTime = null)
     {
         var actor = new User { Id = actorId, Role = actorRole, Status = UserStatus.Active };
         var student = new User { Id = 3, FullName = "Student", Role = UserRole.Student, Status = UserStatus.Active };
         var classEntity = new Class { Id = 10, MentorId = 2 };
         var utcNow = now ?? new DateTime(2026, 9, 12, 0, 0, 0, DateTimeKind.Utc);
         var localDate = DateOnly.FromDateTime(new DateTimeOffset(utcNow).ToOffset(TimeSpan.FromHours(7)).DateTime);
-        var session = new Session { Id = 1, ClassId = 10, Class = classEntity, MentorId = 2, SessionDate = sessionDate ?? localDate, Status = SessionStatus.Upcoming };
+        var session = new Session
+        {
+            Id = 1,
+            ClassId = 10,
+            Class = classEntity,
+            MentorId = 2,
+            SessionDate = sessionDate ?? localDate,
+            StartTime = startTime ?? TimeOnly.MinValue,
+            EndTime = endTime ?? TimeOnly.MinValue,
+            Status = SessionStatus.Upcoming
+        };
         var enrollments = enrolled
             ? new List<Enrollment> { new() { Id = 1, ClassId = 10, StudentId = 3, Student = student, Status = EnrollmentStatus.Active } }
             : new List<Enrollment>();
@@ -110,7 +189,8 @@ public class RecordAttendanceTests
                 SessionId = 1,
                 StudentId = 3,
                 Status = AttendanceStatus.Absent,
-                RecordedAt = existingRecordedAt
+                RecordedAt = existingRecordedAt,
+                UpdatedAt = existingUpdatedAt ?? existingRecordedAt.Value
             });
         }
 

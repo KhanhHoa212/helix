@@ -18,6 +18,7 @@ import {
 } from "@/features/mentor/learning/components";
 import type {
   AttendanceStatus,
+  AttendanceDto,
   MaterialDto,
   MaterialPage,
   SessionDto,
@@ -94,16 +95,21 @@ export default function MentorSessionsPage() {
       return;
     }
 
-    if (!selected || !items.some((session) => session.id === selected.id)) {
-      const firstUpcoming =
-        items.find((session) => session.status === "Upcoming") ??
-        items[0];
-      setSelected(firstUpcoming);
-      setMeetingLink(firstUpcoming.meetingLink ?? "");
-      setRecordingLink(firstUpcoming.recordingLink ?? "");
-      setNotes(firstUpcoming.notes ?? "");
+    const matching = selected
+      ? items.find((session) => session.id === selected.id)
+      : undefined;
+    const next =
+      matching ??
+      items.find((session) => session.status === "Upcoming") ??
+      items[0];
+
+    if (!selected || !matching || matching.updatedAt !== selected.updatedAt) {
+      setSelected(next);
+      setMeetingLink(next.meetingLink ?? "");
+      setRecordingLink(next.recordingLink ?? "");
+      setNotes(next.notes ?? "");
     }
-  }, [selected, sessions.data?.items]);
+  }, [sessions.data?.items]);
 
   const refreshSessions = () =>
     void queryClient.invalidateQueries({ queryKey: ["mentor-sessions"] });
@@ -140,15 +146,15 @@ export default function MentorSessionsPage() {
 
   const recordAttendance = useMutation({
     mutationFn: ({
-      studentId,
+      attendance,
       status,
       note,
     }: {
-      studentId: number;
+      attendance: AttendanceDto;
       status: AttendanceStatus;
       note?: string;
     }) =>
-      mentorLearningApi.recordAttendance(selected!.id, studentId, status, note),
+      mentorLearningApi.recordAttendance(attendance, status, note),
     onSuccess: () => {
       toast.success("Đã lưu điểm danh học sinh");
       void queryClient.invalidateQueries({
@@ -438,8 +444,8 @@ export default function MentorSessionsPage() {
             attendanceList={attendance.data}
             isAttendanceLoading={attendance.isLoading}
             isAttendanceError={attendance.isError}
-            onRecordAttendance={(studentId, status, note) =>
-              recordAttendance.mutate({ studentId, status, note })
+            onRecordAttendance={(attendanceRow, status, note) =>
+              recordAttendance.mutate({ attendance: attendanceRow, status, note })
             }
             isRecordingAttendance={recordAttendance.isPending}
             materialsList={materials.data?.items}

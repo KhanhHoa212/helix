@@ -40,6 +40,67 @@ public class GetAssignmentsTests
         Assert.False(assignment.IsPastDue);
     }
 
+    [Fact]
+    public async Task Handle_AsStudent_ReturnsLatestOwnSubmissionWithConcurrencyVersion()
+    {
+        // Arrange
+        var student = new User { Id = 3, FullName = "Student", Role = UserRole.Student, Status = UserStatus.Active };
+        var classEntity = new Class { Id = 10, Name = "Class A", MentorId = 2 };
+        classEntity.Enrollments.Add(new Enrollment
+        {
+            Id = 1,
+            ClassId = classEntity.Id,
+            StudentId = student.Id,
+            Student = student,
+            Status = EnrollmentStatus.Active
+        });
+        var skill = new SkillArea { Id = 1, Name = "Writing" };
+        var assignment = CreateAssignment(
+            1, AssignmentStatus.Published, Now.AddDays(1), classEntity, skill);
+        var older = new Submission
+        {
+            Id = 11,
+            AssignmentId = assignment.Id,
+            Assignment = assignment,
+            StudentId = student.Id,
+            Student = student,
+            AttemptNumber = 1,
+            Status = SubmissionStatus.NotSubmitted,
+            UpdatedAt = new DateTimeOffset(Now.AddHours(-1))
+        };
+        var latestUpdatedAt = new DateTimeOffset(Now);
+        var latest = new Submission
+        {
+            Id = 12,
+            AssignmentId = assignment.Id,
+            Assignment = assignment,
+            StudentId = student.Id,
+            Student = student,
+            AttemptNumber = 2,
+            Status = SubmissionStatus.Submitted,
+            UpdatedAt = latestUpdatedAt
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { student }).Object);
+        context.SetupGet(item => item.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { assignment }).Object);
+        context.SetupGet(item => item.Submissions).Returns(MockDbSetFactory.Create(new List<Submission> { older, latest }).Object);
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
+        currentUser.SetupGet(item => item.UserId).Returns(student.Id.ToString());
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(item => item.UtcNow).Returns(Now);
+        var handler = new GetAssignmentsQueryHandler(context.Object, currentUser.Object, clock.Object);
+
+        // Act
+        var result = await handler.Handle(new GetAssignmentsQuery(), CancellationToken.None);
+
+        // Assert
+        var returnedAssignment = Assert.Single(result.Items);
+        Assert.NotNull(returnedAssignment.CurrentSubmission);
+        Assert.Equal(latest.Id, returnedAssignment.CurrentSubmission.Id);
+        Assert.Equal(latestUpdatedAt, returnedAssignment.CurrentSubmission.UpdatedAt);
+    }
+
     private static GetAssignmentsQueryHandler CreateHandler(out Mock<IApplicationDbContext> context)
     {
         var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };

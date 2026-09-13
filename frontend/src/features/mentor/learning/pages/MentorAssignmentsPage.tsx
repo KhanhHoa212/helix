@@ -59,6 +59,7 @@ export default function MentorAssignmentsPage() {
       statusFilter === ""
         ? undefined
         : (statusFilter as AssignmentStatus),
+    classId: classFilter || undefined,
   };
 
   // Queries
@@ -91,12 +92,21 @@ export default function MentorAssignmentsPage() {
     enabled: Boolean(gradingSubmission?.currentGrade),
   });
 
-  // Auto-select first item when list arrives if none selected
+  // Keep the workspace aligned with the current server-filtered page.
   useEffect(() => {
-    if (!selected && assignments.data?.items && assignments.data.items.length > 0) {
-      setSelected(assignments.data.items[0]);
+    const items = assignments.data?.items ?? [];
+    if (items.length === 0) {
+      if (selected) setSelected(null);
+      return;
     }
-  }, [selected, assignments.data?.items]);
+
+    const matching = selected
+      ? items.find((assignment) => assignment.id === selected.id)
+      : undefined;
+    if (!matching || matching.updatedAt !== selected?.updatedAt) {
+      setSelected(matching ?? items[0]);
+    }
+  }, [assignments.data?.items]);
 
   const refreshAssignments = () =>
     void queryClient.invalidateQueries({ queryKey: ["mentor-assignments"] });
@@ -292,11 +302,8 @@ export default function MentorAssignmentsPage() {
     );
   };
 
-  // Filter items by class client-side if classFilter selected
   const rawItems = assignments.data?.items ?? [];
-  const filteredItems = classFilter
-    ? rawItems.filter((item) => item.classId === classFilter)
-    : rawItems;
+  const filteredItems = rawItems;
   const totalPages = Math.max(assignments.data?.totalPages ?? 1, 1);
 
   return (

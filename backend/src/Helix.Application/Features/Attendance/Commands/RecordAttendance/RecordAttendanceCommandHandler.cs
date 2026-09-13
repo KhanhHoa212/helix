@@ -12,7 +12,6 @@ namespace Helix.Application.Features.Attendance.Commands.RecordAttendance;
 
 public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCommand, AttendanceDto>
 {
-    private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
@@ -32,7 +31,15 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions.AsNoTracking()
             .Where(item => item.Id == request.SessionId)
-            .Select(item => new { item.ClassId, item.SessionDate, item.Status, item.MentorId })
+            .Select(item => new
+            {
+                item.ClassId,
+                item.SessionDate,
+                item.StartTime,
+                item.EndTime,
+                item.Status,
+                item.MentorId
+            })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (session is null)
@@ -61,11 +68,14 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
             throw new ConflictException("The student is not actively enrolled in the session's class.");
         }
 
-        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        var localDate = DateOnly.FromDateTime(now.ToOffset(VietnamOffset).DateTime);
-        if (!isAdmin && localDate != session.SessionDate)
+        var utcNow = DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc);
+        var now = new DateTimeOffset(utcNow);
+        var attendanceWindowOpen = AttendanceWindow.IsOpen(
+            session.SessionDate, session.StartTime, session.EndTime, utcNow);
+        if (!isAdmin && !attendanceWindowOpen)
         {
-            throw new ConflictException("Attendance can only be recorded or corrected on the session date.");
+            throw new ConflictException(
+                "Attendance can only be recorded from the session start until 24 hours after its end.");
         }
 
         var record = await _context.AttendanceRecords
@@ -91,6 +101,11 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
                 throw new ConflictException("The attendance correction period has expired.");
             }
 
+            if (!request.ExpectedUpdatedAt.HasValue || record.UpdatedAt != request.ExpectedUpdatedAt.Value)
+            {
+                throw new ConflictException("Attendance was changed by another request. Refresh and try again.");
+            }
+
             record.Status = request.Status;
             record.Note = Normalize(request.Note);
             record.RecordedBy = actor.Id;
@@ -109,7 +124,7 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
         return new AttendanceDto(
             record.Id, request.SessionId, request.StudentId, student.FullName,
             record.Status, record.Note, record.RecordedBy, record.RecordedAt,
-            true, record.IsLocked || localDate != session.SessionDate,
+            true, !isAdmin && (record.IsLocked || !attendanceWindowOpen),
             record.UpdatedAt);
     }
 

@@ -67,9 +67,9 @@ export function SessionFilterBar({
           className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
         >
           <option value="">Tất cả trạng thái</option>
-          <option value="0">Sắp diễn ra</option>
-          <option value="1">Đã hoàn thành</option>
-          <option value="2">Đã hủy</option>
+          <option value="Upcoming">Sắp diễn ra</option>
+          <option value="Done">Đã hoàn thành</option>
+          <option value="Cancelled">Đã hủy</option>
         </select>
 
         {/* Reset Filter Button */}

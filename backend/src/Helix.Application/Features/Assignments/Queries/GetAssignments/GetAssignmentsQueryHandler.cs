@@ -27,6 +27,7 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var query = _context.Assignments.AsNoTracking();
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
 
         query = actor.Role switch
         {
@@ -45,7 +46,14 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
 
         if (request.Status.HasValue)
         {
-            query = query.Where(item => item.Status == request.Status.Value);
+            query = request.Status.Value switch
+            {
+                AssignmentStatus.PastDue => query.Where(item =>
+                    item.Status == AssignmentStatus.Published && item.Deadline <= now),
+                AssignmentStatus.Published => query.Where(item =>
+                    item.Status == AssignmentStatus.Published && item.Deadline > now),
+                _ => query.Where(item => item.Status == request.Status.Value)
+            };
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
@@ -55,8 +63,6 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
             .Take(request.PageSize)
             .Select(item => new { Assignment = item, ClassName = item.Class.Name, SkillName = item.SkillArea.Name })
             .ToListAsync(cancellationToken);
-        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-
         return new PagedResponse<AssignmentDto>
         {
             Items = rows.Select(row => AssignmentMapping.ToDto(row.Assignment, row.ClassName, row.SkillName, now)).ToList(),

@@ -2,7 +2,7 @@ export type AttendanceStatus = 'Present' | 'Late' | 'Excused' | 'Absent'
 
 export type AssignmentStatus = 'Pending' | 'Submitted' | 'Graded' | 'Overdue'
 
-export type SessionStatus = 'Upcoming' | 'Live' | 'Completed'
+export type SessionStatus = 'Upcoming' | 'Live' | 'Completed' | 'Cancelled'
 
 export interface SessionMaterial {
   id: string

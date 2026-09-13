@@ -16,7 +16,7 @@ import {
   Loader2,
   BookOpen,
 } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { Button, ConfirmDialog } from '@/components/ui'
 import { toast } from 'sonner'
 import { studentApi } from '../api/studentApi'
 import type { StudentAssignment } from '../types/student'
@@ -44,6 +44,7 @@ export function AssignmentDetailModal({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isWithdrawing, setIsWithdrawing] = useState(false)
   const [isResubmittingMode, setIsResubmittingMode] = useState(false)
+  const [isWithdrawConfirmOpen, setIsWithdrawConfirmOpen] = useState(false)
 
   useEffect(() => {
     if (assignment) {
@@ -101,7 +102,6 @@ export function AssignmentDetailModal({
   }
 
   const handleWithdraw = async () => {
-    if (!confirm('Em có chắc chắn muốn rút bài để làm lại không?')) return
     setIsWithdrawing(true)
     try {
       await studentApi.withdrawSubmission(assignment.id)
@@ -357,7 +357,7 @@ export function AssignmentDetailModal({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={handleWithdraw}
+                      onClick={() => setIsWithdrawConfirmOpen(true)}
                       disabled={isWithdrawing}
                       className="w-full sm:w-auto text-xs font-bold border-sky-300 text-sky-700 hover:bg-sky-100 flex items-center justify-center gap-1.5"
                     >
@@ -472,6 +472,20 @@ export function AssignmentDetailModal({
             </form>
           )}
         </div>
+
+        <ConfirmDialog
+          isOpen={isWithdrawConfirmOpen}
+          title="Rút bài để làm lại?"
+          description="Bài đã nộp sẽ được gỡ. Em cần nộp lại bài mới trước hạn để được ghi nhận."
+          confirmLabel="Rút bài"
+          tone="warning"
+          isPending={isWithdrawing}
+          onClose={() => setIsWithdrawConfirmOpen(false)}
+          onConfirm={() => {
+            setIsWithdrawConfirmOpen(false)
+            void handleWithdraw()
+          }}
+        />
       </div>
     </div>
   )

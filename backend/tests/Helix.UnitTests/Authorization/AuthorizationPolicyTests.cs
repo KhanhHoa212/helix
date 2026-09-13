@@ -10,7 +10,7 @@ namespace Helix.UnitTests.Authorization;
 /// <summary>
 /// Locks the authorization contract:
 /// policies must be registered, and role claims issued in canonical
-/// PascalCase (matching Roles.*, DB enum names and frontend ROLES)
+/// using the values defined by Roles must satisfy them.
 /// must satisfy them.
 /// </summary>
 public class AuthorizationPolicyTests
@@ -39,29 +39,29 @@ public class AuthorizationPolicyTests
     public static TheoryData<string, string, bool> PolicyRoleMatrix => new()
     {
         // AdminOnly
-        { Policies.AdminOnly, "Admin", true },
-        { Policies.AdminOnly, "Coordinator", false },
-        { Policies.AdminOnly, "Mentor", false },
-        { Policies.AdminOnly, "Student", false },
-        { Policies.AdminOnly, "HopeSchoolRepresentative", false },
+        { Policies.AdminOnly, Roles.Admin, true },
+        { Policies.AdminOnly, Roles.Coordinator, false },
+        { Policies.AdminOnly, Roles.Mentor, false },
+        { Policies.AdminOnly, Roles.Student, false },
+        { Policies.AdminOnly, Roles.HopeSchoolRepresentative, false },
         // CoordinatorOrAbove
-        { Policies.CoordinatorOrAbove, "Admin", true },
-        { Policies.CoordinatorOrAbove, "Coordinator", true },
-        { Policies.CoordinatorOrAbove, "Mentor", false },
-        { Policies.CoordinatorOrAbove, "Student", false },
-        { Policies.CoordinatorOrAbove, "HopeSchoolRepresentative", false },
+        { Policies.CoordinatorOrAbove, Roles.Admin, true },
+        { Policies.CoordinatorOrAbove, Roles.Coordinator, true },
+        { Policies.CoordinatorOrAbove, Roles.Mentor, false },
+        { Policies.CoordinatorOrAbove, Roles.Student, false },
+        { Policies.CoordinatorOrAbove, Roles.HopeSchoolRepresentative, false },
         // MentorOrAbove
-        { Policies.MentorOrAbove, "Admin", true },
-        { Policies.MentorOrAbove, "Coordinator", true },
-        { Policies.MentorOrAbove, "Mentor", true },
-        { Policies.MentorOrAbove, "Student", false },
-        { Policies.MentorOrAbove, "HopeSchoolRepresentative", false },
+        { Policies.MentorOrAbove, Roles.Admin, true },
+        { Policies.MentorOrAbove, Roles.Coordinator, true },
+        { Policies.MentorOrAbove, Roles.Mentor, true },
+        { Policies.MentorOrAbove, Roles.Student, false },
+        { Policies.MentorOrAbove, Roles.HopeSchoolRepresentative, false },
         // StudentOrAbove (internal hierarchy only — Hope School rep is excluded)
-        { Policies.StudentOrAbove, "Admin", true },
-        { Policies.StudentOrAbove, "Coordinator", true },
-        { Policies.StudentOrAbove, "Mentor", true },
-        { Policies.StudentOrAbove, "Student", true },
-        { Policies.StudentOrAbove, "HopeSchoolRepresentative", false },
+        { Policies.StudentOrAbove, Roles.Admin, true },
+        { Policies.StudentOrAbove, Roles.Coordinator, true },
+        { Policies.StudentOrAbove, Roles.Mentor, true },
+        { Policies.StudentOrAbove, Roles.Student, true },
+        { Policies.StudentOrAbove, Roles.HopeSchoolRepresentative, false },
     };
 
     [Theory]
@@ -85,7 +85,7 @@ public class AuthorizationPolicyTests
     {
         // Arrange
         var user = new ClaimsPrincipal(new ClaimsIdentity(
-            new[] { new Claim(ClaimTypes.Role, "Admin") }, "Test"));
+            new[] { new Claim(ClaimTypes.Role, Roles.Admin) }, "Test"));
 
         // Act & Assert — proves policies resolve by name (the original missing-registration bug).
         await Assert.ThrowsAsync<InvalidOperationException>(() =>

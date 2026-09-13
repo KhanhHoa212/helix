@@ -1,6 +1,8 @@
+import axios from "axios";
 import axiosInstance from "@/shared/api/axiosInstance";
 import type {
   AccessUrlResponse,
+  AttendanceStatus,
   AssignmentAttachmentDto,
   AssignmentDto,
   AssignmentInput,
@@ -54,7 +56,7 @@ export const mentorLearningApi = {
   async recordAttendance(
     sessionId: number,
     studentId: number,
-    status: number,
+    status: AttendanceStatus,
     note?: string,
   ): Promise<AttendanceDto> {
     return (
@@ -91,6 +93,16 @@ export const mentorLearningApi = {
         `/materials/${materialId}/access-url`,
       )
     ).data;
+  },
+  async deleteMaterial(materialId: number): Promise<void> {
+    try {
+      await axiosInstance.delete(`/materials/${materialId}`);
+    } catch (error) {
+      // DELETE is idempotent for the UI: a stale cached item that is already
+      // absent on the server has reached the requested final state.
+      if (axios.isAxiosError(error) && error.response?.status === 404) return;
+      throw error;
+    }
   },
   async attachSessionMaterial(
     sessionId: number,
@@ -167,6 +179,14 @@ export const mentorLearningApi = {
         `/assignments/${assignmentId}/attachments/${attachmentId}/access-url`,
       )
     ).data;
+  },
+  async deleteAssignmentAttachment(
+    assignmentId: number,
+    attachmentId: number,
+  ): Promise<void> {
+    await axiosInstance.delete(
+      `/assignments/${assignmentId}/attachments/${attachmentId}`,
+    );
   },
   async publish(assignment: AssignmentDto): Promise<AssignmentDto> {
     return (

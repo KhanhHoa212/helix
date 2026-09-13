@@ -5,6 +5,7 @@ using Helix.Application.Features.Submissions.Commands.CreateSubmission;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace Helix.UnitTests.Features.Submissions;
@@ -61,10 +62,22 @@ public class CreateSubmissionTests
     [Fact]
     public async Task Handle_ExactlyAtDeadline_ThrowsConflict()
     {
-        var fixture = CreateFixture(now: new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc));
+        var fixture = CreateFixture(allowLate: false, now: new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc));
 
         var exception = await Record.ExceptionAsync(() => fixture.CreateHandler().Handle(
             new CreateSubmissionCommand(1, "At deadline", [], RequestKey), CancellationToken.None));
+
+        Assert.IsType<ConflictException>(exception);
+        Assert.Empty(fixture.Submissions);
+    }
+
+    [Fact]
+    public async Task Handle_AfterDeadlineEvenWithLegacyLateFlag_ThrowsConflict()
+    {
+        var fixture = CreateFixture(allowLate: true, now: new DateTime(2026, 10, 2, 0, 0, 0, DateTimeKind.Utc));
+
+        var exception = await Record.ExceptionAsync(() => fixture.CreateHandler().Handle(
+            new CreateSubmissionCommand(1, "Late answer", [], RequestKey), CancellationToken.None));
 
         Assert.IsType<ConflictException>(exception);
         Assert.Empty(fixture.Submissions);
@@ -140,6 +153,40 @@ public class CreateSubmissionTests
         Assert.IsType<ConflictException>(exception);
         fixture.Storage.Verify(service => service.UploadFileAsync(
             It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_SameIdempotencyKeyButDifferentFileBytes_ThrowsConflict()
+    {
+        var fixture = CreateFixture();
+        var first = new CreateSubmissionCommand(1, null,
+            [new SubmissionUpload(new MemoryStream([1]), "answer.pdf", "application/pdf", 1)], RequestKey);
+        var different = new CreateSubmissionCommand(1, null,
+            [new SubmissionUpload(new MemoryStream([2]), "answer.pdf", "application/pdf", 1)], RequestKey);
+
+        await fixture.CreateHandler().Handle(first, CancellationToken.None);
+        var exception = await Record.ExceptionAsync(() =>
+            fixture.CreateHandler().Handle(different, CancellationToken.None));
+
+        Assert.IsType<ConflictException>(exception);
+        Assert.Single(fixture.Submissions);
+    }
+
+    [Fact]
+    public async Task Handle_WhenDatabaseSaveFails_RemovesUploadedFiles()
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateException("save failed"));
+        var command = new CreateSubmissionCommand(1, null,
+            [new SubmissionUpload(new MemoryStream([1]), "answer.pdf", "application/pdf", 1)], RequestKey);
+
+        var exception = await Record.ExceptionAsync(() =>
+            fixture.CreateHandler().Handle(command, CancellationToken.None));
+
+        Assert.IsType<ConflictException>(exception);
+        fixture.Storage.Verify(service => service.DeleteFileAsync(
+            "submissions/file.pdf", CancellationToken.None), Times.Once);
     }
 
     private static Fixture CreateFixture(

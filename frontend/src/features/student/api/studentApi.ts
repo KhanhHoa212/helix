@@ -73,7 +73,12 @@ export const studentApi = {
           durationMinutes: s.durationMinutes || 60,
           mentorName: s.mentorName || 'Trần Bá Đại',
           meetingUrl: s.meetingLink || s.meetingUrl || 'https://meet.google.com/abc-hope-xyz',
-          status: (s.status === 2 ? 'Completed' : s.status === 1 ? 'Live' : 'Upcoming') as any,
+          status:
+            s.status === 'Done'
+              ? 'Completed'
+              : s.status === 'Cancelled'
+                ? 'Cancelled'
+                : 'Upcoming',
           attendanceStatus: 'Present',
           materials: s.materials || [],
           assignmentId: mockStudentSessions[index % mockStudentSessions.length]?.assignmentId,

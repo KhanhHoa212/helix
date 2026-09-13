@@ -58,10 +58,13 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
             throw new ConflictException($"Assignment cannot transition from {assignment.Status} to {request.Status}.");
         }
 
+        var now = UtcNow(_clock);
         if (request.Status == AssignmentStatus.Published
-            && (string.IsNullOrWhiteSpace(assignment.Title) || assignment.Deadline == default || assignment.MaxScore <= 0))
+            && (string.IsNullOrWhiteSpace(assignment.Title)
+                || assignment.Deadline <= now
+                || assignment.MaxScore <= 0))
         {
-            throw new ConflictException("The assignment is incomplete and cannot be published.");
+            throw new ConflictException("The assignment must be complete and have a future deadline before it can be published.");
         }
 
         assignment.Status = request.Status;
@@ -73,7 +76,6 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
                 .Where(item => item.ClassId == assignment.ClassId && item.Status == EnrollmentStatus.Active)
                 .Select(item => item.StudentId)
                 .ToListAsync(cancellationToken);
-            var now = UtcNow(_clock);
             foreach (var studentId in studentIds)
             {
                 _context.Notifications.Add(new Notification

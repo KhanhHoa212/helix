@@ -1,89 +1,152 @@
-import { useAuth } from '@/features/auth'
+import { useNavigate } from 'react-router-dom'
 import {
   ShieldAlert,
   Users,
   Database,
   Lock,
   Activity,
-  UserCheck,
   Server,
-  Settings,
-  Key,
   ShieldCheck,
 } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { useAuth } from '@/features/auth'
+import { ROUTES } from '@/shared/constants'
+import { useAdminRoleStats, useUsers } from '../hooks/useUsers'
+
+function formatCount(value: number | undefined): string {
+  return typeof value === 'number' ? `${value}` : '…'
+}
 
 export function AdminDashboardPage() {
   const { user } = useAuth()
+  const navigate = useNavigate()
+
+  // Live counters share the React Query cache with UserManagementPage (same key prefix).
+  const { data: totalData } = useUsers({ pageNumber: 1, pageSize: 1 })
+  const { data: pendingData } = useUsers({ status: 'Pending', pageNumber: 1, pageSize: 1 })
+  const roleStats = useAdminRoleStats()
+  const [studentStats, mentorStats, coordinatorStats, hopeSchoolStats, adminStats] = roleStats
+
+  const totalUsers = totalData?.totalCount
+  const pendingUsers = pendingData?.totalCount
+
+  const roleCards = [
+    {
+      initials: 'ST',
+      cardClass: 'bg-amber-50 text-amber-700 border-amber-200',
+      title: 'Student (Hope School)',
+      subtitle: 'Google SSO',
+      count: studentStats.data?.totalCount,
+    },
+    {
+      initials: 'ME',
+      cardClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      title: 'Mentor (FPTU Teaching Mentor)',
+      subtitle: 'Google SSO (@fpt.edu.vn)',
+      count: mentorStats.data?.totalCount,
+    },
+    {
+      initials: 'CO',
+      cardClass: 'bg-sky-50 text-sky-700 border-sky-200',
+      title: 'Coordinator (FPTU Coordinator)',
+      subtitle: 'Google SSO (@fpt.edu.vn)',
+      count: coordinatorStats.data?.totalCount,
+    },
+    {
+      initials: 'HS',
+      cardClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      title: 'Hope School Representative',
+      subtitle: 'Google SSO',
+      count: hopeSchoolStats.data?.totalCount,
+    },
+    {
+      initials: 'AD',
+      cardClass: 'bg-purple-50 text-purple-700 border-purple-200',
+      title: 'System Administrator',
+      subtitle: 'Local Credential / MFA',
+      count: adminStats.data?.totalCount,
+    },
+  ]
 
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-purple-950 to-slate-900 p-7 sm:p-9 text-white shadow-xl border border-purple-900/30">
-        <div className="relative z-10 max-w-2xl space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/30 text-xs font-bold uppercase tracking-wider text-purple-200">
-            <ShieldAlert className="w-3.5 h-3.5 text-purple-400" />
-            <span>HELIX · Trung Tâm Quản Trị Hệ Thống (Admin Console)</span>
+      <div>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="w-4 h-[2.5px] bg-[#f97316] rounded-full inline-block" />
+              <span className="text-xs sm:text-sm font-black tracking-wider text-[#0284c7] uppercase">
+                AD-01 · ADMIN CONSOLE
+              </span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-extrabold text-[#0a365c] tracking-tight">
+              System Administrator: {user?.firstName || 'Admin'}
+            </h1>
+            <p className="text-sm sm:text-base text-slate-600 font-medium max-w-2xl">
+              HELIX platform infrastructure is operating normally. Multi-layer authentication, JWT encryption, and active token rotation are enabled.
+            </p>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-            Quản trị viên Hệ thống: {user?.firstName || 'Admin'}
-          </h1>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            Hạ tầng HELIX đang hoạt động ổn định. Đã áp dụng cơ chế xác thực kép và mã hoá JWT kèm giám sát IP / UserAgent đối với Refresh Token.
-          </p>
-          <div className="pt-2 flex flex-wrap gap-3">
+
+          <div className="flex items-center gap-3 shrink-0 flex-wrap">
             <Button
               variant="primary"
-              className="bg-purple-600 hover:bg-purple-500 text-white border-purple-500 shadow-sm font-bold text-xs"
+              onClick={() => navigate(ROUTES.ADMIN_USERS)}
+              className="bg-[#0284c7] hover:bg-[#0369a1] text-white border-[#0284c7] font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-sm flex items-center gap-2"
             >
-              <Users className="w-4 h-4 mr-1.5" />
-              Quản lý tài khoản người dùng
-            </Button>
-            <Button
-              variant="outline"
-              className="bg-white/10 text-white border-white/20 hover:bg-white/20 text-xs"
-            >
-              Xem Audit Logs bảo mật
+              <Users className="w-4 h-4" />
+              Manage User Accounts
             </Button>
           </div>
         </div>
 
-        {/* Decorative background shape */}
-        <div className="absolute right-0 bottom-0 translate-x-8 translate-y-8 w-64 h-64 rounded-full bg-purple-600/10 blur-3xl pointer-events-none" />
+        {/* Unified Divider: Short Bold Accent smoothly connecting into Long Light Line */}
+        <div className="flex items-center w-full mt-4 sm:mt-5">
+          <div className="w-14 sm:w-16 h-[2.5px] bg-[#0a4d7c] rounded-l-full shrink-0" />
+          <div className="flex-1 h-[1.5px] bg-sky-200/80 rounded-r-full" />
+        </div>
       </div>
 
       {/* System Status Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Cơ sở dữ liệu (PostgreSQL)</span>
+            <span className="text-xs font-semibold">Database (PostgreSQL)</span>
             <Database className="w-4 h-4 text-purple-600" />
           </div>
           <p className="text-2xl font-black text-slate-900">HelixDb_Dev</p>
-          <p className="text-[11px] text-emerald-600 font-medium">17 Bảng · Migration UP TO DATE</p>
+          <p className="text-[11px] text-emerald-600 font-medium">Migration UP TO DATE</p>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
+        <button
+          onClick={() => navigate(ROUTES.ADMIN_USERS)}
+          className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-purple-300 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Tổng số Users trong hệ thống</span>
+            <span className="text-xs font-semibold">Total System Users</span>
             <Users className="w-4 h-4 text-sky-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">61 Tài khoản</p>
-          <p className="text-[11px] text-slate-500 font-medium">5 Phân quyền (Roles)</p>
-        </div>
+          <p className="text-2xl font-black text-slate-900">{formatCount(totalUsers)} Accounts</p>
+          <p className="text-[11px] text-slate-500 font-medium">5 System Roles</p>
+        </button>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
+        <button
+          onClick={() => navigate(ROUTES.ADMIN_USERS)}
+          className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-amber-300 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Tài khoản Pending</span>
+            <span className="text-xs font-semibold">Pending Accounts</span>
             <Activity className="w-4 h-4 text-amber-500" />
           </div>
-          <p className="text-2xl font-black text-amber-600">3 Học sinh</p>
-          <p className="text-[11px] text-amber-600 font-medium">Chờ Coordinator duyệt</p>
-        </div>
+          <p className="text-2xl font-black text-amber-600">
+            {formatCount(pendingUsers)} Students
+          </p>
+          <p className="text-[11px] text-amber-600 font-medium">Awaiting Coordinator Approval</p>
+        </button>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Bảo mật Token</span>
+            <span className="text-xs font-semibold">Token Security</span>
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
           </div>
           <p className="text-2xl font-black text-emerald-600">IP Audit ON</p>
@@ -93,93 +156,59 @@ export function AdminDashboardPage() {
 
       {/* Role Breakdown Table & Audit Logs */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Role Statistics */}
+        {/* Left: Role Statistics (live counts from /users API) */}
         <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-          <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-            <Users className="w-4 h-4 text-purple-600" />
-            Phân bố tài khoản theo vai trò (Role Directory)
-          </h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+              <Users className="w-4 h-4 text-purple-600" />
+              User Distribution by Role
+            </h2>
+            <button
+              onClick={() => navigate(ROUTES.ADMIN_USERS)}
+              className="text-xs font-bold text-purple-700 hover:text-purple-900 hover:underline"
+            >
+              Manage Details →
+            </button>
+          </div>
 
           <div className="space-y-2.5">
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold text-xs border border-amber-200">
-                  ST
-                </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">Student (Học sinh Trường Hy Vọng)</p>
-                  <p className="text-xs text-slate-500">Google SSO · 45 Active, 3 Pending</p>
+            {roleCards.map((card) => (
+              <button
+                key={card.initials}
+                onClick={() => navigate(ROUTES.ADMIN_USERS)}
+                className="w-full p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between hover:border-purple-300 hover:bg-purple-50/30 transition-colors text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs border ${card.cardClass}`}
+                  >
+                    {card.initials}
+                  </span>
+                  <div>
+                    <p className="font-bold text-sm text-slate-900">{card.title}</p>
+                    <p className="text-xs text-slate-500">{card.subtitle}</p>
+                  </div>
                 </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">48 users</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-xs border border-emerald-200">
-                  ME
+                <span className="font-black text-sm text-slate-800">
+                  {formatCount(card.count)} users
                 </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">Mentor (Sinh viên Giảng dạy FPTU)</p>
-                  <p className="text-xs text-slate-500">Google SSO (@fpt.edu.vn)</p>
-                </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">8 users</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center font-bold text-xs border border-sky-200">
-                  CO
-                </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">Coordinator (Điều phối viên FPTU)</p>
-                  <p className="text-xs text-slate-500">Google SSO (@fpt.edu.vn)</p>
-                </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">2 users</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold text-xs border border-indigo-200">
-                  HS
-                </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">HopeSchool Representative (Đại diện Trường Hy Vọng)</p>
-                  <p className="text-xs text-slate-500">Google SSO</p>
-                </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">2 users</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold text-xs border border-purple-200">
-                  AD
-                </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">System Administrator (Quản trị viên)</p>
-                  <p className="text-xs text-slate-500">Local Credential / MFA</p>
-                </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">1 user</span>
-            </div>
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Right: Security Audit Logs */}
+        {/* Right: Security Audit Logs (static until Audit Log API lands in Sprint 2) */}
         <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
           <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
             <Lock className="w-4 h-4 text-purple-600" />
-            Nhật ký bảo mật gần nhất
+            Recent Security Audit Logs
           </h2>
 
           <div className="space-y-3 text-xs">
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-800">Migration Applied</span>
-                <span className="text-[10px] text-slate-400">Hôm nay</span>
+                <span className="text-[10px] text-slate-400">Today</span>
               </div>
               <p className="text-slate-600 font-mono text-[11px]">
                 AddRefreshTokenSecurityFields_AddUserStatusPending
@@ -189,23 +218,28 @@ export function AdminDashboardPage() {
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-800">Admin Sign In</span>
-                <span className="text-[10px] text-slate-400">10 phút trước</span>
+                <span className="text-[10px] text-slate-400">10 mins ago</span>
               </div>
               <p className="text-slate-600">
-                admin@helix.edu.vn đăng nhập thành công từ IP 127.0.0.1
+                admin@helix.edu.vn signed in successfully from IP 127.0.0.1
               </p>
             </div>
 
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-800">Token Rotation Checked</span>
-                <span className="text-[10px] text-slate-400">1 giờ trước</span>
+                <span className="text-[10px] text-slate-400">1 hour ago</span>
               </div>
               <p className="text-slate-600">
-                Cơ chế chống Token Reuse Attack hoạt động bình thường
+                Token reuse protection mechanism active and operational
               </p>
             </div>
           </div>
+
+          <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
+            <Server className="w-3.5 h-3.5" />
+            Real-time Audit Log API arriving in Sprint 2.
+          </p>
         </div>
       </div>
     </div>
@@ -213,3 +247,4 @@ export function AdminDashboardPage() {
 }
 
 export default AdminDashboardPage
+

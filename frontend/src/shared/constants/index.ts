@@ -36,10 +36,8 @@ export const ROUTES = {
   ASSIGNMENTS: '/assignments',
   REPORTS: '/reports',
   COORDINATOR_PROGRAMS: '/coordinator/programs',
-  COORDINATOR_PROGRAM_DETAIL: '/coordinator/programs/:programId',
   COORDINATOR_COURSES: '/coordinator/courses',
   COORDINATOR_CLASSES: '/coordinator/classes',
-  COORDINATOR_COURSE_DETAIL: '/coordinator/programs/:programId/courses/:courseId',
 } as const
 
 export const ROLES = {

@@ -32,19 +32,11 @@ import type { StudentCourse, StudentSession, StudentAssignment, StudentProgressS
 
 export function StudentDashboardPage() {
   const { user } = useAuth()
-  
-  const { data: profile, isLoading: isProfileLoading  } = useQuery({
+
+  const { data: profile, isLoading: isProfileLoading } = useQuery({
     queryKey: ['myProfile'],
     queryFn: getLearningProfile,
   })
-
-  if (isProfileLoading) {
-    return <div>Loading...</div>
-  }
-
-  if (!profile || !profile.isCompleted) {
-    return <Navigate to={ROUTES.LEARNING_PROFILE} replace />
-  }
 
   const [courses, setCourses] = useState<StudentCourse[]>([])
   const [sessions, setSessions] = useState<StudentSession[]>([])
@@ -84,6 +76,14 @@ export function StudentDashboardPage() {
     }
   }, [])
 
+  if (isProfileLoading) {
+    return <div>Loading...</div>
+  }
+
+  if (!profile || !profile.isCompleted) {
+    return <Navigate to={ROUTES.LEARNING_PROFILE} replace />
+  }
+
   // Find next upcoming session
   const nextSession = sessions.find((s) => s.status === 'Upcoming' || s.status === 'Live') || sessions[0]
   // Find pending assignments (due soon)
@@ -112,16 +112,16 @@ export function StudentDashboardPage() {
       prev.map((item) =>
         item.id === assignmentId
           ? {
-              ...item,
-              status: 'Submitted',
-              submission: {
-                submittedAt: new Date().toISOString(),
-                fileName: submissionData.fileName,
-                textAnswer: submissionData.textAnswer,
-                resubmitAllowed: true,
-                resubmitCount: (item.submission?.resubmitCount || 0) + 1,
-              },
-            }
+            ...item,
+            status: 'Submitted',
+            submission: {
+              submittedAt: new Date().toISOString(),
+              fileName: submissionData.fileName,
+              textAnswer: submissionData.textAnswer,
+              resubmitAllowed: true,
+              resubmitCount: (item.submission?.resubmitCount || 0) + 1,
+            },
+          }
           : item
       )
     )
@@ -132,10 +132,10 @@ export function StudentDashboardPage() {
       prev.map((item) =>
         item.id === assignmentId
           ? {
-              ...item,
-              status: 'Pending',
-              submission: undefined,
-            }
+            ...item,
+            status: 'Pending',
+            submission: undefined,
+          }
           : item
       )
     )

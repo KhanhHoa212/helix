@@ -8,9 +8,9 @@ interface SessionStatsRibbonProps {
 }
 
 export function SessionStatsRibbon({ sessions, totalCount = 0, isLoading }: SessionStatsRibbonProps) {
-  const upcomingCount = sessions.filter((s) => s.status === 0).length
-  const completedCount = sessions.filter((s) => s.status === 1).length
-  const cancelledCount = sessions.filter((s) => s.status === 2).length
+  const upcomingCount = sessions.filter((s) => s.status === 'Upcoming').length
+  const completedCount = sessions.filter((s) => s.status === 'Done').length
+  const cancelledCount = sessions.filter((s) => s.status === 'Cancelled').length
 
   return (
     <div

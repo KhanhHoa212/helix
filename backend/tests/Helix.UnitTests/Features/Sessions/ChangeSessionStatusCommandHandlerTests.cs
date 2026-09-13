@@ -30,6 +30,23 @@ public class ChangeSessionStatusCommandHandlerTests
     }
 
     [Fact]
+    public async Task Complete_BeforeScheduledEnd_ThrowsConflictWithoutSaving()
+    {
+        var fixture = CreateFixture(
+            UserRole.Mentor,
+            actorId: 2,
+            now: new DateTime(2026, 9, 20, 12, 0, 0, DateTimeKind.Utc));
+
+        var exception = await Record.ExceptionAsync(() => fixture.CreateHandler().Handle(
+            new ChangeSessionStatusCommand(fixture.Session.Id, SessionStatus.Done, fixture.Session.UpdatedAt),
+            CancellationToken.None));
+
+        Assert.IsType<ConflictException>(exception);
+        Assert.Equal(SessionStatus.Upcoming, fixture.Session.Status);
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Cancel_WhenActorIsOwningCoordinator_MarksSessionCancelled()
     {
         // Arrange
@@ -100,7 +117,10 @@ public class ChangeSessionStatusCommandHandlerTests
         Assert.IsType<ConflictException>(exception);
     }
 
-    private static Fixture CreateFixture(UserRole actorRole, long actorId)
+    private static Fixture CreateFixture(
+        UserRole actorRole,
+        long actorId,
+        DateTime? now = null)
     {
         var actor = new User { Id = actorId, Role = actorRole, Status = UserStatus.Active };
         var program = new Helix.Domain.Entities.Program { Id = 1, CoordinatorId = 1 };
@@ -136,14 +156,20 @@ public class ChangeSessionStatusCommandHandlerTests
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
         currentUser.SetupGet(item => item.UserId).Returns(actorId.ToString());
 
-        return new Fixture(context, currentUser, session);
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(item => item.UtcNow).Returns(
+            now ?? new DateTime(2026, 9, 20, 14, 0, 0, DateTimeKind.Utc));
+
+        return new Fixture(context, currentUser, clock, session);
     }
 
     private sealed record Fixture(
         Mock<IApplicationDbContext> Context,
         Mock<ICurrentUserService> CurrentUser,
+        Mock<IDateTimeService> Clock,
         Session Session)
     {
-        public ChangeSessionStatusCommandHandler CreateHandler() => new(Context.Object, CurrentUser.Object);
+        public ChangeSessionStatusCommandHandler CreateHandler() =>
+            new(Context.Object, CurrentUser.Object, Clock.Object);
     }
 }

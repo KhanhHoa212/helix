@@ -5,23 +5,33 @@ namespace Helix.Application.Features.Assignments;
 
 internal static class AssignmentMapping
 {
-    public static AssignmentDto ToDto(Assignment assignment, string className, string skillAreaName, DateTimeOffset now) => new(
-        assignment.Id,
-        assignment.ClassId,
-        className,
-        assignment.Title,
-        assignment.Instructions,
-        assignment.SkillAreaId,
-        skillAreaName,
-        assignment.Deadline,
-        assignment.MaxScore,
-        assignment.Status,
-        now > assignment.Deadline,
-        assignment.AllowLateSubmission,
-        assignment.LatePenaltyPercent,
-        assignment.AllowResubmission,
-        assignment.MaxResubmissionCount,
-        assignment.MaxSubmissionFiles,
-        assignment.CreatedAt,
-        assignment.UpdatedAt);
+    public static AssignmentDto ToDto(
+        Assignment assignment,
+        string className,
+        string skillAreaName,
+        DateTimeOffset now)
+    {
+        var isPastDue = assignment.Status == Domain.Enums.AssignmentStatus.Published
+            && now >= assignment.Deadline;
+
+        return new AssignmentDto(
+            assignment.Id,
+            assignment.ClassId,
+            className,
+            assignment.Title,
+            assignment.Instructions,
+            assignment.SkillAreaId,
+            skillAreaName,
+            assignment.Deadline,
+            assignment.MaxScore,
+            isPastDue ? Domain.Enums.AssignmentStatus.PastDue : assignment.Status,
+            isPastDue,
+            assignment.AllowLateSubmission,
+            assignment.LatePenaltyPercent,
+            assignment.AllowResubmission,
+            assignment.MaxResubmissionCount,
+            assignment.MaxSubmissionFiles,
+            assignment.CreatedAt,
+            assignment.UpdatedAt);
+    }
 }

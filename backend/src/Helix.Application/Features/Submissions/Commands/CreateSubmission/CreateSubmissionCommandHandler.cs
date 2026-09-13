@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Submissions.DTOs;
+using Helix.Application.Features.Files;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -72,8 +73,22 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             throw new ForbiddenAccessException("The student is not actively enrolled in the assignment's class.");
         }
 
-        var fingerprintSource = string.Join('\n', new[] { request.TextResponse?.Trim() ?? string.Empty }
-            .Concat(request.Files.Select(file => $"{file.FileName}|{file.ContentType}|{file.FileSize}")));
+        var fingerprintParts = new List<string> { request.TextResponse?.Trim() ?? string.Empty };
+        foreach (var file in request.Files)
+        {
+            if (!file.Stream.CanSeek)
+            {
+                throw new ValidationException("Files", "Uploaded file streams must support seeking.");
+            }
+
+            var originalPosition = file.Stream.Position;
+            var contentHash = Convert.ToHexString(
+                await SHA256.HashDataAsync(file.Stream, cancellationToken));
+            file.Stream.Position = originalPosition;
+            fingerprintParts.Add($"{file.FileName}|{file.ContentType}|{file.FileSize}|{contentHash}");
+        }
+
+        var fingerprintSource = string.Join('\n', fingerprintParts);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprintSource)));
         var replay = await _context.Submissions.AsNoTracking()
             .Where(item => item.AssignmentId == assignment.Id
@@ -151,11 +166,7 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
         }
         catch
         {
-            foreach (var item in uploaded)
-            {
-                await _storage.DeleteFileAsync(item.Key, CancellationToken.None);
-            }
-
+            await FileStorageCleanup.DeleteBestEffortAsync(_storage, uploaded.Select(item => item.Key));
             throw;
         }
 
@@ -184,6 +195,7 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
         }
         catch (DbUpdateException exception)
         {
+            await FileStorageCleanup.DeleteBestEffortAsync(_storage, uploaded.Select(item => item.Key));
             throw new ConflictException("A competing submission used the same attempt. Refresh and try again.", exception);
         }
 

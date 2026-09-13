@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Assignments.DTOs;
+using Helix.Application.Features.Files;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -49,7 +50,15 @@ public class AddAssignmentAttachmentCommandHandler : IRequestHandler<AddAssignme
             FileUrl = storageKey
         };
         _context.AssignmentAttachments.Add(attachment);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await FileStorageCleanup.DeleteBestEffortAsync(_storage, [storageKey]);
+            throw;
+        }
 
         return new AssignmentAttachmentDto(attachment.Id, attachment.AssignmentId, attachment.FileName, attachment.CreatedAt);
     }

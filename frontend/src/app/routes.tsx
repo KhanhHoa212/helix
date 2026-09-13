@@ -81,6 +81,9 @@ const HopeSchoolDashboardPage = lazy(
 const AdminDashboardPage = lazy(
   () => import("@/features/admin/pages/AdminDashboardPage"),
 );
+const AdminUserManagementPage = lazy(
+  () => import("@/features/admin/pages/users/UserManagementPage"),
+);
 
 /**
  * Redirects the root `/` path to the user's role-specific dashboard if logged in,
@@ -224,6 +227,10 @@ function AppRoutes() {
               <Route
                 path={ROUTES.ADMIN_DASHBOARD}
                 element={<AdminDashboardPage />}
+              />
+              <Route
+                path={ROUTES.ADMIN_USERS}
+                element={<AdminUserManagementPage />}
               />
               <Route
                 path="/admin"

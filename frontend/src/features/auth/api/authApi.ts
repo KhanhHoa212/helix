@@ -78,12 +78,13 @@ export const authApi = {
       ) {
         const devData: LoginResponse = {
           accessToken: 'mock_student_dev_token_' + Date.now(),
+          expiresAt: new Date(Date.now() + 3600_000).toISOString(),
           user: {
             id: 'stu-seeded-01',
             email: payload.email,
             fullName: 'Nguyễn Văn Sơn',
             role: 'student',
-            status: 'active',
+            status: 'Active',
           },
         }
         if (typeof window !== 'undefined') {

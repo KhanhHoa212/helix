@@ -1,6 +1,7 @@
 using Helix.Application.Common.Responses;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Users.DTOs;
+using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,13 +39,35 @@ public class GetUsersQueryHandler : IRequestHandler<GetUsersQuery, PagedResponse
                                      u.Email.ToLower().Contains(search));
         }
 
+        if (request.CreatedFrom.HasValue)
+        {
+            query = query.Where(u => u.CreatedAt >= request.CreatedFrom.Value);
+        }
+
+        if (request.CreatedTo.HasValue)
+        {
+            query = query.Where(u => u.CreatedAt <= request.CreatedTo.Value);
+        }
+
         var totalCount = await query.CountAsync(cancellationToken);
 
         var pageNumber = request.PageNumber > 0 ? request.PageNumber : 1;
         var pageSize = request.PageSize > 0 ? request.PageSize : 20;
 
+        // Ordering priorities:
+        // 1. By Role hierarchy: Admin -> Coordinator -> Mentor -> Student -> HopeSchoolRepresentative
+        // 2. By Status: Active first -> Pending -> Inactive
+        // 3. Deterministic tie-breaker: Newest CreatedAt, then Id
         var items = await query
-            .OrderByDescending(u => u.CreatedAt)
+            .OrderBy(u => u.Role == UserRole.Admin ? 1 :
+                          u.Role == UserRole.Coordinator ? 2 :
+                          u.Role == UserRole.Mentor ? 3 :
+                          u.Role == UserRole.Student ? 4 :
+                          u.Role == UserRole.HopeSchoolRepresentative ? 5 : 6)
+            .ThenBy(u => u.Status == UserStatus.Active ? 0 :
+                         u.Status == UserStatus.Pending ? 1 : 2)
+            .ThenByDescending(u => u.CreatedAt)
+            .ThenByDescending(u => u.Id)
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
             .Select(u => new UserDto(
@@ -69,3 +92,4 @@ public class GetUsersQueryHandler : IRequestHandler<GetUsersQuery, PagedResponse
         };
     }
 }
+

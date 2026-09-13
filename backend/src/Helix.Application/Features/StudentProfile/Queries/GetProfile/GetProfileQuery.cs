@@ -10,5 +10,7 @@ public record LearningProfileDto(
     string PreferredSchedule,
     string? LearningGoals,
     string? SelfAssessedLevel,
+    string? TargetSkills,
+    string? DeviceAvailability,
     bool IsCompleted
 );

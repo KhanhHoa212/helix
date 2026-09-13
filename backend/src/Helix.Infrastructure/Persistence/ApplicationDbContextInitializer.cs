@@ -95,6 +95,21 @@ public class ApplicationDbContextInitializer
 
             _logger.LogInformation("Dev admin user ({Email}) seeded successfully.", devEmail);
         }
+
+        // Seed canonical skill areas backing Learning Profile target-skills lookup.
+        string[] skillAreaNames = ["Listening", "Speaking", "Reading", "Writing", "Pronunciation", "Grammar", "Vocabulary"];
+        var existingNames = await _context.SkillAreas.Select(x => x.Name).ToListAsync();
+        var missing = skillAreaNames.Except(existingNames, StringComparer.OrdinalIgnoreCase).ToList();
+        if (missing.Count > 0)
+        {
+            foreach (var name in missing)
+            {
+                _context.SkillAreas.Add(new SkillArea { Name = name });
+            }
+
+            await _context.SaveChangesAsync();
+            _logger.LogInformation("Seeded {Count} skill areas.", missing.Count);
+        }
     }
 }
 

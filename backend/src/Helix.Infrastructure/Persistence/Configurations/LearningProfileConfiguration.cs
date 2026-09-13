@@ -22,6 +22,12 @@ public class LearningProfileConfiguration : IEntityTypeConfiguration<LearningPro
         builder.Property(x => x.SelfAssessedLevel)
             .HasMaxLength(50);
 
+        builder.Property(x => x.TargetSkills)
+            .HasColumnType("jsonb");
+
+        builder.Property(x => x.DeviceAvailability)
+            .HasColumnType("jsonb");
+
         // One-to-One relationship with User
         builder.HasOne(lp => lp.Student)
             .WithOne(u => u.LearningProfile)

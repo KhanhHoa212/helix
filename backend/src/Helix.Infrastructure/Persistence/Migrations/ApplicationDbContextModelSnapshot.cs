@@ -559,6 +559,9 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DeviceAvailability")
+                        .HasColumnType("jsonb");
+
                     b.Property<bool>("IsCompleted")
                         .HasColumnType("boolean");
 
@@ -576,6 +579,9 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.Property<long>("StudentId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("TargetSkills")
+                        .HasColumnType("jsonb");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

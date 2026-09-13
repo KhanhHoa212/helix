@@ -25,5 +25,8 @@ public interface IApplicationDbContext
     DbSet<GradeComment> GradeComments { get; }
     DbSet<Notification> Notifications { get; }
 
+    // Module 7: Audit
+    DbSet<AuditLog> AuditLogs { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

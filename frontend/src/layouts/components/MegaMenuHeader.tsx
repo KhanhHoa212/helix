@@ -1203,6 +1203,15 @@ export function MegaMenuHeader() {
                       <Settings className="w-4 h-4 text-slate-400" />
                       <span>Cài đặt tài khoản</span>
                     </Link>
+                    {currentRole === ROLES.STUDENT && (
+                      <Link
+                        to={ROUTES.LEARNING_PROFILE}
+                        className="px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
+                      >
+                        <GraduationCap className="w-4 h-4 text-slate-400" />
+                        <span>Hồ sơ học tập</span>
+                      </Link>
+                    )}
                   </div>
 
                   <div className="pt-1 border-t border-slate-100">

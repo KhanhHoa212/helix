@@ -14,6 +14,9 @@ import { ROLES, ROUTES } from "@/shared/constants";
 const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
 );
+const LearningProfileWizard = lazy(
+  () => import("@/features/student/pages/LearningProfileWizard"),
+);
 const StudentCoursesPage = lazy(
   () => import("@/features/student/pages/StudentCoursesPage"),
 );
@@ -139,6 +142,7 @@ function AppRoutes() {
                 path={ROUTES.STUDENT_DASHBOARD}
                 element={<StudentDashboardPage />}
               />
+              <Route path={ROUTES.LEARNING_PROFILE} element={<LearningProfileWizard />} />
               <Route path="/student/courses" element={<StudentCoursesPage />} />
               <Route path="/student/sessions" element={<StudentSessionsPage />} />
               <Route path="/student/assignments" element={<StudentAssignmentsPage />} />

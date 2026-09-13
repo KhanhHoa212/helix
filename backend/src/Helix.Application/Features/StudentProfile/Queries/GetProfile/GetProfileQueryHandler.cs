@@ -40,6 +40,8 @@ public class GetProfileQueryHandler : IRequestHandler<GetProfileQuery, LearningP
             profile.PreferredSchedule,
             profile.LearningGoals,
             profile.SelfAssessedLevel,
+            profile.TargetSkills,
+            profile.DeviceAvailability,
             profile.IsCompleted
         );
     }

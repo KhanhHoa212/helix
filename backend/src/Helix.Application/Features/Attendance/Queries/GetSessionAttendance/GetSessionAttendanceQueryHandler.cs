@@ -35,8 +35,6 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
             {
                 item.ClassId,
                 item.SessionDate,
-                item.StartTime,
-                item.EndTime,
                 item.Status,
                 item.MentorId
             })
@@ -57,7 +55,7 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
         }
 
         var attendanceWindowOpen = session.Status != SessionStatus.Cancelled
-            && AttendanceWindow.IsOpen(session.SessionDate, session.StartTime, session.EndTime, _clock.UtcNow);
+            && AttendanceWindow.IsOpen(session.SessionDate, _clock.UtcNow);
         var enrollments = _context.Enrollments.AsNoTracking()
             .Where(item => item.ClassId == session.ClassId && item.Status == EnrollmentStatus.Active);
         if (isStudent)

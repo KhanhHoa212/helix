@@ -35,8 +35,6 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
             {
                 item.ClassId,
                 item.SessionDate,
-                item.StartTime,
-                item.EndTime,
                 item.Status,
                 item.MentorId
             })
@@ -70,12 +68,11 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
 
         var utcNow = DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc);
         var now = new DateTimeOffset(utcNow);
-        var attendanceWindowOpen = AttendanceWindow.IsOpen(
-            session.SessionDate, session.StartTime, session.EndTime, utcNow);
+        var attendanceWindowOpen = AttendanceWindow.IsOpen(session.SessionDate, utcNow);
         if (!isAdmin && !attendanceWindowOpen)
         {
             throw new ConflictException(
-                "Attendance can only be recorded from the session start until 24 hours after its end.");
+                "Attendance can only be recorded or corrected on the session date.");
         }
 
         var record = await _context.AttendanceRecords

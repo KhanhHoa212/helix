@@ -10,5 +10,6 @@ public record CreateClassCommand(
     DateOnly? StartDate = null,
     DateOnly? EndDate = null,
     string? SchedulePattern = null,
-    long? MentorId = null
+    long? MentorId = null,
+    List<ClassScheduleSlotDto>? ScheduleSlots = null
 ) : IRequest<ClassDto>;

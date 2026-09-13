@@ -55,30 +55,53 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
         var pageNumber = request.PageNumber > 0 ? request.PageNumber : 1;
         var pageSize = request.PageSize > 0 ? request.PageSize : 20;
 
-        var items = await query
+        var rawItems = await query
             .OrderByDescending(c => c.CreatedAt)
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
-            .Select(c => new ClassDto(
+            .Select(c => new
+            {
                 c.Id,
                 c.CourseId,
-                c.Course.Name,
+                CourseName = c.Course.Name,
                 c.Course.ProgramId,
-                c.Course.Program.Name,
+                ProgramName = c.Course.Program.Name,
                 c.Name,
                 c.Capacity,
                 c.Status,
                 c.MentorId,
-                c.Mentor != null ? c.Mentor.FullName : null,
+                MentorName = c.Mentor != null ? c.Mentor.FullName : null,
                 c.StartDate,
                 c.EndDate,
                 c.SchedulePattern,
-                c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active),
-                c.Sessions.Count,
+                c.ScheduleSlots,
+                ActiveEnrollmentsCount = c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active),
+                SessionsCount = c.Sessions.Count,
                 c.CreatedAt,
                 c.UpdatedAt
-            ))
+            })
             .ToListAsync(cancellationToken);
+
+        var items = rawItems.Select(c => new ClassDto(
+            c.Id,
+            c.CourseId,
+            c.CourseName,
+            c.ProgramId,
+            c.ProgramName,
+            c.Name,
+            c.Capacity,
+            c.Status,
+            c.MentorId,
+            c.MentorName,
+            c.StartDate,
+            c.EndDate,
+            c.SchedulePattern,
+            c.ActiveEnrollmentsCount,
+            c.SessionsCount,
+            c.CreatedAt,
+            c.UpdatedAt,
+            c.ScheduleSlots?.Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime)).ToList()
+        )).ToList();
 
         return new PagedResponse<ClassDto>
         {

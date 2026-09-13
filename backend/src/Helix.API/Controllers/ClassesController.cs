@@ -4,6 +4,7 @@ using Helix.Application.Features.Classes.Commands.DeleteClass;
 using Helix.Application.Features.Classes.Commands.GenerateSessions;
 using Helix.Application.Features.Classes.Commands.RemoveMentor;
 using Helix.Application.Features.Classes.Commands.UpdateClass;
+using Helix.Application.Features.Classes.DTOs;
 using Helix.Application.Features.Classes.Queries.GetAvailableMentors;
 using Helix.Application.Features.Classes.Queries.GetClassDetail;
 using Helix.Application.Features.Classes.Queries.GetClasses;
@@ -121,15 +122,17 @@ public class ClassesController : BaseApiController
         [FromBody] GenerateSessionsRequest request,
         CancellationToken cancellationToken)
     {
+        var daysOfWeek = request.DaysOfWeek ?? request.Slots?.Select(s => s.DayOfWeek).Distinct().ToList() ?? new List<DayOfWeek>();
         var command = new GenerateSessionsCommand(
             id,
             request.StartDate,
             request.EndDate,
-            request.DaysOfWeek,
+            daysOfWeek,
             request.StartTime,
             request.EndTime,
             request.MeetingLink,
-            request.Notes
+            request.Notes,
+            request.Slots
         );
 
         var result = await _mediator.Send(command, cancellationToken);
@@ -142,9 +145,10 @@ public record AssignMentorRequest(long MentorId);
 public record GenerateSessionsRequest(
     DateOnly StartDate,
     DateOnly EndDate,
-    List<DayOfWeek> DaysOfWeek,
-    TimeOnly StartTime,
-    TimeOnly EndTime,
+    List<DayOfWeek>? DaysOfWeek = null,
+    TimeOnly? StartTime = null,
+    TimeOnly? EndTime = null,
     string? MeetingLink = null,
-    string? Notes = null
+    string? Notes = null,
+    List<ClassScheduleSlotDto>? Slots = null
 );

@@ -8,8 +8,9 @@ public record GenerateSessionsCommand(
     DateOnly StartDate,
     DateOnly EndDate,
     List<DayOfWeek> DaysOfWeek,
-    TimeOnly StartTime,
-    TimeOnly EndTime,
+    TimeOnly? StartTime = null,
+    TimeOnly? EndTime = null,
     string? MeetingLink = null,
-    string? Notes = null
+    string? Notes = null,
+    List<ClassScheduleSlotDto>? Slots = null
 ) : IRequest<IReadOnlyList<SessionSummaryDto>>;

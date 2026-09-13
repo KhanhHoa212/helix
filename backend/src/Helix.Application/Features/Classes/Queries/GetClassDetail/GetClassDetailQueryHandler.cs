@@ -79,7 +79,8 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
             activeEnrollmentsCount,
             targetClass.CreatedAt,
             targetClass.UpdatedAt,
-            sessions
+            sessions,
+            targetClass.ScheduleSlots?.Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime)).ToList()
         );
     }
 }

@@ -1,9 +1,12 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Users.Commands.CreateUser;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using MockQueryable.Moq;
 using Moq;
 
@@ -17,7 +20,11 @@ public class CreateUserCommandHandlerTests
 
     public CreateUserCommandHandlerTests()
     {
-        _handler = new CreateUserCommandHandler(_contextMock.Object, _identityMock.Object);
+        _handler = new CreateUserCommandHandler(
+            _contextMock.Object,
+            _identityMock.Object,
+            Mock.Of<IAuditScope>(),
+            Mock.Of<ILogger<CreateUserCommandHandler>>());
     }
 
     [Fact]
@@ -38,7 +45,7 @@ public class CreateUserCommandHandlerTests
         Assert.Equal(UserRole.Mentor, result.Role);
         Assert.Equal(UserStatus.Active, result.Status);
         _identityMock.Verify(i => i.HashPassword("Secret@123"), Times.Once);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -57,5 +64,55 @@ public class CreateUserCommandHandlerTests
         await Assert.ThrowsAsync<ConflictException>(() =>
             _handler.Handle(command, CancellationToken.None));
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenUserCreated_BackfillsAuditEntityIdAndDetails()
+    {
+        // Arrange — simulate DB identity assignment like real EF Core does on INSERT.
+        var usersSetMock = new List<User>().BuildMockDbSet();
+        usersSetMock.Setup(s => s.Add(It.IsAny<User>())).Callback<User>(u => u.Id = 99);
+        _contextMock.Setup(c => c.Users).Returns(usersSetMock.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+        var scope = new AuditScope { Current = new AuditLog() };
+        var handler = new CreateUserCommandHandler(
+            _contextMock.Object, _identityMock.Object, scope, Mock.Of<ILogger<CreateUserCommandHandler>>());
+
+        // Act
+        var result = await handler.Handle(
+            new CreateUserCommand("Audit Target", "target@helix.com", "Secret@123", UserRole.Student, "0123"),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(99, result.Id);
+        Assert.Equal("99", scope.Current.EntityId);
+        Assert.Contains("Email: target@helix.com", scope.Current.Details);
+        Assert.Contains("Role: Student", scope.Current.Details);
+        Assert.DoesNotContain("Secret@123", scope.Current.Details);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAuditEnrichmentSaveFails_StillReturnsCreatedUser()
+    {
+        // Arrange — first save (INSERT) succeeds, second save (audit backfill) blows up.
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.SetupSequence(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1)
+            .ThrowsAsync(new InvalidOperationException("audit store down"));
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+        var handler = new CreateUserCommandHandler(
+            _contextMock.Object,
+            _identityMock.Object,
+            new AuditScope { Current = new AuditLog() },
+            Mock.Of<ILogger<CreateUserCommandHandler>>());
+
+        // Act
+        var result = await handler.Handle(
+            new CreateUserCommand("Resilient", "resilient@helix.com", "Secret@123", UserRole.Mentor),
+            CancellationToken.None);
+
+        // Assert — business result survives a failing audit backfill.
+        Assert.Equal("resilient@helix.com", result.Email);
     }
 }

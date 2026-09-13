@@ -59,7 +59,7 @@ function AppRoutes() {
           {/* Student Routes */}
           <Route element={<ProtectedRoute allowedRoles={[ROLES.STUDENT]} />}>
             <Route path={ROUTES.STUDENT_DASHBOARD} element={<StudentDashboardPage />} />
-            <Route path="/student/profile" element={<LearningProfileWizard />} />
+            <Route path={ROUTES.STUDENT_PROFILE} element={<LearningProfileWizard />} />
             <Route path="/student" element={<Navigate to={ROUTES.STUDENT_DASHBOARD} replace />} />
           </Route>
 

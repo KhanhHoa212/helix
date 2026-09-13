@@ -12,6 +12,13 @@ export const API_ENDPOINTS = {
   ATTENDANCE: '/attendance',
   ASSIGNMENTS: '/assignments',
   REPORTS: '/reports',
+  SKILL_AREAS: '/skillareas',
+  STUDENT_PROFILE_ME: '/learningprofiles/me',
+  LOOKUPS: {
+    LEARNING_LEVELS: '/lookups/learning-levels',
+    DEVICE_OPTIONS: '/lookups/device-options',
+    SCHEDULE_OPTIONS: '/lookups/schedule-options',
+  },
 } as const
 
 export const ROUTES = {
@@ -19,6 +26,7 @@ export const ROUTES = {
   LOGIN: '/login',
   DASHBOARD: '/dashboard',
   STUDENT_DASHBOARD: '/student/dashboard',
+  LEARNING_PROFILE: '/student/learning-profile',
   MENTOR_DASHBOARD: '/mentor/dashboard',
   MENTOR_SESSIONS: '/mentor/sessions',
   MENTOR_ASSIGNMENTS: '/mentor/assignments',

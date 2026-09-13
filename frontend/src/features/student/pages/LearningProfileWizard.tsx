@@ -402,3 +402,5 @@ export const LearningProfileWizard: React.FC = () => {
     </div>
   );
 };
+
+export default LearningProfileWizard;

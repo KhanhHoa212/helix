@@ -100,6 +100,48 @@ public class CloudflareR2StorageServiceTests
     }
 
     [Fact]
+    public async Task UploadFileAsync_WhenClientSendsFullPath_SanitizesSeparators()
+    {
+        // Arrange — legacy browsers may send C:\fakepath\name.pdf.
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("test content"));
+        PutObjectRequest? captured = null;
+
+        _s3ClientMock
+            .Setup(x => x.PutObjectAsync(It.IsAny<PutObjectRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<PutObjectRequest, CancellationToken>((r, _) => captured = r)
+            .ReturnsAsync(new PutObjectResponse());
+
+        // Act
+        var result = await _service.UploadFileAsync(stream, @"C:\fakepath\sample.pdf", "application/pdf");
+
+        // Assert
+        Assert.NotNull(captured);
+        Assert.DoesNotContain(@"\", captured!.Key);
+        Assert.EndsWith("_sample.pdf", result);
+    }
+
+    [Fact]
+    public async Task DeleteFileAsync_WithLegacyPublicUrl_ExtractsKeyCorrectly()
+    {
+        // Arrange
+        _options.PublicUrl = "https://cdn.helix.vn/files";
+        const string legacyUrl = "https://cdn.helix.vn/files/uploads/2026/09/11/sample.pdf";
+
+        _s3ClientMock
+            .Setup(x => x.DeleteObjectAsync(It.IsAny<DeleteObjectRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DeleteObjectResponse());
+
+        // Act
+        var result = await _service.DeleteFileAsync(legacyUrl);
+
+        // Assert
+        Assert.True(result);
+        _s3ClientMock.Verify(x => x.DeleteObjectAsync(
+            It.Is<DeleteObjectRequest>(r => r.Key == "uploads/2026/09/11/sample.pdf"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public void Constructor_WhenOptionsIncomplete_ThrowsInvalidOperationException()
     {
         // Arrange

@@ -110,6 +110,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnName("title");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at")
@@ -129,13 +130,15 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.ToTable("assignments", null, t =>
                         {
-                            t.HasCheckConstraint("ck_assignments_late_penalty", "late_penalty_percent BETWEEN 0 AND 100");
+                            t.HasCheckConstraint("ck_assignments_late_penalty", "allow_late_submission = FALSE AND late_penalty_percent = 0");
 
-                            t.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count >= 0");
+                            t.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count BETWEEN 0 AND 2");
 
                             t.HasCheckConstraint("ck_assignments_max_score", "max_score >= 0");
 
                             t.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files >= 1");
+
+                            t.HasCheckConstraint("ck_assignments_resubmission_policy", "allow_resubmission = TRUE OR max_resubmission_count = 0");
 
                             t.HasCheckConstraint("ck_assignments_status", "status IN ('draft', 'published', 'past_due', 'closed')");
                         });
@@ -224,6 +227,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnName("student_id");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at")
@@ -912,6 +916,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("meeting_link");
 
+                    b.Property<long>("MentorId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("mentor_id");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text")
                         .HasColumnName("notes");
@@ -938,6 +946,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnName("status");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at")
@@ -948,11 +957,55 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClassId", "SessionDate")
                         .HasDatabaseName("idx_sessions_class_date");
 
+                    b.HasIndex("MentorId", "SessionDate")
+                        .HasDatabaseName("idx_sessions_mentor_date");
+
                     b.ToTable("sessions", null, t =>
                         {
                             t.HasCheckConstraint("ck_sessions_status", "status IN ('upcoming', 'done', 'cancelled')");
 
                             t.HasCheckConstraint("ck_sessions_time_range", "end_time > start_time");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.SessionMaterial", b =>
+                {
+                    b.Property<long>("SessionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("session_id");
+
+                    b.Property<long>("MaterialId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("material_id");
+
+                    b.Property<DateTimeOffset>("AttachedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("attached_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("AttachedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("attached_by");
+
+                    b.Property<short>("DisplayOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0)
+                        .HasColumnName("display_order");
+
+                    b.HasKey("SessionId", "MaterialId");
+
+                    b.HasIndex("AttachedBy");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex("SessionId", "DisplayOrder")
+                        .HasDatabaseName("idx_session_materials_order");
+
+                    b.ToTable("session_materials", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_session_materials_display_order", "display_order >= 0");
                         });
                 });
 
@@ -1005,6 +1058,15 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
+                    b.Property<Guid?>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("RequestFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_fingerprint");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1026,6 +1088,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnName("text_response");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at")
@@ -1042,6 +1105,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("AssignmentId", "StudentId", "AttemptNumber")
                         .IsUnique()
                         .HasDatabaseName("uq_submission_attempt");
+
+                    b.HasIndex("AssignmentId", "StudentId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_submission_idempotency");
 
                     b.ToTable("submissions", null, t =>
                         {
@@ -1415,7 +1482,42 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Helix.Domain.Entities.User", "Mentor")
+                        .WithMany()
+                        .HasForeignKey("MentorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Class");
+
+                    b.Navigation("Mentor");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.SessionMaterial", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Attacher")
+                        .WithMany()
+                        .HasForeignKey("AttachedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.Material", "Material")
+                        .WithMany("SessionMaterials")
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.Session", "Session")
+                        .WithMany("SessionMaterials")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Attacher");
+
+                    b.Navigation("Material");
+
+                    b.Navigation("Session");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Submission", b =>
@@ -1471,6 +1573,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Classes");
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.Material", b =>
+                {
+                    b.Navigation("SessionMaterials");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Program", b =>
                 {
                     b.Navigation("Courses");
@@ -1479,6 +1586,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Helix.Domain.Entities.Session", b =>
                 {
                     b.Navigation("AttendanceRecords");
+
+                    b.Navigation("SessionMaterials");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.SkillArea", b =>

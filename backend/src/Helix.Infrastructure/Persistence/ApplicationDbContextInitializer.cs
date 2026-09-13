@@ -96,7 +96,7 @@ public class ApplicationDbContextInitializer
         }
 
         // These are stable reference values required by material and assignment forms.
-        string[] requiredSkillAreas = ["Listening", "Speaking", "Reading", "Writing"];
+        string[] requiredSkillAreas = ["Listening", "Speaking", "Reading", "Writing", "Pronunciation", "Grammar", "Vocabulary"];
         var existingNames = await _context.SkillAreas
             .AsNoTracking()
             .Select(skill => skill.Name)

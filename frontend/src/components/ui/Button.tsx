@@ -48,7 +48,7 @@ function Button({
       ) : (
         leadingIcon && <span className="inline-flex shrink-0">{leadingIcon}</span>
       )}
-      <span>{children}</span>
+      <span className="inline-flex items-center justify-center gap-2">{children}</span>
       {!isLoading && trailingIcon && <span className="inline-flex shrink-0">{trailingIcon}</span>}
     </button>
   )

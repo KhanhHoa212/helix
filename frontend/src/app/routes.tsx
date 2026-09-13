@@ -51,11 +51,7 @@ const ProgramsManagementPage = lazy(() =>
     }),
   ),
 );
-const ProgramDetailPage = lazy(() =>
-  import("@/features/coordinator/pages/ProgramDetailPage").then((module) => ({
-    default: module.ProgramDetailPage,
-  })),
-);
+
 const CoursesManagementPage = lazy(() =>
   import("@/features/coordinator/pages/CoursesManagementPage").then(
     (module) => ({
@@ -63,11 +59,7 @@ const CoursesManagementPage = lazy(() =>
     }),
   ),
 );
-const CourseDetailPage = lazy(() =>
-  import("@/features/coordinator/pages/CourseDetailPage").then((module) => ({
-    default: module.CourseDetailPage,
-  })),
-);
+
 const ClassesManagementPage = lazy(() =>
   import("@/features/coordinator/pages/ClassesManagementPage").then(
     (module) => ({
@@ -190,18 +182,12 @@ function AppRoutes() {
                 path={ROUTES.COORDINATOR_PROGRAMS}
                 element={<ProgramsManagementPage />}
               />
-              <Route
-                path="/coordinator/programs/:programId"
-                element={<ProgramDetailPage />}
-              />
+
               <Route
                 path={ROUTES.COORDINATOR_COURSES}
                 element={<CoursesManagementPage />}
               />
-              <Route
-                path="/coordinator/programs/:programId/courses/:courseId"
-                element={<CourseDetailPage />}
-              />
+
               <Route
                 path={ROUTES.COORDINATOR_CLASSES}
                 element={<ClassesManagementPage />}

@@ -135,4 +135,135 @@ public class AssignMentorToClassCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
         Assert.Contains("lưu trữ", ex.Message);
     }
+
+    [Fact]
+    public async Task Handle_WhenClassHasSessions_UpdatesUpcomingAndPreservesCompletedSessions()
+    {
+        // Arrange
+        var course = new Course { Id = 1, Name = "Course 1", Program = new Program { Id = 1, Name = "Program" } };
+        var upcomingSession = new Session
+        {
+            Id = 101,
+            ClassId = 10,
+            MentorId = 30,
+            Status = SessionStatus.Upcoming,
+            SessionDate = new DateOnly(2026, 9, 20),
+            StartTime = new TimeOnly(19, 0),
+            EndTime = new TimeOnly(20, 30)
+        };
+        var completedSession = new Session
+        {
+            Id = 102,
+            ClassId = 10,
+            MentorId = 30,
+            Status = SessionStatus.Done,
+            SessionDate = new DateOnly(2026, 9, 10),
+            StartTime = new TimeOnly(19, 0),
+            EndTime = new TimeOnly(20, 30)
+        };
+
+        var targetClass = new Class
+        {
+            Id = 10,
+            CourseId = 1,
+            Course = course,
+            Name = "Class 10",
+            MentorId = 30,
+            Enrollments = new List<Enrollment>(),
+            Sessions = new List<Session> { upcomingSession, completedSession }
+        };
+
+        var mentorUser = new User
+        {
+            Id = 50,
+            FullName = "New Mentor",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active
+        };
+
+        var classesMock = new List<Class> { targetClass }.BuildMockDbSet();
+        var usersMock = new List<User> { mentorUser }.BuildMockDbSet();
+        var sessionsMock = new List<Session> { upcomingSession, completedSession }.BuildMockDbSet();
+
+        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+        _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
+        _contextMock.Setup(c => c.Sessions).Returns(sessionsMock.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
+        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object);
+        var command = new AssignMentorToClassCommand(10, 50);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(50, targetClass.MentorId);
+        Assert.Equal(50, upcomingSession.MentorId);
+        Assert.Equal(30, completedSession.MentorId);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTargetClassSlotsConflictWithOtherMentorClass_ThrowsConflictException()
+    {
+        // Arrange
+        var course = new Course { Id = 1, Name = "Course 1", Program = new Program { Id = 1, Name = "Program" } };
+        var targetClass = new Class
+        {
+            Id = 10,
+            CourseId = 1,
+            Course = course,
+            Name = "Class Target",
+            MentorId = null,
+            StartDate = new DateOnly(2026, 9, 1),
+            EndDate = new DateOnly(2026, 11, 30),
+            ScheduleSlots = new List<ClassScheduleSlot>
+            {
+                new(DayOfWeek.Monday, new TimeOnly(18, 0), new TimeOnly(19, 30))
+            },
+            Enrollments = new List<Enrollment>(),
+            Sessions = new List<Session>()
+        };
+
+        var otherClass = new Class
+        {
+            Id = 20,
+            CourseId = 1,
+            Course = course,
+            Name = "Class Existing",
+            MentorId = 50,
+            StartDate = new DateOnly(2026, 9, 15),
+            EndDate = new DateOnly(2026, 12, 15),
+            ScheduleSlots = new List<ClassScheduleSlot>
+            {
+                new(DayOfWeek.Monday, new TimeOnly(18, 30), new TimeOnly(20, 0)) // Overlaps on Monday
+            },
+            Enrollments = new List<Enrollment>(),
+            Sessions = new List<Session>()
+        };
+
+        var mentorUser = new User
+        {
+            Id = 50,
+            FullName = "Mentor Tuan",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active
+        };
+
+        var classesMock = new List<Class> { targetClass, otherClass }.BuildMockDbSet();
+        var usersMock = new List<User> { mentorUser }.BuildMockDbSet();
+
+        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+        _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
+
+        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object);
+        var command = new AssignMentorToClassCommand(10, 50);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
+        Assert.Contains("trùng với khung giờ", ex.Message);
+        Assert.Contains("Class Existing", ex.Message);
+    }
 }
+

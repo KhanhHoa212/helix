@@ -12,5 +12,6 @@ public record UpdateClassCommand(
     DateOnly? StartDate,
     DateOnly? EndDate,
     string? SchedulePattern,
-    long? MentorId
+    long? MentorId,
+    List<ClassScheduleSlotDto>? ScheduleSlots = null
 ) : IRequest<ClassDto>;

@@ -27,7 +27,7 @@ public class GetAvailableMentorsQueryHandler : IRequestHandler<GetAvailableMento
                 u.Email,
                 u.Phone,
                 u.AvatarUrl,
-                _context.Classes.Count(c => c.MentorId == u.Id && c.Status != ClassStatus.Archived)
+                _context.Classes.Count(c => c.MentorId == u.Id && (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress))
             ))
             .ToListAsync(cancellationToken);
 

@@ -19,7 +19,7 @@ import {
 import { Button, ConfirmDialog } from '@/components/ui'
 import { toast } from 'sonner'
 import { studentApi } from '../api/studentApi'
-import type { StudentAssignment } from '../types/student'
+import type { AssignmentSubmissionUpdate, StudentAssignment } from '../types/student'
 
 interface AssignmentDetailModalProps {
   isOpen: boolean
@@ -27,7 +27,7 @@ interface AssignmentDetailModalProps {
   onClose: () => void
   onSuccessSubmit: (
     assignmentId: string,
-    data: { fileName: string; textAnswer: string }
+    data: AssignmentSubmissionUpdate
   ) => void
   onWithdraw?: (assignmentId: string) => void
 }
@@ -90,8 +90,15 @@ export function AssignmentDetailModal({
 
       toast.success(res.message || 'Nộp bài tập thành công!')
       onSuccessSubmit(assignment.id, {
-        fileName: selectedFile?.name || assignment.submission?.fileName || 'BaiLam_HocVien.docx',
-        textAnswer: textAnswer.trim(),
+        id: res.submission.id,
+        updatedAt: res.submission.updatedAt,
+        submittedAt: res.submission.submittedAt ?? res.submission.updatedAt,
+        fileName: res.submission.files[0]?.fileName,
+        textAnswer: res.submission.textResponse ?? '',
+        resubmitAllowed:
+          assignment.allowResubmission === true &&
+          res.submission.attemptNumber <= (assignment.maxResubmissionCount ?? 0),
+        resubmitCount: res.submission.attemptNumber,
       })
       setIsResubmittingMode(false)
     } catch {
@@ -104,7 +111,11 @@ export function AssignmentDetailModal({
   const handleWithdraw = async () => {
     setIsWithdrawing(true)
     try {
-      await studentApi.withdrawSubmission(assignment.id)
+      if (!assignment.submission) return
+      await studentApi.withdrawSubmission(
+        assignment.submission.id,
+        assignment.submission.updatedAt,
+      )
       toast.info('Đã mở quyền nộp lại bài tập!')
       setIsResubmittingMode(true)
       onWithdraw?.(assignment.id)

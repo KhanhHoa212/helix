@@ -49,7 +49,7 @@ interface MentorSessionWorkspaceProps {
   attendanceList?: AttendanceDto[];
   isAttendanceLoading?: boolean;
   isAttendanceError?: boolean;
-  onRecordAttendance: (studentId: number, status: AttendanceStatus, note?: string) => void;
+  onRecordAttendance: (row: AttendanceDto, status: AttendanceStatus, note?: string) => void;
   isRecordingAttendance: boolean;
   // Materials tab props
   materialsList?: MaterialDto[];

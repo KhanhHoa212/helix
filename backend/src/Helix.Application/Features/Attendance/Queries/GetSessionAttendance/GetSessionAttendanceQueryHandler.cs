@@ -12,7 +12,6 @@ namespace Helix.Application.Features.Attendance.Queries.GetSessionAttendance;
 
 public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttendanceQuery, IReadOnlyList<AttendanceDto>>
 {
-    private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
@@ -32,7 +31,15 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions.AsNoTracking()
             .Where(item => item.Id == request.SessionId)
-            .Select(item => new { item.ClassId, item.SessionDate, item.MentorId })
+            .Select(item => new
+            {
+                item.ClassId,
+                item.SessionDate,
+                item.StartTime,
+                item.EndTime,
+                item.Status,
+                item.MentorId
+            })
             .SingleOrDefaultAsync(cancellationToken);
         if (session is null)
         {
@@ -49,8 +56,8 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
             throw new ForbiddenAccessException("Attendance is outside the user's allowed scope.");
         }
 
-        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        var localDate = DateOnly.FromDateTime(now.ToOffset(VietnamOffset).DateTime);
+        var attendanceWindowOpen = session.Status != SessionStatus.Cancelled
+            && AttendanceWindow.IsOpen(session.SessionDate, session.StartTime, session.EndTime, _clock.UtcNow);
         var enrollments = _context.Enrollments.AsNoTracking()
             .Where(item => item.ClassId == session.ClassId && item.Status == EnrollmentStatus.Active);
         if (isStudent)
@@ -90,7 +97,7 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
             row.Record?.RecordedBy,
             row.Record?.RecordedAt,
             row.Record is not null,
-            row.Record?.IsLocked == true || localDate != session.SessionDate,
+            !isAdmin && (row.Record?.IsLocked == true || !attendanceWindowOpen),
             row.Record?.UpdatedAt)).ToList();
     }
 }

@@ -8,4 +8,5 @@ public record RecordAttendanceCommand(
     long SessionId,
     long StudentId,
     AttendanceStatus Status,
-    string? Note) : IRequest<AttendanceDto>;
+    string? Note,
+    DateTimeOffset? ExpectedUpdatedAt = null) : IRequest<AttendanceDto>;

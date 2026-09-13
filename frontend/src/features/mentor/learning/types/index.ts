@@ -89,6 +89,7 @@ export interface AttendanceDto {
   note?: string;
   isRecorded: boolean;
   isLocked: boolean;
+  updatedAt?: string;
 }
 
 export type SessionPage = PagedResponse<SessionDto>;
@@ -105,6 +106,7 @@ export interface AssignmentListParams {
   pageNumber: number;
   pageSize: number;
   status?: AssignmentStatus;
+  classId?: number;
 }
 
 export interface AssignmentOption {

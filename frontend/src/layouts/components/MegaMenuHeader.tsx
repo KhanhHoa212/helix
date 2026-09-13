@@ -1204,7 +1204,7 @@ export function MegaMenuHeader() {
                     </Link>
                     {currentRole === ROLES.STUDENT && (
                       <Link
-                        to={ROUTES.STUDENT_PROFILE}
+                        to={ROUTES.LEARNING_PROFILE}
                         className="px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
                       >
                         <GraduationCap className="w-4 h-4 text-slate-400" />

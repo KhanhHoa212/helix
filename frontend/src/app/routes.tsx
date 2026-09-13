@@ -79,6 +79,9 @@ const AdminDashboardPage = lazy(
 const AdminUserManagementPage = lazy(
   () => import("@/features/admin/pages/users/UserManagementPage"),
 );
+const AdminAuditLogPage = lazy(
+  () => import("@/features/admin/pages/audit/AuditLogPage"),
+);
 
 /**
  * Redirects the root `/` path to the user's role-specific dashboard if logged in,
@@ -221,6 +224,10 @@ function AppRoutes() {
               <Route
                 path={ROUTES.ADMIN_USERS}
                 element={<AdminUserManagementPage />}
+              />
+              <Route
+                path={ROUTES.ADMIN_AUDIT_LOGS}
+                element={<AdminAuditLogPage />}
               />
               <Route
                 path="/admin"

@@ -196,7 +196,7 @@ export function MegaMenuHeader() {
               {
                 title: 'Security Audit Logs',
                 description: 'Lookup and audit user login history and data modifications.',
-                path: '#audit-logs',
+                path: ROUTES.ADMIN_AUDIT_LOGS,
                 icon: ShieldCheck,
                 badge: 'Security',
                 badgeColor: 'sky',

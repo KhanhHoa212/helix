@@ -1,7 +1,8 @@
 import { useAuth } from '@/features/auth'
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, Link } from 'react-router-dom'
-import { getMyProfile } from '../api/studentProfileApi'
+import { ROUTES } from '@/shared/constants'
+import { getLearningProfile } from '../api/learningProfileApi'
 import {
   GraduationCap,
   Sparkles,
@@ -20,7 +21,7 @@ export function StudentDashboardPage() {
   
   const { data: profile, isLoading } = useQuery({
     queryKey: ['myProfile'],
-    queryFn: getMyProfile,
+    queryFn: getLearningProfile,
   })
 
   if (isLoading) {
@@ -28,7 +29,7 @@ export function StudentDashboardPage() {
   }
 
   if (!profile || !profile.isCompleted) {
-    return <Navigate to="/student/profile" replace />
+    return <Navigate to={ROUTES.STUDENT_PROFILE} replace />
   }
 
   return (

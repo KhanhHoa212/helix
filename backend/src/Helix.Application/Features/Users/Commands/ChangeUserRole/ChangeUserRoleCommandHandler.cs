@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Users.DTOs;
@@ -13,13 +14,16 @@ public class ChangeUserRoleCommandHandler : IRequestHandler<ChangeUserRoleComman
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IAuditScope _auditScope;
 
     public ChangeUserRoleCommandHandler(
         IApplicationDbContext context,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IAuditScope auditScope)
     {
         _context = context;
         _currentUser = currentUser;
+        _auditScope = auditScope;
     }
 
     public async Task<UserDto> Handle(ChangeUserRoleCommand request, CancellationToken cancellationToken)
@@ -46,7 +50,9 @@ public class ChangeUserRoleCommandHandler : IRequestHandler<ChangeUserRoleComman
             await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(_context, request.Id, "demote", cancellationToken);
         }
 
+        var oldRole = user.Role;
         user.Role = request.Role;
+        _auditScope.Enrich(request.Id.ToString(), $"Role: {oldRole} -> {request.Role}");
         await _context.SaveChangesAsync(cancellationToken);
 
         return ToDto(user);

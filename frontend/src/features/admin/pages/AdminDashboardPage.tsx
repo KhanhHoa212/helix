@@ -7,11 +7,15 @@ import {
   Activity,
   Server,
   ShieldCheck,
+  Loader2,
 } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { useAuth } from '@/features/auth'
 import { ROUTES } from '@/shared/constants'
+import { fromNow } from '@/shared/utils/date'
 import { useAdminRoleStats, useUsers } from '../hooks/useUsers'
+import { useAuditLogs } from '../hooks/useAuditLogs'
+import { formatAuditAction, formatAuditActor, formatAuditIp } from '../utils/auditDisplay'
 
 function formatCount(value: number | undefined): string {
   return typeof value === 'number' ? `${value}` : '…'
@@ -29,6 +33,13 @@ export function AdminDashboardPage() {
 
   const totalUsers = totalData?.totalCount
   const pendingUsers = pendingData?.totalCount
+
+  // Live tail of the append-only audit trail (shares cache with AuditLogPage).
+  const { data: recentAuditData, isLoading: isAuditLoading } = useAuditLogs({
+    pageNumber: 1,
+    pageSize: 5,
+  })
+  const recentLogs = recentAuditData?.items ?? []
 
   const roleCards = [
     {
@@ -197,48 +208,62 @@ export function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Right: Security Audit Logs (static until Audit Log API lands in Sprint 2) */}
+        {/* Right: Security Audit Logs (live tail of the append-only trail) */}
         <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-          <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-            <Lock className="w-4 h-4 text-purple-600" />
-            Recent Security Audit Logs
-          </h2>
-
-          <div className="space-y-3 text-xs">
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">Migration Applied</span>
-                <span className="text-[10px] text-slate-400">Today</span>
-              </div>
-              <p className="text-slate-600 font-mono text-[11px]">
-                AddRefreshTokenSecurityFields_AddUserStatusPending
-              </p>
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">Admin Sign In</span>
-                <span className="text-[10px] text-slate-400">10 mins ago</span>
-              </div>
-              <p className="text-slate-600">
-                admin@helix.edu.vn signed in successfully from IP 127.0.0.1
-              </p>
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">Token Rotation Checked</span>
-                <span className="text-[10px] text-slate-400">1 hour ago</span>
-              </div>
-              <p className="text-slate-600">
-                Token reuse protection mechanism active and operational
-              </p>
-            </div>
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+              <Lock className="w-4 h-4 text-purple-600" />
+              Recent Security Audit Logs
+            </h2>
+            <button
+              onClick={() => navigate(ROUTES.ADMIN_AUDIT_LOGS)}
+              className="text-xs font-bold text-purple-700 hover:text-purple-900 hover:underline"
+            >
+              View all →
+            </button>
           </div>
+
+          {isAuditLoading ? (
+            <div className="p-8 flex flex-col items-center justify-center gap-2 text-xs text-slate-500">
+              <Loader2 className="w-5 h-5 text-purple-600 animate-spin" />
+              Loading audit trail...
+            </div>
+          ) : recentLogs.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
+              No audit records yet. Rows appear automatically once audited actions run.
+            </div>
+          ) : (
+            <div className="space-y-3 text-xs">
+              {recentLogs.map((log) => (
+                <button
+                  key={log.id}
+                  onClick={() => navigate(ROUTES.ADMIN_AUDIT_LOGS)}
+                  className="w-full text-left p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1 hover:border-purple-300 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      title={log.action}
+                      className="font-bold text-slate-800 truncate"
+                    >
+                      {formatAuditAction(log.action)}
+                    </span>
+                    <span className="text-[10px] text-slate-400 shrink-0">
+                      {fromNow(log.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-slate-600 truncate">
+                    {formatAuditActor(log.actorName, log.actorUserId)}
+                    {log.entityName ?? (log.entityType && log.entityId ? `${log.entityType} #${log.entityId}` : log.entityType ?? '')}
+                    {log.ipAddress ? ` · ${formatAuditIp(log.ipAddress)}` : ''}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
 
           <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
             <Server className="w-3.5 h-3.5" />
-            Real-time Audit Log API arriving in Sprint 2.
+            Append-only trail (BR-42) · full view in Audit Logs.
           </p>
         </div>
       </div>

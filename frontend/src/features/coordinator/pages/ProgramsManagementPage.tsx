@@ -19,8 +19,9 @@ import {
   ArchiveX,
   X,
   RotateCcw,
+  ArrowRight,
 } from 'lucide-react'
-import { Button, Input } from '@/components/ui'
+import { Button, Input, SlidePanel } from '@/components/ui'
 import { toast } from 'sonner'
 import { formatDate } from '@/shared/utils/date'
 
@@ -30,6 +31,7 @@ export function ProgramsManagementPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingProgram, setEditingProgram] = useState<ProgramDto | null>(null)
+  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null)
 
   // Form states
   const [name, setName] = useState('')
@@ -53,6 +55,17 @@ export function ProgramsManagementPage() {
         search: searchTerm.trim() || undefined,
         pageSize: 50,
       }),
+  })
+
+  // Query courses for the selected program
+  const { data: programCoursesData, isLoading: isLoadingCourses } = useQuery({
+    queryKey: ['coordinator-courses', selectedProgramId],
+    queryFn: () =>
+      coordinatorApi.getCourses({
+        programId: selectedProgramId as number,
+        pageSize: 50,
+      }),
+    enabled: !!selectedProgramId,
   })
 
   // Create mutation
@@ -156,6 +169,7 @@ export function ProgramsManagementPage() {
   }
 
   const programs = programsData?.items || []
+  const selectedProgram = programs.find((p) => p.id === selectedProgramId)
 
   const getStatusBadge = (st: ProgramStatus) => {
     switch (st) {
@@ -339,13 +353,13 @@ export function ProgramsManagementPage() {
 
               {/* Bottom Card Footer */}
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                <Link
-                  to={`/coordinator/programs/${prog.id}`}
+                <button
+                  onClick={() => setSelectedProgramId(prog.id)}
                   className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200 hover:bg-sky-100 transition-colors"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   {prog.coursesCount} Khóa học
-                </Link>
+                </button>
 
                 <div className="flex items-center gap-1.5">
                   <button
@@ -399,6 +413,102 @@ export function ProgramsManagementPage() {
           ))}
         </div>
       )}
+
+      {/* Program Details & Courses Slide Panel */}
+      <SlidePanel
+        isOpen={!!selectedProgramId}
+        onClose={() => setSelectedProgramId(null)}
+        title={selectedProgram?.name || 'Chi tiết chương trình'}
+        width="max-w-md lg:max-w-xl"
+      >
+        {selectedProgram && (
+          <div className="p-5 space-y-8">
+            {/* Program Info */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-2">
+                {getStatusBadge(selectedProgram.status)}
+                <span className="text-xs text-slate-500 font-mono">ID: #{selectedProgram.id}</span>
+              </div>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {selectedProgram.description || 'Chưa có mô tả chi tiết.'}
+              </p>
+              <div className="grid grid-cols-2 gap-4 text-sm text-slate-700 bg-white p-4 rounded-xl border border-slate-100 shadow-sm">
+                <div>
+                  <span className="block text-xs font-bold text-slate-400 mb-1">Ngày bắt đầu</span>
+                  {selectedProgram.startDate ? formatDate(selectedProgram.startDate) : 'Chưa đặt'}
+                </div>
+                <div>
+                  <span className="block text-xs font-bold text-slate-400 mb-1">Ngày kết thúc</span>
+                  {selectedProgram.endDate ? formatDate(selectedProgram.endDate) : 'Chưa đặt'}
+                </div>
+                {selectedProgram.hopeSchoolLink && (
+                  <div className="col-span-2">
+                    <span className="block text-xs font-bold text-slate-400 mb-1">Hope School Link</span>
+                    <a
+                      href={selectedProgram.hopeSchoolLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-indigo-600 hover:underline flex items-center gap-1 text-xs"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" /> Mở liên kết
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Courses List */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-sky-600" />
+                  Danh sách khóa học ({programCoursesData?.totalCount || 0})
+                </h3>
+                <Link
+                  to={`/coordinator/courses?programId=${selectedProgram.id}`}
+                  className="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1 bg-sky-50 px-2 py-1 rounded-md"
+                >
+                  Quản lý chi tiết <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              {isLoadingCourses ? (
+                <div className="flex justify-center p-8">
+                  <Loader2 className="w-6 h-6 text-sky-600 animate-spin" />
+                </div>
+              ) : programCoursesData?.items.length === 0 ? (
+                <div className="text-center p-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  <p className="text-sm text-slate-500">Chưa có khóa học nào.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {programCoursesData?.items.map((course) => (
+                    <div key={course.id} className="bg-white border border-slate-200 p-4 rounded-xl flex items-center justify-between hover:border-sky-300 transition-colors shadow-sm">
+                      <div>
+                        <h4 className="font-bold text-slate-900 text-sm">{course.name}</h4>
+                        <div className="flex items-center gap-2 mt-1">
+                           <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                             {course.level}
+                           </span>
+                           <span className="text-xs text-slate-400">
+                             {course.classesCount} Lớp học
+                           </span>
+                        </div>
+                      </div>
+                      <Link
+                        to={`/coordinator/courses?programId=${selectedProgram.id}&openCourseId=${course.id}`}
+                        className="px-3 py-1.5 bg-slate-50 hover:bg-sky-50 text-slate-600 hover:text-sky-700 text-xs font-semibold rounded-lg transition-colors"
+                      >
+                        Chi tiết
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </SlidePanel>
 
       {/* Create / Edit Program Modal */}
       {isCreateModalOpen && (

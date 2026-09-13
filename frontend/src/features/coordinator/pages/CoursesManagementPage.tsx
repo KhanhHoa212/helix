@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { coordinatorApi } from '../api/coordinatorApi'
 import type { CourseDto, CourseLevel, CourseStatus } from '../types'
 import {
@@ -22,23 +22,56 @@ import {
   AlertCircle,
   ExternalLink,
   RotateCcw,
+  UserCheck,
 } from 'lucide-react'
-import { Button, Input } from '@/components/ui'
+import { Button, Input, SlidePanel } from '@/components/ui'
 import { toast } from 'sonner'
 import { formatDate } from '@/shared/utils/date'
 import { ROUTES } from '@/shared/constants'
+import { AssignMentorModal, type AssignableClassInfo } from '../components/AssignMentorModal'
 
 export function CoursesManagementPage() {
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialProgramId = searchParams.get('programId')
+
   const [selectedStatus, setSelectedStatus] = useState<CourseStatus | 'All'>('All')
   const [selectedLevel, setSelectedLevel] = useState<CourseLevel | 'All'>('All')
-  const [selectedProgramId, setSelectedProgramId] = useState<number | 'All'>('All')
+  const [selectedProgramId, setSelectedProgramId] = useState<number | 'All'>(
+    initialProgramId ? Number(initialProgramId) : 'All'
+  )
   const [searchTerm, setSearchTerm] = useState('')
+  const [assigningClass, setAssigningClass] = useState<AssignableClassInfo | null>(null)
 
-  // Modals
+  // Handle URL updates when filter changes
+  const handleProgramChange = (val: number | 'All') => {
+    setSelectedProgramId(val)
+    if (val === 'All') {
+      searchParams.delete('programId')
+    } else {
+      searchParams.set('programId', val.toString())
+    }
+    setSearchParams(searchParams)
+  }
+
+  // Modals & Panels
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingCourse, setEditingCourse] = useState<CourseDto | null>(null)
-  const [viewingCourseId, setViewingCourseId] = useState<number | null>(null)
+  
+  // For SlidePanel
+  const [viewingCourseId, setViewingCourseId] = useState<number | null>(
+    searchParams.get('openCourseId') ? Number(searchParams.get('openCourseId')) : null
+  )
+  const openSlidePanel = (id: number) => {
+    setViewingCourseId(id)
+    searchParams.set('openCourseId', id.toString())
+    setSearchParams(searchParams)
+  }
+  const closeSlidePanel = () => {
+    setViewingCourseId(null)
+    searchParams.delete('openCourseId')
+    setSearchParams(searchParams)
+  }
 
   // Form states
   const [programId, setProgramId] = useState<number | ''>('')
@@ -450,7 +483,7 @@ export function CoursesManagementPage() {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setViewingCourseId(course.id)}
+                      onClick={() => openSlidePanel(course.id)}
                       className="p-1.5 rounded-lg text-slate-500 hover:text-sky-700 hover:bg-sky-50 transition-colors cursor-pointer"
                       title="Xem chi tiết khóa học"
                     >
@@ -674,134 +707,161 @@ export function CoursesManagementPage() {
         </div>
       )}
 
-      {/* Modal: Course Detail View */}
-      {viewingCourseId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col relative">
-            <button
-              onClick={() => setViewingCourseId(null)}
-              className="absolute top-4 right-4 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+      {/* SlidePanel: Course Detail View */}
+      <SlidePanel
+        isOpen={!!viewingCourseId}
+        onClose={closeSlidePanel}
+        title={courseDetail ? courseDetail.name : 'Chi tiết khóa học'}
+        width="max-w-md lg:max-w-xl"
+      >
+        {isLoadingDetail ? (
+          <div className="py-20 flex flex-col items-center justify-center">
+            <Loader2 className="w-8 h-8 text-sky-600 animate-spin mb-2" />
+            <span className="text-xs text-slate-500">Đang tải chi tiết khóa học...</span>
+          </div>
+        ) : courseDetail ? (
+          <div className="p-5 space-y-6">
+            <div className="flex items-center gap-2 mb-2">
+              <BookOpen className="w-5 h-5 text-sky-600" />
+              <h2 className="text-lg font-black text-slate-900">{courseDetail.name}</h2>
+              {getLevelBadge(courseDetail.level)}
+            </div>
 
-            {isLoadingDetail ? (
-              <div className="py-20 flex flex-col items-center justify-center">
-                <Loader2 className="w-8 h-8 text-sky-600 animate-spin mb-2" />
-                <span className="text-xs text-slate-500">Đang tải chi tiết khóa học...</span>
-              </div>
-            ) : courseDetail ? (
-              <>
-                <div className="flex items-center gap-2 mb-2">
-                  <BookOpen className="w-5 h-5 text-sky-600" />
-                  <h2 className="text-lg font-black text-slate-900">{courseDetail.name}</h2>
-                  {getLevelBadge(courseDetail.level)}
-                </div>
+            <div className="flex items-center gap-2 text-xs text-slate-500 mb-4 pb-3 border-b border-slate-100">
+              <span>Chương trình: <strong>{courseDetail.programName}</strong></span>
+              <span>•</span>
+              <span>Ngày tạo: {formatDate(courseDetail.createdAt)}</span>
+            </div>
 
-                <div className="flex items-center gap-2 text-xs text-slate-500 mb-4 pb-3 border-b border-slate-100">
-                  <span>Chương trình: <strong>{courseDetail.programName}</strong></span>
-                  <span>•</span>
-                  <span>Ngày tạo: {formatDate(courseDetail.createdAt)}</span>
-                </div>
-
-                <div className="space-y-4 overflow-y-auto flex-1 pr-1 text-xs">
-                  {/* Goal & Description */}
-                  {courseDetail.goal && (
-                    <div className="bg-sky-50/70 p-3 rounded-xl border border-sky-100">
-                      <span className="font-bold text-sky-900 block mb-1 flex items-center gap-1">
-                        <Target className="w-3.5 h-3.5 text-sky-600" />
-                        Mục tiêu khóa học:
-                      </span>
-                      <p className="text-slate-700 leading-relaxed">{courseDetail.goal}</p>
-                    </div>
-                  )}
-
-                  {courseDetail.description && (
-                    <div>
-                      <span className="font-bold text-slate-700 block mb-1">Mô tả giáo trình:</span>
-                      <p className="text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                        {courseDetail.description}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Classes in this Course */}
-                  <div className="pt-2">
-                    <div className="flex items-center justify-between mb-2.5">
-                      <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                        <School className="w-4 h-4 text-sky-600" />
-                        Danh sách lớp học trực thuộc ({courseDetail.classes?.length || 0})
-                      </span>
-                      <Link
-                        to={`${ROUTES.COORDINATOR_CLASSES}?courseId=${courseDetail.id}`}
-                        className="text-sky-600 hover:text-sky-800 font-bold flex items-center gap-1 hover:underline"
-                      >
-                        Quản lý lớp <ExternalLink className="w-3 h-3" />
-                      </Link>
-                    </div>
-
-                    {courseDetail.classes && courseDetail.classes.length > 0 ? (
-                      <div className="space-y-2">
-                        {courseDetail.classes.map((cls) => (
-                          <div
-                            key={cls.id}
-                            className="p-3 rounded-xl border border-slate-200 bg-white hover:border-sky-300 transition-colors flex items-center justify-between"
-                          >
-                            <div>
-                              <div className="font-bold text-slate-800 text-xs">{cls.name}</div>
-                              <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
-                                <span>Mentor: {cls.mentorName || 'Chưa gán mentor'}</span>
-                                <span>•</span>
-                                <span>
-                                  Sĩ số: {cls.activeEnrollmentsCount}/{cls.capacity} học viên
-                                </span>
-                              </div>
-                            </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                cls.status === 'InProgress'
-                                  ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                  : cls.status === 'Upcoming'
-                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                  : cls.status === 'Completed'
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              {cls.status}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-slate-400">
-                        <AlertCircle className="w-5 h-5 mx-auto mb-1 text-slate-300" />
-                        Chưa có lớp học nào được mở trong khóa học này.
-                      </div>
-                    )}
+            <div className="space-y-6 flex-1 text-xs">
+              {/* Goal & Description */}
+              <div className="space-y-4">
+                {courseDetail.goal && (
+                  <div className="bg-sky-50/70 p-4 rounded-xl border border-sky-100 shadow-sm">
+                    <span className="font-bold text-sky-900 block mb-2 flex items-center gap-1.5">
+                      <Target className="w-4 h-4 text-sky-600" />
+                      Mục tiêu khóa học
+                    </span>
+                    <p className="text-slate-700 leading-relaxed text-sm">{courseDetail.goal}</p>
                   </div>
-                </div>
+                )}
 
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between mt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setViewingCourseId(null)}
-                    className="text-xs cursor-pointer"
+                {courseDetail.description && (
+                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 shadow-sm">
+                    <span className="font-bold text-slate-700 block mb-2">Mô tả giáo trình:</span>
+                    <p className="text-slate-600 leading-relaxed text-sm">
+                      {courseDetail.description}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Classes in this Course */}
+              <div className="pt-2">
+                <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
+                  <span className="font-bold text-slate-800 flex items-center gap-2 text-sm">
+                    <School className="w-4 h-4 text-sky-600" />
+                    Danh sách lớp học trực thuộc ({courseDetail.classes?.length || 0})
+                  </span>
+                  <Link
+                    to={`${ROUTES.COORDINATOR_CLASSES}?courseId=${courseDetail.id}`}
+                    className="text-sky-600 hover:text-sky-800 font-bold flex items-center gap-1 hover:underline bg-sky-50 px-2 py-1 rounded"
                   >
-                    Đóng
-                  </Button>
-                  <Link to={`${ROUTES.COORDINATOR_CLASSES}?courseId=${courseDetail.id}`}>
-                    <Button className="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">
-                      Mở lớp học mới cho khóa này
-                    </Button>
+                    Quản lý lớp <ExternalLink className="w-3.5 h-3.5" />
                   </Link>
                 </div>
-              </>
-            ) : null}
+
+                {courseDetail.classes && courseDetail.classes.length > 0 ? (
+                  <div className="space-y-3">
+                    {courseDetail.classes.map((cls) => (
+                      <div
+                        key={cls.id}
+                        className="p-4 rounded-xl border border-slate-200 bg-white hover:border-sky-300 transition-colors shadow-sm"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="font-bold text-slate-900 text-sm">{cls.name}</div>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                              cls.status === 'InProgress'
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : cls.status === 'Upcoming'
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : cls.status === 'Completed'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {cls.status}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-100/80 mt-2">
+                          <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                            <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px]">
+                              Mentor:{' '}
+                              <span className="font-semibold text-slate-700">
+                                {cls.mentorName || 'Chưa gán'}
+                              </span>
+                            </span>
+                            <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px]">
+                              Sĩ số:{' '}
+                              <span className="font-semibold text-slate-700">
+                                {cls.activeEnrollmentsCount}/{cls.capacity}
+                              </span>
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAssigningClass({
+                                id: cls.id,
+                                name: cls.name,
+                                courseName: courseDetail.name,
+                                mentorId: cls.mentorId,
+                                mentorName: cls.mentorName,
+                                status: cls.status,
+                              })
+                            }
+                            className="text-[11px] font-bold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <UserCheck className="w-3 h-3" />
+                            {cls.mentorId ? 'Đổi Mentor' : 'Gán Mentor'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-slate-500">
+                    <AlertCircle className="w-6 h-6 mx-auto mb-2 text-slate-400" />
+                    <p>Chưa có lớp học nào được mở trong khóa học này.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-6 border-t border-slate-100 flex items-center justify-end">
+              <Link to={`${ROUTES.COORDINATOR_CLASSES}?courseId=${courseDetail.id}`}>
+                <Button className="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer shadow-sm">
+                  Mở lớp học mới
+                </Button>
+              </Link>
+            </div>
           </div>
-        </div>
-      )}
+        ) : null}
+      </SlidePanel>
+
+      {/* Assign Mentor Modal */}
+      <AssignMentorModal
+        isOpen={!!assigningClass}
+        onClose={() => setAssigningClass(null)}
+        classItem={assigningClass}
+        onSuccess={() => {
+          queryClient.invalidateQueries({
+            queryKey: ['coordinator-course-detail', viewingCourseId],
+          })
+        }}
+      />
     </div>
   )
 }

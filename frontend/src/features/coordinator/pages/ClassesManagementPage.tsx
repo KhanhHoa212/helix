@@ -22,7 +22,7 @@ import {
   AlertTriangle,
   RotateCcw,
 } from 'lucide-react'
-import { Button, Input } from '@/components/ui'
+import { Button, ConfirmDialog, Input } from '@/components/ui'
 import { toast } from 'sonner'
 import { formatDate } from '@/shared/utils/date'
 import { AssignMentorModal } from '../components/AssignMentorModal'
@@ -74,6 +74,10 @@ export function ClassesManagementPage() {
   const [isAssignMentorModalOpen, setIsAssignMentorModalOpen] = useState(false)
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false)
   const [selectedClass, setSelectedClass] = useState<ClassDto | null>(null)
+  const [confirmation, setConfirmation] = useState<{
+    action: 'archive' | 'restore'
+    classItem: ClassDto
+  } | null>(null)
 
   // Edit Form states
   const [editName, setEditName] = useState('')
@@ -242,22 +246,7 @@ export function ClassesManagementPage() {
   }
 
   const handleRestoreClass = (cl: ClassDto) => {
-    if (confirm(`Bạn có chắc muốn khôi phục lớp "${cl.name}" về trạng thái hoạt động (Upcoming)?`)) {
-      updateClassMutation.mutate({
-        id: cl.id,
-        data: {
-          id: cl.id,
-          name: cl.name,
-          capacity: cl.capacity,
-          status: 'Upcoming',
-          startDate: cl.startDate || null,
-          endDate: cl.endDate || null,
-          schedulePattern: cl.schedulePattern || null,
-          scheduleSlots: cl.scheduleSlots || null,
-          mentorId: cl.mentorId || null,
-        },
-      })
-    }
+    setConfirmation({ action: 'restore', classItem: cl })
   }
 
   const openCreateModal = () => {
@@ -701,11 +690,7 @@ export function ClassesManagementPage() {
                     {cl.status !== 'Archived' ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm(`Bạn có chắc muốn lưu trữ (Archive) lớp "${cl.name}"?`)) {
-                            deleteClassMutation.mutate(cl.id)
-                          }
-                        }}
+                        onClick={() => setConfirmation({ action: 'archive', classItem: cl })}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors"
                         title="Lưu trữ lớp"
                       >
@@ -1034,6 +1019,35 @@ export function ClassesManagementPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmation !== null}
+        title={confirmation?.action === 'archive' ? 'Lưu trữ lớp học?' : 'Khôi phục lớp học?'}
+        description={confirmation ? <><strong>{confirmation.classItem.name}</strong> sẽ được {confirmation.action === 'archive' ? 'chuyển vào danh sách lưu trữ' : 'đưa về trạng thái sắp diễn ra'}.</> : null}
+        confirmLabel={confirmation?.action === 'archive' ? 'Lưu trữ' : 'Khôi phục'}
+        tone={confirmation?.action === 'archive' ? 'warning' : 'primary'}
+        isPending={deleteClassMutation.isPending || updateClassMutation.isPending}
+        onClose={() => setConfirmation(null)}
+        onConfirm={() => {
+          if (!confirmation) return
+          const { action, classItem } = confirmation
+          if (action === 'archive') deleteClassMutation.mutate(classItem.id)
+          else updateClassMutation.mutate({
+            id: classItem.id,
+            data: {
+              id: classItem.id,
+              name: classItem.name,
+              capacity: classItem.capacity,
+              status: 'Upcoming',
+              startDate: classItem.startDate || null,
+              endDate: classItem.endDate || null,
+              schedulePattern: classItem.schedulePattern || null,
+              mentorId: classItem.mentorId || null,
+            },
+          })
+          setConfirmation(null)
+        }}
+      />
     </div>
   )
 }

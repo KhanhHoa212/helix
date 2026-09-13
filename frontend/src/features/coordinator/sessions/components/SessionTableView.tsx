@@ -59,21 +59,21 @@ export function SessionTableView({
 
   const getStatusBadge = (status: SessionDto['status']) => {
     switch (status) {
-      case 0:
+      case 'Upcoming':
         return (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700 whitespace-nowrap">
             <span className="h-1.5 w-1.5 rounded-full bg-sky-500 animate-pulse" />
             Sắp diễn ra
           </span>
         )
-      case 1:
+      case 'Done':
         return (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 whitespace-nowrap">
             <CheckCircle2 className="h-3 w-3" />
             Đã hoàn thành
           </span>
         )
-      case 2:
+      case 'Cancelled':
         return (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 whitespace-nowrap">
             <XCircle className="h-3 w-3" />
@@ -207,7 +207,7 @@ export function SessionTableView({
 
                   {/* Actions */}
                   <td className="px-4 py-3 text-right sm:px-5 whitespace-nowrap">
-                    {session.status === 0 ? (
+                    {session.status === 'Upcoming' ? (
                       <div className="inline-flex items-center gap-1.5 justify-end">
                         <button
                           type="button"
@@ -232,7 +232,7 @@ export function SessionTableView({
                       </div>
                     ) : (
                       <span className="text-[11px] text-slate-400 italic">
-                        {session.status === 1 ? 'Đã kết thúc' : 'Đã hủy'}
+                        {session.status === 'Done' ? 'Đã kết thúc' : 'Đã hủy'}
                       </span>
                     )}
                   </td>

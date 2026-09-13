@@ -4,6 +4,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Assignments.DTOs;
+using Helix.Application.Features.Submissions.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +28,7 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var query = _context.Assignments.AsNoTracking();
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
 
         query = actor.Role switch
         {
@@ -45,7 +47,14 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
 
         if (request.Status.HasValue)
         {
-            query = query.Where(item => item.Status == request.Status.Value);
+            query = request.Status.Value switch
+            {
+                AssignmentStatus.PastDue => query.Where(item =>
+                    item.Status == AssignmentStatus.Published && item.Deadline <= now),
+                AssignmentStatus.Published => query.Where(item =>
+                    item.Status == AssignmentStatus.Published && item.Deadline > now),
+                _ => query.Where(item => item.Status == request.Status.Value)
+            };
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
@@ -55,11 +64,49 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
             .Take(request.PageSize)
             .Select(item => new { Assignment = item, ClassName = item.Class.Name, SkillName = item.SkillArea.Name })
             .ToListAsync(cancellationToken);
-        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+        var items = rows
+            .Select(row => AssignmentMapping.ToDto(row.Assignment, row.ClassName, row.SkillName, now))
+            .ToList();
+
+        if (actor.Role == UserRole.Student && items.Count > 0)
+        {
+            var assignmentIds = items.Select(item => item.Id).ToList();
+            var submissions = await _context.Submissions.AsNoTracking()
+                .Where(item => assignmentIds.Contains(item.AssignmentId) && item.StudentId == actor.Id)
+                .OrderByDescending(item => item.AttemptNumber)
+                .Select(item => new SubmissionDto(
+                    item.Id,
+                    item.AssignmentId,
+                    item.Assignment.Title,
+                    item.StudentId,
+                    item.Student.FullName,
+                    item.AttemptNumber,
+                    item.TextResponse,
+                    item.SubmittedAt,
+                    item.Status,
+                    item.Files.Select(file => new SubmissionFileDto(file.Id, file.FileName, file.FileSize)).ToList(),
+                    item.Status == SubmissionStatus.Returned
+                        ? item.Grades.Where(grade => grade.IsCurrent)
+                            .Select(grade => new SubmissionGradeDto(
+                                grade.Id, grade.Score, grade.Feedback, grade.ChangeReason, grade.GradedAt))
+                            .SingleOrDefault()
+                        : null,
+                    item.CreatedAt,
+                    item.UpdatedAt))
+                .ToListAsync(cancellationToken);
+
+            var latestByAssignment = submissions
+                .GroupBy(item => item.AssignmentId)
+                .ToDictionary(group => group.Key, group => group.First());
+            items = items.Select(item => item with
+            {
+                CurrentSubmission = latestByAssignment.GetValueOrDefault(item.Id)
+            }).ToList();
+        }
 
         return new PagedResponse<AssignmentDto>
         {
-            Items = rows.Select(row => AssignmentMapping.ToDto(row.Assignment, row.ClassName, row.SkillName, now)).ToList(),
+            Items = items,
             PageNumber = request.PageNumber,
             PageSize = request.PageSize,
             TotalCount = totalCount

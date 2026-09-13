@@ -24,18 +24,30 @@ public class SessionMaterialTests
     }
 
     [Fact]
-    public async Task Attach_MaterialFromDifferentClass_ThrowsConflict()
+    public async Task Attach_OwnMaterialFromDifferentClass_ReusesMaterial()
     {
         var fixture = CreateFixture(materialClassId: 11);
+
+        var result = await fixture.Handler.Handle(
+            new AttachSessionMaterialCommand(1, 7, 0), CancellationToken.None);
+
+        Assert.Equal(7, result.Material.Id);
+        Assert.Single(fixture.Links);
+    }
+
+    [Fact]
+    public async Task Attach_MaterialOwnedByAnotherMentor_ThrowsNotFound()
+    {
+        var fixture = CreateFixture(materialClassId: 10, materialOwnerId: 8);
 
         var exception = await Record.ExceptionAsync(() => fixture.Handler.Handle(
             new AttachSessionMaterialCommand(1, 7, 0), CancellationToken.None));
 
-        Assert.IsType<ConflictException>(exception);
+        Assert.IsType<NotFoundException>(exception);
         Assert.Empty(fixture.Links);
     }
 
-    private static Fixture CreateFixture(long materialClassId)
+    private static Fixture CreateFixture(long materialClassId, long materialOwnerId = 2)
     {
         var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
         var classEntity = new Class { Id = 10, MentorId = mentor.Id };
@@ -49,7 +61,8 @@ public class SessionMaterialTests
             SkillArea = skill,
             Title = "Lesson",
             FileUrl = "materials/lesson.pdf",
-            FileType = FileType.Pdf
+            FileType = FileType.Pdf,
+            UploadedBy = materialOwnerId
         };
         var links = new List<SessionMaterial>();
         var context = new Mock<IApplicationDbContext>();

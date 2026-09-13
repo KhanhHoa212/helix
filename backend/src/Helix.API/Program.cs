@@ -83,9 +83,13 @@ builder.Services.AddApiServices();
 
 // Extensions
 builder.Services.AddCorsPolicy(builder.Configuration);
+builder.Services.AddForwardedHeadersPolicy(builder.Configuration);
 builder.Services.AddSwaggerConfiguration();
 
 var app = builder.Build();
+
+// Must be FIRST: resolves the real client IP before any middleware/handler reads it.
+app.UseForwardedHeaders();
 
 // Local startup is convenient during development; deployment applies migrations explicitly.
 if (app.Environment.IsDevelopment())

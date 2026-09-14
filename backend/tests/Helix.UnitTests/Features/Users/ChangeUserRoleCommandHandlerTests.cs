@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Users.Commands.ChangeUserRole;
@@ -13,11 +14,13 @@ public class ChangeUserRoleCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly Mock<IAuditScope> _auditScopeMock = new();
 
     private ChangeUserRoleCommandHandler CreateHandler(string? currentUserId = null)
     {
         _currentUserMock.Setup(c => c.UserId).Returns(currentUserId);
-        return new ChangeUserRoleCommandHandler(_contextMock.Object, _currentUserMock.Object);
+        _auditScopeMock.SetupProperty(s => s.Current, new AuditLog());
+        return new ChangeUserRoleCommandHandler(_contextMock.Object, _currentUserMock.Object, _auditScopeMock.Object);
     }
 
     private void SetupUsers(List<User> users)
@@ -90,5 +93,23 @@ public class ChangeUserRoleCommandHandlerTests
         // Act & Assert
         await Assert.ThrowsAsync<ConflictException>(() =>
             handler.Handle(new ChangeUserRoleCommand(1, UserRole.Mentor), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_WhenRoleChanges_RecordsOldToNewRoleInAuditScope()
+    {
+        // Arrange
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active },
+            new() { Id = 2, FullName = "Mentor", Email = "m@helix.com", Role = UserRole.Mentor, Status = UserStatus.Active }
+        });
+        var handler = CreateHandler(currentUserId: "1");
+
+        // Act
+        await handler.Handle(new ChangeUserRoleCommand(2, UserRole.Coordinator), CancellationToken.None);
+
+        // Assert
+        Assert.Equal("Role: Mentor -> Coordinator", _auditScopeMock.Object.Current!.Details);
     }
 }

@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Users.Commands.UpdateUser;
@@ -19,7 +20,7 @@ public class UpdateUserCommandHandlerTests
     {
         // Arrange
         _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
-        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object);
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>());
 
         // Act & Assert
         await Assert.ThrowsAsync<NotFoundException>(() =>
@@ -33,7 +34,7 @@ public class UpdateUserCommandHandlerTests
         var user = new User { Id = 1, FullName = "Admin", Role = UserRole.Admin, Status = UserStatus.Active };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _currentUserMock.Setup(c => c.UserId).Returns("1");
-        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object);
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>());
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
@@ -48,7 +49,7 @@ public class UpdateUserCommandHandlerTests
         var user = new User { Id = 1, FullName = "Admin", Role = UserRole.Admin, Status = UserStatus.Active };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _currentUserMock.Setup(c => c.UserId).Returns("1");
-        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object);
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>());
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
@@ -63,7 +64,7 @@ public class UpdateUserCommandHandlerTests
         var user = new User { Id = 2, FullName = "Old Name", Phone = "0123", Role = UserRole.Student, Status = UserStatus.Active };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _currentUserMock.Setup(c => c.UserId).Returns("1");
-        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object);
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, Mock.Of<IAuditScope>());
 
         // Act
         var result = await handler.Handle(
@@ -75,5 +76,28 @@ public class UpdateUserCommandHandlerTests
         Assert.Equal("0999888777", result.Phone);
         Assert.Equal(UserRole.Mentor, result.Role);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenMultipleFieldsChange_RecordsEveryChangeInAuditScope()
+    {
+        // Arrange
+        var user = new User { Id = 2, FullName = "Old Name", Phone = "0123", Role = UserRole.Student, Status = UserStatus.Active };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _currentUserMock.Setup(c => c.UserId).Returns("1");
+        var scope = new AuditScope { Current = new AuditLog() };
+        var handler = new UpdateUserCommandHandler(_contextMock.Object, _currentUserMock.Object, scope);
+
+        // Act
+        await handler.Handle(
+            new UpdateUserCommand(2, "New Name", "0999888777", UserRole.Mentor, UserStatus.Inactive),
+            CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(scope.Current);
+        Assert.Contains("FullName: 'Old Name' -> 'New Name'", scope.Current.Details);
+        Assert.Contains("Phone: '0123' -> '0999888777'", scope.Current.Details);
+        Assert.Contains("Role: Student -> Mentor", scope.Current.Details);
+        Assert.Contains("Status: Active -> Inactive", scope.Current.Details);
     }
 }

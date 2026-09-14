@@ -1,6 +1,7 @@
 using System.Reflection;
 using FluentValidation;
 using Helix.Application.Common.Behaviors;
+using Helix.Application.Common.Security;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,7 +22,11 @@ public static class DependencyInjection
 
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(UnhandledExceptionBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(AuditBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
+
+        // Per-request audit enrichment bridge (scoped: carries the pending AuditLog row).
+        services.AddScoped<IAuditScope, AuditScope>();
 
         services.AddAutoMapper(cfg => cfg.AddMaps(assembly));
 

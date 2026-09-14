@@ -1,0 +1,118 @@
+import React, { useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import {
+  Button,
+  DataTable,
+  PageHeader,
+  Section,
+  StatusBadge,
+} from "../../components/UI";
+import Pagination from "../../components/Pagination";
+import { ErrorState, SkeletonState } from "../../components/AsyncStates";
+import { assignmentsApi } from "../../features/assignments/api/assignmentsApi";
+import {
+  pageCount,
+  pageItems,
+  useApiResource,
+} from "../../shared/hooks/useApiResource";
+export default function AssignmentListPage() {
+  const navigate = useNavigate();
+  const [filters, setFilters] = useState({
+    status: "",
+    pageNumber: 1,
+    pageSize: 20,
+  });
+  const resource = useApiResource(
+    (signal) => assignmentsApi.list(filters, { signal }),
+    [filters.status, filters.pageNumber],
+  );
+  const columns = [
+    {
+      key: "title",
+      label: "Assignment",
+      render: (row) => (
+        <div className="cell-primary">
+          <strong>{row.title}</strong>
+          <small>
+            {row.className} · Due {new Date(row.deadline).toLocaleString()}
+          </small>
+        </div>
+      ),
+    },
+    { key: "skillAreaName", label: "Skill area" },
+    {
+      key: "status",
+      label: "Status",
+      render: (row) => <StatusBadge status={row.status || "Unknown"} />,
+    },
+    {
+      key: "submission",
+      label: "Submission",
+      render: (row) => (
+        <StatusBadge status={row.currentSubmission?.status || "NotSubmitted"} />
+      ),
+    },
+    {
+      key: "actions",
+      label: "",
+      render: (row) => (
+        <Button
+          size="sm"
+          icon={ArrowRight}
+          onClick={() => navigate(`/student/assignments/${row.id}`)}
+        >
+          Open
+        </Button>
+      ),
+    },
+  ];
+  return (
+    <>
+      <PageHeader
+        eyebrow="STUDENT"
+        title="Assignments"
+        description="Open assignments and review your submission status."
+      />
+      <Section>
+        <select
+          aria-label="Filter assignments by status"
+          value={filters.status}
+          onChange={(event) =>
+            setFilters((current) => ({
+              ...current,
+              status: event.target.value,
+              pageNumber: 1,
+            }))
+          }
+        >
+          <option value="">All statuses</option>
+          <option>Published</option>
+          <option>PastDue</option>
+          <option>Closed</option>
+        </select>
+        {resource.loading ? (
+          <SkeletonState />
+        ) : resource.error ? (
+          <ErrorState error={resource.error} onRetry={resource.reload} />
+        ) : (
+          <>
+            <DataTable
+              rows={pageItems(resource.data)}
+              columns={columns}
+              pageSize={1000}
+              emptyTitle="No assignments found"
+            />
+            <Pagination
+              page={filters.pageNumber}
+              totalPages={pageCount(resource.data)}
+              onChange={(pageNumber) =>
+                setFilters((current) => ({ ...current, pageNumber }))
+              }
+            />
+          </>
+        )}
+      </Section>
+    </>
+  );
+}

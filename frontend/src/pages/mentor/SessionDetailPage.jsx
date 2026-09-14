@@ -1,0 +1,361 @@
+import React, { useState } from "react";
+import { CheckCircle2, ExternalLink, Link2, Unlink } from "lucide-react";
+import { useParams } from "react-router-dom";
+import {
+  Button,
+  ConflictMessage,
+  DataTable,
+  Field,
+  InlineNotice,
+  PageHeader,
+  Section,
+  StatusBadge,
+  Toast,
+} from "../../components/UI";
+import ConfirmDialog from "../../components/ConfirmDialog";
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonState,
+} from "../../components/AsyncStates";
+import { sessionsApi } from "../../features/sessions/api/sessionsApi";
+import { materialsApi } from "../../features/materials/api/materialsApi";
+import { pageItems, useApiResource } from "../../shared/hooks/useApiResource";
+import { normalizeApiError } from "../../shared/api/apiError";
+
+export default function SessionDetailPage() {
+  const params = useParams();
+  const [sessionId, setSessionId] = useState(params.sessionId || "");
+  const [draft, setDraft] = useState(null);
+  const [detaching, setDetaching] = useState(null);
+  const [completing, setCompleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const sessions = useApiResource(
+    (signal) => sessionsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
+    [],
+  );
+  const session = useApiResource(
+    (signal) =>
+      sessionId
+        ? sessionsApi.get(sessionId, { signal })
+        : Promise.resolve(null),
+    [sessionId],
+  );
+  const selected = session.data;
+  const form =
+    draft && draft.sessionId === selected?.id
+      ? draft.values
+      : {
+          meetingLink: selected?.meetingLink || "",
+          recordingLink: selected?.recordingLink || "",
+          notes: selected?.notes || "",
+        };
+  const updateForm = (changes) => {
+    if (!selected) return;
+    setDraft({
+      sessionId: selected.id,
+      values: { ...form, ...changes },
+    });
+  };
+  const library = useApiResource(
+    (signal) =>
+      selected
+        ? materialsApi.list(
+            selected.classId,
+            { pageNumber: 1, pageSize: 100 },
+            { signal },
+          )
+        : Promise.resolve({ items: [] }),
+    [selected?.classId],
+  );
+  const attached = useApiResource(
+    (signal) =>
+      sessionId
+        ? sessionsApi.materials(sessionId, { signal })
+        : Promise.resolve([]),
+    [sessionId],
+  );
+  const attachedIds = new Set(
+    (attached.data || []).map((item) => item.material.id),
+  );
+  const save = async () => {
+    if (!selected || busy) return;
+    setBusy(true);
+    try {
+      await sessionsApi.updateTeachingDetails(selected.id, {
+        ...form,
+        meetingLink: form.meetingLink || null,
+        recordingLink: form.recordingLink || null,
+        notes: form.notes || null,
+        expectedUpdatedAt: selected.updatedAt,
+      });
+      setFeedback({ tone: "success", text: "Teaching information updated." });
+      session.reload();
+    } catch (error) {
+      const value = normalizeApiError(error);
+      setFeedback({
+        tone: "danger",
+        text:
+          value.status === 409 ? (
+            <ConflictMessage
+              message={value.message}
+              onReload={session.reload}
+            />
+          ) : (
+            value.message
+          ),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const attach = async (material) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await sessionsApi.attachMaterial(selected.id, material.id);
+      setFeedback({ tone: "success", text: "Material added to the session." });
+      attached.reload();
+    } catch (error) {
+      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const detach = async () => {
+    if (!detaching || busy) return;
+    setBusy(true);
+    try {
+      await sessionsApi.detachMaterial(selected.id, detaching.id);
+      setDetaching(null);
+      setFeedback({
+        tone: "success",
+        text: "Material removed from the session.",
+      });
+      attached.reload();
+    } catch (error) {
+      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const complete = async () => {
+    if (!selected || busy) return;
+    setBusy(true);
+    try {
+      await sessionsApi.complete(selected.id, selected.updatedAt);
+      setCompleting(false);
+      setFeedback({ tone: "success", text: "Session completed." });
+      session.reload();
+    } catch (error) {
+      const value = normalizeApiError(error);
+      setFeedback({
+        tone: "danger",
+        text:
+          value.status === 409 ? (
+            <ConflictMessage
+              message={value.message}
+              onReload={session.reload}
+            />
+          ) : (
+            value.message
+          ),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openMaterial = async (material) => {
+    try {
+      const access = await materialsApi.access(material.id);
+      window.open(access.url || access, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    }
+  };
+  const columns = [
+    { key: "title", label: "Material" },
+    { key: "skillAreaName", label: "Skill area" },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (item) => (
+        <div className="inline-actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={ExternalLink}
+            onClick={() => openMaterial(item)}
+          >
+            Open
+          </Button>
+          {attachedIds.has(item.id) ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={Unlink}
+              onClick={() => setDetaching(item)}
+            >
+              Remove from session
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={Link2}
+              disabled={busy}
+              onClick={() => attach(item)}
+            >
+              Add to session
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+  return (
+    <>
+      <PageHeader
+        eyebrow="MENTOR"
+        title="Session workspace"
+        description="Update teaching details, manage session materials, and complete the session."
+        actions={
+          selected?.status === "Upcoming" ? (
+            <Button icon={CheckCircle2} onClick={() => setCompleting(true)}>
+              Complete session
+            </Button>
+          ) : null
+        }
+      />
+      <Section>
+        <Field label="Session">
+          <select
+            value={sessionId}
+            onChange={(event) => {
+              setSessionId(event.target.value);
+              setDraft(null);
+            }}
+          >
+            <option value="">Select a session</option>
+            {pageItems(sessions.data).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.sessionDate} · {item.className} · {item.startTime}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {!sessionId ? (
+          <EmptyState title="Select a session" />
+        ) : session.loading ? (
+          <SkeletonState />
+        ) : session.error || !selected ? (
+          <ErrorState
+            error={session.error || new Error("Session is unavailable.")}
+            onRetry={session.reload}
+          />
+        ) : (
+          <>
+            <div className="detail-summary">
+              <div>
+                <strong>{selected.className}</strong>
+                <small>
+                  {selected.sessionDate} · {selected.startTime} –{" "}
+                  {selected.endTime}
+                </small>
+              </div>
+              <StatusBadge status={selected.status || "Unknown"} />
+            </div>
+            <div className="form-grid">
+              <Field label="Meeting link">
+                <input
+                  type="url"
+                  value={form.meetingLink}
+                  onChange={(event) =>
+                    updateForm({ meetingLink: event.target.value })
+                  }
+                />
+              </Field>
+              <Field label="Recording link">
+                <input
+                  type="url"
+                  value={form.recordingLink}
+                  onChange={(event) =>
+                    updateForm({ recordingLink: event.target.value })
+                  }
+                />
+              </Field>
+              <Field label="Teaching notes">
+                <textarea
+                  rows="4"
+                  value={form.notes}
+                  onChange={(event) =>
+                    updateForm({ notes: event.target.value })
+                  }
+                />
+              </Field>
+              <div className="form-actions">
+                <Button disabled={busy} onClick={save}>
+                  {busy ? "Saving…" : "Save teaching information"}
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </Section>
+      {selected ? (
+        <Section
+          title="Session materials"
+          description="Only materials from your library for this class are available."
+        >
+          {library.loading || attached.loading ? (
+            <SkeletonState />
+          ) : library.error || attached.error ? (
+            <ErrorState
+              error={library.error || attached.error}
+              onRetry={() => {
+                library.reload();
+                attached.reload();
+              }}
+            />
+          ) : (
+            <DataTable
+              columns={columns}
+              rows={pageItems(library.data)}
+              pageSize={1000}
+              emptyTitle="No materials in your library"
+            />
+          )}
+        </Section>
+      ) : null}
+      {feedback?.tone === "danger" ? (
+        <InlineNotice tone="danger" title="Action failed">
+          {feedback.text}
+        </InlineNotice>
+      ) : null}
+      <ConfirmDialog
+        open={Boolean(detaching)}
+        title="Remove material from session?"
+        description="The material remains in your library and can be reused."
+        confirmLabel="Remove from session"
+        busy={busy}
+        onCancel={() => setDetaching(null)}
+        onConfirm={detach}
+      />
+      <ConfirmDialog
+        open={completing}
+        title="Complete session?"
+        description="The session status will change to Done."
+        confirmLabel="Complete session"
+        busy={busy}
+        onCancel={() => setCompleting(false)}
+        onConfirm={complete}
+      />
+      {feedback ? (
+        <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
+          {feedback.text}
+        </Toast>
+      ) : null}
+    </>
+  );
+}

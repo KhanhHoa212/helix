@@ -1,0 +1,334 @@
+import React, { useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  Button,
+  DataTable,
+  Field,
+  InlineNotice,
+  Modal,
+  PageHeader,
+  SearchField,
+  Section,
+  StatusBadge,
+  Toast,
+} from "../../components/UI";
+import ConfirmDialog from "../../components/ConfirmDialog";
+import Pagination from "../../components/Pagination";
+import { ErrorState, SkeletonState } from "../../components/AsyncStates";
+import { coursesApi } from "../../features/coordinator/api/coursesApi";
+import { programsApi } from "../../features/coordinator/api/programsApi";
+import {
+  pageCount,
+  pageItems,
+  useApiResource,
+} from "../../shared/hooks/useApiResource";
+import { normalizeApiError } from "../../shared/api/apiError";
+
+const blank = {
+  programId: "",
+  name: "",
+  level: "Beginner",
+  goal: "",
+  description: "",
+  status: "Active",
+};
+export default function CoursesPage() {
+  const [filters, setFilters] = useState({
+    search: "",
+    level: "",
+    status: "",
+    pageNumber: 1,
+    pageSize: 20,
+  });
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(blank);
+  const [removing, setRemoving] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const resource = useApiResource(
+    (signal) => coursesApi.list(filters, { signal }),
+    [filters.search, filters.level, filters.status, filters.pageNumber],
+  );
+  const programResource = useApiResource(
+    (signal) => programsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
+    [],
+  );
+  const openForm = (course = null) => {
+    setEditing(course || {});
+    setForm(
+      course
+        ? { ...blank, ...course, programId: course.programId || "" }
+        : blank,
+    );
+    setFeedback(null);
+  };
+  const submit = async () => {
+    if (busy || !form.name.trim() || !form.programId) return;
+    setBusy(true);
+    try {
+      const input = {
+        ...form,
+        programId: Number(form.programId),
+        goal: form.goal || null,
+        description: form.description || null,
+      };
+      if (editing?.id) await coursesApi.update(editing.id, input);
+      else await coursesApi.create(input);
+      setEditing(null);
+      setFeedback({
+        tone: "success",
+        text: editing?.id ? "Course updated." : "Course created.",
+      });
+      resource.reload();
+    } catch (error) {
+      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!removing || busy) return;
+    setBusy(true);
+    try {
+      await coursesApi.delete(removing.id);
+      setRemoving(null);
+      setFeedback({ tone: "success", text: "Course archived." });
+      resource.reload();
+    } catch (error) {
+      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const columns = [
+    {
+      key: "name",
+      label: "Course",
+      render: (row) => (
+        <div className="cell-primary">
+          <strong>{row.name}</strong>
+          <small>{row.programName || "Program unavailable"}</small>
+        </div>
+      ),
+    },
+    { key: "level", label: "Level" },
+    { key: "classesCount", label: "Classes" },
+    {
+      key: "status",
+      label: "Status",
+      render: (row) => <StatusBadge status={row.status || "Unknown"} />,
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (row) => (
+        <div className="inline-actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={Pencil}
+            onClick={() => openForm(row)}
+          >
+            Edit
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={Trash2}
+            onClick={() => setRemoving(row)}
+          >
+            Archive
+          </Button>
+        </div>
+      ),
+    },
+  ];
+  return (
+    <>
+      <PageHeader
+        eyebrow="COORDINATOR"
+        title="Course management"
+        description="Manage course goals, levels, and lifecycle."
+        actions={
+          <Button icon={Plus} onClick={() => openForm()}>
+            Create course
+          </Button>
+        }
+      />
+      <Section>
+        <div className="toolbar">
+          <SearchField
+            value={filters.search}
+            onChange={(search) =>
+              setFilters((current) => ({ ...current, search, pageNumber: 1 }))
+            }
+            placeholder="Search courses…"
+          />
+          <select
+            aria-label="Filter by level"
+            value={filters.level}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                level: event.target.value,
+                pageNumber: 1,
+              }))
+            }
+          >
+            <option value="">All levels</option>
+            {["Beginner", "Elementary", "Intermediate"].map((level) => (
+              <option key={level}>{level}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by status"
+            value={filters.status}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                status: event.target.value,
+                pageNumber: 1,
+              }))
+            }
+          >
+            <option value="">All statuses</option>
+            <option>Active</option>
+            <option>Archived</option>
+          </select>
+        </div>
+        {resource.loading ? (
+          <SkeletonState />
+        ) : resource.error ? (
+          <ErrorState error={resource.error} onRetry={resource.reload} />
+        ) : (
+          <>
+            <DataTable
+              columns={columns}
+              rows={pageItems(resource.data)}
+              pageSize={1000}
+              emptyTitle="No courses found"
+            />
+            <Pagination
+              page={filters.pageNumber}
+              totalPages={pageCount(resource.data)}
+              onChange={(pageNumber) =>
+                setFilters((current) => ({ ...current, pageNumber }))
+              }
+            />
+          </>
+        )}
+      </Section>
+      <Modal
+        open={Boolean(editing)}
+        onClose={busy ? undefined : () => setEditing(null)}
+        title={editing?.id ? "Edit course" : "Create course"}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setEditing(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={busy || !form.name.trim() || !form.programId}
+              onClick={submit}
+            >
+              {busy ? "Saving…" : "Save course"}
+            </Button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <Field label="Program" required>
+            <select
+              value={form.programId}
+              disabled={Boolean(editing?.id)}
+              onChange={(event) =>
+                setForm({ ...form, programId: event.target.value })
+              }
+            >
+              <option value="">Select a program</option>
+              {pageItems(programResource.data).map((program) => (
+                <option key={program.id} value={program.id}>
+                  {program.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Course name" required>
+            <input
+              value={form.name}
+              onChange={(event) =>
+                setForm({ ...form, name: event.target.value })
+              }
+            />
+          </Field>
+          <Field label="Level" required>
+            <select
+              value={form.level}
+              onChange={(event) =>
+                setForm({ ...form, level: event.target.value })
+              }
+            >
+              {["Beginner", "Elementary", "Intermediate"].map((level) => (
+                <option key={level}>{level}</option>
+              ))}
+            </select>
+          </Field>
+          {editing?.id ? (
+            <Field label="Status">
+              <select
+                value={form.status}
+                onChange={(event) =>
+                  setForm({ ...form, status: event.target.value })
+                }
+              >
+                <option>Active</option>
+                <option>Archived</option>
+              </select>
+            </Field>
+          ) : null}
+          <Field label="Learning goal">
+            <textarea
+              value={form.goal || ""}
+              onChange={(event) =>
+                setForm({ ...form, goal: event.target.value })
+              }
+            />
+          </Field>
+          <Field label="Description">
+            <textarea
+              value={form.description || ""}
+              onChange={(event) =>
+                setForm({ ...form, description: event.target.value })
+              }
+            />
+          </Field>
+          {feedback?.tone === "danger" ? (
+            <div className="form-grid__full">
+              <InlineNotice tone="danger" title="Unable to save">
+                {feedback.text}
+              </InlineNotice>
+            </div>
+          ) : null}
+        </div>
+      </Modal>
+      <ConfirmDialog
+        open={Boolean(removing)}
+        title="Archive course?"
+        description="The course will no longer be active. Existing records are retained."
+        confirmLabel="Archive course"
+        busy={busy}
+        onCancel={() => setRemoving(null)}
+        onConfirm={remove}
+      />
+      {feedback ? (
+        <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
+          {feedback.text}
+        </Toast>
+      ) : null}
+    </>
+  );
+}

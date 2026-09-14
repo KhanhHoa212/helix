@@ -1,38 +1,48 @@
 {
-  "name": "helix-frontend",
+  "name": "helix-hope-school",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0",
+    "npm": ">=9"
   },
-  "devDependencies": {
-    "@types/node": "^26.5.0",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.3",
-    "autoprefixer": "^10.5.5",
-    "postcss": "^8.5.28",
-    "tailwindcss": "^3.4.19",
-    "typescript": "~6.0.2",
-    "vite": "^8.1.0"
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.{js,jsx,css}\" \"scripts/**/*.mjs\" \"*.{js,json,md}\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,css}\" \"scripts/**/*.mjs\" \"*.{js,json,md}\"",
+    "test:routes": "node scripts/render-previews.mjs",
+    "test:quality": "node scripts/quality-audit.mjs",
+    "test:e2e": "node scripts/browser-audit.mjs",
+    "test:visual:capture": "node scripts/browser-audit.mjs --visual-capture",
+    "test:visual": "node scripts/browser-audit.mjs --visual-compare",
+    "test:header": "node scripts/header-regression.mjs compare",
+    "test": "npm run test:quality && npm run test:routes && npm run test:e2e"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.9.1",
-    "@react-oauth/google": "^0.13.5",
-    "@tanstack/react-query": "^5.101.1",
-    "axios": "^1.18.1",
-    "clsx": "^2.1.1",
-    "dayjs": "^1.11.23",
-    "lucide-react": "^1.42.0",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
-    "react-hook-form": "^7.87.0",
-    "react-router-dom": "^7.18.0",
-    "sonner": "^2.0.8",
-    "tailwind-merge": "^3.6.0",
-    "zod": "^3.25.76"
+    "@react-oauth/google": "^0.12.2",
+    "axios": "^1.12.2",
+    "lucide-react": "0.546.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "react-router-dom": "7.18.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@vitejs/plugin-react": "5.2.0",
+    "autoprefixer": "10.4.21",
+    "eslint": "^10.7.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.7.0",
+    "pixelmatch": "7.1.0",
+    "playwright-core": "^1.61.1",
+    "pngjs": "7.0.0",
+    "postcss": "8.5.28",
+    "prettier": "3.6.2",
+    "tailwindcss": "3.4.19",
+    "vite": "7.3.6"
   }
 }

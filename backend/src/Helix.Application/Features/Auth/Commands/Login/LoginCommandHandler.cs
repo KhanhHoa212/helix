@@ -34,15 +34,15 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
-        if (user.Status != UserStatus.Active)
-        {
-            throw new UnauthorizedAccessException("Your account is currently inactive.");
-        }
-
         var isPasswordValid = _identityService.VerifyPassword(user.PasswordHash, request.Password);
         if (!isPasswordValid)
         {
             throw new UnauthorizedAccessException("Invalid email or password.");
+        }
+
+        if (user.Status != UserStatus.Active)
+        {
+            throw new UnauthorizedAccessException("Your account is currently inactive.");
         }
 
         // Canonical PascalCase — must match Roles.* (policies), frontend ROLES and AuthUserDto. Do NOT lowercase.

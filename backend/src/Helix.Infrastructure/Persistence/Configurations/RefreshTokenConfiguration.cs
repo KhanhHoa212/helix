@@ -12,7 +12,7 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
         {
             table.HasCheckConstraint(
                 "ck_refresh_tokens_revoked_reason",
-                "revoked_reason IS NULL OR revoked_reason IN ('logout', 'rotated', 'compromised')");
+                "revoked_reason IS NULL OR revoked_reason IN ('logout', 'rotated', 'compromised', 'expired')");
         });
 
         builder.HasKey(r => r.Id);

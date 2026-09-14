@@ -63,10 +63,10 @@ public static class DependencyInjection
         // Role claims are issued in canonical PascalCase matching Roles.* (see Auth handlers) —
         // identical to DB enum names and frontend ROLES. See Policies for the mapping.
         services.AddAuthorizationBuilder()
-            .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(Roles.Admin))
-            .AddPolicy(Policies.CoordinatorOrAbove, policy => policy.RequireRole(Roles.Admin, Roles.Coordinator))
-            .AddPolicy(Policies.MentorOrAbove, policy => policy.RequireRole(Roles.Admin, Roles.Coordinator, Roles.Mentor))
-            .AddPolicy(Policies.StudentOrAbove, policy => policy.RequireRole(Roles.Admin, Roles.Coordinator, Roles.Mentor, Roles.Student));
+            .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(Roles.Admin, "Admin"))
+            .AddPolicy(Policies.CoordinatorOrAbove, policy => policy.RequireRole(Roles.Admin, "Admin", Roles.Coordinator, "Coordinator"))
+            .AddPolicy(Policies.MentorOrAbove, policy => policy.RequireRole(Roles.Admin, "Admin", Roles.Coordinator, "Coordinator", Roles.Mentor, "Mentor"))
+            .AddPolicy(Policies.StudentOrAbove, policy => policy.RequireRole(Roles.Admin, "Admin", Roles.Coordinator, "Coordinator", Roles.Mentor, "Mentor", Roles.Student, "Student"));
 
         // Services
         services.AddScoped<IIdentityService, IdentityService>();

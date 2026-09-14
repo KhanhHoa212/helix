@@ -1,5 +1,17 @@
 import type { PagedResponse } from "@/shared/types";
 
+export type SessionStatus = "Upcoming" | "Done" | "Cancelled";
+export type AssignmentStatus = "Draft" | "Published" | "PastDue" | "Closed";
+export type SubmissionStatus =
+  | "NotSubmitted"
+  | "Submitted"
+  | "Late"
+  | "Graded"
+  | "Returned";
+export type AttendanceStatus = "Present" | "Late" | "Absent" | "Excused";
+export type MaterialFileType = "Pdf" | "Docx" | "Video" | "Link";
+export type MaterialLevel = "Beginner" | "Elementary" | "Intermediate" | "All";
+
 export interface SessionDto {
   id: number;
   classId: number;
@@ -8,7 +20,7 @@ export interface SessionDto {
   sessionDate: string;
   startTime: string;
   endTime: string;
-  status: 0 | 1 | 2;
+  status: SessionStatus;
   meetingLink?: string;
   recordingLink?: string;
   notes?: string;
@@ -25,7 +37,7 @@ export interface AssignmentDto {
   skillAreaName: string;
   deadline: string;
   maxScore: number;
-  status: 0 | 1 | 2 | 3;
+  status: AssignmentStatus;
   isPastDue: boolean;
   allowLateSubmission: boolean;
   latePenaltyPercent: number;
@@ -44,7 +56,7 @@ export interface SubmissionDto {
   attemptNumber: number;
   textResponse?: string;
   submittedAt?: string;
-  status: 0 | 1 | 2 | 3 | 4;
+  status: SubmissionStatus;
   files: SubmissionFileDto[];
   updatedAt: string;
   currentGrade?: SubmissionGradeDto;
@@ -73,10 +85,11 @@ export interface AttendanceDto {
   sessionId: number;
   studentId: number;
   studentName: string;
-  status: 0 | 1 | 2 | 3;
+  status: AttendanceStatus;
   note?: string;
   isRecorded: boolean;
   isLocked: boolean;
+  updatedAt?: string;
 }
 
 export type SessionPage = PagedResponse<SessionDto>;
@@ -86,13 +99,14 @@ export type SubmissionPage = PagedResponse<SubmissionDto>;
 export interface SessionListParams {
   pageNumber: number;
   pageSize: number;
-  status?: SessionDto["status"];
+  status?: SessionStatus;
 }
 
 export interface AssignmentListParams {
   pageNumber: number;
   pageSize: number;
-  status?: AssignmentDto["status"];
+  status?: AssignmentStatus;
+  classId?: number;
 }
 
 export interface AssignmentOption {
@@ -133,11 +147,11 @@ export interface MaterialDto {
   id: number;
   title: string;
   description?: string;
-  fileType: 0 | 1 | 2 | 3;
+  fileType: MaterialFileType;
   fileSize?: number;
   skillAreaId: number;
   skillAreaName: string;
-  level: 0 | 1 | 2 | 3;
+  level: MaterialLevel;
   classId: number;
 }
 export type MaterialPage = PagedResponse<MaterialDto>;

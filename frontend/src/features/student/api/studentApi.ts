@@ -2,7 +2,6 @@ import axiosInstance from '@/shared/api/axiosInstance'
 import {
   mockStudentCourses,
   mockStudentSessions,
-  mockStudentAssignments,
   mockStudentProgress,
 } from '../data/studentMockData'
 import type {
@@ -11,6 +10,37 @@ import type {
   StudentAssignment,
   StudentProgressSummary,
 } from '../types/student'
+
+interface AssignmentApiDto {
+  id: number
+  classId: number
+  className: string
+  title: string
+  instructions?: string
+  deadline: string
+  maxScore: number
+  status: 'Draft' | 'Published' | 'PastDue' | 'Closed'
+  isPastDue: boolean
+  allowResubmission: boolean
+  maxResubmissionCount: number
+  currentSubmission?: SubmissionApiDto
+}
+
+interface SubmissionApiDto {
+  id: number
+  assignmentId: number
+  attemptNumber: number
+  textResponse?: string
+  submittedAt?: string
+  status: 'NotSubmitted' | 'Submitted' | 'Late' | 'Graded' | 'Returned'
+  files: Array<{ id: number; fileName: string; fileSize?: number }>
+  currentGrade?: { score: number; feedback: string; gradedAt: string }
+  updatedAt: string
+}
+
+interface PageResponse<T> {
+  items: T[]
+}
 
 export const studentApi = {
   /**
@@ -73,7 +103,12 @@ export const studentApi = {
           durationMinutes: s.durationMinutes || 60,
           mentorName: s.mentorName || 'Trần Bá Đại',
           meetingUrl: s.meetingLink || s.meetingUrl || 'https://meet.google.com/abc-hope-xyz',
-          status: (s.status === 2 ? 'Completed' : s.status === 1 ? 'Live' : 'Upcoming') as any,
+          status:
+            s.status === 'Done'
+              ? 'Completed'
+              : s.status === 'Cancelled'
+                ? 'Cancelled'
+                : 'Upcoming',
           attendanceStatus: 'Present',
           materials: s.materials || [],
           assignmentId: mockStudentSessions[index % mockStudentSessions.length]?.assignmentId,
@@ -91,28 +126,62 @@ export const studentApi = {
    * Lấy danh sách bài tập (GET /api/assignments)
    */
   async getAssignments(): Promise<StudentAssignment[]> {
-    try {
-      const response = await axiosInstance.get('/assignments')
-      const items = response.data?.items || response.data
-      if (Array.isArray(items) && items.length > 0) {
-        return items.map((a: any, index: number) => ({
-          id: String(a.id || `assign-${index}`),
-          courseId: String(a.courseId || 'course-hope-101'),
-          courseTitle: a.courseTitle || 'Giao tiếp Tiếng Anh Cơ bản',
-          title: a.title || `Bài tập rèn luyện kỹ năng #${index + 1}`,
-          description: a.instructions || a.description || 'Hoàn thành bài tập và nộp file lên hệ thống.',
-          deadline: a.deadline || new Date(Date.now() + 86400000).toISOString(),
-          maxScore: a.maxScore || 10,
-          status: (a.status || 'Pending') as any,
-          score: a.score,
-          feedback: a.feedback,
-          submission: a.submission,
-        }))
+    const response = await axiosInstance.get<PageResponse<AssignmentApiDto>>('/assignments', {
+      params: { pageNumber: 1, pageSize: 100 },
+    })
+    return response.data.items.map((assignment): StudentAssignment => {
+      const latest = assignment.currentSubmission
+      const activeSubmission = latest && latest.status !== 'NotSubmitted' ? latest : undefined
+      const isReturned = activeSubmission?.status === 'Returned'
+      const status = isReturned
+        ? 'Graded'
+        : activeSubmission
+          ? 'Submitted'
+          : assignment.isPastDue || assignment.status === 'PastDue' || assignment.status === 'Closed'
+            ? 'Overdue'
+            : 'Pending'
+
+      return {
+        id: String(assignment.id),
+        courseId: String(assignment.classId),
+        courseTitle: assignment.className,
+        title: assignment.title,
+        description: assignment.instructions ?? '',
+        deadline: assignment.deadline,
+        maxScore: assignment.maxScore,
+        allowResubmission: assignment.allowResubmission,
+        maxResubmissionCount: assignment.maxResubmissionCount,
+        status,
+        score: isReturned ? activeSubmission.currentGrade?.score : undefined,
+        feedback: isReturned && activeSubmission.currentGrade
+          ? {
+              mentorName: 'Mentor',
+              comment: activeSubmission.currentGrade.feedback,
+              strengths: [],
+              improvements: [],
+              gradedAt: activeSubmission.currentGrade.gradedAt,
+            }
+          : undefined,
+        submission: activeSubmission
+          ? {
+              id: activeSubmission.id,
+              updatedAt: activeSubmission.updatedAt,
+              submittedAt: activeSubmission.submittedAt ?? activeSubmission.updatedAt,
+              fileName: activeSubmission.files[0]?.fileName,
+              fileSize: activeSubmission.files[0]?.fileSize
+                ? `${Math.ceil(activeSubmission.files[0].fileSize! / 1024)} KB`
+                : undefined,
+              textAnswer: activeSubmission.textResponse,
+              resubmitAllowed:
+                assignment.allowResubmission &&
+                assignment.status === 'Published' &&
+                !assignment.isPastDue &&
+                activeSubmission.attemptNumber <= assignment.maxResubmissionCount,
+              resubmitCount: activeSubmission.attemptNumber,
+            }
+          : undefined,
       }
-    } catch {
-      // Fallback smoothly to mock assignments
-    }
-    return mockStudentAssignments
+    })
   },
 
   /**
@@ -122,7 +191,7 @@ export const studentApi = {
     assignmentId: string | number
     textResponse?: string
     files: File[]
-  }): Promise<{ success: boolean; message: string; submissionId?: number }> {
+  }): Promise<{ message: string; submission: SubmissionApiDto }> {
     const formData = new FormData()
     formData.append('AssignmentId', String(payload.assignmentId))
     if (payload.textResponse) {
@@ -135,53 +204,32 @@ export const studentApi = {
     // Generate unique idempotency key
     const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `sub-${Date.now()}`
 
-    try {
-      const response = await axiosInstance.post('/submissions', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-          'Idempotency-Key': idempotencyKey,
-        },
-      })
-      return {
-        success: true,
-        message: 'Nộp bài tập thành công!',
-        submissionId: response.data?.id,
-      }
-    } catch {
-      // Return simulated success for dev/mock mode if backend returns error
-      return {
-        success: true,
-        message: 'Đã lưu bài làm thành công vào hồ sơ học viên!',
-      }
-    }
+    const response = await axiosInstance.post<SubmissionApiDto>('/submissions', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+        'Idempotency-Key': idempotencyKey,
+      },
+    })
+    return { message: 'Nộp bài tập thành công!', submission: response.data }
   },
 
   /**
    * Rút bài tập / Nộp lại (DELETE /api/submissions/{id})
    */
-  async withdrawSubmission(submissionId: number | string): Promise<{ success: boolean }> {
-    try {
-      await axiosInstance.delete(`/submissions/${submissionId}`, {
-        data: { expectedUpdatedAt: new Date().toISOString() },
-      })
-      return { success: true }
-    } catch {
-      return { success: true }
-    }
+  async withdrawSubmission(submissionId: number, expectedUpdatedAt: string): Promise<void> {
+    await axiosInstance.delete(`/submissions/${submissionId}`, {
+      data: { expectedUpdatedAt },
+    })
   },
 
   /**
    * Lấy URL xem/tải file bài nộp an toàn (Presigned URL)
    */
   async getFileAccessUrl(submissionId: number | string, fileId: number | string): Promise<string> {
-    try {
-      const response = await axiosInstance.get<{ url: string }>(
-        `/submissions/${submissionId}/files/${fileId}/access-url`
-      )
-      return response.data.url
-    } catch {
-      return '#'
-    }
+    const response = await axiosInstance.get<{ url: string }>(
+      `/submissions/${submissionId}/files/${fileId}/access-url`
+    )
+    return response.data.url
   },
 
   /**

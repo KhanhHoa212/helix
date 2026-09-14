@@ -39,7 +39,14 @@ public class GetMaterialsQueryHandler : IRequestHandler<GetMaterialsQuery, Paged
             throw new ForbiddenAccessException("The class materials are outside the user's allowed scope.");
         }
 
-        var query = _context.Materials.AsNoTracking().Where(item => item.ClassId == request.ClassId);
+        var query = actor.Role == UserRole.Mentor
+            ? _context.Materials.AsNoTracking()
+                .Where(item => item.UploadedBy == actor.Id && item.ClassId.HasValue)
+            : _context.Materials.AsNoTracking()
+                .Where(item => item.SessionMaterials.Any(link =>
+                    link.Session.ClassId == request.ClassId
+                    && link.Session.Class.Enrollments.Any(enrollment =>
+                        enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)));
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query.OrderByDescending(item => item.CreatedAt)
             .Skip((request.PageNumber - 1) * request.PageSize)

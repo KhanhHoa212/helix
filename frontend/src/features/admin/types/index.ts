@@ -53,6 +53,47 @@ export interface UpdateUserRequest {
   status: UserStatus
 }
 
+/**
+ * Audit trail types.
+ * Mirror backend contract (AuditLogsController + AuditLogDto).
+ * The trail is append-only (BR-42): this feature is read-only by design.
+ */
+
+export interface AuditLogDto {
+  id: number
+  action: string
+  entityType?: string | null
+  entityId?: string | null
+  entityName?: string | null
+  entityEmail?: string | null
+  actorUserId?: number | null
+  actorName?: string | null
+  actorEmail?: string | null
+  details?: string | null
+  ipAddress?: string | null
+  createdAt: string
+}
+
+export interface GetAuditLogsParams {
+  actorUserId?: number
+  action?: string
+  entityType?: string
+  from?: string
+  to?: string
+  pageNumber?: number
+  pageSize?: number
+}
+
+/** Actions currently emitted by IAuditableCommand opt-ins (grows with new features). */
+export const AUDIT_ACTIONS = [
+  'User.Created',
+  'User.Updated',
+  'User.RoleChanged',
+  'User.StatusChanged',
+] as const
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number]
+
 
 export const USER_ROLES: UserRole[] = [
   'Admin',

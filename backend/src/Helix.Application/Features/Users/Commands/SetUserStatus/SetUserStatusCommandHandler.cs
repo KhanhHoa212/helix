@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Users.DTOs;
@@ -13,13 +14,16 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IAuditScope _auditScope;
 
     public SetUserStatusCommandHandler(
         IApplicationDbContext context,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        IAuditScope auditScope)
     {
         _context = context;
         _currentUser = currentUser;
+        _auditScope = auditScope;
     }
 
     public async Task<UserDto> Handle(SetUserStatusCommand request, CancellationToken cancellationToken)
@@ -46,7 +50,9 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
             await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(_context, request.Id, "deactivate", cancellationToken);
         }
 
+        var oldStatus = user.Status;
         user.Status = request.Status;
+        _auditScope.Enrich(request.Id.ToString(), $"Status: {oldStatus} -> {request.Status}");
         await _context.SaveChangesAsync(cancellationToken);
 
         return ToDto(user);

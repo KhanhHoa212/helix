@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Materials.DTOs;
+using Helix.Application.Features.Files;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -78,7 +79,19 @@ public class CreateMaterialCommandHandler : IRequestHandler<CreateMaterialComman
         };
 
         _context.Materials.Add(material);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            if (request.FileType != FileType.Link)
+            {
+                await FileStorageCleanup.DeleteBestEffortAsync(_storage, [storageKey]);
+            }
+
+            throw;
+        }
 
         return new MaterialDto(
             material.Id, material.Title, material.Description, material.FileType,

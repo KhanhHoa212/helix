@@ -1,4 +1,5 @@
 import { useAuth } from '@/features/auth'
+import { useNavigate } from 'react-router-dom'
 import {
   Sparkles,
   Users,
@@ -11,9 +12,11 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { ROUTES } from '@/shared/constants'
 
 export function MentorDashboardPage() {
   const { user } = useAuth()
+  const navigate = useNavigate()
 
   return (
     <div className="space-y-6">
@@ -34,6 +37,7 @@ export function MentorDashboardPage() {
             <Button
               variant="primary"
               className="bg-white text-emerald-700 hover:bg-emerald-50 border-white shadow-sm font-bold text-xs"
+              onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
             >
               <CheckCircle2 className="w-4 h-4 mr-1.5 text-emerald-600" />
               Điểm danh & Bắt đầu lớp
@@ -41,8 +45,9 @@ export function MentorDashboardPage() {
             <Button
               variant="outline"
               className="bg-emerald-700/30 text-white border-white/40 hover:bg-emerald-700/50 text-xs"
+              onClick={() => navigate(ROUTES.MENTOR_ASSIGNMENTS)}
             >
-              Xem giáo án tuần 3
+              Quản lý bài tập
             </Button>
           </div>
         </div>
@@ -100,8 +105,12 @@ export function MentorDashboardPage() {
                 <BookOpen className="w-4 h-4 text-emerald-600" />
                 Lớp học đang phụ trách
               </h2>
-              <button className="text-xs font-bold text-emerald-600 hover:text-emerald-700">
-                Chi tiết lớp học
+              <button
+                type="button"
+                onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
+                className="text-xs font-bold text-emerald-600 hover:text-emerald-700"
+              >
+                Quản lý buổi học
               </button>
             </div>
 
@@ -122,10 +131,18 @@ export function MentorDashboardPage() {
                   </p>
                 </div>
                 <div className="flex gap-2 w-full sm:w-auto">
-                  <Button variant="outline" className="text-xs w-full sm:w-auto">
+                  <Button
+                    variant="outline"
+                    className="text-xs w-full sm:w-auto"
+                    onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
+                  >
                     Điểm danh
                   </Button>
-                  <Button variant="primary" className="text-xs w-full sm:w-auto font-bold bg-emerald-600 hover:bg-emerald-700">
+                  <Button
+                    variant="primary"
+                    className="text-xs w-full sm:w-auto font-bold bg-emerald-600 hover:bg-emerald-700"
+                    onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
+                  >
                     Vào lớp
                   </Button>
                 </div>
@@ -147,7 +164,11 @@ export function MentorDashboardPage() {
                   </p>
                 </div>
                 <div className="flex gap-2 w-full sm:w-auto">
-                  <Button variant="outline" className="text-xs w-full sm:w-auto">
+                  <Button
+                    variant="outline"
+                    className="text-xs w-full sm:w-auto"
+                    onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
+                  >
                     Chi tiết lớp
                   </Button>
                 </div>
@@ -170,7 +191,11 @@ export function MentorDashboardPage() {
                 Vui lòng cập nhật nhận xét quá trình học tập của các em học sinh lớp A1 trước 23:59 Chủ Nhật này.
               </p>
             </div>
-            <Button variant="outline" className="w-full text-xs font-semibold">
+            <Button
+              variant="outline"
+              className="w-full text-xs font-semibold"
+              onClick={() => navigate(ROUTES.MENTOR_ASSIGNMENTS)}
+            >
               <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
               Gửi nhận xét học sinh
             </Button>

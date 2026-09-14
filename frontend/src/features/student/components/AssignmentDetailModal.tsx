@@ -16,10 +16,10 @@ import {
   Loader2,
   BookOpen,
 } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { Button, ConfirmDialog } from '@/components/ui'
 import { toast } from 'sonner'
 import { studentApi } from '../api/studentApi'
-import type { StudentAssignment } from '../types/student'
+import type { AssignmentSubmissionUpdate, StudentAssignment } from '../types/student'
 
 interface AssignmentDetailModalProps {
   isOpen: boolean
@@ -27,7 +27,7 @@ interface AssignmentDetailModalProps {
   onClose: () => void
   onSuccessSubmit: (
     assignmentId: string,
-    data: { fileName: string; textAnswer: string }
+    data: AssignmentSubmissionUpdate
   ) => void
   onWithdraw?: (assignmentId: string) => void
 }
@@ -44,6 +44,7 @@ export function AssignmentDetailModal({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isWithdrawing, setIsWithdrawing] = useState(false)
   const [isResubmittingMode, setIsResubmittingMode] = useState(false)
+  const [isWithdrawConfirmOpen, setIsWithdrawConfirmOpen] = useState(false)
 
   useEffect(() => {
     if (assignment) {
@@ -89,8 +90,15 @@ export function AssignmentDetailModal({
 
       toast.success(res.message || 'Nộp bài tập thành công!')
       onSuccessSubmit(assignment.id, {
-        fileName: selectedFile?.name || assignment.submission?.fileName || 'BaiLam_HocVien.docx',
-        textAnswer: textAnswer.trim(),
+        id: res.submission.id,
+        updatedAt: res.submission.updatedAt,
+        submittedAt: res.submission.submittedAt ?? res.submission.updatedAt,
+        fileName: res.submission.files[0]?.fileName,
+        textAnswer: res.submission.textResponse ?? '',
+        resubmitAllowed:
+          assignment.allowResubmission === true &&
+          res.submission.attemptNumber <= (assignment.maxResubmissionCount ?? 0),
+        resubmitCount: res.submission.attemptNumber,
       })
       setIsResubmittingMode(false)
     } catch {
@@ -101,10 +109,13 @@ export function AssignmentDetailModal({
   }
 
   const handleWithdraw = async () => {
-    if (!confirm('Em có chắc chắn muốn rút bài để làm lại không?')) return
     setIsWithdrawing(true)
     try {
-      await studentApi.withdrawSubmission(assignment.id)
+      if (!assignment.submission) return
+      await studentApi.withdrawSubmission(
+        assignment.submission.id,
+        assignment.submission.updatedAt,
+      )
       toast.info('Đã mở quyền nộp lại bài tập!')
       setIsResubmittingMode(true)
       onWithdraw?.(assignment.id)
@@ -357,7 +368,7 @@ export function AssignmentDetailModal({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={handleWithdraw}
+                      onClick={() => setIsWithdrawConfirmOpen(true)}
                       disabled={isWithdrawing}
                       className="w-full sm:w-auto text-xs font-bold border-sky-300 text-sky-700 hover:bg-sky-100 flex items-center justify-center gap-1.5"
                     >
@@ -472,6 +483,20 @@ export function AssignmentDetailModal({
             </form>
           )}
         </div>
+
+        <ConfirmDialog
+          isOpen={isWithdrawConfirmOpen}
+          title="Rút bài để làm lại?"
+          description="Bài đã nộp sẽ được gỡ. Em cần nộp lại bài mới trước hạn để được ghi nhận."
+          confirmLabel="Rút bài"
+          tone="warning"
+          isPending={isWithdrawing}
+          onClose={() => setIsWithdrawConfirmOpen(false)}
+          onConfirm={() => {
+            setIsWithdrawConfirmOpen(false)
+            void handleWithdraw()
+          }}
+        />
       </div>
     </div>
   )

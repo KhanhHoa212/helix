@@ -31,8 +31,10 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
             {
                 item.FileType,
                 item.FileUrl,
-                item.ClassId,
-                MentorId = item.Class == null ? null : item.Class.MentorId
+                item.UploadedBy,
+                StudentCanAccess = item.SessionMaterials.Any(link =>
+                    link.Session.Class.Enrollments.Any(enrollment =>
+                        enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active))
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -41,13 +43,8 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
             throw new NotFoundException(nameof(Material), request.MaterialId);
         }
 
-        var authorized = actor.Role == UserRole.Mentor && material.MentorId == actor.Id;
-        if (!authorized && actor.Role == UserRole.Student && material.ClassId.HasValue)
-        {
-            authorized = await _context.Enrollments.AsNoTracking().AnyAsync(
-                item => item.ClassId == material.ClassId.Value && item.StudentId == actor.Id
-                    && item.Status == EnrollmentStatus.Active, cancellationToken);
-        }
+        var authorized = actor.Role == UserRole.Mentor && material.UploadedBy == actor.Id
+            || actor.Role == UserRole.Student && material.StudentCanAccess;
 
         if (!authorized)
         {

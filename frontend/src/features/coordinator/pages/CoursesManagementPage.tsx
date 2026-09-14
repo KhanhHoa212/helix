@@ -24,7 +24,7 @@ import {
   RotateCcw,
   UserCheck,
 } from 'lucide-react'
-import { Button, Input, SlidePanel } from '@/components/ui'
+import { Button, ConfirmDialog, Input, SlidePanel } from '@/components/ui'
 import { toast } from 'sonner'
 import { formatDate } from '@/shared/utils/date'
 import { ROUTES } from '@/shared/constants'
@@ -57,7 +57,6 @@ export function CoursesManagementPage() {
   // Modals & Panels
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingCourse, setEditingCourse] = useState<CourseDto | null>(null)
-  
   // For SlidePanel
   const [viewingCourseId, setViewingCourseId] = useState<number | null>(
     searchParams.get('openCourseId') ? Number(searchParams.get('openCourseId')) : null
@@ -72,6 +71,10 @@ export function CoursesManagementPage() {
     searchParams.delete('openCourseId')
     setSearchParams(searchParams)
   }
+  const [confirmation, setConfirmation] = useState<{
+    action: 'archive' | 'restore'
+    course: CourseDto
+  } | null>(null)
 
   // Form states
   const [programId, setProgramId] = useState<number | ''>('')
@@ -214,16 +217,8 @@ export function CoursesManagementPage() {
     }
   }
 
-  const handleDelete = (id: number, courseName: string, classesCount: number) => {
-    if (classesCount > 0) {
-      if (!confirm(`Khóa học "${courseName}" hiện đang có ${classesCount} lớp học trực thuộc. Bạn có chắc chắn muốn kiểm tra và lưu trữ khóa học này?`)) {
-        return
-      }
-    } else if (!confirm(`Bạn có chắc muốn lưu trữ khóa học "${courseName}"?`)) {
-      return
-    }
-    deleteMutation.mutate(id)
-  }
+  const handleDelete = (course: CourseDto) =>
+    setConfirmation({ action: 'archive', course })
 
   const courses = coursesData?.items || []
   const totalCourses = coursesData?.totalCount || 0
@@ -502,7 +497,7 @@ export function CoursesManagementPage() {
                     {!isArchived ? (
                       <button
                         type="button"
-                        onClick={() => handleDelete(course.id, course.name, course.classesCount)}
+                        onClick={() => handleDelete(course)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                         title="Lưu trữ khóa học (Archive)"
                       >
@@ -511,21 +506,7 @@ export function CoursesManagementPage() {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm(`Bạn có chắc muốn khôi phục khóa học "${course.name}" về trạng thái hoạt động (Active)?`)) {
-                            updateMutation.mutate({
-                              id: course.id,
-                              data: {
-                                id: course.id,
-                                name: course.name,
-                                level: course.level,
-                                goal: course.goal,
-                                description: course.description,
-                                status: 'Active',
-                              },
-                            })
-                          }
-                        }}
+                        onClick={() => setConfirmation({ action: 'restore', course })}
                         className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
                         title="Khôi phục khóa học về Active"
                       >
@@ -860,6 +841,42 @@ export function CoursesManagementPage() {
           queryClient.invalidateQueries({
             queryKey: ['coordinator-course-detail', viewingCourseId],
           })
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmation !== null}
+        title={confirmation?.action === 'archive' ? 'Lưu trữ khóa học?' : 'Khôi phục khóa học?'}
+        description={confirmation ? (
+          <>
+            <strong>{confirmation.course.name}</strong>{' '}
+            {confirmation.action === 'archive'
+              ? confirmation.course.classesCount > 0
+                ? `đang có ${confirmation.course.classesCount} lớp trực thuộc. Hệ thống sẽ kiểm tra điều kiện trước khi lưu trữ.`
+                : 'sẽ được chuyển vào danh sách lưu trữ.'
+              : 'sẽ được đưa về trạng thái hoạt động.'}
+          </>
+        ) : null}
+        confirmLabel={confirmation?.action === 'archive' ? 'Lưu trữ' : 'Khôi phục'}
+        tone={confirmation?.action === 'archive' ? 'warning' : 'primary'}
+        isPending={deleteMutation.isPending || updateMutation.isPending}
+        onClose={() => setConfirmation(null)}
+        onConfirm={() => {
+          if (!confirmation) return
+          const { action, course } = confirmation
+          if (action === 'archive') deleteMutation.mutate(course.id)
+          else updateMutation.mutate({
+            id: course.id,
+            data: {
+              id: course.id,
+              name: course.name,
+              level: course.level,
+              goal: course.goal,
+              description: course.description,
+              status: 'Active',
+            },
+          })
+          setConfirmation(null)
         }}
       />
     </div>

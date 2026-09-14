@@ -30,8 +30,12 @@ public class AttendanceController : BaseApiController
         [FromBody] RecordAttendanceRequest request,
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(
-            new RecordAttendanceCommand(sessionId, studentId, request.Status, request.Note),
+            new RecordAttendanceCommand(
+                sessionId, studentId, request.Status, request.Note, request.ExpectedUpdatedAt),
             cancellationToken));
 }
 
-public record RecordAttendanceRequest(Helix.Domain.Enums.AttendanceStatus Status, string? Note);
+public record RecordAttendanceRequest(
+    Helix.Domain.Enums.AttendanceStatus Status,
+    string? Note,
+    DateTimeOffset? ExpectedUpdatedAt);

@@ -5,6 +5,7 @@ using Helix.Application.Features.Materials.Commands.CreateMaterial;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace Helix.UnitTests.Features.Materials;
@@ -24,6 +25,19 @@ public class CreateMaterialTests
         var result = validator.Validate(command);
 
         // Assert
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_WhenDeclaredTypeDoesNotMatchExtension_IsInvalid()
+    {
+        var validator = new CreateMaterialCommandValidator();
+        var command = new CreateMaterialCommand(
+            1, "Lesson", null, FileType.Pdf, 1, MaterialLevel.All,
+            new MemoryStream([1]), "lesson.mp4", "video/mp4", 1, null);
+
+        var result = validator.Validate(command);
+
         Assert.False(result.IsValid);
     }
 
@@ -63,6 +77,24 @@ public class CreateMaterialTests
         Assert.IsType<ForbiddenAccessException>(exception);
         fixture.Storage.Verify(service => service.UploadFileAsync(
             It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenDatabaseSaveFails_RemovesUploadedFile()
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateException("save failed"));
+        var command = new CreateMaterialCommand(
+            10, "Lesson", null, FileType.Pdf, 1, MaterialLevel.All,
+            new MemoryStream([1]), "lesson.pdf", "application/pdf", 1, null);
+
+        var exception = await Record.ExceptionAsync(() =>
+            fixture.CreateHandler().Handle(command, CancellationToken.None));
+
+        Assert.IsType<DbUpdateException>(exception);
+        fixture.Storage.Verify(service => service.DeleteFileAsync(
+            "materials/lesson.pdf", CancellationToken.None), Times.Once);
     }
 
     private static Fixture CreateFixture(long classMentorId = 2)

@@ -15,7 +15,7 @@ import {
   Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, Input } from '@/components/ui'
+import { Button, ConfirmDialog, Input } from '@/components/ui'
 import { useAuth } from '@/features/auth'
 import { cn } from '@/shared/utils'
 import { formatDate } from '@/shared/utils/date'
@@ -89,6 +89,10 @@ export function UserManagementPage() {
   const [pageNumber, setPageNumber] = useState(1)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<UserDto | null>(null)
+  const [statusConfirmation, setStatusConfirmation] = useState<{
+    target: UserDto
+    nextStatus: UserStatus
+  } | null>(null)
 
   // Debounce search so each keystroke does not fire a server query (performance).
   useEffect(() => {
@@ -212,27 +216,7 @@ export function UserManagementPage() {
       return
     }
     const nextStatus: UserStatus = target.status === 'Active' ? 'Inactive' : 'Active'
-    const action = nextStatus === 'Inactive' ? 'deactivate' : 'reactivate'
-    if (
-      !confirm(
-        `Are you sure you want to ${action} account "${target.fullName}" (${target.email})?\nNote: In accordance with safety policy BR-42, account data is archived and soft-deleted, not permanently destroyed.`,
-      )
-    ) {
-      return
-    }
-
-    statusMutation.mutate(
-      { id: target.id, status: nextStatus },
-      {
-        onSuccess: () =>
-          toast.success(
-            `Account ${action === 'deactivate' ? 'deactivated' : 'reactivated'} successfully!`,
-          ),
-        // Backend rejects deactivating the last active Admin with 409 — surface its message as-is.
-        onError: (err: unknown) =>
-          toast.error(getAdminApiErrorMessage(err, `Failed to ${action} account.`)),
-      },
-    )
+    setStatusConfirmation({ target, nextStatus })
   }
 
   return (
@@ -616,6 +600,35 @@ export function UserManagementPage() {
         isSelf={editingUser ? isSelf(editingUser) : false}
         onClose={() => setEditingUser(null)}
         onSubmit={handleUpdate}
+      />
+
+      <ConfirmDialog
+        isOpen={statusConfirmation !== null}
+        title={statusConfirmation?.nextStatus === 'Inactive' ? 'Deactivate account?' : 'Reactivate account?'}
+        description={statusConfirmation ? (
+          <>
+            <strong>{statusConfirmation.target.fullName}</strong> ({statusConfirmation.target.email}) will be{' '}
+            {statusConfirmation.nextStatus === 'Inactive' ? 'deactivated without deleting account data' : 'allowed to access the system again'}.
+          </>
+        ) : null}
+        confirmLabel={statusConfirmation?.nextStatus === 'Inactive' ? 'Deactivate' : 'Reactivate'}
+        tone={statusConfirmation?.nextStatus === 'Inactive' ? 'danger' : 'primary'}
+        isPending={statusMutation.isPending}
+        onClose={() => setStatusConfirmation(null)}
+        onConfirm={() => {
+          if (!statusConfirmation) return
+          const { target, nextStatus } = statusConfirmation
+          const action = nextStatus === 'Inactive' ? 'deactivate' : 'reactivate'
+          statusMutation.mutate(
+            { id: target.id, status: nextStatus },
+            {
+              onSuccess: () => toast.success(`Account ${action === 'deactivate' ? 'deactivated' : 'reactivated'} successfully!`),
+              onError: (err: unknown) =>
+                toast.error(getAdminApiErrorMessage(err, `Failed to ${action} account.`)),
+            },
+          )
+          setStatusConfirmation(null)
+        }}
       />
     </div>
   )

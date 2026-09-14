@@ -14,11 +14,16 @@ public class ChangeSessionStatusCommandHandler : IRequestHandler<ChangeSessionSt
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
 
-    public ChangeSessionStatusCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    public ChangeSessionStatusCommandHandler(
+        IApplicationDbContext context,
+        ICurrentUserService currentUser,
+        IDateTimeService clock)
     {
         _context = context;
         _currentUser = currentUser;
+        _clock = clock;
     }
 
     public async Task<SessionDto> Handle(ChangeSessionStatusCommand request, CancellationToken cancellationToken)
@@ -53,6 +58,12 @@ public class ChangeSessionStatusCommandHandler : IRequestHandler<ChangeSessionSt
         if (session.UpdatedAt != request.ExpectedUpdatedAt)
         {
             throw new ConflictException("The session was changed by another request. Refresh and try again.");
+        }
+
+        if (request.Status == SessionStatus.Done
+            && !SessionJoinWindow.HasEnded(session.SessionDate, session.EndTime, _clock.UtcNow))
+        {
+            throw new ConflictException("The session cannot be completed before its scheduled end time.");
         }
 
         session.Status = request.Status;

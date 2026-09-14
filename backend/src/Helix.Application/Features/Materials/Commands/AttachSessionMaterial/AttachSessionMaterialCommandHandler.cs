@@ -45,15 +45,12 @@ public class AttachSessionMaterialCommandHandler : IRequestHandler<AttachSession
 
         var material = await _context.Materials.AsNoTracking()
             .Include(item => item.SkillArea)
-            .SingleOrDefaultAsync(item => item.Id == request.MaterialId, cancellationToken);
+            .SingleOrDefaultAsync(
+                item => item.Id == request.MaterialId && item.UploadedBy == actor.Id,
+                cancellationToken);
         if (material is null)
         {
             throw new NotFoundException(nameof(Material), request.MaterialId);
-        }
-
-        if (material.ClassId != session.ClassId)
-        {
-            throw new ConflictException("The material and session must belong to the same class.");
         }
 
         var exists = await _context.SessionMaterials.AsNoTracking().AnyAsync(

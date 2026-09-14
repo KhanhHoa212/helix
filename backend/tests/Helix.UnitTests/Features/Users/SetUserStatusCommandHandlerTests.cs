@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Users.Commands.SetUserStatus;
@@ -13,11 +14,13 @@ public class SetUserStatusCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly Mock<IAuditScope> _auditScopeMock = new();
 
     private SetUserStatusCommandHandler CreateHandler(string? currentUserId = null)
     {
         _currentUserMock.Setup(c => c.UserId).Returns(currentUserId);
-        return new SetUserStatusCommandHandler(_contextMock.Object, _currentUserMock.Object);
+        _auditScopeMock.SetupProperty(s => s.Current, new AuditLog());
+        return new SetUserStatusCommandHandler(_contextMock.Object, _currentUserMock.Object, _auditScopeMock.Object);
     }
 
     private void SetupUsers(List<User> users)
@@ -102,5 +105,23 @@ public class SetUserStatusCommandHandlerTests
         // Act & Assert
         await Assert.ThrowsAsync<NotFoundException>(() =>
             handler.Handle(new SetUserStatusCommand(999, UserStatus.Inactive), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_WhenStatusChanges_RecordsOldToNewStatusInAuditScope()
+    {
+        // Arrange
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active },
+            new() { Id = 2, FullName = "Mentor", Email = "m@helix.com", Role = UserRole.Mentor, Status = UserStatus.Active }
+        });
+        var handler = CreateHandler(currentUserId: "1");
+
+        // Act
+        await handler.Handle(new SetUserStatusCommand(2, UserStatus.Inactive), CancellationToken.None);
+
+        // Assert
+        Assert.Equal("Status: Active -> Inactive", _auditScopeMock.Object.Current!.Details);
     }
 }

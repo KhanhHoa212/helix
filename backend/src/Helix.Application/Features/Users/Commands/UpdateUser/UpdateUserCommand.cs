@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Features.Users.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -10,4 +11,11 @@ public record UpdateUserCommand(
     string? Phone,
     UserRole Role,
     UserStatus Status
-) : IRequest<UserDto>;
+) : IRequest<UserDto>, IAuditableCommand
+{
+    public string AuditAction => "User.Updated";
+
+    public string? AuditEntityType => "User";
+
+    public string? AuditEntityId => Id.ToString();
+}

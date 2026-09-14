@@ -37,9 +37,10 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
 
         AssignmentAccess.RequireAssignedMentor(actor, assignment.Class.MentorId);
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        if (assignment.Status == AssignmentStatus.Draft || now < assignment.Deadline)
+        if (assignment.Status == AssignmentStatus.Draft
+            || assignment.Status == AssignmentStatus.Published && now < assignment.Deadline)
         {
-            throw new ConflictException("Only an assignment whose deadline has passed can be reopened.");
+            throw new ConflictException("Only a closed or past-due assignment can be reopened.");
         }
 
         if (request.NewDeadline <= now)

@@ -26,6 +26,15 @@ public class CreateAssignmentTests
     }
 
     [Fact]
+    public void Validate_WhenSubmissionFileLimitExceedsUiContract_IsInvalid()
+    {
+        var result = new CreateAssignmentCommandValidator().Validate(
+            ValidCommand() with { MaxSubmissionFiles = 6 });
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
     public async Task Handle_WithAssignedMentor_CreatesDraft()
     {
         // Arrange

@@ -1,0 +1,117 @@
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Materials.Queries.GetMaterials;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using Helix.UnitTests.TestSupport;
+using Moq;
+
+namespace Helix.UnitTests.Features.Materials;
+
+public class MaterialOwnershipTests
+{
+    [Fact]
+    public async Task GetMaterials_ForMentor_ReturnsOnlyMaterialsUploadedByThatMentor()
+    {
+        // Arrange
+        var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
+        var classEntity = new Class { Id = 10, MentorId = mentor.Id };
+        var skill = new SkillArea { Id = 1, Name = "Reading" };
+        var materials = new List<Material>
+        {
+            CreateMaterial(7, uploadedBy: mentor.Id, classId: 10, skill),
+            CreateMaterial(8, uploadedBy: 9, classId: 10, skill),
+            CreateMaterial(9, uploadedBy: mentor.Id, classId: 11, skill)
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users)
+            .Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
+        context.SetupGet(item => item.Classes)
+            .Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);
+        context.SetupGet(item => item.Materials)
+            .Returns(MockDbSetFactory.Create(materials).Object);
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
+        currentUser.SetupGet(item => item.UserId).Returns(mentor.Id.ToString());
+        var handler = new GetMaterialsQueryHandler(context.Object, currentUser.Object);
+
+        // Act
+        var result = await handler.Handle(new GetMaterialsQuery(10), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(2, result.TotalCount);
+        Assert.All(result.Items, item => Assert.Equal(mentor.Id, item.UploadedBy));
+        Assert.Contains(result.Items, item => item.Id == 9);
+    }
+
+    [Fact]
+    public async Task GetMaterials_ForStudent_DoesNotLeakMaterialsFromAnotherEnrolledClass()
+    {
+        var student = new User { Id = 3, Role = UserRole.Student, Status = UserStatus.Active };
+        var requestedClass = new Class { Id = 10 };
+        var otherClass = new Class { Id = 11 };
+        var requestedEnrollment = new Enrollment
+        {
+            Id = 1, StudentId = student.Id, ClassId = requestedClass.Id,
+            Status = EnrollmentStatus.Active, Class = requestedClass
+        };
+        var otherEnrollment = new Enrollment
+        {
+            Id = 2, StudentId = student.Id, ClassId = otherClass.Id,
+            Status = EnrollmentStatus.Active, Class = otherClass
+        };
+        requestedClass.Enrollments.Add(requestedEnrollment);
+        otherClass.Enrollments.Add(otherEnrollment);
+        var skill = new SkillArea { Id = 1, Name = "Reading" };
+        var requestedMaterial = CreateMaterial(7, 2, requestedClass.Id, skill);
+        var otherMaterial = CreateMaterial(8, 2, otherClass.Id, skill);
+        AttachToClass(requestedMaterial, requestedClass);
+        AttachToClass(otherMaterial, otherClass);
+
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users)
+            .Returns(MockDbSetFactory.Create(new List<User> { student }).Object);
+        context.SetupGet(item => item.Enrollments)
+            .Returns(MockDbSetFactory.Create(new List<Enrollment> { requestedEnrollment, otherEnrollment }).Object);
+        context.SetupGet(item => item.Materials)
+            .Returns(MockDbSetFactory.Create(new List<Material> { requestedMaterial, otherMaterial }).Object);
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
+        currentUser.SetupGet(item => item.UserId).Returns(student.Id.ToString());
+
+        var result = await new GetMaterialsQueryHandler(context.Object, currentUser.Object)
+            .Handle(new GetMaterialsQuery(requestedClass.Id), CancellationToken.None);
+
+        var material = Assert.Single(result.Items);
+        Assert.Equal(requestedMaterial.Id, material.Id);
+    }
+
+    private static void AttachToClass(Material material, Class classEntity)
+    {
+        var session = new Session { Id = classEntity.Id, ClassId = classEntity.Id, Class = classEntity };
+        material.SessionMaterials.Add(new SessionMaterial
+        {
+            SessionId = session.Id,
+            Session = session,
+            MaterialId = material.Id,
+            Material = material
+        });
+    }
+
+    private static Material CreateMaterial(
+        long id,
+        long uploadedBy,
+        long classId,
+        SkillArea skill) =>
+        new()
+        {
+            Id = id,
+            Title = $"Material {id}",
+            FileType = FileType.Pdf,
+            FileUrl = $"materials/{id}.pdf",
+            SkillAreaId = skill.Id,
+            SkillArea = skill,
+            ClassId = classId,
+            UploadedBy = uploadedBy
+        };
+}

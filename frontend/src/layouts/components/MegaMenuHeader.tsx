@@ -385,8 +385,8 @@ export function MegaMenuHeader() {
                 icon: School,
               },
               {
-                title: 'Xếp thời khóa biểu (Schedule Builder)',
-                description: 'Tạo lịch học hàng tuần, cấu hình phòng học online, link Google Meet/Zoom.',
+                title: 'Quản lý buổi học',
+                description: 'Tạo buổi học, phân công Mentor, cập nhật lịch và hủy từng buổi học.',
                 path: ROUTES.COORDINATOR_SESSIONS,
                 icon: CalendarPlus,
                 badge: 'Lịch học',

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Video, Calendar, Clock, Sparkles } from 'lucide-react'
 import { UpcomingSessionCard, AssignmentDetailModal, StudentLoadingSkeleton } from '../components'
 import { studentApi } from '../api/studentApi'
-import type { StudentSession, StudentAssignment } from '../types/student'
+import type { AssignmentSubmissionUpdate, StudentSession, StudentAssignment } from '../types/student'
 
 export function StudentSessionsPage() {
   const [sessions, setSessions] = useState<StudentSession[]>([])
@@ -54,24 +54,20 @@ export function StudentSessionsPage() {
 
   const handleSuccessSubmit = (
     assignmentId: string,
-    submissionData: { fileName: string; textAnswer: string }
+    submissionData: AssignmentSubmissionUpdate
   ) => {
+    const applySubmission = (item: StudentAssignment): StudentAssignment => ({
+      ...item,
+      status: 'Submitted',
+      submission: submissionData,
+    })
     setAssignments((prev) =>
       prev.map((item) =>
-        item.id === assignmentId
-          ? {
-              ...item,
-              status: 'Submitted',
-              submission: {
-                submittedAt: new Date().toISOString(),
-                fileName: submissionData.fileName,
-                textAnswer: submissionData.textAnswer,
-                resubmitAllowed: true,
-                resubmitCount: (item.submission?.resubmitCount || 0) + 1,
-              },
-            }
-          : item
+        item.id === assignmentId ? applySubmission(item) : item
       )
+    )
+    setSelectedAssignment((current) =>
+      current?.id === assignmentId ? applySubmission(current) : current
     )
     // Update session badge
     setSessions((prev) =>

@@ -136,7 +136,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_assignments_max_score", "max_score >= 0");
 
-                            t.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files >= 1");
+                            t.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files BETWEEN 1 AND 5");
 
                             t.HasCheckConstraint("ck_assignments_resubmission_policy", "allow_resubmission = TRUE OR max_resubmission_count = 0");
 

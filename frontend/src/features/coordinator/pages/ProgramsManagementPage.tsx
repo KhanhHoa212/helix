@@ -21,7 +21,7 @@ import {
   RotateCcw,
   ArrowRight,
 } from 'lucide-react'
-import { Button, Input, SlidePanel } from '@/components/ui'
+import { Button, ConfirmDialog, Input, SlidePanel } from '@/components/ui'
 import { toast } from 'sonner'
 import { formatDate } from '@/shared/utils/date'
 
@@ -32,6 +32,10 @@ export function ProgramsManagementPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingProgram, setEditingProgram] = useState<ProgramDto | null>(null)
   const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null)
+  const [confirmation, setConfirmation] = useState<{
+    action: 'archive' | 'restore'
+    program: ProgramDto
+  } | null>(null)
 
   // Form states
   const [name, setName] = useState('')
@@ -372,11 +376,7 @@ export function ProgramsManagementPage() {
 
                   {prog.status !== 'Archived' ? (
                     <button
-                      onClick={() => {
-                        if (confirm(`Bạn có chắc muốn lưu trữ (Archive) chương trình "${prog.name}"?`)) {
-                          deleteMutation.mutate(prog.id)
-                        }
-                      }}
+                      onClick={() => setConfirmation({ action: 'archive', program: prog })}
                       className="p-2 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition-colors"
                       title="Lưu trữ chương trình (Archived)"
                     >
@@ -384,23 +384,7 @@ export function ProgramsManagementPage() {
                     </button>
                   ) : (
                     <button
-                      onClick={() => {
-                        if (confirm(`Bạn có chắc muốn khôi phục chương trình "${prog.name}" về trạng thái hoạt động (Active)?`)) {
-                          updateMutation.mutate({
-                            id: prog.id,
-                            data: {
-                              id: prog.id,
-                              name: prog.name,
-                              description: prog.description,
-                              status: 'Active',
-                              startDate: prog.startDate,
-                              endDate: prog.endDate,
-                              hopeSchoolLink: prog.hopeSchoolLink,
-                              coordinatorId: prog.coordinatorId,
-                            },
-                          })
-                        }
-                      }}
+                      onClick={() => setConfirmation({ action: 'restore', program: prog })}
                       className="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-colors"
                       title="Khôi phục chương trình về Active"
                     >
@@ -608,6 +592,35 @@ export function ProgramsManagementPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmation !== null}
+        title={confirmation?.action === 'archive' ? 'Lưu trữ chương trình?' : 'Khôi phục chương trình?'}
+        description={confirmation ? <><strong>{confirmation.program.name}</strong> sẽ được {confirmation.action === 'archive' ? 'chuyển vào danh sách lưu trữ' : 'đưa về trạng thái hoạt động'}.</> : null}
+        confirmLabel={confirmation?.action === 'archive' ? 'Lưu trữ' : 'Khôi phục'}
+        tone={confirmation?.action === 'archive' ? 'warning' : 'primary'}
+        isPending={deleteMutation.isPending || updateMutation.isPending}
+        onClose={() => setConfirmation(null)}
+        onConfirm={() => {
+          if (!confirmation) return
+          const { action, program } = confirmation
+          if (action === 'archive') deleteMutation.mutate(program.id)
+          else updateMutation.mutate({
+            id: program.id,
+            data: {
+              id: program.id,
+              name: program.name,
+              description: program.description,
+              status: 'Active',
+              startDate: program.startDate,
+              endDate: program.endDate,
+              hopeSchoolLink: program.hopeSchoolLink,
+              coordinatorId: program.coordinatorId,
+            },
+          })
+          setConfirmation(null)
+        }}
+      />
     </div>
   )
 }

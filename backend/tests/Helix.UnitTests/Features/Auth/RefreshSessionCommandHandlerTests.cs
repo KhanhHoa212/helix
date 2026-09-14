@@ -1,0 +1,193 @@
+using Helix.Application.Contracts.Identity;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Auth.Commands.RefreshSession;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using MockQueryable.Moq;
+using Moq;
+
+namespace Helix.UnitTests.Features.Auth;
+
+public class RefreshSessionCommandHandlerTests
+{
+    private readonly Mock<IApplicationDbContext> _contextMock = new();
+    private readonly Mock<ITokenService> _tokenServiceMock = new();
+
+    private RefreshSessionCommandHandler CreateHandler()
+    {
+        return new RefreshSessionCommandHandler(_contextMock.Object, _tokenServiceMock.Object);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public async Task Handle_WhenTokenIsEmpty_ThrowsUnauthorizedAccessException(string? token)
+    {
+        // Arrange
+        var handler = CreateHandler();
+        var command = new RefreshSessionCommand(token!, "127.0.0.1", "TestAgent");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+        Assert.Equal("Refresh token không được để trống.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTokenNotFound_ThrowsUnauthorizedAccessException()
+    {
+        // Arrange
+        var tokens = new List<RefreshToken>().BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+
+        var handler = CreateHandler();
+        var command = new RefreshSessionCommand("non-existent-token", "127.0.0.1", "TestAgent");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+        Assert.Equal("Phiên đăng nhập không tồn tại hoặc không hợp lệ.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTokenAlreadyRevoked_ThrowsUnauthorizedAccessException()
+    {
+        // Arrange
+        var storedToken = new RefreshToken
+        {
+            Id = 1,
+            UserId = 10,
+            Token = "revoked-token",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
+            IsRevoked = true,
+            RevokedReason = "logout"
+        };
+        var tokens = new List<RefreshToken> { storedToken }.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+
+        var handler = CreateHandler();
+        var command = new RefreshSessionCommand("revoked-token", "127.0.0.1", "TestAgent");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+        Assert.Equal("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTokenExpired_RevokesWithExpiredReasonAndThrowsUnauthorizedAccessException()
+    {
+        // Arrange - token expired 10 minutes ago
+        var storedToken = new RefreshToken
+        {
+            Id = 2,
+            UserId = 10,
+            Token = "expired-token",
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-10),
+            IsRevoked = false
+        };
+        var tokens = new List<RefreshToken> { storedToken }.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var handler = CreateHandler();
+        var command = new RefreshSessionCommand("expired-token", "127.0.0.1", "TestAgent");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        Assert.Equal("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", ex.Message);
+        Assert.True(storedToken.IsRevoked);
+        Assert.Equal("expired", storedToken.RevokedReason);
+        Assert.NotNull(storedToken.RevokedAt);
+
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenUserStatusIsNotActive_ThrowsUnauthorizedAccessException()
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 10,
+            Email = "pending@helix.com",
+            Status = UserStatus.Pending,
+            Role = UserRole.Student
+        };
+        var storedToken = new RefreshToken
+        {
+            Id = 3,
+            UserId = user.Id,
+            Token = "valid-token-inactive-user",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(2),
+            IsRevoked = false,
+            User = user
+        };
+        var tokens = new List<RefreshToken> { storedToken }.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+
+        var handler = CreateHandler();
+        var command = new RefreshSessionCommand("valid-token-inactive-user", "127.0.0.1", "TestAgent");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+        Assert.Equal("Tài khoản của bạn đang ở trạng thái không hoạt động hoặc đang chờ duyệt.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTokenValidAndActive_RotatesTokenAndReturnsAuthResult()
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 10,
+            Email = "student@helix.com",
+            FullName = "Student Test",
+            Status = UserStatus.Active,
+            Role = UserRole.Student,
+            AvatarUrl = "https://avatar.test/img.png"
+        };
+        var storedToken = new RefreshToken
+        {
+            Id = 4,
+            UserId = user.Id,
+            Token = "active-token",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(3),
+            IsRevoked = false,
+            User = user
+        };
+        var tokensList = new List<RefreshToken> { storedToken };
+        var tokens = tokensList.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        _tokenServiceMock.Setup(s => s.GenerateRefreshToken()).Returns("new-refresh-token-999");
+        _tokenServiceMock.Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student")).Returns("new-access-token-123");
+
+        var handler = CreateHandler();
+        var command = new RefreshSessionCommand("active-token", "192.168.1.1", "ChromeTestAgent");
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal("new-access-token-123", result.AccessToken);
+        Assert.Equal("new-refresh-token-999", result.RefreshToken);
+        Assert.Equal("student@helix.com", result.User.Email);
+        Assert.Equal("Student", result.User.Role);
+
+        // Verify rotation of old token
+        Assert.True(storedToken.IsRevoked);
+        Assert.Equal("rotated", storedToken.RevokedReason);
+        Assert.Equal("new-refresh-token-999", storedToken.ReplacedByToken);
+        Assert.NotNull(storedToken.RevokedAt);
+
+        // Verify save was called
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+}

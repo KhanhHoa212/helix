@@ -45,6 +45,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     // Module 6: Notifications
     public DbSet<Notification> Notifications => Set<Notification>();
 
+    // Module 7: Audit
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

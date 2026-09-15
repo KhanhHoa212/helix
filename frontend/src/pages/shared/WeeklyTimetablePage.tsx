@@ -330,7 +330,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         : Promise.resolve({ classes: [], mentors: [] }),
     [coordinator],
   );
-  const sessions = pageItems(resource.data) as SessionDto[];
+  const sessions = (pageItems(resource.data) as SessionDto[]).filter(
+    (session) => session.status !== "Cancelled",
+  );
   const sessionOptions = (options.data || {
     classes: [],
     mentors: [],
@@ -639,10 +641,6 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             <span>
               <i className="is-attended" /> <b>(completed):</b> Session
               completed successfully
-            </span>
-            <span>
-              <i className="is-absent" /> <b>(cancelled):</b> Session was
-              cancelled
             </span>
             <span>
               <i className="is-upcoming" /> <b>(upcoming):</b> Session has not

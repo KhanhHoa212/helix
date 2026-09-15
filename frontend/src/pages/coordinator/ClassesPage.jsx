@@ -4,7 +4,6 @@ import {
   Button,
   DataTable,
   Field,
-  InlineNotice,
   Modal,
   PageHeader,
   SearchField,
@@ -23,6 +22,7 @@ import {
   useApiResource,
 } from "../../shared/hooks/useApiResource";
 import { normalizeApiError } from "../../shared/api/apiError";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 
 const blank = {
   courseId: "",
@@ -49,7 +49,7 @@ export default function ClassesPage() {
     search: "",
     status: "",
     pageNumber: 1,
-    pageSize: 20,
+    pageSize: DEFAULT_PAGE_SIZE,
   });
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(blank);
@@ -60,7 +60,7 @@ export default function ClassesPage() {
   const [feedback, setFeedback] = useState(null);
   const resource = useApiResource(
     (signal) => classesApi.list(filters, { signal }),
-    [filters.search, filters.status, filters.pageNumber],
+    [filters.search, filters.status, filters.pageNumber, filters.pageSize],
   );
   const courses = useApiResource(
     (signal) =>
@@ -275,14 +275,22 @@ export default function ClassesPage() {
             <DataTable
               columns={columns}
               rows={pageItems(resource.data)}
-              pageSize={1000}
               emptyTitle="No classes found"
             />
             <Pagination
               page={filters.pageNumber}
               totalPages={pageCount(resource.data)}
+              totalCount={resource.data?.totalCount}
+              pageSize={filters.pageSize}
               onChange={(pageNumber) =>
                 setFilters((current) => ({ ...current, pageNumber }))
+              }
+              onPageSizeChange={(pageSize) =>
+                setFilters((current) => ({
+                  ...current,
+                  pageSize,
+                  pageNumber: 1,
+                }))
               }
             />
           </>
@@ -396,13 +404,6 @@ export default function ClassesPage() {
                 )}
               </select>
             </Field>
-          ) : null}
-          {feedback?.tone === "danger" ? (
-            <div className="form-grid__full">
-              <InlineNotice tone="danger" title="Unable to save">
-                {feedback.text}
-              </InlineNotice>
-            </div>
           ) : null}
         </div>
       </Modal>

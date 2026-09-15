@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Search,
@@ -56,11 +57,21 @@ export function buttonClassName({
   return `${buttonBaseClasses} ${buttonVariantClasses[variant] || `button--${variant}`} ${buttonSizeClasses[size] || `button--${size}`} ${className}`;
 }
 
+/**
+ * @param {{
+ *   children: React.ReactNode,
+ *   variant?: string,
+ *   size?: string,
+ *   icon?: React.ElementType,
+ *   className?: string,
+ *   type?: "button" | "submit" | "reset"
+ * } & React.ButtonHTMLAttributes<HTMLButtonElement>} props
+ */
 export function Button({
   children,
   variant = "primary",
   size = "md",
-  icon: Icon,
+  icon: Icon = null,
   className = "",
   type = "button",
   ...props
@@ -286,13 +297,9 @@ export function DataTable({
   emptyTitle = "No data yet",
   emptyText = "Data will appear here when it is created.",
   rowKey,
-  pageSize = 20,
 }) {
-  const [page, setPage] = useState(1);
   if (!rows?.length)
     return <EmptyState title={emptyTitle} description={emptyText} />;
-  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
-  const visibleRows = rows.slice((page - 1) * pageSize, page * pageSize);
   return (
     <div className="table-wrap w-full overflow-x-auto">
       <table className="data-table min-w-[720px] w-full border-collapse">
@@ -309,7 +316,7 @@ export function DataTable({
           </tr>
         </thead>
         <tbody>
-          {visibleRows.map((row, index) => (
+          {rows.map((row, index) => (
             <tr
               className="last:[&>td]:border-b-0 hover:bg-[#fbfcfd]"
               key={rowKey ? row[rowKey] : row.id || row.code || index}
@@ -327,27 +334,6 @@ export function DataTable({
           ))}
         </tbody>
       </table>
-      {pages > 1 ? (
-        <div className="table-pagination" aria-label="Table pagination">
-          <button
-            type="button"
-            disabled={page === 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            Previous
-          </button>
-          <span>
-            Page {page} of {pages}
-          </span>
-          <button
-            type="button"
-            disabled={page === pages}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -382,6 +368,10 @@ export function Modal({
   const headingRef = useRef(null);
   const dialogRef = useRef(null);
   const returnFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
   useEffect(() => {
     if (!open) return undefined;
     returnFocusRef.current = document.activeElement;
@@ -390,7 +380,7 @@ export function Modal({
     const handler = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
       if (event.key !== "Tab") return;
@@ -422,26 +412,26 @@ export function Modal({
       document.body.style.overflow = previousOverflow;
       returnFocusRef.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
-  return (
+  return createPortal(
     <div
-      className="modal-backdrop fixed inset-0 z-[90] grid place-items-center bg-[rgba(7,36,52,0.52)] p-6"
+      className="modal-backdrop fixed inset-0 z-[9999] grid place-items-center bg-slate-950/60 backdrop-blur-sm p-4 md:p-6 overflow-y-auto"
       role="presentation"
       onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
     >
       <div
         ref={dialogRef}
-        className={`modal modal--${size} max-h-[min(820px,calc(100vh-48px))] overflow-auto rounded bg-white shadow-md ${size === "lg" ? "w-[min(860px,100%)]" : "w-[min(580px,100%)]"}`}
+        className={`modal modal--${size} my-auto max-h-[min(840px,calc(100vh-48px))] overflow-auto rounded-xl bg-white shadow-2xl border border-line ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
         aria-describedby={description ? "modal-description" : undefined}
       >
-        <div className="modal__header sticky top-0 z-[2] flex items-start justify-between gap-4 border-b border-solid border-line bg-white px-[22px] py-5">
+        <div className="modal__header sticky top-0 z-[2] flex items-start justify-between gap-4 border-b border-solid border-line bg-white/95 backdrop-blur-sm px-[22px] py-5 rounded-t-xl">
           <div>
             <h2
-              className="m-0 text-[20px]"
+              className="m-0 text-[20px] font-bold text-ink"
               id="modal-title"
               tabIndex="-1"
               ref={headingRef}
@@ -449,7 +439,10 @@ export function Modal({
               {title}
             </h2>
             {description ? (
-              <p className="mb-0 mt-1.5 text-[13px]" id="modal-description">
+              <p
+                className="mb-0 mt-1.5 text-[13px] text-ink-muted"
+                id="modal-description"
+              >
                 {description}
               </p>
             ) : null}
@@ -465,16 +458,31 @@ export function Modal({
         </div>
         <div className="modal__body p-[22px]">{children}</div>
         {footer ? (
-          <div className="modal__footer sticky bottom-0 flex justify-end gap-[9px] border-t border-solid border-line bg-white px-[22px] py-[15px]">
+          <div className="modal__footer sticky bottom-0 flex justify-end gap-[9px] border-t border-solid border-line bg-white px-[22px] py-[15px] rounded-b-xl">
             {footer}
           </div>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
-export function Toast({ tone = "success", children, onClose }) {
+export function Toast({
+  tone = "success",
+  children,
+  onClose,
+  duration = 5000,
+}) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    if (!duration || !onCloseRef.current) return undefined;
+    const timeoutId = window.setTimeout(() => onCloseRef.current?.(), duration);
+    return () => window.clearTimeout(timeoutId);
+  }, [children, duration, tone]);
   const Icon =
     tone === "success"
       ? CheckCircle2
@@ -483,7 +491,7 @@ export function Toast({ tone = "success", children, onClose }) {
         : Info;
   return (
     <div
-      className={`toast toast--${tone} fixed right-6 top-[86px] z-[100] grid min-w-[310px] max-w-[440px] grid-cols-[auto_1fr_auto] items-center gap-[10px] rounded-sm border border-solid border-line border-l-4 bg-white px-[14px] py-[13px] text-[13px] font-[650] shadow-md ${tone === "danger" ? "border-l-[var(--red-700)]" : "border-l-[var(--green-700)]"}`}
+      className={`toast toast--${tone} fixed right-6 top-[86px] z-[100] grid min-w-[310px] max-w-[440px] grid-cols-[auto_1fr_auto] items-center gap-[10px] overflow-hidden rounded-sm border border-solid border-line border-l-4 bg-white px-[14px] pb-[17px] pt-[13px] text-[13px] font-[650] shadow-md ${tone === "danger" ? "border-l-[var(--red-700)]" : "border-l-[var(--green-700)]"}`}
       role={tone === "danger" ? "alert" : "status"}
       aria-live={tone === "danger" ? "assertive" : "polite"}
     >
@@ -498,6 +506,13 @@ export function Toast({ tone = "success", children, onClose }) {
         >
           <X size={16} aria-hidden="true" />
         </button>
+      ) : null}
+      {duration > 0 && onClose ? (
+        <span
+          className="toast__progress pointer-events-none absolute inset-x-0 bottom-0 h-1 origin-left bg-current"
+          style={{ animationDuration: `${duration}ms` }}
+          aria-hidden="true"
+        />
       ) : null}
     </div>
   );
@@ -530,7 +545,13 @@ function labelFieldControls(node, labelId, messageId) {
   );
 }
 
-export function Field({ label, required, error, hint, children }) {
+export function Field({
+  label,
+  required = false,
+  error = "",
+  hint = "",
+  children,
+}) {
   const labelId = useId();
   const messageId = useId();
   const hasMessage = Boolean(error || hint);
@@ -666,37 +687,6 @@ export function InlineNotice({ tone = "info", title, children }) {
   );
 }
 
-export function ConflictNotice({ message, onReload }) {
-  return (
-    <div
-      className={`inline-notice conflict-notice mb-[18px] grid grid-cols-[auto_1fr] items-start gap-[11px] rounded-sm border border-solid border-l-[3px] px-[14px] py-[13px] ${noticeToneClasses.danger}`}
-      role="alert"
-    >
-      <AlertTriangle size={19} aria-hidden="true" />
-      <div>
-        <strong className="text-[13px]">Data changed on the server</strong>
-        <p className="mb-0 mt-1 text-[12px] leading-[1.5] text-inherit">
-          {message ||
-            "Reload the latest version before trying again. Your current input has been preserved."}
-        </p>
-        <Button size="sm" variant="secondary" onClick={onReload}>
-          Reload latest
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-export function ConflictMessage({ message, onReload }) {
-  return (
-    <span className="conflict-message">
-      <span>{message}</span>
-      <button type="button" onClick={onReload}>
-        Reload latest
-      </button>
-    </span>
-  );
-}
 export function ListLink({ title, meta, right, onClick }) {
   return (
     <button type="button" className="list-link" onClick={onClick}>

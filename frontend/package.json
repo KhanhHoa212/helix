@@ -10,17 +10,18 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "typecheck": "tsc --noEmit",
     "preview": "vite preview --host 0.0.0.0",
     "lint": "eslint .",
-    "format": "prettier --write \"src/**/*.{js,jsx,css}\" \"scripts/**/*.mjs\" \"*.{js,json,md}\"",
-    "format:check": "prettier --check \"src/**/*.{js,jsx,css}\" \"scripts/**/*.mjs\" \"*.{js,json,md}\"",
+    "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,json,md}\" \"tsconfig.json\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,json,md}\" \"tsconfig.json\"",
     "test:routes": "node scripts/render-previews.mjs",
     "test:quality": "node scripts/quality-audit.mjs",
     "test:e2e": "node scripts/browser-audit.mjs",
     "test:visual:capture": "node scripts/browser-audit.mjs --visual-capture",
     "test:visual": "node scripts/browser-audit.mjs --visual-compare",
     "test:header": "node scripts/header-regression.mjs compare",
-    "test": "npm run test:quality && npm run test:routes && npm run test:e2e"
+    "test": "npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e"
   },
   "dependencies": {
     "@react-oauth/google": "^0.12.2",
@@ -32,6 +33,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "5.2.0",
     "autoprefixer": "10.4.21",
     "eslint": "^10.7.0",
@@ -43,6 +46,8 @@
     "postcss": "8.5.28",
     "prettier": "3.6.2",
     "tailwindcss": "3.4.19",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.70.0",
     "vite": "7.3.6"
   }
 }

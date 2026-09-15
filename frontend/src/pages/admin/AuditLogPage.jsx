@@ -15,6 +15,7 @@ import {
   pageItems,
   useApiResource,
 } from "../../shared/hooks/useApiResource";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 
 const actions = [
   "User.Created",
@@ -57,7 +58,7 @@ export default function AuditLogPage() {
     actorUserId: "",
     datePreset: "all",
     pageNumber: 1,
-    pageSize: 20,
+    pageSize: DEFAULT_PAGE_SIZE,
   });
   const parsedActorId = Number(filters.actorUserId);
   const actorInvalid =
@@ -209,7 +210,7 @@ export default function AuditLogPage() {
               setFilter("pageSize", Number(event.target.value))
             }
           >
-            {[20, 50, 100].map((size) => (
+            {[10, 20, 50, 100].map((size) => (
               <option value={size} key={size}>
                 {size} per page
               </option>
@@ -225,15 +226,17 @@ export default function AuditLogPage() {
             <DataTable
               columns={columns}
               rows={pageItems(resource.data)}
-              pageSize={1000}
               emptyTitle="No audit records found"
               emptyText="Try widening the date range or clearing the filters."
             />
             <Pagination
               page={filters.pageNumber}
               totalPages={pageCount(resource.data)}
+              totalCount={resource.data?.totalCount}
+              pageSize={filters.pageSize}
               disabled={resource.loading}
               onChange={(pageNumber) => setFilter("pageNumber", pageNumber)}
+              onPageSizeChange={(pageSize) => setFilter("pageSize", pageSize)}
             />
           </>
         )}

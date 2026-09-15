@@ -1,39 +1,145 @@
-import React from "react";
+import React, { useEffect } from "react";
+import {
+  DEFAULT_PAGE_SIZE,
+  PAGE_SIZE_OPTIONS,
+} from "../shared/constants/pagination";
 
 const paginationButtonClasses =
-  "inline-flex min-h-11 items-center justify-center rounded-[var(--radius-sm)] border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand-600 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-45";
+  "inline-flex min-h-9 min-w-9 items-center justify-center rounded-[var(--radius-sm)] border border-line bg-surface px-3 py-1.5 text-xs sm:text-sm font-semibold text-ink transition-colors hover:border-brand-600 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40";
+
+function visiblePages(page, totalPages) {
+  if (totalPages <= 7)
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  const pages = new Set([1, totalPages, page - 1, page, page + 1]);
+  const values = [...pages]
+    .filter((value) => value >= 1 && value <= totalPages)
+    .sort((a, b) => a - b);
+  return values.flatMap((value, index) => {
+    const previous = values[index - 1];
+    return previous && value - previous > 1
+      ? ["ellipsis-" + value, value]
+      : [value];
+  });
+}
 
 export default function Pagination({
-  page,
-  totalPages,
+  page = 1,
+  totalPages = 1,
+  totalCount = undefined,
+  pageSize = DEFAULT_PAGE_SIZE,
   onChange,
+  onPageSizeChange = undefined,
   disabled = false,
 }) {
-  if (!totalPages || totalPages <= 1) return null;
+  const lastPage = Math.max(1, totalPages || 1);
+  const safePage = Math.min(Math.max(1, page || 1), lastPage);
+
+  useEffect(() => {
+    if (!disabled && page > lastPage && onChange) onChange(lastPage);
+    if (!disabled && page < 1 && onChange) onChange(1);
+  }, [disabled, lastPage, onChange, page]);
+
+  if (totalCount === 0 || (totalPages === 0 && totalCount === undefined)) {
+    return null;
+  }
+
+  const startItem = (safePage - 1) * pageSize + 1;
+  const endItem =
+    totalCount !== undefined
+      ? Math.min(safePage * pageSize, totalCount)
+      : safePage * pageSize;
+
   return (
     <nav
-      className="table-pagination flex flex-wrap items-center justify-end gap-3 border-t border-line px-5 py-4 text-sm text-ink-muted"
+      className="table-pagination flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3.5 text-sm text-ink-muted bg-surface/40"
       aria-label="Pagination"
     >
-      <button
-        className={paginationButtonClasses}
-        type="button"
-        disabled={disabled || page <= 1}
-        onClick={() => onChange(page - 1)}
-      >
-        Previous
-      </button>
-      <span>
-        Page {page} of {totalPages}
-      </span>
-      <button
-        className={paginationButtonClasses}
-        type="button"
-        disabled={disabled || page >= totalPages}
-        onClick={() => onChange(page + 1)}
-      >
-        Next
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <span aria-live="polite" className="text-xs sm:text-sm">
+          {totalCount !== undefined ? (
+            <>
+              Showing{" "}
+              <span className="font-semibold text-ink">
+                {totalCount > 0 ? startItem : 0}
+              </span>{" "}
+              to <span className="font-semibold text-ink">{endItem}</span> of{" "}
+              <span className="font-semibold text-ink">{totalCount}</span>{" "}
+              entries
+            </>
+          ) : (
+            <>
+              Page <span className="font-semibold text-ink">{safePage}</span> of{" "}
+              <span className="font-semibold text-ink">{lastPage}</span>
+            </>
+          )}
+        </span>
+
+        {onPageSizeChange ? (
+          <div className="flex items-center gap-1.5 text-xs">
+            <span>Show:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              className="border border-line rounded px-2 py-0.5 text-xs bg-white text-ink focus:outline-none focus:border-brand-600"
+              aria-label="Items per page"
+            >
+              {PAGE_SIZE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt} / page
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        <button
+          className={paginationButtonClasses}
+          type="button"
+          disabled={disabled || safePage <= 1}
+          onClick={() => onChange?.(safePage - 1)}
+          aria-label="Previous page"
+        >
+          Previous
+        </button>
+        {visiblePages(safePage, lastPage).map((item) =>
+          typeof item === "string" ? (
+            <span
+              className="min-w-6 text-center text-ink-subtle select-none"
+              aria-hidden="true"
+              key={item}
+            >
+              ...
+            </span>
+          ) : (
+            <button
+              className={`${paginationButtonClasses} ${
+                item === safePage
+                  ? "border-brand-700 bg-brand-700 text-white hover:text-white shadow-sm font-bold"
+                  : ""
+              }`}
+              type="button"
+              aria-current={item === safePage ? "page" : undefined}
+              aria-label={`Go to page ${item}`}
+              disabled={disabled}
+              onClick={() => item !== safePage && onChange?.(item)}
+              key={item}
+            >
+              {item}
+            </button>
+          ),
+        )}
+        <button
+          className={paginationButtonClasses}
+          type="button"
+          disabled={disabled || safePage >= lastPage}
+          onClick={() => onChange?.(safePage + 1)}
+          aria-label="Next page"
+        >
+          Next
+        </button>
+      </div>
     </nav>
   );
 }

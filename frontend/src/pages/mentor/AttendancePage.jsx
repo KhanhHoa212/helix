@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
   Button,
-  ConflictMessage,
   Field,
   InlineNotice,
   PageHeader,
@@ -15,8 +14,14 @@ import {
 } from "../../components/AsyncStates";
 import { sessionsApi } from "../../features/sessions/api/sessionsApi";
 import { attendanceApi } from "../../features/attendance/api/attendanceApi";
-import { pageItems, useApiResource } from "../../shared/hooks/useApiResource";
+import {
+  pageCount,
+  pageItems,
+  useApiResource,
+} from "../../shared/hooks/useApiResource";
 import { normalizeApiError } from "../../shared/api/apiError";
+import Pagination from "../../components/Pagination";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 
 const localDate = () => {
   const now = new Date();
@@ -26,6 +31,8 @@ export default function AttendancePage() {
   const [sessionId, setSessionId] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const sessions = useApiResource(
     (signal) => sessionsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
     [],
@@ -40,9 +47,9 @@ export default function AttendancePage() {
   const resource = useApiResource(
     (signal) =>
       sessionId
-        ? attendanceApi.list(sessionId, { signal })
-        : Promise.resolve([]),
-    [sessionId],
+        ? attendanceApi.list(sessionId, { pageNumber, pageSize }, { signal })
+        : Promise.resolve({ items: [] }),
+    [sessionId, pageNumber, pageSize],
   );
   const editableToday = selectedSession?.sessionDate === localDate();
   const update = async (row, status, note = row.note) => {
@@ -63,15 +70,7 @@ export default function AttendancePage() {
       const value = normalizeApiError(error);
       setFeedback({
         tone: "danger",
-        text:
-          value.status === 409 ? (
-            <ConflictMessage
-              message={value.message}
-              onReload={resource.reload}
-            />
-          ) : (
-            value.message
-          ),
+        text: value.message,
       });
     } finally {
       setBusyId(null);
@@ -88,7 +87,10 @@ export default function AttendancePage() {
         <Field label="Session">
           <select
             value={sessionId}
-            onChange={(event) => setSessionId(event.target.value)}
+            onChange={(event) => {
+              setSessionId(event.target.value);
+              setPageNumber(1);
+            }}
           >
             <option value="">Select a session</option>
             {pageItems(sessions.data).map((item) => (
@@ -112,41 +114,56 @@ export default function AttendancePage() {
           <SkeletonState />
         ) : resource.error ? (
           <ErrorState error={resource.error} onRetry={resource.reload} />
-        ) : !(resource.data || []).length ? (
+        ) : !pageItems(resource.data).length ? (
           <EmptyState title="No enrolled students" />
         ) : (
-          <div className="attendance-list">
-            {resource.data.map((row) => (
-              <article key={row.studentId} className="attendance-row">
-                <div>
-                  <strong>{row.studentName}</strong>
-                  <small>{row.isRecorded ? "Recorded" : "Not recorded"}</small>
-                </div>
-                <select
-                  aria-label={`Attendance status for ${row.studentName}`}
-                  value={row.status}
-                  disabled={
-                    !editableToday || row.isLocked || busyId === row.studentId
-                  }
-                  onChange={(event) => update(row, event.target.value)}
-                >
-                  {["Present", "Late", "Absent", "Excused"].map((status) => (
-                    <option key={status}>{status}</option>
-                  ))}
-                </select>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={
-                    !editableToday || row.isLocked || busyId === row.studentId
-                  }
-                  onClick={() => update(row, row.status)}
-                >
-                  {busyId === row.studentId ? "Saving…" : "Save"}
-                </Button>
-              </article>
-            ))}
-          </div>
+          <>
+            <div className="attendance-list">
+              {pageItems(resource.data).map((row) => (
+                <article key={row.studentId} className="attendance-row">
+                  <div>
+                    <strong>{row.studentName}</strong>
+                    <small>
+                      {row.isRecorded ? "Recorded" : "Not recorded"}
+                    </small>
+                  </div>
+                  <select
+                    aria-label={`Attendance status for ${row.studentName}`}
+                    value={row.status}
+                    disabled={
+                      !editableToday || row.isLocked || busyId === row.studentId
+                    }
+                    onChange={(event) => update(row, event.target.value)}
+                  >
+                    {["Present", "Late", "Absent", "Excused"].map((status) => (
+                      <option key={status}>{status}</option>
+                    ))}
+                  </select>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={
+                      !editableToday || row.isLocked || busyId === row.studentId
+                    }
+                    onClick={() => update(row, row.status)}
+                  >
+                    {busyId === row.studentId ? "Saving…" : "Save"}
+                  </Button>
+                </article>
+              ))}
+            </div>
+            <Pagination
+              page={pageNumber}
+              totalPages={pageCount(resource.data)}
+              totalCount={resource.data?.totalCount}
+              pageSize={pageSize}
+              onChange={setPageNumber}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize);
+                setPageNumber(1);
+              }}
+            />
+          </>
         )}
       </Section>
       {feedback ? (

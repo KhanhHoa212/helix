@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeApiError } from "../api/apiError";
+import { DEFAULT_PAGE_SIZE } from "../constants/pagination";
 
 export function useApiResource(loader, dependencies = []) {
   const [state, setState] = useState({
     data: null,
     error: null,
     loading: true,
+    refreshing: false,
   });
   const requestRef = useRef(null);
   const loaderRef = useRef(loader);
@@ -28,13 +30,18 @@ export function useApiResource(loader, dependencies = []) {
     requestRef.current = controller;
     queueMicrotask(() => {
       if (!controller.signal.aborted) {
-        setState((current) => ({ ...current, loading: true, error: null }));
+        setState((current) => ({
+          ...current,
+          error: null,
+          loading: current.data === null,
+          refreshing: current.data !== null,
+        }));
       }
     });
     Promise.resolve(loaderRef.current(controller.signal))
       .then((data) => {
         if (!controller.signal.aborted)
-          setState({ data, error: null, loading: false });
+          setState({ data, error: null, loading: false, refreshing: false });
       })
       .catch((error) => {
         if (!controller.signal.aborted)
@@ -42,6 +49,7 @@ export function useApiResource(loader, dependencies = []) {
             ...current,
             error: normalizeApiError(error),
             loading: false,
+            refreshing: false,
           }));
       });
     return () => {
@@ -72,7 +80,8 @@ export function pageCount(page) {
     Math.max(
       1,
       Math.ceil(
-        (page.totalCount || page.items?.length || 0) / (page.pageSize || 20),
+        (page.totalCount || page.items?.length || 0) /
+          (page.pageSize || DEFAULT_PAGE_SIZE),
       ),
     )
   );

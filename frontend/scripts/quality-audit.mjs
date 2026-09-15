@@ -36,7 +36,7 @@ function scan(file, content, rules) {
 }
 
 const sourceFiles = (await collectFiles(sourceRoot)).filter((file) =>
-  /\.(?:js|jsx|css)$/.test(file),
+  /\.(?:js|jsx|ts|tsx|css)$/.test(file),
 );
 const documentationFiles = (await collectFiles(docsRoot)).filter((file) =>
   file.endsWith(".md"),
@@ -76,12 +76,14 @@ const userInterfaceRules = [
   },
 ];
 for (const file of [...sourceFiles, ...documentationFiles].filter((file) =>
-  /\.(?:jsx|css|md)$/.test(file),
+  /\.(?:jsx|tsx|css|md)$/.test(file),
 )) {
   scan(file, await fs.readFile(file, "utf8"), userInterfaceRules);
 }
 
-for (const file of sourceFiles.filter((file) => /\.(?:js|jsx)$/.test(file))) {
+for (const file of sourceFiles.filter((file) =>
+  /\.(?:js|jsx|ts|tsx)$/.test(file),
+)) {
   const relative = path.relative(sourceRoot, file).replaceAll("\\", "/");
   if (["shared/api/client.js", "shared/api/apiError.js"].includes(relative))
     continue;

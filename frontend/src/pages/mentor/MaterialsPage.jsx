@@ -27,6 +27,7 @@ import {
   pageItems,
   useApiResource,
 } from "../../shared/hooks/useApiResource";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 import { normalizeApiError } from "../../shared/api/apiError";
 import { useAuth } from "../../features/auth/AuthContext";
 
@@ -59,6 +60,7 @@ export default function MaterialsPage() {
   );
   const [classId, setClassId] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(blank);
   const [progress, setProgress] = useState(0);
@@ -68,9 +70,9 @@ export default function MaterialsPage() {
   const resource = useApiResource(
     (signal) =>
       classId
-        ? materialsApi.list(classId, { pageNumber, pageSize: 20 }, { signal })
+        ? materialsApi.list(classId, { pageNumber, pageSize }, { signal })
         : Promise.resolve({ items: [], totalPages: 1 }),
-    [classId, pageNumber],
+    [classId, pageNumber, pageSize],
   );
   const upload = async () => {
     const type = fileType(form.file);
@@ -207,14 +209,19 @@ export default function MaterialsPage() {
             <DataTable
               columns={columns}
               rows={pageItems(resource.data)}
-              pageSize={1000}
               emptyTitle="No materials yet"
               emptyText="Upload a material to begin your private library."
             />
             <Pagination
               page={pageNumber}
               totalPages={pageCount(resource.data)}
+              totalCount={resource.data?.totalCount}
+              pageSize={pageSize}
               onChange={setPageNumber}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize);
+                setPageNumber(1);
+              }}
             />
           </>
         )}
@@ -304,13 +311,6 @@ export default function MaterialsPage() {
               </InlineNotice>
             ) : null}
           </div>
-          {feedback?.tone === "danger" ? (
-            <div className="form-grid__full">
-              <InlineNotice tone="danger" title="Upload failed">
-                {feedback.text}
-              </InlineNotice>
-            </div>
-          ) : null}
         </div>
       </Modal>
       <ConfirmDialog

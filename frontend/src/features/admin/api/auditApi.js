@@ -1,4 +1,5 @@
 import client from "../../../shared/api/client";
+import { DEFAULT_PAGE_SIZE } from "../../../shared/constants/pagination";
 
 export const auditApi = {
   list: async (params = {}, config = {}) =>
@@ -12,7 +13,7 @@ export const auditApi = {
           from: params.from || undefined,
           to: params.to || undefined,
           pageNumber: params.pageNumber || 1,
-          pageSize: params.pageSize || 20,
+          pageSize: params.pageSize || DEFAULT_PAGE_SIZE,
         },
       })
     ).data,

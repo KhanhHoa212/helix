@@ -1,14 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-  Button,
-  Field,
-  InlineNotice,
-  PageHeader,
-  Section,
-  Toast,
-} from "../../components/UI";
+import { Button, Field, PageHeader, Section, Toast } from "../../components/UI";
 import { ErrorState, SkeletonState } from "../../components/AsyncStates";
 import { usersApi } from "../../features/admin/api/usersApi";
 import { normalizeApiError } from "../../shared/api/apiError";
@@ -58,6 +51,7 @@ export default function CreateEditUserPage() {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       if (editing) await usersApi.update(userId, form);
       else await usersApi.create(form);
@@ -163,13 +157,6 @@ export default function CreateEditUserPage() {
               </select>
             </Field>
           ) : null}
-          {error ? (
-            <div className="form-grid__full">
-              <InlineNotice tone="danger" title="Unable to save">
-                {error.message}
-              </InlineNotice>
-            </div>
-          ) : null}
           <div className="form-actions form-grid__full">
             <Button
               variant="secondary"
@@ -191,7 +178,13 @@ export default function CreateEditUserPage() {
           </div>
         </form>
       </Section>
-      {notice ? <Toast>{notice}</Toast> : null}
+      {error ? (
+        <Toast tone="danger" onClose={() => setError(null)}>
+          {error.message}
+        </Toast>
+      ) : notice ? (
+        <Toast onClose={() => setNotice(null)}>{notice}</Toast>
+      ) : null}
     </>
   );
 }

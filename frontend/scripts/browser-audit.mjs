@@ -392,6 +392,47 @@ try {
   findings.checks.push("401 refresh failure redirects to login");
   await expiredContext.close();
 
+  const modalContext = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const modalPage = await modalContext.newPage();
+  await mockApi(modalPage, "Coordinator");
+  await modalPage.goto(`${origin}/coordinator/programs`, {
+    waitUntil: "networkidle",
+  });
+  await modalPage.getByRole("button", { name: "Create program" }).click();
+  const programName = modalPage.getByLabel("Program name");
+  await programName.type("Focus remains stable", { delay: 10 });
+  if (
+    (await programName.inputValue()) !== "Focus remains stable" ||
+    !(await programName.evaluate(
+      (element) => element === document.activeElement,
+    ))
+  )
+    findings.pageErrors.push(
+      "Modal input lost focus while typing after a state update.",
+    );
+  findings.checks.push("Modal input focus remains stable while typing");
+  await modalContext.close();
+
+  const timetableContext = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const timetablePage = await timetableContext.newPage();
+  await mockApi(timetablePage, "Student");
+  await timetablePage.goto(`${origin}/student/timetable`, {
+    waitUntil: "networkidle",
+  });
+  if (
+    !(await timetablePage.locator(".timetable-grid").count()) ||
+    !(await timetablePage.locator(".timetable-mobile").count())
+  )
+    findings.pageErrors.push(
+      "Weekly timetable did not render its desktop and mobile schedule boards.",
+    );
+  findings.checks.push("Weekly timetable desktop and mobile boards");
+  await timetableContext.close();
+
   console.log(JSON.stringify(findings, null, 2));
   if (
     findings.consoleErrors.length ||

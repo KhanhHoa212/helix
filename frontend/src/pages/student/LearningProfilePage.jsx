@@ -1,13 +1,6 @@
 import React, { useState } from "react";
 import { Save } from "lucide-react";
-import {
-  Button,
-  Field,
-  InlineNotice,
-  PageHeader,
-  Section,
-  Toast,
-} from "../../components/UI";
+import { Button, Field, PageHeader, Section, Toast } from "../../components/UI";
 import { ErrorState, SkeletonState } from "../../components/AsyncStates";
 import { learningProfilesApi } from "../../features/student/api/learningProfilesApi";
 import { lookupsApi } from "../../features/lookups/api/lookupsApi";
@@ -189,11 +182,6 @@ export default function LearningProfilePage() {
               onChange={(event) => change("learningGoals", event.target.value)}
             />
           </Field>
-          {notice?.tone === "danger" ? (
-            <InlineNotice tone="danger" title="Unable to save">
-              {notice.text}
-            </InlineNotice>
-          ) : null}
           <div className="form-actions">
             <Button
               icon={Save}

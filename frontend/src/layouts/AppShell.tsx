@@ -76,6 +76,7 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     { to: "/student/sessions", label: "Sessions", icon: CalendarDays },
     { to: "/student/timetable", label: "Weekly schedule", icon: CalendarDays },
     { to: "/student/assignments", label: "Assignments", icon: ListChecks },
+    { to: "/student/grades", label: "Grades", icon: ClipboardCheck },
   ],
   "hope-school": [
     { to: "/hope-school", label: "Overview", icon: LayoutDashboard },

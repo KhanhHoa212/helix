@@ -16,16 +16,17 @@ import {
   pageItems,
   useApiResource,
 } from "../../shared/hooks/useApiResource";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 export default function AssignmentListPage() {
   const navigate = useNavigate();
   const [filters, setFilters] = useState({
     status: "",
     pageNumber: 1,
-    pageSize: 20,
+    pageSize: DEFAULT_PAGE_SIZE,
   });
   const resource = useApiResource(
     (signal) => assignmentsApi.list(filters, { signal }),
-    [filters.status, filters.pageNumber],
+    [filters.status, filters.pageNumber, filters.pageSize],
   );
   const columns = [
     {
@@ -100,14 +101,22 @@ export default function AssignmentListPage() {
             <DataTable
               rows={pageItems(resource.data)}
               columns={columns}
-              pageSize={1000}
               emptyTitle="No assignments found"
             />
             <Pagination
               page={filters.pageNumber}
               totalPages={pageCount(resource.data)}
+              totalCount={resource.data?.totalCount}
+              pageSize={filters.pageSize}
               onChange={(pageNumber) =>
                 setFilters((current) => ({ ...current, pageNumber }))
+              }
+              onPageSizeChange={(pageSize) =>
+                setFilters((current) => ({
+                  ...current,
+                  pageSize,
+                  pageNumber: 1,
+                }))
               }
             />
           </>

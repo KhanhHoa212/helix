@@ -856,17 +856,6 @@ input[type="file"] {
   @apply w-auto min-w-[155px];
 }
 
-/* Feedback */
-.conflict-notice .button {
-  @apply mt-[10px];
-}
-.conflict-message {
-  @apply inline-flex flex-wrap items-center gap-2;
-}
-.conflict-message > button {
-  @apply min-h-8 rounded-[3px] border border-solid border-current bg-transparent px-[9px] py-1 font-[750] text-inherit;
-}
-
 /* Progress */
 
 /* Modal */
@@ -6116,7 +6105,7 @@ body {
 @media (max-width: 780px) {
   .app-shell--header-nav .page-content {
     min-width: 0;
-    overflow: hidden;
+    overflow-x: hidden;
   }
   .student-welcome,
   .student-welcome > div {
@@ -13101,22 +13090,22 @@ body,
 html:has(.route-canvas--student-timetable),
 body:has(.route-canvas--student-timetable) {
   width: 100%;
-  height: 100%;
-  overflow: hidden;
+  height: auto;
+  overflow: auto;
 }
 .app-shell--header-nav .page-content:has(> .route-canvas--student-timetable) {
-  height: calc(100dvh - var(--app-header-height));
-  min-height: 0;
-  overflow: hidden;
+  height: auto;
+  min-height: calc(100dvh - var(--app-header-height));
+  overflow: visible;
   padding: 0;
 }
 .app-shell--header-nav .page-content > .route-canvas--student-timetable {
   width: 100%;
-  height: 100%;
+  height: auto;
   min-height: 0;
   margin: 0;
   padding: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 .route-canvas--student-timetable::before,
 .route-canvas--student-timetable::after {
@@ -13608,7 +13597,7 @@ body:has(.route-canvas--student-timetable) {
 .app-shell--header-nav .page-content:has(> .route-canvas--student-timetable) {
   height: auto;
   min-height: calc(100svh - 80px);
-  overflow: hidden;
+  overflow: visible;
   background: var(--helix-page-gradient);
 }
 .app-shell--header-nav .page-content > .route-canvas--student-timetable {
@@ -13616,7 +13605,7 @@ body:has(.route-canvas--student-timetable) {
   min-height: calc(100svh - 80px);
   padding: var(--route-canvas-space-top) var(--route-canvas-space-inline)
     var(--route-canvas-space-bottom);
-  overflow: clip;
+  overflow: visible;
   background: var(--helix-page-gradient);
 }
 .route-canvas--student-timetable::before,
@@ -13778,8 +13767,8 @@ body:has(.route-canvas--student-timetable) {
   body:has(.route-canvas--coordinator-timetable),
   html:has(.route-canvas--admin-timetable),
   body:has(.route-canvas--admin-timetable) {
-    height: 100%;
-    overflow: hidden;
+    height: auto;
+    overflow: auto;
   }
   .app-shell--header-nav .app-main:has(.route-canvas--student-timetable),
   .app-shell--header-nav .app-main:has(.route-canvas--mentor-timetable),
@@ -13792,9 +13781,9 @@ body:has(.route-canvas--student-timetable) {
   .app-shell--header-nav
     .page-content:has(> .route-canvas--coordinator-timetable),
   .app-shell--header-nav .page-content:has(> .route-canvas--admin-timetable) {
-    height: calc(100svh - 79px);
-    min-height: 0;
-    overflow: hidden;
+    height: auto;
+    min-height: calc(100svh - 79px);
+    overflow: visible;
   }
 }
 
@@ -13817,7 +13806,7 @@ body:has(.route-canvas--admin-timetable) {
 .app-shell--header-nav .page-content:has(> .route-canvas--admin-timetable) {
   height: auto;
   min-height: calc(100svh - 79px);
-  overflow: hidden;
+  overflow: visible;
 }
 .route-canvas--student-timetable,
 .route-canvas--mentor-timetable,
@@ -14222,8 +14211,9 @@ body:has(.route-canvas--admin-timetable) {
   .app-shell--header-nav
     .page-content:has(> .route-canvas--coordinator-timetable),
   .app-shell--header-nav .page-content:has(> .route-canvas--admin-timetable) {
-    height: calc(100svh - 79px);
-    overflow: hidden;
+    height: auto;
+    min-height: calc(100svh - 79px);
+    overflow: visible;
   }
 }
 @media (max-width: 900px) {
@@ -14400,7 +14390,7 @@ body:has(.route-canvas--admin-timetable) {
   .app-shell--header-nav .page-content:has(> .route-canvas--admin-timetable) {
     height: auto;
     min-height: calc(100svh - 70px);
-    overflow: hidden;
+    overflow: visible;
   }
   .timetable-scroll {
     display: none;
@@ -14561,8 +14551,24 @@ body:has(.route-canvas--admin-timetable) {
     background-position: -200% 0;
   }
 }
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.toast__progress {
+  animation-name: toast-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
 @media (prefers-reduced-motion: reduce) {
   .skeleton-state span {
     animation: none;
+  }
+  .toast__progress {
+    animation-timing-function: steps(5, end);
   }
 }

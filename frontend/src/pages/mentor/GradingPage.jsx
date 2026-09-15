@@ -2,10 +2,8 @@ import React, { useMemo, useState } from "react";
 import { CheckCheck, History, Save } from "lucide-react";
 import {
   Button,
-  ConflictMessage,
   DataTable,
   Field,
-  InlineNotice,
   Modal,
   PageHeader,
   Section,
@@ -28,10 +26,12 @@ import {
   useApiResource,
 } from "../../shared/hooks/useApiResource";
 import { normalizeApiError } from "../../shared/api/apiError";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 
 export default function GradingPage() {
   const [assignmentId, setAssignmentId] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState({
     score: "",
@@ -51,11 +51,11 @@ export default function GradingPage() {
     (signal) =>
       assignmentId
         ? submissionsApi.list(
-            { assignmentId, pageNumber, pageSize: 20 },
+            { assignmentId, pageNumber, pageSize },
             { signal },
           )
         : Promise.resolve({ items: [], totalPages: 1 }),
-    [assignmentId, pageNumber],
+    [assignmentId, pageNumber, pageSize],
   );
   const history = useApiResource(
     (signal) =>
@@ -102,15 +102,7 @@ export default function GradingPage() {
       const value = normalizeApiError(error);
       setNotice({
         tone: "danger",
-        text:
-          value.status === 409 ? (
-            <ConflictMessage
-              message={value.message}
-              onReload={submissions.reload}
-            />
-          ) : (
-            value.message
-          ),
+        text: value.message,
       });
     } finally {
       setBusy(false);
@@ -128,15 +120,7 @@ export default function GradingPage() {
       const value = normalizeApiError(error);
       setNotice({
         tone: "danger",
-        text:
-          value.status === 409 ? (
-            <ConflictMessage
-              message={value.message}
-              onReload={submissions.reload}
-            />
-          ) : (
-            value.message
-          ),
+        text: value.message,
       });
     } finally {
       setBusy(false);
@@ -231,13 +215,18 @@ export default function GradingPage() {
             <DataTable
               columns={columns}
               rows={pageItems(submissions.data)}
-              pageSize={1000}
               emptyTitle="No submissions yet"
             />
             <Pagination
               page={pageNumber}
               totalPages={pageCount(submissions.data)}
+              totalCount={submissions.data?.totalCount}
+              pageSize={pageSize}
               onChange={setPageNumber}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize);
+                setPageNumber(1);
+              }}
             />
           </>
         )}
@@ -301,11 +290,6 @@ export default function GradingPage() {
                 }
               />
             </Field>
-          ) : null}
-          {notice?.tone === "danger" ? (
-            <InlineNotice tone="danger" title="Unable to save">
-              {notice.text}
-            </InlineNotice>
           ) : null}
         </div>
       </Modal>

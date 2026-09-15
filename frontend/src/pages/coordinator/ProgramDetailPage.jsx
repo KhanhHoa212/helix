@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -10,19 +10,32 @@ import {
 } from "../../components/UI";
 import { ErrorState, SkeletonState } from "../../components/AsyncStates";
 import { programsApi } from "../../features/coordinator/api/programsApi";
-import { useApiResource } from "../../shared/hooks/useApiResource";
+import { coursesApi } from "../../features/coordinator/api/coursesApi";
+import Pagination from "../../components/Pagination";
+import {
+  pageCount,
+  pageItems,
+  useApiResource,
+} from "../../shared/hooks/useApiResource";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 export default function ProgramDetailPage() {
   const { programId } = useParams();
   const navigate = useNavigate();
+  const [pageNumber, setPageNumber] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const resource = useApiResource(
     (signal) => programsApi.get(programId, { signal }),
     [programId],
+  );
+  const courses = useApiResource(
+    (signal) =>
+      coursesApi.list({ programId, pageNumber, pageSize }, { signal }),
+    [programId, pageNumber, pageSize],
   );
   if (resource.loading) return <SkeletonState />;
   if (resource.error)
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   const program = resource.data;
-  const courses = program.courses || [];
   return (
     <>
       <PageHeader
@@ -57,20 +70,41 @@ export default function ProgramDetailPage() {
         </dl>
       </Section>
       <Section title="Courses">
-        <DataTable
-          rows={courses}
-          columns={[
-            { key: "name", label: "Course" },
-            { key: "level", label: "Level" },
-            {
-              key: "status",
-              label: "Status",
-              render: (row) => <StatusBadge status={row.status || "Unknown"} />,
-            },
-            { key: "classesCount", label: "Classes" },
-          ]}
-          emptyTitle="No courses in this program"
-        />
+        {courses.loading ? (
+          <SkeletonState />
+        ) : courses.error ? (
+          <ErrorState error={courses.error} onRetry={courses.reload} />
+        ) : (
+          <>
+            <DataTable
+              rows={pageItems(courses.data)}
+              columns={[
+                { key: "name", label: "Course" },
+                { key: "level", label: "Level" },
+                {
+                  key: "status",
+                  label: "Status",
+                  render: (row) => (
+                    <StatusBadge status={row.status || "Unknown"} />
+                  ),
+                },
+                { key: "classesCount", label: "Classes" },
+              ]}
+              emptyTitle="No courses in this program"
+            />
+            <Pagination
+              page={pageNumber}
+              totalPages={pageCount(courses.data)}
+              totalCount={courses.data?.totalCount}
+              pageSize={pageSize}
+              onChange={setPageNumber}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize);
+                setPageNumber(1);
+              }}
+            />
+          </>
+        )}
       </Section>
     </>
   );

@@ -3,7 +3,6 @@ import { Download, Send, Trash2 } from "lucide-react";
 import { useParams } from "react-router-dom";
 import {
   Button,
-  ConflictMessage,
   Field,
   InlineNotice,
   PageHeader,
@@ -103,15 +102,7 @@ export default function AssignmentDetailPage() {
       const value = normalizeApiError(error);
       setNotice({
         tone: "danger",
-        text:
-          value.status === 409 ? (
-            <ConflictMessage
-              message={value.message}
-              onReload={resource.reload}
-            />
-          ) : (
-            value.message
-          ),
+        text: value.message,
       });
     } finally {
       setBusy(false);

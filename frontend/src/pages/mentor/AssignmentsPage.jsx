@@ -9,10 +9,8 @@ import {
 } from "lucide-react";
 import {
   Button,
-  ConflictMessage,
   DataTable,
   Field,
-  InlineNotice,
   Modal,
   PageHeader,
   Section,
@@ -30,6 +28,7 @@ import {
   useApiResource,
 } from "../../shared/hooks/useApiResource";
 import { normalizeApiError } from "../../shared/api/apiError";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 
 const blank = {
   classId: "",
@@ -48,7 +47,7 @@ export default function AssignmentsPage() {
   const [filters, setFilters] = useState({
     status: "",
     pageNumber: 1,
-    pageSize: 20,
+    pageSize: DEFAULT_PAGE_SIZE,
   });
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(blank);
@@ -61,7 +60,7 @@ export default function AssignmentsPage() {
   const [feedback, setFeedback] = useState(null);
   const resource = useApiResource(
     (signal) => assignmentsApi.list(filters, { signal }),
-    [filters.status, filters.pageNumber],
+    [filters.status, filters.pageNumber, filters.pageSize],
   );
   const options = useApiResource(
     (signal) => assignmentsApi.options({ signal }),
@@ -123,16 +122,7 @@ export default function AssignmentsPage() {
       const value = normalizeApiError(error);
       setFeedback({
         tone: "danger",
-        text:
-          value.status === 409 ? (
-            <ConflictMessage
-              message={value.message}
-              onReload={resource.reload}
-            />
-          ) : (
-            value.message
-          ),
-        conflict: value.status === 409,
+        text: value.message,
       });
     } finally {
       setBusy(false);
@@ -174,16 +164,7 @@ export default function AssignmentsPage() {
       const value = normalizeApiError(error);
       setFeedback({
         tone: "danger",
-        text:
-          value.status === 409 ? (
-            <ConflictMessage
-              message={value.message}
-              onReload={resource.reload}
-            />
-          ) : (
-            value.message
-          ),
-        conflict: value.status === 409,
+        text: value.message,
       });
     } finally {
       setBusy(false);
@@ -337,14 +318,22 @@ export default function AssignmentsPage() {
             <DataTable
               columns={columns}
               rows={pageItems(resource.data)}
-              pageSize={1000}
               emptyTitle="No assignments found"
             />
             <Pagination
               page={filters.pageNumber}
               totalPages={pageCount(resource.data)}
+              totalCount={resource.data?.totalCount}
+              pageSize={filters.pageSize}
               onChange={(pageNumber) =>
                 setFilters((current) => ({ ...current, pageNumber }))
+              }
+              onPageSizeChange={(pageSize) =>
+                setFilters((current) => ({
+                  ...current,
+                  pageSize,
+                  pageNumber: 1,
+                }))
               }
             />
           </>
@@ -486,18 +475,6 @@ export default function AssignmentsPage() {
               </select>
             ) : null}
           </Field>
-          {feedback?.tone === "danger" ? (
-            <div className="form-grid__full">
-              <InlineNotice
-                tone="danger"
-                title={
-                  feedback.conflict ? "Assignment changed" : "Unable to save"
-                }
-              >
-                {feedback.text}
-              </InlineNotice>
-            </div>
-          ) : null}
         </div>
       </Modal>
       <Modal

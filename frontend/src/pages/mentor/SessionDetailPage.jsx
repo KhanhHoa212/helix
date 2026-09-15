@@ -3,16 +3,15 @@ import { CheckCircle2, ExternalLink, Link2, Unlink } from "lucide-react";
 import { useParams } from "react-router-dom";
 import {
   Button,
-  ConflictMessage,
   DataTable,
   Field,
-  InlineNotice,
   PageHeader,
   Section,
   StatusBadge,
   Toast,
 } from "../../components/UI";
 import ConfirmDialog from "../../components/ConfirmDialog";
+import Pagination from "../../components/Pagination";
 import {
   EmptyState,
   ErrorState,
@@ -20,7 +19,12 @@ import {
 } from "../../components/AsyncStates";
 import { sessionsApi } from "../../features/sessions/api/sessionsApi";
 import { materialsApi } from "../../features/materials/api/materialsApi";
-import { pageItems, useApiResource } from "../../shared/hooks/useApiResource";
+import {
+  pageCount,
+  pageItems,
+  useApiResource,
+} from "../../shared/hooks/useApiResource";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 import { normalizeApiError } from "../../shared/api/apiError";
 
 export default function SessionDetailPage() {
@@ -31,6 +35,8 @@ export default function SessionDetailPage() {
   const [completing, setCompleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [materialPage, setMaterialPage] = useState(1);
+  const [materialPageSize, setMaterialPageSize] = useState(DEFAULT_PAGE_SIZE);
   const sessions = useApiResource(
     (signal) => sessionsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
     [],
@@ -63,11 +69,11 @@ export default function SessionDetailPage() {
       selected
         ? materialsApi.list(
             selected.classId,
-            { pageNumber: 1, pageSize: 100 },
+            { pageNumber: materialPage, pageSize: materialPageSize },
             { signal },
           )
         : Promise.resolve({ items: [] }),
-    [selected?.classId],
+    [selected?.classId, materialPage, materialPageSize],
   );
   const attached = useApiResource(
     (signal) =>
@@ -96,15 +102,7 @@ export default function SessionDetailPage() {
       const value = normalizeApiError(error);
       setFeedback({
         tone: "danger",
-        text:
-          value.status === 409 ? (
-            <ConflictMessage
-              message={value.message}
-              onReload={session.reload}
-            />
-          ) : (
-            value.message
-          ),
+        text: value.message,
       });
     } finally {
       setBusy(false);
@@ -152,15 +150,7 @@ export default function SessionDetailPage() {
       const value = normalizeApiError(error);
       setFeedback({
         tone: "danger",
-        text:
-          value.status === 409 ? (
-            <ConflictMessage
-              message={value.message}
-              onReload={session.reload}
-            />
-          ) : (
-            value.message
-          ),
+        text: value.message,
       });
     } finally {
       setBusy(false);
@@ -235,6 +225,7 @@ export default function SessionDetailPage() {
             onChange={(event) => {
               setSessionId(event.target.value);
               setDraft(null);
+              setMaterialPage(1);
             }}
           >
             <option value="">Select a session</option>
@@ -319,19 +310,26 @@ export default function SessionDetailPage() {
               }}
             />
           ) : (
-            <DataTable
-              columns={columns}
-              rows={pageItems(library.data)}
-              pageSize={1000}
-              emptyTitle="No materials in your library"
-            />
+            <>
+              <DataTable
+                columns={columns}
+                rows={pageItems(library.data)}
+                emptyTitle="No materials in your library"
+              />
+              <Pagination
+                page={materialPage}
+                totalPages={pageCount(library.data)}
+                totalCount={library.data?.totalCount}
+                pageSize={materialPageSize}
+                onChange={setMaterialPage}
+                onPageSizeChange={(newSize) => {
+                  setMaterialPageSize(newSize);
+                  setMaterialPage(1);
+                }}
+              />
+            </>
           )}
         </Section>
-      ) : null}
-      {feedback?.tone === "danger" ? (
-        <InlineNotice tone="danger" title="Action failed">
-          {feedback.text}
-        </InlineNotice>
       ) : null}
       <ConfirmDialog
         open={Boolean(detaching)}

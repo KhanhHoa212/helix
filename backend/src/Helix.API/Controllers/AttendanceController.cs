@@ -19,8 +19,13 @@ public class AttendanceController : BaseApiController
 
     [HttpGet("sessions/{sessionId:long}")]
     [Authorize(Roles = Roles.Admin + "," + Roles.Mentor + "," + Roles.Student)]
-    public async Task<IActionResult> GetSessionAttendance(long sessionId, CancellationToken cancellationToken) =>
-        Ok(await _mediator.Send(new GetSessionAttendanceQuery(sessionId), cancellationToken));
+    public async Task<IActionResult> GetSessionAttendance(
+        long sessionId,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default) =>
+        Ok(await _mediator.Send(
+            new GetSessionAttendanceQuery(sessionId, pageNumber, pageSize), cancellationToken));
 
     [HttpPut("sessions/{sessionId:long}/students/{studentId:long}")]
     [Authorize(Roles = Roles.Admin + "," + Roles.Mentor)]

@@ -18,17 +18,18 @@ import {
   pageItems,
   useApiResource,
 } from "../../shared/hooks/useApiResource";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 export default function MyClassesPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [filters, setFilters] = useState({
     search: "",
     pageNumber: 1,
-    pageSize: 20,
+    pageSize: DEFAULT_PAGE_SIZE,
   });
   const resource = useApiResource(
     (signal) => classesApi.list({ ...filters, mentorId: user.id }, { signal }),
-    [filters.search, filters.pageNumber, user.id],
+    [filters.search, filters.pageNumber, filters.pageSize, user.id],
   );
   const columns = [
     { key: "name", label: "Class" },
@@ -81,14 +82,22 @@ export default function MyClassesPage() {
             <DataTable
               columns={columns}
               rows={pageItems(resource.data)}
-              pageSize={1000}
               emptyTitle="No assigned classes"
             />
             <Pagination
               page={filters.pageNumber}
               totalPages={pageCount(resource.data)}
+              totalCount={resource.data?.totalCount}
+              pageSize={filters.pageSize}
               onChange={(pageNumber) =>
                 setFilters((current) => ({ ...current, pageNumber }))
+              }
+              onPageSizeChange={(pageSize) =>
+                setFilters((current) => ({
+                  ...current,
+                  pageSize,
+                  pageNumber: 1,
+                }))
               }
             />
           </>

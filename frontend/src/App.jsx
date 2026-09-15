@@ -219,7 +219,7 @@ function AppRoutes() {
       <Route
         path="/coordinator/sessions"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-timetable">
+          <Guarded allow={roles.coordinator} view="coordinator-sessions">
             <WeeklyTimetablePage role="Coordinator" />
           </Guarded>
         }
@@ -227,7 +227,7 @@ function AppRoutes() {
       <Route
         path="/coordinator/timetable"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-timetable">
+          <Guarded allow={roles.coordinator} view="coordinator-sessions">
             <Navigate to="/coordinator/sessions" replace />
           </Guarded>
         }

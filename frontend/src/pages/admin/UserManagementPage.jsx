@@ -20,6 +20,7 @@ import {
   useApiResource,
 } from "../../shared/hooks/useApiResource";
 import { normalizeApiError } from "../../shared/api/apiError";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 
 const roles = [
   "Admin",
@@ -37,14 +38,20 @@ export default function UserManagementPage() {
     role: "",
     status: "",
     pageNumber: 1,
-    pageSize: 20,
+    pageSize: DEFAULT_PAGE_SIZE,
   });
   const [target, setTarget] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const resource = useApiResource(
     (signal) => usersApi.list(filters, { signal }),
-    [filters.searchTerm, filters.role, filters.status, filters.pageNumber],
+    [
+      filters.searchTerm,
+      filters.role,
+      filters.status,
+      filters.pageNumber,
+      filters.pageSize,
+    ],
   );
   const changeFilter = (key, value) =>
     setFilters((current) => ({ ...current, [key]: value, pageNumber: 1 }));
@@ -152,15 +159,23 @@ export default function UserManagementPage() {
             <DataTable
               columns={columns}
               rows={pageItems(resource.data)}
-              pageSize={1000}
               emptyTitle="No users found"
               emptyText="Try changing the current filters."
             />
             <Pagination
               page={filters.pageNumber}
               totalPages={pageCount(resource.data)}
+              totalCount={resource.data?.totalCount}
+              pageSize={filters.pageSize}
               onChange={(pageNumber) =>
                 setFilters((current) => ({ ...current, pageNumber }))
+              }
+              onPageSizeChange={(pageSize) =>
+                setFilters((current) => ({
+                  ...current,
+                  pageSize,
+                  pageNumber: 1,
+                }))
               }
             />
           </>

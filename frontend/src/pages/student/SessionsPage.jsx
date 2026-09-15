@@ -19,17 +19,18 @@ import {
   useApiResource,
 } from "../../shared/hooks/useApiResource";
 import { normalizeApiError } from "../../shared/api/apiError";
+import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
 export default function SessionsPage() {
   const [filters, setFilters] = useState({
     status: "",
     pageNumber: 1,
-    pageSize: 20,
+    pageSize: DEFAULT_PAGE_SIZE,
   });
   const [materialSession, setMaterialSession] = useState(null);
   const [notice, setNotice] = useState(null);
   const resource = useApiResource(
     (signal) => sessionsApi.list(filters, { signal }),
-    [filters.status, filters.pageNumber],
+    [filters.status, filters.pageNumber, filters.pageSize],
   );
   const sessionMaterials = useApiResource(
     (signal) =>
@@ -121,14 +122,22 @@ export default function SessionsPage() {
             <DataTable
               rows={pageItems(resource.data)}
               columns={columns}
-              pageSize={1000}
               emptyTitle="No sessions found"
             />
             <Pagination
               page={filters.pageNumber}
               totalPages={pageCount(resource.data)}
+              totalCount={resource.data?.totalCount}
+              pageSize={filters.pageSize}
               onChange={(pageNumber) =>
                 setFilters((current) => ({ ...current, pageNumber }))
+              }
+              onPageSizeChange={(pageSize) =>
+                setFilters((current) => ({
+                  ...current,
+                  pageSize,
+                  pageNumber: 1,
+                }))
               }
             />
           </>

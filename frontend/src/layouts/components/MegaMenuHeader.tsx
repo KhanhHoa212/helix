@@ -687,6 +687,14 @@ export function MegaMenuHeader() {
                 path: '/student/sessions',
                 icon: Calendar,
               },
+              {
+                title: 'Bài kiểm tra đầu vào',
+                description: 'Làm bài placement để được gợi ý lớp học phù hợp với trình độ.',
+                path: '/student/placement',
+                icon: ClipboardList,
+                badge: 'Mới',
+                badgeColor: 'sky',
+              },
             ],
           },
           {

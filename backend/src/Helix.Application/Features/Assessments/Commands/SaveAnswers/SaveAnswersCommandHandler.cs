@@ -1,0 +1,82 @@
+using System.Text.Json;
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.Assessments.Commands.SaveAnswers;
+
+public class SaveAnswersCommandHandler : IRequestHandler<SaveAnswersCommand, Unit>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
+
+    public SaveAnswersCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    {
+        _context = context;
+        _currentUser = currentUser;
+    }
+
+    public async Task<Unit> Handle(SaveAnswersCommand request, CancellationToken cancellationToken)
+    {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+
+        var attempt = await _context.AssessmentAttempts
+            .FirstOrDefaultAsync(t => t.Id == request.AttemptId, cancellationToken);
+
+        if (attempt is null)
+        {
+            throw new NotFoundException("Attempt", request.AttemptId);
+        }
+
+        if (attempt.StudentId != actor.Id)
+        {
+            throw new ForbiddenAccessException("You may only save your own answers.");
+        }
+
+        if (attempt.Status != AttemptStatus.InProgress)
+        {
+            throw new ConflictException("This attempt is no longer in progress.");
+        }
+
+        var validQuestionIds = await _context.AssessmentQuestions.AsNoTracking()
+            .Where(aq => aq.AssessmentId == attempt.AssessmentId)
+            .Select(aq => aq.QuestionId)
+            .ToListAsync(cancellationToken);
+        var valid = validQuestionIds.ToHashSet();
+
+        foreach (var input in request.Answers)
+        {
+            if (!valid.Contains(input.QuestionId))
+            {
+                throw new ValidationException("Answers", $"Question {input.QuestionId} is not part of this assessment.");
+            }
+
+            var existing = await _context.AttemptAnswers
+                .FirstOrDefaultAsync(a => a.AttemptId == attempt.Id && a.QuestionId == input.QuestionId, cancellationToken);
+
+            var payload = JsonSerializer.Serialize(input.SelectedOptionIds.Distinct().OrderBy(x => x));
+
+            if (existing is null)
+            {
+                _context.AttemptAnswers.Add(new AttemptAnswer
+                {
+                    AttemptId = attempt.Id,
+                    QuestionId = input.QuestionId,
+                    SelectedOptionIds = payload
+                });
+            }
+            else
+            {
+                existing.SelectedOptionIds = payload;
+            }
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Unit.Value;
+    }
+}

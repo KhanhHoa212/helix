@@ -1,0 +1,148 @@
+import { BookOpen, CalendarDays } from "lucide-react";
+
+interface ClassIdentityProps {
+  name: string;
+  courseName?: string | null;
+}
+
+export function ClassIdentity({ name, courseName }: ClassIdentityProps) {
+  return (
+    <div className="flex min-w-52 items-center gap-3">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-brand-50 text-brand-700">
+        <BookOpen size={18} aria-hidden="true" />
+      </span>
+      <span className="min-w-0">
+        <strong className="block truncate text-sm font-extrabold text-ink">
+          {name}
+        </strong>
+        <small className="mt-0.5 block truncate text-xs text-ink-muted">
+          {courseName || "Course not available"}
+        </small>
+      </span>
+    </div>
+  );
+}
+
+export function MentorIdentity({ name }: { name?: string | null }) {
+  const displayName = name?.trim() || "Not assigned";
+  const initials = name
+    ? name
+        .trim()
+        .split(/\s+/)
+        .slice(-2)
+        .map((part) => part[0])
+        .join("")
+        .toUpperCase()
+    : "—";
+
+  return (
+    <div className="flex min-w-40 items-center gap-2.5">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#eaf6f2] text-[11px] font-extrabold text-[#176b5b]">
+        {initials}
+      </span>
+      <span className={name ? "font-semibold text-ink" : "text-ink-muted"}>
+        {displayName}
+      </span>
+    </div>
+  );
+}
+
+interface EnrollmentMeterProps {
+  enrolled?: number | null;
+  capacity?: number | null;
+}
+
+export function EnrollmentMeter({ enrolled, capacity }: EnrollmentMeterProps) {
+  const current = Math.max(0, enrolled || 0);
+  const limit = Math.max(0, capacity || 0);
+  const percent =
+    limit > 0 ? Math.min(100, Math.round((current / limit) * 100)) : 0;
+
+  return (
+    <div className="min-w-28" aria-label={`${current} of ${limit} enrolled`}>
+      <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+        <strong className="text-ink">{current}</strong>
+        <span className="text-ink-subtle">of {limit}</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+        <span
+          className="block h-full rounded-full bg-brand-600"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+interface ScheduleSlot {
+  dayOfWeek: string;
+  startTime: string;
+  endTime: string;
+}
+
+const shortDays: Record<string, string> = {
+  Sunday: "Sun",
+  Monday: "Mon",
+  Tuesday: "Tue",
+  Wednesday: "Wed",
+  Thursday: "Thu",
+  Friday: "Fri",
+  Saturday: "Sat",
+};
+
+function shortTime(value: string) {
+  return value.slice(0, 5);
+}
+
+function translateLegacyPattern(pattern: string) {
+  const days: Record<string, string> = {
+    CN: "Sun",
+    T2: "Mon",
+    T3: "Tue",
+    T4: "Wed",
+    T5: "Thu",
+    T6: "Fri",
+    T7: "Sat",
+  };
+  return pattern.replace(/\b(CN|T[2-7])\b/g, (day) => days[day]);
+}
+
+function formatSlots(slots: ScheduleSlot[]) {
+  const groups = new Map<string, string[]>();
+  slots.forEach((slot) => {
+    const time = `${shortTime(slot.startTime)} - ${shortTime(slot.endTime)}`;
+    groups.set(time, [
+      ...(groups.get(time) || []),
+      shortDays[slot.dayOfWeek] || slot.dayOfWeek,
+    ]);
+  });
+  return [...groups.entries()]
+    .map(([time, days]) => `${days.join(", ")} (${time})`)
+    .join("; ");
+}
+
+export function ScheduleSummary({
+  pattern,
+  slots,
+}: {
+  pattern?: string | null;
+  slots?: ScheduleSlot[] | null;
+}) {
+  const summary = slots?.length
+    ? formatSlots(slots)
+    : pattern
+      ? translateLegacyPattern(pattern)
+      : null;
+  return (
+    <div className="flex min-w-44 items-start gap-2 text-sm">
+      <CalendarDays
+        className="mt-0.5 shrink-0 text-brand-600"
+        size={16}
+        aria-hidden="true"
+      />
+      <span className={summary ? "text-ink" : "text-ink-muted"}>
+        {summary || "Not scheduled"}
+      </span>
+    </div>
+  );
+}

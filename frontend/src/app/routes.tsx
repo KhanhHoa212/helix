@@ -32,6 +32,21 @@ const StudentGradesPage = lazy(
 const StudentProgressPage = lazy(
   () => import("@/features/student/pages/StudentProgressPage"),
 );
+const PlacementIntroPage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementIntroPage").then((module) => ({
+    default: module.PlacementIntroPage,
+  })),
+);
+const PlacementTakePage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementTakePage").then((module) => ({
+    default: module.PlacementTakePage,
+  })),
+);
+const PlacementResultPage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementResultPage").then((module) => ({
+    default: module.PlacementResultPage,
+  })),
+);
 const MentorDashboardPage = lazy(
   () => import("@/features/mentor/pages/MentorDashboardPage"),
 );
@@ -138,6 +153,15 @@ function AppRoutes() {
                 element={<StudentDashboardPage />}
               />
               <Route path={ROUTES.LEARNING_PROFILE} element={<LearningProfileWizard />} />
+              <Route path={ROUTES.STUDENT_PLACEMENT} element={<PlacementIntroPage />} />
+              <Route
+                path="/student/placement/take/:attemptId"
+                element={<PlacementTakePage />}
+              />
+              <Route
+                path="/student/placement/attempt/:attemptId/result"
+                element={<PlacementResultPage />}
+              />
               <Route path="/student/courses" element={<StudentCoursesPage />} />
               <Route path="/student/sessions" element={<StudentSessionsPage />} />
               <Route path="/student/assignments" element={<StudentAssignmentsPage />} />

@@ -1,0 +1,55 @@
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Assessments.DTOs;
+using Helix.Domain.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.Assessments.Commands.ArchiveAssessment;
+
+public class ArchiveAssessmentCommandHandler : IRequestHandler<ArchiveAssessmentCommand, AssessmentDto>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
+
+    public ArchiveAssessmentCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    {
+        _context = context;
+        _currentUser = currentUser;
+    }
+
+    public async Task<AssessmentDto> Handle(ArchiveAssessmentCommand request, CancellationToken cancellationToken)
+    {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+
+        var assessment = await _context.Assessments
+            .FirstOrDefaultAsync(a => a.Id == request.AssessmentId, cancellationToken);
+
+        if (assessment is null)
+        {
+            throw new NotFoundException("Assessment", request.AssessmentId);
+        }
+
+        if (assessment.UpdatedAt != request.ExpectedUpdatedAt)
+        {
+            throw new ConflictException("The assessment was modified by another user. Please reload and retry.");
+        }
+
+        if (assessment.Purpose == AssessmentPurpose.Placement)
+        {
+            AssessmentAccess.RequireCoordinator(actor);
+        }
+
+        assessment.Status = AssessmentStatus.Archived;
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var count = await _context.AssessmentQuestions.AsNoTracking()
+            .CountAsync(aq => aq.AssessmentId == assessment.Id, cancellationToken);
+
+        return new AssessmentDto(assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
+            assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
+            assessment.MaxAttempts, count, assessment.CreatedAt);
+    }
+}

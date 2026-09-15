@@ -15,6 +15,7 @@ export const API_ENDPOINTS = {
   REPORTS: '/reports',
   SKILL_AREAS: '/skillareas',
   STUDENT_PROFILE_ME: '/learningprofiles/me',
+  ASSESSMENTS: '/assessments',
   LOOKUPS: {
     LEARNING_LEVELS: '/lookups/learning-levels',
     DEVICE_OPTIONS: '/lookups/device-options',
@@ -27,6 +28,7 @@ export const ROUTES = {
   LOGIN: '/login',
   DASHBOARD: '/dashboard',
   STUDENT_DASHBOARD: '/student/dashboard',
+  STUDENT_PLACEMENT: '/student/placement',
   LEARNING_PROFILE: '/student/learning-profile',
   MENTOR_DASHBOARD: '/mentor/dashboard',
   MENTOR_SESSIONS: '/mentor/sessions',

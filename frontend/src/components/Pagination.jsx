@@ -5,7 +5,7 @@ import {
 } from "../shared/constants/pagination";
 
 const paginationButtonClasses =
-  "inline-flex min-h-9 min-w-9 items-center justify-center rounded-[var(--radius-sm)] border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 const inactivePaginationButtonClasses =
   "border-line bg-surface text-ink hover:border-brand-600 hover:text-brand-700";
 const activePaginationButtonClasses =
@@ -55,7 +55,7 @@ export default function Pagination({
 
   return (
     <nav
-      className="table-pagination flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3.5 text-sm text-ink-muted bg-surface/40"
+      className="table-pagination flex flex-wrap items-center justify-between gap-4 border-t border-line bg-white px-5 py-4 text-sm text-ink-muted"
       aria-label="Pagination"
     >
       <div className="flex flex-wrap items-center gap-3">
@@ -84,7 +84,7 @@ export default function Pagination({
             <select
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="border border-line rounded px-2 py-0.5 text-xs bg-white text-ink focus:outline-none focus:border-brand-600"
+              className="min-h-9 rounded-md border border-line bg-white px-2 py-1 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
               aria-label="Items per page"
             >
               {PAGE_SIZE_OPTIONS.map((opt) => (

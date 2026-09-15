@@ -11,8 +11,10 @@ import {
   StatusBadge,
   Toast,
 } from "../../components/UI";
+import ActionMenu from "../../components/ActionMenu";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import Pagination from "../../components/Pagination";
+import StatusFilterTabs from "../../components/StatusFilterTabs";
 import { ErrorState, SkeletonState } from "../../components/AsyncStates";
 import { classesApi } from "../../features/coordinator/api/classesApi";
 import { coursesApi } from "../../features/coordinator/api/coursesApi";
@@ -23,6 +25,20 @@ import {
 } from "../../shared/hooks/useApiResource";
 import { normalizeApiError } from "../../shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "../../shared/constants/pagination";
+import {
+  ClassIdentity,
+  EnrollmentMeter,
+  MentorIdentity,
+  ScheduleSummary,
+} from "../../features/coordinator/components/ClassDirectoryCells";
+
+const classStatuses = [
+  { value: "", label: "All classes" },
+  { value: "Upcoming", label: "Upcoming" },
+  { value: "InProgress", label: "In progress" },
+  { value: "Completed", label: "Completed" },
+  { value: "Archived", label: "Archived" },
+];
 
 const blank = {
   courseId: "",
@@ -48,6 +64,8 @@ export default function ClassesPage() {
   const [filters, setFilters] = useState({
     search: "",
     status: "",
+    programId: "",
+    mentorId: "",
     pageNumber: 1,
     pageSize: DEFAULT_PAGE_SIZE,
   });
@@ -59,8 +77,24 @@ export default function ClassesPage() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const resource = useApiResource(
-    (signal) => classesApi.list(filters, { signal }),
-    [filters.search, filters.status, filters.pageNumber, filters.pageSize],
+    (signal) =>
+      classesApi.list(
+        {
+          ...filters,
+          status: filters.status || undefined,
+          programId: filters.programId ? Number(filters.programId) : undefined,
+          mentorId: filters.mentorId ? Number(filters.mentorId) : undefined,
+        },
+        { signal },
+      ),
+    [
+      filters.search,
+      filters.status,
+      filters.programId,
+      filters.mentorId,
+      filters.pageNumber,
+      filters.pageSize,
+    ],
   );
   const courses = useApiResource(
     (signal) =>
@@ -73,6 +107,16 @@ export default function ClassesPage() {
   const mentors = useApiResource(
     (signal) => classesApi.availableMentors({ signal }),
     [],
+  );
+  const programOptions = Array.from(
+    new Map(
+      pageItems(courses.data)
+        .filter((course) => course.programId)
+        .map((course) => [
+          String(course.programId),
+          course.programName || `Program ${course.programId}`,
+        ]),
+    ),
   );
   const openForm = (item = null) => {
     setEditing(item || {});
@@ -165,21 +209,33 @@ export default function ClassesPage() {
       key: "name",
       label: "Class",
       render: (row) => (
-        <div className="cell-primary">
-          <strong>{row.name}</strong>
-          <small>{row.courseName}</small>
-        </div>
+        <ClassIdentity name={row.name} courseName={row.courseName} />
       ),
     },
     {
       key: "mentorName",
       label: "Mentor",
-      render: (row) => row.mentorName || "Not assigned",
+      render: (row) => <MentorIdentity name={row.mentorName} />,
     },
     {
       key: "capacity",
       label: "Enrollment",
-      render: (row) => `${row.activeEnrollmentsCount}/${row.capacity}`,
+      render: (row) => (
+        <EnrollmentMeter
+          enrolled={row.activeEnrollmentsCount}
+          capacity={row.capacity}
+        />
+      ),
+    },
+    {
+      key: "schedulePattern",
+      label: "Weekly schedule",
+      render: (row) => (
+        <ScheduleSummary
+          pattern={row.schedulePattern}
+          slots={row.scheduleSlots}
+        />
+      ),
     },
     {
       key: "status",
@@ -188,41 +244,36 @@ export default function ClassesPage() {
     },
     {
       key: "actions",
-      label: "Actions",
+      label: <span className="sr-only">Actions</span>,
       render: (row) => (
-        <div className="inline-actions">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={CalendarPlus}
-            onClick={() => {
-              setScheduling(row);
-              setSchedule({
-                ...blankSchedule,
-                startDate: row.startDate || "",
-                endDate: row.endDate || "",
-              });
-            }}
-          >
-            Schedule
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={Pencil}
-            onClick={() => openForm(row)}
-          >
-            Edit
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={Trash2}
-            onClick={() => setRemoving(row)}
-          >
-            Archive
-          </Button>
-        </div>
+        <ActionMenu
+          label={`Actions for ${row.name}`}
+          items={[
+            {
+              label: "Configure schedule",
+              icon: CalendarPlus,
+              onSelect: () => {
+                setScheduling(row);
+                setSchedule({
+                  ...blankSchedule,
+                  startDate: row.startDate || "",
+                  endDate: row.endDate || "",
+                });
+              },
+            },
+            {
+              label: "Edit class",
+              icon: Pencil,
+              onSelect: () => openForm(row),
+            },
+            {
+              label: "Archive class",
+              icon: Trash2,
+              tone: "danger",
+              onSelect: () => setRemoving(row),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -230,7 +281,7 @@ export default function ClassesPage() {
     <>
       <PageHeader
         eyebrow="COORDINATOR"
-        title="Class management"
+        title="Class Management"
         description="Manage classes, mentors, capacity, and recurring schedules."
         actions={
           <Button icon={Plus} onClick={() => openForm()}>
@@ -239,7 +290,21 @@ export default function ClassesPage() {
         }
       />
       <Section>
-        <div className="toolbar">
+        <StatusFilterTabs
+          items={classStatuses.map((item) => ({
+            ...item,
+            count:
+              item.value === filters.status && !resource.refreshing
+                ? resource.data?.totalCount
+                : undefined,
+          }))}
+          value={filters.status}
+          disabled={resource.loading}
+          onChange={(status) =>
+            setFilters((current) => ({ ...current, status, pageNumber: 1 }))
+          }
+        />
+        <div className="toolbar border-b border-line bg-white px-5 py-4">
           <SearchField
             value={filters.search}
             onChange={(search) =>
@@ -248,22 +313,40 @@ export default function ClassesPage() {
             placeholder="Search classes…"
           />
           <select
-            aria-label="Filter by status"
-            value={filters.status}
+            aria-label="Filter by program"
+            value={filters.programId}
             onChange={(event) =>
               setFilters((current) => ({
                 ...current,
-                status: event.target.value,
+                programId: event.target.value,
                 pageNumber: 1,
               }))
             }
           >
-            <option value="">All statuses</option>
-            {["Upcoming", "InProgress", "Completed", "Archived"].map(
-              (status) => (
-                <option key={status}>{status}</option>
-              ),
-            )}
+            <option value="">All programs</option>
+            {programOptions.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by mentor"
+            value={filters.mentorId}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                mentorId: event.target.value,
+                pageNumber: 1,
+              }))
+            }
+          >
+            <option value="">All mentors</option>
+            {(mentors.data || []).map((mentor) => (
+              <option key={mentor.id} value={mentor.id}>
+                {mentor.fullName || mentor.name}
+              </option>
+            ))}
           </select>
         </div>
         {resource.loading ? (

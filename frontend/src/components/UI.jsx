@@ -48,6 +48,38 @@ const noticeToneClasses = {
   warning:
     "inline-notice--warning border-[#f1dea7] border-l-[#d18b00] bg-[#fffaf0] text-[var(--yellow-800)]",
 };
+const statusValuesByTone = {
+  success: new Set([
+    "active",
+    "present",
+    "completed",
+    "returned",
+    "success",
+    "submitted",
+    "published",
+    "graded",
+    "done",
+  ]),
+  warning: new Set([
+    "pending",
+    "late",
+    "draft",
+    "grading",
+    "upcoming",
+    "warning",
+    "pastdue",
+  ]),
+  danger: new Set([
+    "inactive",
+    "absent",
+    "error",
+    "locked",
+    "needsmentor",
+    "dropped",
+    "cancelled",
+  ]),
+  info: new Set(["info", "excused", "transferred", "inprogress"]),
+};
 
 export function buttonClassName({
   variant = "primary",
@@ -99,32 +131,28 @@ export function Badge({ children, tone = "neutral" }) {
 }
 
 export function statusTone(status = "") {
-  const v = String(status).toLowerCase();
-  if (
-    ["active", "present", "completed", "returned", "success", "submitted"].some(
-      (x) => v.includes(x),
-    )
-  )
-    return "success";
-  if (
-    ["pending", "late", "draft", "grading", "upcoming", "warning"].some((x) =>
-      v.includes(x),
-    )
-  )
-    return "warning";
-  if (
-    ["inactive", "absent", "error", "locked", "needs mentor", "dropped"].some(
-      (x) => v.includes(x),
-    )
-  )
-    return "danger";
-  if (["info", "excused", "transferred"].some((x) => v.includes(x)))
-    return "info";
+  const value = String(status)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+  if (statusValuesByTone.success.has(value)) return "success";
+  if (statusValuesByTone.warning.has(value)) return "warning";
+  if (statusValuesByTone.danger.has(value)) return "danger";
+  if (statusValuesByTone.info.has(value)) return "info";
   return "neutral";
 }
 
+export function formatStatusLabel(status = "") {
+  const value = String(status).trim();
+  if (!value) return "Unknown";
+  return value
+    .replace(/[_-]+/g, " ")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/\s+/g, " ");
+}
+
 export function StatusBadge({ status }) {
-  return <Badge tone={statusTone(status)}>{status}</Badge>;
+  return <Badge tone={statusTone(status)}>{formatStatusLabel(status)}</Badge>;
 }
 
 export function PageHeader({
@@ -165,7 +193,9 @@ export function Section({
   className = "",
 }) {
   return (
-    <section className={`section ${className}`}>
+    <section
+      className={`section overflow-visible border border-line bg-white ${className}`}
+    >
       {(title || actions) && (
         <div className="section__header">
           <div>
@@ -229,7 +259,7 @@ export function Progress({ value, label, compact = false }) {
 }
 export function SearchField({ value, onChange, placeholder = "Search…" }) {
   return (
-    <label className="search-field relative flex min-w-[min(360px,100%)] flex-1 items-center">
+    <label className="search-field relative flex min-w-[min(320px,100%)] flex-[1_1_520px] items-center">
       <Search
         className="absolute left-3 text-ink-subtle"
         size={18}
@@ -301,13 +331,13 @@ export function DataTable({
   if (!rows?.length)
     return <EmptyState title={emptyTitle} description={emptyText} />;
   return (
-    <div className="table-wrap w-full overflow-x-auto">
-      <table className="data-table min-w-[720px] w-full border-collapse">
+    <div className="table-wrap w-full overflow-x-auto border-y border-line bg-white">
+      <table className="data-table min-w-[760px] w-full border-collapse">
         <thead>
           <tr>
             {columns.map((col) => (
               <th
-                className="h-[42px] whitespace-nowrap border-b border-solid border-line-dark bg-surface-muted px-[13px] py-0 text-left text-[10px] uppercase tracking-[0.055em] text-ink-muted"
+                className="h-11 whitespace-nowrap border-0 border-b border-solid border-line bg-[#eef8f7] px-4 py-0 text-left text-[10px] font-extrabold uppercase tracking-[0.07em] text-brand-900"
                 key={col.key}
               >
                 {col.label}
@@ -318,14 +348,18 @@ export function DataTable({
         <tbody>
           {rows.map((row, index) => (
             <tr
-              className="last:[&>td]:border-b-0 hover:bg-[#fbfcfd]"
+              className="group last:[&>td]:border-b-0 hover:bg-[#f8fcfc]"
               key={rowKey ? row[rowKey] : row.id || row.code || index}
             >
               {columns.map((col) => (
                 <td
-                  className="min-h-[55px] border-b border-solid border-line p-[13px] align-middle text-[13px] text-ink-muted"
+                  className="h-[68px] border-0 border-b border-solid border-line px-4 py-3 align-middle text-[13px] text-ink-muted transition-colors"
                   key={col.key}
-                  data-label={col.label}
+                  data-label={
+                    typeof col.label === "string"
+                      ? col.label
+                      : col.dataLabel || ""
+                  }
                 >
                   {col.render ? col.render(row, index) : row[col.key]}
                 </td>

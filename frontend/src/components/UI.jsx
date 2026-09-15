@@ -489,9 +489,9 @@ export function Toast({
       : tone === "danger"
         ? AlertTriangle
         : Info;
-  return (
+  const toast = (
     <div
-      className={`toast toast--${tone} fixed right-6 top-[86px] z-[100] grid min-w-[310px] max-w-[440px] grid-cols-[auto_1fr_auto] items-center gap-[10px] overflow-hidden rounded-sm border border-solid border-line border-l-4 bg-white px-[14px] pb-[17px] pt-[13px] text-[13px] font-[650] shadow-md ${tone === "danger" ? "border-l-[var(--red-700)]" : "border-l-[var(--green-700)]"}`}
+      className={`toast toast--${tone} fixed right-6 top-[86px] z-[10050] grid min-w-[310px] max-w-[440px] grid-cols-[auto_1fr_auto] items-center gap-[10px] overflow-hidden rounded-sm border border-solid border-line border-l-4 bg-white px-[14px] pb-[17px] pt-[13px] text-[13px] font-[650] shadow-md ${tone === "danger" ? "border-l-[var(--red-700)]" : "border-l-[var(--green-700)]"}`}
       role={tone === "danger" ? "alert" : "status"}
       aria-live={tone === "danger" ? "assertive" : "polite"}
     >
@@ -516,6 +516,9 @@ export function Toast({
       ) : null}
     </div>
   );
+  return typeof document === "undefined"
+    ? toast
+    : createPortal(toast, document.body);
 }
 function labelFieldControls(node, labelId, messageId) {
   if (!React.isValidElement(node)) return node;

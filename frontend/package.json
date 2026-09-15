@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview --host 0.0.0.0",
     "lint": "eslint .",
-    "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,json,md}\" \"tsconfig.json\"",
-    "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,json,md}\" \"tsconfig.json\"",
+    "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,ts,json,md}\" \"tsconfig.json\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,ts,json,md}\" \"tsconfig.json\"",
     "test:routes": "node scripts/render-previews.mjs",
     "test:quality": "node scripts/quality-audit.mjs",
     "test:e2e": "node scripts/browser-audit.mjs",
@@ -25,17 +25,19 @@
   },
   "dependencies": {
     "@react-oauth/google": "^0.12.2",
+    "@tanstack/react-query": "^5.102.8",
     "axios": "^1.12.2",
     "lucide-react": "0.546.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",
-    "react-router-dom": "7.18.3"
+    "react-router-dom": "7.18.3",
+    "sonner": "^2.0.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "5.2.0",
+    "@vitejs/plugin-react": "^6.1.1",
     "autoprefixer": "10.4.21",
     "eslint": "^10.7.0",
     "eslint-plugin-react-hooks": "^7.1.1",
@@ -48,6 +50,6 @@
     "tailwindcss": "3.4.19",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.70.0",
-    "vite": "7.3.6"
+    "vite": "^8.3.0"
   }
 }

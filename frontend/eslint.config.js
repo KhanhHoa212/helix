@@ -49,7 +49,13 @@ export default [
     },
   },
   {
-    files: ["scripts/**/*.mjs", "vite.config.js", "eslint.config.js"],
+    files: [
+      "scripts/**/*.mjs",
+      "vite.config.ts",
+      "tailwind.config.js",
+      "postcss.config.js",
+      "eslint.config.js",
+    ],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",

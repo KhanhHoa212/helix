@@ -1,0 +1,47 @@
+import client from "@/shared/api/client";
+import type {
+  ApiRequestConfig,
+  MutationResult,
+  PagedResponse,
+} from "@/shared/types/api";
+import type {
+  Program,
+  ProgramDetail,
+  ProgramInput,
+  ProgramListParams,
+} from "@/features/coordinator/types";
+
+export const programsApi = {
+  list: async (
+    params: ProgramListParams = {},
+    config: ApiRequestConfig = {},
+  ): Promise<PagedResponse<Program>> =>
+    (
+      await client.get<PagedResponse<Program>>("/programs", {
+        ...config,
+        params,
+      })
+    ).data,
+  get: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<ProgramDetail> =>
+    (await client.get<ProgramDetail>(`/programs/${id}`, config)).data,
+  create: async (
+    input: ProgramInput,
+    config: ApiRequestConfig = {},
+  ): Promise<Program> =>
+    (await client.post<Program>("/programs", input, config)).data,
+  update: async (
+    id: number,
+    input: ProgramInput,
+    config: ApiRequestConfig = {},
+  ): Promise<Program> =>
+    (await client.put<Program>(`/programs/${id}`, { ...input, id }, config))
+      .data,
+  delete: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<MutationResult> =>
+    (await client.delete<MutationResult>(`/programs/${id}`, config)).data,
+};

@@ -1,5 +1,7 @@
+import { twMerge } from "tailwind-merge";
+
 export type ClassValue = string | false | null | undefined;
 
 export function cn(...values: ClassValue[]): string {
-  return values.filter(Boolean).join(" ");
+  return twMerge(values.filter(Boolean).join(" "));
 }

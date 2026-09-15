@@ -15,7 +15,7 @@ export default function ConfirmDialog({
   title: string;
   description?: string;
   confirmLabel?: string;
-  tone?: string;
+  tone?: "danger" | "primary" | "secondary" | "ghost" | "light";
   busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;

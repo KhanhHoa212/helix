@@ -24,41 +24,43 @@ import {
 import { cn } from "@/shared/utils/cn";
 
 const buttonBaseClasses =
-  "button inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[5px] border border-solid border-transparent px-4 py-[9px] text-[14px] font-[760] no-underline transition-[background,border-color,transform,box-shadow] duration-150 active:enabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-[0.48]";
+  "inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[5px] border border-solid border-transparent px-4 py-[9px] text-[14px] font-[760] no-underline transition-[background,border-color,transform,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:enabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-[0.48]";
 const buttonVariantClasses: Record<string, string> = {
   primary:
-    "button--primary border-accent-600 bg-accent-600 text-white shadow-[0_2px_0_rgba(157,67,17,0.14)] hover:enabled:border-accent-700 hover:enabled:bg-accent-700",
-  secondary:
-    "button--secondary border-brand-700 bg-white text-brand-800 hover:bg-brand-50",
+    "border-accent-600 bg-accent-600 text-white shadow-[0_2px_0_rgba(157,67,17,0.14)] hover:enabled:border-accent-700 hover:enabled:bg-accent-700",
+  secondary: "border-brand-700 bg-white text-brand-800 hover:bg-brand-50",
   ghost:
-    "button--ghost border-transparent bg-transparent px-2 text-brand-800 hover:bg-brand-50",
-  light:
-    "button--light border-[rgba(255,255,255,0.55)] bg-white text-brand-900",
-  danger: "button--danger",
+    "border-transparent bg-transparent px-2 text-brand-800 hover:bg-brand-50",
+  light: "border-[rgba(255,255,255,0.55)] bg-white text-brand-900",
+  danger:
+    "border-[var(--red-700)] bg-[var(--red-700)] text-white hover:enabled:brightness-90",
 };
 const buttonSizeClasses: Record<string, string> = {
-  sm: "button--sm min-h-[34px] px-[11px] py-1.5 text-[12px]",
-  md: "button--md",
-  lg: "button--lg min-h-12 px-5 py-[11px]",
+  sm: "min-h-[34px] px-[11px] py-1.5 text-[12px]",
+  md: "",
+  lg: "min-h-12 px-5 py-[11px]",
 };
 const badgeToneClasses: Record<string, string> = {
-  success:
-    "badge--success border-[#c5e7d4] bg-[var(--green-100)] text-[var(--green-700)]",
-  warning:
-    "badge--warning border-[#f0dc9d] bg-[var(--yellow-100)] text-[var(--yellow-800)]",
-  danger:
-    "badge--danger border-[#efc7c5] bg-[var(--red-100)] text-[var(--red-700)]",
-  info: "badge--info border-[#c5e1ef] bg-brand-100 text-brand-800",
-  neutral: "badge--neutral border-[#dbe2e6] bg-[#edf1f3] text-ink-muted",
+  success: "border-[#c5e7d4] bg-[var(--green-100)] text-[var(--green-700)]",
+  warning: "border-[#f0dc9d] bg-[var(--yellow-100)] text-[var(--yellow-800)]",
+  danger: "border-[#efc7c5] bg-[var(--red-100)] text-[var(--red-700)]",
+  info: "border-[#c5e1ef] bg-brand-100 text-brand-800",
+  neutral: "border-[#dbe2e6] bg-[#edf1f3] text-ink-muted",
 };
 const noticeToneClasses: Record<string, string> = {
-  info: "inline-notice--info border-[#c6dfe9] border-l-brand-700 bg-brand-50 text-brand-900",
+  info: "border-[#c6dfe9] border-l-brand-700 bg-brand-50 text-brand-900",
   danger:
-    "inline-notice--danger border-[#efcbc8] border-l-[var(--red-700)] bg-[#fff7f6] text-[var(--red-700)]",
+    "border-[#efcbc8] border-l-[var(--red-700)] bg-[#fff7f6] text-[var(--red-700)]",
   success:
-    "inline-notice--success border-[#cbe8d7] border-l-[var(--green-700)] bg-[#f2fbf6] text-[var(--green-700)]",
+    "border-[#cbe8d7] border-l-[var(--green-700)] bg-[#f2fbf6] text-[var(--green-700)]",
   warning:
-    "inline-notice--warning border-[#f1dea7] border-l-[#d18b00] bg-[#fffaf0] text-[var(--yellow-800)]",
+    "border-[#f1dea7] border-l-[#d18b00] bg-[#fffaf0] text-[var(--yellow-800)]",
+};
+const toastToneClasses: Record<Exclude<Tone, "neutral">, string> = {
+  success: "border-l-[var(--green-700)] text-[var(--green-700)]",
+  danger: "border-l-[var(--red-700)] text-[var(--red-700)]",
+  warning: "border-l-[#d18b00] text-[var(--yellow-800)]",
+  info: "border-l-brand-700 text-brand-900",
 };
 const statusValuesByTone = {
   success: new Set([
@@ -97,8 +99,8 @@ type IconComponent = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
 type Tone = "success" | "warning" | "danger" | "info" | "neutral";
 
 interface ButtonClassNameOptions {
-  variant?: string;
-  size?: string;
+  variant?: "primary" | "secondary" | "ghost" | "light" | "danger";
+  size?: "sm" | "md" | "lg";
   className?: string;
 }
 
@@ -109,16 +111,16 @@ export function buttonClassName({
 }: ButtonClassNameOptions = {}) {
   return cn(
     buttonBaseClasses,
-    buttonVariantClasses[variant] || `button--${variant}`,
-    buttonSizeClasses[size] || `button--${size}`,
+    buttonVariantClasses[variant],
+    buttonSizeClasses[size],
     className,
   );
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
-  variant?: string;
-  size?: string;
+  variant?: "primary" | "secondary" | "ghost" | "light" | "danger";
+  size?: "sm" | "md" | "lg";
   icon?: IconComponent | null;
 }
 
@@ -153,7 +155,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "badge inline-flex min-h-6 items-center justify-center whitespace-nowrap rounded-full border border-solid border-transparent px-[9px] py-[3px] text-[10px] font-extrabold",
+        "inline-flex min-h-6 items-center justify-center whitespace-nowrap rounded-full border border-solid border-transparent px-[9px] py-[3px] text-[10px] font-extrabold",
         badgeToneClasses[tone] || badgeToneClasses.neutral,
       )}
     >
@@ -207,20 +209,60 @@ export function PageHeader({
   meta,
 }: PageHeaderProps) {
   return (
-    <header className={cn("page-header", `page-header--${variant}`)}>
-      <div className="page-header__copy">
-        {breadcrumbs ? <div className="breadcrumbs">{breadcrumbs}</div> : null}
-        {eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}
-        <h1>{title}</h1>
-        {description ? <p>{description}</p> : null}
-        {meta ? <div className="page-header__meta">{meta}</div> : null}
+    <header
+      className={cn(
+        "relative mb-7 flex items-start justify-between gap-8 overflow-hidden",
+        variant === "welcome" &&
+          "min-h-[220px] items-center border-y border-line bg-[linear-gradient(105deg,#073b66_0%,#0b4f85_70%,#1683d2_100%)] px-8 py-9 text-white",
+      )}
+    >
+      <div className="relative z-[1] min-w-0">
+        {breadcrumbs ? (
+          <div className="mb-2.5 text-xs text-ink-subtle">{breadcrumbs}</div>
+        ) : null}
+        {eyebrow ? (
+          <div
+            className={cn(
+              "text-[10px] font-extrabold uppercase tracking-[0.12em] text-brand-700",
+              variant === "welcome" && "text-blue-100",
+            )}
+          >
+            {eyebrow}
+          </div>
+        ) : null}
+        <h1
+          className={cn(
+            "mb-[9px] mt-1 text-[clamp(28px,3vw,40px)] font-extrabold leading-[1.1] text-ink",
+            variant === "welcome" && "text-white",
+          )}
+        >
+          {title}
+        </h1>
+        {description ? (
+          <p
+            className={cn(
+              "m-0 max-w-[760px] leading-relaxed text-ink-muted",
+              variant === "welcome" && "text-white/80",
+            )}
+          >
+            {description}
+          </p>
+        ) : null}
+        {meta ? <div className="mt-4">{meta}</div> : null}
       </div>
-      {actions ? <div className="page-header__actions">{actions}</div> : null}
+      {actions ? (
+        <div className="relative z-[1] flex flex-wrap justify-end gap-2.5 pt-[7px]">
+          {actions}
+        </div>
+      ) : null}
       {variant === "welcome" ? (
-        <div className="page-header__architecture" aria-hidden="true">
-          <i />
-          <i />
-          <i />
+        <div
+          className="pointer-events-none absolute inset-y-0 right-0 w-[38%] opacity-30"
+          aria-hidden="true"
+        >
+          <i className="absolute bottom-[-20%] right-[8%] h-[86%] w-[34%] skew-y-[-8deg] border border-white/40" />
+          <i className="absolute bottom-[-28%] right-[34%] h-[72%] w-[28%] skew-y-[9deg] border border-white/30" />
+          <i className="absolute right-[14%] top-[15%] h-20 w-20 rounded-full border border-white/30" />
         </div>
       ) : null}
     </header>
@@ -245,20 +287,28 @@ export function Section({
   return (
     <section
       className={cn(
-        "section overflow-visible border border-line bg-white",
+        "mb-6 overflow-visible rounded-md border border-line bg-white shadow-sm",
         className,
       )}
     >
       {(title || actions) && (
-        <div className="section__header">
+        <div className="flex min-h-[70px] items-center justify-between gap-5 border-b border-line px-[21px] py-[18px]">
           <div>
-            {title ? <h2>{title}</h2> : null}
-            {description ? <p>{description}</p> : null}
+            {title ? (
+              <h2 className="m-0 text-[17px] font-bold text-ink">{title}</h2>
+            ) : null}
+            {description ? (
+              <p className="mb-0 mt-1.5 text-[13px] text-ink-muted">
+                {description}
+              </p>
+            ) : null}
           </div>
-          {actions ? <div className="section__actions">{actions}</div> : null}
+          {actions ? (
+            <div className="flex items-center gap-2">{actions}</div>
+          ) : null}
         </div>
       )}
-      <div className="section__body">{children}</div>
+      <div className="p-5">{children}</div>
     </section>
   );
 }
@@ -272,14 +322,30 @@ interface MetricItem {
 
 export function MetricStrip({ items }: { items: MetricItem[] }) {
   return (
-    <div className="metric-strip" role="list">
+    <div
+      className="mb-6 grid grid-cols-1 rounded-md border border-line bg-white shadow-sm sm:grid-cols-2 lg:grid-cols-4"
+      role="list"
+    >
       {items.map((item) => (
-        <div className="metric-strip__item" key={item.label} role="listitem">
-          <div className="metric-strip__label">{item.label}</div>
-          <div className="metric-strip__value">{item.value}</div>
+        <div
+          className="flex min-h-[126px] flex-col justify-center border-b border-line px-6 py-[22px] last:border-b-0 sm:border-r sm:[&:nth-child(2n)]:border-r-0 lg:border-b-0 lg:[&:nth-child(2n)]:border-r lg:last:border-r-0"
+          key={item.label}
+          role="listitem"
+        >
+          <div className="text-xs font-semibold text-ink-muted">
+            {item.label}
+          </div>
+          <div className="my-2.5 text-[32px] font-extrabold leading-none text-brand-900">
+            {item.value}
+          </div>
           {item.note ? (
             <div
-              className={`metric-strip__note ${item.tone ? `text-${item.tone}` : ""}`}
+              className={cn(
+                "text-[11px] text-ink-subtle",
+                item.tone === "warning" && "text-[var(--yellow-800)]",
+                item.tone === "danger" && "text-[var(--red-700)]",
+                item.tone === "success" && "text-[var(--green-700)]",
+              )}
             >
               {item.note}
             </div>
@@ -300,17 +366,18 @@ export function Progress({
 }) {
   const safeValue = Math.min(100, Math.max(0, value));
   return (
-    <div
-      className={`progress min-w-[120px] ${compact ? "progress--compact" : ""}`}
-    >
+    <div className="min-w-[120px]">
       {label ? (
-        <div className="progress__meta mb-[7px] flex items-center justify-between gap-3 text-[11px] text-ink-muted">
+        <div className="mb-[7px] flex items-center justify-between gap-3 text-[11px] text-ink-muted">
           <span>{label}</span>
           <strong className="text-brand-800">{safeValue}%</strong>
         </div>
       ) : null}
       <div
-        className={`progress__track h-[7px] overflow-hidden rounded-[1px] bg-[#e5eaed] ${compact ? "h-[5px]" : ""}`}
+        className={cn(
+          "h-[7px] overflow-hidden rounded-[1px] bg-[#e5eaed]",
+          compact && "h-[5px]",
+        )}
         role="progressbar"
         aria-label={label || "Progress"}
         aria-valuemin={0}
@@ -335,14 +402,14 @@ export function SearchField({
   placeholder?: string;
 }) {
   return (
-    <label className="search-field relative flex min-w-[min(320px,100%)] flex-[1_1_520px] items-center">
+    <label className="relative flex min-w-[min(320px,100%)] flex-[1_1_520px] items-center">
       <Search
         className="absolute left-3 text-ink-subtle"
         size={18}
         aria-hidden="true"
       />
       <input
-        className="pl-10"
+        className={`${fieldControlClassName} pl-10`}
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
         placeholder={placeholder}
@@ -386,7 +453,7 @@ export function Tabs({
   };
   return (
     <div
-      className="tabs mb-5 flex gap-7 overflow-x-auto border-b border-solid border-line [scrollbar-width:none]"
+      className="mb-5 flex gap-7 overflow-x-auto border-b border-solid border-line [scrollbar-width:none]"
       role="tablist"
       aria-label={label}
     >
@@ -400,7 +467,10 @@ export function Tabs({
             role="tab"
             aria-selected={active === key}
             tabIndex={active === key ? 0 : -1}
-            className={`relative min-h-[46px] flex-none border-0 bg-transparent px-0.5 py-0 text-[13px] font-bold text-ink-muted ${active === key ? "is-active text-brand-800" : ""}`}
+            className={cn(
+              "relative min-h-[46px] flex-none border-0 bg-transparent px-0.5 py-0 text-[13px] font-bold text-ink-muted after:absolute after:inset-x-0 after:bottom-[-1px] after:h-[3px] after:bg-transparent after:content-['']",
+              active === key && "text-brand-800 after:bg-brand-700",
+            )}
             onKeyDown={(event) => handleKeyDown(event, index)}
             onClick={() => onChange?.(key)}
           >
@@ -437,8 +507,8 @@ export function DataTable<T extends object>({
   if (!rows?.length)
     return <EmptyState title={emptyTitle} description={emptyText} />;
   return (
-    <div className="table-wrap w-full overflow-x-auto border-y border-line bg-white">
-      <table className="data-table min-w-[760px] w-full border-collapse">
+    <div className="w-full overflow-x-auto border-y border-line bg-white">
+      <table className="w-full min-w-[760px] border-collapse">
         <thead>
           <tr>
             {columns.map((col) => (
@@ -500,9 +570,9 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="empty-state grid min-h-[230px] place-content-center place-items-center p-[35px] text-center">
+    <div className="grid min-h-[230px] place-content-center place-items-center p-[35px] text-center">
       <div
-        className="empty-state__icon grid h-[49px] w-[49px] place-items-center rounded-full bg-brand-50 text-brand-700"
+        className="grid h-[49px] w-[49px] place-items-center rounded-full bg-brand-50 text-brand-700"
         aria-hidden="true"
       >
         <Inbox size={24} />
@@ -586,19 +656,19 @@ export function Modal({
   if (!open) return null;
   return createPortal(
     <div
-      className="modal-backdrop fixed inset-0 z-[9999] grid place-items-center bg-slate-950/60 backdrop-blur-sm p-4 md:p-6 overflow-y-auto"
+      className="fixed inset-0 z-[9999] grid place-items-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm md:p-6"
       role="presentation"
       onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
     >
       <div
         ref={dialogRef}
-        className={`modal modal--${size} my-auto max-h-[min(840px,calc(100vh-48px))] overflow-auto rounded-xl bg-white shadow-2xl border border-line ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`}
+        className={`my-auto max-h-[min(840px,calc(100vh-48px))] overflow-auto rounded-xl bg-white shadow-2xl border border-line ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
         aria-describedby={description ? "modal-description" : undefined}
       >
-        <div className="modal__header sticky top-0 z-[2] flex items-start justify-between gap-4 border-b border-solid border-line bg-white/95 backdrop-blur-sm px-[22px] py-5 rounded-t-xl">
+        <div className="sticky top-0 z-[2] flex items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm">
           <div>
             <h2
               className="m-0 text-[20px] font-bold text-ink"
@@ -619,16 +689,16 @@ export function Modal({
           </div>
           <button
             type="button"
-            className="icon-button"
+            className="inline-grid h-[38px] w-[38px] place-items-center rounded-sm border border-transparent bg-transparent p-0 text-ink-muted hover:bg-brand-50 hover:text-brand-800"
             onClick={onClose}
             aria-label="Close dialog"
           >
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <div className="modal__body p-[22px]">{children}</div>
+        <div className="p-[22px]">{children}</div>
         {footer ? (
-          <div className="modal__footer sticky bottom-0 flex justify-end gap-[9px] border-t border-solid border-line bg-white px-[22px] py-[15px] rounded-b-xl">
+          <div className="sticky bottom-0 flex justify-end gap-[9px] rounded-b-xl border-t border-solid border-line bg-white px-[22px] py-[15px]">
             {footer}
           </div>
         ) : null}
@@ -661,12 +731,15 @@ export function Toast({
   const Icon =
     tone === "success"
       ? CheckCircle2
-      : tone === "danger"
+      : tone === "danger" || tone === "warning"
         ? AlertTriangle
         : Info;
   const toast = (
     <div
-      className={`toast toast--${tone} fixed right-6 top-[86px] z-[10050] grid min-w-[310px] max-w-[440px] grid-cols-[auto_1fr_auto] items-center gap-[10px] overflow-hidden rounded-sm border border-solid border-line border-l-4 bg-white px-[14px] pb-[17px] pt-[13px] text-[13px] font-[650] shadow-md ${tone === "danger" ? "border-l-[var(--red-700)]" : "border-l-[var(--green-700)]"}`}
+      className={cn(
+        "fixed right-6 top-[86px] z-[10050] grid min-w-[310px] max-w-[440px] grid-cols-[auto_1fr_auto] items-center gap-[10px] overflow-hidden rounded-sm border border-solid border-line border-l-4 bg-white px-[14px] pb-[17px] pt-[13px] text-[13px] font-[650] shadow-md max-sm:inset-x-4 max-sm:right-auto max-sm:min-w-0",
+        toastToneClasses[tone],
+      )}
       role={tone === "danger" ? "alert" : "status"}
       aria-live={tone === "danger" ? "assertive" : "polite"}
     >
@@ -684,7 +757,7 @@ export function Toast({
       ) : null}
       {duration > 0 && onClose ? (
         <span
-          className="toast__progress pointer-events-none absolute inset-x-0 bottom-0 h-1 origin-left bg-current"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-1 origin-left animate-[toast-progress_linear_forwards] bg-current motion-reduce:hidden"
           style={{ animationDuration: `${duration}ms` }}
           aria-hidden="true"
         />
@@ -697,10 +770,17 @@ export function Toast({
 }
 type FieldElementProps = {
   children?: ReactNode;
+  className?: string;
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
 };
+
+export const fieldControlClassName =
+  "min-h-11 w-full rounded-sm border border-line-dark bg-white px-3 py-2.5 text-ink transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-ink-subtle";
+
+export const filterControlClassName =
+  "min-h-11 min-w-40 rounded-sm border border-line-dark bg-white px-3 py-2.5 text-ink transition-[border-color,box-shadow] focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-ink-subtle";
 
 function labelFieldControls(
   node: ReactNode,
@@ -718,6 +798,11 @@ function labelFieldControls(
         .filter(Boolean)
         .join(" ") || undefined;
     return React.cloneElement(element, {
+      className: cn(
+        fieldControlClassName,
+        element.type === "textarea" && "resize-y",
+        element.props.className,
+      ),
       "aria-labelledby":
         element.props["aria-label"] || element.props["aria-labelledby"]
           ? element.props["aria-labelledby"]
@@ -753,13 +838,8 @@ export function Field({
   const messageId = useId();
   const hasMessage = Boolean(error || hint);
   return (
-    <div
-      className={`field grid min-w-0 gap-[7px] ${error ? "field--error" : ""}`}
-    >
-      <span
-        id={labelId}
-        className="field__label text-[13px] font-[720] text-ink"
-      >
+    <div className="grid min-w-0 gap-[7px]">
+      <span id={labelId} className="text-[13px] font-[720] text-ink">
         {label}
         {required ? (
           <b className="text-[var(--red-700)]" aria-hidden="true">
@@ -774,7 +854,7 @@ export function Field({
       {error ? (
         <span
           id={messageId}
-          className="field__error text-[12px] leading-[1.45] text-[var(--red-700)]"
+          className="text-[12px] leading-[1.45] text-[var(--red-700)]"
           role="alert"
         >
           {error}
@@ -782,7 +862,7 @@ export function Field({
       ) : hint ? (
         <span
           id={messageId}
-          className="field__hint text-[12px] leading-[1.45] text-ink-subtle"
+          className="text-[12px] leading-[1.45] text-ink-subtle"
         >
           {hint}
         </span>
@@ -842,7 +922,7 @@ export function UploadZone({
     onChange?.(file);
   };
   return (
-    <label className="upload-zone flex min-h-[190px] cursor-pointer flex-col items-center justify-center gap-[7px] rounded-sm border border-dashed border-[#aebdc5] bg-surface-muted p-7 text-center text-brand-700 hover:border-brand-600 hover:bg-brand-50">
+    <label className="flex min-h-[190px] cursor-pointer flex-col items-center justify-center gap-[7px] rounded-sm border border-dashed border-[#aebdc5] bg-surface-muted p-7 text-center text-brand-700 hover:border-brand-600 hover:bg-brand-50">
       <UploadCloud size={28} />
       <strong className="text-ink">{title}</strong>
       <span className="text-ink-subtle">{description}</span>
@@ -857,7 +937,7 @@ export function UploadZone({
       />
       {selected ? <small role="status">Selected: {selected.name}</small> : null}
       {error ? (
-        <small className="text-danger" role="alert">
+        <small className="text-[var(--red-700)]" role="alert">
           {error}
         </small>
       ) : null}
@@ -882,7 +962,7 @@ export function InlineNotice({
         : Info;
   return (
     <div
-      className={`inline-notice mb-[18px] grid grid-cols-[auto_1fr] items-start gap-[11px] rounded-sm border border-solid border-l-[3px] px-[14px] py-[13px] ${noticeToneClasses[tone] || noticeToneClasses.info}`}
+      className={`mb-[18px] grid grid-cols-[auto_1fr] items-start gap-[11px] rounded-sm border border-solid border-l-[3px] px-[14px] py-[13px] ${noticeToneClasses[tone] || noticeToneClasses.info}`}
       role={tone === "danger" ? "alert" : "status"}
     >
       <Icon size={19} aria-hidden="true" />
@@ -910,12 +990,18 @@ export function ListLink({
   onClick?: () => void;
 }) {
   return (
-    <button type="button" className="list-link" onClick={onClick}>
-      <span>
-        <strong>{title}</strong>
-        {meta ? <small>{meta}</small> : null}
+    <button
+      type="button"
+      className="flex min-h-[62px] w-full items-center justify-between gap-4 border-0 border-b border-line bg-transparent px-1 py-3 text-left text-ink-muted transition-colors last:border-b-0 hover:bg-brand-50"
+      onClick={onClick}
+    >
+      <span className="grid min-w-0 gap-1">
+        <strong className="text-[13px] text-ink">{title}</strong>
+        {meta ? (
+          <small className="text-[11px] text-ink-subtle">{meta}</small>
+        ) : null}
       </span>
-      <span className="list-link__right">
+      <span className="flex shrink-0 items-center gap-2 text-xs">
         {right}
         <ChevronRight size={18} />
       </span>

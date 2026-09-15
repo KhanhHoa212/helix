@@ -167,7 +167,7 @@ export default function GradingPage() {
       key: "actions",
       label: "Actions",
       render: (row) => (
-        <div className="inline-actions">
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" icon={Save} onClick={() => openGrade(row)}>
             {row.currentGrade ? "Correct grade" : "Grade"}
           </Button>
@@ -272,7 +272,7 @@ export default function GradingPage() {
           </>
         }
       >
-        <div className="form-grid">
+        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Score" required>
             <input
               type="number"
@@ -323,7 +323,7 @@ export default function GradingPage() {
         ) : !(history.data || []).length ? (
           <EmptyState title="No grade history" />
         ) : (
-          <div className="history-list">
+          <div className="grid gap-2">
             {(history.data ?? []).map((item: Grade) => (
               <article key={item.id}>
                 <strong>

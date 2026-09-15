@@ -192,10 +192,12 @@ try {
     "/admin",
     "/admin/users",
     "/admin/audit",
+    "/coordinator",
     "/coordinator/programs",
     "/coordinator/courses",
     "/coordinator/classes",
     "/coordinator/sessions",
+    "/mentor",
     "/mentor/classes",
     "/mentor/session",
     "/mentor/attendance",
@@ -424,8 +426,10 @@ try {
     waitUntil: "networkidle",
   });
   if (
-    !(await timetablePage.locator(".timetable-grid").count()) ||
-    !(await timetablePage.locator(".timetable-mobile").count())
+    !(await timetablePage
+      .locator('[data-testid="timetable-desktop"]')
+      .count()) ||
+    !(await timetablePage.locator('[data-testid="timetable-mobile"]').count())
   )
     findings.pageErrors.push(
       "Weekly timetable did not render its desktop and mobile schedule boards.",

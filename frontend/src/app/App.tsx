@@ -86,6 +86,9 @@ const GradingPage = lazy(() => import("@/features/mentor/pages/GradingPage"));
 const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
 );
+const HopeSchoolDashboardPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
+);
 const MyCoursesPage = lazy(
   () => import("@/features/student/pages/MyCoursesPage"),
 );
@@ -125,7 +128,12 @@ const queryClient = new QueryClient({
 });
 const Shell = ({ children, view }: { children: ReactNode; view: string }) => (
   <AppShell>
-    <div className={`route-canvas route-canvas--${view}`}>{children}</div>
+    <div
+      className="relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
+      data-view={view}
+    >
+      {children}
+    </div>
   </AppShell>
 );
 const Guarded = ({
@@ -490,10 +498,7 @@ function AppRoutes() {
         path="/hope-school"
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school">
-            <UnavailableState
-              title="Hope School workspace"
-              description="No representative workflow is currently exposed by the server."
-            />
+            <HopeSchoolDashboardPage />
           </Guarded>
         }
       />

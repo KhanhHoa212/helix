@@ -17,6 +17,7 @@ import {
   StatusBadge,
   Toast,
   UploadZone,
+  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -249,7 +250,7 @@ export default function AssignmentsPage() {
       key: "title",
       label: "Assignment",
       render: (row) => (
-        <div className="cell-primary">
+        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
           <strong>{row.title}</strong>
           <small>
             {row.className} · Due {new Date(row.deadline).toLocaleString()}
@@ -268,7 +269,7 @@ export default function AssignmentsPage() {
       key: "actions",
       label: "Actions",
       render: (row) => (
-        <div className="inline-actions">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="ghost"
@@ -334,8 +335,9 @@ export default function AssignmentsPage() {
         }
       />
       <Section>
-        <div className="toolbar">
+        <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
           <select
+            className={filterControlClassName}
             aria-label="Filter assignments by status"
             value={filters.status}
             onChange={(event) =>
@@ -415,7 +417,7 @@ export default function AssignmentsPage() {
           </>
         }
       >
-        <div className="form-grid">
+        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Class" required>
             <select
               value={form.classId}
@@ -495,7 +497,7 @@ export default function AssignmentsPage() {
             />
           </Field>
           <Field label="Submission options">
-            <label className="checkbox">
+            <label className="inline-flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={form.allowResubmission}
@@ -538,7 +540,7 @@ export default function AssignmentsPage() {
         <Button disabled={!attachment || busy} onClick={uploadAttachment}>
           {busy ? "Uploading…" : "Upload attachment"}
         </Button>
-        <div className="attachment-list">
+        <div className="grid gap-2">
           {(attachments.data || []).map((item) => (
             <div key={item.id}>
               <span>{item.fileName}</span>

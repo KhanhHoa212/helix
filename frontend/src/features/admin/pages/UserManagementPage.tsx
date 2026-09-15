@@ -9,6 +9,7 @@ import {
   Section,
   StatusBadge,
   Toast,
+  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -90,7 +91,7 @@ export default function UserManagementPage() {
       key: "fullName",
       label: "Name",
       render: (row) => (
-        <div className="cell-primary">
+        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
           <strong>{row.fullName}</strong>
           <small>{row.email}</small>
         </div>
@@ -106,7 +107,7 @@ export default function UserManagementPage() {
       key: "actions",
       label: "Actions",
       render: (row) => (
-        <div className="inline-actions">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="ghost"
@@ -135,13 +136,14 @@ export default function UserManagementPage() {
         }
       />
       <Section>
-        <div className="toolbar">
+        <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
           <SearchField
             value={filters.searchTerm}
             onChange={(value) => changeFilter("searchTerm", value)}
             placeholder="Search by name or email…"
           />
           <select
+            className={filterControlClassName}
             aria-label="Filter by role"
             value={filters.role}
             onChange={(event) =>
@@ -154,6 +156,7 @@ export default function UserManagementPage() {
             ))}
           </select>
           <select
+            className={filterControlClassName}
             aria-label="Filter by status"
             value={filters.status}
             onChange={(event) =>

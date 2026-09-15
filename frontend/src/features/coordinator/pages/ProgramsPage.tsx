@@ -10,6 +10,7 @@ import {
   Section,
   StatusBadge,
   Toast,
+  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -133,7 +134,7 @@ export default function ProgramsPage() {
       key: "name",
       label: "Program",
       render: (row) => (
-        <div className="cell-primary">
+        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
           <strong>{row.name}</strong>
           <small>{row.description || "No description"}</small>
         </div>
@@ -154,7 +155,7 @@ export default function ProgramsPage() {
       key: "actions",
       label: "Actions",
       render: (row) => (
-        <div className="inline-actions">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="ghost"
@@ -188,7 +189,7 @@ export default function ProgramsPage() {
         }
       />
       <Section>
-        <div className="toolbar">
+        <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
           <SearchField
             value={filters.search}
             onChange={(search) =>
@@ -201,6 +202,7 @@ export default function ProgramsPage() {
             placeholder="Search programs…"
           />
           <select
+            className={filterControlClassName}
             aria-label="Filter by status"
             value={filters.status}
             onChange={(event) =>
@@ -268,7 +270,7 @@ export default function ProgramsPage() {
           </>
         }
       >
-        <div className="form-grid">
+        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Program name" required>
             <input
               value={form.name}

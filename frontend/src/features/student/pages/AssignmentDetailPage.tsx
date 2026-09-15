@@ -154,7 +154,7 @@ export default function AssignmentDetailPage() {
       />
       <Section title="Instructions">
         <p>{assignment.instructions || "No instructions provided."}</p>
-        <div className="attachment-list">
+        <div className="grid gap-2">
           {(attachments.data || []).map((item) => (
             <Button
               key={item.id}
@@ -172,7 +172,7 @@ export default function AssignmentDetailPage() {
         description={`Maximum ${assignment.maxSubmissionFiles} files, 10 MB per file.`}
       >
         {current ? (
-          <div className="submission-summary">
+          <div className="mb-5 grid gap-3 rounded-md border border-line bg-surface-muted p-4">
             <StatusBadge status={current.status || "Unknown"} />
             <p>{current.textResponse || "No text response."}</p>
             {current.files.map((item) => (
@@ -204,7 +204,7 @@ export default function AssignmentDetailPage() {
             ) : null}
           </div>
         ) : canSubmit ? (
-          <div className="form-grid">
+          <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
             <Field label="Text response">
               <textarea
                 rows={6}
@@ -212,10 +212,13 @@ export default function AssignmentDetailPage() {
                 onChange={(event) => setTextResponse(event.target.value)}
               />
             </Field>
-            <div className="form-grid__full">
+            <div className="col-span-full max-md:col-auto">
               <UploadZone maxSizeMb={10} onChange={addFile} />
               {files.map((file, index) => (
-                <div key={`${file.name}-${index}`} className="file-row">
+                <div
+                  key={`${file.name}-${index}`}
+                  className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-1 py-2 last:border-b-0"
+                >
                   <span>{file.name}</span>
                   <Button
                     size="sm"

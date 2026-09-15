@@ -180,7 +180,7 @@ function blankForm(day?: CalendarDay, slot = 0): SessionForm {
 function CalendarGlyph() {
   return (
     <svg
-      className="timetable-glyph timetable-glyph--calendar"
+      className="h-14 w-14 drop-shadow-[0_7px_10px_rgba(8,102,193,0.18)] max-sm:h-[46px] max-sm:w-[46px]"
       viewBox="0 0 48 48"
       aria-hidden="true"
     >
@@ -248,9 +248,9 @@ function SessionCard({
         : "Upcoming";
   const edit = () => editable && onEdit(session);
   return (
-    <div className="timetable-session-wrap">
+    <div className="w-full min-w-0">
       <article
-        className={`timetable-session timetable-session--${state} ${editable ? "is-editable" : ""}`}
+        className={`relative grid min-w-0 content-start gap-[3px] rounded-[5px] border border-l-[3px] border-[#d7e4ec] bg-white px-[7px] pb-1.5 pt-[7px] text-brand-950 shadow-[0_3px_9px_rgba(24,79,112,0.07)] outline-none focus-visible:ring-2 focus-visible:ring-brand-500/20 ${state === "upcoming" ? "border-l-[#ff9d42]" : state === "absent" ? "border-l-[#f05c64]" : "border-l-[#21b96d]"} ${editable ? "cursor-pointer hover:border-brand-500" : ""}`}
         aria-label={`${session.className}, ${session.sessionDate}, ${session.startTime} to ${session.endTime}${editable ? ", open to edit" : ""}`}
         role={editable ? "button" : undefined}
         tabIndex={editable ? 0 : undefined}
@@ -262,8 +262,10 @@ function SessionCard({
           }
         }}
       >
-        <header>
-          <strong>{session.className}</strong>
+        <header className="flex items-center justify-between gap-1">
+          <strong className="overflow-hidden text-ellipsis text-[9px] text-brand-700">
+            {session.className}
+          </strong>
           {session.meetingLink ? (
             <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[7px] font-extrabold leading-none whitespace-nowrap text-emerald-700">
               <i
@@ -274,13 +276,19 @@ function SessionCard({
             </span>
           ) : null}
         </header>
-        <h3>{session.notes || "Learning session"}</h3>
-        <p>
+        <h3 className="m-0 overflow-hidden text-ellipsis whitespace-nowrap text-[9px] leading-tight">
+          {session.notes || "Learning session"}
+        </h3>
+        <p className="m-0 overflow-hidden text-ellipsis whitespace-nowrap text-[7px] text-ink-muted">
           with <b>{session.mentorName}</b>
         </p>
-        <footer>
-          <span>{statusLabel}</span>
-          <time>{`${session.startTime} - ${session.endTime}`}</time>
+        <footer className="mt-px flex items-center justify-between gap-1">
+          <span
+            className={`rounded-[3px] px-1 py-0.5 text-[6px] font-extrabold ${state === "upcoming" ? "bg-[#fff1df] text-[#c86d18]" : state === "absent" ? "bg-[#ffe8e8] text-[#c84048]" : "bg-[#e6faed] text-[#178948]"}`}
+          >
+            {statusLabel}
+          </span>
+          <time className="rounded-[3px] bg-[#f0f5f8] px-1 py-0.5 text-[6px] text-[#5d7483]">{`${session.startTime} - ${session.endTime}`}</time>
         </footer>
       </article>
     </div>
@@ -451,19 +459,25 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     (_, index) => new Date().getFullYear() - 1 + index,
   );
   return (
-    <div className={`weekly-timetable weekly-timetable--${role.toLowerCase()}`}>
-      <header className="weekly-timetable__hero">
+    <div className="w-full text-brand-950">
+      <header className="grid min-h-[108px] grid-cols-[auto_1fr] items-center gap-4 rounded-[7px] border-b border-t-[3px] border-b-brand-700/15 border-t-brand-600 bg-[linear-gradient(105deg,rgba(255,255,255,0.96),rgba(237,248,255,0.92)_62%,rgba(255,244,235,0.86))] px-5 py-[17px] shadow-[0_7px_22px_rgba(15,72,106,0.06)] max-sm:gap-2.5 max-sm:p-3.5">
         <CalendarGlyph />
         <div>
-          <h1>{roleContent[role].title}</h1>
-          <div className="weekly-timetable__notes">
-            <p>
-              <b>i</b>
+          <h1 className="mb-[3px] mt-1 text-[clamp(24px,2.2vw,34px)] font-extrabold tracking-[-0.035em] max-sm:text-2xl">
+            {roleContent[role].title}
+          </h1>
+          <div className="grid gap-1 text-[10px] text-ink-subtle">
+            <p className="m-0 flex items-start gap-1.5 text-xs max-sm:text-[11px]">
+              <b className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-brand-100 text-[9px] text-brand-800">
+                i
+              </b>
               <strong>Note:</strong> These activities do not include
               extracurricular activities.
             </p>
-            <p>
-              <b>i</b>
+            <p className="m-0 flex items-start gap-1.5 text-xs max-sm:text-[11px]">
+              <b className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-brand-100 text-[9px] text-brand-800">
+                i
+              </b>
               <strong>Scope:</strong> The timetable includes official sessions
               for the selected week.
             </p>
@@ -471,10 +485,16 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         </div>
       </header>
 
-      <section className="timetable-toolbar" aria-label="Timetable filters">
-        <label>
-          <span>YEAR</span>
+      <section
+        className="mt-3 flex items-end gap-3 rounded-[7px] border border-brand-800/15 bg-white/95 px-3.5 py-3 shadow-[0_6px_16px_rgba(15,72,106,0.05)] max-sm:grid max-sm:grid-cols-[92px_1fr] max-sm:p-2.5"
+        aria-label="Timetable filters"
+      >
+        <label className="grid gap-[5px]">
+          <span className="text-[9px] font-extrabold tracking-[0.08em] text-ink-subtle">
+            YEAR
+          </span>
           <select
+            className="min-h-[38px] w-[108px] rounded-[5px] bg-white text-xs max-sm:w-full"
             aria-label="Academic year"
             value={calendar.year}
             onChange={(event) => selectYear(Number(event.target.value))}
@@ -486,9 +506,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             ))}
           </select>
         </label>
-        <label>
-          <span>WEEK</span>
+        <label className="grid gap-[5px]">
+          <span className="text-[9px] font-extrabold tracking-[0.08em] text-ink-subtle">
+            WEEK
+          </span>
           <select
+            className="min-h-[38px] w-auto min-w-[210px] rounded-[5px] bg-white text-xs max-sm:w-full max-sm:min-w-0"
             aria-label="Week"
             value={calendar.weekIndex}
             onChange={(event) => selectWeek(Number(event.target.value))}
@@ -501,7 +524,11 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           </select>
         </label>
         {coordinator ? (
-          <Button icon={Plus} onClick={() => openCreate()}>
+          <Button
+            className="ml-auto max-sm:col-span-full max-sm:ml-0 max-sm:w-full"
+            icon={Plus}
+            onClick={() => openCreate()}
+          >
             Create session
           </Button>
         ) : null}
@@ -513,18 +540,28 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : (
         <>
-          <div className="timetable-scroll">
+          <div
+            className="mt-2.5 overflow-auto rounded-t-[7px] border border-brand-800/15 bg-white/80 shadow-[0_9px_24px_rgba(15,72,106,0.07)] max-[900px]:hidden"
+            data-testid="timetable-desktop"
+          >
             <section
-              className="timetable-grid timetable-grid--ten"
+              className="grid min-w-[1260px] grid-cols-[96px_repeat(7,minmax(158px,1fr))]"
               aria-label={roleContent[role].title}
             >
-              <div className="timetable-grid__corner">
+              <div className="sticky left-0 top-0 z-[5] grid min-h-[52px] place-content-center border-r border-white/25 bg-gradient-to-b from-[#118ee4] to-[#0665cf] text-center text-[9px] text-white">
                 <span>SLOT / WEEK</span>
               </div>
               {days.map((day) => (
-                <div className="timetable-grid__day" key={day.key}>
-                  <strong>{day.short}</strong>
-                  <span>{day.label}</span>
+                <div
+                  className="sticky top-0 z-[3] grid min-h-[52px] place-content-center border-l border-white/20 bg-gradient-to-b from-[#118ee4] to-[#0665cf] text-center text-white"
+                  key={day.key}
+                >
+                  <strong className="text-[10px] tracking-[0.04em]">
+                    {day.short}
+                  </strong>
+                  <span className="mt-0.5 text-[9px] text-[#d8efff]">
+                    {day.label}
+                  </span>
                 </div>
               ))}
               {slotStarts.map((start, slotIndex) => {
@@ -549,10 +586,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 return (
                   <React.Fragment key={start}>
                     <div
-                      className={`timetable-grid__slot ${slotSessions.length ? "has-session" : ""}`}
+                      className="sticky left-0 z-[2] grid min-h-[var(--timetable-row-height)] content-center gap-[3px] border-b border-r border-[#d9e7ef] bg-[#f7fbfe] px-3 py-2.5"
                       style={rowStyle}
                     >
-                      <strong>Slot {slotIndex + 1}</strong>
+                      <strong className="text-[10px] text-brand-900">
+                        Slot {slotIndex + 1}
+                      </strong>
                     </div>
                     {days.map((day) => {
                       const cellSessions = slotSessions.filter(
@@ -560,7 +599,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                       );
                       return (
                         <div
-                          className={`timetable-grid__cell ${cellSessions.length ? "has-session" : ""}`}
+                          className={`group relative grid min-h-[var(--timetable-row-height)] place-items-center border-b border-r border-[#dce8ef] p-[5px] text-[10px] text-[#9bb0bd] ${cellSessions.length ? "items-stretch bg-gradient-to-br from-[#f9fcff] to-white p-1" : "bg-white/70"}`}
                           style={rowStyle}
                           key={`${day.key}-${start}`}
                         >
@@ -578,7 +617,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                           ) : coordinator ? (
                             <button
                               type="button"
-                              className="timetable-grid__add"
+                              className="grid h-7 w-7 place-items-center rounded-[5px] border border-dashed border-[#9fc8df] bg-[#f5fbff] text-brand-600 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                               onClick={() => openCreate(day, slotIndex)}
                               aria-label={`Create session on ${day.long}, slot ${slotIndex + 1}`}
                             >
@@ -597,8 +636,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           </div>
 
           <section
-            className="timetable-mobile"
+            className="hidden gap-3 max-[900px]:grid"
             aria-label={`${roleContent[role].title} mobile view`}
+            data-testid="timetable-mobile"
           >
             {days.map((day) => {
               const daySessions = sessions
@@ -607,19 +647,30 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   left.startTime.localeCompare(right.startTime),
                 );
               return (
-                <article className="timetable-mobile__day" key={day.key}>
-                  <header>
-                    <span>
-                      <strong>{day.long}</strong>
-                      <small>{day.label}</small>
+                <article
+                  className="overflow-hidden rounded-[7px] border border-line bg-white"
+                  key={day.key}
+                >
+                  <header className="flex items-center justify-between gap-3 border-b border-line bg-brand-50 px-4 py-3">
+                    <span className="grid gap-0.5">
+                      <strong className="text-sm text-brand-900">
+                        {day.long}
+                      </strong>
+                      <small className="text-[10px] text-ink-subtle">
+                        {day.label}
+                      </small>
                     </span>
                     {coordinator ? (
-                      <button type="button" onClick={() => openCreate(day, 0)}>
+                      <button
+                        className="inline-flex min-h-9 items-center gap-1 rounded border border-brand-600 bg-white px-2.5 text-xs font-bold text-brand-800"
+                        type="button"
+                        onClick={() => openCreate(day, 0)}
+                      >
                         <Plus size={14} /> Add session
                       </button>
                     ) : null}
                   </header>
-                  <div>
+                  <div className="grid gap-2 p-3">
                     {daySessions.length ? (
                       daySessions.map((session) => (
                         <SessionCard
@@ -630,7 +681,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                         />
                       ))
                     ) : (
-                      <p>No sessions scheduled</p>
+                      <p className="m-0 py-3 text-center text-xs text-ink-subtle">
+                        No sessions scheduled
+                      </p>
                     )}
                   </div>
                 </article>
@@ -638,17 +691,18 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             })}
           </section>
 
-          <footer className="timetable-legend">
-            <span>
-              <i className="is-attended" /> <b>(completed):</b> Session
-              completed successfully
+          <footer className="grid grid-cols-3 gap-3 rounded-b-[7px] border border-t-0 border-brand-800/15 bg-white/90 px-4 py-[13px] max-sm:grid-cols-1">
+            <span className="flex items-center gap-[7px] text-[9px] text-ink-subtle">
+              <i className="h-[9px] w-[9px] rounded-full bg-[#26b96b]" />{" "}
+              <b>(completed):</b> Session completed successfully
             </span>
-            <span>
-              <i className="is-upcoming" /> <b>(upcoming):</b> Session has not
-              taken place yet
+            <span className="flex items-center gap-[7px] text-[9px] text-ink-subtle">
+              <i className="h-[9px] w-[9px] rounded-full bg-[#ff9d42]" />{" "}
+              <b>(upcoming):</b> Session has not taken place yet
             </span>
-            <span>
-              <i className="is-empty" /> <b>(-):</b> No schedule data available
+            <span className="flex items-center gap-[7px] text-[9px] text-ink-subtle">
+              <i className="h-[9px] w-[9px] rounded-full border border-[#bdcbd4] bg-[#e9eff3]" />{" "}
+              <b>(-):</b> No schedule data available
             </span>
           </footer>
           <Pagination
@@ -697,7 +751,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           </>
         }
       >
-        <div className="form-grid timetable-session-form">
+        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Class" required>
             <select
               value={form.classId}

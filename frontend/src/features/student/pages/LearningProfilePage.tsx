@@ -145,7 +145,7 @@ export default function LearningProfilePage() {
         description="Keep your goals, level, schedule, skills, and device access up to date."
       />
       <Section>
-        <div className="form-grid">
+        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Preferred schedule" required>
             <select
               value={currentForm.preferredSchedule}
@@ -212,7 +212,7 @@ export default function LearningProfilePage() {
               onChange={(event) => change("learningGoals", event.target.value)}
             />
           </Field>
-          <div className="form-actions">
+          <div className="col-span-full mt-5 flex items-center justify-end gap-[9px] max-md:col-auto">
             <Button
               icon={Save}
               disabled={

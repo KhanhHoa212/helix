@@ -191,7 +191,7 @@ export default function SessionDetailPage() {
       key: "actions",
       label: "Actions",
       render: (item) => (
-        <div className="inline-actions">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="ghost"
@@ -267,17 +267,17 @@ export default function SessionDetailPage() {
           />
         ) : (
           <>
-            <div className="detail-summary">
-              <div>
-                <strong>{selected.className}</strong>
-                <small>
+            <div className="mb-5 flex min-h-[74px] items-center justify-between border border-line bg-white px-[18px] py-[13px]">
+              <div className="grid gap-1">
+                <strong className="text-ink">{selected.className}</strong>
+                <small className="text-ink-subtle">
                   {selected.sessionDate} · {selected.startTime} –{" "}
                   {selected.endTime}
                 </small>
               </div>
               <StatusBadge status={selected.status || "Unknown"} />
             </div>
-            <div className="form-grid">
+            <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
               <Field label="Meeting link">
                 <input
                   type="url"
@@ -305,7 +305,7 @@ export default function SessionDetailPage() {
                   }
                 />
               </Field>
-              <div className="form-actions">
+              <div className="col-span-full mt-5 flex items-center justify-end gap-[9px] max-md:col-auto">
                 <Button disabled={busy} onClick={save}>
                   {busy ? "Saving…" : "Save teaching information"}
                 </Button>

@@ -265,7 +265,13 @@ function SessionCard({
         <header>
           <strong>{session.className}</strong>
           {session.meetingLink ? (
-            <span className="timetable-session__materials">Online</span>
+            <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[7px] font-extrabold leading-none whitespace-nowrap text-emerald-700">
+              <i
+                className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_2px_rgba(16,185,129,0.14)]"
+                aria-hidden="true"
+              />
+              Online
+            </span>
           ) : null}
         </header>
         <h3>{session.notes || "Learning session"}</h3>
@@ -277,11 +283,6 @@ function SessionCard({
           <time>{`${session.startTime} - ${session.endTime}`}</time>
         </footer>
       </article>
-      {session.meetingLink ? (
-        <small className="timetable-session__online">
-          <i /> Online
-        </small>
-      ) : null}
     </div>
   );
 }

@@ -13648,25 +13648,6 @@ body:has(.route-canvas--student-timetable) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.timetable-session__materials {
-  position: absolute;
-  right: 5px;
-  bottom: 5px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: 3px;
-  color: #d86d2d;
-  background: #fff4e8;
-  font-size: 6px;
-  font-weight: 800;
-}
-.timetable-session__materials svg {
-  width: 10px;
-  height: 10px;
-}
 .timetable-session-form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -14268,22 +14249,6 @@ body:has(.route-canvas--admin-timetable) {
   font-weight: 800;
   white-space: nowrap;
 }
-.timetable-grid--ten .timetable-session header .timetable-session__materials {
-  position: static;
-  width: auto;
-  height: auto;
-  display: inline-flex;
-  margin-left: auto;
-  padding: 2px 5px;
-  border: 1px solid #f4d7b1;
-  border-radius: 6px;
-  color: #df8426;
-  background: #fff9f1;
-  font-size: 6px;
-  line-height: 1.2;
-  font-weight: 800;
-  white-space: nowrap;
-}
 .timetable-grid--ten .timetable-session > p {
   overflow: hidden;
   margin: 0;
@@ -14326,21 +14291,6 @@ body:has(.route-canvas--admin-timetable) {
 .timetable-session--upcoming footer span {
   color: #d27612;
   background: #fff0d3 !important;
-}
-.timetable-session__online {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #314f72;
-  font-size: 9px;
-  font-weight: 700;
-}
-.timetable-session__online i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #25bf56;
-  box-shadow: 0 0 0 2px rgba(37, 191, 86, 0.13);
 }
 @media (max-width: 900px) {
   .timetable-session-wrap {
@@ -14461,25 +14411,6 @@ body:has(.route-canvas--admin-timetable) {
   .timetable-mobile .timetable-session {
     width: 100%;
     max-width: none;
-  }
-  .timetable-mobile .timetable-session__online {
-    justify-self: center;
-  }
-  .timetable-mobile .timetable-session header .timetable-session__materials {
-    position: static;
-    width: auto;
-    height: auto;
-    display: inline-flex;
-    margin-left: auto;
-    padding: 2px 5px;
-    border: 1px solid #f4d7b1;
-    border-radius: 6px;
-    color: #df8426;
-    background: #fff9f1;
-    font-size: 6px;
-    line-height: 1.2;
-    font-weight: 800;
-    white-space: nowrap;
   }
   .timetable-legend {
     height: auto;

@@ -49,11 +49,13 @@ export default {
       screens: {
         xs: "360px",
       },
+      keyframes: {
+        "toast-progress": {
+          from: { transform: "scaleX(1)" },
+          to: { transform: "scaleX(0)" },
+        },
+      },
     },
-  },
-  // The imported HELIX design owns its reset so visual parity is preserved.
-  corePlugins: {
-    preflight: false,
   },
   plugins: [],
 };

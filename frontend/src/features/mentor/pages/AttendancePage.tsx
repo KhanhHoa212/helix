@@ -6,6 +6,7 @@ import {
   PageHeader,
   Section,
   Toast,
+  fieldControlClassName,
 } from "@/components/ui";
 import {
   EmptyState,
@@ -134,9 +135,12 @@ export default function AttendancePage() {
           <EmptyState title="No enrolled students" />
         ) : (
           <>
-            <div className="attendance-list">
+            <div className="grid gap-2">
               {pageItems(resource.data).map((row) => (
-                <article key={row.studentId} className="attendance-row">
+                <article
+                  key={row.studentId}
+                  className="grid grid-cols-[minmax(180px,1fr)_minmax(220px,1fr)] items-center gap-4 border-b border-line px-2 py-3 last:border-b-0 max-md:grid-cols-1"
+                >
                   <div>
                     <strong>{row.studentName}</strong>
                     <small>
@@ -144,6 +148,7 @@ export default function AttendancePage() {
                     </small>
                   </div>
                   <select
+                    className={fieldControlClassName}
                     aria-label={`Attendance status for ${row.studentName}`}
                     value={row.status}
                     disabled={

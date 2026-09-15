@@ -10,6 +10,7 @@ import {
   Section,
   StatusBadge,
   Toast,
+  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
@@ -353,7 +354,7 @@ export default function ClassesPage() {
             }))
           }
         />
-        <div className="toolbar border-b border-line bg-white px-5 py-4">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-line bg-white px-5 py-4 max-sm:[&>*]:w-full">
           <SearchField
             value={filters.search}
             onChange={(search) =>
@@ -366,6 +367,7 @@ export default function ClassesPage() {
             placeholder="Search classes…"
           />
           <select
+            className={filterControlClassName}
             aria-label="Filter by program"
             value={filters.programId}
             onChange={(event) =>
@@ -384,6 +386,7 @@ export default function ClassesPage() {
             ))}
           </select>
           <select
+            className={filterControlClassName}
             aria-label="Filter by mentor"
             value={filters.mentorId}
             onChange={(event) =>
@@ -455,7 +458,7 @@ export default function ClassesPage() {
           </>
         }
       >
-        <div className="form-grid">
+        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Course" required>
             <select
               value={form.courseId}
@@ -575,7 +578,7 @@ export default function ClassesPage() {
           </>
         }
       >
-        <div className="weekday-picker">
+        <div className="mb-5 grid grid-cols-7 gap-2 max-sm:grid-cols-4">
           {[
             "Sunday",
             "Monday",
@@ -588,7 +591,7 @@ export default function ClassesPage() {
             <button
               type="button"
               key={day}
-              className={schedule.daysOfWeek.includes(day) ? "is-active" : ""}
+              className={`min-h-10 rounded border px-2 text-xs font-bold ${schedule.daysOfWeek.includes(day) ? "border-brand-700 bg-brand-700 text-white" : "border-line bg-white text-ink-muted hover:bg-brand-50"}`}
               aria-pressed={schedule.daysOfWeek.includes(day)}
               onClick={() => toggleDay(day)}
             >
@@ -596,7 +599,7 @@ export default function ClassesPage() {
             </button>
           ))}
         </div>
-        <div className="form-grid">
+        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Start date" required>
             <input
               type="date"

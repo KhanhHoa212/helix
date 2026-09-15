@@ -66,7 +66,7 @@ export default function Pagination({
 
   return (
     <nav
-      className="table-pagination flex flex-wrap items-center justify-between gap-4 border-t border-line bg-white px-5 py-4 text-sm text-ink-muted"
+      className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-white px-5 py-4 text-sm text-ink-muted"
       aria-label="Pagination"
     >
       <div className="flex flex-wrap items-center gap-3">

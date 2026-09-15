@@ -6,6 +6,8 @@ import {
   PageHeader,
   Section,
   StatusBadge,
+  fieldControlClassName,
+  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
@@ -125,7 +127,7 @@ export default function AuditLogPage() {
       key: "entity",
       label: "Target",
       render: (row) => (
-        <div className="cell-primary">
+        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
           <strong>
             {row.entityName || row.entityEmail || "Unknown target"}
           </strong>
@@ -140,7 +142,7 @@ export default function AuditLogPage() {
       key: "actor",
       label: "Actor",
       render: (row) => (
-        <div className="cell-primary">
+        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
           <strong>{row.actorName || "System"}</strong>
           <small>
             {row.actorEmail ||
@@ -181,8 +183,9 @@ export default function AuditLogPage() {
         }
       />
       <Section>
-        <div className="toolbar">
+        <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
           <select
+            className={filterControlClassName}
             aria-label="Filter audit records by action"
             value={filters.action}
             onChange={(event) => setFilter("action", event.target.value)}
@@ -195,6 +198,7 @@ export default function AuditLogPage() {
             ))}
           </select>
           <select
+            className={filterControlClassName}
             aria-label="Filter audit records by date"
             value={filters.datePreset}
             onChange={(event) =>
@@ -206,9 +210,10 @@ export default function AuditLogPage() {
             <option value="7days">Last 7 days</option>
             <option value="month">This month</option>
           </select>
-          <label className="field table-filter-field">
+          <label className="grid min-w-40 gap-1.5">
             <span>Actor user ID</span>
             <input
+              className={fieldControlClassName}
               inputMode="numeric"
               value={filters.actorUserId}
               aria-invalid={actorInvalid}
@@ -220,6 +225,7 @@ export default function AuditLogPage() {
             ) : null}
           </label>
           <select
+            className={filterControlClassName}
             aria-label="Audit records per page"
             value={filters.pageSize}
             onChange={(event) =>

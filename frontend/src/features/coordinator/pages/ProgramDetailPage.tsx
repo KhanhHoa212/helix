@@ -65,7 +65,7 @@ export default function ProgramDetailPage() {
         meta={<StatusBadge status={program.status || "Unknown"} />}
       />
       <Section title="Program details">
-        <dl className="detail-grid">
+        <dl className="grid grid-cols-2 gap-4 max-sm:grid-cols-1 [&_dd]:m-0 [&_dd]:text-sm [&_dt]:text-[10px] [&_dt]:font-bold [&_dt]:uppercase [&_dt]:tracking-wider [&_dt]:text-ink-subtle">
           <div>
             <dt>Start date</dt>
             <dd>{program.startDate || "Not set"}</dd>

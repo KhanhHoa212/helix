@@ -28,6 +28,7 @@ import BrandLogo from "@/components/common/BrandLogo";
 import { Bot, ClipboardList } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UserRole } from "@/features/auth/types";
+import { cn } from "@/shared/utils/cn";
 
 type PortalKey = "admin" | "coordinator" | "mentor" | "student" | "hope-school";
 interface NavItem {
@@ -171,12 +172,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [roleMenu]);
 
   return (
-    <div className="app-shell app-shell--header-nav">
-      <header className="global-header">
-        <div className="global-header__brand-line" />
-        <div className="global-header__inner">
+    <div className="min-h-screen bg-canvas">
+      <header className="sticky top-0 z-[60] border-b border-line bg-white/[0.98]">
+        <div className="relative h-1 bg-brand-600 after:block after:h-1 after:w-[94px] after:bg-accent-600 after:content-['']" />
+        <div className="mx-auto flex h-[74px] w-full max-w-[min(1530px,100vw)] items-center gap-6 px-[clamp(20px,3vw,48px)] max-xl:gap-[15px] max-xl:px-[22px] max-[1080px]:h-[66px]">
           <button
-            className="global-header__menu"
+            className="hidden h-[38px] w-[38px] place-items-center border-0 bg-transparent text-brand-900 max-[1080px]:grid"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
             aria-expanded={mobileOpen}
@@ -186,7 +187,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </button>
 
           <button
-            className="global-header__logo"
+            className="flex items-center border-0 bg-transparent p-0"
             type="button"
             onClick={() => navigate(getDefaultRouteForRole(accountRole))}
             aria-label="Go to overview"
@@ -195,29 +196,43 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </button>
 
           <div
-            className="global-header__role"
+            className="grid min-w-[86px] gap-px border-l border-line pl-[21px] leading-[1.1] max-xl:hidden"
             aria-label={`${meta.role} workspace`}
           >
-            <span>Workspace</span>
-            <strong>{meta.shortRole}</strong>
+            <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-ink-subtle">
+              Workspace
+            </span>
+            <strong className="text-xs text-brand-900">{meta.shortRole}</strong>
           </div>
 
-          <nav className="global-nav" aria-label="Primary navigation">
+          <nav
+            className="ml-2.5 flex self-stretch items-stretch gap-1 max-xl:ml-0 max-[1080px]:hidden"
+            aria-label="Primary navigation"
+          >
             {nav.map(({ to, label }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={to === `/${role}`}
-                className={({ isActive }) => (isActive ? "is-active" : "")}
+                className={({ isActive }) =>
+                  cn(
+                    "relative flex min-w-[86px] items-center justify-center whitespace-nowrap px-3.5 text-[13px] font-semibold text-ink-muted no-underline hover:bg-brand-50 hover:text-brand-800 max-xl:min-w-[72px] max-xl:px-2.5",
+                    isActive &&
+                      "font-extrabold text-brand-900 after:absolute after:inset-x-3.5 after:bottom-[-1px] after:h-1 after:bg-brand-600 after:content-['']",
+                  )
+                }
               >
                 {label}
               </NavLink>
             ))}
           </nav>
 
-          <div className="global-header__tools">
+          <div className="ml-auto flex min-w-0 items-center gap-[7px]">
             <button
-              className={`header-search ${searchOpen ? "is-open" : ""}`}
+              className={cn(
+                "flex min-h-[38px] min-w-32 items-center gap-2 rounded-[3px] border border-line bg-surface-muted px-[9px] pl-[11px] text-xs text-ink-muted hover:border-brand-500 hover:bg-brand-50 hover:text-brand-900 max-xl:w-[39px] max-xl:min-w-[39px] max-xl:justify-center max-xl:p-0 max-xl:[&>kbd]:hidden max-xl:[&>span]:hidden",
+                searchOpen && "border-brand-500 bg-brand-50 text-brand-900",
+              )}
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
               aria-label="Search"
@@ -226,54 +241,71 @@ export default function AppShell({ children }: { children: ReactNode }) {
             >
               <Search size={18} />
               <span>Search</span>
-              <kbd>⌘ K</kbd>
+              <kbd className="ml-auto rounded-sm border border-line-dark bg-white px-[5px] py-0.5 font-sans text-[10px] leading-[1.2] text-ink-subtle">
+                Ctrl K
+              </kbd>
             </button>
             <button
-              className="header-icon"
+              className="relative grid h-[39px] w-[39px] place-items-center rounded-[3px] border border-transparent bg-transparent text-ink-muted hover:bg-brand-50 hover:text-brand-800"
               onClick={() => navigateShared("/notifications")}
               aria-label="Notifications"
             >
               <Bell size={19} />
-              <i />
+              <i className="absolute right-[7px] top-[7px] h-[7px] w-[7px] rounded-full border-2 border-white bg-accent-600" />
             </button>
-            <div className="header-profile" ref={roleMenuRef}>
+            <div className="relative" ref={roleMenuRef}>
               <button
+                className="grid h-[46px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[9px] border-0 bg-transparent py-1 pl-[7px] text-left text-ink hover:bg-brand-50"
                 type="button"
                 onClick={() => setRoleMenu((v) => !v)}
                 aria-expanded={roleMenu}
                 aria-haspopup="menu"
                 aria-controls="role-menu"
               >
-                <span className="avatar avatar--small">{meta.initials}</span>
-                <span className="header-profile__copy">
-                  <strong>{meta.name}</strong>
-                  <small>{meta.role}</small>
+                <span className="inline-grid h-[31px] w-[31px] shrink-0 place-items-center rounded-full bg-brand-100 text-[10px] font-extrabold text-brand-900">
+                  {meta.initials}
+                </span>
+                <span className="grid min-w-0 max-[1080px]:hidden">
+                  <strong className="max-w-[126px] overflow-hidden text-ellipsis whitespace-nowrap text-[11px]">
+                    {meta.name}
+                  </strong>
+                  <small className="mt-[3px] text-[9px] text-ink-subtle">
+                    {meta.role}
+                  </small>
                 </span>
                 <ChevronDown size={16} />
               </button>
               {roleMenu ? (
                 <div
-                  className="role-menu role-menu--header"
+                  className="absolute right-0 top-[54px] grid w-[286px] gap-0.5 rounded-sm border border-line bg-white p-2.5 text-ink shadow-md"
                   id="role-menu"
                   role="menu"
                 >
-                  <button onClick={() => navigateShared("/profile")}>
+                  <button
+                    className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-[9px] rounded-[3px] border-0 bg-transparent px-[9px] py-2 text-left text-xs text-ink-muted hover:bg-brand-50 hover:text-brand-900"
+                    onClick={() => navigateShared("/profile")}
+                  >
                     <UserRound size={16} />
-                    <span>
-                      <strong>Profile</strong>
-                      <small>Account settings</small>
+                    <span className="grid gap-0.5">
+                      <strong className="text-xs">Profile</strong>
+                      <small className="text-[10px] text-ink-subtle">
+                        Account settings
+                      </small>
                     </span>
                   </button>
                   <button
+                    className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-[9px] rounded-[3px] border-0 bg-transparent px-[9px] py-2 text-left text-xs text-ink-muted hover:bg-brand-50 hover:text-brand-900"
                     onClick={async () => {
                       await logout();
                       navigate("/login", { replace: true });
                     }}
                   >
                     <LogOut size={16} />
-                    <span>
-                      <strong>Sign out</strong>
-                      <small>End this session</small>
+                    <span className="grid gap-0.5">
+                      <strong className="text-xs">Sign out</strong>
+                      <small className="text-[10px] text-ink-subtle">
+                        End this session
+                      </small>
                     </span>
                   </button>
                 </div>
@@ -283,33 +315,55 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <div
-          className={`mobile-nav-panel ${mobileOpen ? "is-open" : ""}`}
+          className={cn(
+            "absolute inset-x-0 top-[70px] hidden max-h-0 overflow-hidden border-b border-line bg-white opacity-0 shadow-md transition-[max-height,opacity] duration-200 max-[1080px]:block",
+            mobileOpen &&
+              "max-h-[calc(100vh-70px)] overflow-y-auto opacity-100",
+          )}
           id="mobile-navigation"
           hidden={!mobileOpen}
         >
-          <div className="mobile-nav-panel__context">
-            <span>{meta.role}</span>
+          <div className="grid gap-1 bg-brand-700 px-[22px] py-[17px] text-white">
+            <span className="text-[10px] uppercase tracking-[0.1em] text-white/70">
+              {meta.role}
+            </span>
             <strong>{activeItem.label}</strong>
           </div>
-          <nav aria-label="Mobile navigation">
+          <nav
+            className="grid px-4 pb-[18px] pt-2"
+            aria-label="Mobile navigation"
+          >
             {nav.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={to === `/${role}`}
                 onClick={() => setMobileOpen(false)}
-                className={({ isActive }) => (isActive ? "is-active" : "")}
+                className={({ isActive }) =>
+                  cn(
+                    "grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline",
+                    isActive && "text-brand-800",
+                  )
+                }
               >
                 <Icon size={19} />
                 <span>{label}</span>
                 <ChevronRight size={17} />
               </NavLink>
             ))}
-            <NavLink to="/notifications" onClick={() => setMobileOpen(false)}>
+            <NavLink
+              className="grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline"
+              to="/notifications"
+              onClick={() => setMobileOpen(false)}
+            >
               <Bell size={19} />
               <span>Notifications</span>
             </NavLink>
-            <NavLink to="/profile" onClick={() => setMobileOpen(false)}>
+            <NavLink
+              className="grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline"
+              to="/profile"
+              onClick={() => setMobileOpen(false)}
+            >
               <UserRound size={19} />
               <span>Profile</span>
               <ChevronRight size={17} />
@@ -319,29 +373,50 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       {searchOpen ? (
-        <div className="search-popover" id="global-search" role="search">
+        <div
+          className="fixed left-1/2 top-[88px] z-[70] grid min-h-16 w-[min(720px,calc(100%-32px))] -translate-x-1/2 grid-cols-[auto_1fr_auto] items-center gap-3 border border-brand-500 border-t-4 border-t-brand-600 bg-white py-2.5 pl-[18px] pr-3 shadow-md [&>svg]:text-brand-700"
+          id="global-search"
+          role="search"
+        >
           <Search size={19} />
           <input
             autoFocus
+            className="min-h-10 border-0 p-0 text-base shadow-none focus:ring-0"
             aria-label="Search HELIX"
             placeholder="Search classes, students, assignments..."
           />
-          <button onClick={() => setSearchOpen(false)}>Close</button>
+          <button
+            className="border-0 bg-surface-muted px-3 py-[9px] font-bold text-ink-muted"
+            onClick={() => setSearchOpen(false)}
+          >
+            Close
+          </button>
         </div>
       ) : null}
 
-      <div className="app-main">
-        <main className="page-content">{children}</main>
+      <div className="min-h-screen">
+        <main className="w-full px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[38px] max-[1080px]:pt-7 max-md:px-4 max-md:pb-[90px]">
+          {children}
+        </main>
       </div>
 
       {role === "student" ? (
-        <nav className="bottom-nav" aria-label="Student navigation">
+        <nav
+          className="fixed inset-x-0 bottom-0 z-40 hidden min-h-[65px] grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] max-md:grid"
+          aria-label="Student navigation"
+        >
           {nav.slice(0, 4).map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               end={to === "/student"}
-              className={({ isActive }) => (isActive ? "is-active" : "")}
+              className={({ isActive }) =>
+                cn(
+                  "relative grid place-content-center justify-items-center gap-1 text-[9px] font-bold text-ink-subtle no-underline",
+                  isActive &&
+                    "text-brand-800 before:absolute before:top-0 before:h-[3px] before:w-7 before:bg-brand-700 before:content-['']",
+                )
+              }
             >
               <Icon size={20} />
               <span>{label}</span>

@@ -8,6 +8,7 @@ import {
   Section,
   StatusBadge,
   Toast,
+  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
@@ -77,7 +78,7 @@ export default function SessionsPage() {
       key: "actions",
       label: "Actions",
       render: (row) => (
-        <div className="inline-actions">
+        <div className="flex flex-wrap items-center gap-2">
           {row.meetingLink && row.status === "Upcoming" ? (
             <Button
               size="sm"
@@ -114,6 +115,7 @@ export default function SessionsPage() {
       />
       <Section>
         <select
+          className={filterControlClassName}
           aria-label="Filter sessions by status"
           value={filters.status}
           onChange={(event) =>
@@ -179,7 +181,7 @@ export default function SessionsPage() {
         ) : !(sessionMaterials.data || []).length ? (
           <p>No materials are attached to this session.</p>
         ) : (
-          <div className="attachment-list">
+          <div className="grid gap-2">
             {(sessionMaterials.data ?? []).map((item) => (
               <Button
                 key={item.material.id}

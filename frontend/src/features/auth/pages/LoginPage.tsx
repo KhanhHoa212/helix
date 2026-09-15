@@ -93,20 +93,24 @@ export default function LoginPage() {
 
   return (
     <AuthLayout centered>
-      <div className="login-form-shell">
-        <div className="auth-form-header">
-          <span className="screen-code">
+      <div className="w-full">
+        <div className="mb-7">
+          <span className="mb-3 inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.12em] text-accent-700">
             <Sparkles size={13} /> WELCOME BACK
           </span>
-          <h2>Continue your journey.</h2>
-          <p>Sign in with your approved HELIX account.</p>
+          <h2 className="mb-2 text-[38px] font-extrabold tracking-[-0.04em] text-ink">
+            Continue your journey.
+          </h2>
+          <p className="m-0 text-sm text-ink-muted">
+            Sign in with your approved HELIX account.
+          </p>
         </div>
         {error ? (
           <InlineNotice tone="danger" title="Unable to sign in">
             {error.message}
           </InlineNotice>
         ) : null}
-        <div className="google-login-slot" aria-busy={loading}>
+        <div className="my-5 flex justify-center" aria-busy={loading}>
           {googleClientConfigured ? (
             <GoogleLogin
               onSuccess={(response) => {
@@ -136,14 +140,15 @@ export default function LoginPage() {
             </InlineNotice>
           )}
         </div>
-        <div className="auth-divider">
+        <div className="my-4 flex items-center gap-3 text-[0.78rem] uppercase tracking-[0.06em] text-ink-subtle before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line before:content-[''] after:content-['']">
           <span>or use credentials when enabled</span>
         </div>
-        <form className="auth-form" onSubmit={submit} aria-busy={loading}>
+        <form className="grid gap-[18px]" onSubmit={submit} aria-busy={loading}>
           <Field label="Email" required error={error?.fieldErrors?.Email?.[0]}>
-            <div className="input-with-icon">
+            <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
               <Mail size={18} aria-hidden="true" />
               <input
+                className="pl-10"
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -157,9 +162,10 @@ export default function LoginPage() {
             required
             error={error?.fieldErrors?.Password?.[0]}
           >
-            <div className="input-with-icon">
+            <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
               <LockKeyhole size={18} aria-hidden="true" />
               <input
+                className="pl-10 pr-11"
                 type={show ? "text" : "password"}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -167,6 +173,7 @@ export default function LoginPage() {
                 required
               />
               <button
+                className="absolute right-1 grid h-9 w-9 place-items-center border-0 bg-transparent text-ink-subtle"
                 type="button"
                 onClick={() => setShow(!show)}
                 aria-label={show ? "Hide password" : "Show password"}
@@ -177,14 +184,14 @@ export default function LoginPage() {
           </Field>
           <Button
             type="submit"
-            className="button--full login-submit"
+            className="w-full"
             icon={ArrowRight}
             disabled={!email.trim() || !password || loading}
           >
             {loading ? "Signing in…" : "Sign in"}
           </Button>
         </form>
-        <p className="auth-help">
+        <p className="mb-0 mt-5 text-center text-xs text-ink-subtle">
           Access is limited to accounts approved by the program.
         </p>
       </div>

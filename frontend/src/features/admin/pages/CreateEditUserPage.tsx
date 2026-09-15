@@ -107,8 +107,11 @@ export default function CreateEditUserPage() {
           </Button>
         }
       />
-      <Section className="form-section">
-        <form className="form-grid" onSubmit={submit}>
+      <Section className="max-w-[980px]">
+        <form
+          className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1"
+          onSubmit={submit}
+        >
           <Field
             label="Full name"
             required
@@ -179,7 +182,7 @@ export default function CreateEditUserPage() {
               </select>
             </Field>
           ) : null}
-          <div className="form-actions form-grid__full">
+          <div className="col-span-full mt-5 flex items-center justify-end gap-[9px] max-md:col-auto">
             <Button
               variant="secondary"
               onClick={() => navigate("/admin/users")}

@@ -20,12 +20,12 @@ const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Application root element was not found.");
 
 createRoot(rootElement).render(
-  <StrictMode>
-    <GoogleProvider>
+  <GoogleProvider>
+    <StrictMode>
       <BrowserRouter>
         <App />
         <Toaster position="top-right" richColors closeButton duration={5_000} />
       </BrowserRouter>
-    </GoogleProvider>
-  </StrictMode>,
+    </StrictMode>
+  </GoogleProvider>,
 );

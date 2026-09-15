@@ -153,7 +153,7 @@ export default function MaterialsPage() {
       key: "title",
       label: "Material",
       render: (row) => (
-        <div className="cell-primary">
+        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
           <strong>{row.title}</strong>
           <small>{row.description || "No description"}</small>
         </div>
@@ -170,7 +170,7 @@ export default function MaterialsPage() {
       key: "actions",
       label: "Actions",
       render: (row) => (
-        <div className="inline-actions">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="ghost"
@@ -282,7 +282,7 @@ export default function MaterialsPage() {
           </>
         }
       >
-        <div className="form-grid">
+        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Title" required>
             <input
               value={form.title}
@@ -331,7 +331,7 @@ export default function MaterialsPage() {
               }
             />
           </Field>
-          <div className="form-grid__full">
+          <div className="col-span-full max-md:col-auto">
             <UploadZone
               accept=".pdf,.docx"
               maxSizeMb={10}

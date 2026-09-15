@@ -15,11 +15,8 @@ const descriptionClasses = "m-0 max-w-xl text-[var(--muted,#66738b)]";
 
 export function LoadingState({ label = "Loading…" }: { label?: string }) {
   return (
-    <div className={`async-state ${stateClasses}`} role="status">
-      <LoaderCircle
-        className="async-state__spin motion-safe:animate-spin"
-        size={28}
-      />
+    <div className={stateClasses} role="status">
+      <LoaderCircle className="motion-safe:animate-spin" size={28} />
       <h2>{label}</h2>
     </div>
   );
@@ -27,14 +24,10 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
 
 export function SkeletonState({ rows = 4 }: { rows?: number }) {
   return (
-    <div
-      className="skeleton-state grid gap-3 py-4"
-      aria-label="Loading content"
-      role="status"
-    >
+    <div className="grid gap-3 py-4" aria-label="Loading content" role="status">
       {Array.from({ length: rows }, (_, index) => (
         <span
-          className="block min-h-[4.5rem] rounded-2xl motion-reduce:animate-none"
+          className="block min-h-[4.5rem] animate-pulse rounded-2xl bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100 motion-reduce:animate-none"
           key={index}
         />
       ))}
@@ -52,7 +45,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className={`async-state ${stateClasses}`}>
+    <div className={stateClasses}>
       <Inbox size={30} />
       <h2>{title}</h2>
       <p className={descriptionClasses}>{description}</p>
@@ -69,10 +62,7 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div
-      className={`async-state async-state--error ${stateClasses} text-[#a62323]`}
-      role="alert"
-    >
+    <div className={`${stateClasses} text-[#a62323]`} role="alert">
       <AlertTriangle size={30} />
       <h2>We could not load this content</h2>
       <p className={descriptionClasses}>
@@ -95,7 +85,7 @@ export function UnavailableState({
   description?: string;
 }) {
   return (
-    <div className={`async-state ${stateClasses}`}>
+    <div className={stateClasses}>
       <Wrench size={30} />
       <h2>{title}</h2>
       <p className={descriptionClasses}>{description}</p>
@@ -105,7 +95,7 @@ export function UnavailableState({
 
 export function UnauthorizedState() {
   return (
-    <div className={`async-state ${stateClasses}`}>
+    <div className={stateClasses}>
       <ShieldAlert size={34} />
       <h1>Access denied</h1>
       <p className={descriptionClasses}>

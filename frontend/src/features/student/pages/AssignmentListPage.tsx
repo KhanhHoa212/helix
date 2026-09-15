@@ -7,6 +7,7 @@ import {
   PageHeader,
   Section,
   StatusBadge,
+  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
@@ -42,7 +43,7 @@ export default function AssignmentListPage() {
       key: "title",
       label: "Assignment",
       render: (row) => (
-        <div className="cell-primary">
+        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
           <strong>{row.title}</strong>
           <small>
             {row.className} · Due {new Date(row.deadline).toLocaleString()}
@@ -86,6 +87,7 @@ export default function AssignmentListPage() {
       />
       <Section>
         <select
+          className={filterControlClassName}
           aria-label="Filter assignments by status"
           value={filters.status}
           onChange={(event) =>

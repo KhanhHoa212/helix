@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import React from "react";
 import { GoogleOAuthProvider } from "@react-oauth/google";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { createServer, loadEnv } from "vite";
 
@@ -11,9 +11,9 @@ const vite = await createServer({
   server: { middlewareMode: true },
   appType: "custom",
 });
-const { default: App } = await vite.ssrLoadModule("/src/App.jsx");
+const { default: App } = await vite.ssrLoadModule("/src/app/App.tsx");
 const css = await fs.readFile(
-  new URL("../src/styles/index.css", import.meta.url),
+  new URL("../src/index.css", import.meta.url),
   "utf8",
 );
 const vietnameseText =
@@ -76,7 +76,7 @@ function roleForPath(path) {
   return path === "/profile" || path === "/notifications" ? "Student" : null;
 }
 
-function render(path) {
+async function render(path) {
   const role = roleForPath(path);
   const initialSession = role
     ? {
@@ -103,11 +103,13 @@ function render(path) {
       )
     : application;
 
-  return renderToStaticMarkup(content);
+  const stream = await renderToReadableStream(content);
+  await stream.allReady;
+  return new Response(stream).text();
 }
 
 for (const route of routes) {
-  const markup = render(route);
+  const markup = await render(route);
   if (!markup || markup.length < 100)
     throw new Error(`Empty SSR output for ${route}`);
   if (vietnameseText.test(markup))
@@ -117,7 +119,7 @@ for (const route of routes) {
 }
 
 async function writePreview(path, filename, title) {
-  const markup = render(path);
+  const markup = await render(path);
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${css}</style></head><body><div id="root">${markup}</div></body></html>`;
   await fs.writeFile(
     new URL(`../artifacts/ssr/${filename}`, import.meta.url),

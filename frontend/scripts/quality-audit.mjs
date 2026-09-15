@@ -56,7 +56,7 @@ const generalRules = [
   },
   {
     name: "mojibake",
-    pattern: /(?:Ã|Â|á»|Ä|Æ|ï¿½|�)/,
+    pattern: /(?:Ã|Â|á»|Ä|Æ|â€|ï¿½|�)/,
   },
   {
     name: "vietnamese-copy",
@@ -85,7 +85,7 @@ for (const file of sourceFiles.filter((file) =>
   /\.(?:js|jsx|ts|tsx)$/.test(file),
 )) {
   const relative = path.relative(sourceRoot, file).replaceAll("\\", "/");
-  if (["shared/api/client.js", "shared/api/apiError.js"].includes(relative))
+  if (["shared/api/client.ts", "shared/api/apiError.ts"].includes(relative))
     continue;
   scan(file, await fs.readFile(file, "utf8"), [
     {

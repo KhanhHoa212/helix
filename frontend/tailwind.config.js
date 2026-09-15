@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ["./index.html", "./src/**/*.{js,jsx,ts,tsx}"],
+  content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
@@ -51,8 +51,7 @@ export default {
       },
     },
   },
-  // Existing base rules stay authoritative until their visual-regression
-  // checkpoint is migrated. Enabling Preflight early would change the baseline.
+  // The imported HELIX design owns its reset so visual parity is preserved.
   corePlugins: {
     preflight: false,
   },

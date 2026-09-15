@@ -5,7 +5,11 @@ import {
 } from "../shared/constants/pagination";
 
 const paginationButtonClasses =
-  "inline-flex min-h-9 min-w-9 items-center justify-center rounded-[var(--radius-sm)] border border-line bg-surface px-3 py-1.5 text-xs sm:text-sm font-semibold text-ink transition-colors hover:border-brand-600 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex min-h-9 min-w-9 items-center justify-center rounded-[var(--radius-sm)] border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40";
+const inactivePaginationButtonClasses =
+  "border-line bg-surface text-ink hover:border-brand-600 hover:text-brand-700";
+const activePaginationButtonClasses =
+  "border-brand-700 bg-brand-700 text-white shadow-sm font-bold";
 
 function visiblePages(page, totalPages) {
   if (totalPages <= 7)
@@ -95,7 +99,7 @@ export default function Pagination({
 
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         <button
-          className={paginationButtonClasses}
+          className={`${paginationButtonClasses} ${inactivePaginationButtonClasses}`}
           type="button"
           disabled={disabled || safePage <= 1}
           onClick={() => onChange?.(safePage - 1)}
@@ -116,8 +120,8 @@ export default function Pagination({
             <button
               className={`${paginationButtonClasses} ${
                 item === safePage
-                  ? "border-brand-700 bg-brand-700 text-white hover:text-white shadow-sm font-bold"
-                  : ""
+                  ? activePaginationButtonClasses
+                  : inactivePaginationButtonClasses
               }`}
               type="button"
               aria-current={item === safePage ? "page" : undefined}
@@ -131,7 +135,7 @@ export default function Pagination({
           ),
         )}
         <button
-          className={paginationButtonClasses}
+          className={`${paginationButtonClasses} ${inactivePaginationButtonClasses}`}
           type="button"
           disabled={disabled || safePage >= lastPage}
           onClick={() => onChange?.(safePage + 1)}

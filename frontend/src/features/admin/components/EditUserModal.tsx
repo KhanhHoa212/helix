@@ -15,6 +15,11 @@ import {
   type UserStatus,
 } from '../types'
 
+function formatRoleOption(role: UserRole): string {
+  const label = USER_ROLE_LABELS[role]
+  return label === role ? label : `${label} (${role})`
+}
+
 const updateUserSchema = z.object({
   fullName: z
     .string()
@@ -142,6 +147,7 @@ export function EditUserModal({
             <input
               className={fieldControlClassName}
               placeholder="e.g. John Doe"
+              autoFocus
               {...register('fullName')}
             />
           </Field>
@@ -168,7 +174,7 @@ export function EditUserModal({
             >
               {USER_ROLES.map((role) => (
                 <option key={role} value={role}>
-                  {USER_ROLE_LABELS[role]} ({role})
+                  {formatRoleOption(role)}
                 </option>
               ))}
             </select>

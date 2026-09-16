@@ -59,6 +59,7 @@ export interface AuditLogParams extends PaginationParams {
   entityType?: string;
   from?: string;
   to?: string;
+  searchTerm?: string;
 }
 
 export const USER_ROLES: UserRole[] = [
@@ -126,6 +127,7 @@ export interface GetAuditLogsParams extends PaginationParams {
   entityType?: string;
   from?: string;
   to?: string;
+  searchTerm?: string;
 }
 
 export type AuditAction =

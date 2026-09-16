@@ -22,6 +22,7 @@ export const auditApi = {
           entityType: params.entityType?.trim() || undefined,
           from: params.from || undefined,
           to: params.to || undefined,
+          searchTerm: params.searchTerm?.trim() || undefined,
           pageNumber: params.pageNumber || 1,
           pageSize: params.pageSize || DEFAULT_PAGE_SIZE,
         },

@@ -3,6 +3,7 @@ import type {
   ActiveAssessment,
   AttemptQuestion,
   AttemptResult,
+  SkillArea,
   StartAttemptResult,
 } from '../types'
 
@@ -46,6 +47,11 @@ export const placementApi = {
     const res = await axiosInstance.get<AttemptResult>(
       `/assessments/attempts/${attemptId}/result`
     )
+    return res.data
+  },
+
+  getSkillAreas: async (): Promise<SkillArea[]> => {
+    const res = await axiosInstance.get<SkillArea[]>('/skillareas')
     return res.data
   },
 }

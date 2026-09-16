@@ -1,275 +1,162 @@
-import { useNavigate } from 'react-router-dom'
 import {
-  ShieldAlert,
-  Users,
-  Database,
-  Lock,
   Activity,
-  Server,
+  ArrowRight,
+  CheckCircle2,
+  Clock3,
   ShieldCheck,
-  Loader2,
-} from 'lucide-react'
-import { Button } from '@/components/ui'
-import { useAuth } from '@/features/auth'
-import { ROUTES } from '@/shared/constants'
-import { fromNow } from '@/shared/utils/date'
-import { useAdminRoleStats, useUsers } from '../hooks/useUsers'
-import { useAuditLogs } from '../hooks/useAuditLogs'
-import { formatAuditAction, formatAuditActor, formatAuditIp } from '../utils/auditDisplay'
+  UserCog,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import RoleDashboardHero from "@/components/common/RoleDashboardHero";
+import { Button, MetricStrip, Section } from "@/components/ui";
 
-function formatCount(value: number | undefined): string {
-  return typeof value === 'number' ? `${value}` : '…'
-}
+const priorities = [
+  {
+    icon: ShieldCheck,
+    title: "Review account access",
+    detail: "Verify role changes and recently disabled accounts.",
+    label: "Security",
+  },
+  {
+    icon: UserCog,
+    title: "Complete account setup",
+    detail: "Check profiles that still need role or status confirmation.",
+    label: "Accounts",
+  },
+  {
+    icon: CheckCircle2,
+    title: "Finish the daily audit",
+    detail: "Confirm that important administrative actions are recorded.",
+    label: "Audit",
+  },
+];
 
-export function AdminDashboardPage() {
-  const { user } = useAuth()
-  const navigate = useNavigate()
+const roleMix = [
+  { label: "Students", value: "346", width: "w-[82%]" },
+  { label: "Mentors", value: "46", width: "w-[46%]" },
+  { label: "Coordinators", value: "28", width: "w-[31%]" },
+  { label: "Administrators", value: "8", width: "w-[16%]" },
+];
 
-  // Live counters share the React Query cache with UserManagementPage (same key prefix).
-  const { data: totalData } = useUsers({ pageNumber: 1, pageSize: 1 })
-  const { data: pendingData } = useUsers({ status: 'Pending', pageNumber: 1, pageSize: 1 })
-  const roleStats = useAdminRoleStats()
-  const [studentStats, mentorStats, coordinatorStats, hopeSchoolStats, adminStats] = roleStats
-
-  const totalUsers = totalData?.totalCount
-  const pendingUsers = pendingData?.totalCount
-
-  // Live tail of the append-only audit trail (shares cache with AuditLogPage).
-  const { data: recentAuditData, isLoading: isAuditLoading } = useAuditLogs({
-    pageNumber: 1,
-    pageSize: 5,
-  })
-  const recentLogs = recentAuditData?.items ?? []
-
-  const roleCards = [
-    {
-      initials: 'ST',
-      cardClass: 'bg-amber-50 text-amber-700 border-amber-200',
-      title: 'Student (Hope School)',
-      subtitle: 'Google SSO',
-      count: studentStats.data?.totalCount,
-    },
-    {
-      initials: 'ME',
-      cardClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      title: 'Mentor (FPTU Teaching Mentor)',
-      subtitle: 'Google SSO (@fpt.edu.vn)',
-      count: mentorStats.data?.totalCount,
-    },
-    {
-      initials: 'CO',
-      cardClass: 'bg-sky-50 text-sky-700 border-sky-200',
-      title: 'Coordinator (FPTU Coordinator)',
-      subtitle: 'Google SSO (@fpt.edu.vn)',
-      count: coordinatorStats.data?.totalCount,
-    },
-    {
-      initials: 'HS',
-      cardClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-      title: 'Hope School Representative',
-      subtitle: 'Google SSO',
-      count: hopeSchoolStats.data?.totalCount,
-    },
-    {
-      initials: 'AD',
-      cardClass: 'bg-purple-50 text-purple-700 border-purple-200',
-      title: 'System Administrator',
-      subtitle: 'Local Credential / MFA',
-      count: adminStats.data?.totalCount,
-    },
-  ]
+export default function AdminDashboardPage() {
+  const navigate = useNavigate();
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-[2.5px] bg-[#f97316] rounded-full inline-block" />
-              <span className="text-xs sm:text-sm font-black tracking-wider text-[#0284c7] uppercase">
-                AD-01 · ADMIN CONSOLE
-              </span>
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-[#0a365c] tracking-tight">
-              System Administrator: {user?.firstName || 'Admin'}
-            </h1>
-            <p className="text-sm sm:text-base text-slate-600 font-medium max-w-2xl">
-              HELIX platform infrastructure is operating normally. Multi-layer authentication, JWT encryption, and active token rotation are enabled.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0 flex-wrap">
+    <div className="grid gap-5">
+      <RoleDashboardHero
+        role="admin"
+        eyebrow="SYSTEM ADMINISTRATION · OVERVIEW"
+        title={<>Keep every account </>}
+        accent="secure and ready."
+        description="A focused workspace for access control, account operations, and system oversight."
+        image="/assets/roles/admin-dashboard.jpg"
+        imageAlt="An administrator reviewing the HELIX workspace"
+        meta={[
+          { icon: Activity, label: "System monitoring" },
+          { icon: Users, label: "Five managed roles" },
+          { icon: Clock3, label: "Daily audit routine" },
+        ]}
+        actions={
+          <>
             <Button
-              variant="primary"
-              onClick={() => navigate(ROUTES.ADMIN_USERS)}
-              className="bg-[#0284c7] hover:bg-[#0369a1] text-white border-[#0284c7] font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-sm flex items-center gap-2"
+              icon={UserPlus}
+              onClick={() => navigate("/admin/users/new")}
             >
-              <Users className="w-4 h-4" />
-              Manage User Accounts
+              Create user
             </Button>
-          </div>
-        </div>
-
-        {/* Unified Divider: Short Bold Accent smoothly connecting into Long Light Line */}
-        <div className="flex items-center w-full mt-4 sm:mt-5">
-          <div className="w-14 sm:w-16 h-[2.5px] bg-[#0a4d7c] rounded-l-full shrink-0" />
-          <div className="flex-1 h-[1.5px] bg-sky-200/80 rounded-r-full" />
-        </div>
-      </div>
-
-      {/* System Status Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Database (PostgreSQL)</span>
-            <Database className="w-4 h-4 text-purple-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">HelixDb_Dev</p>
-          <p className="text-[11px] text-emerald-600 font-medium">Migration UP TO DATE</p>
-        </div>
-
-        <button
-          onClick={() => navigate(ROUTES.ADMIN_USERS)}
-          className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-purple-300 hover:shadow-md transition-all"
-        >
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Total System Users</span>
-            <Users className="w-4 h-4 text-sky-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">{formatCount(totalUsers)} Accounts</p>
-          <p className="text-[11px] text-slate-500 font-medium">5 System Roles</p>
-        </button>
-
-        <button
-          onClick={() => navigate(ROUTES.ADMIN_USERS)}
-          className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-amber-300 hover:shadow-md transition-all"
-        >
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Pending Accounts</span>
-            <Activity className="w-4 h-4 text-amber-500" />
-          </div>
-          <p className="text-2xl font-black text-amber-600">
-            {formatCount(pendingUsers)} Students
-          </p>
-          <p className="text-[11px] text-amber-600 font-medium">Awaiting Coordinator Approval</p>
-        </button>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Token Security</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          </div>
-          <p className="text-2xl font-black text-emerald-600">IP Audit ON</p>
-          <p className="text-[11px] text-slate-500 font-medium">Auto-revocation active</p>
-        </div>
-      </div>
-
-      {/* Role Breakdown Table & Audit Logs */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Role Statistics (live counts from /users API) */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-              <Users className="w-4 h-4 text-purple-600" />
-              User Distribution by Role
-            </h2>
-            <button
-              onClick={() => navigate(ROUTES.ADMIN_USERS)}
-              className="text-xs font-bold text-purple-700 hover:text-purple-900 hover:underline"
+            <Button
+              variant="light"
+              icon={Users}
+              onClick={() => navigate("/admin/users")}
             >
-              Manage Details →
-            </button>
-          </div>
+              Manage users
+            </Button>
+          </>
+        }
+        status={{
+          short: "HX",
+          title: "HELIX administration",
+          detail: "Identity and access workspace",
+          state: "Ready",
+        }}
+      />
 
-          <div className="space-y-2.5">
-            {roleCards.map((card) => (
+      <MetricStrip
+        items={[
+          { label: "Total users", value: "428", note: "Across five roles" },
+          { label: "Active accounts", value: "397", note: "92.8% enabled" },
+          {
+            label: "Awaiting review",
+            value: "21",
+            note: "Needs attention",
+            tone: "warning",
+          },
+          { label: "Restricted", value: "10", note: "Locked or disabled" },
+        ]}
+      />
+
+      <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(300px,0.6fr)] gap-5 max-lg:grid-cols-1">
+        <Section
+          title="Today's administration priorities"
+          description="The most important checks for a clean and secure workspace."
+          actions={
+            <Button variant="ghost" onClick={() => navigate("/admin/audit")}>
+              Open audit log <ArrowRight size={16} />
+            </Button>
+          }
+        >
+          <div className="grid gap-2">
+            {priorities.map(({ icon: Icon, title, detail, label }, index) => (
               <button
-                key={card.initials}
-                onClick={() => navigate(ROUTES.ADMIN_USERS)}
-                className="w-full p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between hover:border-purple-300 hover:bg-purple-50/30 transition-colors text-left"
+                key={title}
+                type="button"
+                onClick={() =>
+                  navigate(index === 2 ? "/admin/audit" : "/admin/users")
+                }
+                className="group grid min-h-[76px] grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-line bg-white px-4 py-3 text-left transition hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 max-sm:grid-cols-[40px_minmax(0,1fr)]"
               >
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs border ${card.cardClass}`}
-                  >
-                    {card.initials}
-                  </span>
-                  <div>
-                    <p className="font-bold text-sm text-slate-900">{card.title}</p>
-                    <p className="text-xs text-slate-500">{card.subtitle}</p>
-                  </div>
-                </div>
-                <span className="font-black text-sm text-slate-800">
-                  {formatCount(card.count)} users
+                <span className="grid h-11 w-11 place-items-center rounded-md bg-brand-50 text-brand-700 group-hover:bg-white max-sm:h-10 max-sm:w-10">
+                  <Icon size={19} aria-hidden="true" />
+                </span>
+                <span className="grid min-w-0 gap-1">
+                  <strong className="text-sm text-ink">{title}</strong>
+                  <small className="text-xs leading-5 text-ink-muted">
+                    {detail}
+                  </small>
+                </span>
+                <span className="rounded-full bg-surface-muted px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-ink-muted max-sm:col-start-2 max-sm:w-fit">
+                  {label}
                 </span>
               </button>
             ))}
           </div>
-        </div>
+        </Section>
 
-        {/* Right: Security Audit Logs (live tail of the append-only trail) */}
-        <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-              <Lock className="w-4 h-4 text-purple-600" />
-              Recent Security Audit Logs
-            </h2>
-            <button
-              onClick={() => navigate(ROUTES.ADMIN_AUDIT_LOGS)}
-              className="text-xs font-bold text-purple-700 hover:text-purple-900 hover:underline"
-            >
-              View all →
-            </button>
+        <Section
+          title="Account mix"
+          description="A compact view of the HELIX community."
+        >
+          <div className="grid gap-5">
+            {roleMix.map((item) => (
+              <div className="grid gap-2" key={item.label}>
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-semibold text-ink-muted">
+                    {item.label}
+                  </span>
+                  <strong className="text-ink">{item.value}</strong>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-brand-50">
+                  <span
+                    className={`block h-full rounded-full bg-gradient-to-r from-brand-700 to-brand-600 ${item.width}`}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
-
-          {isAuditLoading ? (
-            <div className="p-8 flex flex-col items-center justify-center gap-2 text-xs text-slate-500">
-              <Loader2 className="w-5 h-5 text-purple-600 animate-spin" />
-              Loading audit trail...
-            </div>
-          ) : recentLogs.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
-              No audit records yet. Rows appear automatically once audited actions run.
-            </div>
-          ) : (
-            <div className="space-y-3 text-xs">
-              {recentLogs.map((log) => (
-                <button
-                  key={log.id}
-                  onClick={() => navigate(ROUTES.ADMIN_AUDIT_LOGS)}
-                  className="w-full text-left p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1 hover:border-purple-300 transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      title={log.action}
-                      className="font-bold text-slate-800 truncate"
-                    >
-                      {formatAuditAction(log.action)}
-                    </span>
-                    <span className="text-[10px] text-slate-400 shrink-0">
-                      {fromNow(log.createdAt)}
-                    </span>
-                  </div>
-                  <p className="text-slate-600 truncate">
-                    {formatAuditActor(log.actorName, log.actorUserId)}
-                    {log.entityName ?? (log.entityType && log.entityId ? `${log.entityType} #${log.entityId}` : log.entityType ?? '')}
-                    {log.ipAddress ? ` · ${formatAuditIp(log.ipAddress)}` : ''}
-                  </p>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
-            <Server className="w-3.5 h-3.5" />
-            Append-only trail (BR-42) · full view in Audit Logs.
-          </p>
-        </div>
+        </Section>
       </div>
     </div>
-  )
+  );
 }
-
-export default AdminDashboardPage
-

@@ -16,5 +16,5 @@ export { EditUserModal, type UpdateUserFormData } from './components/EditUserMod
 export { UserFormModal, type CreateUserFormData } from './components/UserFormModal'
 export { FilterDropdown, type FilterDropdownOption, type FilterDropdownProps } from './components/FilterDropdown'
 export { UserRoleBadge, UserStatusBadge } from './components/UserBadges'
-export { formatAuditAction, formatAuditEntity, formatAuditDetails, formatAuditIp, formatAuditActor, AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS } from './utils/auditDisplay'
+export { formatAuditAction, formatAuditEntity, formatAuditDetails, formatAuditIp, formatAuditActor, splitAuditDetails, AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS } from './utils/auditDisplay'
 export { getPageNumbers } from './utils/pagination'

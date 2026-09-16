@@ -20,6 +20,7 @@ export function useAuditLogs(options: UseAuditLogsOptions = {}) {
     entityType,
     from,
     to,
+    searchTerm,
     pageNumber = 1,
     pageSize = 20,
   } = options
@@ -32,6 +33,7 @@ export function useAuditLogs(options: UseAuditLogsOptions = {}) {
       entityType?.trim() ?? '',
       from ?? '',
       to ?? '',
+      searchTerm?.trim() ?? '',
       pageNumber,
       pageSize,
     ],
@@ -42,6 +44,7 @@ export function useAuditLogs(options: UseAuditLogsOptions = {}) {
         entityType,
         from,
         to,
+        searchTerm,
         pageNumber,
         pageSize,
       }),

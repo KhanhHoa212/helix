@@ -48,6 +48,28 @@ public class GetAuditLogsQueryHandler : IRequestHandler<GetAuditLogsQuery, Paged
             query = query.Where(a => a.CreatedAt <= request.To.Value);
         }
 
+        if (!string.IsNullOrWhiteSpace(request.SearchTerm))
+        {
+            // Match by person name or email on BOTH sides of the record:
+            // the actor who performed the action and the user account targeted
+            // by it (EntityType "User" stores the target id as text).
+            // One bounded lookup first so both predicates stay IN-clauses.
+            const int maxMatchedUsers = 1000;
+            var search = request.SearchTerm.Trim().ToLower();
+            var matchedIds = await _context.Users
+                .AsNoTracking()
+                .Where(u => u.FullName.ToLower().Contains(search) ||
+                            u.Email.ToLower().Contains(search))
+                .Select(u => u.Id)
+                .Take(maxMatchedUsers)
+                .ToListAsync(cancellationToken);
+
+            var matchedIdStrings = matchedIds.Select(id => id.ToString()).ToList();
+            query = query.Where(a =>
+                (a.ActorUserId.HasValue && matchedIds.Contains(a.ActorUserId.Value)) ||
+                (a.EntityType == "User" && a.EntityId != null && matchedIdStrings.Contains(a.EntityId)));
+        }
+
         var totalCount = await query.CountAsync(cancellationToken);
 
         var pageNumber = request.PageNumber > 0 ? request.PageNumber : 1;

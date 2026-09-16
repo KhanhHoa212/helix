@@ -31,6 +31,21 @@ export function formatAuditDetails(details?: string | null): string {
   return details.replace(/ -> /g, ' → ')
 }
 
+/**
+ * Splits a details string into one line per changed field so long audit
+ * entries wrap as stacked rows instead of a single hard-to-scan line.
+ * Segments look like `Key: value` separated by spaces; quoted values may
+ * contain spaces, so split only on a space that starts a new `Key:` token.
+ */
+export function splitAuditDetails(details?: string | null): string[] {
+  const formatted = formatAuditDetails(details)
+  if (formatted === '—') return ['—']
+  return formatted
+    .split(/ (?=[A-Z][A-Za-z]*:)/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+}
+
 export function formatAuditIp(ip?: string | null): string {
   if (!ip) return '—'
   // Loopback means the admin worked directly on the server machine.

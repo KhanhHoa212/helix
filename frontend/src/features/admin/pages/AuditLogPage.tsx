@@ -4,6 +4,7 @@ import {
   Button,
   DataTable,
   PageHeader,
+  SearchField,
   Section,
   StatusBadge,
   fieldControlClassName,
@@ -15,9 +16,9 @@ import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { useAuditLogs } from "@/features/admin/hooks/useAuditLogs";
 import {
   formatAuditAction,
-  formatAuditDetails,
   formatAuditEntity,
   formatAuditIp,
+  splitAuditDetails,
 } from "@/features/admin/utils/auditDisplay";
 import { AUDIT_ACTIONS } from "@/features/admin/types";
 import type { AuditLog, AuditLogParams } from "@/features/admin/types";
@@ -43,6 +44,7 @@ export default function AuditLogPage() {
     action: string;
     entityType: string;
     actorUserId: string;
+    searchTerm: string;
     datePreset: DatePreset;
     pageNumber: number;
     pageSize: number;
@@ -51,6 +53,7 @@ export default function AuditLogPage() {
     action: "",
     entityType: "",
     actorUserId: "",
+    searchTerm: "",
     datePreset: "all",
     pageNumber: 1,
     pageSize: DEFAULT_PAGE_SIZE,
@@ -65,6 +68,7 @@ export default function AuditLogPage() {
       entityType: filters.entityType || undefined,
       actorUserId:
         actorInvalid || !filters.actorUserId ? undefined : parsedActorId,
+      searchTerm: filters.searchTerm.trim() || undefined,
       ...dateRange(filters.datePreset),
       pageNumber: filters.pageNumber,
       pageSize: filters.pageSize,
@@ -126,7 +130,15 @@ export default function AuditLogPage() {
     {
       key: "details",
       label: "Details",
-      render: (row) => formatAuditDetails(row.details),
+      render: (row) => (
+        <div className="grid gap-1">
+          {splitAuditDetails(row.details).map((line) => (
+            <span key={line} className="block">
+              {line}
+            </span>
+          ))}
+        </div>
+      ),
     },
     {
       key: "ipAddress",
@@ -143,7 +155,7 @@ export default function AuditLogPage() {
         description="Review the read-only history of account administration actions."
         actions={
           <Button
-            variant="ghost"
+            variant="secondary"
             icon={RotateCcw}
             onClick={() => void auditQuery.refetch()}
             disabled={auditQuery.isPending}
@@ -154,6 +166,11 @@ export default function AuditLogPage() {
       />
       <Section>
         <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
+          <SearchField
+            value={filters.searchTerm}
+            onChange={(value) => setFilter("searchTerm", value)}
+            placeholder="Search by name or email…"
+          />
           <select
             className={filterControlClassName}
             aria-label="Filter audit records by action"

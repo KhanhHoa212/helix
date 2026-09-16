@@ -5,6 +5,11 @@ import { X } from 'lucide-react'
 import { Button, Field, fieldControlClassName } from '@/components/ui'
 import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from '../types'
 
+function formatRoleOption(role: UserRole): string {
+  const label = USER_ROLE_LABELS[role]
+  return label === role ? label : `${label} (${role})`
+}
+
 // Mirrors backend CreateUserCommandValidator: fullName ≤150, valid email ≤150,
 // password 8–100 chars, valid enum role, phone ≤20 (BR-02 style credential hygiene).
 const createUserSchema = z.object({
@@ -93,6 +98,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
             <input
               className={fieldControlClassName}
               placeholder="e.g. John Doe"
+              autoFocus
               {...register('fullName')}
             />
           </Field>
@@ -135,7 +141,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
             >
               {USER_ROLES.map((role) => (
                 <option key={role} value={role}>
-                  {USER_ROLE_LABELS[role]} ({role})
+                  {formatRoleOption(role)}
                 </option>
               ))}
             </select>

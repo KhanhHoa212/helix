@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -90,7 +91,9 @@ export function EditUserModal({
     onSubmit(data)
   }
 
-  return (
+  // Portal to document.body so the backdrop covers the full viewport.
+  // An inline fixed overlay would be clipped by transformed ancestors.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
       <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-5 max-h-[90vh] overflow-y-auto">
         {/* Modal Header */}
@@ -232,7 +235,8 @@ export function EditUserModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

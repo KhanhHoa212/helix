@@ -30,7 +30,7 @@ public class GetAttemptResultQueryHandler : IRequestHandler<GetAttemptResultQuer
             .Select(r => new
             {
                 r.AttemptId, r.AssessmentId, r.StudentId, r.TotalScore, r.MaxScore,
-                r.Percent, r.SuggestedLevel, r.SkillScores, r.Assessment.Purpose, r.Assessment.RevealAnswersAfter
+                r.Percent, r.SuggestedLevel, r.CefrLevel, r.SkillScores, r.Assessment.Purpose, r.Assessment.RevealAnswersAfter
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -51,6 +51,6 @@ public class GetAttemptResultQueryHandler : IRequestHandler<GetAttemptResultQuer
             || (result.RevealAnswersAfter.HasValue && result.RevealAnswersAfter <= DateTimeOffset.UtcNow);
 
         return new AttemptResultDto(result.AttemptId, result.AssessmentId, result.TotalScore,
-            result.MaxScore, result.Percent, result.SuggestedLevel, skills, revealed);
+            result.MaxScore, result.Percent, result.SuggestedLevel, result.CefrLevel, skills, revealed);
     }
 }

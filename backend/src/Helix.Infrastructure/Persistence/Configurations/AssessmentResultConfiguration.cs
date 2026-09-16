@@ -22,6 +22,9 @@ public class AssessmentResultConfiguration : IEntityTypeConfiguration<Assessment
         builder.Property(r => r.SuggestedLevel)
             .HasColumnName("suggested_level").IsRequired().HasMaxLength(20)
             .HasConversion(v => ToSnake(v.ToString()), v => Enum.Parse<CourseLevel>(ToPascal(v), true));
+        builder.Property(r => r.CefrLevel)
+            .HasColumnName("cefr_level").IsRequired().HasMaxLength(10)
+            .HasConversion(v => v.ToString().ToLowerInvariant(), v => Enum.Parse<CefrLevel>(v, true));
         builder.Property(r => r.SkillScores).HasColumnName("skill_scores").HasDefaultValue("{}");
         builder.Property(r => r.UsedForMatching).HasColumnName("used_for_matching").HasDefaultValue(false);
         builder.Property(r => r.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");

@@ -90,4 +90,49 @@ public class AssessmentScoringTests
         // Assert
         Assert.Equal(0m, percent);
     }
+
+    [Theory]
+    [InlineData(5, CefrLevel.A1)]
+    [InlineData(19.99, CefrLevel.A1)]
+    [InlineData(20, CefrLevel.A2)]
+    [InlineData(39.99, CefrLevel.A2)]
+    [InlineData(40, CefrLevel.B1)]
+    [InlineData(54.99, CefrLevel.B1)]
+    [InlineData(55, CefrLevel.B2)]
+    [InlineData(69.99, CefrLevel.B2)]
+    [InlineData(70, CefrLevel.C1)]
+    [InlineData(84.99, CefrLevel.C1)]
+    [InlineData(85, CefrLevel.C2)]
+    [InlineData(100, CefrLevel.C2)]
+    public void MapToCefr_WhenPercentGiven_ReturnsExpectedBand(decimal percent, CefrLevel expected)
+    {
+        // Act — default thresholds 40/70
+        var band = AssessmentScoring.MapToCefr(percent, 40m, 70m);
+
+        // Assert
+        Assert.Equal(expected, band);
+    }
+
+    [Fact]
+    public void MapToCefr_WhenBandsAlignWithCourseLevel_ReturnsConsistentBucket()
+    {
+        // Arrange — every CEFR band must sit inside its CourseLevel bucket.
+        var cases = new[] { 0m, 19.99m, 20m, 39.99m, 40m, 54.99m, 55m, 69.99m, 70m, 84.99m, 85m, 100m };
+
+        foreach (var percent in cases)
+        {
+            // Act
+            var cefr = AssessmentScoring.MapToCefr(percent, 40m, 70m);
+            var level = AssessmentScoring.MapToLevel(percent, 40m, 70m);
+
+            // Assert
+            var expected = cefr switch
+            {
+                CefrLevel.A1 or CefrLevel.A2 => CourseLevel.Beginner,
+                CefrLevel.B1 or CefrLevel.B2 => CourseLevel.Elementary,
+                _ => CourseLevel.Intermediate
+            };
+            Assert.Equal(expected, level);
+        }
+    }
 }

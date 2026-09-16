@@ -73,6 +73,6 @@ public class UpdateAssessmentCommandHandler : IRequestHandler<UpdateAssessmentCo
 
         return new AssessmentDto(assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
             assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
-            assessment.MaxAttempts, count, assessment.CreatedAt);
+            assessment.MaxAttempts, count, assessment.CreatedAt, assessment.UpdatedAt);
     }
 }

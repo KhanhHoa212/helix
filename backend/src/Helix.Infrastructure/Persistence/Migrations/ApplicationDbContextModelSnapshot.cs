@@ -278,6 +278,12 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("attempt_id");
 
+                    b.Property<string>("CefrLevel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("cefr_level");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")

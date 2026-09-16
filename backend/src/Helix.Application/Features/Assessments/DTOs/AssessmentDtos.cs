@@ -12,7 +12,8 @@ public record AssessmentDto(
     int TimeLimitMinutes,
     int MaxAttempts,
     int QuestionCount,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
 
 public record AssessmentDetailDto(
     long Id,
@@ -27,6 +28,7 @@ public record AssessmentDetailDto(
     decimal ElementaryThreshold,
     decimal IntermediateThreshold,
     DateTimeOffset? Deadline,
+    DateTimeOffset UpdatedAt,
     IReadOnlyList<AssessmentQuestionDto> Questions);
 
 public record AssessmentQuestionDto(
@@ -57,6 +59,7 @@ public record AttemptResultDto(
     decimal MaxScore,
     decimal Percent,
     CourseLevel SuggestedLevel,
+    CefrLevel CefrLevel,
     IReadOnlyDictionary<int, SkillScoreDto> SkillScores,
     bool AnswersRevealed);
 

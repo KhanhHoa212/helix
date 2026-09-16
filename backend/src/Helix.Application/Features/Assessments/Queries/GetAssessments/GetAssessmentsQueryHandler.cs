@@ -40,7 +40,7 @@ public class GetAssessmentsQueryHandler : IRequestHandler<GetAssessmentsQuery, P
             .Select(a => new AssessmentDto(
                 a.Id, a.Title, a.Purpose, a.Status, a.BankId, a.ClassId,
                 a.TimeLimitMinutes, a.MaxAttempts,
-                a.AssessmentQuestions.Count, a.CreatedAt))
+                a.AssessmentQuestions.Count, a.CreatedAt, a.UpdatedAt))
             .ToListAsync(cancellationToken);
 
         return new PagedResponse<AssessmentDto> { Items = items, PageNumber = page, PageSize = size, TotalCount = total };

@@ -31,7 +31,7 @@ public class GetStudentLatestResultQueryHandler : IRequestHandler<GetStudentLate
             .Select(r => new
             {
                 r.AttemptId, r.AssessmentId, r.TotalScore, r.MaxScore,
-                r.Percent, r.SuggestedLevel, r.SkillScores
+                r.Percent, r.SuggestedLevel, r.CefrLevel, r.SkillScores
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -41,7 +41,7 @@ public class GetStudentLatestResultQueryHandler : IRequestHandler<GetStudentLate
         }
 
         return new AttemptResultDto(row.AttemptId, row.AssessmentId, row.TotalScore, row.MaxScore,
-            row.Percent, row.SuggestedLevel,
+            row.Percent, row.SuggestedLevel, row.CefrLevel,
             JsonSerializer.Deserialize<Dictionary<int, SkillScoreDto>>(row.SkillScores) ?? new Dictionary<int, SkillScoreDto>(),
             true);
     }

@@ -49,6 +49,8 @@ export const ROUTES = {
   ASSIGNMENTS: '/assignments',
   REPORTS: '/reports',
   COORDINATOR_PROGRAMS: '/coordinator/programs',
+  COORDINATOR_ASSESSMENTS: '/coordinator/assessments',
+  COORDINATOR_PLACEMENT_RESULTS: '/coordinator/assessments/results',
   COORDINATOR_COURSES: '/coordinator/courses',
   COORDINATOR_CLASSES: '/coordinator/classes',
 } as const

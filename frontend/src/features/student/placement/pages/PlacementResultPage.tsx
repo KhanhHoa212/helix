@@ -5,23 +5,15 @@ import { Button, Card } from '@/components/ui'
 import { placementApi } from '../api/placementApi'
 import { ROUTES } from '@/shared/constants'
 import { cn } from '@/shared/utils'
+import { CEFR_DESCRIPTION, CEFR_LABEL } from '../types'
 
-const LEVEL_LABEL: Record<string, string> = {
-  Beginner: 'Sơ cấp (Beginner)',
-  Elementary: 'Căn bản (Elementary)',
-  Intermediate: 'Trung cấp (Intermediate)',
-}
-
-const LEVEL_STYLE: Record<string, string> = {
-  Beginner: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  Elementary: 'bg-sky-50 text-sky-700 border-sky-200',
-  Intermediate: 'bg-violet-50 text-violet-700 border-violet-200',
-}
-
-const SKILL_LABEL: Record<string, string> = {
-  '3': 'Reading',
-  '6': 'Grammar',
-  '7': 'Vocabulary',
+const CEFR_STYLE: Record<string, string> = {
+  A1: 'bg-slate-100 text-slate-700 border-slate-300',
+  A2: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  B1: 'bg-sky-50 text-sky-700 border-sky-200',
+  B2: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  C1: 'bg-violet-50 text-violet-700 border-violet-200',
+  C2: 'bg-amber-50 text-amber-700 border-amber-200',
 }
 
 export function PlacementResultPage() {
@@ -34,6 +26,15 @@ export function PlacementResultPage() {
     enabled: Number.isFinite(attemptNumericId),
     retry: 1,
   })
+
+  const { data: skillAreas } = useQuery({
+    queryKey: ['skill-areas'],
+    queryFn: placementApi.getSkillAreas,
+    staleTime: 10 * 60 * 1000,
+  })
+
+  const skillName = (id: string) =>
+    skillAreas?.find((s) => String(s.id) === String(id))?.name ?? `Kỹ năng ${id}`
 
   if (isLoading) {
     return (
@@ -77,12 +78,15 @@ export function PlacementResultPage() {
         <div>
           <span
             className={cn(
-              'inline-block font-bold text-sm px-4 py-1.5 rounded-full border',
-              LEVEL_STYLE[data.suggestedLevel] ?? 'bg-slate-50 text-slate-700 border-slate-200',
+              'inline-block font-black text-lg px-5 py-2 rounded-full border',
+              CEFR_STYLE[data.cefrLevel] ?? 'bg-slate-50 text-slate-700 border-slate-200',
             )}
           >
-            Trình độ gợi ý: {LEVEL_LABEL[data.suggestedLevel] ?? data.suggestedLevel}
+            {CEFR_LABEL[data.cefrLevel] ?? data.cefrLevel}
           </span>
+          <p className="text-sm text-slate-500 mt-2 max-w-md mx-auto">
+            {CEFR_DESCRIPTION[data.cefrLevel] ?? ''}
+          </p>
         </div>
         <p className="text-xs text-slate-400 max-w-md mx-auto">
           Kết quả này được dùng để gợi ý lớp học phù hợp. Coordinator sẽ xác nhận xếp lớp cho bạn.
@@ -97,13 +101,13 @@ export function PlacementResultPage() {
           <p className="text-sm text-slate-500">Chưa có dữ liệu theo kỹ năng.</p>
         ) : (
           <div className="space-y-4">
-            {entries.map(([skillId, score]) => (
-              <div key={skillId} className="space-y-1.5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-                    <BarChart3 className="w-4 h-4 text-sky-600" />
-                    {SKILL_LABEL[skillId] ?? `Kỹ năng ${skillId}`}
-                  </span>
+              {entries.map(([skillId, score]) => (
+                <div key={skillId} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
+                      <BarChart3 className="w-4 h-4 text-sky-600" />
+                      {skillName(skillId)}
+                    </span>
                   <span className="tabular-nums text-slate-600">
                     {score.earned}/{score.max} · {score.percent}%
                   </span>

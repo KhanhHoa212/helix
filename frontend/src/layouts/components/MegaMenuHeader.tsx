@@ -445,6 +445,20 @@ export function MegaMenuHeader() {
                 badge: 'Cần duyệt',
                 badgeColor: 'amber',
               },
+              {
+                title: 'Ngân hàng đề Placement',
+                description: 'Tạo đề kiểm tra đầu vào, thêm câu hỏi và xuất bản cho học viên.',
+                path: '/coordinator/assessments',
+                icon: ClipboardList,
+                badge: 'Mới',
+                badgeColor: 'sky',
+              },
+              {
+                title: 'Kết quả Placement & Xếp lớp',
+                description: 'Tra cứu điểm placement theo học viên để gợi ý lớp học phù hợp.',
+                path: '/coordinator/assessments/results',
+                icon: Award,
+              },
             ],
           },
           {

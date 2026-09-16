@@ -85,6 +85,27 @@ const ClassesManagementPage = lazy(() =>
 const SessionManagementPage = lazy(
   () => import("@/features/coordinator/sessions/pages/SessionManagementPage"),
 );
+const AssessmentsManagementPage = lazy(() =>
+  import("@/features/coordinator/assessments/pages/AssessmentsManagementPage").then(
+    (module) => ({
+      default: module.AssessmentsManagementPage,
+    }),
+  ),
+);
+const AssessmentDetailPage = lazy(() =>
+  import("@/features/coordinator/assessments/pages/AssessmentDetailPage").then(
+    (module) => ({
+      default: module.AssessmentDetailPage,
+    }),
+  ),
+);
+const PlacementResultsPage = lazy(() =>
+  import("@/features/coordinator/assessments/pages/PlacementResultsPage").then(
+    (module) => ({
+      default: module.PlacementResultsPage,
+    }),
+  ),
+);
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
 );
@@ -218,6 +239,18 @@ function AppRoutes() {
               <Route
                 path={ROUTES.COORDINATOR_CLASSES}
                 element={<ClassesManagementPage />}
+              />
+              <Route
+                path={ROUTES.COORDINATOR_ASSESSMENTS}
+                element={<AssessmentsManagementPage />}
+              />
+              <Route
+                path={`${ROUTES.COORDINATOR_ASSESSMENTS}/:assessmentId`}
+                element={<AssessmentDetailPage />}
+              />
+              <Route
+                path={ROUTES.COORDINATOR_PLACEMENT_RESULTS}
+                element={<PlacementResultsPage />}
               />
               <Route
                 path="/coordinator"

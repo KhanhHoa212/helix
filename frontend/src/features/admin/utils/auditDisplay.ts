@@ -33,17 +33,20 @@ export function formatAuditDetails(details?: string | null): string {
 
 /**
  * Splits a details string into one line per changed field so long audit
- * entries wrap as stacked rows instead of a single hard-to-scan line.
- * Segments look like `Key: value` separated by spaces; quoted values may
- * contain spaces, so split only on a space that starts a new `Key:` token.
+ * entries render as stacked rows instead of a single hard-to-scan line.
+ * Backend joins changes with newlines, older rows use `; ` or plain spaces,
+ * so split on all three — a `Key:` token always starts a new segment.
  */
 export function splitAuditDetails(details?: string | null): string[] {
   const formatted = formatAuditDetails(details)
   if (formatted === '—') return ['—']
-  return formatted
-    .split(/ (?=[A-Z][A-Za-z]*:)/)
+  const lines = formatted
+    .split(/\r?\n/)
+    .flatMap((part) => part.split(/;\s*/))
+    .flatMap((part) => part.split(/ (?=[A-Z][A-Za-z]*:)/))
     .map((line) => line.trim())
-    .filter(Boolean)
+    .filter((line) => line.length > 0)
+  return lines.length > 0 ? lines : ['—']
 }
 
 export function formatAuditIp(ip?: string | null): string {

@@ -7,7 +7,6 @@ import {
   SearchField,
   Section,
   StatusBadge,
-  fieldControlClassName,
   filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
@@ -16,7 +15,7 @@ import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { useAuditLogs } from "@/features/admin/hooks/useAuditLogs";
 import {
   formatAuditAction,
-  formatAuditEntity,
+  formatAuditActor,
   formatAuditIp,
   splitAuditDetails,
 } from "@/features/admin/utils/auditDisplay";
@@ -43,7 +42,6 @@ export default function AuditLogPage() {
   interface AuditFilters {
     action: string;
     entityType: string;
-    actorUserId: string;
     searchTerm: string;
     datePreset: DatePreset;
     pageNumber: number;
@@ -52,28 +50,21 @@ export default function AuditLogPage() {
   const [filters, setFilters] = useState<AuditFilters>({
     action: "",
     entityType: "",
-    actorUserId: "",
     searchTerm: "",
     datePreset: "all",
     pageNumber: 1,
     pageSize: DEFAULT_PAGE_SIZE,
   });
-  const parsedActorId = Number(filters.actorUserId);
-  const actorInvalid =
-    filters.actorUserId.trim() !== "" &&
-    (!Number.isInteger(parsedActorId) || parsedActorId <= 0);
   const request = useMemo(
     () => ({
       action: filters.action || undefined,
       entityType: filters.entityType || undefined,
-      actorUserId:
-        actorInvalid || !filters.actorUserId ? undefined : parsedActorId,
       searchTerm: filters.searchTerm.trim() || undefined,
       ...dateRange(filters.datePreset),
       pageNumber: filters.pageNumber,
       pageSize: filters.pageSize,
     }),
-    [actorInvalid, filters, parsedActorId],
+    [filters],
   );
   const auditQuery = useAuditLogs(request);
   const setFilter = <K extends keyof AuditFilters>(
@@ -107,18 +98,6 @@ export default function AuditLogPage() {
             {row.entityName || row.entityEmail || "Unknown target"}
           </strong>
           <small>
-            {formatAuditEntity(row.entityType, row.entityId)}
-          </small>
-        </div>
-      ),
-    },
-    {
-      key: "actor",
-      label: "Actor",
-      render: (row) => (
-        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
-          <strong>{row.actorName || "System"}</strong>
-          <small>
             {row.actorEmail ||
               (row.actorUserId
                 ? `User #${row.actorUserId}`
@@ -128,12 +107,21 @@ export default function AuditLogPage() {
       ),
     },
     {
+      key: "actor",
+      label: "Actor",
+      render: (row) => (
+        <strong className="text-[13px] text-ink">
+          {formatAuditActor(row.actorName, row.actorUserId)}
+        </strong>
+      ),
+    },
+    {
       key: "details",
       label: "Details",
       render: (row) => (
-        <div className="grid gap-1">
-          {splitAuditDetails(row.details).map((line) => (
-            <span key={line} className="block">
+        <div className="grid max-w-[420px] gap-1">
+          {splitAuditDetails(row.details).map((line, index) => (
+            <span key={index} className="block">
               {line}
             </span>
           ))}
@@ -156,6 +144,7 @@ export default function AuditLogPage() {
         actions={
           <Button
             variant="secondary"
+            size="lg"
             icon={RotateCcw}
             onClick={() => void auditQuery.refetch()}
             disabled={auditQuery.isPending}
@@ -205,34 +194,6 @@ export default function AuditLogPage() {
             <option value="today">Today</option>
             <option value="7days">Last 7 days</option>
             <option value="month">This month</option>
-          </select>
-          <label className="grid min-w-40 gap-1.5">
-            <span>Actor user ID</span>
-            <input
-              className={fieldControlClassName}
-              inputMode="numeric"
-              value={filters.actorUserId}
-              aria-invalid={actorInvalid}
-              onChange={(event) => setFilter("actorUserId", event.target.value)}
-              placeholder="Optional"
-            />
-            {actorInvalid ? (
-              <small>Enter a positive whole number.</small>
-            ) : null}
-          </label>
-          <select
-            className={filterControlClassName}
-            aria-label="Audit records per page"
-            value={filters.pageSize}
-            onChange={(event) =>
-              setFilter("pageSize", Number(event.target.value))
-            }
-          >
-            {[10, 20, 50, 100].map((size) => (
-              <option value={size} key={size}>
-                {size} per page
-              </option>
-            ))}
           </select>
         </div>
         {auditQuery.isPending ? (

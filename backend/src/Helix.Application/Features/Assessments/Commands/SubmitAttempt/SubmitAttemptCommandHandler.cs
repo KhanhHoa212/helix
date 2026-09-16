@@ -120,6 +120,7 @@ public class SubmitAttemptCommandHandler : IRequestHandler<SubmitAttemptCommand,
         var max = items.Sum(i => i.Points);
         var percent = AssessmentScoring.ToPercent(total, max);
         var level = AssessmentScoring.MapToLevel(percent, assessment.ElementaryThreshold, assessment.IntermediateThreshold);
+        var cefr = AssessmentScoring.MapToCefr(percent, assessment.ElementaryThreshold, assessment.IntermediateThreshold);
 
         var expired = attempt.StartedAt.AddMinutes(assessment.TimeLimitMinutes) < DateTimeOffset.UtcNow;
         attempt.TotalScore = total;
@@ -144,6 +145,7 @@ public class SubmitAttemptCommandHandler : IRequestHandler<SubmitAttemptCommand,
             MaxScore = max,
             Percent = percent,
             SuggestedLevel = level,
+            CefrLevel = cefr,
             SkillScores = JsonSerializer.Serialize(skillScores),
             UsedForMatching = assessment.Purpose == AssessmentPurpose.Placement
         };
@@ -154,6 +156,6 @@ public class SubmitAttemptCommandHandler : IRequestHandler<SubmitAttemptCommand,
         var revealed = assessment.Purpose == AssessmentPurpose.Practice
             || (assessment.RevealAnswersAfter.HasValue && assessment.RevealAnswersAfter <= DateTimeOffset.UtcNow);
 
-        return new AttemptResultDto(attempt.Id, attempt.AssessmentId, total, max, percent, level, skillScores, revealed);
+        return new AttemptResultDto(attempt.Id, attempt.AssessmentId, total, max, percent, level, cefr, skillScores, revealed);
     }
 }

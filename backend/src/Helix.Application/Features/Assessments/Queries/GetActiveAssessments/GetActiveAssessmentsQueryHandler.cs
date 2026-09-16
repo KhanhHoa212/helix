@@ -44,7 +44,7 @@ public class GetActiveAssessmentsQueryHandler : IRequestHandler<GetActiveAssessm
             .Select(a => new AssessmentDto(
                 a.Id, a.Title, a.Purpose, a.Status, a.BankId, a.ClassId,
                 a.TimeLimitMinutes, a.MaxAttempts,
-                a.AssessmentQuestions.Count, a.CreatedAt))
+                a.AssessmentQuestions.Count, a.CreatedAt, a.UpdatedAt))
             .ToListAsync(cancellationToken);
     }
 }

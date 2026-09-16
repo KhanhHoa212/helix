@@ -102,6 +102,6 @@ public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCo
         await _context.SaveChangesAsync(cancellationToken);
 
         return new AssessmentDto(assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
-            assessment.BankId, null, assessment.TimeLimitMinutes, 1, picked.Count, assessment.CreatedAt);
+            assessment.BankId, null, assessment.TimeLimitMinutes, 1, picked.Count, assessment.CreatedAt, assessment.UpdatedAt);
     }
 }

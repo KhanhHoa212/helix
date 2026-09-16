@@ -23,6 +23,8 @@ public class AssessmentResult : BaseEntity
 
     public CourseLevel SuggestedLevel { get; set; }
 
+    public CefrLevel CefrLevel { get; set; } = CefrLevel.A1;
+
     /// <summary>JSON: { skillAreaId: { earned, max, percent } }.</summary>
     public string SkillScores { get; set; } = "{}";
 

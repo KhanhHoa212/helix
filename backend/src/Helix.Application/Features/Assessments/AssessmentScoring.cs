@@ -40,6 +40,43 @@ public static class AssessmentScoring
         return CourseLevel.Beginner;
     }
 
+    /// <summary>
+    /// Splits each CourseLevel bucket in half to form 6 CEFR bands.
+    /// With defaults (40/70): A1 &lt;20, A2 20-40, B1 40-55, B2 55-70, C1 70-85, C2 ≥85.
+    /// </summary>
+    public static CefrLevel MapToCefr(decimal percent, decimal elementaryThreshold, decimal intermediateThreshold)
+    {
+        var midLow = (elementaryThreshold + intermediateThreshold) / 2;
+        var midHigh = (intermediateThreshold + 100) / 2;
+
+        if (percent >= midHigh)
+        {
+            return CefrLevel.C2;
+        }
+
+        if (percent >= intermediateThreshold)
+        {
+            return CefrLevel.C1;
+        }
+
+        if (percent >= midLow)
+        {
+            return CefrLevel.B2;
+        }
+
+        if (percent >= elementaryThreshold)
+        {
+            return CefrLevel.B1;
+        }
+
+        if (percent >= elementaryThreshold / 2)
+        {
+            return CefrLevel.A2;
+        }
+
+        return CefrLevel.A1;
+    }
+
     public static decimal ToPercent(decimal total, decimal max)
     {
         if (max <= 0)

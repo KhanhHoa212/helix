@@ -68,6 +68,6 @@ public class PublishAssessmentCommandHandler : IRequestHandler<PublishAssessment
 
         return new AssessmentDto(assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
             assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
-            assessment.MaxAttempts, questionCount, assessment.CreatedAt);
+            assessment.MaxAttempts, questionCount, assessment.CreatedAt, assessment.UpdatedAt);
     }
 }

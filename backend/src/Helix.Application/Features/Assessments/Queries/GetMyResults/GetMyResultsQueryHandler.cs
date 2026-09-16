@@ -30,12 +30,12 @@ public class GetMyResultsQueryHandler : IRequestHandler<GetMyResultsQuery, IRead
             .Select(r => new
             {
                 r.AttemptId, r.AssessmentId, r.TotalScore, r.MaxScore,
-                r.Percent, r.SuggestedLevel, r.SkillScores
+                r.Percent, r.SuggestedLevel, r.CefrLevel, r.SkillScores
             })
             .ToListAsync(cancellationToken);
 
         return rows.Select(r => new AttemptResultDto(
-            r.AttemptId, r.AssessmentId, r.TotalScore, r.MaxScore, r.Percent, r.SuggestedLevel,
+            r.AttemptId, r.AssessmentId, r.TotalScore, r.MaxScore, r.Percent, r.SuggestedLevel, r.CefrLevel,
             JsonSerializer.Deserialize<Dictionary<int, SkillScoreDto>>(r.SkillScores) ?? new Dictionary<int, SkillScoreDto>(),
             true)).ToList();
     }

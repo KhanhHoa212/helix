@@ -1,6 +1,7 @@
 using Helix.Application.Features.Assessments.Commands.AddQuestion;
 using Helix.Application.Features.Assessments.Commands.ArchiveAssessment;
 using Helix.Application.Features.Assessments.Commands.CreateAssessment;
+using Helix.Application.Features.Assessments.Commands.CreateBank;
 using Helix.Application.Features.Assessments.Commands.GeneratePractice;
 using Helix.Application.Features.Assessments.Commands.PublishAssessment;
 using Helix.Application.Features.Assessments.Commands.SaveAnswers;
@@ -11,10 +12,14 @@ using Helix.Application.Features.Assessments.Commands.UpdateQuestion;
 using Helix.Application.Features.Assessments.Queries.GetActiveAssessments;
 using Helix.Application.Features.Assessments.Queries.GetAssessmentDetail;
 using Helix.Application.Features.Assessments.Queries.GetAssessments;
+using Helix.Application.Features.Assessments.Queries.GetBanks;
 using Helix.Application.Features.Assessments.Queries.GetAttemptQuestions;
 using Helix.Application.Features.Assessments.Queries.GetAttemptResult;
 using Helix.Application.Features.Assessments.Queries.GetMyResults;
+using Helix.Application.Features.Assessments.Queries.GetPlacementOverview;
 using Helix.Application.Features.Assessments.Queries.GetStudentLatestResult;
+using Helix.Application.Features.Assessments.Queries.GetStudentPlacementHistory;
+using Helix.Domain.Enums;
 using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -35,6 +40,15 @@ public class AssessmentsController : BaseApiController
     [HttpPost]
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> Create([FromBody] CreateAssessmentCommand command, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(command, cancellationToken));
+
+    [HttpGet("banks")]
+    public async Task<IActionResult> GetBanks([FromQuery] BankType? type, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetBanksQuery(type), cancellationToken));
+
+    [HttpPost("banks")]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
+    public async Task<IActionResult> CreateBank([FromBody] CreateBankCommand command, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(command, cancellationToken));
 
     [HttpGet]
@@ -123,6 +137,21 @@ public class AssessmentsController : BaseApiController
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
     public async Task<IActionResult> GetStudentLatestResult(long studentId, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetStudentLatestResultQuery(studentId), cancellationToken));
+
+    [HttpGet("placement-overview")]
+    [Authorize(Roles = Roles.Coordinator)]
+    public async Task<IActionResult> GetPlacementOverview(
+        [FromQuery] CourseLevel? level,
+        [FromQuery] string? search,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default) =>
+        Ok(await _mediator.Send(new GetPlacementOverviewQuery(level, search, pageNumber, pageSize), cancellationToken));
+
+    [HttpGet("students/{studentId:long}/placement-history")]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
+    public async Task<IActionResult> GetStudentPlacementHistory(long studentId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetStudentPlacementHistoryQuery(studentId), cancellationToken));
 }
 
 public record AssessmentStatusRequest(DateTimeOffset ExpectedUpdatedAt);

@@ -12,38 +12,18 @@ import {
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
-import { auditApi } from "@/features/admin/api/auditApi";
+import { useAuditLogs } from "@/features/admin/hooks/useAuditLogs";
 import {
-  pageCount,
-  pageItems,
-  useApiResource,
-} from "@/shared/hooks/useApiResource";
-import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+  formatAuditAction,
+  formatAuditDetails,
+  formatAuditEntity,
+  formatAuditIp,
+} from "@/features/admin/utils/auditDisplay";
+import { AUDIT_ACTIONS } from "@/features/admin/types";
 import type { AuditLog, AuditLogParams } from "@/features/admin/types";
-
-const actions = [
-  "User.Created",
-  "User.Updated",
-  "User.RoleChanged",
-  "User.StatusChanged",
-] as const;
-const actionLabels: Record<string, string> = {
-  "User.Created": "Account created",
-  "User.Updated": "Account updated",
-  "User.RoleChanged": "Role changed",
-  "User.StatusChanged": "Status changed",
-};
-
-function formatDateTime(value?: string | null): string {
-  if (!value) return "Unknown";
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf())
-    ? "Unknown"
-    : new Intl.DateTimeFormat("en-GB", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(date);
-}
+import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
+import { formatDateTime } from "@/shared/utils/date";
 
 type DatePreset = "all" | "today" | "7days" | "month";
 
@@ -61,6 +41,7 @@ function dateRange(preset: DatePreset): Pick<AuditLogParams, "from" | "to"> {
 export default function AuditLogPage() {
   interface AuditFilters {
     action: string;
+    entityType: string;
     actorUserId: string;
     datePreset: DatePreset;
     pageNumber: number;
@@ -68,6 +49,7 @@ export default function AuditLogPage() {
   }
   const [filters, setFilters] = useState<AuditFilters>({
     action: "",
+    entityType: "",
     actorUserId: "",
     datePreset: "all",
     pageNumber: 1,
@@ -79,7 +61,8 @@ export default function AuditLogPage() {
     (!Number.isInteger(parsedActorId) || parsedActorId <= 0);
   const request = useMemo(
     () => ({
-      action: filters.action,
+      action: filters.action || undefined,
+      entityType: filters.entityType || undefined,
       actorUserId:
         actorInvalid || !filters.actorUserId ? undefined : parsedActorId,
       ...dateRange(filters.datePreset),
@@ -88,17 +71,7 @@ export default function AuditLogPage() {
     }),
     [actorInvalid, filters, parsedActorId],
   );
-  const resource = useApiResource(
-    (signal) => auditApi.list(request, { signal }),
-    [
-      request.action,
-      request.actorUserId,
-      request.from,
-      request.to,
-      request.pageNumber,
-      request.pageSize,
-    ],
-  );
+  const auditQuery = useAuditLogs(request);
   const setFilter = <K extends keyof AuditFilters>(
     key: K,
     value: AuditFilters[K],
@@ -118,9 +91,7 @@ export default function AuditLogPage() {
       key: "action",
       label: "Action",
       render: (row) => (
-        <StatusBadge
-          status={actionLabels[row.action] || row.action || "Unknown"}
-        />
+        <StatusBadge status={formatAuditAction(row.action)} />
       ),
     },
     {
@@ -132,8 +103,7 @@ export default function AuditLogPage() {
             {row.entityName || row.entityEmail || "Unknown target"}
           </strong>
           <small>
-            {row.entityType || "Entity"}
-            {row.entityId ? ` #${row.entityId}` : ""}
+            {formatAuditEntity(row.entityType, row.entityId)}
           </small>
         </div>
       ),
@@ -156,12 +126,12 @@ export default function AuditLogPage() {
     {
       key: "details",
       label: "Details",
-      render: (row) => row.details || "—",
+      render: (row) => formatAuditDetails(row.details),
     },
     {
       key: "ipAddress",
       label: "IP address",
-      render: (row) => row.ipAddress || "—",
+      render: (row) => formatAuditIp(row.ipAddress),
     },
   ];
 
@@ -175,8 +145,8 @@ export default function AuditLogPage() {
           <Button
             variant="ghost"
             icon={RotateCcw}
-            onClick={resource.reload}
-            disabled={resource.loading}
+            onClick={() => void auditQuery.refetch()}
+            disabled={auditQuery.isPending}
           >
             Refresh
           </Button>
@@ -191,11 +161,20 @@ export default function AuditLogPage() {
             onChange={(event) => setFilter("action", event.target.value)}
           >
             <option value="">All actions</option>
-            {actions.map((action) => (
+            {AUDIT_ACTIONS.map((action) => (
               <option value={action} key={action}>
-                {actionLabels[action]}
+                {formatAuditAction(action)}
               </option>
             ))}
+          </select>
+          <select
+            className={filterControlClassName}
+            aria-label="Filter audit records by entity type"
+            value={filters.entityType}
+            onChange={(event) => setFilter("entityType", event.target.value)}
+          >
+            <option value="">All entities</option>
+            <option value="User">Account</option>
           </select>
           <select
             className={filterControlClassName}
@@ -239,24 +218,27 @@ export default function AuditLogPage() {
             ))}
           </select>
         </div>
-        {resource.loading ? (
+        {auditQuery.isPending ? (
           <SkeletonState />
-        ) : resource.error ? (
-          <ErrorState error={resource.error} onRetry={resource.reload} />
+        ) : auditQuery.error ? (
+          <ErrorState
+            error={auditQuery.error as { message?: string } | null}
+            onRetry={() => void auditQuery.refetch()}
+          />
         ) : (
           <>
             <DataTable
               columns={columns}
-              rows={pageItems(resource.data)}
+              rows={pageItems(auditQuery.data)}
               emptyTitle="No audit records found"
               emptyText="Try widening the date range or clearing the filters."
             />
             <Pagination
               page={filters.pageNumber}
-              totalPages={pageCount(resource.data)}
-              totalCount={resource.data?.totalCount}
+              totalPages={pageCount(auditQuery.data)}
+              totalCount={auditQuery.data?.totalCount}
               pageSize={filters.pageSize}
-              disabled={resource.loading}
+              disabled={auditQuery.isFetching}
               onChange={(pageNumber) => setFilter("pageNumber", pageNumber)}
               onPageSizeChange={(pageSize) => setFilter("pageSize", pageSize)}
             />

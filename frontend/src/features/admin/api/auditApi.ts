@@ -1,7 +1,12 @@
 import client from "@/shared/api/client";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
-import type { AuditLog, AuditLogParams } from "@/features/admin/types";
+import type {
+  AuditLog,
+  AuditLogDto,
+  AuditLogParams,
+  GetAuditLogsParams,
+} from "@/features/admin/types";
 
 export const auditApi = {
   list: async (
@@ -22,4 +27,20 @@ export const auditApi = {
         },
       })
     ).data,
+  getAuditLogs: async (
+    params: GetAuditLogsParams = {},
+    config: ApiRequestConfig = {},
+  ): Promise<PagedResponse<AuditLogDto>> =>
+    auditApi.list(
+      {
+        actorUserId: params.actorUserId,
+        action: params.action,
+        entityType: params.entityType,
+        from: params.from,
+        to: params.to,
+        pageNumber: params.pageNumber,
+        pageSize: params.pageSize,
+      },
+      config,
+    ),
 };

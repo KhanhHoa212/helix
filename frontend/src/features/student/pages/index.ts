@@ -1,6 +1,0 @@
-export * from './StudentDashboardPage'
-export * from './StudentCoursesPage'
-export * from './StudentSessionsPage'
-export * from './StudentAssignmentsPage'
-export * from './StudentGradesPage'
-export * from './StudentProgressPage'

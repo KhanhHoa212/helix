@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Responses;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Attendance.Queries.GetSessionAttendance;
 
-public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttendanceQuery, IReadOnlyList<AttendanceDto>>
+public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttendanceQuery, PagedResponse<AttendanceDto>>
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
@@ -26,7 +27,7 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
         _clock = clock;
     }
 
-    public async Task<IReadOnlyList<AttendanceDto>> Handle(GetSessionAttendanceQuery request, CancellationToken cancellationToken)
+    public async Task<PagedResponse<AttendanceDto>> Handle(GetSessionAttendanceQuery request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions.AsNoTracking()
@@ -63,8 +64,12 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
             enrollments = enrollments.Where(item => item.StudentId == actor.Id);
         }
 
+        var totalCount = await enrollments.CountAsync(cancellationToken);
         var rows = await enrollments
             .OrderBy(item => item.Student.FullName)
+            .ThenBy(item => item.StudentId)
+            .Skip((request.PageNumber - 1) * request.PageSize)
+            .Take(request.PageSize)
             .Select(item => new
             {
                 item.StudentId,
@@ -85,17 +90,23 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
             })
             .ToListAsync(cancellationToken);
 
-        return rows.Select(row => new AttendanceDto(
-            row.Record?.Id,
-            request.SessionId,
-            row.StudentId,
-            row.FullName,
-            row.Record?.Status ?? AttendanceStatus.Absent,
-            row.Record?.Note,
-            row.Record?.RecordedBy,
-            row.Record?.RecordedAt,
-            row.Record is not null,
-            !isAdmin && (row.Record?.IsLocked == true || !attendanceWindowOpen),
-            row.Record?.UpdatedAt)).ToList();
+        return new PagedResponse<AttendanceDto>
+        {
+            Items = rows.Select(row => new AttendanceDto(
+                row.Record?.Id,
+                request.SessionId,
+                row.StudentId,
+                row.FullName,
+                row.Record?.Status ?? AttendanceStatus.Absent,
+                row.Record?.Note,
+                row.Record?.RecordedBy,
+                row.Record?.RecordedAt,
+                row.Record is not null,
+                !isAdmin && (row.Record?.IsLocked == true || !attendanceWindowOpen),
+                row.Record?.UpdatedAt)).ToList(),
+            PageNumber = request.PageNumber,
+            PageSize = request.PageSize,
+            TotalCount = totalCount
+        };
     }
 }

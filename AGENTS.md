@@ -196,6 +196,15 @@ Tuân thủ nghiêm ngặt tài liệu `.agents/skills/testing/skill.md`:
 
 ---
 
+### Pagination contract (mandatory)
+
+- Every endpoint that can return an unbounded business-data collection must accept `PageNumber` and `PageSize`, validate `PageNumber > 0` and `1 <= PageSize <= 100`, apply a deterministic sort before `Skip`/`Take`, and return the shared `PagedResponse<T>` contract (`Items`, `PageNumber`, `PageSize`, `TotalCount`, `TotalPages`).
+- Frontend list screens must request one server page at a time (default `PageSize = 20`) and render the shared `Pagination` component. Do not fetch an arbitrarily large page, paginate the same result again inside a table, or use client-only pagination for an unbounded collection.
+- Reset `PageNumber` to `1` whenever a filter, search term, parent resource, or page size changes. Refetch after mutations and keep the current page only while it remains valid.
+- Small, explicitly bounded child collections and lookup/option endpoints are exempt. Document the business bound; never use the exemption merely to avoid implementing server-side pagination.
+
+---
+
 ## 9. Khi agent không chắc chắn
 
 - Nếu task đụng tới phần chưa rõ trong tài liệu, **hỏi người dùng** thay vì tự suy diễn business logic.

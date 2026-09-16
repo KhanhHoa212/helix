@@ -1,465 +1,293 @@
-import { useState, useEffect } from 'react'
-import { useAuth } from '@/features/auth'
-import { useQuery } from '@tanstack/react-query'
-import { Navigate, Link } from 'react-router-dom'
-import { ROUTES } from '@/shared/constants'
-import { getLearningProfile } from '../api/learningProfileApi'
 import {
-  GraduationCap,
-  Sparkles,
-  BookOpen,
-  Calendar,
-  Flame,
-  Award,
-  Video,
-  Clock,
   ArrowRight,
-  Headphones,
+  BookOpen,
+  CalendarDays,
   CheckCircle2,
-  ExternalLink,
-} from 'lucide-react'
-import { Button } from '@/components/ui'
-import {
-  CourseCard,
-  UpcomingSessionCard,
-  AssignmentItemCard,
-  AssignmentDetailModal,
-  CourseDetailModal,
-  StudentLoadingSkeleton,
-} from '../components'
-import { studentApi } from '../api/studentApi'
-import type { AssignmentSubmissionUpdate, StudentCourse, StudentSession, StudentAssignment, StudentProgressSummary } from '../types/student'
+  Clock3,
+  Flame,
+  Headphones,
+  Mic2,
+  Sparkles,
+  Video,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Button, Progress } from "@/components/ui";
 
-export function StudentDashboardPage() {
-  const { user } = useAuth()
+const schedule = [
+  {
+    time: "16:30",
+    title: "Review Unit 6 vocabulary",
+    detail: "10 minutes · 18 words",
+    tone: "bg-brand-600",
+  },
+  {
+    time: "18:40",
+    title: "Prepare for class",
+    detail: "Check your microphone and materials",
+    tone: "bg-accent-500",
+  },
+  {
+    time: "19:00",
+    title: "Speaking class · Unit 6",
+    detail: "Online · 90 minutes",
+    tone: "bg-brand-600",
+  },
+];
 
-  const { data: profile, isLoading: isProfileLoading } = useQuery({
-    queryKey: ['myProfile'],
-    queryFn: getLearningProfile,
-  })
+const goals = [
+  "Attend two live sessions",
+  "Complete the vocabulary activity",
+  "Practise speaking for 20 minutes",
+];
 
-  const [courses, setCourses] = useState<StudentCourse[]>([])
-  const [sessions, setSessions] = useState<StudentSession[]>([])
-  const [assignments, setAssignments] = useState<StudentAssignment[]>([])
-  const [progress, setProgress] = useState<StudentProgressSummary | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-
-  // Interactive Modals
-  const [selectedAssignment, setSelectedAssignment] = useState<StudentAssignment | null>(null)
-  const [isAssignmentModalOpen, setIsAssignmentModalOpen] = useState(false)
-  const [selectedCourse, setSelectedCourse] = useState<StudentCourse | null>(null)
-  const [isCourseModalOpen, setIsCourseModalOpen] = useState(false)
-
-  useEffect(() => {
-    let isMounted = true
-    const fetchData = async () => {
-      try {
-        const [cList, sList, aList, pSummary] = await Promise.all([
-          studentApi.getCourses(),
-          studentApi.getSessions(),
-          studentApi.getAssignments(),
-          studentApi.getProgressSummary(),
-        ])
-        if (isMounted) {
-          setCourses(cList)
-          setSessions(sList)
-          setAssignments(aList)
-          setProgress(pSummary)
-        }
-      } finally {
-        if (isMounted) setIsLoading(false)
-      }
-    }
-    fetchData()
-    return () => {
-      isMounted = false
-    }
-  }, [])
-
-  if (isProfileLoading) {
-    return <div>Loading...</div>
-  }
-
-  if (!profile || !profile.isCompleted) {
-    return <Navigate to={ROUTES.LEARNING_PROFILE} replace />
-  }
-
-  // Find next upcoming session
-  const nextSession = sessions.find((s) => s.status === 'Upcoming' || s.status === 'Live') || sessions[0]
-  // Find pending assignments (due soon)
-  const pendingAssignments = assignments.filter((a) => a.status === 'Pending')
-  // Find latest graded assignment for feedback encouragement
-  const latestGraded = assignments.find((a) => a.status === 'Graded' && a.feedback)
-
-  const handleOpenAssignment = (assignment: StudentAssignment) => {
-    setSelectedAssignment(assignment)
-    setIsAssignmentModalOpen(true)
-  }
-
-  const handleOpenAssignmentById = (assignmentId: string) => {
-    const target = assignments.find((a) => a.id === assignmentId)
-    if (target) {
-      setSelectedAssignment(target)
-      setIsAssignmentModalOpen(true)
-    }
-  }
-
-  const handleSuccessSubmit = (
-    assignmentId: string,
-    submissionData: AssignmentSubmissionUpdate
-  ) => {
-    const applySubmission = (item: StudentAssignment): StudentAssignment => ({
-      ...item,
-      status: 'Submitted',
-      submission: submissionData,
-    })
-    setAssignments((prev) =>
-      prev.map((item) =>
-        item.id === assignmentId ? applySubmission(item) : item
-      )
-    )
-    setSelectedAssignment((current) =>
-      current?.id === assignmentId ? applySubmission(current) : current
-    )
-  }
-
-  const handleWithdraw = (assignmentId: string) => {
-    setAssignments((prev) =>
-      prev.map((item) =>
-        item.id === assignmentId
-          ? {
-            ...item,
-            status: 'Pending',
-            submission: undefined,
-          }
-          : item
-      )
-    )
-    setSelectedAssignment((current) =>
-      current?.id === assignmentId
-        ? { ...current, status: 'Pending', submission: undefined }
-        : current
-    )
-  }
-
-  if (isLoading) {
-    return (
-      <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200">
-        <div className="h-44 bg-slate-200 rounded-3xl animate-pulse" />
-        <StudentLoadingSkeleton type="kpi" />
-        <StudentLoadingSkeleton type="session" count={2} />
-      </div>
-    )
-  }
+export default function StudentDashboardPage() {
+  const navigate = useNavigate();
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200 text-left">
-      {/* ========================================================= */}
-      {/* 1. WELCOME HERO BANNER (Hope School Theme)               */}
-      {/* ========================================================= */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 p-6 sm:p-9 text-white shadow-lg shadow-orange-500/15">
-        <div className="relative z-10 max-w-2xl space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-extrabold uppercase tracking-wider text-white">
-            <GraduationCap className="w-3.5 h-3.5" />
-            <span>Học sinh Trường Hy Vọng (Hope School)</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
-            Chào mừng trở lại, {user?.firstName || 'Học viên Hy Vọng'}! 👋
+    <main className="grid gap-5">
+      <header className="flex items-start justify-between gap-6 py-2 max-md:flex-col">
+        <div className="max-w-[760px]">
+          <span className="text-[10px] font-extrabold tracking-[0.14em] text-brand-700">
+            YOUR LEARNING DAY · OVERVIEW
+          </span>
+          <h1 className="mb-3 mt-2 text-[clamp(32px,4vw,52px)] font-extrabold leading-[1.02] tracking-[-0.045em] text-ink">
+            Ready for your next step?
           </h1>
-
-          <p className="text-xs sm:text-sm text-orange-100 leading-relaxed">
-            Hôm nay em có buổi học trực tuyến cùng Mentor và {pendingAssignments.length} nhiệm vụ cần hoàn thành. Chúc em một ngày học tập thật hứng khởi!
+          <p className="m-0 max-w-[680px] text-sm leading-6 text-ink-muted">
+            Keep today's work simple: prepare, join your lesson, and finish one
+            meaningful activity.
           </p>
+        </div>
+        <div className="flex min-w-[220px] items-center gap-3 rounded-lg border border-[#f0dc9d] bg-[var(--yellow-100)] px-4 py-3 text-[var(--yellow-800)] max-md:min-w-0">
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-white/80">
+            <Flame size={20} aria-hidden="true" />
+          </span>
+          <span className="grid gap-0.5">
+            <strong className="text-sm">Six-day streak</strong>
+            <small className="text-[11px]">Your best this month</small>
+          </span>
+        </div>
+      </header>
 
-          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
-            {nextSession && (
-              <a
-                href={nextSession.meetingUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full sm:w-auto inline-block"
+      <section className="grid min-h-[390px] grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)] overflow-hidden rounded-[12px] bg-brand-900 text-white shadow-[0_22px_48px_rgba(7,59,102,0.16)] max-lg:grid-cols-1">
+        <div className="relative isolate grid content-center overflow-hidden bg-[linear-gradient(135deg,#073b66_0%,#0b5d96_68%,#0d66ad_100%)] p-[clamp(30px,5vw,64px)] after:absolute after:-bottom-40 after:-right-24 after:-z-[1] after:h-80 after:w-80 after:rounded-full after:border after:border-white/10 after:content-['']">
+          <span className="inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.14em] text-[#bfe5fb]">
+            <i className="h-2 w-2 rounded-full bg-accent-500 shadow-[0_0_0_6px_rgba(255,135,84,0.14)]" />
+            NEXT SESSION · EVERYDAY ENGLISH A2
+          </span>
+          <h2 className="mb-4 mt-5 max-w-[650px] text-[clamp(34px,4vw,56px)] font-extrabold leading-[0.98] tracking-[-0.05em] text-white">
+            Stay on track with{" "}
+            <em className="not-italic text-[#ff9b6c]">Giving directions.</em>
+          </h2>
+          <p className="m-0 max-w-[590px] text-sm leading-6 text-white/75">
+            Practise useful direction phrases before joining a guided speaking
+            session with your mentor.
+          </p>
+          <div className="my-6 flex flex-wrap gap-2">
+            {[
+              { icon: Clock3, label: "19:00–20:30" },
+              { icon: Video, label: "Online meeting" },
+              { icon: Sparkles, label: "Unit 6 · 64%" },
+            ].map(({ icon: Icon, label }) => (
+              <span
+                key={label}
+                className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85"
               >
-                <Button
-                  variant="primary"
-                  className="w-full sm:w-auto min-h-[44px] bg-white text-orange-600 hover:bg-orange-50 border-white shadow-sm font-bold text-xs flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap px-4 py-2.5"
-                >
-                  <Video className="w-4 h-4 text-orange-500 shrink-0" />
-                  <span>Vào phòng học ngay</span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-70 shrink-0" />
-                </Button>
-              </a>
-            )}
-            <Link to="/student/assignments" className="w-full sm:w-auto inline-block">
-              <Button
-                variant="outline"
-                className="w-full sm:w-auto min-h-[44px] bg-orange-600/30 text-white border-white/40 hover:bg-orange-600/50 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap px-4 py-2.5"
-              >
-                <span>Xem danh sách bài tập ({pendingAssignments.length})</span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-              </Button>
-            </Link>
-          </div>
-        </div>
-
-        {/* Decorative background shape */}
-        <div className="absolute right-0 bottom-0 translate-x-10 translate-y-10 w-72 h-72 rounded-full bg-white/10 blur-2xl pointer-events-none" />
-      </div>
-
-      {/* ========================================================= */}
-      {/* 2. QUICK KPI METRICS (Mobile-first, clean & rounded)      */}
-      {/* ========================================================= */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Metric 1: Khóa học */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold">Khóa học</span>
-            <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
-              <BookOpen className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-xl sm:text-2xl font-black text-slate-900">
-            {courses.length}
-          </p>
-          <p className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3" />
-            <span>Đang học đúng tiến độ</span>
-          </p>
-        </div>
-
-        {/* Metric 2: Chuỗi học tập Streak */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold">Chuỗi học tập</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Flame className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-xl sm:text-2xl font-black text-slate-900">
-            {progress?.streakDays || 7} ngày
-          </p>
-          <p className="text-[11px] text-amber-600 font-semibold">Giữ vững phong độ nhé!</p>
-        </div>
-
-        {/* Metric 3: Chuyên cần */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold">Chuyên cần</span>
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-              <Calendar className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-xl sm:text-2xl font-black text-slate-900">
-            {progress?.attendanceRate || 100}%
-          </p>
-          <p className="text-[11px] text-slate-500 font-medium">
-            {progress?.completedSessions || 12}/{progress?.totalSessions || 16} buổi đã học
-          </p>
-        </div>
-
-        {/* Metric 4: Điểm TB */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold">Điểm số trung bình</span>
-            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <Award className="w-4 h-4" />
-            </div>
-          </div>
-          <p className="text-xl sm:text-2xl font-black text-slate-900">
-            {progress?.averageScore || 9.2}/10
-          </p>
-          <p className="text-[11px] text-purple-600 font-semibold">Thành tích xuất sắc</p>
-        </div>
-      </div>
-
-      {/* ========================================================= */}
-      {/* 3. TODAY'S LEARNING FOCUS: THE STREAMLINED LEARNING LOOP  */}
-      {/* ========================================================= */}
-      {latestGraded && latestGraded.feedback && (
-        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-              <Award className="w-5 h-5 text-emerald-600" />
-            </div>
-            <div className="min-w-0">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">
-                Kết quả bài tập vừa chấm
+                <Icon size={15} /> {label}
               </span>
-              <p className="font-bold text-slate-900 text-sm leading-snug">
-                {latestGraded.title}: <strong className="text-emerald-700">{latestGraded.score}/{latestGraded.maxScore} điểm</strong>
-              </p>
-              <p className="text-xs text-slate-600 italic line-clamp-2 mt-0.5">
-                "{latestGraded.feedback.comment}"
-              </p>
-            </div>
+            ))}
           </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => handleOpenAssignment(latestGraded)}
-            className="w-full sm:w-auto text-xs font-bold border-emerald-300 text-emerald-800 hover:bg-emerald-100 shrink-0 min-h-[40px] cursor-pointer whitespace-nowrap"
-          >
-            <span>Xem lời khen của Mentor</span>
-            <ArrowRight className="w-3.5 h-3.5 ml-1" />
-          </Button>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* 4. MAIN DASHBOARD CONTENT (2 COLUMNS)                     */}
-      {/* ========================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* LEFT COLUMN: UPCOMING SESSION & COURSES (2 COLS) */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Section: Next Session with direct Assignment connection */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <Video className="w-4 h-4 text-orange-500" />
-                <span>Buổi học tiếp theo của em</span>
-              </h2>
-              <Link
-                to="/student/sessions"
-                className="text-xs font-bold text-orange-600 hover:text-orange-700 flex items-center gap-1"
-              >
-                <span>Thời khóa biểu</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {nextSession && (
-              <UpcomingSessionCard
-                session={nextSession}
-                featured
-                onOpenAssignment={handleOpenAssignmentById}
-              />
-            )}
-          </div>
-
-          {/* Section: My Courses */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-orange-500" />
-                <span>Khóa học đang tham gia ({courses.length})</span>
-              </h2>
-              <Link
-                to="/student/courses"
-                className="text-xs font-bold text-orange-600 hover:text-orange-700 flex items-center gap-1"
-              >
-                <span>Tất cả khóa học</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {courses.map((course) => (
-                <div key={course.id} onClick={() => { setSelectedCourse(course); setIsCourseModalOpen(true); }}>
-                  <CourseCard
-                    course={course}
-                    onViewDetails={() => {
-                      setSelectedCourse(course)
-                      setIsCourseModalOpen(true)
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => navigate("/student/sessions")}>
+              View session <ArrowRight size={16} />
+            </Button>
+            <Button
+              variant="light"
+              icon={Headphones}
+              onClick={() => navigate("/student/sessions")}
+            >
+              Learning materials
+            </Button>
           </div>
         </div>
 
-        {/* RIGHT COLUMN: PENDING ASSIGNMENTS & AI PRACTICE TEASER */}
-        <div className="space-y-6">
-          {/* Assignments to do */}
-          <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200/90 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-orange-500" />
-                <span>Nhiệm vụ cần nộp gấp</span>
-              </h2>
-              <span className="text-xs font-bold text-orange-600 bg-orange-50 px-2.5 py-0.5 rounded-full border border-orange-200/60">
-                {pendingAssignments.length} bài
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {pendingAssignments.length > 0 ? (
-                pendingAssignments.map((assignment) => (
-                  <AssignmentItemCard
-                    key={assignment.id}
-                    assignment={assignment}
-                    onSubmitClick={handleOpenAssignment}
-                  />
-                ))
-              ) : (
-                <div className="p-6 text-center text-slate-400 space-y-1">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
-                  <p className="text-xs font-bold text-slate-700">Tuyệt vời!</p>
-                  <p className="text-[11px]">Em đã hoàn thành hết các bài tập cần nộp.</p>
-                </div>
-              )}
-            </div>
-
-            <Link to="/student/assignments" className="block pt-2">
-              <Button
-                variant="outline"
-                className="w-full min-h-[44px] text-xs font-bold border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                <span>Xem tất cả bài tập & điểm số</span>
-              </Button>
-            </Link>
+        <div className="relative min-h-[330px] overflow-hidden">
+          <img
+            className="h-full w-full object-cover"
+            src="/assets/student/english-class-hero.jpg"
+            alt="Learners practising English together"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-brand-950/70 via-transparent to-brand-950/10" />
+          <div className="absolute left-5 top-5 grid min-w-[86px] place-items-center rounded-lg bg-white/95 px-4 py-3 text-brand-900 shadow-md">
+            <span className="text-[9px] font-extrabold tracking-widest text-accent-700">
+              SEP
+            </span>
+            <strong className="text-4xl leading-none">15</strong>
+            <small className="mt-1 text-[9px] font-bold">TUESDAY</small>
           </div>
+          <div className="absolute inset-x-5 bottom-5 grid grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-white/20 bg-brand-950/90 p-3 text-white backdrop-blur-sm max-sm:grid-cols-[42px_minmax(0,1fr)]">
+            <span className="grid h-[42px] w-[42px] place-items-center rounded-full bg-brand-100 text-xs font-extrabold text-brand-900">
+              MH
+            </span>
+            <span className="grid gap-0.5">
+              <strong className="text-xs">Your English mentor</strong>
+              <small className="text-[10px] text-white/60">Speaking · A2</small>
+            </span>
+            <b className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1.5 text-[9px] text-emerald-200 max-sm:col-start-2 max-sm:w-fit">
+              <i className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Ready
+            </b>
+          </div>
+        </div>
+      </section>
 
-          {/* AI Companion Card */}
-          <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-6 rounded-3xl text-white shadow-md relative overflow-hidden space-y-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-amber-400">
-              <Headphones className="w-5 h-5" />
-            </div>
+      <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] gap-5 max-lg:grid-cols-1">
+        <section
+          className="rounded-lg border border-line bg-white p-5 shadow-sm"
+          aria-labelledby="student-priorities-title"
+        >
+          <div className="mb-4 flex items-start justify-between gap-4">
             <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
-                HELIX AI SPEAKING
-              </span>
-              <h3 className="font-black text-base text-white mt-0.5">
-                Trợ lý AI Luyện Nói 24/7
-              </h3>
-            </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Thực hành phát âm và đối thoại tiếng Anh không áp lực. Gia sư AI sẽ sửa lỗi ngữ điệu và khen thưởng em mỗi ngày!
-            </p>
-            <div className="pt-2">
-              <Button
-                variant="outline"
-                className="w-full min-h-[44px] bg-white text-slate-900 hover:bg-orange-50 border-white text-xs font-bold shadow-sm cursor-pointer"
+              <h2
+                id="student-priorities-title"
+                className="m-0 text-lg font-extrabold text-ink"
               >
-                <Sparkles className="w-4 h-4 text-orange-500 mr-1.5" />
-                <span>Bắt đầu luyện nói ngay</span>
-              </Button>
+                Today's priorities
+              </h2>
+              <p className="mb-0 mt-1 text-xs text-ink-muted">
+                Two focused activities before class.
+              </p>
             </div>
-
-            {/* Decorative background blob */}
-            <div className="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-amber-500/10 blur-xl pointer-events-none" />
+            <button
+              type="button"
+              onClick={() => navigate("/student/assignments")}
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-brand-700 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            >
+              View all <ArrowRight size={14} />
+            </button>
           </div>
-        </div>
+          <div className="grid gap-2">
+            <button
+              type="button"
+              onClick={() => navigate("/student/assignments")}
+              className="group grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-[#f0dc9d] bg-[#fffaf0] p-4 text-left transition hover:border-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 max-sm:grid-cols-[40px_minmax(0,1fr)]"
+            >
+              <span className="grid h-11 w-11 place-items-center rounded-md bg-white text-accent-700 max-sm:h-10 max-sm:w-10">
+                <Mic2 size={20} />
+              </span>
+              <span className="grid min-w-0 gap-1">
+                <strong className="text-sm text-ink">
+                  Submit a short voice note
+                </strong>
+                <small className="text-xs leading-5 text-ink-muted">
+                  Use at least four direction phrases from class.
+                </small>
+              </span>
+              <span className="rounded-full bg-accent-100 px-3 py-1 text-[10px] font-bold text-accent-700 max-sm:col-start-2 max-sm:w-fit">
+                Due today
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/student/learning-profile")}
+              className="group grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-line bg-white p-4 text-left transition hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 max-sm:grid-cols-[40px_minmax(0,1fr)]"
+            >
+              <span className="grid h-11 w-11 place-items-center rounded-md bg-brand-50 text-brand-700 max-sm:h-10 max-sm:w-10">
+                <BookOpen size={20} />
+              </span>
+              <span className="grid min-w-0 gap-1">
+                <strong className="text-sm text-ink">
+                  Review your learning profile
+                </strong>
+                <small className="text-xs leading-5 text-ink-muted">
+                  Keep your goals and skill preferences current.
+                </small>
+              </span>
+              <ArrowRight className="text-ink-subtle max-sm:hidden" size={17} />
+            </button>
+          </div>
+        </section>
+
+        <section
+          className="rounded-lg border border-line bg-white p-5 shadow-sm"
+          aria-labelledby="student-schedule-title"
+        >
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <div>
+              <h2
+                id="student-schedule-title"
+                className="m-0 text-lg font-extrabold text-ink"
+              >
+                Today's schedule
+              </h2>
+              <p className="mb-0 mt-1 text-xs text-ink-muted">
+                A calm path to your evening lesson.
+              </p>
+            </div>
+            <CalendarDays size={20} className="text-brand-700" />
+          </div>
+          <div className="grid gap-0">
+            {schedule.map((item, index) => (
+              <div
+                key={item.time}
+                className="grid grid-cols-[54px_12px_minmax(0,1fr)] gap-3"
+              >
+                <time className="pt-1 text-xs font-bold text-brand-900">
+                  {item.time}
+                </time>
+                <span className="relative flex justify-center before:absolute before:bottom-0 before:top-3 before:w-px before:bg-line last:before:hidden">
+                  <i
+                    className={`relative z-[1] mt-1 h-2.5 w-2.5 rounded-full ring-4 ring-white ${item.tone}`}
+                  />
+                </span>
+                <span
+                  className={`grid gap-1 ${index < schedule.length - 1 ? "pb-5" : "pb-0"}`}
+                >
+                  <strong className="text-sm text-ink">{item.title}</strong>
+                  <small className="text-xs text-ink-muted">
+                    {item.detail}
+                  </small>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
 
-      {/* Interactive All-in-One Assignment Modal */}
-      <AssignmentDetailModal
-        isOpen={isAssignmentModalOpen}
-        assignment={selectedAssignment}
-        onClose={() => setIsAssignmentModalOpen(false)}
-        onSuccessSubmit={handleSuccessSubmit}
-        onWithdraw={handleWithdraw}
-      />
-
-      {/* Interactive Course Detail Modal */}
-      <CourseDetailModal
-        isOpen={isCourseModalOpen}
-        course={selectedCourse}
-        onClose={() => setIsCourseModalOpen(false)}
-      />
-    </div>
-  )
+      <section className="grid grid-cols-[180px_minmax(0,1fr)_auto] items-center gap-6 rounded-lg border border-line bg-white p-5 shadow-sm max-md:grid-cols-[140px_minmax(0,1fr)] max-sm:grid-cols-1">
+        <div className="grid place-items-center rounded-lg bg-brand-50 p-5 text-center">
+          <strong className="text-3xl text-brand-900">4/5</strong>
+          <span className="text-[9px] font-extrabold tracking-widest text-brand-700">
+            WEEKLY GOALS
+          </span>
+        </div>
+        <div className="min-w-0">
+          <span className="text-[10px] font-extrabold tracking-widest text-accent-700">
+            YOUR PROGRESS
+          </span>
+          <h2 className="mb-2 mt-1 text-xl font-extrabold text-ink">
+            One more step to complete the week
+          </h2>
+          <div className="mb-4 flex flex-wrap gap-3">
+            {goals.map((goal) => (
+              <span
+                key={goal}
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink-muted"
+              >
+                <CheckCircle2 size={14} className="text-[var(--green-700)]" />
+                {goal}
+              </span>
+            ))}
+          </div>
+          <Progress value={80} label="Weekly progress" />
+        </div>
+        <Button
+          variant="secondary"
+          onClick={() => navigate("/student/courses")}
+          className="max-md:col-span-2 max-sm:col-auto"
+        >
+          Open course <ArrowRight size={16} />
+        </Button>
+      </section>
+    </main>
+  );
 }
-
-export default StudentDashboardPage

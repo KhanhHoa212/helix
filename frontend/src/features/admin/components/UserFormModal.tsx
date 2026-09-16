@@ -2,7 +2,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { X } from 'lucide-react'
-import { Button, Input } from '@/components/ui'
+import { Button, Field, fieldControlClassName } from '@/components/ui'
 import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from '../types'
 
 // Mirrors backend CreateUserCommandValidator: fullName ≤150, valid email ≤150,
@@ -85,29 +85,44 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
         </div>
 
         <form onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
-          <Input
-            label="Full Name *"
-            placeholder="e.g. John Doe"
+          <Field
+            label="Full Name"
+            required
             error={errors.fullName?.message}
-            {...register('fullName')}
-          />
-          <Input
-            label="Email Address *"
-            type="email"
-            placeholder="user@example.com"
-            autoComplete="off"
+          >
+            <input
+              className={fieldControlClassName}
+              placeholder="e.g. John Doe"
+              {...register('fullName')}
+            />
+          </Field>
+          <Field
+            label="Email Address"
+            required
             error={errors.email?.message}
-            {...register('email')}
-          />
-          <Input
-            label="Temporary Password *"
-            type="password"
-            placeholder="Minimum 8 characters"
-            autoComplete="new-password"
+          >
+            <input
+              className={fieldControlClassName}
+              type="email"
+              placeholder="user@example.com"
+              autoComplete="off"
+              {...register('email')}
+            />
+          </Field>
+          <Field
+            label="Temporary Password"
+            required
             hint="Share this temporary password securely with the user. They will be prompted to change it upon login."
             error={errors.password?.message}
-            {...register('password')}
-          />
+          >
+            <input
+              className={fieldControlClassName}
+              type="password"
+              placeholder="Minimum 8 characters"
+              autoComplete="new-password"
+              {...register('password')}
+            />
+          </Field>
 
           <div className="space-y-1.5">
             <label htmlFor="admin-user-role" className="block text-xs font-bold text-slate-700 tracking-wide">
@@ -129,20 +144,21 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
             )}
           </div>
 
-          <Input
-            label="Phone Number"
-            placeholder="+84 90xxxxxxx (optional)"
-            autoComplete="off"
-            error={errors.phone?.message}
-            {...register('phone')}
-          />
+          <Field label="Phone Number" error={errors.phone?.message}>
+            <input
+              className={fieldControlClassName}
+              placeholder="+84 90xxxxxxx (optional)"
+              autoComplete="off"
+              {...register('phone')}
+            />
+          </Field>
 
           <div className="pt-2 flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" onClick={handleClose} className="text-xs">
+            <Button type="button" variant="secondary" onClick={handleClose} className="text-xs">
               Cancel
             </Button>
-            <Button type="submit" variant="primary" isLoading={isSubmitting} className="text-xs font-bold">
-              Create Account
+            <Button type="submit" variant="primary" disabled={isSubmitting} className="text-xs font-bold">
+              {isSubmitting ? 'Creating…' : 'Create Account'}
             </Button>
           </div>
         </form>

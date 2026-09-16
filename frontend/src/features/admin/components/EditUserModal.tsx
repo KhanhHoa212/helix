@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Calendar, Clock, Mail, ShieldAlert, X } from 'lucide-react'
-import { Button, Input } from '@/components/ui'
+import { Button, Field, fieldControlClassName } from '@/components/ui'
 import { formatDate } from '@/shared/utils/date'
 import {
   USER_ROLES,
@@ -134,20 +134,26 @@ export function EditUserModal({
             </p>
           </div>
 
-          <Input
-            label="Full Name *"
-            placeholder="e.g. John Doe"
+          <Field
+            label="Full Name"
+            required
             error={errors.fullName?.message}
-            {...register('fullName')}
-          />
+          >
+            <input
+              className={fieldControlClassName}
+              placeholder="e.g. John Doe"
+              {...register('fullName')}
+            />
+          </Field>
 
-          <Input
-            label="Phone Number"
-            placeholder="+84 90xxxxxxx (optional)"
-            autoComplete="off"
-            error={errors.phone?.message}
-            {...register('phone')}
-          />
+          <Field label="Phone Number" error={errors.phone?.message}>
+            <input
+              className={fieldControlClassName}
+              placeholder="+84 90xxxxxxx (optional)"
+              autoComplete="off"
+              {...register('phone')}
+            />
+          </Field>
 
           {/* Role Select */}
           <div className="space-y-1.5">
@@ -206,16 +212,16 @@ export function EditUserModal({
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" onClick={handleClose} className="text-xs">
+            <Button type="button" variant="secondary" onClick={handleClose} className="text-xs">
               Cancel
             </Button>
             <Button
               type="submit"
               variant="primary"
-              isLoading={isSubmitting}
+              disabled={isSubmitting}
               className="text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white border-purple-500"
             >
-              Save Changes
+              {isSubmitting ? 'Saving…' : 'Save Changes'}
             </Button>
           </div>
         </form>

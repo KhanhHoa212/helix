@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import { usersApi } from '../api/usersApi'
-import type { GetUsersParams, UpdateUserRequest, UserRole, UserStatus } from '../types'
+import type { CreateUserRequest, GetUsersParams, UpdateUserRequest, UserRole, UserStatus } from '../types'
 
 
 export const ADMIN_USERS_QUERY_KEY = 'admin-users' as const
@@ -78,7 +78,7 @@ function useInvalidateAdminUsers() {
 export function useCreateUser() {
   const invalidate = useInvalidateAdminUsers()
   return useMutation({
-    mutationFn: usersApi.createUser,
+    mutationFn: (input: CreateUserRequest) => usersApi.createUser(input),
     onSuccess: () => invalidate(),
   })
 }

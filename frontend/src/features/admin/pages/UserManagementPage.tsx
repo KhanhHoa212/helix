@@ -1,13 +1,11 @@
 import { useState } from "react";
 import { Pencil, UserPlus } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import {
   Button,
   DataTable,
   PageHeader,
   SearchField,
   Section,
-  StatusBadge,
   Toast,
   filterControlClassName,
   type DataTableColumn,
@@ -15,77 +13,166 @@ import {
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
-import { usersApi } from "@/features/admin/api/usersApi";
 import {
-  pageCount,
-  pageItems,
-  useApiResource,
-} from "@/shared/hooks/useApiResource";
-import { normalizeApiError } from "@/shared/api/apiError";
+  EditUserModal,
+  type UpdateUserFormData,
+} from "@/features/admin/components/EditUserModal";
+import {
+  UserFormModal,
+  type CreateUserFormData,
+} from "@/features/admin/components/UserFormModal";
+import {
+  UserRoleBadge,
+  UserStatusBadge,
+} from "@/features/admin/components/UserBadges";
+import {
+  getAdminApiErrorMessage,
+  useCreateUser,
+  useSetUserStatus,
+  useUpdateUser,
+  useUsers,
+} from "@/features/admin/hooks/useUsers";
+import {
+  USER_ROLES,
+  USER_STATUSES,
+  type UserDto,
+  type UserListParams,
+  type UserRole,
+  type UserStatus,
+} from "@/features/admin/types";
+import { useAuth } from "@/features/auth/AuthContext";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
-import type { User, UserListParams } from "@/features/admin/types";
-import type { UserRole, UserStatus } from "@/features/auth/types";
+import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import type { FeedbackMessage } from "@/shared/types/api";
 
-const roles: UserRole[] = [
-  "Admin",
-  "Coordinator",
-  "Mentor",
-  "Student",
-  "HopeSchoolRepresentative",
-];
-const statuses: UserStatus[] = ["Active", "Inactive", "Pending"];
+function toDayStartIso(date: string): string | undefined {
+  if (!date) return undefined;
+  return `${date}T00:00:00.000Z`;
+}
+
+function toDayEndIso(date: string): string | undefined {
+  if (!date) return undefined;
+  return `${date}T23:59:59.999Z`;
+}
 
 export default function UserManagementPage() {
-  const navigate = useNavigate();
+  const { user: authUser } = useAuth();
   const [filters, setFilters] = useState<
     UserListParams & {
       searchTerm: string;
       role: UserRole | "";
       status: UserStatus | "";
+      createdFrom: string;
+      createdTo: string;
     }
   >({
     searchTerm: "",
     role: "",
     status: "",
+    createdFrom: "",
+    createdTo: "",
     pageNumber: 1,
     pageSize: DEFAULT_PAGE_SIZE,
   });
-  const [target, setTarget] = useState<User | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [editingUser, setEditingUser] = useState<UserDto | null>(null);
+  const [target, setTarget] = useState<UserDto | null>(null);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
-  const resource = useApiResource(
-    (signal) => usersApi.list(filters, { signal }),
-    [
-      filters.searchTerm,
-      filters.role,
-      filters.status,
-      filters.pageNumber,
-      filters.pageSize,
-    ],
-  );
+
+  const dateRangeInvalid =
+    filters.createdFrom !== "" &&
+    filters.createdTo !== "" &&
+    filters.createdFrom > filters.createdTo;
+
+  const usersQuery = useUsers({
+    role: filters.role || undefined,
+    status: filters.status || undefined,
+    searchTerm: filters.searchTerm.trim() || undefined,
+    createdFrom: toDayStartIso(filters.createdFrom),
+    createdTo: dateRangeInvalid
+      ? undefined
+      : toDayEndIso(filters.createdTo),
+    pageNumber: filters.pageNumber,
+    pageSize: filters.pageSize,
+  });
+  const createUser = useCreateUser();
+  const updateUser = useUpdateUser();
+  const setUserStatus = useSetUserStatus();
+
   const changeFilter = <K extends keyof typeof filters>(
     key: K,
     value: (typeof filters)[K],
   ) => setFilters((current) => ({ ...current, [key]: value, pageNumber: 1 }));
-  const changeStatus = async () => {
-    if (!target || busy) return;
-    setBusy(true);
+  const resetFilters = () =>
+    setFilters((current) => ({
+      ...current,
+      searchTerm: "",
+      role: "",
+      status: "",
+      createdFrom: "",
+      createdTo: "",
+      pageNumber: 1,
+    }));
+
+  const handleCreate = async (data: CreateUserFormData) => {
     try {
-      await usersApi.setStatus(
-        target.id,
-        target.status === "Active" ? "Inactive" : "Active",
-      );
-      setNotice({ tone: "success", text: "User status updated." });
-      setTarget(null);
-      resource.reload();
+      await createUser.mutateAsync({
+        fullName: data.fullName,
+        email: data.email,
+        password: data.password,
+        role: data.role,
+        phone: data.phone || null,
+      });
+      setShowCreate(false);
+      setNotice({ tone: "success", text: "User created." });
     } catch (error) {
-      setNotice({ tone: "danger", text: normalizeApiError(error).message });
-    } finally {
-      setBusy(false);
+      setNotice({
+        tone: "danger",
+        text: getAdminApiErrorMessage(error, "Could not create user."),
+      });
     }
   };
-  const columns: DataTableColumn<User>[] = [
+
+  const handleUpdate = async (data: UpdateUserFormData) => {
+    if (!editingUser) return;
+    try {
+      await updateUser.mutateAsync({
+        id: editingUser.id,
+        payload: {
+          fullName: data.fullName,
+          phone: data.phone || null,
+          role: data.role,
+          status: data.status,
+        },
+      });
+      setEditingUser(null);
+      setNotice({ tone: "success", text: "User updated." });
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        text: getAdminApiErrorMessage(error, "Could not update user."),
+      });
+    }
+  };
+
+  const changeStatus = async () => {
+    if (!target) return;
+    try {
+      await setUserStatus.mutateAsync({
+        id: target.id,
+        status: target.status === "Active" ? "Inactive" : "Active",
+      });
+      setNotice({ tone: "success", text: "User status updated." });
+      setTarget(null);
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        text: getAdminApiErrorMessage(error, "Could not update user status."),
+      });
+    }
+  };
+
+  const columns: DataTableColumn<UserDto>[] = [
     { key: "id", label: "ID" },
     {
       key: "fullName",
@@ -97,11 +184,15 @@ export default function UserManagementPage() {
         </div>
       ),
     },
-    { key: "role", label: "Role", render: (row) => row.role || "Unknown" },
+    {
+      key: "role",
+      label: "Role",
+      render: (row) => <UserRoleBadge role={row.role} />,
+    },
     {
       key: "status",
       label: "Status",
-      render: (row) => <StatusBadge status={row.status || "Unknown"} />,
+      render: (row) => <UserStatusBadge status={row.status} />,
     },
     {
       key: "actions",
@@ -112,7 +203,7 @@ export default function UserManagementPage() {
             size="sm"
             variant="ghost"
             icon={Pencil}
-            onClick={() => navigate(`/admin/users/${row.id}/edit`)}
+            onClick={() => setEditingUser(row)}
           >
             Edit
           </Button>
@@ -123,6 +214,7 @@ export default function UserManagementPage() {
       ),
     },
   ];
+
   return (
     <>
       <PageHeader
@@ -130,7 +222,7 @@ export default function UserManagementPage() {
         title="User management"
         description="Create accounts, assign roles, and manage account status."
         actions={
-          <Button icon={UserPlus} onClick={() => navigate("/admin/users/new")}>
+          <Button icon={UserPlus} onClick={() => setShowCreate(true)}>
             Create user
           </Button>
         }
@@ -151,7 +243,7 @@ export default function UserManagementPage() {
             }
           >
             <option value="">All roles</option>
-            {roles.map((role) => (
+            {USER_ROLES.map((role) => (
               <option key={role}>{role}</option>
             ))}
           </select>
@@ -164,27 +256,58 @@ export default function UserManagementPage() {
             }
           >
             <option value="">All statuses</option>
-            {statuses.map((status) => (
+            {USER_STATUSES.map((status) => (
               <option key={status}>{status}</option>
             ))}
           </select>
+          <input
+            type="date"
+            className={filterControlClassName}
+            aria-label="Filter by created from date"
+            value={filters.createdFrom}
+            max={filters.createdTo || undefined}
+            onChange={(event) => changeFilter("createdFrom", event.target.value)}
+          />
+          <input
+            type="date"
+            className={filterControlClassName}
+            aria-label="Filter by created to date"
+            value={filters.createdTo}
+            min={filters.createdFrom || undefined}
+            onChange={(event) => changeFilter("createdTo", event.target.value)}
+          />
+          <Button size="sm" variant="ghost" onClick={resetFilters}>
+            Clear filters
+          </Button>
         </div>
-        {resource.loading ? (
+        {dateRangeInvalid ? (
+          <p
+            className="mb-3 text-xs font-medium text-[var(--red-700)]"
+            role="alert"
+          >
+            End date must be on or after the start date. The end date filter
+            is ignored until the range is valid.
+          </p>
+        ) : null}
+        {usersQuery.isPending ? (
           <SkeletonState />
-        ) : resource.error ? (
-          <ErrorState error={resource.error} onRetry={resource.reload} />
+        ) : usersQuery.error ? (
+          <ErrorState
+            error={usersQuery.error as { message?: string } | null}
+            onRetry={() => void usersQuery.refetch()}
+          />
         ) : (
           <>
             <DataTable
               columns={columns}
-              rows={pageItems(resource.data)}
+              rows={pageItems(usersQuery.data)}
               emptyTitle="No users found"
               emptyText="Try changing the current filters."
             />
             <Pagination
               page={filters.pageNumber}
-              totalPages={pageCount(resource.data)}
-              totalCount={resource.data?.totalCount}
+              totalPages={pageCount(usersQuery.data)}
+              totalCount={usersQuery.data?.totalCount}
               pageSize={filters.pageSize}
               onChange={(pageNumber) =>
                 setFilters((current) => ({ ...current, pageNumber }))
@@ -200,6 +323,20 @@ export default function UserManagementPage() {
           </>
         )}
       </Section>
+      <UserFormModal
+        isOpen={showCreate}
+        isSubmitting={createUser.isPending}
+        onClose={() => setShowCreate(false)}
+        onSubmit={handleCreate}
+      />
+      <EditUserModal
+        isOpen={Boolean(editingUser)}
+        isSubmitting={updateUser.isPending}
+        user={editingUser}
+        isSelf={authUser?.id === editingUser?.id}
+        onClose={() => setEditingUser(null)}
+        onSubmit={handleUpdate}
+      />
       <ConfirmDialog
         open={Boolean(target)}
         title={`${target?.status === "Active" ? "Deactivate" : "Activate"} user?`}
@@ -207,7 +344,7 @@ export default function UserManagementPage() {
         confirmLabel={
           target?.status === "Active" ? "Deactivate user" : "Activate user"
         }
-        busy={busy}
+        busy={setUserStatus.isPending}
         onCancel={() => setTarget(null)}
         onConfirm={changeStatus}
       />

@@ -135,10 +135,21 @@ export type AuditAction =
   | "User.Updated"
   | "User.RoleChanged"
   | "User.StatusChanged";
-
 export const AUDIT_ACTIONS: AuditAction[] = [
   "User.Created",
   "User.Updated",
   "User.RoleChanged",
   "User.StatusChanged",
 ];
+
+export interface ExportAuditLogsParams {
+  actorUserId?: number;
+  action?: string;
+  entityType?: string;
+  from?: string;
+  to?: string;
+  searchTerm?: string;
+  format?: ExportFileFormat;
+}
+
+export type ExportFileFormat = "csv" | "xlsx";

@@ -17,6 +17,7 @@ public static class CorsExtensions
                     .WithOrigins(allowedOrigins)
                     .AllowAnyMethod()
                     .AllowAnyHeader()
+                    .WithExposedHeaders("Content-Disposition")
                     .AllowCredentials();
             });
         });

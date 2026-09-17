@@ -10,10 +10,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'User.Updated': 'Update info',
   'User.RoleChanged': 'Change role',
   'User.StatusChanged': 'Change status',
+  'Audit.Exported': 'Export report',
 }
 
 export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   User: 'Account',
+  AuditExport: 'Report',
 }
 
 export function formatAuditAction(action: string): string {

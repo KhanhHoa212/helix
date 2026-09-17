@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   DataTable,
@@ -31,6 +33,8 @@ import type {
   ProgramStatus,
 } from "@/features/coordinator/types";
 import type { FeedbackMessage } from "@/shared/types/api";
+import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 
 interface ProgramForm {
   name: string;
@@ -49,17 +53,28 @@ const blank: ProgramForm = {
   status: "Draft",
 };
 export default function ProgramsPage() {
-  const [filters, setFilters] = useState<
-    ProgramListParams & {
-      search: string;
-      status: ProgramStatus | "";
-    }
-  >({
-    search: "",
-    status: "",
-    pageNumber: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  type ProgramFilters = ProgramListParams & {
+    search: string;
+    status: ProgramStatus | "";
+  };
+  const filters: ProgramFilters = {
+    search: searchParams.get("search") || "",
+    status: (searchParams.get("status") as ProgramStatus | null) || "",
+    pageNumber: Math.max(1, Number(searchParams.get("page")) || 1),
+    pageSize: Math.max(1, Number(searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE),
+  };
+  const setFilters = (updater: (current: ProgramFilters) => ProgramFilters) => {
+    const next = updater(filters);
+    const params = new URLSearchParams();
+    if (next.search) params.set("search", next.search);
+    if (next.status) params.set("status", next.status);
+    if (next.pageNumber && next.pageNumber > 1) params.set("page", String(next.pageNumber));
+    if (next.pageSize && next.pageSize !== DEFAULT_PAGE_SIZE) params.set("pageSize", String(next.pageSize));
+    setSearchParams(params, { replace: true });
+  };
   const [editing, setEditing] = useState<Program | "new" | null>(null);
   const [form, setForm] = useState<ProgramForm>(blank);
   const [removing, setRemoving] = useState<Program | null>(null);
@@ -68,7 +83,22 @@ export default function ProgramsPage() {
   const resource = useApiResource(
     (signal) => programsApi.list(filters, { signal }),
     [filters.search, filters.status, filters.pageNumber, filters.pageSize],
+    { queryKey: coordinatorQueryKeys.programs.list([filters.search, filters.status, filters.pageNumber, filters.pageSize]) },
   );
+  useEffect(() => {
+    const editId = Number(searchParams.get("edit"));
+    if (!editId) return;
+    let active = true;
+    void programsApi.get(editId).then((detail) => {
+      if (!active) return;
+      openForm({ ...detail, coursesCount: detail.courses.length });
+    }).catch((error) => {
+      if (active) setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    });
+    return () => { active = false; };
+    // The URL opens one contextual edit action.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   const openForm = (program?: Program) => {
     setEditing(program ?? "new");
     setForm(
@@ -85,11 +115,26 @@ export default function ProgramsPage() {
     );
     setFeedback(null);
   };
+  const closeForm = () => {
+    setEditing(null);
+    const returnTo = searchParams.get("returnTo");
+    if (returnTo?.startsWith("/coordinator/")) {
+      navigate(returnTo);
+      return;
+    }
+    if (searchParams.has("edit")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("edit");
+      next.delete("returnTo");
+      setSearchParams(next, { replace: true });
+    }
+  };
   const submit = async () => {
     if (busy || !form.name.trim()) return;
     setBusy(true);
     setFeedback(null);
     try {
+      const contextualEdit = searchParams.has("edit");
       const input: ProgramInput = {
         ...form,
         description: form.description || null,
@@ -108,7 +153,9 @@ export default function ProgramsPage() {
             ? "Program updated."
             : "Program created.",
       });
-      resource.reload();
+      await queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.programs.all });
+      const returnTo = searchParams.get("returnTo");
+      if (contextualEdit && returnTo?.startsWith("/coordinator/")) navigate(returnTo);
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
@@ -122,7 +169,7 @@ export default function ProgramsPage() {
       await programsApi.delete(removing.id);
       setRemoving(null);
       setFeedback({ tone: "success", text: "Program archived." });
-      resource.reload();
+      await queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.programs.all });
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
@@ -135,7 +182,14 @@ export default function ProgramsPage() {
       label: "Program",
       render: (row) => (
         <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
-          <strong>{row.name}</strong>
+          <strong>
+            <Link
+              className="hover:text-brand-700 hover:underline"
+              to={coordinatorRoutes.program(row.id)}
+            >
+              {row.name}
+            </Link>
+          </strong>
           <small>{row.description || "No description"}</small>
         </div>
       ),
@@ -156,22 +210,21 @@ export default function ProgramsPage() {
       label: "Actions",
       render: (row) => (
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={Pencil}
-            onClick={() => openForm(row)}
-          >
-            Edit
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={Trash2}
-            onClick={() => setRemoving(row)}
-          >
-            Archive
-          </Button>
+          {row.status !== "Archived" ? (
+            <Button size="sm" variant="ghost" icon={Pencil} onClick={() => openForm(row)}>
+              Edit
+            </Button>
+          ) : null}
+          {row.status !== "Archived" ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={Trash2}
+              onClick={() => setRemoving(row)}
+            >
+              Archive
+            </Button>
+          ) : null}
         </div>
       ),
     },
@@ -251,7 +304,7 @@ export default function ProgramsPage() {
       </Section>
       <Modal
         open={editing !== null}
-        onClose={busy ? undefined : () => setEditing(null)}
+        onClose={busy ? undefined : closeForm}
         title={
           editing !== "new" && editing?.id ? "Edit program" : "Create program"
         }
@@ -260,7 +313,7 @@ export default function ProgramsPage() {
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => setEditing(null)}
+              onClick={closeForm}
             >
               Cancel
             </Button>
@@ -290,7 +343,7 @@ export default function ProgramsPage() {
                   })
                 }
               >
-                {["Draft", "Active", "Completed", "Archived"].map((status) => (
+                {["Draft", "Active", "Completed"].map((status) => (
                   <option key={status}>{status}</option>
                 ))}
               </select>

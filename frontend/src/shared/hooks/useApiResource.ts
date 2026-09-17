@@ -10,12 +10,14 @@ type ResourceUpdater<T> = T | ((current: T | null) => T);
 export function useApiResource<T>(
   loader: (signal: AbortSignal) => Promise<T>,
   dependencies: readonly unknown[] = [],
+  options: { queryKey?: readonly unknown[]; enabled?: boolean } = {},
 ) {
   const scopeId = useId();
-  const queryKey = ["api-resource", scopeId, ...dependencies] as const;
+  const queryKey = options.queryKey ?? ["api-resource", scopeId, ...dependencies];
   const queryClient = useQueryClient();
   const query = useQuery<T, ApiError>({
     queryKey,
+    enabled: options.enabled ?? true,
     queryFn: async ({ signal }) => {
       try {
         return await loader(signal);

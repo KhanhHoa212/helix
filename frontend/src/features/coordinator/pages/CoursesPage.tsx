@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   DataTable,
@@ -33,6 +35,8 @@ import type {
   CourseStatus,
 } from "@/features/coordinator/types";
 import type { FeedbackMessage } from "@/shared/types/api";
+import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 
 interface CourseForm {
   programId: string;
@@ -51,21 +55,41 @@ const blank: CourseForm = {
   status: "Active",
 };
 export default function CoursesPage() {
-  const [filters, setFilters] = useState<
-    CourseListParams & {
-      search: string;
-      level: CourseLevel | "";
-      status: CourseStatus | "";
-    }
-  >({
-    search: "",
-    level: "",
-    status: "",
-    pageNumber: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialProgramId = searchParams.get("programId") || "";
+  type CourseFilters = CourseListParams & {
+    search: string;
+    level: CourseLevel | "";
+    status: CourseStatus | "";
+  };
+  const filters: CourseFilters = {
+    search: searchParams.get("search") || "",
+    level: (searchParams.get("level") as CourseLevel | null) || "",
+    status: (searchParams.get("status") as CourseStatus | null) || "",
+    programId: initialProgramId ? Number(initialProgramId) : undefined,
+    pageNumber: Math.max(1, Number(searchParams.get("page")) || 1),
+    pageSize: Math.max(1, Number(searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE),
+  };
+  const setFilters = (updater: (current: CourseFilters) => CourseFilters) => {
+    const next = updater(filters);
+    const params = new URLSearchParams();
+    if (next.search) params.set("search", next.search);
+    if (next.level) params.set("level", next.level);
+    if (next.status) params.set("status", next.status);
+    if (next.programId) params.set("programId", String(next.programId));
+    if (next.pageNumber && next.pageNumber > 1) params.set("page", String(next.pageNumber));
+    if (next.pageSize && next.pageSize !== DEFAULT_PAGE_SIZE) params.set("pageSize", String(next.pageSize));
+    setSearchParams(params, { replace: true });
+  };
+  const [editing, setEditing] = useState<Course | "new" | null>(
+    searchParams.get("create") === "1" ? "new" : null,
+  );
+  const [form, setForm] = useState<CourseForm>({
+    ...blank,
+    programId: initialProgramId,
   });
-  const [editing, setEditing] = useState<Course | "new" | null>(null);
-  const [form, setForm] = useState<CourseForm>(blank);
   const [removing, setRemoving] = useState<Course | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -75,14 +99,31 @@ export default function CoursesPage() {
       filters.search,
       filters.level,
       filters.status,
+      filters.programId,
       filters.pageNumber,
       filters.pageSize,
     ],
+    { queryKey: coordinatorQueryKeys.courses.list([filters.search, filters.level, filters.status, filters.programId, filters.pageNumber, filters.pageSize]) },
   );
   const programResource = useApiResource(
     (signal) => programsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
     [],
+    { queryKey: coordinatorQueryKeys.programs.list(["course-form-options"]) },
   );
+  useEffect(() => {
+    const editId = Number(searchParams.get("edit"));
+    if (!editId) return;
+    let active = true;
+    void coursesApi.get(editId).then((detail) => {
+      if (!active) return;
+      openForm({ ...detail, classesCount: detail.classes.length });
+    }).catch((error) => {
+      if (active) setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    });
+    return () => { active = false; };
+    // The URL opens one contextual edit action.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   const openForm = (course?: Course) => {
     setEditing(course ?? "new");
     setForm(
@@ -95,14 +136,30 @@ export default function CoursesPage() {
             description: course.description || "",
             status: course.status,
           }
-        : blank,
+        : { ...blank, programId: initialProgramId },
     );
     setFeedback(null);
+  };
+  const closeForm = () => {
+    setEditing(null);
+    const returnTo = searchParams.get("returnTo");
+    if (returnTo?.startsWith("/coordinator/")) {
+      navigate(returnTo);
+      return;
+    }
+    if (searchParams.has("create") || searchParams.has("edit")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("create");
+      next.delete("edit");
+      next.delete("returnTo");
+      setSearchParams(next, { replace: true });
+    }
   };
   const submit = async () => {
     if (busy || !form.name.trim() || !form.programId) return;
     setBusy(true);
     try {
+      const created = editing === "new";
       const input: CourseInput = {
         ...form,
         programId: Number(form.programId),
@@ -113,6 +170,11 @@ export default function CoursesPage() {
         await coursesApi.update(editing.id, input);
       else await coursesApi.create(input);
       setEditing(null);
+      if (searchParams.has("create")) {
+        const next = new URLSearchParams(searchParams);
+        next.delete("create");
+        setSearchParams(next, { replace: true });
+      }
       setFeedback({
         tone: "success",
         text:
@@ -120,7 +182,12 @@ export default function CoursesPage() {
             ? "Course updated."
             : "Course created.",
       });
-      resource.reload();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.courses.all }),
+        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.programs.all }),
+      ]);
+      const returnTo = searchParams.get("returnTo");
+      if ((created || searchParams.has("edit")) && returnTo?.startsWith("/coordinator/")) navigate(returnTo);
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
@@ -134,7 +201,10 @@ export default function CoursesPage() {
       await coursesApi.delete(removing.id);
       setRemoving(null);
       setFeedback({ tone: "success", text: "Course archived." });
-      resource.reload();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.courses.all }),
+        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.programs.all }),
+      ]);
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
@@ -147,8 +217,16 @@ export default function CoursesPage() {
       label: "Course",
       render: (row) => (
         <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
-          <strong>{row.name}</strong>
-          <small>{row.programName || "Program unavailable"}</small>
+          <strong>
+            <Link className="hover:text-brand-700 hover:underline" to={coordinatorRoutes.course(row.id)}>
+              {row.name}
+            </Link>
+          </strong>
+          <small>
+            <Link className="hover:text-brand-700 hover:underline" to={coordinatorRoutes.program(row.programId)}>
+              {row.programName || "Program unavailable"}
+            </Link>
+          </small>
         </div>
       ),
     },
@@ -164,22 +242,16 @@ export default function CoursesPage() {
       label: "Actions",
       render: (row) => (
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={Pencil}
-            onClick={() => openForm(row)}
-          >
-            Edit
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={Trash2}
-            onClick={() => setRemoving(row)}
-          >
-            Archive
-          </Button>
+          {row.status !== "Archived" ? (
+            <Button size="sm" variant="ghost" icon={Pencil} onClick={() => openForm(row)}>
+              Edit
+            </Button>
+          ) : null}
+          {row.status !== "Archived" ? (
+            <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setRemoving(row)}>
+              Archive
+            </Button>
+          ) : null}
         </div>
       ),
     },
@@ -209,6 +281,24 @@ export default function CoursesPage() {
             }
             placeholder="Search courses…"
           />
+          <select
+            className={filterControlClassName}
+            aria-label="Filter by program"
+            value={filters.programId || ""}
+            onChange={(event) => {
+              const value = event.target.value;
+              setFilters((current) => ({
+                ...current,
+                programId: value ? Number(value) : undefined,
+                pageNumber: 1,
+              }));
+            }}
+          >
+            <option value="">All programs</option>
+            {pageItems(programResource.data).map((program) => (
+              <option key={program.id} value={program.id}>{program.name}</option>
+            ))}
+          </select>
           <select
             className={filterControlClassName}
             aria-label="Filter by level"
@@ -275,7 +365,7 @@ export default function CoursesPage() {
       </Section>
       <Modal
         open={editing !== null}
-        onClose={busy ? undefined : () => setEditing(null)}
+        onClose={busy ? undefined : closeForm}
         title={
           editing !== "new" && editing?.id ? "Edit course" : "Create course"
         }
@@ -284,7 +374,7 @@ export default function CoursesPage() {
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => setEditing(null)}
+              onClick={closeForm}
             >
               Cancel
             </Button>
@@ -334,22 +424,6 @@ export default function CoursesPage() {
               ))}
             </select>
           </Field>
-          {editing !== "new" && editing?.id ? (
-            <Field label="Status">
-              <select
-                value={form.status}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    status: event.target.value as CourseStatus,
-                  })
-                }
-              >
-                <option>Active</option>
-                <option>Archived</option>
-              </select>
-            </Field>
-          ) : null}
           <Field label="Learning goal">
             <textarea
               value={form.goal || ""}

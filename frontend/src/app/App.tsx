@@ -55,8 +55,14 @@ const ProgramDetailPage = lazy(
 const CoursesPage = lazy(
   () => import("@/features/coordinator/pages/CoursesPage"),
 );
+const CoordinatorCourseDetailPage = lazy(
+  () => import("@/features/coordinator/pages/CourseDetailPage"),
+);
 const ClassesPage = lazy(
   () => import("@/features/coordinator/pages/ClassesPage"),
+);
+const CoordinatorClassDetailPage = lazy(
+  () => import("@/features/coordinator/pages/ClassDetailPage"),
 );
 const EnrollmentPage = lazy(
   () => import("@/features/coordinator/pages/EnrollmentPage"),
@@ -287,10 +293,34 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/coordinator/programs/:programId/courses"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-program-detail">
+            <ProgramDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/coordinator/courses"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-courses">
             <CoursesPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/courses/:courseId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-course-detail">
+            <CoordinatorCourseDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/courses/:courseId/classes"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-course-detail">
+            <CoordinatorCourseDetailPage />
           </Guarded>
         }
       />
@@ -302,6 +332,29 @@ function AppRoutes() {
           </Guarded>
         }
       />
+      <Route
+        path="/coordinator/classes/:classId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-class-detail">
+            <CoordinatorClassDetailPage />
+          </Guarded>
+        }
+      />
+      {[
+        "sessions",
+        "schedule",
+        "mentor",
+      ].map((section) => (
+        <Route
+          key={section}
+          path={`/coordinator/classes/:classId/${section}`}
+          element={
+            <Guarded allow={roles.coordinator} view="coordinator-class-detail">
+              <CoordinatorClassDetailPage />
+            </Guarded>
+          }
+        />
+      ))}
       <Route
         path="/coordinator/enrollment"
         element={

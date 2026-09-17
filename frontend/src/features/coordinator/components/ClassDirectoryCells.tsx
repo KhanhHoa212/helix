@@ -1,11 +1,13 @@
 import { BookOpen, CalendarDays } from "lucide-react";
+import { Link } from "react-router-dom";
 
 interface ClassIdentityProps {
   name: string;
   courseName?: string | null;
+  to?: string;
 }
 
-export function ClassIdentity({ name, courseName }: ClassIdentityProps) {
+export function ClassIdentity({ name, courseName, to }: ClassIdentityProps) {
   return (
     <div className="flex min-w-52 items-center gap-3">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-brand-50 text-brand-700">
@@ -13,7 +15,7 @@ export function ClassIdentity({ name, courseName }: ClassIdentityProps) {
       </span>
       <span className="min-w-0">
         <strong className="block truncate text-sm font-extrabold text-ink">
-          {name}
+          {to ? <Link className="hover:text-brand-700 hover:underline" to={to}>{name}</Link> : name}
         </strong>
         <small className="mt-0.5 block truncate text-xs text-ink-muted">
           {courseName || "Course not available"}

@@ -1,0 +1,22 @@
+export const coordinatorRoutes = {
+  overview: "/coordinator",
+  programs: "/coordinator/programs",
+  program: (programId: number | string) =>
+    `/coordinator/programs/${programId}`,
+  programCourses: (programId: number | string) =>
+    `/coordinator/programs/${programId}/courses`,
+  courses: "/coordinator/courses",
+  course: (courseId: number | string) => `/coordinator/courses/${courseId}`,
+  courseClasses: (courseId: number | string) =>
+    `/coordinator/courses/${courseId}/classes`,
+  classes: "/coordinator/classes",
+  class: (classId: number | string) => `/coordinator/classes/${classId}`,
+  classSessions: (classId: number | string) =>
+    `/coordinator/classes/${classId}/sessions`,
+  classSchedule: (classId: number | string) =>
+    `/coordinator/classes/${classId}/schedule`,
+  classMentor: (classId: number | string) =>
+    `/coordinator/classes/${classId}/mentor`,
+  enrollment: "/coordinator/enrollment",
+  sessions: "/coordinator/sessions",
+} as const;

@@ -1,5 +1,6 @@
-import React, { useMemo, useState, type CSSProperties } from "react";
-import { Plus } from "lucide-react";
+import React, { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { ArrowLeft, Plus } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button, Field, Modal, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
@@ -142,6 +143,18 @@ function initialCalendar(): { year: number; weekIndex: number } {
     weeksInYear(year).findIndex((week) => localDate(week) === monday),
   );
   return { year, weekIndex };
+}
+
+function calendarFromWeek(value: string | null): { year: number; weekIndex: number } {
+  if (!value) return initialCalendar();
+  const selected = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(selected.getTime())) return initialCalendar();
+  const year = selected.getFullYear();
+  const monday = localDate(mondayOf(selected));
+  const weekIndex = weeksInYear(year).findIndex(
+    (week) => localDate(week) === monday,
+  );
+  return weekIndex >= 0 ? { year, weekIndex } : initialCalendar();
 }
 
 function displayDate(value: Date): string {
@@ -297,7 +310,11 @@ function SessionCard({
 
 export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const coordinator = role === "Coordinator";
-  const [calendar, setCalendar] = useState(initialCalendar);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const classId = coordinator ? Number(searchParams.get("classId")) || undefined : undefined;
+  const [calendar, setCalendar] = useState(() =>
+    coordinator ? calendarFromWeek(searchParams.get("week")) : initialCalendar(),
+  );
   const [pageNumber, setPageNumber] = useState(1);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<SessionDto | null>(null);
@@ -307,6 +324,14 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const weeks = useMemo(() => weeksInYear(calendar.year), [calendar.year]);
   const weekStart = weeks[calendar.weekIndex] || weeks[0];
+  useEffect(() => {
+    if (!coordinator || !weekStart) return;
+    const week = localDate(weekStart);
+    if (searchParams.get("week") === week) return;
+    const next = new URLSearchParams(searchParams);
+    next.set("week", week);
+    setSearchParams(next, { replace: true });
+  }, [coordinator, searchParams, setSearchParams, weekStart]);
   const days = useMemo<CalendarDay[]>(
     () =>
       dayNames.map(([short, long], index) => {
@@ -327,10 +352,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const resource = useApiResource(
     (signal: AbortSignal) =>
       sessionsApi.list(
-        { fromDate, toDate, pageNumber, pageSize: 100 },
+        { classId, fromDate, toDate, pageNumber, pageSize: 20 },
         { signal },
       ),
-    [fromDate, toDate, pageNumber],
+    [classId, fromDate, toDate, pageNumber],
   );
   const options = useApiResource(
     (signal: AbortSignal) =>
@@ -346,6 +371,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     classes: [],
     mentors: [],
   }) as SessionOptions;
+  const contextualClass = classId
+    ? sessionOptions.classes.find((item) => item.id === classId)
+    : undefined;
 
   const selectYear = (year: number) => {
     const today = new Date();
@@ -369,7 +397,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
 
   const openCreate = (day = days[0], slot = 0) => {
     setEditing(null);
-    setForm(blankForm(day, slot));
+    setForm({
+      ...blankForm(day, slot),
+      classId: classId ? String(classId) : "",
+    });
     setFeedback(null);
     setOpen(true);
   };
@@ -484,6 +515,21 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           </div>
         </div>
       </header>
+
+      {coordinator && classId ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-white px-4 py-3 text-sm shadow-sm">
+          <div>
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-brand-700">Class context</div>
+            <strong className="text-ink">{contextualClass?.name || `Class ${classId}`}</strong>
+          </div>
+          <Link
+            className="inline-flex min-h-10 items-center gap-2 rounded-sm border border-line-dark px-3 font-bold text-brand-800 hover:bg-brand-50"
+            to={`/coordinator/classes/${classId}/sessions`}
+          >
+            <ArrowLeft size={16} aria-hidden="true" /> Back to class
+          </Link>
+        </div>
+      ) : null}
 
       <section
         className="mt-3 flex items-end gap-3 rounded-[7px] border border-brand-800/15 bg-white/95 px-3.5 py-3 shadow-[0_6px_16px_rgba(15,72,106,0.05)] max-sm:grid max-sm:grid-cols-[92px_1fr] max-sm:p-2.5"
@@ -755,7 +801,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           <Field label="Class" required>
             <select
               value={form.classId}
-              disabled={Boolean(editing)}
+              disabled={Boolean(editing || classId)}
               onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
                 setForm((current) => ({
                   ...current,

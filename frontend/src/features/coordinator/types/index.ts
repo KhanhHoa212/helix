@@ -80,7 +80,18 @@ export interface ProgramCourseSummary {
   classesCount: number;
 }
 
-export interface ProgramDetail extends Program {
+export interface ProgramDetail {
+  id: number;
+  name: string;
+  description?: string | null;
+  status: ProgramStatus;
+  startDate?: string | null;
+  endDate?: string | null;
+  coordinatorId?: number | null;
+  coordinatorName?: string | null;
+  hopeSchoolLink?: string | null;
+  createdAt: string;
+  updatedAt: string;
   courses: ProgramCourseSummary[];
 }
 
@@ -97,7 +108,17 @@ export interface CourseClassSummary {
   activeEnrollmentsCount: number;
 }
 
-export interface CourseDetail extends Course {
+export interface CourseDetail {
+  id: number;
+  programId: number;
+  programName?: string | null;
+  name: string;
+  level: CourseLevel;
+  goal?: string | null;
+  description?: string | null;
+  status: CourseStatus;
+  createdAt: string;
+  updatedAt: string;
   classes: CourseClassSummary[];
 }
 
@@ -113,7 +134,15 @@ export interface ClassSessionSummary {
   notes?: string | null;
 }
 
-export interface ClassDetail extends ClassRecord {
+export interface ClassDetail {
+  id: number;
+  courseId: number;
+  courseName: string;
+  programId: number;
+  programName: string;
+  name: string;
+  capacity: number;
+  status: ClassStatus;
   mentor?: {
     id: number;
     fullName: string;
@@ -121,7 +150,14 @@ export interface ClassDetail extends ClassRecord {
     phone?: string | null;
     avatarUrl?: string | null;
   } | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  schedulePattern?: string | null;
+  activeEnrollmentsCount: number;
+  createdAt: string;
+  updatedAt: string;
   sessions: ClassSessionSummary[];
+  scheduleSlots?: ClassScheduleSlot[] | null;
 }
 
 export interface ProgramListParams extends PaginationParams {

@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   DataTable,
@@ -41,6 +43,8 @@ import type {
   RecurringScheduleInput,
 } from "@/features/coordinator/types";
 import type { FeedbackMessage } from "@/shared/types/api";
+import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 
 const classStatuses = [
   { value: "", label: "All classes" },
@@ -91,23 +95,29 @@ const blankSchedule: ScheduleForm = {
   notes: "",
 };
 export default function ClassesPage() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialCourseId = searchParams.get("courseId") || "";
   const [filters, setFilters] = useState<{
     search: string;
     status: ClassStatus | "";
     programId: string;
+    courseId: string;
     mentorId: string;
     pageNumber: number;
     pageSize: number;
   }>({
-    search: "",
-    status: "",
-    programId: "",
-    mentorId: "",
-    pageNumber: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
+    search: searchParams.get("search") || "",
+    status: (searchParams.get("status") as ClassStatus | null) || "",
+    programId: searchParams.get("programId") || "",
+    courseId: initialCourseId,
+    mentorId: searchParams.get("mentorId") || "",
+    pageNumber: Math.max(1, Number(searchParams.get("page")) || 1),
+    pageSize: Math.max(1, Number(searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE),
   });
   const [editing, setEditing] = useState<ClassRecord | "new" | null>(null);
-  const [form, setForm] = useState<ClassForm>(blank);
+  const [form, setForm] = useState<ClassForm>({ ...blank, courseId: initialCourseId });
   const [removing, setRemoving] = useState<ClassRecord | null>(null);
   const [scheduling, setScheduling] = useState<ClassRecord | null>(null);
   const [schedule, setSchedule] = useState<ScheduleForm>(blankSchedule);
@@ -120,6 +130,7 @@ export default function ClassesPage() {
           ...filters,
           status: filters.status || undefined,
           programId: filters.programId ? Number(filters.programId) : undefined,
+          courseId: filters.courseId ? Number(filters.courseId) : undefined,
           mentorId: filters.mentorId ? Number(filters.mentorId) : undefined,
         },
         { signal },
@@ -128,10 +139,12 @@ export default function ClassesPage() {
       filters.search,
       filters.status,
       filters.programId,
+      filters.courseId,
       filters.mentorId,
       filters.pageNumber,
       filters.pageSize,
     ],
+    { queryKey: coordinatorQueryKeys.classes.list([filters.search, filters.status, filters.programId, filters.courseId, filters.mentorId, filters.pageNumber, filters.pageSize]) },
   );
   const courses = useApiResource(
     (signal) =>
@@ -140,10 +153,12 @@ export default function ClassesPage() {
         { signal },
       ),
     [],
+    { queryKey: coordinatorQueryKeys.courses.list(["class-form-options"]) },
   );
   const mentors = useApiResource(
     (signal) => classesApi.availableMentors({ signal }),
     [],
+    { queryKey: coordinatorQueryKeys.classes.mentors },
   );
   const programOptions = Array.from(
     new Map(
@@ -155,6 +170,99 @@ export default function ClassesPage() {
         ]),
     ),
   );
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    const sync = (key: string, value: string, defaultValue = "") => {
+      if (value && value !== defaultValue) next.set(key, value);
+      else next.delete(key);
+    };
+    sync("search", filters.search);
+    sync("status", filters.status);
+    sync("programId", filters.programId);
+    sync("courseId", filters.courseId);
+    sync("mentorId", filters.mentorId);
+    sync("page", String(filters.pageNumber), "1");
+    sync("pageSize", String(filters.pageSize), String(DEFAULT_PAGE_SIZE));
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+    // Persist directory state while preserving contextual action parameters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    filters.search,
+    filters.status,
+    filters.programId,
+    filters.courseId,
+    filters.mentorId,
+    filters.pageNumber,
+    filters.pageSize,
+  ]);
+  useEffect(() => {
+    const create = searchParams.get("create") === "1";
+    const editId = Number(searchParams.get("edit"));
+    const scheduleId = Number(searchParams.get("schedule"));
+    if (create && editing === null) {
+      setEditing("new");
+      setForm({ ...blank, courseId: initialCourseId });
+      return;
+    }
+    const targetId = editId > 0 ? editId : scheduleId > 0 ? scheduleId : 0;
+    if (!targetId) return;
+    let active = true;
+    void classesApi.get(targetId).then((detail) => {
+      if (!active) return;
+      const item: ClassRecord = {
+        id: detail.id,
+        courseId: detail.courseId,
+        courseName: detail.courseName,
+        programId: detail.programId,
+        programName: detail.programName,
+        name: detail.name,
+        capacity: detail.capacity,
+        status: detail.status,
+        mentorId: detail.mentor?.id ?? null,
+        mentorName: detail.mentor?.fullName ?? null,
+        startDate: detail.startDate,
+        endDate: detail.endDate,
+        schedulePattern: detail.schedulePattern,
+        activeEnrollmentsCount: detail.activeEnrollmentsCount,
+        sessionsCount: detail.sessions.length,
+        createdAt: detail.createdAt,
+        updatedAt: detail.updatedAt,
+        scheduleSlots: detail.scheduleSlots,
+      };
+      if (editId > 0) openForm(item);
+      if (scheduleId > 0) {
+        setScheduling(item);
+        setSchedule({
+          ...blankSchedule,
+          startDate: item.startDate || "",
+          endDate: item.endDate || "",
+        });
+      }
+    }).catch((error) => {
+      if (active) setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    });
+    return () => { active = false; };
+    // Query parameters intentionally drive a one-time contextual action.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+  const clearActionParam = (name: "create" | "edit" | "schedule") => {
+    if (!searchParams.has(name)) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete(name);
+    setSearchParams(next, { replace: true });
+  };
+  const closeContextualAction = (name: "create" | "edit" | "schedule") => {
+    if (name === "schedule") setScheduling(null);
+    else setEditing(null);
+    const returnTo = searchParams.get("returnTo");
+    if (returnTo?.startsWith("/coordinator/")) {
+      navigate(returnTo);
+      return;
+    }
+    clearActionParam(name);
+  };
   const openForm = (item?: ClassRecord) => {
     setEditing(item ?? "new");
     setForm(
@@ -171,7 +279,7 @@ export default function ClassesPage() {
             status: item.status,
             scheduleSlots: item.scheduleSlots || [],
           }
-        : blank,
+        : { ...blank, courseId: initialCourseId },
     );
     setFeedback(null);
   };
@@ -179,6 +287,7 @@ export default function ClassesPage() {
     if (busy || !form.courseId || !form.name.trim()) return;
     setBusy(true);
     try {
+      const created = editing === "new";
       const input: ClassInput = {
         ...form,
         courseId: Number(form.courseId),
@@ -193,6 +302,7 @@ export default function ClassesPage() {
         await classesApi.update(editing.id, input);
       else await classesApi.create(input);
       setEditing(null);
+      clearActionParam(searchParams.has("edit") ? "edit" : "create");
       setFeedback({
         tone: "success",
         text:
@@ -200,7 +310,14 @@ export default function ClassesPage() {
             ? "Class updated."
             : "Class created.",
       });
-      resource.reload();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.classes.all }),
+        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.courses.all }),
+      ]);
+      const returnTo = searchParams.get("returnTo");
+      if (returnTo?.startsWith("/coordinator/") && (created || searchParams.has("edit"))) {
+        navigate(returnTo);
+      }
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
@@ -214,7 +331,7 @@ export default function ClassesPage() {
       await classesApi.delete(removing.id);
       setRemoving(null);
       setFeedback({ tone: "success", text: "Class archived." });
-      resource.reload();
+      await queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.classes.all });
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
@@ -232,11 +349,14 @@ export default function ClassesPage() {
       };
       await classesApi.generateSessions(scheduling.id, input);
       setScheduling(null);
+      clearActionParam("schedule");
       setFeedback({
         tone: "success",
         text: "Sessions generated from the recurring class schedule.",
       });
-      resource.reload();
+      await queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.classes.all });
+      const returnTo = searchParams.get("returnTo");
+      if (returnTo?.startsWith("/coordinator/")) navigate(returnTo);
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
@@ -255,7 +375,11 @@ export default function ClassesPage() {
       key: "name",
       label: "Class",
       render: (row) => (
-        <ClassIdentity name={row.name} courseName={row.courseName} />
+        <ClassIdentity
+          name={row.name}
+          courseName={row.courseName}
+          to={coordinatorRoutes.class(row.id)}
+        />
       ),
     },
     {
@@ -291,22 +415,26 @@ export default function ClassesPage() {
     {
       key: "actions",
       label: <span className="sr-only">Actions</span>,
-      render: (row) => (
+      render: (row) => row.status === "Archived" ? (
+        <span className="text-xs font-semibold text-ink-subtle">No actions</span>
+      ) : (
         <ActionMenu
           label={`Actions for ${row.name}`}
           items={[
-            {
-              label: "Configure schedule",
-              icon: CalendarPlus,
-              onSelect: () => {
-                setScheduling(row);
-                setSchedule({
-                  ...blankSchedule,
-                  startDate: row.startDate || "",
-                  endDate: row.endDate || "",
-                });
-              },
-            },
+            ...(row.status === "Upcoming" || row.status === "InProgress"
+              ? [{
+                  label: "Configure schedule",
+                  icon: CalendarPlus,
+                  onSelect: () => {
+                    setScheduling(row);
+                    setSchedule({
+                      ...blankSchedule,
+                      startDate: row.startDate || "",
+                      endDate: row.endDate || "",
+                    });
+                  },
+                }]
+              : []),
             {
               label: "Edit class",
               icon: Pencil,
@@ -315,7 +443,7 @@ export default function ClassesPage() {
             {
               label: "Archive class",
               icon: Trash2,
-              tone: "danger",
+              tone: "danger" as const,
               onSelect: () => setRemoving(row),
             },
           ]}
@@ -374,6 +502,7 @@ export default function ClassesPage() {
               setFilters((current) => ({
                 ...current,
                 programId: event.target.value,
+                courseId: "",
                 pageNumber: 1,
               }))
             }
@@ -384,6 +513,25 @@ export default function ClassesPage() {
                 {name}
               </option>
             ))}
+          </select>
+          <select
+            className={filterControlClassName}
+            aria-label="Filter by course"
+            value={filters.courseId}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                courseId: event.target.value,
+                pageNumber: 1,
+              }))
+            }
+          >
+            <option value="">All courses</option>
+            {pageItems(courses.data)
+              .filter((course) => !filters.programId || String(course.programId) === filters.programId)
+              .map((course) => (
+                <option key={course.id} value={course.id}>{course.name}</option>
+              ))}
           </select>
           <select
             className={filterControlClassName}
@@ -437,7 +585,7 @@ export default function ClassesPage() {
       </Section>
       <Modal
         open={editing !== null}
-        onClose={busy ? undefined : () => setEditing(null)}
+        onClose={busy ? undefined : () => closeContextualAction(searchParams.has("edit") ? "edit" : "create")}
         size="lg"
         title={editing !== "new" && editing?.id ? "Edit class" : "Create class"}
         footer={
@@ -445,7 +593,7 @@ export default function ClassesPage() {
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => setEditing(null)}
+              onClick={() => closeContextualAction(searchParams.has("edit") ? "edit" : "create")}
             >
               Cancel
             </Button>
@@ -539,7 +687,7 @@ export default function ClassesPage() {
                   })
                 }
               >
-                {["Upcoming", "InProgress", "Completed", "Archived"].map(
+                {["Upcoming", "InProgress", "Completed"].map(
                   (status) => (
                     <option key={status}>{status}</option>
                   ),
@@ -551,7 +699,7 @@ export default function ClassesPage() {
       </Modal>
       <Modal
         open={Boolean(scheduling)}
-        onClose={busy ? undefined : () => setScheduling(null)}
+        onClose={busy ? undefined : () => closeContextualAction("schedule")}
         size="lg"
         title="Configure recurring class schedule"
         description="Generate concrete sessions for this class. This does not create a separate scheduling system."
@@ -560,7 +708,7 @@ export default function ClassesPage() {
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => setScheduling(null)}
+              onClick={() => closeContextualAction("schedule")}
             >
               Cancel
             </Button>

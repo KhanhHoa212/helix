@@ -219,7 +219,7 @@ Hệ thống đã hoàn tất cơ chế **Custom Auth** an toàn, Backend sử d
 
 ## 10. Error Handling & Response Format
 
-Toàn bộ exceptions được chặn và chuẩn hóa qua [ExceptionHandlingMiddleware.cs](file:///c:/Users/nguye/OneDrive/M%C3%A1y%20t%C3%ADnh/KhanhHoa/helix/backend/src/Helix.API/Middlewares/ExceptionHandlingMiddleware.cs):
+Toàn bộ exceptions được chặn và chuẩn hóa qua [ExceptionHandlingMiddleware.cs]
 
 | Exception | HTTP Status Code | Ý nghĩa |
 |---|---|---|

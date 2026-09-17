@@ -23,6 +23,14 @@ public class ExceptionHandlingMiddleware
         }
         catch (Exception ex)
         {
+            // Client went away (cancelled download, closed tab): nothing to
+            // write back to, and logging it as an error would be pure noise.
+            if (context.RequestAborted.IsCancellationRequested)
+            {
+                _logger.LogDebug("Request aborted by client: {Path}", context.Request.Path);
+                return;
+            }
+
             if (ex is ValidationException or NotFoundException or UnauthorizedAccessException
                 or ForbiddenAccessException or ConflictException)
             {

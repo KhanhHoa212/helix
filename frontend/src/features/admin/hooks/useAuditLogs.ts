@@ -1,6 +1,6 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { auditApi } from '../api/auditApi'
-import type { GetAuditLogsParams } from '../types'
+import type { AuditAction, GetAuditLogsParams } from '../types'
 
 export const ADMIN_AUDIT_LOGS_QUERY_KEY = 'admin-audit-logs' as const
 
@@ -51,5 +51,41 @@ export function useAuditLogs(options: UseAuditLogsOptions = {}) {
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
+  })
+}
+
+/**
+ * Lightweight action breakdown counters: one `pageSize: 1` request per audit action.
+ * Provides real-time totals for the executive audit KPI strip.
+ */
+export function useAuditActionStats() {
+  const actions: AuditAction[] = [
+    'User.RoleChanged',
+    'User.StatusChanged',
+    'User.Created',
+    'User.Updated',
+  ]
+
+  return useQueries({
+    queries: actions.map((action) => ({
+      queryKey: [
+        ADMIN_AUDIT_LOGS_QUERY_KEY,
+        'All',
+        action,
+        '',
+        '',
+        '',
+        '',
+        1,
+        1,
+      ],
+      queryFn: () =>
+        auditApi.getAuditLogs({
+          action,
+          pageNumber: 1,
+          pageSize: 1,
+        }),
+      staleTime: 60_000,
+    })),
   })
 }

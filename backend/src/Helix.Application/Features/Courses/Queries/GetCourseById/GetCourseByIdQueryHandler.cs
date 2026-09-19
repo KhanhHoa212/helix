@@ -21,37 +21,65 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
     {
         var course = await _context.Courses
             .AsNoTracking()
-            .Include(c => c.Program)
-            .Include(c => c.Classes)
-                .ThenInclude(cl => cl.Mentor)
-            .Include(c => c.Classes)
-                .ThenInclude(cl => cl.Enrollments)
-            .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
+            .Where(course => course.Id == request.Id)
+            .Select(course => new
+            {
+                course.Id,
+                course.ProgramId,
+                ProgramName = course.Program.Name,
+                course.Name,
+                course.Level,
+                course.Goal,
+                course.Description,
+                course.Status,
+                course.CreatedAt,
+                course.UpdatedAt
+            })
+            .SingleOrDefaultAsync(cancellationToken);
 
         if (course == null)
         {
             throw new NotFoundException(nameof(Course), request.Id);
         }
 
-        var classes = course.Classes
-            .Select(cl => new ClassSummaryDto(
-                cl.Id,
-                cl.Name,
-                cl.Capacity,
-                cl.Status,
-                cl.MentorId,
-                cl.Mentor?.FullName,
-                cl.StartDate,
-                cl.EndDate,
-                cl.SchedulePattern,
-                cl.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)
+        var classes = await _context.Classes
+            .AsNoTracking()
+            .Where(classEntity => classEntity.CourseId == request.Id)
+            .OrderBy(classEntity => classEntity.Name)
+            .Select(classEntity => new ClassSummaryDto(
+                classEntity.Id,
+                classEntity.Name,
+                classEntity.Capacity,
+                classEntity.Status,
+                classEntity.MentorId,
+                classEntity.Mentor != null ? classEntity.Mentor.FullName : null,
+                classEntity.StartDate,
+                classEntity.EndDate,
+                classEntity.SchedulePattern,
+                classEntity.Enrollments.Count(
+                    enrollment => enrollment.Status == EnrollmentStatus.Active),
+                classEntity.Sessions.Count,
+                classEntity.Sessions.Count(
+                    session => session.Status == SessionStatus.Upcoming),
+                classEntity.Sessions
+                    .Where(session => session.Status == SessionStatus.Upcoming)
+                    .OrderBy(session => session.SessionDate)
+                    .ThenBy(session => session.StartTime)
+                    .Select(session => (DateOnly?)session.SessionDate)
+                    .FirstOrDefault(),
+                classEntity.Sessions
+                    .Where(session => session.Status == SessionStatus.Upcoming)
+                    .OrderBy(session => session.SessionDate)
+                    .ThenBy(session => session.StartTime)
+                    .Select(session => (TimeOnly?)session.StartTime)
+                    .FirstOrDefault()
             ))
-            .ToList();
+            .ToListAsync(cancellationToken);
 
         return new CourseDetailDto(
             course.Id,
             course.ProgramId,
-            course.Program.Name,
+            course.ProgramName,
             course.Name,
             course.Level,
             course.Goal,

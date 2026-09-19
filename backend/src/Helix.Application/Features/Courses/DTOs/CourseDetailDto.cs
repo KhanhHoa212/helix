@@ -12,7 +12,11 @@ public record ClassSummaryDto(
     DateOnly? StartDate,
     DateOnly? EndDate,
     string? SchedulePattern,
-    int ActiveEnrollmentsCount
+    int ActiveEnrollmentsCount,
+    int SessionsCount,
+    int UpcomingSessionsCount,
+    DateOnly? NextSessionDate,
+    TimeOnly? NextSessionStartTime
 );
 
 public record CourseDetailDto(

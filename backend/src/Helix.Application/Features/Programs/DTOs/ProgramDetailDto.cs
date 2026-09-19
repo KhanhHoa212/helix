@@ -8,7 +8,10 @@ public record CourseSummaryDto(
     CourseLevel Level,
     CourseStatus Status,
     string? Goal,
-    int ClassesCount
+    int ClassesCount,
+    int ActiveEnrollmentsCount,
+    int SessionsCount,
+    int UpcomingSessionsCount
 );
 
 public record ProgramDetailDto(
@@ -23,5 +26,9 @@ public record ProgramDetailDto(
     string? HopeSchoolLink,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
+    int ClassesCount,
+    int ActiveEnrollmentsCount,
+    int SessionsCount,
+    int UpcomingSessionsCount,
     IReadOnlyList<CourseSummaryDto> Courses
 );

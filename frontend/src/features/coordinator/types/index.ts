@@ -78,9 +78,14 @@ export interface ProgramCourseSummary {
   status: CourseStatus;
   goal?: string | null;
   classesCount: number;
+  totalCapacity: number;
   activeEnrollmentsCount: number;
   sessionsCount: number;
   upcomingSessionsCount: number;
+  classesMissingMentorCount: number;
+  classesMissingScheduleCount: number;
+  nextSessionDate?: string | null;
+  nextSessionStartTime?: string | null;
 }
 
 export interface ProgramDetail {
@@ -96,9 +101,14 @@ export interface ProgramDetail {
   createdAt: string;
   updatedAt: string;
   classesCount: number;
+  totalCapacity: number;
   activeEnrollmentsCount: number;
   sessionsCount: number;
   upcomingSessionsCount: number;
+  classesMissingMentorCount: number;
+  classesMissingScheduleCount: number;
+  nextSessionDate?: string | null;
+  nextSessionStartTime?: string | null;
   courses: ProgramCourseSummary[];
 }
 

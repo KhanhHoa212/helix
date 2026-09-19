@@ -35,6 +35,11 @@ public class GetClassDetailQueryHandlerTests
                 new() { Id = 1, Status = EnrollmentStatus.Active },
                 new() { Id = 2, Status = EnrollmentStatus.Dropped }
             },
+            ScheduleSlots = new List<ClassScheduleSlot>
+            {
+                new(DayOfWeek.Monday, new TimeOnly(19, 0), new TimeOnly(20, 30)),
+                new(DayOfWeek.Wednesday, new TimeOnly(19, 0), new TimeOnly(20, 30))
+            },
             Sessions = new List<Session>
             {
                 CreateSession(1, new DateOnly(2026, 9, 24), SessionStatus.Upcoming),
@@ -60,6 +65,9 @@ public class GetClassDetailQueryHandlerTests
         Assert.Equal(4, result.UpcomingSessionsCount);
         Assert.Equal(1, result.CompletedSessionsCount);
         Assert.Equal(new long[] { 2, 4, 3 }, result.UpcomingSessions.Select(session => session.Id));
+        Assert.NotNull(result.ScheduleSlots);
+        Assert.Equal(2, result.ScheduleSlots!.Count);
+        Assert.Equal(DayOfWeek.Monday, result.ScheduleSlots[0].DayOfWeek);
     }
 
     private static Session CreateSession(long id, DateOnly date, SessionStatus status) => new()

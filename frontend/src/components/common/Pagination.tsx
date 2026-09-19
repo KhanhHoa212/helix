@@ -37,6 +37,7 @@ export default function Pagination({
   onChange,
   onPageSizeChange = undefined,
   disabled = false,
+  hideOnSinglePage = false,
 }: {
   page?: number;
   totalPages?: number;
@@ -45,6 +46,7 @@ export default function Pagination({
   onChange: (page: number) => void;
   onPageSizeChange?: (pageSize: number) => void;
   disabled?: boolean;
+  hideOnSinglePage?: boolean;
 }) {
   const lastPage = Math.max(1, totalPages || 1);
   const safePage = Math.min(Math.max(1, page || 1), lastPage);
@@ -54,7 +56,11 @@ export default function Pagination({
     if (!disabled && page < 1 && onChange) onChange(1);
   }, [disabled, lastPage, onChange, page]);
 
-  if (totalCount === 0 || (totalPages === 0 && totalCount === undefined)) {
+  if (
+    totalCount === 0 ||
+    (totalPages === 0 && totalCount === undefined) ||
+    (hideOnSinglePage && lastPage <= 1)
+  ) {
     return null;
   }
 

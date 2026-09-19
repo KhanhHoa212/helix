@@ -48,25 +48,58 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
             .AsNoTracking()
             .Where(course => course.ProgramId == request.Id)
             .OrderBy(course => course.Name)
-            .Select(course => new CourseSummaryDto(
+            .Select(course => new
+            {
                 course.Id,
                 course.Name,
                 course.Level,
                 course.Status,
                 course.Goal,
-                course.Classes.Count,
-                course.Classes.Sum(classEntity => classEntity.Enrollments.Count(
-                    enrollment => enrollment.Status == EnrollmentStatus.Active)),
-                course.Classes.Sum(classEntity => classEntity.Sessions.Count),
-                course.Classes.Sum(classEntity => classEntity.Sessions.Count(
-                    session => session.Status == SessionStatus.Upcoming))
-            ))
+                ClassesCount = course.Classes.Count,
+                TotalCapacity = course.Classes.Sum(c => (int)c.Capacity),
+                ActiveEnrollmentsCount = course.Classes.Sum(c => c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)),
+                SessionsCount = course.Classes.Sum(c => c.Sessions.Count),
+                UpcomingSessionsCount = course.Classes.Sum(c => c.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
+                ClassesMissingMentorCount = course.Classes.Count(c => c.MentorId == null),
+                ClassesMissingScheduleCount = course.Classes.Count(c => c.SchedulePattern == null),
+                NextSession = course.Classes
+                    .SelectMany(c => c.Sessions)
+                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .OrderBy(s => s.SessionDate).ThenBy(s => s.StartTime)
+                    .FirstOrDefault()
+            })
             .ToListAsync(cancellationToken);
 
-        var classesCount = courses.Sum(course => course.ClassesCount);
-        var activeEnrollmentsCount = courses.Sum(course => course.ActiveEnrollmentsCount);
-        var sessionsCount = courses.Sum(course => course.SessionsCount);
-        var upcomingSessionsCount = courses.Sum(course => course.UpcomingSessionsCount);
+        var coursesDtos = courses.Select(course => new CourseSummaryDto(
+            course.Id,
+            course.Name,
+            course.Level,
+            course.Status,
+            course.Goal,
+            course.ClassesCount,
+            course.TotalCapacity,
+            course.ActiveEnrollmentsCount,
+            course.SessionsCount,
+            course.UpcomingSessionsCount,
+            course.ClassesMissingMentorCount,
+            course.ClassesMissingScheduleCount,
+            course.NextSession?.SessionDate,
+            course.NextSession?.StartTime
+        )).ToList();
+
+        var classesCount = coursesDtos.Sum(course => course.ClassesCount);
+        var totalCapacity = coursesDtos.Sum(course => course.TotalCapacity);
+        var activeEnrollmentsCount = coursesDtos.Sum(course => course.ActiveEnrollmentsCount);
+        var sessionsCount = coursesDtos.Sum(course => course.SessionsCount);
+        var upcomingSessionsCount = coursesDtos.Sum(course => course.UpcomingSessionsCount);
+        var classesMissingMentorCount = coursesDtos.Sum(course => course.ClassesMissingMentorCount);
+        var classesMissingScheduleCount = coursesDtos.Sum(course => course.ClassesMissingScheduleCount);
+
+        var nextSession = courses
+            .Where(c => c.NextSession != null)
+            .Select(c => c.NextSession!)
+            .OrderBy(s => s.SessionDate).ThenBy(s => s.StartTime)
+            .FirstOrDefault();
 
         return new ProgramDetailDto(
             program.Id,
@@ -81,10 +114,15 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
             program.CreatedAt,
             program.UpdatedAt,
             classesCount,
+            totalCapacity,
             activeEnrollmentsCount,
             sessionsCount,
             upcomingSessionsCount,
-            courses
+            classesMissingMentorCount,
+            classesMissingScheduleCount,
+            nextSession?.SessionDate,
+            nextSession?.StartTime,
+            coursesDtos
         );
     }
 }

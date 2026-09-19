@@ -35,11 +35,11 @@ function CourseStructureRow({ course }: { course: ProgramCourseSummary }) {
   );
 
   return (
-    <li className="list-none border-b border-line last:border-b-0">
-      <div className="flex min-h-[76px] items-center gap-3 px-1 py-3 max-sm:items-start">
+    <li className="list-none overflow-hidden rounded-lg border border-line bg-white shadow-xs transition-shadow hover:shadow-sm">
+      <div className="flex min-h-[76px] items-center gap-3 px-3 py-3 max-sm:items-start">
         <button
           type="button"
-          className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-md border border-line bg-white text-brand-700 hover:border-brand-500 hover:bg-brand-50"
+          className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md text-ink-muted transition-colors hover:bg-brand-50 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-600"
           aria-expanded={expanded}
           aria-label={`${expanded ? "Collapse" : "Expand"} ${course.name}`}
           onClick={() => setExpanded((current) => !current)}
@@ -49,20 +49,24 @@ function CourseStructureRow({ course }: { course: ProgramCourseSummary }) {
         <div className="flex min-w-0 flex-1 items-center justify-between gap-4 max-sm:grid">
           <span className="grid min-w-0 gap-1">
             <Link
-              className="truncate text-sm font-extrabold text-ink hover:text-brand-700 hover:underline"
+              className="truncate text-[15px] font-extrabold text-ink hover:text-brand-700 hover:underline"
               to={coordinatorRoutes.course(course.id)}
             >
               {course.name}
             </Link>
-            <span className="text-xs text-ink-subtle">
+            <span className="text-[13px] font-medium text-ink-subtle">
               {course.level} · {course.classesCount}{" "}
               {course.classesCount === 1 ? "class" : "classes"} · {course.activeEnrollmentsCount}{" "}
               active enrollments
             </span>
           </span>
-          <span className="flex shrink-0 items-center gap-3 max-sm:justify-between">
-            <span className="text-right text-xs text-ink-muted">
-              <strong className="block text-ink">{course.upcomingSessionsCount} upcoming</strong>
+          <span className="flex shrink-0 items-center gap-4 max-sm:justify-between">
+            <span className="text-right text-[13px] text-ink-muted">
+              {course.classesMissingMentorCount > 0 || course.classesMissingScheduleCount > 0 ? (
+                <strong className="block text-[var(--red-700)]">⚠️ {course.classesMissingMentorCount + course.classesMissingScheduleCount} Action(s) required</strong>
+              ) : (
+                <strong className="block text-ink">{course.upcomingSessionsCount} upcoming</strong>
+              )}
               {course.sessionsCount} sessions total
             </span>
             <StatusBadge status={course.status} />
@@ -71,7 +75,7 @@ function CourseStructureRow({ course }: { course: ProgramCourseSummary }) {
       </div>
 
       {expanded ? (
-        <div className="mb-3 ml-12 rounded-md border border-line bg-surface-muted p-3 max-sm:ml-0">
+        <div className="border-t border-line bg-brand-50/30 p-4">
           {classes.loading ? (
             <div className="grid gap-2" aria-label="Loading classes">
               {[0, 1].map((item) => (
@@ -140,7 +144,7 @@ export default function AcademicStructureExplorer({
   courses: ProgramCourseSummary[];
 }) {
   return (
-    <ul className="m-0 divide-y divide-line p-0" aria-label="Academic structure preview">
+    <ul className="m-0 flex flex-col gap-3 p-0" aria-label="Academic structure preview">
       {courses.map((course) => (
         <CourseStructureRow course={course} key={course.id} />
       ))}

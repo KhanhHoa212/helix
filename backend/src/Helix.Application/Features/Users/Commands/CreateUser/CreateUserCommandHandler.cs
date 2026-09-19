@@ -2,6 +2,8 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Notifications;
 using Helix.Application.Features.Users.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -15,17 +17,20 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
 {
     private readonly IApplicationDbContext _context;
     private readonly IIdentityService _identityService;
+    private readonly IEmailService _emailService;
     private readonly IAuditScope _auditScope;
     private readonly ILogger<CreateUserCommandHandler> _logger;
 
     public CreateUserCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
+        IEmailService emailService,
         IAuditScope auditScope,
         ILogger<CreateUserCommandHandler> logger)
     {
         _context = context;
         _identityService = identityService;
+        _emailService = emailService;
         _auditScope = auditScope;
         _logger = logger;
     }
@@ -68,6 +73,18 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Audit enrichment failed for created user {UserId}.", user.Id);
+        }
+
+        // Best-effort account email: a failing mail server must never fail
+        // account creation. No password is ever sent (BR-04).
+        try
+        {
+            var (subject, body) = EmailTemplates.AccountCreated(user.FullName, user.Role.ToString());
+            await _emailService.SendEmailAsync(user.Email, subject, body, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Welcome email failed for created user {UserId}.", user.Id);
         }
 
         return new UserDto(

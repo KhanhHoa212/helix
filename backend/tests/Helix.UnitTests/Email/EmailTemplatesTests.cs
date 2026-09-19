@@ -44,4 +44,34 @@ public class EmailTemplatesTests
         Assert.DoesNotContain(malicious, body);
         Assert.Contains("&lt;script&gt;", body);
     }
+
+    [Fact]
+    public void AccountCreated_WithNameAndRole_ContainsBothAndNeverPassword()
+    {
+        // Arrange
+        const string password = "Secret@123";
+
+        // Act
+        var (subject, body) = EmailTemplates.AccountCreated("Le Tat Kien", "Mentor");
+
+        // Assert
+        Assert.False(string.IsNullOrWhiteSpace(subject));
+        Assert.Contains("Le Tat Kien", body);
+        Assert.Contains("Mentor", body);
+        Assert.DoesNotContain(password, subject + body);
+    }
+
+    [Fact]
+    public void AccountCreated_WithHtmlInjection_EncodesUserInput()
+    {
+        // Arrange
+        const string malicious = "<img src=x onerror=alert(1)>";
+
+        // Act
+        var (_, body) = EmailTemplates.AccountCreated(malicious, malicious);
+
+        // Assert
+        Assert.DoesNotContain(malicious, body);
+        Assert.Contains("&lt;img", body);
+    }
 }

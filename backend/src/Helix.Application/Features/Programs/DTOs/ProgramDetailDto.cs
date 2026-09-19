@@ -9,9 +9,14 @@ public record CourseSummaryDto(
     CourseStatus Status,
     string? Goal,
     int ClassesCount,
+    int TotalCapacity,
     int ActiveEnrollmentsCount,
     int SessionsCount,
-    int UpcomingSessionsCount
+    int UpcomingSessionsCount,
+    int ClassesMissingMentorCount,
+    int ClassesMissingScheduleCount,
+    DateOnly? NextSessionDate,
+    TimeOnly? NextSessionStartTime
 );
 
 public record ProgramDetailDto(
@@ -27,8 +32,13 @@ public record ProgramDetailDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     int ClassesCount,
+    int TotalCapacity,
     int ActiveEnrollmentsCount,
     int SessionsCount,
     int UpcomingSessionsCount,
+    int ClassesMissingMentorCount,
+    int ClassesMissingScheduleCount,
+    DateOnly? NextSessionDate,
+    TimeOnly? NextSessionStartTime,
     IReadOnlyList<CourseSummaryDto> Courses
 );

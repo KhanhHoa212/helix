@@ -4,15 +4,15 @@ import type { ClassSessionSummary } from "@/features/coordinator/types";
 import { formatDate } from "@/shared/utils/date";
 
 interface UpcomingSessionsProps {
-  sessions: ClassSessionSummary[];
+  sessions?: ClassSessionSummary[] | null;
   limit?: number;
 }
 
 export default function UpcomingSessions({
-  sessions,
+  sessions = [],
   limit = 3,
 }: UpcomingSessionsProps) {
-  const upcoming = sessions
+  const upcoming = (sessions ?? [])
     .filter((session) => session.status === "Upcoming")
     .sort((left, right) =>
       `${left.sessionDate}T${left.startTime}`.localeCompare(

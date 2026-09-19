@@ -21,61 +21,75 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
     {
         var targetClass = await _context.Classes
             .AsNoTracking()
-            .Where(c => c.Id == request.Id)
-            .Select(c => new ClassDetailDto(
-                c.Id,
-                c.CourseId,
-                c.Course.Name,
-                c.Course.ProgramId,
-                c.Course.Program.Name,
-                c.Name,
-                c.Capacity,
-                c.Status,
-                c.Mentor == null
-                    ? null
-                    : new MentorSummaryDto(
-                        c.Mentor.Id,
-                        c.Mentor.FullName,
-                        c.Mentor.Email,
-                        c.Mentor.Phone,
-                        c.Mentor.AvatarUrl),
-                c.StartDate,
-                c.EndDate,
-                c.SchedulePattern,
-                c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active),
-                c.Sessions.Count,
-                c.Sessions.Count(s => s.Status == SessionStatus.Upcoming),
-                c.Sessions.Count(s => s.Status == SessionStatus.Done),
-                c.CreatedAt,
-                c.UpdatedAt,
-                c.Sessions
-                    .Where(s => s.Status == SessionStatus.Upcoming)
-                    .OrderBy(s => s.SessionDate)
-                    .ThenBy(s => s.StartTime)
-                    .Take(3)
-                    .Select(s => new SessionSummaryDto(
-                        s.Id,
-                        s.ClassId,
-                        s.SessionDate,
-                        s.StartTime,
-                        s.EndTime,
-                        s.Status,
-                        s.MeetingLink,
-                        s.RecordingLink,
-                        s.Notes))
-                    .ToList(),
-                c.ScheduleSlots == null
-                    ? null
-                    : c.ScheduleSlots
-                        .Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime))
-                        .ToList()))
-            .FirstOrDefaultAsync(cancellationToken);
+            .Include(c => c.Course)
+                .ThenInclude(co => co.Program)
+            .Include(c => c.Mentor)
+            .Include(c => c.Enrollments)
+            .Include(c => c.Sessions)
+            .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
 
         if (targetClass == null)
         {
             throw new NotFoundException(nameof(Class), request.Id);
         }
 
-        return targetClass;
+        var activeEnrollmentsCount = targetClass.Enrollments
+            .Count(e => e.Status == EnrollmentStatus.Active);
+
+        var sessionsCount = targetClass.Sessions.Count;
+        var upcomingSessionsCount = targetClass.Sessions
+            .Count(s => s.Status == SessionStatus.Upcoming);
+        var completedSessionsCount = targetClass.Sessions
+            .Count(s => s.Status == SessionStatus.Done);
+
+        var upcomingSessions = targetClass.Sessions
+            .Where(s => s.Status == SessionStatus.Upcoming)
+            .OrderBy(s => s.SessionDate)
+            .ThenBy(s => s.StartTime)
+            .Take(3)
+            .Select(s => new SessionSummaryDto(
+                s.Id,
+                s.ClassId,
+                s.SessionDate,
+                s.StartTime,
+                s.EndTime,
+                s.Status,
+                s.MeetingLink,
+                s.RecordingLink,
+                s.Notes))
+            .ToList();
+
+        var scheduleSlots = targetClass.ScheduleSlots?
+            .Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime))
+            .ToList();
+
+        return new ClassDetailDto(
+            targetClass.Id,
+            targetClass.CourseId,
+            targetClass.Course?.Name ?? string.Empty,
+            targetClass.Course?.ProgramId ?? 0,
+            targetClass.Course?.Program?.Name ?? string.Empty,
+            targetClass.Name,
+            targetClass.Capacity,
+            targetClass.Status,
+            targetClass.Mentor == null
+                ? null
+                : new MentorSummaryDto(
+                    targetClass.Mentor.Id,
+                    targetClass.Mentor.FullName,
+                    targetClass.Mentor.Email,
+                    targetClass.Mentor.Phone,
+                    targetClass.Mentor.AvatarUrl),
+            targetClass.StartDate,
+            targetClass.EndDate,
+            targetClass.SchedulePattern,
+            activeEnrollmentsCount,
+            sessionsCount,
+            upcomingSessionsCount,
+            completedSessionsCount,
+            targetClass.CreatedAt,
+            targetClass.UpdatedAt,
+            upcomingSessions,
+            scheduleSlots);
     }
 }

@@ -4,7 +4,6 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
-  DataTable,
   Field,
   Modal,
   PageHeader,
@@ -13,10 +12,10 @@ import {
   StatusBadge,
   Toast,
   filterControlClassName,
-  type DataTableColumn,
 } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
+import ActionMenu from "@/components/common/ActionMenu";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import {
@@ -26,6 +25,7 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { formatDate } from "@/shared/utils/date";
 import type {
   Program,
   ProgramInput,
@@ -176,71 +176,23 @@ export default function ProgramsPage() {
       setBusy(false);
     }
   };
-  const columns: DataTableColumn<Program>[] = [
-    {
-      key: "name",
-      label: "Program",
-      render: (row) => (
-        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
-          <strong>
-            <Link
-              className="hover:text-brand-700 hover:underline"
-              to={coordinatorRoutes.program(row.id)}
-            >
-              {row.name}
-            </Link>
-          </strong>
-          <small>{row.description || "No description"}</small>
-        </div>
-      ),
-    },
-    {
-      key: "status",
-      label: "Status",
-      render: (row) => <StatusBadge status={row.status || "Unknown"} />,
-    },
-    { key: "coursesCount", label: "Courses" },
-    {
-      key: "startDate",
-      label: "Start date",
-      render: (row) => row.startDate || "Not set",
-    },
-    {
-      key: "actions",
-      label: "Actions",
-      render: (row) => (
-        <div className="flex flex-wrap items-center gap-2">
-          {row.status !== "Archived" ? (
-            <Button size="sm" variant="ghost" icon={Pencil} onClick={() => openForm(row)}>
-              Edit
-            </Button>
-          ) : null}
-          {row.status !== "Archived" ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={Trash2}
-              onClick={() => setRemoving(row)}
-            >
-              Archive
-            </Button>
-          ) : null}
-        </div>
-      ),
-    },
-  ];
   return (
     <>
-      <PageHeader
-        eyebrow="COORDINATOR"
-        title="Programs"
-        description="Manage the Program → Course → Class structure using live data."
-        actions={
-          <Button icon={Plus} onClick={() => openForm()}>
-            Create program
-          </Button>
-        }
-      />
+      <div className="-mx-5 -mt-6 mb-8 border-b border-line bg-white sm:-mx-8 sm:-mt-8 px-5 py-8 sm:px-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold text-ink">Programs</h1>
+            <p className="mt-1.5 text-sm font-medium text-ink-muted">
+              Manage the Program → Course → Class structure using live data.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button icon={Plus} onClick={() => openForm()}>
+              Create program
+            </Button>
+          </div>
+        </div>
+      </div>
       <Section>
         <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
           <SearchField
@@ -278,16 +230,92 @@ export default function ProgramsPage() {
           <ErrorState error={resource.error} onRetry={resource.reload} />
         ) : (
           <>
-            <DataTable
-              columns={columns}
-              rows={pageItems(resource.data)}
-              emptyTitle="No programs found"
-            />
+            <div className="grid gap-4">
+              {!pageItems(resource.data).length ? (
+                <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-ink-muted">
+                No programs found matching the filters.
+              </div>
+            ) : null}
+            {pageItems(resource.data).map((program) => {
+              let period = "Not set";
+              if (program.startDate && program.endDate) period = `${formatDate(program.startDate)} – ${formatDate(program.endDate)}`;
+              else if (program.startDate) period = `From ${formatDate(program.startDate)}`;
+              else if (program.endDate) period = `Until ${formatDate(program.endDate)}`;
+
+              return (
+                <div
+                  key={program.id}
+                  className="group relative flex flex-col gap-4 rounded-xl border border-line bg-white p-5 shadow-xs transition-shadow hover:shadow-sm sm:flex-row sm:items-start sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-start gap-4">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 text-brand-700">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="24"
+                        height="24"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M4 19.5v-15A2.5 2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                      </svg>
+                    </div>
+                    <div className="grid min-w-0 gap-1.5">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Link
+                          className="truncate text-base font-extrabold text-ink hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 before:absolute before:inset-0"
+                          to={coordinatorRoutes.program(program.id)}
+                        >
+                          {program.name}
+                        </Link>
+                        <StatusBadge status={program.status} />
+                      </div>
+                      {program.description ? (
+                        <p className="line-clamp-2 text-sm text-ink-muted">{program.description}</p>
+                      ) : null}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-medium text-ink-subtle">
+                        <span className="flex items-center gap-1.5 rounded-full bg-surface-muted px-2.5 py-0.5">
+                          {program.coursesCount} {program.coursesCount === 1 ? "course" : "courses"}
+                        </span>
+                        <span>Delivery: {period}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="relative z-10 flex shrink-0 items-center gap-3 max-sm:w-full max-sm:justify-end sm:mt-1">
+                    {program.status === "Archived" ? (
+                      <span className="text-[13px] font-semibold text-ink-subtle">Archived</span>
+                    ) : (
+                      <ActionMenu
+                        label={`Actions for ${program.name}`}
+                        items={[
+                          {
+                            label: "Edit program",
+                            icon: Pencil,
+                            onSelect: () => openForm(program),
+                          },
+                          {
+                            label: "Archive program",
+                            icon: Trash2,
+                            tone: "danger",
+                            onSelect: () => setRemoving(program),
+                          },
+                        ]}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
             <Pagination
               page={filters.pageNumber}
               totalPages={pageCount(resource.data)}
               totalCount={resource.data?.totalCount}
               pageSize={filters.pageSize}
+              hideOnSinglePage
               onChange={(pageNumber) =>
                 setFilters((current) => ({ ...current, pageNumber }))
               }

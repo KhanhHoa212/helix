@@ -21,6 +21,34 @@ export const sessionsApi = {
         params,
       })
     ).data,
+  listAll: async (
+    params: Omit<SessionListParams, "pageNumber" | "pageSize"> = {},
+    config: ApiRequestConfig = {},
+  ): Promise<Session[]> => {
+    const firstPage = (
+      await client.get<PagedResponse<Session>>("/sessions", {
+        ...config,
+        params: { ...params, pageNumber: 1, pageSize: 100 },
+      })
+    ).data;
+    const remainingPages = Array.from(
+      { length: Math.max(0, firstPage.totalPages - 1) },
+      (_, index) => index + 2,
+    );
+    if (!remainingPages.length) return firstPage.items;
+    const responses = await Promise.all(
+      remainingPages.map((pageNumber) =>
+        client.get<PagedResponse<Session>>("/sessions", {
+          ...config,
+          params: { ...params, pageNumber, pageSize: 100 },
+        }),
+      ),
+    );
+    return [
+      ...firstPage.items,
+      ...responses.flatMap((response) => response.data.items),
+    ];
+  },
   get: async (id: number, config: ApiRequestConfig = {}): Promise<Session> =>
     (await client.get<Session>(`/sessions/${id}`, config)).data,
   options: async (config: ApiRequestConfig = {}): Promise<SessionOptions> =>

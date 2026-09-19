@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Button, Field, PageHeader, Section, Toast } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { usersApi } from "@/features/admin/api/usersApi";
+import { isValidPhoneNumber } from "@/features/admin/utils/phoneValidation";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import type { UserRole, UserStatus } from "@/features/auth/types";
 
@@ -68,7 +69,19 @@ export default function CreateEditUserPage() {
     setForm((current) => ({ ...current, [key]: value }));
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
+    if (form.phone && !isValidPhoneNumber(form.phone)) {
+      setError(
+        new ApiError({
+          message: "Invalid phone number format.",
+          fieldErrors: {
+            Phone: [
+              "Please enter a valid 10-digit Vietnamese phone number (e.g. 0901234567) or international format.",
+            ],
+          },
+        }),
+      );
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -162,8 +175,12 @@ export default function CreateEditUserPage() {
               ))}
             </select>
           </Field>
-          <Field label="Phone">
+          <Field
+            label="Phone"
+            error={error?.fieldErrors?.Phone?.[0]}
+          >
             <input
+              placeholder="+84 90xxxxxxx (optional)"
               value={form.phone || ""}
               onChange={(event) => set("phone", event.target.value)}
             />

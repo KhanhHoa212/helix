@@ -24,10 +24,12 @@ public class CreateUserCommandValidator : AbstractValidator<CreateUserCommand>
         RuleFor(x => x.Role)
             .IsInEnum().WithMessage("Invalid role.");
 
-        When(x => x.Phone is not null, () =>
+        When(x => !string.IsNullOrWhiteSpace(x.Phone), () =>
         {
             RuleFor(x => x.Phone!)
-                .MaximumLength(20).WithMessage("Phone must not exceed 20 characters.");
+                .MaximumLength(20).WithMessage("Phone must not exceed 20 characters.")
+                .Must(UserAdminGuards.IsValidPhoneNumber)
+                .WithMessage("Invalid phone number format. Please enter a valid 10-digit Vietnamese phone number or international format.");
         });
     }
 }

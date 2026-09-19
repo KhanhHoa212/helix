@@ -15,6 +15,7 @@ import {
   type UserRole,
   type UserStatus,
 } from '../types'
+import { phoneSchema } from '../utils/phoneValidation'
 
 function formatRoleOption(role: UserRole): string {
   const label = USER_ROLE_LABELS[role]
@@ -27,12 +28,7 @@ const updateUserSchema = z.object({
     .trim()
     .min(1, 'Please enter full name.')
     .max(150, 'Full name cannot exceed 150 characters.'),
-  phone: z
-    .string()
-    .trim()
-    .max(20, 'Phone number cannot exceed 20 characters.')
-    .optional()
-    .or(z.literal('')),
+  phone: phoneSchema,
   role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
     errorMap: () => ({ message: 'Invalid role selected.' }),
   }),

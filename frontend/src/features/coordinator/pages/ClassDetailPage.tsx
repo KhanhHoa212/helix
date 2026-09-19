@@ -6,24 +6,35 @@ import {
   Button,
   DataTable,
   Field,
+  InlineNotice,
   Modal,
   PageHeader,
   Section,
   StatusBadge,
+  Tabs,
   Toast,
   type DataTableColumn,
 } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import Pagination from "@/components/common/Pagination";
 import CoordinatorBreadcrumbs from "@/features/coordinator/components/CoordinatorBreadcrumbs";
+import AcademicContextSwitcher from "@/features/coordinator/components/AcademicContextSwitcher";
+import AcademicHierarchySummary from "@/features/coordinator/components/AcademicHierarchySummary";
+import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
+import SessionTimeline from "@/features/coordinator/components/SessionTimeline";
+import UpcomingSessions from "@/features/coordinator/components/UpcomingSessions";
 import WorkspaceTabs from "@/features/coordinator/components/WorkspaceTabs";
 import { EnrollmentMeter, MentorIdentity, ScheduleSummary } from "@/features/coordinator/components/ClassDirectoryCells";
 import { classesApi } from "@/features/coordinator/api/classesApi";
+import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
-import type { ClassSessionSummary } from "@/features/coordinator/types";
+import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import type { Session } from "@/features/sessions/types";
 import { normalizeApiError } from "@/shared/api/apiError";
-import { useApiResource } from "@/shared/hooks/useApiResource";
+import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { pageCount, pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import type { FeedbackMessage } from "@/shared/types/api";
 
 type ClassWorkspaceView = "overview" | "sessions" | "schedule" | "mentor";
@@ -43,10 +54,16 @@ export default function ClassDetailPage() {
   const id = Number(classId);
   const view = getView(location.pathname);
   const [mentorDialogOpen, setMentorDialogOpen] = useState(false);
+  const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [removingMentor, setRemovingMentor] = useState(false);
   const [mentorId, setMentorId] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+  const [sessionPage, setSessionPage] = useState(1);
+  const [sessionPageSize, setSessionPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [sessionPresentation, setSessionPresentation] = useState<
+    "table" | "timeline"
+  >("table");
   const resource = useApiResource(
     (signal) => classesApi.get(id, { signal }),
     [id],
@@ -60,6 +77,35 @@ export default function ClassDetailPage() {
       enabled: view === "mentor" || mentorDialogOpen,
     },
   );
+  const sessions = useApiResource(
+    (signal) =>
+      sessionsApi.list(
+        {
+          classId: id,
+          pageNumber: sessionPage,
+          pageSize: sessionPageSize,
+        },
+        { signal },
+      ),
+    [id, sessionPage, sessionPageSize],
+    {
+      queryKey: coordinatorQueryKeys.classes.sessions(id, [
+        sessionPage,
+        sessionPageSize,
+      ]),
+      enabled: view === "sessions" && Number.isInteger(id) && id > 0,
+    },
+  );
+  const courseContext = useApiResource(
+    (signal) => coursesApi.get(resource.data?.courseId || 0, { signal }),
+    [resource.data?.courseId],
+    {
+      queryKey: coordinatorQueryKeys.courses.detail(
+        resource.data?.courseId || 0,
+      ),
+      enabled: Boolean(resource.data?.courseId),
+    },
+  );
 
   if (!Number.isInteger(id) || id <= 0) {
     return <ErrorState error={{ message: "Invalid class identifier." }} />;
@@ -70,6 +116,23 @@ export default function ClassDetailPage() {
   if (!classDetail) return <ErrorState error={{ message: "Class not found." }} />;
 
   const archived = classDetail.status === "Archived";
+  const setupIssues = [
+    !classDetail.mentor ? "Assign a mentor" : null,
+    !classDetail.schedulePattern && !classDetail.scheduleSlots?.length
+      ? "Configure the weekly schedule"
+      : null,
+    !classDetail.sessionsCount ? "Generate sessions" : null,
+  ].filter((issue): issue is string => Boolean(issue));
+  const timetableParams = new URLSearchParams({
+    classId: String(classDetail.id),
+    className: classDetail.name,
+    courseId: String(classDetail.courseId),
+    courseName: classDetail.courseName,
+    programId: String(classDetail.programId),
+    programName: classDetail.programName,
+    returnTo: coordinatorRoutes.classSessions(classDetail.id),
+  });
+  const contextualTimetableUrl = `${coordinatorRoutes.sessions}?${timetableParams.toString()}`;
   const openMentorDialog = () => {
     setMentorId(classDetail.mentor ? String(classDetail.mentor.id) : "");
     setMentorDialogOpen(true);
@@ -102,8 +165,18 @@ export default function ClassDetailPage() {
       setBusy(false);
     }
   };
+  const handleSessionsGenerated = async (sessionsCount: number) => {
+    setScheduleDialogOpen(false);
+    setFeedback({
+      tone: "success",
+      text: `${sessionsCount} session${sessionsCount === 1 ? "" : "s"} generated from the recurring class schedule.`,
+    });
+    await queryClient.invalidateQueries({
+      queryKey: coordinatorQueryKeys.classes.all,
+    });
+  };
 
-  const sessionColumns: DataTableColumn<ClassSessionSummary>[] = [
+  const sessionColumns: DataTableColumn<Session>[] = [
     { key: "sessionDate", label: "Date" },
     { key: "startTime", label: "Start" },
     { key: "endTime", label: "End" },
@@ -156,6 +229,37 @@ export default function ClassDetailPage() {
           ) : undefined
         }
       />
+      <AcademicContextSwitcher
+        ancestors={[
+          {
+            label: classDetail.programName,
+            to: coordinatorRoutes.program(classDetail.programId),
+          },
+          {
+            label: classDetail.courseName,
+            to: coordinatorRoutes.course(classDetail.courseId),
+          },
+        ]}
+        label="class"
+        currentLabel={classDetail.name}
+        value={classDetail.id}
+        options={(courseContext.data?.classes || []).map((item) => ({
+          id: item.id,
+          label: item.name,
+        }))}
+        loading={courseContext.loading}
+        onChange={(nextClassId) =>
+          navigate(
+            view === "sessions"
+              ? coordinatorRoutes.classSessions(nextClassId)
+              : view === "schedule"
+                ? coordinatorRoutes.classSchedule(nextClassId)
+                : view === "mentor"
+                  ? coordinatorRoutes.classMentor(nextClassId)
+                  : coordinatorRoutes.class(nextClassId),
+          )
+        }
+      />
       <WorkspaceTabs
         label="Class workspace"
         items={[
@@ -167,40 +271,142 @@ export default function ClassDetailPage() {
       />
 
       {view === "overview" ? (
-        <div className="grid grid-cols-2 gap-6 max-lg:grid-cols-1">
-          <Section title="Class overview">
-            <div className="grid gap-6 sm:grid-cols-2">
-              <div><div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Enrollment</div><EnrollmentMeter enrolled={classDetail.activeEnrollmentsCount} capacity={classDetail.capacity} /></div>
-              <div><div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Mentor</div><MentorIdentity name={classDetail.mentor?.fullName} /></div>
-              <div className="sm:col-span-2"><div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Weekly schedule</div><ScheduleSummary pattern={classDetail.schedulePattern} slots={classDetail.scheduleSlots} /></div>
-            </div>
+        <div>
+          <Section
+            title="Operational status"
+            description="Mentor, enrollment, schedule, and session readiness for this class."
+          >
+            <AcademicHierarchySummary
+              items={[
+                {
+                  label: "Active enrollment",
+                  value: `${classDetail.activeEnrollmentsCount}/${classDetail.capacity}`,
+                  note: "Current enrollment against capacity",
+                },
+                {
+                  label: "Mentor",
+                  value: classDetail.mentor ? "Assigned" : "Not set",
+                  note: classDetail.mentor?.fullName || "Open mentor assignment",
+                  to: coordinatorRoutes.classMentor(classDetail.id),
+                },
+                {
+                  label: "Upcoming sessions",
+                  value: classDetail.upcomingSessionsCount,
+                  note: `${classDetail.completedSessionsCount} completed so far`,
+                  to: coordinatorRoutes.classSessions(classDetail.id),
+                },
+                {
+                  label: "Weekly schedule",
+                  value:
+                    classDetail.schedulePattern || classDetail.scheduleSlots?.length
+                      ? "Set"
+                      : "Not set",
+                  note: "Open the recurring schedule",
+                  to: coordinatorRoutes.classSchedule(classDetail.id),
+                },
+              ]}
+            />
           </Section>
-          <Section title="Delivery period">
-            <dl className="grid grid-cols-2 gap-6 [&_dd]:m-0 [&_dd]:mt-1 [&_dd]:font-semibold [&_dt]:text-[10px] [&_dt]:font-bold [&_dt]:uppercase [&_dt]:tracking-wider [&_dt]:text-ink-subtle">
-              <div><dt>Start date</dt><dd>{classDetail.startDate || "Not set"}</dd></div>
-              <div><dt>End date</dt><dd>{classDetail.endDate || "Not set"}</dd></div>
-              <div><dt>Sessions</dt><dd>{classDetail.sessions.length}</dd></div>
-              <div><dt>Capacity</dt><dd>{classDetail.capacity}</dd></div>
-            </dl>
-          </Section>
+
+          {setupIssues.length ? (
+            <InlineNotice tone="warning" title="Class setup needs attention">
+              {setupIssues.join(" · ")}
+            </InlineNotice>
+          ) : null}
+
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)] gap-6 max-lg:grid-cols-1">
+            <Section title="Class delivery setup">
+              <div className="grid gap-6 sm:grid-cols-2">
+                <div><div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Enrollment</div><EnrollmentMeter enrolled={classDetail.activeEnrollmentsCount} capacity={classDetail.capacity} /></div>
+                <div><div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Mentor</div><MentorIdentity name={classDetail.mentor?.fullName} /></div>
+                <div className="sm:col-span-2"><div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">Weekly schedule</div><ScheduleSummary pattern={classDetail.schedulePattern} slots={classDetail.scheduleSlots} /></div>
+              </div>
+              <dl className="mt-6 grid grid-cols-2 gap-6 border-t border-line pt-5 max-sm:grid-cols-1 [&_dd]:m-0 [&_dd]:mt-1 [&_dd]:font-semibold [&_dt]:text-[10px] [&_dt]:font-bold [&_dt]:uppercase [&_dt]:tracking-wider [&_dt]:text-ink-subtle">
+                <div><dt>Start date</dt><dd>{classDetail.startDate || "Not set"}</dd></div>
+                <div><dt>End date</dt><dd>{classDetail.endDate || "Not set"}</dd></div>
+                <div><dt>Total sessions</dt><dd>{classDetail.sessionsCount}</dd></div>
+                <div><dt>Capacity</dt><dd>{classDetail.capacity}</dd></div>
+              </dl>
+            </Section>
+
+            <Section
+              title="Upcoming sessions"
+              description="The next scheduled learning activities for this class."
+              actions={
+                classDetail.sessionsCount ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      navigate(coordinatorRoutes.classSessions(classDetail.id))
+                    }
+                  >
+                    View all
+                  </Button>
+                ) : undefined
+              }
+            >
+              <UpcomingSessions sessions={classDetail.upcomingSessions} />
+            </Section>
+          </div>
         </div>
       ) : null}
 
       {view === "sessions" ? (
         <Section
-          title="Sessions"
+          title={`Sessions for ${classDetail.name}`}
           description="Individual sessions currently generated for this class."
-          actions={<Button variant="secondary" onClick={() => navigate(`${coordinatorRoutes.sessions}?classId=${classDetail.id}`)}>Open weekly timetable</Button>}
+          actions={<Button variant="secondary" onClick={() => navigate(contextualTimetableUrl)}>Open weekly timetable</Button>}
         >
-          <DataTable columns={sessionColumns} rows={[...classDetail.sessions]} emptyTitle="No sessions generated" emptyText="Configure the recurring schedule before generating sessions." />
+          {sessions.loading ? (
+            <SkeletonState />
+          ) : sessions.error ? (
+            <ErrorState error={sessions.error} onRetry={sessions.reload} />
+          ) : (
+            <>
+              <Tabs
+                label="Session presentation"
+                items={[
+                  { key: "table", label: "Table" },
+                  { key: "timeline", label: "Timeline" },
+                ]}
+                active={sessionPresentation}
+                onChange={(next) =>
+                  setSessionPresentation(next as "table" | "timeline")
+                }
+              />
+              {sessionPresentation === "table" ? (
+                <DataTable
+                  columns={sessionColumns}
+                  rows={pageItems(sessions.data)}
+                  emptyTitle="No sessions generated"
+                  emptyText="Configure the recurring schedule before generating sessions."
+                />
+              ) : (
+                <SessionTimeline sessions={pageItems(sessions.data)} />
+              )}
+              <Pagination
+                page={sessionPage}
+                totalPages={pageCount(sessions.data)}
+                totalCount={sessions.data?.totalCount}
+                pageSize={sessionPageSize}
+                disabled={sessions.refreshing}
+                onChange={setSessionPage}
+                onPageSizeChange={(nextPageSize) => {
+                  setSessionPageSize(nextPageSize);
+                  setSessionPage(1);
+                }}
+              />
+            </>
+          )}
         </Section>
       ) : null}
 
       {view === "schedule" ? (
         <Section
-          title="Recurring schedule"
+          title={`Schedule for ${classDetail.name}`}
           description="The weekly pattern used when generating concrete sessions."
-          actions={classDetail.status === "Upcoming" || classDetail.status === "InProgress" ? <Button icon={CalendarPlus} onClick={() => navigate(`${coordinatorRoutes.classes}?schedule=${classDetail.id}&returnTo=${encodeURIComponent(coordinatorRoutes.classSchedule(classDetail.id))}`)}>Configure schedule</Button> : undefined}
+          actions={classDetail.status === "Upcoming" || classDetail.status === "InProgress" ? <Button icon={CalendarPlus} onClick={() => setScheduleDialogOpen(true)}>Configure schedule</Button> : undefined}
         >
           <ScheduleSummary pattern={classDetail.schedulePattern} slots={classDetail.scheduleSlots} />
           <div className="mt-5 border-t border-line pt-5 text-sm text-ink-muted">
@@ -211,7 +417,7 @@ export default function ClassDetailPage() {
 
       {view === "mentor" ? (
         <Section
-          title="Mentor assignment"
+          title={`Mentor for ${classDetail.name}`}
           description="The assigned mentor is synchronized to upcoming sessions by the backend."
           actions={!archived ? <Button icon={UserRound} onClick={openMentorDialog}>{classDetail.mentor ? "Reassign mentor" : "Assign mentor"}</Button> : undefined}
         >
@@ -255,6 +461,15 @@ export default function ClassDetailPage() {
         busy={busy}
         onCancel={() => setRemovingMentor(false)}
         onConfirm={removeMentor}
+      />
+      <ClassScheduleDialog
+        open={scheduleDialogOpen}
+        classId={classDetail.id}
+        className={classDetail.name}
+        startDate={classDetail.startDate}
+        endDate={classDetail.endDate}
+        onClose={() => setScheduleDialogOpen(false)}
+        onGenerated={handleSessionsGenerated}
       />
       {feedback ? <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Toast> : null}
     </>

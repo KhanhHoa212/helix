@@ -35,12 +35,12 @@ import {
   MentorIdentity,
   ScheduleSummary,
 } from "@/features/coordinator/components/ClassDirectoryCells";
+import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
 import type {
   ClassInput,
   ClassRecord,
   ClassScheduleSlot,
   ClassStatus,
-  RecurringScheduleInput,
 } from "@/features/coordinator/types";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
@@ -76,24 +76,6 @@ const blank: ClassForm = {
   status: "Upcoming",
   scheduleSlots: [],
 };
-interface ScheduleForm {
-  startDate: string;
-  endDate: string;
-  daysOfWeek: string[];
-  startTime: string;
-  endTime: string;
-  meetingLink: string;
-  notes: string;
-}
-const blankSchedule: ScheduleForm = {
-  startDate: "",
-  endDate: "",
-  daysOfWeek: ["Monday"],
-  startTime: "19:00",
-  endTime: "20:00",
-  meetingLink: "",
-  notes: "",
-};
 export default function ClassesPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -120,7 +102,6 @@ export default function ClassesPage() {
   const [form, setForm] = useState<ClassForm>({ ...blank, courseId: initialCourseId });
   const [removing, setRemoving] = useState<ClassRecord | null>(null);
   const [scheduling, setScheduling] = useState<ClassRecord | null>(null);
-  const [schedule, setSchedule] = useState<ScheduleForm>(blankSchedule);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const resource = useApiResource(
@@ -226,7 +207,7 @@ export default function ClassesPage() {
         endDate: detail.endDate,
         schedulePattern: detail.schedulePattern,
         activeEnrollmentsCount: detail.activeEnrollmentsCount,
-        sessionsCount: detail.sessions.length,
+        sessionsCount: detail.sessionsCount,
         createdAt: detail.createdAt,
         updatedAt: detail.updatedAt,
         scheduleSlots: detail.scheduleSlots,
@@ -234,11 +215,6 @@ export default function ClassesPage() {
       if (editId > 0) openForm(item);
       if (scheduleId > 0) {
         setScheduling(item);
-        setSchedule({
-          ...blankSchedule,
-          startDate: item.startDate || "",
-          endDate: item.endDate || "",
-        });
       }
     }).catch((error) => {
       if (active) setFeedback({ tone: "danger", text: normalizeApiError(error).message });
@@ -338,38 +314,17 @@ export default function ClassesPage() {
       setBusy(false);
     }
   };
-  const generate = async () => {
-    if (!scheduling || busy) return;
-    setBusy(true);
-    try {
-      const input: RecurringScheduleInput = {
-        ...schedule,
-        meetingLink: schedule.meetingLink || null,
-        notes: schedule.notes || null,
-      };
-      await classesApi.generateSessions(scheduling.id, input);
-      setScheduling(null);
-      clearActionParam("schedule");
-      setFeedback({
-        tone: "success",
-        text: "Sessions generated from the recurring class schedule.",
-      });
-      await queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.classes.all });
-      const returnTo = searchParams.get("returnTo");
-      if (returnTo?.startsWith("/coordinator/")) navigate(returnTo);
-    } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
-    } finally {
-      setBusy(false);
-    }
+  const handleSessionsGenerated = async (sessionsCount: number) => {
+    setScheduling(null);
+    clearActionParam("schedule");
+    setFeedback({
+      tone: "success",
+      text: `${sessionsCount} session${sessionsCount === 1 ? "" : "s"} generated from the recurring class schedule.`,
+    });
+    await queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.classes.all });
+    const returnTo = searchParams.get("returnTo");
+    if (returnTo?.startsWith("/coordinator/")) navigate(returnTo);
   };
-  const toggleDay = (day: string) =>
-    setSchedule((current) => ({
-      ...current,
-      daysOfWeek: current.daysOfWeek.includes(day)
-        ? current.daysOfWeek.filter((value) => value !== day)
-        : [...current.daysOfWeek, day],
-    }));
   const columns: DataTableColumn<ClassRecord>[] = [
     {
       key: "name",
@@ -427,11 +382,6 @@ export default function ClassesPage() {
                   icon: CalendarPlus,
                   onSelect: () => {
                     setScheduling(row);
-                    setSchedule({
-                      ...blankSchedule,
-                      startDate: row.startDate || "",
-                      endDate: row.endDate || "",
-                    });
                   },
                 }]
               : []),
@@ -697,112 +647,15 @@ export default function ClassesPage() {
           ) : null}
         </div>
       </Modal>
-      <Modal
+      <ClassScheduleDialog
         open={Boolean(scheduling)}
-        onClose={busy ? undefined : () => closeContextualAction("schedule")}
-        size="lg"
-        title="Configure recurring class schedule"
-        description="Generate concrete sessions for this class. This does not create a separate scheduling system."
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => closeContextualAction("schedule")}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={
-                busy ||
-                !schedule.startDate ||
-                !schedule.endDate ||
-                !schedule.daysOfWeek.length
-              }
-              onClick={generate}
-            >
-              {busy ? "Generating…" : "Generate sessions"}
-            </Button>
-          </>
-        }
-      >
-        <div className="mb-5 grid grid-cols-7 gap-2 max-sm:grid-cols-4">
-          {[
-            "Sunday",
-            "Monday",
-            "Tuesday",
-            "Wednesday",
-            "Thursday",
-            "Friday",
-            "Saturday",
-          ].map((day) => (
-            <button
-              type="button"
-              key={day}
-              className={`min-h-10 rounded border px-2 text-xs font-bold ${schedule.daysOfWeek.includes(day) ? "border-brand-700 bg-brand-700 text-white" : "border-line bg-white text-ink-muted hover:bg-brand-50"}`}
-              aria-pressed={schedule.daysOfWeek.includes(day)}
-              onClick={() => toggleDay(day)}
-            >
-              {day.slice(0, 3)}
-            </button>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
-          <Field label="Start date" required>
-            <input
-              type="date"
-              value={schedule.startDate}
-              onChange={(event) =>
-                setSchedule({ ...schedule, startDate: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="End date" required>
-            <input
-              type="date"
-              value={schedule.endDate}
-              onChange={(event) =>
-                setSchedule({ ...schedule, endDate: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="Start time" required>
-            <input
-              type="time"
-              value={schedule.startTime}
-              onChange={(event) =>
-                setSchedule({ ...schedule, startTime: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="End time" required>
-            <input
-              type="time"
-              value={schedule.endTime}
-              onChange={(event) =>
-                setSchedule({ ...schedule, endTime: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="Meeting link">
-            <input
-              type="url"
-              value={schedule.meetingLink}
-              onChange={(event) =>
-                setSchedule({ ...schedule, meetingLink: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="Notes">
-            <textarea
-              value={schedule.notes}
-              onChange={(event) =>
-                setSchedule({ ...schedule, notes: event.target.value })
-              }
-            />
-          </Field>
-        </div>
-      </Modal>
+        classId={scheduling?.id || 0}
+        className={scheduling?.name || "this class"}
+        startDate={scheduling?.startDate}
+        endDate={scheduling?.endDate}
+        onClose={() => closeContextualAction("schedule")}
+        onGenerated={handleSessionsGenerated}
+      />
       <ConfirmDialog
         open={Boolean(removing)}
         title="Archive class?"

@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Button,
   DataTable,
+  EmptyState,
   PageHeader,
   Section,
   StatusBadge,
@@ -12,6 +13,8 @@ import {
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import CoordinatorBreadcrumbs from "@/features/coordinator/components/CoordinatorBreadcrumbs";
+import AcademicHierarchySummary from "@/features/coordinator/components/AcademicHierarchySummary";
+import AcademicStructureExplorer from "@/features/coordinator/components/AcademicStructureExplorer";
 import WorkspaceTabs from "@/features/coordinator/components/WorkspaceTabs";
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
@@ -57,6 +60,7 @@ export default function ProgramDetailPage() {
   }
   const program = programResource.data;
   if (!program) return <ErrorState error={{ message: "Program not found." }} />;
+  const previewCourses = program.courses.slice(0, 5);
 
   const columns: DataTableColumn<Course>[] = [
     {
@@ -131,7 +135,7 @@ export default function ProgramDetailPage() {
       />
 
       {showingCourses ? (
-        <Section title="Courses" description="Courses that belong to this program.">
+        <Section title={`Courses in ${program.name}`} description="Courses that belong to this program.">
           {coursesResource.loading ? (
             <SkeletonState />
           ) : coursesResource.error ? (
@@ -159,26 +163,101 @@ export default function ProgramDetailPage() {
           )}
         </Section>
       ) : (
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(280px,1fr)] gap-6 max-lg:grid-cols-1">
-          <Section title="Program details">
-            <dl className="grid grid-cols-2 gap-x-8 gap-y-6 max-sm:grid-cols-1 [&_dd]:m-0 [&_dd]:mt-1 [&_dd]:text-sm [&_dd]:font-semibold [&_dd]:text-ink [&_dt]:text-[10px] [&_dt]:font-bold [&_dt]:uppercase [&_dt]:tracking-wider [&_dt]:text-ink-subtle">
-              <div><dt>Start date</dt><dd>{program.startDate || "Not set"}</dd></div>
-              <div><dt>End date</dt><dd>{program.endDate || "Not set"}</dd></div>
-              <div><dt>Coordinator</dt><dd>{program.coordinatorName || "Shared coordinator access"}</dd></div>
-              <div><dt>Hope School reference</dt><dd>{program.hopeSchoolLink || "Not set"}</dd></div>
-            </dl>
+        <div>
+          <Section
+            title="Academic structure"
+            description="A direct view of the courses and classes inside this program."
+          >
+            <AcademicHierarchySummary
+              items={[
+                {
+                  label: "Courses",
+                  value: program.courses.length,
+                  note: "Open the courses in this program",
+                  to: coordinatorRoutes.programCourses(program.id),
+                },
+                {
+                  label: "Classes",
+                  value: program.classesCount,
+                  note: "Across all courses in this program",
+                  to: `${coordinatorRoutes.classes}?programId=${program.id}`,
+                },
+                {
+                  label: "Active enrollments",
+                  value: program.activeEnrollmentsCount,
+                  note: "Active enrollment records across classes",
+                },
+                {
+                  label: "Upcoming sessions",
+                  value: program.upcomingSessionsCount,
+                  note: `${program.sessionsCount} total sessions in this program`,
+                },
+              ]}
+            />
           </Section>
-          <Section title="Academic structure">
-            <div className="grid gap-4">
-              <div>
-                <div className="text-3xl font-extrabold text-brand-900">{program.courses.length}</div>
-                <div className="text-sm text-ink-muted">Courses currently in this program</div>
-              </div>
-              <Button variant="secondary" onClick={() => navigate(coordinatorRoutes.programCourses(program.id))}>
-                View courses
-              </Button>
-            </div>
-          </Section>
+
+          <div className="grid grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)] gap-6 max-lg:grid-cols-1">
+            <Section title="Program details">
+              <dl className="grid grid-cols-2 gap-x-8 gap-y-6 max-sm:grid-cols-1 [&_dd]:m-0 [&_dd]:mt-1 [&_dd]:break-words [&_dd]:text-sm [&_dd]:font-semibold [&_dd]:text-ink [&_dt]:text-[10px] [&_dt]:font-bold [&_dt]:uppercase [&_dt]:tracking-wider [&_dt]:text-ink-subtle">
+                <div><dt>Start date</dt><dd>{program.startDate || "Not set"}</dd></div>
+                <div><dt>End date</dt><dd>{program.endDate || "Not set"}</dd></div>
+                <div>
+                  <dt>Coordinator reference</dt>
+                  <dd>
+                    {program.coordinatorName || "Not assigned"}
+                    <small className="mt-1 block font-normal text-ink-subtle">
+                      This reference does not restrict access; all coordinators can manage the program.
+                    </small>
+                  </dd>
+                </div>
+                <div><dt>Hope School reference</dt><dd>{program.hopeSchoolLink || "Not set"}</dd></div>
+              </dl>
+            </Section>
+
+            <Section
+              title="Courses in this program"
+              description={
+                program.courses.length > previewCourses.length
+                  ? `Showing ${previewCourses.length} of ${program.courses.length} courses.`
+                  : "Open a course to continue through the academic structure."
+              }
+              actions={
+                program.courses.length ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate(coordinatorRoutes.programCourses(program.id))}
+                  >
+                    View all
+                  </Button>
+                ) : undefined
+              }
+            >
+              {previewCourses.length ? (
+                <AcademicStructureExplorer courses={previewCourses} />
+              ) : (
+                <EmptyState
+                  title="No courses in this program"
+                  description="Create the first course to begin building this program's academic structure."
+                  action={
+                    program.status !== "Archived" ? (
+                      <Button
+                        className="mt-4"
+                        icon={Plus}
+                        onClick={() =>
+                          navigate(
+                            `${coordinatorRoutes.courses}?programId=${program.id}&create=1&returnTo=${encodeURIComponent(location.pathname)}`,
+                          )
+                        }
+                      >
+                        Create course
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              )}
+            </Section>
+          </div>
         </div>
       )}
     </>

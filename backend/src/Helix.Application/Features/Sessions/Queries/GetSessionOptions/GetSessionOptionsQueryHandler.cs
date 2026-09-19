@@ -32,11 +32,17 @@ public class GetSessionOptionsQueryHandler : IRequestHandler<GetSessionOptionsQu
 
         var classes = await _context.Classes
             .AsNoTracking()
-            .Where(item => item.Course.Program.CoordinatorId == actor.Id
-                && item.Status != ClassStatus.Completed
-                && item.Status != ClassStatus.Archived)
-            .OrderBy(item => item.Name)
-            .Select(item => new SessionClassOptionDto(item.Id, item.Name))
+            .OrderBy(item => item.Course.Program.Name)
+            .ThenBy(item => item.Course.Name)
+            .ThenBy(item => item.Name)
+            .Select(item => new SessionClassOptionDto(
+                item.Id,
+                item.Name,
+                item.CourseId,
+                item.Course.Name,
+                item.Course.ProgramId,
+                item.Course.Program.Name,
+                item.Status != ClassStatus.Completed && item.Status != ClassStatus.Archived))
             .ToListAsync(cancellationToken);
 
         var mentors = await _context.Users

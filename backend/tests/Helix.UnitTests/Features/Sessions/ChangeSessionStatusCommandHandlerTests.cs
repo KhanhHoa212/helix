@@ -47,10 +47,10 @@ public class ChangeSessionStatusCommandHandlerTests
     }
 
     [Fact]
-    public async Task Cancel_WhenActorIsOwningCoordinator_MarksSessionCancelled()
+    public async Task Cancel_WhenProgramHasDifferentCoordinator_MarksSessionCancelled()
     {
         // Arrange
-        var fixture = CreateFixture(UserRole.Coordinator, actorId: 1);
+        var fixture = CreateFixture(UserRole.Coordinator, actorId: 99);
         var handler = fixture.CreateHandler();
 
         // Act

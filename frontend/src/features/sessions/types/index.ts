@@ -21,6 +21,9 @@ export interface Session {
 
 export interface SessionListParams extends PaginationParams {
   classId?: number;
+  courseId?: number;
+  programId?: number;
+  mentorId?: number;
   fromDate?: string;
   toDate?: string;
   status?: SessionStatus | "";
@@ -57,7 +60,15 @@ export interface SessionOption {
   name: string;
 }
 
+export interface SessionClassOption extends SessionOption {
+  courseId: number;
+  courseName: string;
+  programId: number;
+  programName: string;
+  canSchedule: boolean;
+}
+
 export interface SessionOptions {
-  classes: SessionOption[];
+  classes: SessionClassOption[];
   mentors: SessionOption[];
 }

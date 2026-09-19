@@ -1,35 +1,21 @@
 import React, { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Plus, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Button, Field, Modal, Toast } from "@/components/ui";
+import { Button, Field, InlineNotice, Modal, Toast } from "@/components/ui";
+import Breadcrumbs, {
+  type BreadcrumbItem,
+} from "@/components/common/Breadcrumbs";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
-import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import {
-  pageCount,
-  pageItems,
-  useApiResource,
-} from "@/shared/hooks/useApiResource";
+import type {
+  Session,
+  SessionOptions,
+} from "@/features/sessions/types";
+import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 type PortalRole = "Admin" | "Coordinator" | "Mentor" | "Student";
-type SessionStatus = "Upcoming" | "Done" | "Cancelled";
-
-interface SessionDto {
-  id: number;
-  classId: number;
-  className: string;
-  mentorId: number;
-  mentorName: string;
-  sessionDate: string;
-  startTime: string;
-  endTime: string;
-  status: SessionStatus;
-  meetingLink?: string | null;
-  notes?: string | null;
-  updatedAt: string;
-}
 
 interface SessionForm {
   classId: string;
@@ -39,16 +25,6 @@ interface SessionForm {
   endTime: string;
   meetingLink: string;
   notes: string;
-}
-
-interface SessionOption {
-  id: number;
-  name: string;
-}
-
-interface SessionOptions {
-  classes: SessionOption[];
-  mentors: SessionOption[];
 }
 
 interface Feedback {
@@ -242,9 +218,9 @@ function SessionCard({
   role,
   onEdit,
 }: {
-  session: SessionDto;
+  session: Session;
   role: PortalRole;
-  onEdit: (session: SessionDto) => void;
+  onEdit: (session: Session) => void;
 }) {
   const state =
     session.status === "Done"
@@ -312,14 +288,27 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const coordinator = role === "Coordinator";
   const [searchParams, setSearchParams] = useSearchParams();
   const classId = coordinator ? Number(searchParams.get("classId")) || undefined : undefined;
+  const programId = coordinator ? Number(searchParams.get("programId")) || undefined : undefined;
+  const courseId = coordinator ? Number(searchParams.get("courseId")) || undefined : undefined;
+  const mentorId = coordinator ? Number(searchParams.get("mentorId")) || undefined : undefined;
+  const contextProgramName = searchParams.get("programName") || undefined;
+  const contextCourseName = searchParams.get("courseName") || undefined;
+  const contextClassName = searchParams.get("className") || undefined;
+  const requestedReturnTo = searchParams.get("returnTo");
+  const contextualReturnTo =
+    requestedReturnTo?.startsWith("/coordinator/classes/") &&
+    requestedReturnTo.endsWith("/sessions")
+      ? requestedReturnTo
+      : classId
+        ? `/coordinator/classes/${classId}/sessions`
+        : "/coordinator/classes";
   const [calendar, setCalendar] = useState(() =>
     coordinator ? calendarFromWeek(searchParams.get("week")) : initialCalendar(),
   );
-  const [pageNumber, setPageNumber] = useState(1);
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<SessionDto | null>(null);
+  const [editing, setEditing] = useState<Session | null>(null);
   const [form, setForm] = useState<SessionForm>(() => blankForm());
-  const [cancelling, setCancelling] = useState<SessionDto | null>(null);
+  const [cancelling, setCancelling] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const weeks = useMemo(() => weeksInYear(calendar.year), [calendar.year]);
@@ -351,11 +340,11 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const toDate = days[6].isoDate;
   const resource = useApiResource(
     (signal: AbortSignal) =>
-      sessionsApi.list(
-        { classId, fromDate, toDate, pageNumber, pageSize: 20 },
+      sessionsApi.listAll(
+        { classId, courseId, programId, mentorId, fromDate, toDate },
         { signal },
       ),
-    [classId, fromDate, toDate, pageNumber],
+    [classId, courseId, programId, mentorId, fromDate, toDate],
   );
   const options = useApiResource(
     (signal: AbortSignal) =>
@@ -364,9 +353,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         : Promise.resolve({ classes: [], mentors: [] }),
     [coordinator],
   );
-  const sessions = (pageItems(resource.data) as SessionDto[]).filter(
-    (session) => session.status !== "Cancelled",
-  );
+  const sessions = resource.data || [];
   const sessionOptions = (options.data || {
     classes: [],
     mentors: [],
@@ -374,6 +361,70 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const contextualClass = classId
     ? sessionOptions.classes.find((item) => item.id === classId)
     : undefined;
+  const programOptions = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          sessionOptions.classes.map((item) => [
+            item.programId,
+            { id: item.programId, name: item.programName },
+          ]),
+        ).values(),
+      ).sort((left, right) => left.name.localeCompare(right.name)),
+    [sessionOptions.classes],
+  );
+  const courseOptions = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          sessionOptions.classes
+            .filter((item) => !programId || item.programId === programId)
+            .map((item) => [
+              item.courseId,
+              { id: item.courseId, name: item.courseName },
+            ]),
+        ).values(),
+      ).sort((left, right) => left.name.localeCompare(right.name)),
+    [programId, sessionOptions.classes],
+  );
+  const classOptions = useMemo(
+    () =>
+      sessionOptions.classes.filter(
+        (item) =>
+          (!programId || item.programId === programId) &&
+          (!courseId || item.courseId === courseId),
+      ),
+    [courseId, programId, sessionOptions.classes],
+  );
+  const schedulableClasses = sessionOptions.classes.filter(
+    (item) => item.canSchedule,
+  );
+  const contextual = Boolean(classId && requestedReturnTo);
+  const contextualBreadcrumbs: BreadcrumbItem[] = classId
+    ? [
+        ...(programId && contextProgramName
+          ? [
+              {
+                label: contextProgramName,
+                to: `/coordinator/programs/${programId}`,
+              },
+            ]
+          : []),
+        ...(courseId && contextCourseName
+          ? [
+              {
+                label: contextCourseName,
+                to: `/coordinator/courses/${courseId}`,
+              },
+            ]
+          : []),
+        {
+          label: contextClassName || contextualClass?.name || `Class ${classId}`,
+          to: contextualReturnTo,
+        },
+        { label: "Weekly timetable" },
+      ]
+    : [];
 
   const selectYear = (year: number) => {
     const today = new Date();
@@ -387,25 +438,43 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       weekIndex:
         year === today.getFullYear() && currentIndex >= 0 ? currentIndex : 0,
     });
-    setPageNumber(1);
   };
 
   const selectWeek = (weekIndex: number) => {
     setCalendar((current) => ({ ...current, weekIndex }));
-    setPageNumber(1);
+  };
+
+  const updateAcademicFilter = (
+    key: "programId" | "courseId" | "classId" | "mentorId",
+    value: string,
+  ) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    if (key === "programId") {
+      next.delete("courseId");
+      next.delete("classId");
+    }
+    if (key === "courseId") next.delete("classId");
+    if (key !== "mentorId") {
+      ["className", "courseName", "programName", "returnTo"].forEach(
+        (item) => next.delete(item),
+      );
+    }
+    setSearchParams(next);
   };
 
   const openCreate = (day = days[0], slot = 0) => {
     setEditing(null);
     setForm({
       ...blankForm(day, slot),
-      classId: classId ? String(classId) : "",
+      classId: contextualClass?.canSchedule ? String(classId) : "",
     });
     setFeedback(null);
     setOpen(true);
   };
 
-  const openEdit = (session: SessionDto) => {
+  const openEdit = (session: Session) => {
     setEditing(session);
     setForm({
       classId: String(session.classId),
@@ -489,6 +558,20 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     { length: 4 },
     (_, index) => new Date().getFullYear() - 1 + index,
   );
+  const clearClassContext = () => {
+    const next = new URLSearchParams(searchParams);
+    [
+      "classId",
+      "className",
+      "courseId",
+      "courseName",
+      "programId",
+      "programName",
+      "mentorId",
+      "returnTo",
+    ].forEach((key) => next.delete(key));
+    setSearchParams(next);
+  };
   return (
     <div className="w-full text-brand-950">
       <header className="grid min-h-[108px] grid-cols-[auto_1fr] items-center gap-4 rounded-[7px] border-b border-t-[3px] border-b-brand-700/15 border-t-brand-600 bg-[linear-gradient(105deg,rgba(255,255,255,0.96),rgba(237,248,255,0.92)_62%,rgba(255,244,235,0.86))] px-5 py-[17px] shadow-[0_7px_22px_rgba(15,72,106,0.06)] max-sm:gap-2.5 max-sm:p-3.5">
@@ -516,23 +599,43 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         </div>
       </header>
 
-      {coordinator && classId ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-white px-4 py-3 text-sm shadow-sm">
-          <div>
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-brand-700">Class context</div>
-            <strong className="text-ink">{contextualClass?.name || `Class ${classId}`}</strong>
+      {coordinator && contextual ? (
+        <section className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-md border border-line bg-white px-4 py-3 text-sm shadow-sm" aria-label="Academic context">
+          <div className="min-w-0">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-brand-700">
+              Contextual class timetable
+            </div>
+            <div className="mt-1.5 text-xs">
+              <Breadcrumbs items={contextualBreadcrumbs} />
+            </div>
+            <p className="mb-0 mt-1 text-xs text-ink-subtle">
+              Only sessions for this class are shown in the selected week.
+            </p>
           </div>
-          <Link
-            className="inline-flex min-h-10 items-center gap-2 rounded-sm border border-line-dark px-3 font-bold text-brand-800 hover:bg-brand-50"
-            to={`/coordinator/classes/${classId}/sessions`}
-          >
-            <ArrowLeft size={16} aria-hidden="true" /> Back to class
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
+            <Link
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-sm border border-line-dark px-3 font-bold text-brand-800 hover:bg-brand-50"
+              to={contextualReturnTo}
+            >
+              <ArrowLeft size={16} aria-hidden="true" /> Back to class sessions
+            </Link>
+            <Button variant="ghost" size="sm" icon={X} onClick={clearClassContext}>
+              Show all classes
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
+      {coordinator && options.error ? (
+        <div className="mt-3">
+          <InlineNotice tone="warning" title="Academic filters are unavailable">
+            {options.error.message} Session data is still shown for the selected week.
+          </InlineNotice>
         </div>
       ) : null}
 
       <section
-        className="mt-3 flex items-end gap-3 rounded-[7px] border border-brand-800/15 bg-white/95 px-3.5 py-3 shadow-[0_6px_16px_rgba(15,72,106,0.05)] max-sm:grid max-sm:grid-cols-[92px_1fr] max-sm:p-2.5"
+        className="mt-3 flex flex-wrap items-end gap-3 rounded-[7px] border border-brand-800/15 bg-white/95 px-3.5 py-3 shadow-[0_6px_16px_rgba(15,72,106,0.05)] max-sm:grid max-sm:grid-cols-1 max-sm:p-2.5"
         aria-label="Timetable filters"
       >
         <label className="grid gap-[5px]">
@@ -570,9 +673,98 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           </select>
         </label>
         {coordinator ? (
+          <>
+            <label className="grid min-w-[180px] flex-1 gap-[5px]">
+              <span className="text-[9px] font-extrabold tracking-[0.08em] text-ink-subtle">
+                PROGRAM
+              </span>
+              <select
+                className="min-h-[38px] w-full rounded-[5px] bg-white text-xs"
+                aria-label="Filter by program"
+                value={programId || ""}
+                disabled={options.loading || contextual}
+                onChange={(event) =>
+                  updateAcademicFilter("programId", event.target.value)
+                }
+              >
+                <option value="">All programs</option>
+                {programOptions.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid min-w-[180px] flex-1 gap-[5px]">
+              <span className="text-[9px] font-extrabold tracking-[0.08em] text-ink-subtle">
+                COURSE
+              </span>
+              <select
+                className="min-h-[38px] w-full rounded-[5px] bg-white text-xs"
+                aria-label="Filter by course"
+                value={courseId || ""}
+                disabled={options.loading || contextual}
+                onChange={(event) =>
+                  updateAcademicFilter("courseId", event.target.value)
+                }
+              >
+                <option value="">All courses</option>
+                {courseOptions.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid min-w-[180px] flex-1 gap-[5px]">
+              <span className="text-[9px] font-extrabold tracking-[0.08em] text-ink-subtle">
+                CLASS
+              </span>
+              <select
+                className="min-h-[38px] w-full rounded-[5px] bg-white text-xs"
+                aria-label="Filter by class"
+                value={classId || ""}
+                disabled={options.loading || contextual}
+                onChange={(event) =>
+                  updateAcademicFilter("classId", event.target.value)
+                }
+              >
+                <option value="">All classes</option>
+                {classOptions.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid min-w-[180px] flex-1 gap-[5px]">
+              <span className="text-[9px] font-extrabold tracking-[0.08em] text-ink-subtle">
+                MENTOR
+              </span>
+              <select
+                className="min-h-[38px] w-full rounded-[5px] bg-white text-xs"
+                aria-label="Filter by mentor"
+                value={mentorId || ""}
+                disabled={options.loading}
+                onChange={(event) =>
+                  updateAcademicFilter("mentorId", event.target.value)
+                }
+              >
+                <option value="">All mentors</option>
+                {sessionOptions.mentors.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : null}
+        {coordinator ? (
           <Button
-            className="ml-auto max-sm:col-span-full max-sm:ml-0 max-sm:w-full"
+            className="ml-auto max-sm:ml-0 max-sm:w-full"
             icon={Plus}
+            disabled={!schedulableClasses.length}
             onClick={() => openCreate()}
           >
             Create session
@@ -751,12 +943,6 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               <b>(-):</b> No schedule data available
             </span>
           </footer>
-          <Pagination
-            page={pageNumber}
-            totalPages={pageCount(resource.data)}
-            onChange={setPageNumber}
-            disabled={resource.refreshing}
-          />
         </>
       )}
 
@@ -810,9 +996,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               }
             >
               <option value="">Select class</option>
-              {sessionOptions.classes.map((item) => (
+              {schedulableClasses.map((item) => (
                 <option value={item.id} key={item.id}>
-                  {item.name}
+                  {item.programName} / {item.courseName} / {item.name}
                 </option>
               ))}
             </select>

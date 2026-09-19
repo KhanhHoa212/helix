@@ -1,5 +1,5 @@
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import axios from 'axios'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { normalizeApiError } from '@/shared/api/apiError'
 import { usersApi } from '../api/usersApi'
 import type { CreateUserRequest, GetUsersParams, UpdateUserRequest, UserRole, UserStatus } from '../types'
 
@@ -8,15 +8,10 @@ export const ADMIN_USERS_QUERY_KEY = 'admin-users' as const
 
 /** Extract server error message or validation errors without leaking account-enumeration details (BR-04). */
 export function getAdminApiErrorMessage(error: unknown, fallback: string): string {
-  if (axios.isAxiosError<{ message?: string; errors?: Record<string, string[]> }>(error)) {
-    const data = error.response?.data
-    const fieldErrors = Object.values(data?.errors ?? {}).flat().filter(Boolean)
-    if (fieldErrors.length > 0) return fieldErrors.join(' · ')
-    if (data?.message && typeof data.message === 'string' && data.message !== 'Validation failed.') {
-      return data.message
-    }
-  }
-  return fallback
+  const normalized = normalizeApiError(error, fallback)
+  const fieldErrors = Object.values(normalized.fieldErrors ?? {}).flat().filter(Boolean)
+  if (fieldErrors.length > 0) return fieldErrors.join(' · ')
+  return normalized.message
 }
 
 interface UseUsersOptions extends GetUsersParams {
@@ -112,23 +107,14 @@ export function useUpdateUser() {
 
 
 /**
- * Lightweight dashboard counters: one `pageSize: 1` request per role.
- * Each response carries `totalCount`, so payloads stay tiny and cache is shared
- * with the management table via the same query-key prefix.
+ * Single-shot dashboard counters from GET /users/summary: one HTTP request
+ * and one GROUP BY query instead of one request per counter (N+1).
  */
-export function useAdminRoleStats() {
-  const roles: UserRole[] = [
-    'Student',
-    'Mentor',
-    'Coordinator',
-    'HopeSchoolRepresentative',
-    'Admin',
-  ]
-  return useQueries({
-    queries: roles.map((role) => ({
-      queryKey: [ADMIN_USERS_QUERY_KEY, role, 'All', '', 1, 1],
-      queryFn: () => usersApi.getUsers({ role, pageNumber: 1, pageSize: 1 }),
-      staleTime: 60_000,
-    })),
+export function useUserSummary(enabled = true) {
+  return useQuery({
+    queryKey: [ADMIN_USERS_QUERY_KEY, 'summary'],
+    queryFn: () => usersApi.summary(),
+    enabled,
+    staleTime: 30_000,
   })
 }

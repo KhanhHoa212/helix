@@ -3,6 +3,7 @@ using Helix.Application.Features.Users.Commands.CreateUser;
 using Helix.Application.Features.Users.Commands.SetUserStatus;
 using Helix.Application.Features.Users.Commands.UpdateUser;
 using Helix.Application.Features.Users.Queries.GetUserById;
+using Helix.Application.Features.Users.Queries.GetUserSummary;
 using Helix.Application.Features.Users.Queries.GetUsers;
 using Helix.Domain.Enums;
 using Helix.Shared.Constants;
@@ -57,6 +58,18 @@ public class UsersController : BaseApiController
     public async Task<IActionResult> GetUserById(long id, CancellationToken cancellationToken)
     {
         var result = await _mediator.Send(new GetUserByIdQuery(id), cancellationToken);
+
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Single-shot dashboard counters (one GROUP BY query). Keeps the admin
+    /// overview at one HTTP request instead of one per counter (N+1).
+    /// </summary>
+    [HttpGet("summary")]
+    public async Task<IActionResult> GetUserSummary(CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(new GetUserSummaryQuery(), cancellationToken);
 
         return Ok(result);
     }

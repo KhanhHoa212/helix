@@ -2,6 +2,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Users.Commands.CreateUser;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -16,6 +17,7 @@ public class CreateUserCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<IIdentityService> _identityMock = new();
+    private readonly Mock<IEmailService> _emailMock = new();
     private readonly CreateUserCommandHandler _handler;
 
     public CreateUserCommandHandlerTests()
@@ -23,6 +25,7 @@ public class CreateUserCommandHandlerTests
         _handler = new CreateUserCommandHandler(
             _contextMock.Object,
             _identityMock.Object,
+            _emailMock.Object,
             Mock.Of<IAuditScope>(),
             Mock.Of<ILogger<CreateUserCommandHandler>>());
     }
@@ -77,7 +80,7 @@ public class CreateUserCommandHandlerTests
         _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
         var scope = new AuditScope { Current = new AuditLog() };
         var handler = new CreateUserCommandHandler(
-            _contextMock.Object, _identityMock.Object, scope, Mock.Of<ILogger<CreateUserCommandHandler>>());
+            _contextMock.Object, _identityMock.Object, _emailMock.Object, scope, Mock.Of<ILogger<CreateUserCommandHandler>>());
 
         // Act
         var result = await handler.Handle(
@@ -93,6 +96,49 @@ public class CreateUserCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenUserCreated_SendsAccountEmailToNewAddress()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+
+        // Act
+        var result = await _handler.Handle(
+            new CreateUserCommand("New Mentor", "New.Mentor@helix.com", "Secret@123", UserRole.Mentor),
+            CancellationToken.None);
+
+        // Assert — normalized lowercase recipient, never the password.
+        _emailMock.Verify(e => e.SendEmailAsync(
+            "new.mentor@helix.com",
+            It.Is<string>(s => !string.IsNullOrWhiteSpace(s)),
+            It.Is<string>(b => b.Contains("New Mentor") && !b.Contains("Secret@123")),
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("new.mentor@helix.com", result.Email);
+    }
+
+    [Fact]
+    public async Task Handle_WhenWelcomeEmailFails_StillReturnsCreatedUser()
+    {
+        // Arrange — SMTP down must not fail account creation.
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+        _emailMock.Setup(e => e.SendEmailAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("smtp down"));
+
+        // Act
+        var result = await _handler.Handle(
+            new CreateUserCommand("Resilient Mail", "mail.ok@helix.com", "Secret@123", UserRole.Student),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal("mail.ok@helix.com", result.Email);
+        Assert.Equal(UserStatus.Active, result.Status);
+    }
+
+    [Fact]
     public async Task Handle_WhenAuditEnrichmentSaveFails_StillReturnsCreatedUser()
     {
         // Arrange — first save (INSERT) succeeds, second save (audit backfill) blows up.
@@ -104,6 +150,7 @@ public class CreateUserCommandHandlerTests
         var handler = new CreateUserCommandHandler(
             _contextMock.Object,
             _identityMock.Object,
+            _emailMock.Object,
             new AuditScope { Current = new AuditLog() },
             Mock.Of<ILogger<CreateUserCommandHandler>>());
 

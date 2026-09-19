@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Button,
   DataTable,
+  EmptyState,
   PageHeader,
   Section,
   StatusBadge,
@@ -12,9 +13,13 @@ import {
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
 import CoordinatorBreadcrumbs from "@/features/coordinator/components/CoordinatorBreadcrumbs";
+import AcademicHierarchySummary from "@/features/coordinator/components/AcademicHierarchySummary";
+import AcademicContextSwitcher from "@/features/coordinator/components/AcademicContextSwitcher";
+import ClassOperationalCard from "@/features/coordinator/components/ClassOperationalCard";
 import WorkspaceTabs from "@/features/coordinator/components/WorkspaceTabs";
 import { EnrollmentMeter, MentorIdentity } from "@/features/coordinator/components/ClassDirectoryCells";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
+import { programsApi } from "@/features/coordinator/api/programsApi";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
@@ -43,6 +48,16 @@ export default function CourseDetailPage() {
       enabled: showingClasses,
     },
   );
+  const programContext = useApiResource(
+    (signal) => programsApi.get(resource.data?.programId || 0, { signal }),
+    [resource.data?.programId],
+    {
+      queryKey: coordinatorQueryKeys.programs.detail(
+        resource.data?.programId || 0,
+      ),
+      enabled: Boolean(resource.data?.programId),
+    },
+  );
 
   if (!Number.isInteger(id) || id <= 0) {
     return <ErrorState error={{ message: "Invalid course identifier." }} />;
@@ -51,6 +66,22 @@ export default function CourseDetailPage() {
   if (resource.error) return <ErrorState error={resource.error} onRetry={resource.reload} />;
   const course = resource.data;
   if (!course) return <ErrorState error={{ message: "Course not found." }} />;
+  const activeEnrollmentsCount = course.classes.reduce(
+    (total, classItem) => total + classItem.activeEnrollmentsCount,
+    0,
+  );
+  const assignedMentorsCount = course.classes.filter(
+    (classItem) => Boolean(classItem.mentorId),
+  ).length;
+  const sessionsCount = course.classes.reduce(
+    (total, classItem) => total + classItem.sessionsCount,
+    0,
+  );
+  const upcomingSessionsCount = course.classes.reduce(
+    (total, classItem) => total + classItem.upcomingSessionsCount,
+    0,
+  );
+  const previewClasses = course.classes.slice(0, 4);
 
   const columns: DataTableColumn<ClassRecord>[] = [
     {
@@ -123,6 +154,29 @@ export default function CourseDetailPage() {
           ) : undefined
         }
       />
+      <AcademicContextSwitcher
+        ancestors={[
+          {
+            label: course.programName || `Program ${course.programId}`,
+            to: coordinatorRoutes.program(course.programId),
+          },
+        ]}
+        label="course"
+        currentLabel={course.name}
+        value={course.id}
+        options={(programContext.data?.courses || []).map((item) => ({
+          id: item.id,
+          label: item.name,
+        }))}
+        loading={programContext.loading}
+        onChange={(nextCourseId) =>
+          navigate(
+            showingClasses
+              ? coordinatorRoutes.courseClasses(nextCourseId)
+              : coordinatorRoutes.course(nextCourseId),
+          )
+        }
+      />
       <WorkspaceTabs
         label="Course workspace"
         items={[
@@ -132,7 +186,7 @@ export default function CourseDetailPage() {
       />
 
       {showingClasses ? (
-        <Section title="Classes" description="Classes delivered under this course.">
+        <Section title={`Classes in ${course.name}`} description="Classes delivered under this course.">
           {classesResource.loading ? (
             <SkeletonState />
           ) : classesResource.error ? (
@@ -160,24 +214,99 @@ export default function CourseDetailPage() {
           )}
         </Section>
       ) : (
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(280px,1fr)] gap-6 max-lg:grid-cols-1">
+        <div>
+          <Section
+            title="Delivery structure"
+            description="An operational summary of the classes delivered under this course."
+          >
+            <AcademicHierarchySummary
+              items={[
+                {
+                  label: "Classes",
+                  value: course.classes.length,
+                  note: "Open this course's class directory",
+                  to: coordinatorRoutes.courseClasses(course.id),
+                },
+                {
+                  label: "Active enrollments",
+                  value: activeEnrollmentsCount,
+                  note: "Enrollment seats across these classes",
+                  to: `${coordinatorRoutes.classes}?courseId=${course.id}`,
+                },
+                {
+                  label: "Mentors assigned",
+                  value: `${assignedMentorsCount}/${course.classes.length}`,
+                  note: "Classes with a mentor assigned",
+                  to: coordinatorRoutes.courseClasses(course.id),
+                },
+                {
+                  label: "Upcoming sessions",
+                  value: upcomingSessionsCount,
+                  note: `${sessionsCount} total sessions across classes`,
+                },
+              ]}
+            />
+          </Section>
+
           <Section title="Course details">
-            <dl className="grid grid-cols-2 gap-x-8 gap-y-6 max-sm:grid-cols-1 [&_dd]:m-0 [&_dd]:mt-1 [&_dd]:text-sm [&_dd]:font-semibold [&_dd]:text-ink [&_dt]:text-[10px] [&_dt]:font-bold [&_dt]:uppercase [&_dt]:tracking-wider [&_dt]:text-ink-subtle">
+            <dl className="grid grid-cols-3 gap-x-8 gap-y-6 max-md:grid-cols-2 max-sm:grid-cols-1 [&_dd]:m-0 [&_dd]:mt-1 [&_dd]:break-words [&_dd]:text-sm [&_dd]:font-semibold [&_dd]:text-ink [&_dt]:text-[10px] [&_dt]:font-bold [&_dt]:uppercase [&_dt]:tracking-wider [&_dt]:text-ink-subtle">
               <div><dt>Program</dt><dd><Link className="text-brand-700 hover:underline" to={coordinatorRoutes.program(course.programId)}>{course.programName || `Program ${course.programId}`}</Link></dd></div>
               <div><dt>Level</dt><dd>{course.level}</dd></div>
-              <div className="col-span-2 max-sm:col-span-1"><dt>Learning goal</dt><dd>{course.goal || "Not set"}</dd></div>
+              <div><dt>Status</dt><dd><StatusBadge status={course.status} /></dd></div>
+              <div className="col-span-3 max-md:col-span-2 max-sm:col-span-1"><dt>Learning goal</dt><dd>{course.goal || "Not set"}</dd></div>
             </dl>
           </Section>
-          <Section title="Delivery structure">
-            <div className="grid gap-4">
-              <div>
-                <div className="text-3xl font-extrabold text-brand-900">{course.classes.length}</div>
-                <div className="text-sm text-ink-muted">Classes currently in this course</div>
+
+          <Section
+            title="Classes in this course"
+            description={
+              course.classes.length > previewClasses.length
+                ? `Showing ${previewClasses.length} of ${course.classes.length} classes.`
+                : "Mentor, enrollment, and schedule readiness for each class."
+            }
+            actions={
+              course.classes.length ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => navigate(coordinatorRoutes.courseClasses(course.id))}
+                >
+                  View all
+                </Button>
+              ) : undefined
+            }
+          >
+            {previewClasses.length ? (
+              <div className="grid grid-cols-2 gap-4 max-xl:grid-cols-1">
+                {previewClasses.map((classItem) => (
+                  <ClassOperationalCard
+                    key={classItem.id}
+                    classItem={classItem}
+                    to={coordinatorRoutes.class(classItem.id)}
+                  />
+                ))}
               </div>
-              <Button variant="secondary" onClick={() => navigate(coordinatorRoutes.courseClasses(course.id))}>
-                View classes
-              </Button>
-            </div>
+            ) : (
+              <EmptyState
+                title="No classes in this course"
+                description="Create the first class to configure its mentor, capacity, and weekly schedule."
+                action={
+                  course.status !== "Archived" ? (
+                    <Button
+                      className="mt-4"
+                      icon={Plus}
+                      onClick={() =>
+                        navigate(
+                          `${coordinatorRoutes.classes}?courseId=${course.id}&create=1&returnTo=${encodeURIComponent(location.pathname)}`,
+                        )
+                      }
+                    >
+                      Create class
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
           </Section>
         </div>
       )}

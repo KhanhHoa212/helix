@@ -16,9 +16,15 @@ export default function WorkspaceTabs({
 }) {
   return (
     <nav
-      className="mb-6 flex gap-7 overflow-x-auto border-b border-line bg-white px-5 pt-1 [scrollbar-width:none]"
+      className="mb-6 flex items-stretch gap-7 overflow-x-auto border-b border-line bg-white px-5 pt-1 [scrollbar-width:none]"
       aria-label={label}
     >
+      <span
+        className="flex shrink-0 items-center border-r border-line pr-5 text-[10px] font-extrabold uppercase tracking-[0.09em] text-ink-subtle max-sm:hidden"
+        aria-hidden="true"
+      >
+        {label}
+      </span>
       {items.map((item) => (
         <NavLink
           key={item.to}

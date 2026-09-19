@@ -78,6 +78,9 @@ export interface ProgramCourseSummary {
   status: CourseStatus;
   goal?: string | null;
   classesCount: number;
+  activeEnrollmentsCount: number;
+  sessionsCount: number;
+  upcomingSessionsCount: number;
 }
 
 export interface ProgramDetail {
@@ -92,6 +95,10 @@ export interface ProgramDetail {
   hopeSchoolLink?: string | null;
   createdAt: string;
   updatedAt: string;
+  classesCount: number;
+  activeEnrollmentsCount: number;
+  sessionsCount: number;
+  upcomingSessionsCount: number;
   courses: ProgramCourseSummary[];
 }
 
@@ -106,6 +113,10 @@ export interface CourseClassSummary {
   endDate?: string | null;
   schedulePattern?: string | null;
   activeEnrollmentsCount: number;
+  sessionsCount: number;
+  upcomingSessionsCount: number;
+  nextSessionDate?: string | null;
+  nextSessionStartTime?: string | null;
 }
 
 export interface CourseDetail {
@@ -154,9 +165,12 @@ export interface ClassDetail {
   endDate?: string | null;
   schedulePattern?: string | null;
   activeEnrollmentsCount: number;
+  sessionsCount: number;
+  upcomingSessionsCount: number;
+  completedSessionsCount: number;
   createdAt: string;
   updatedAt: string;
-  sessions: ClassSessionSummary[];
+  upcomingSessions: ClassSessionSummary[];
   scheduleSlots?: ClassScheduleSlot[] | null;
 }
 

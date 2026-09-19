@@ -1,6 +1,5 @@
-import axios from "axios";
 import client from "@/shared/api/client";
-import { ApiError } from "@/shared/api/apiError";
+import { ApiError, isAxiosError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
@@ -83,7 +82,7 @@ export const auditApi = {
     } catch (error) {
       // Error payloads arrive as Blobs under responseType: "blob" — decode
       // them so server messages (cap/gate/validation) still reach the toast.
-      if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+      if (isAxiosError(error) && error.response?.data instanceof Blob) {
         throw await apiErrorFromBlob(error.response.status, error.response.data);
       }
       throw error;

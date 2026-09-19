@@ -11,6 +11,7 @@ import type {
   User,
   UserDto,
   UserListParams,
+  UserSummary,
 } from "@/features/admin/types";
 import type { UserRole, UserStatus } from "@/features/auth/types";
 
@@ -35,6 +36,8 @@ export const usersApi = {
     ).data,
   get: async (id: number, config: ApiRequestConfig = {}): Promise<User> =>
     (await client.get<User>(`/users/${id}`, config)).data,
+  summary: async (config: ApiRequestConfig = {}): Promise<UserSummary> =>
+    (await client.get<UserSummary>("/users/summary", config)).data,
   create: async (
     input: CreateUserInput,
     config: ApiRequestConfig = {},
@@ -84,8 +87,7 @@ export const usersApi = {
   getUsers: async (
     params: GetUsersParams = {},
     config: ApiRequestConfig = {},
-  ): Promise<PagedResponse<UserDto>> =>
-    usersApi.list(
+  ): Promise<PagedResponse<UserDto>> =>    usersApi.list(
       {
         searchTerm: params.searchTerm,
         role: params.role ?? "",

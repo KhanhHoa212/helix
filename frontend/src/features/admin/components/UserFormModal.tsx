@@ -1,10 +1,12 @@
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, Sparkles, X } from 'lucide-react'
 import { Button, Field, fieldControlClassName } from '@/components/ui'
 import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from '../types'
+import { phoneSchema } from '../utils/phoneValidation'
 
 function formatRoleOption(role: UserRole): string {
   const label = USER_ROLE_LABELS[role]
@@ -12,7 +14,7 @@ function formatRoleOption(role: UserRole): string {
 }
 
 // Mirrors backend CreateUserCommandValidator: fullName ≤150, valid email ≤150,
-// password 8–100 chars, valid enum role, phone ≤20 (BR-02 style credential hygiene).
+// password 8–100 chars, valid enum role, valid phone (BR-02 style credential hygiene).
 const createUserSchema = z.object({
   fullName: z
     .string()
@@ -32,12 +34,7 @@ const createUserSchema = z.object({
   role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
     errorMap: () => ({ message: 'Invalid role selected.' }),
   }),
-  phone: z
-    .string()
-    .trim()
-    .max(20, 'Phone number cannot exceed 20 characters.')
-    .optional()
-    .or(z.literal('')),
+  phone: phoneSchema,
 })
 
 export type CreateUserFormData = z.infer<typeof createUserSchema>
@@ -50,10 +47,16 @@ interface UserFormModalProps {
 }
 
 export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserFormModalProps) {
+  const [showPassword, setShowPassword] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [hasGeneratedPassword, setHasGeneratedPassword] = useState(false)
+
   const {
     register,
     handleSubmit,
     reset,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm<CreateUserFormData>({
     resolver: zodResolver(createUserSchema),
@@ -64,11 +67,42 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
 
   const handleClose = () => {
     reset()
+    setShowPassword(false)
+    setCopied(false)
+    setHasGeneratedPassword(false)
     onClose()
   }
 
   const submit = (data: CreateUserFormData) => {
     onSubmit(data)
+  }
+
+  const generateRandomPassword = () => {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+    const lower = 'abcdefghijkmnopqrstuvwxyz'
+    const numbers = '23456789'
+    const symbols = '@#$!%*?&'
+    const all = upper + lower + numbers + symbols
+    let pwd = ''
+    pwd += upper[Math.floor(Math.random() * upper.length)]
+    pwd += lower[Math.floor(Math.random() * lower.length)]
+    pwd += numbers[Math.floor(Math.random() * numbers.length)]
+    pwd += symbols[Math.floor(Math.random() * symbols.length)]
+    for (let i = pwd.length; i < 12; i++) {
+      pwd += all[Math.floor(Math.random() * all.length)]
+    }
+    const shuffled = pwd.split('').sort(() => 0.5 - Math.random()).join('')
+    setValue('password', shuffled, { shouldValidate: true })
+    setHasGeneratedPassword(true)
+    setShowPassword(true)
+  }
+
+  const handleCopyPassword = async () => {
+    const currentPwd = getValues('password')
+    if (!currentPwd) return
+    await navigator.clipboard.writeText(currentPwd)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
 
   // Portal to document.body so the backdrop covers the full viewport.
@@ -119,18 +153,54 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
             />
           </Field>
           <Field
-            label="Temporary Password"
+            label={
+              <div className="flex items-center justify-between w-full">
+                <span>Initial Password *</span>
+                <div className="flex items-center gap-1.5">
+                  {hasGeneratedPassword && (
+                    <button
+                      type="button"
+                      onClick={handleCopyPassword}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition px-1.5 py-0.5 rounded hover:bg-slate-100"
+                      title="Copy password to clipboard"
+                    >
+                      {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copied ? 'Copied!' : 'Copy'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={generateRandomPassword}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-800 transition bg-sky-50 hover:bg-sky-100 px-2 py-0.5 rounded-md"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-sky-600" />
+                    <span>Generate</span>
+                  </button>
+                </div>
+              </div>
+            }
             required
-            hint="Share this temporary password securely with the user. They will be prompted to change it upon login."
+            hint="Provide this initial password securely to the user for their first sign-in."
             error={errors.password?.message}
           >
-            <input
-              className={fieldControlClassName}
-              type="password"
-              placeholder="Minimum 8 characters"
-              autoComplete="new-password"
-              {...register('password')}
-            />
+            <div className="relative">
+              <input
+                className={`${fieldControlClassName} pr-10`}
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Minimum 8 characters"
+                autoComplete="new-password"
+                {...register('password')}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                title={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </Field>
 
           <div className="space-y-1.5">

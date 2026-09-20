@@ -26,7 +26,8 @@ public class GetStudentLatestResultQueryHandler : IRequestHandler<GetStudentLate
         await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
 
         var row = await _context.AssessmentResults.AsNoTracking()
-            .Where(r => r.StudentId == request.StudentId && r.UsedForMatching)
+            .Where(r => r.StudentId == request.StudentId && r.UsedForMatching
+                && (!request.AttemptId.HasValue || r.AttemptId == request.AttemptId.Value))
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new
             {

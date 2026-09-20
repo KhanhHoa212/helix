@@ -19,6 +19,8 @@ public class AssessmentAttemptConfiguration : IEntityTypeConfiguration<Assessmen
         builder.Property(a => a.AssessmentId).HasColumnName("assessment_id").IsRequired();
         builder.Property(a => a.StudentId).HasColumnName("student_id").IsRequired();
         builder.Property(a => a.AttemptNumber).HasColumnName("attempt_number").HasDefaultValue((short)1);
+        builder.Property(a => a.CurrentStage).HasColumnName("current_stage").HasDefaultValue((short)1);
+        builder.Property(a => a.BranchStage).HasColumnName("branch_stage");
         builder.Property(a => a.Status)
             .HasColumnName("status").IsRequired().HasMaxLength(20)
             .HasConversion(v => ToSnake(v.ToString()), v => Enum.Parse<AttemptStatus>(ToPascal(v), true));

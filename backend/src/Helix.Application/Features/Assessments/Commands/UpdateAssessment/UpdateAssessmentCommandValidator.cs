@@ -11,5 +11,6 @@ public class UpdateAssessmentCommandValidator : AbstractValidator<UpdateAssessme
         RuleFor(x => x.TimeLimitMinutes).GreaterThan(0).LessThanOrEqualTo(480);
         RuleFor(x => x).Must(x => x.IntermediateThreshold > x.ElementaryThreshold)
             .WithMessage("Intermediate threshold must be greater than elementary threshold.");
+        RuleFor(x => x.BranchThreshold).InclusiveBetween(0, 100);
     }
 }

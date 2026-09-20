@@ -59,11 +59,18 @@ public class UpdateAssessmentCommandHandler : IRequestHandler<UpdateAssessmentCo
                 break;
         }
 
+        if (assessment.Purpose == AssessmentPurpose.Placement && request.IsStaged)
+        {
+            throw new ConflictException("Placement assessments use a fixed question set and cannot be staged.");
+        }
+
         assessment.Title = request.Title.Trim();
         assessment.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         assessment.TimeLimitMinutes = request.TimeLimitMinutes;
         assessment.ElementaryThreshold = request.ElementaryThreshold;
         assessment.IntermediateThreshold = request.IntermediateThreshold;
+        assessment.IsStaged = assessment.Purpose != AssessmentPurpose.Placement && request.IsStaged;
+        assessment.BranchThreshold = request.BranchThreshold;
         assessment.Deadline = request.Deadline;
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -73,6 +80,6 @@ public class UpdateAssessmentCommandHandler : IRequestHandler<UpdateAssessmentCo
 
         return new AssessmentDto(assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
             assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
-            assessment.MaxAttempts, count, assessment.CreatedAt, assessment.UpdatedAt);
+            assessment.MaxAttempts, count, assessment.IsStaged, assessment.CreatedAt, assessment.UpdatedAt);
     }
 }

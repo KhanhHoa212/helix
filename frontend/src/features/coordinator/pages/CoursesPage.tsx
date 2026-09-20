@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -16,8 +16,10 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import ActionMenu from "@/components/common/ActionMenu";
 import Pagination from "@/components/common/Pagination";
-import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { ErrorState } from "@/components/common/AsyncStates";
+import { CourseDirectorySkeleton } from "@/features/coordinator/components/CourseWorkspaceSkeletons";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import {
@@ -37,6 +39,7 @@ import type {
 import type { FeedbackMessage } from "@/shared/types/api";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import { formatDate, formatTimeOnly } from "@/shared/utils/date";
 
 interface CourseForm {
   programId: string;
@@ -46,6 +49,10 @@ interface CourseForm {
   description: string;
   status: CourseStatus;
 }
+type CourseFormSource = Pick<
+  Course,
+  "id" | "programId" | "name" | "level" | "goal" | "description" | "status"
+>;
 const blank: CourseForm = {
   programId: "",
   name: "",
@@ -70,7 +77,10 @@ export default function CoursesPage() {
     status: (searchParams.get("status") as CourseStatus | null) || "",
     programId: initialProgramId ? Number(initialProgramId) : undefined,
     pageNumber: Math.max(1, Number(searchParams.get("page")) || 1),
-    pageSize: Math.max(1, Number(searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE),
+    pageSize: Math.max(
+      1,
+      Number(searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE,
+    ),
   };
   const setFilters = (updater: (current: CourseFilters) => CourseFilters) => {
     const next = updater(filters);
@@ -79,11 +89,13 @@ export default function CoursesPage() {
     if (next.level) params.set("level", next.level);
     if (next.status) params.set("status", next.status);
     if (next.programId) params.set("programId", String(next.programId));
-    if (next.pageNumber && next.pageNumber > 1) params.set("page", String(next.pageNumber));
-    if (next.pageSize && next.pageSize !== DEFAULT_PAGE_SIZE) params.set("pageSize", String(next.pageSize));
+    if (next.pageNumber && next.pageNumber > 1)
+      params.set("page", String(next.pageNumber));
+    if (next.pageSize && next.pageSize !== DEFAULT_PAGE_SIZE)
+      params.set("pageSize", String(next.pageSize));
     setSearchParams(params, { replace: true });
   };
-  const [editing, setEditing] = useState<Course | "new" | null>(
+  const [editing, setEditing] = useState<CourseFormSource | "new" | null>(
     searchParams.get("create") === "1" ? "new" : null,
   );
   const [form, setForm] = useState<CourseForm>({
@@ -93,6 +105,25 @@ export default function CoursesPage() {
   const [removing, setRemoving] = useState<Course | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+  const openForm = useCallback(
+    (course?: CourseFormSource) => {
+      setEditing(course ?? "new");
+      setForm(
+        course
+          ? {
+              programId: String(course.programId),
+              name: course.name,
+              level: course.level,
+              goal: course.goal || "",
+              description: course.description || "",
+              status: course.status,
+            }
+          : { ...blank, programId: initialProgramId },
+      );
+      setFeedback(null);
+    },
+    [initialProgramId, setEditing, setFeedback, setForm],
+  );
   const resource = useApiResource(
     (signal) => coursesApi.list(filters, { signal }),
     [
@@ -103,7 +134,16 @@ export default function CoursesPage() {
       filters.pageNumber,
       filters.pageSize,
     ],
-    { queryKey: coordinatorQueryKeys.courses.list([filters.search, filters.level, filters.status, filters.programId, filters.pageNumber, filters.pageSize]) },
+    {
+      queryKey: coordinatorQueryKeys.courses.list([
+        filters.search,
+        filters.level,
+        filters.status,
+        filters.programId,
+        filters.pageNumber,
+        filters.pageSize,
+      ]),
+    },
   );
   const programResource = useApiResource(
     (signal) => programsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
@@ -114,32 +154,23 @@ export default function CoursesPage() {
     const editId = Number(searchParams.get("edit"));
     if (!editId) return;
     let active = true;
-    void coursesApi.get(editId).then((detail) => {
-      if (!active) return;
-      openForm({ ...detail, classesCount: detail.classes.length });
-    }).catch((error) => {
-      if (active) setFeedback({ tone: "danger", text: normalizeApiError(error).message });
-    });
-    return () => { active = false; };
-    // The URL opens one contextual edit action.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
-  const openForm = (course?: Course) => {
-    setEditing(course ?? "new");
-    setForm(
-      course
-        ? {
-            programId: String(course.programId),
-            name: course.name,
-            level: course.level,
-            goal: course.goal || "",
-            description: course.description || "",
-            status: course.status,
-          }
-        : { ...blank, programId: initialProgramId },
-    );
-    setFeedback(null);
-  };
+    void coursesApi
+      .get(editId)
+      .then((detail) => {
+        if (!active) return;
+        openForm(detail);
+      })
+      .catch((error) => {
+        if (active)
+          setFeedback({
+            tone: "danger",
+            text: normalizeApiError(error).message,
+          });
+      });
+    return () => {
+      active = false;
+    };
+  }, [openForm, searchParams]);
   const closeForm = () => {
     setEditing(null);
     const returnTo = searchParams.get("returnTo");
@@ -183,11 +214,19 @@ export default function CoursesPage() {
             : "Course created.",
       });
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.courses.all }),
-        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.programs.all }),
+        queryClient.invalidateQueries({
+          queryKey: coordinatorQueryKeys.courses.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: coordinatorQueryKeys.programs.all,
+        }),
       ]);
       const returnTo = searchParams.get("returnTo");
-      if ((created || searchParams.has("edit")) && returnTo?.startsWith("/coordinator/")) navigate(returnTo);
+      if (
+        (created || searchParams.has("edit")) &&
+        returnTo?.startsWith("/coordinator/")
+      )
+        navigate(returnTo);
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
@@ -202,8 +241,12 @@ export default function CoursesPage() {
       setRemoving(null);
       setFeedback({ tone: "success", text: "Course archived." });
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.courses.all }),
-        queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.programs.all }),
+        queryClient.invalidateQueries({
+          queryKey: coordinatorQueryKeys.courses.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: coordinatorQueryKeys.programs.all,
+        }),
       ]);
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
@@ -216,22 +259,98 @@ export default function CoursesPage() {
       key: "name",
       label: "Course",
       render: (row) => (
-        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
+        <div className="grid min-w-52 gap-1">
           <strong>
-            <Link className="hover:text-brand-700 hover:underline" to={coordinatorRoutes.course(row.id)}>
+            <Link
+              className="text-sm font-extrabold text-ink hover:text-brand-700 hover:underline"
+              to={coordinatorRoutes.course(row.id)}
+            >
               {row.name}
             </Link>
           </strong>
-          <small>
-            <Link className="hover:text-brand-700 hover:underline" to={coordinatorRoutes.program(row.programId)}>
-              {row.programName || "Program unavailable"}
-            </Link>
-          </small>
+          <span className="line-clamp-1 text-xs text-ink-subtle">
+            {row.level}
+            {row.goal ? ` · ${row.goal}` : ""}
+          </span>
         </div>
       ),
     },
-    { key: "level", label: "Level" },
-    { key: "classesCount", label: "Classes" },
+    {
+      key: "programName",
+      label: "Program",
+      render: (row) => (
+        <Link
+          className="font-semibold text-ink-muted hover:text-brand-700 hover:underline"
+          to={coordinatorRoutes.program(row.programId)}
+        >
+          {row.programName || "Program unavailable"}
+        </Link>
+      ),
+    },
+    {
+      key: "classesCount",
+      label: "Delivery",
+      render: (row) => (
+        <div className="grid min-w-40 gap-1">
+          <strong className="text-sm text-ink">
+            {row.classesCount} {row.classesCount === 1 ? "class" : "classes"}
+          </strong>
+          <span className="text-xs text-ink-subtle">
+            {row.activeEnrollmentsCount}/{row.totalCapacity} enrolled ·{" "}
+            {row.sessionsCount} sessions
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "classesMissingMentorCount",
+      label: "Setup & activity",
+      render: (row) => {
+        const gapCount =
+          row.classesMissingMentorCount + row.classesMissingScheduleCount;
+        const nextSession =
+          row.nextSessionDate && row.nextSessionStartTime
+            ? `${formatDate(row.nextSessionDate, "DD MMM")} · ${formatTimeOnly(row.nextSessionStartTime)}`
+            : null;
+        return (
+          <div className="grid min-w-44 gap-1">
+            <strong
+              className={
+                row.classesCount === 0 || row.operationalClassesCount === 0
+                  ? "text-ink-muted"
+                  : gapCount > 0
+                    ? "text-amber-700"
+                    : "text-emerald-700"
+              }
+            >
+              {row.classesCount === 0
+                ? "Setup not started"
+                : row.operationalClassesCount === 0
+                  ? "No active delivery"
+                  : gapCount > 0
+                    ? `${gapCount} setup ${gapCount === 1 ? "gap" : "gaps"}`
+                    : "No setup gaps"}
+            </strong>
+            {row.operationalClassesCount > 0 && gapCount > 0 ? (
+              <span className="text-xs text-ink-subtle">
+                {`${row.classesMissingMentorCount} mentor · ${row.classesMissingScheduleCount} schedule`}
+              </span>
+            ) : null}
+            <span className="text-xs text-ink-subtle">
+              {row.classesCount === 0
+                ? "Create a class to begin delivery"
+                : row.operationalClassesCount === 0
+                  ? "Completed or archived classes only"
+                  : nextSession
+                    ? `Next ${nextSession}`
+                    : row.upcomingSessionsCount > 0
+                      ? `${row.upcomingSessionsCount} upcoming sessions`
+                      : "No upcoming session"}
+            </span>
+          </div>
+        );
+      },
+    },
     {
       key: "status",
       label: "Status",
@@ -239,29 +358,34 @@ export default function CoursesPage() {
     },
     {
       key: "actions",
-      label: "Actions",
-      render: (row) => (
-        <div className="flex flex-wrap items-center gap-2">
-          {row.status !== "Archived" ? (
-            <Button size="sm" variant="ghost" icon={Pencil} onClick={() => openForm(row)}>
-              Edit
-            </Button>
-          ) : null}
-          {row.status !== "Archived" ? (
-            <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setRemoving(row)}>
-              Archive
-            </Button>
-          ) : null}
-        </div>
-      ),
+      label: <span className="sr-only">Actions</span>,
+      render: (row) =>
+        row.status !== "Archived" ? (
+          <ActionMenu
+            label={`Actions for ${row.name}`}
+            items={[
+              {
+                label: "Edit course",
+                icon: Pencil,
+                onSelect: () => openForm(row),
+              },
+              {
+                label: "Archive course",
+                icon: Trash2,
+                tone: "danger",
+                onSelect: () => setRemoving(row),
+              },
+            ]}
+          />
+        ) : null,
     },
   ];
   return (
     <>
       <PageHeader
         eyebrow="COORDINATOR"
-        title="Course management"
-        description="Manage course goals, levels, and lifecycle."
+        title="Courses"
+        description="Find courses across programs and monitor their delivery setup."
         actions={
           <Button icon={Plus} onClick={() => openForm()}>
             Create course
@@ -296,7 +420,9 @@ export default function CoursesPage() {
           >
             <option value="">All programs</option>
             {pageItems(programResource.data).map((program) => (
-              <option key={program.id} value={program.id}>{program.name}</option>
+              <option key={program.id} value={program.id}>
+                {program.name}
+              </option>
             ))}
           </select>
           <select
@@ -334,7 +460,7 @@ export default function CoursesPage() {
           </select>
         </div>
         {resource.loading ? (
-          <SkeletonState />
+          <CourseDirectorySkeleton />
         ) : resource.error ? (
           <ErrorState error={resource.error} onRetry={resource.reload} />
         ) : (
@@ -371,11 +497,7 @@ export default function CoursesPage() {
         }
         footer={
           <>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={closeForm}
-            >
+            <Button variant="secondary" disabled={busy} onClick={closeForm}>
               Cancel
             </Button>
             <Button

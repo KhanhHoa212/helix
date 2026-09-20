@@ -64,6 +64,8 @@ public class GetClassDetailQueryHandlerTests
         Assert.Equal(6, result.SessionsCount);
         Assert.Equal(4, result.UpcomingSessionsCount);
         Assert.Equal(1, result.CompletedSessionsCount);
+        Assert.Equal(1, result.CancelledSessionsCount);
+        Assert.Equal(5, result.NonCancelledSessionsCount);
         Assert.Equal(new long[] { 2, 4, 3 }, result.UpcomingSessions.Select(session => session.Id));
         Assert.NotNull(result.ScheduleSlots);
         Assert.Equal(2, result.ScheduleSlots!.Count);

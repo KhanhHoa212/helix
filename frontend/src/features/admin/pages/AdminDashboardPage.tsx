@@ -12,8 +12,7 @@ import { useNavigate } from "react-router-dom";
 import RoleDashboardHero from "@/components/common/RoleDashboardHero";
 import { Button, MetricStrip, Section } from "@/components/ui";
 import {
-  useAdminRoleStats,
-  useUsers,
+  useUserSummary,
 } from "@/features/admin/hooks/useUsers";
 
 function formatCount(value: number | undefined): string {
@@ -44,32 +43,14 @@ const priorities = [
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
 
-  const { data: totalData, error: totalError, refetch: refetchTotal } = useUsers({
-    pageNumber: 1,
-    pageSize: 1,
-  });
-  const { data: activeData } = useUsers({
-    status: "Active",
-    pageNumber: 1,
-    pageSize: 1,
-  });
-  const { data: pendingData } = useUsers({
-    status: "Pending",
-    pageNumber: 1,
-    pageSize: 1,
-  });
-  const { data: inactiveData } = useUsers({
-    status: "Inactive",
-    pageNumber: 1,
-    pageSize: 1,
-  });
-  const [studentStats, mentorStats, coordinatorStats, hopeSchoolStats, adminStats] =
-    useAdminRoleStats();
+  // One HTTP request + one GROUP BY query feeds every counter below.
+  const summaryQuery = useUserSummary();
+  const summary = summaryQuery.data;
 
-  const totalUsers = totalData?.totalCount;
-  const activeUsers = activeData?.totalCount;
-  const pendingUsers = pendingData?.totalCount;
-  const inactiveUsers = inactiveData?.totalCount;
+  const totalUsers = summary?.totalUsers;
+  const activeUsers = summary?.activeUsers;
+  const pendingUsers = summary?.pendingUsers;
+  const inactiveUsers = summary?.inactiveUsers;
   const activeNote =
     typeof totalUsers === "number" &&
     totalUsers > 0 &&
@@ -78,14 +59,14 @@ export default function AdminDashboardPage() {
       : "Live from server";
 
   const liveRoleMix = [
-    { label: "Students", value: studentStats.data?.totalCount },
-    { label: "Mentors", value: mentorStats.data?.totalCount },
-    { label: "Coordinators", value: coordinatorStats.data?.totalCount },
+    { label: "Students", value: summary?.studentCount },
+    { label: "Mentors", value: summary?.mentorCount },
+    { label: "Coordinators", value: summary?.coordinatorCount },
     {
       label: "Hope School reps",
-      value: hopeSchoolStats.data?.totalCount,
+      value: summary?.hopeSchoolRepresentativeCount,
     },
-    { label: "Administrators", value: adminStats.data?.totalCount },
+    { label: "Administrators", value: summary?.adminCount },
   ];
   const roleMax = Math.max(
     1,
@@ -113,7 +94,7 @@ export default function AdminDashboardPage() {
           <>
             <Button
               icon={UserPlus}
-              onClick={() => navigate("/admin/users/new")}
+              onClick={() => navigate("/admin/users?create=true")}
             >
               Create user
             </Button>
@@ -160,7 +141,7 @@ export default function AdminDashboardPage() {
         ]}
       />
 
-      {totalError ? (
+      {summaryQuery.error ? (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-white px-4 py-3 text-xs text-ink-muted shadow-sm"
           role="alert"
@@ -172,7 +153,7 @@ export default function AdminDashboardPage() {
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => void refetchTotal()}
+            onClick={() => void summaryQuery.refetch()}
           >
             Retry
           </Button>

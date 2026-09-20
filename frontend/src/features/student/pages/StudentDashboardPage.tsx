@@ -6,42 +6,83 @@ import {
   Clock3,
   Flame,
   Headphones,
-  Mic2,
+  ListChecks,
   Sparkles,
   Video,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button, Progress } from "@/components/ui";
-
-const schedule = [
-  {
-    time: "16:30",
-    title: "Review Unit 6 vocabulary",
-    detail: "10 minutes · 18 words",
-    tone: "bg-brand-600",
-  },
-  {
-    time: "18:40",
-    title: "Prepare for class",
-    detail: "Check your microphone and materials",
-    tone: "bg-accent-500",
-  },
-  {
-    time: "19:00",
-    title: "Speaking class · Unit 6",
-    detail: "Online · 90 minutes",
-    tone: "bg-brand-600",
-  },
-];
-
-const goals = [
-  "Attend two live sessions",
-  "Complete the vocabulary activity",
-  "Practise speaking for 20 minutes",
-];
+import { SkeletonState } from "@/components/common/AsyncStates";
+import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
+import type { Session } from "@/features/sessions/types";
+import type { Assignment } from "@/features/assignments/types";
 
 export default function StudentDashboardPage() {
   const navigate = useNavigate();
+
+  const dashboardResource = useApiResource(async (signal) => {
+    const [sessionsPage, assignmentsPage] = await Promise.all([
+      sessionsApi.list({ pageSize: 20 }, { signal }).catch(() => ({ items: [], totalCount: 0 })),
+      assignmentsApi.list({ pageSize: 20 }, { signal }).catch(() => ({ items: [], totalCount: 0 })),
+    ]);
+
+    const sessions = pageItems<Session>(sessionsPage as any);
+    const assignments = pageItems<Assignment>(assignmentsPage as any);
+
+    // Find next upcoming session
+    const upcomingSessions = sessions
+      .filter((s) => s.status === "Upcoming")
+      .sort((a, b) => new Date(a.sessionDate).getTime() - new Date(b.sessionDate).getTime());
+    const nextSession = upcomingSessions.length > 0 ? upcomingSessions[0] : null;
+
+    // Filter pending vs completed assignments
+    const pendingAssignments = assignments.filter(
+      (a) => !a.currentSubmission || a.currentSubmission.status === "NotSubmitted",
+    );
+    const submittedAssignments = assignments.filter(
+      (a) => a.currentSubmission && a.currentSubmission.status !== "NotSubmitted",
+    );
+
+    return {
+      sessions,
+      nextSession,
+      assignments,
+      pendingAssignments,
+      submittedAssignments,
+    };
+  }, []);
+
+  if (dashboardResource.loading) {
+    return <SkeletonState />;
+  }
+
+  const {
+    sessions,
+    nextSession,
+    assignments,
+    pendingAssignments,
+    submittedAssignments,
+  } = dashboardResource.data || {
+    sessions: [],
+    nextSession: null,
+    assignments: [],
+    pendingAssignments: [],
+    submittedAssignments: [],
+  };
+
+  const totalAssignments = assignments.length;
+  const completedCount = submittedAssignments.length;
+  const progressPercent = totalAssignments > 0 ? Math.round((completedCount / totalAssignments) * 100) : 0;
+
+  // Format date helper for next session
+  const nextSessionDate = nextSession
+    ? new Date(nextSession.sessionDate)
+    : new Date();
+  const monthStr = nextSessionDate.toLocaleDateString(undefined, { month: "short" }).toUpperCase();
+  const dayStr = nextSessionDate.getDate();
+  const weekdayStr = nextSessionDate.toLocaleDateString(undefined, { weekday: "long" }).toUpperCase();
 
   return (
     <main className="grid gap-5">
@@ -63,50 +104,80 @@ export default function StudentDashboardPage() {
             <Flame size={20} aria-hidden="true" />
           </span>
           <span className="grid gap-0.5">
-            <strong className="text-sm">Six-day streak</strong>
-            <small className="text-[11px]">Your best this month</small>
+            <strong className="text-sm">Active learner</strong>
+            <small className="text-[11px]">
+              {completedCount} assignment{completedCount === 1 ? "" : "s"} submitted
+            </small>
           </span>
         </div>
       </header>
 
+      {/* Hero Session Card */}
       <section className="grid min-h-[390px] grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)] overflow-hidden rounded-[12px] bg-brand-900 text-white shadow-[0_22px_48px_rgba(7,59,102,0.16)] max-lg:grid-cols-1">
         <div className="relative isolate grid content-center overflow-hidden bg-[linear-gradient(135deg,#073b66_0%,#0b5d96_68%,#0d66ad_100%)] p-[clamp(30px,5vw,64px)] after:absolute after:-bottom-40 after:-right-24 after:-z-[1] after:h-80 after:w-80 after:rounded-full after:border after:border-white/10 after:content-['']">
           <span className="inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.14em] text-[#bfe5fb]">
             <i className="h-2 w-2 rounded-full bg-accent-500 shadow-[0_0_0_6px_rgba(255,135,84,0.14)]" />
-            NEXT SESSION · EVERYDAY ENGLISH A2
+            {nextSession ? `NEXT SESSION · ${nextSession.className?.toUpperCase()}` : "ACTIVE PROGRAM · HOPE ENGLISH"}
           </span>
-          <h2 className="mb-4 mt-5 max-w-[650px] text-[clamp(34px,4vw,56px)] font-extrabold leading-[0.98] tracking-[-0.05em] text-white">
-            Stay on track with{" "}
-            <em className="not-italic text-[#ff9b6c]">Giving directions.</em>
+          <h2 className="mb-4 mt-5 max-w-[650px] text-[clamp(30px,3.8vw,52px)] font-extrabold leading-[1.05] tracking-[-0.04em] text-white">
+            {nextSession ? (
+              <>
+                Stay on track with{" "}
+                <em className="not-italic text-[#ff9b6c]">{nextSession.className}</em>.
+              </>
+            ) : (
+              <>
+                You're all caught up on{" "}
+                <em className="not-italic text-[#ff9b6c]">scheduled live classes</em>.
+              </>
+            )}
           </h2>
           <p className="m-0 max-w-[590px] text-sm leading-6 text-white/75">
-            Practise useful direction phrases before joining a guided speaking
-            session with your mentor.
+            {nextSession
+              ? `Your upcoming lesson with mentor ${nextSession.mentorName}. Check your materials before joining.`
+              : "Review your completed lessons, practice vocabulary, or submit pending assignments."}
           </p>
+
           <div className="my-6 flex flex-wrap gap-2">
-            {[
-              { icon: Clock3, label: "19:00–20:30" },
-              { icon: Video, label: "Online meeting" },
-              { icon: Sparkles, label: "Unit 6 · 64%" },
-            ].map(({ icon: Icon, label }) => (
-              <span
-                key={label}
-                className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85"
-              >
-                <Icon size={15} /> {label}
+            {nextSession ? (
+              <>
+                <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                  <Clock3 size={15} /> {nextSession.startTime}–{nextSession.endTime}
+                </span>
+                <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                  <Video size={15} /> Online meeting
+                </span>
+                <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                  <Sparkles size={15} /> Mentor: {nextSession.mentorName}
+                </span>
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                <CheckCircle2 size={15} /> {sessions.length} sessions total recorded
               </span>
-            ))}
+            )}
           </div>
+
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => navigate("/student/sessions")}>
-              View session <ArrowRight size={16} />
-            </Button>
+            {nextSession?.meetingLink ? (
+              <Button
+                onClick={() =>
+                  window.open(nextSession.meetingLink || undefined, "_blank", "noopener,noreferrer")
+                }
+              >
+                Join meeting <Video size={16} />
+              </Button>
+            ) : (
+              <Button onClick={() => navigate("/student/sessions")}>
+                View sessions <ArrowRight size={16} />
+              </Button>
+            )}
             <Button
               variant="light"
               icon={Headphones}
-              onClick={() => navigate("/student/sessions")}
+              onClick={() => navigate("/student/courses")}
             >
-              Learning materials
+              My courses
             </Button>
           </div>
         </div>
@@ -120,18 +191,22 @@ export default function StudentDashboardPage() {
           <div className="absolute inset-0 bg-gradient-to-t from-brand-950/70 via-transparent to-brand-950/10" />
           <div className="absolute left-5 top-5 grid min-w-[86px] place-items-center rounded-lg bg-white/95 px-4 py-3 text-brand-900 shadow-md">
             <span className="text-[9px] font-extrabold tracking-widest text-accent-700">
-              SEP
+              {monthStr}
             </span>
-            <strong className="text-4xl leading-none">15</strong>
-            <small className="mt-1 text-[9px] font-bold">TUESDAY</small>
+            <strong className="text-4xl leading-none">{dayStr}</strong>
+            <small className="mt-1 text-[9px] font-bold">{weekdayStr}</small>
           </div>
           <div className="absolute inset-x-5 bottom-5 grid grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-white/20 bg-brand-950/90 p-3 text-white backdrop-blur-sm max-sm:grid-cols-[42px_minmax(0,1fr)]">
             <span className="grid h-[42px] w-[42px] place-items-center rounded-full bg-brand-100 text-xs font-extrabold text-brand-900">
-              MH
+              {nextSession?.mentorName ? nextSession.mentorName.slice(0, 2).toUpperCase() : "HP"}
             </span>
             <span className="grid gap-0.5">
-              <strong className="text-xs">Your English mentor</strong>
-              <small className="text-[10px] text-white/60">Speaking · A2</small>
+              <strong className="text-xs">
+                {nextSession ? nextSession.mentorName : "Hope School Mentor"}
+              </strong>
+              <small className="text-[10px] text-white/60">
+                {nextSession ? nextSession.className : "English Mentorship"}
+              </small>
             </span>
             <b className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1.5 text-[9px] text-emerald-200 max-sm:col-start-2 max-sm:w-fit">
               <i className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Ready
@@ -140,7 +215,9 @@ export default function StudentDashboardPage() {
         </div>
       </section>
 
+      {/* Priorities and Schedule Split */}
       <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] gap-5 max-lg:grid-cols-1">
+        {/* Today's Priorities */}
         <section
           className="rounded-lg border border-line bg-white p-5 shadow-sm"
           aria-labelledby="student-priorities-title"
@@ -154,52 +231,64 @@ export default function StudentDashboardPage() {
                 Today's priorities
               </h2>
               <p className="mb-0 mt-1 text-xs text-ink-muted">
-                Two focused activities before class.
+                Action items needing your attention.
               </p>
             </div>
             <button
               type="button"
               onClick={() => navigate("/student/assignments")}
-              className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-brand-700 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-brand-700 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
             >
               View all <ArrowRight size={14} />
             </button>
           </div>
+
           <div className="grid gap-2">
-            <button
-              type="button"
-              onClick={() => navigate("/student/assignments")}
-              className="group grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-[#f0dc9d] bg-[#fffaf0] p-4 text-left transition hover:border-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 max-sm:grid-cols-[40px_minmax(0,1fr)]"
-            >
-              <span className="grid h-11 w-11 place-items-center rounded-md bg-white text-accent-700 max-sm:h-10 max-sm:w-10">
-                <Mic2 size={20} />
-              </span>
-              <span className="grid min-w-0 gap-1">
-                <strong className="text-sm text-ink">
-                  Submit a short voice note
-                </strong>
-                <small className="text-xs leading-5 text-ink-muted">
-                  Use at least four direction phrases from class.
-                </small>
-              </span>
-              <span className="rounded-full bg-accent-100 px-3 py-1 text-[10px] font-bold text-accent-700 max-sm:col-start-2 max-sm:w-fit">
-                Due today
-              </span>
-            </button>
+            {pendingAssignments.slice(0, 2).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(`/student/assignments/${item.id}`)}
+                className="group grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-[#f0dc9d] bg-[#fffaf0] p-4 text-left transition hover:border-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 max-sm:grid-cols-[40px_minmax(0,1fr)] cursor-pointer"
+              >
+                <span className="grid h-11 w-11 place-items-center rounded-md bg-white text-accent-700 max-sm:h-10 max-sm:w-10">
+                  <ListChecks size={20} />
+                </span>
+                <span className="grid min-w-0 gap-1">
+                  <strong className="text-sm text-ink group-hover:text-accent-700">
+                    {item.title}
+                  </strong>
+                  <small className="text-xs leading-5 text-ink-muted">
+                    {item.className} · Due: {new Date(item.deadline).toLocaleDateString()}
+                  </small>
+                </span>
+                <span className="rounded-full bg-accent-100 px-3 py-1 text-[10px] font-bold text-accent-700 max-sm:col-start-2 max-sm:w-fit">
+                  Pending submission
+                </span>
+              </button>
+            ))}
+
+            {pendingAssignments.length === 0 && (
+              <div className="p-4 rounded-md border border-emerald-200 bg-emerald-50/50 text-emerald-900 text-xs flex items-center gap-3">
+                <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
+                <span>You're all caught up! No urgent assignments pending submission right now.</span>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => navigate("/student/learning-profile")}
-              className="group grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-line bg-white p-4 text-left transition hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 max-sm:grid-cols-[40px_minmax(0,1fr)]"
+              className="group grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-line bg-white p-4 text-left transition hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 max-sm:grid-cols-[40px_minmax(0,1fr)] cursor-pointer"
             >
               <span className="grid h-11 w-11 place-items-center rounded-md bg-brand-50 text-brand-700 max-sm:h-10 max-sm:w-10">
                 <BookOpen size={20} />
               </span>
               <span className="grid min-w-0 gap-1">
-                <strong className="text-sm text-ink">
+                <strong className="text-sm text-ink group-hover:text-brand-700">
                   Review your learning profile
                 </strong>
                 <small className="text-xs leading-5 text-ink-muted">
-                  Keep your goals and skill preferences current.
+                  Keep your goals and schedule preferences current.
                 </small>
               </span>
               <ArrowRight className="text-ink-subtle max-sm:hidden" size={17} />
@@ -207,6 +296,7 @@ export default function StudentDashboardPage() {
           </div>
         </section>
 
+        {/* Today's Schedule Timeline */}
         <section
           className="rounded-lg border border-line bg-white p-5 shadow-sm"
           aria-labelledby="student-schedule-title"
@@ -217,76 +307,100 @@ export default function StudentDashboardPage() {
                 id="student-schedule-title"
                 className="m-0 text-lg font-extrabold text-ink"
               >
-                Today's schedule
+                Upcoming agenda
               </h2>
               <p className="mb-0 mt-1 text-xs text-ink-muted">
-                A calm path to your evening lesson.
+                Your closest sessions and deadlines.
               </p>
             </div>
             <CalendarDays size={20} className="text-brand-700" />
           </div>
+
           <div className="grid gap-0">
-            {schedule.map((item, index) => (
+            {sessions.slice(0, 3).map((item, index) => (
               <div
-                key={item.time}
+                key={item.id}
                 className="grid grid-cols-[54px_12px_minmax(0,1fr)] gap-3"
               >
                 <time className="pt-1 text-xs font-bold text-brand-900">
-                  {item.time}
+                  {item.startTime}
                 </time>
                 <span className="relative flex justify-center before:absolute before:bottom-0 before:top-3 before:w-px before:bg-line last:before:hidden">
                   <i
-                    className={`relative z-[1] mt-1 h-2.5 w-2.5 rounded-full ring-4 ring-white ${item.tone}`}
+                    className={`relative z-[1] mt-1 h-2.5 w-2.5 rounded-full ring-4 ring-white ${
+                      item.status === "Upcoming" ? "bg-brand-600" : "bg-emerald-500"
+                    }`}
                   />
                 </span>
                 <span
-                  className={`grid gap-1 ${index < schedule.length - 1 ? "pb-5" : "pb-0"}`}
+                  className={`grid gap-1 ${
+                    index < Math.min(sessions.length, 3) - 1 ? "pb-5" : "pb-0"
+                  }`}
                 >
-                  <strong className="text-sm text-ink">{item.title}</strong>
+                  <strong className="text-sm text-ink">{item.className}</strong>
                   <small className="text-xs text-ink-muted">
-                    {item.detail}
+                    {new Date(item.sessionDate).toLocaleDateString()} · {item.mentorName}
                   </small>
                 </span>
               </div>
             ))}
+
+            {sessions.length === 0 && (
+              <p className="text-xs text-ink-muted italic py-4">
+                No scheduled sessions found in your timetable.
+              </p>
+            )}
           </div>
         </section>
       </div>
 
+      {/* Progress Footer */}
       <section className="grid grid-cols-[180px_minmax(0,1fr)_auto] items-center gap-6 rounded-lg border border-line bg-white p-5 shadow-sm max-md:grid-cols-[140px_minmax(0,1fr)] max-sm:grid-cols-1">
         <div className="grid place-items-center rounded-lg bg-brand-50 p-5 text-center">
-          <strong className="text-3xl text-brand-900">4/5</strong>
+          <strong className="text-3xl text-brand-900">
+            {completedCount}/{totalAssignments}
+          </strong>
           <span className="text-[9px] font-extrabold tracking-widest text-brand-700">
-            WEEKLY GOALS
+            COMPLETED TASKS
           </span>
         </div>
         <div className="min-w-0">
           <span className="text-[10px] font-extrabold tracking-widest text-accent-700">
-            YOUR PROGRESS
+            ACADEMIC PROGRESS
           </span>
           <h2 className="mb-2 mt-1 text-xl font-extrabold text-ink">
-            One more step to complete the week
+            {totalAssignments === 0
+              ? "No assignments currently pending"
+              : completedCount >= totalAssignments
+              ? "Great job! All current assignments completed"
+              : "Keep moving toward your English fluency goal"}
           </h2>
           <div className="mb-4 flex flex-wrap gap-3">
-            {goals.map((goal) => (
-              <span
-                key={goal}
-                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink-muted"
-              >
-                <CheckCircle2 size={14} className="text-[var(--green-700)]" />
-                {goal}
-              </span>
-            ))}
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink-muted">
+              <CheckCircle2 size={14} className="text-[var(--green-700)]" />
+              {completedCount} submitted
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink-muted">
+              <Clock3 size={14} className="text-accent-600" />
+              {pendingAssignments.length} pending
+            </span>
           </div>
-          <Progress value={80} label="Weekly progress" />
+          <Progress value={progressPercent} label="Assignment progress" />
         </div>
-        <Button
-          variant="secondary"
-          onClick={() => navigate("/student/courses")}
-          className="max-md:col-span-2 max-sm:col-auto"
-        >
-          Open course <ArrowRight size={16} />
-        </Button>
+        <div className="flex flex-col sm:flex-row gap-2 max-md:col-span-2 max-sm:col-auto">
+          <Button
+            variant="secondary"
+            onClick={() => navigate("/student/assignments")}
+          >
+            View assignments <ArrowRight size={16} />
+          </Button>
+          <Button
+            variant="light"
+            onClick={() => navigate("/student/courses")}
+          >
+            Curriculum courses
+          </Button>
+        </div>
       </section>
     </main>
   );

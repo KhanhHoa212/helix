@@ -9,8 +9,7 @@ namespace Helix.Application.Features.Notifications;
 /// </summary>
 public static class EmailTemplates
 {
-    public static (string Subject, string HtmlBody) Welcome(string studentName, string? className)
-    {
+    public static (string Subject, string HtmlBody) Welcome(string studentName, string? className)    {
         var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(studentName) ? "bạn" : studentName.Trim());
         var safeClass = string.IsNullOrWhiteSpace(className)
             ? "khóa học tiếng Anh của bạn"
@@ -22,6 +21,23 @@ public static class EmailTemplates
 <p>Hãy đăng nhập để hoàn thiện hồ sơ học tập và làm bài kiểm tra xếp lớp.</p>";
 
         return (subject, Layout("Chào mừng đến với HELIX", content));
+    }
+
+    /// <summary>
+    /// Account-provisioning email for admin-created accounts. Never includes a
+    /// password — the temporary credential is handed over out-of-band (BR-04).
+    /// </summary>
+    public static (string Subject, string HtmlBody) AccountCreated(string fullName, string roleName)
+    {
+        var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
+        var safeRole = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(roleName) ? "thành viên" : roleName.Trim());
+
+        var subject = "Tài khoản HELIX của bạn đã được tạo";
+        var content = $@"<p>Xin chào {safeName},</p>
+<p>Quản trị viên đã tạo cho bạn một tài khoản <strong>{safeRole}</strong> trên hệ thống HELIX.</p>
+<p>Hãy đăng nhập bằng địa chỉ email này và mật khẩu tạm được cung cấp riêng để bắt đầu.</p>";
+
+        return (subject, Layout("Tài khoản đã được tạo", content));
     }
 
     private static string Layout(string title, string content) =>

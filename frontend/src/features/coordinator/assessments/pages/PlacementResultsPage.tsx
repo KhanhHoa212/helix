@@ -21,7 +21,7 @@ import { ROUTES } from '@/shared/constants'
 import { formatDate } from '@/shared/utils/date'
 import { cn } from '@/shared/utils'
 import { CEFR_DESCRIPTION, CEFR_LABEL } from '../types'
-import type { CourseLevel, PlacementOverviewRow } from '../types'
+import type { CourseLevel, PlacementOverviewRow, PlacementProgressStatus } from '../types'
 
 const CEFR_STYLE: Record<string, string> = {
   A1: 'bg-slate-100 text-slate-700 border-slate-300',
@@ -34,6 +34,7 @@ const CEFR_STYLE: Record<string, string> = {
 
 export function PlacementResultsPage() {
   const [level, setLevel] = useState<CourseLevel | 'All'>('All')
+  const [status, setStatus] = useState<PlacementProgressStatus | 'All'>('All')
   const [search, setSearch] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -44,6 +45,7 @@ export function PlacementResultsPage() {
     queryFn: () =>
       assessmentAdminApi.getPlacementOverview({
         level: level === 'All' ? undefined : level,
+        status: status === 'All' ? undefined : status,
         search: appliedSearch || undefined,
         pageNumber: page,
         pageSize: 20,
@@ -51,9 +53,9 @@ export function PlacementResultsPage() {
   })
 
   const detailQuery = useQuery({
-    queryKey: ['coord-placement-detail', selected?.studentId],
-    queryFn: () => assessmentAdminApi.getStudentLatestResult(selected!.studentId),
-    enabled: selected !== null,
+    queryKey: ['coord-placement-detail', selected?.studentId, selected?.attemptId],
+    queryFn: () => assessmentAdminApi.getStudentLatestResult(selected!.studentId, selected!.attemptId),
+    enabled: selected !== null && selected.attemptId !== null && selected.status !== 'InProgress' && selected.status !== 'NotStarted',
   })
 
   const { data: skillAreas } = useQuery({
@@ -98,6 +100,20 @@ export function PlacementResultsPage() {
   const items = overviewQuery.data?.items ?? []
   const totalPages = overviewQuery.data?.totalPages ?? 0
 
+  const statusLabel: Record<PlacementProgressStatus, string> = {
+    NotStarted: 'Chưa làm',
+    InProgress: 'Đang làm',
+    Completed: 'Đã hoàn thành',
+    Expired: 'Hết giờ',
+  }
+
+  const statusStyle: Record<PlacementProgressStatus, string> = {
+    NotStarted: 'bg-slate-100 text-slate-600 border-slate-200',
+    InProgress: 'bg-amber-50 text-amber-700 border-amber-200',
+    Completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Expired: 'bg-red-50 text-red-700 border-red-200',
+  }
+
   const applySearch = () => {
     setPage(1)
     setAppliedSearch(search.trim())
@@ -129,27 +145,24 @@ export function PlacementResultsPage() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <Card className="p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide inline-flex items-center gap-1">
-                <Users className="w-3.5 h-3.5" /> Đã kiểm tra
+                <Users className="w-3.5 h-3.5" /> Tổng học viên
               </p>
-              <p className="text-2xl font-black text-slate-900 tabular-nums">{summary.testedCount}</p>
+              <p className="text-2xl font-black text-slate-900 tabular-nums">{summary.totalStudents}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wide">Đã hoàn thành</p>
+              <p className="text-2xl font-black text-emerald-700 tabular-nums">{summary.completedCount}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-semibold text-amber-600 uppercase tracking-wide">Đang xử lý</p>
+              <p className="text-2xl font-black text-amber-700 tabular-nums">{summary.inProgressCount + summary.notStartedCount}</p>
+              <p className="text-[11px] text-slate-400">{summary.inProgressCount} đang làm · {summary.notStartedCount} chưa làm</p>
             </Card>
             <Card className="p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide inline-flex items-center gap-1">
-                <TrendingUp className="w-3.5 h-3.5" /> Điểm TB
+                <TrendingUp className="w-3.5 h-3.5" /> Điểm TB đã làm
               </p>
               <p className="text-2xl font-black text-slate-900 tabular-nums">{summary.averagePercent}%</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wide">Sơ cấp</p>
-              <p className="text-2xl font-black text-emerald-700 tabular-nums">{summary.beginnerCount}</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs font-semibold text-sky-600 uppercase tracking-wide">Căn bản / Trung cấp</p>
-              <p className="text-2xl font-black text-slate-900 tabular-nums">
-                {summary.elementaryCount}
-                <span className="text-slate-300 mx-1">/</span>
-                <span className="text-violet-700">{summary.intermediateCount}</span>
-              </p>
             </Card>
           </div>
         )
@@ -187,6 +200,22 @@ export function PlacementResultsPage() {
             </button>
           ))}
         </div>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {(['All', 'NotStarted', 'InProgress', 'Completed', 'Expired'] as const).map((value) => (
+            <button
+              key={value}
+              onClick={() => { setStatus(value); setPage(1) }}
+              className={cn(
+                'px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap',
+                status === value
+                  ? 'bg-slate-800 text-white border-slate-800'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300',
+              )}
+            >
+              {value === 'All' ? 'Mọi trạng thái' : statusLabel[value]}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Table */}
@@ -214,9 +243,10 @@ export function PlacementResultsPage() {
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-slate-400 border-b border-slate-100">
                 <th className="px-4 py-3 font-semibold">Học viên</th>
-                <th className="px-4 py-3 font-semibold">Điểm</th>
-                <th className="px-4 py-3 font-semibold">Trình độ gợi ý</th>
-                <th className="px-4 py-3 font-semibold">Ngày thi</th>
+                <th className="px-4 py-3 font-semibold">Trạng thái</th>
+                <th className="px-4 py-3 font-semibold">Đề gần nhất</th>
+                <th className="px-4 py-3 font-semibold">Điểm / level</th>
+                <th className="px-4 py-3 font-semibold">Thời gian</th>
                 <th className="px-4 py-3 font-semibold text-right">Chi tiết</th>
               </tr>
             </thead>
@@ -224,23 +254,36 @@ export function PlacementResultsPage() {
               {items.map((row) => (
                 <tr
                   key={row.studentId}
+                  role="button"
+                  tabIndex={0}
                   className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60 cursor-pointer"
                   onClick={() => setSelected(row)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      setSelected(row)
+                    }
+                  }}
                 >
                   <td className="px-4 py-3">
                     <p className="font-semibold text-slate-900">{row.fullName}</p>
                     <p className="text-xs text-slate-400">{row.email}</p>
                   </td>
-                  <td className="px-4 py-3 tabular-nums font-semibold">{row.percent}%</td>
                   <td className="px-4 py-3">
-                    <span
-                      className={cn('text-[11px] font-bold px-2.5 py-0.5 rounded-full border', CEFR_STYLE[row.cefrLevel])}
-                      title={CEFR_DESCRIPTION[row.cefrLevel as keyof typeof CEFR_DESCRIPTION] ?? ''}
-                    >
-                      {row.cefrLevel}
+                    <span className={cn('text-[11px] font-bold px-2.5 py-0.5 rounded-full border', statusStyle[row.status])}>
+                      {statusLabel[row.status]}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-500 text-xs">{formatDate(row.testedAt)}</td>
+                  <td className="px-4 py-3 text-xs text-slate-600 max-w-[220px] truncate">{row.assessmentTitle ?? 'Chưa có attempt'}</td>
+                  <td className="px-4 py-3">
+                    {row.percent !== null ? (
+                      <>
+                        <span className="tabular-nums font-semibold">{row.percent}%</span>
+                        {row.cefrLevel && <span className={cn('ml-2 text-[11px] font-bold px-2 py-0.5 rounded-full border', CEFR_STYLE[row.cefrLevel])}>{row.cefrLevel}</span>}
+                      </>
+                    ) : <span className="text-slate-400">—</span>}
+                  </td>
+                  <td className="px-4 py-3 text-slate-500 text-xs">{row.testedAt ? formatDate(row.testedAt) : '—'}</td>
                   <td className="px-4 py-3 text-right">
                     <Button size="sm" variant="ghost" title="Xem chi tiết">
                       <Eye className="w-4 h-4" />
@@ -278,7 +321,17 @@ export function PlacementResultsPage() {
       >
         {selected && (
           <div className="p-5 space-y-5">
-            {detailQuery.isLoading ? (
+            {selected.status === 'NotStarted' || selected.status === 'InProgress' ? (
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-5 text-center space-y-2">
+                <p className="font-bold text-slate-900">{statusLabel[selected.status]}</p>
+                <p className="text-sm text-slate-500">
+                  {selected.status === 'NotStarted'
+                    ? 'Học viên chưa bắt đầu bài Placement gần nhất.'
+                    : 'Học viên đã bắt đầu nhưng chưa hoàn thành bài Placement.'}
+                </p>
+                {selected.assessmentTitle && <p className="text-xs text-slate-400">{selected.assessmentTitle}</p>}
+              </div>
+            ) : detailQuery.isLoading ? (
               <div className="h-40 bg-slate-200 rounded-2xl animate-pulse" />
             ) : detailQuery.data ? (
               <>

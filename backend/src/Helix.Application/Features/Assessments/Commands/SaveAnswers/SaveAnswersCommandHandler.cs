@@ -26,6 +26,7 @@ public class SaveAnswersCommandHandler : IRequestHandler<SaveAnswersCommand, Uni
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
 
         var attempt = await _context.AssessmentAttempts
+            .Include(t => t.Assessment)
             .FirstOrDefaultAsync(t => t.Id == request.AttemptId, cancellationToken);
 
         if (attempt is null)
@@ -43,11 +44,25 @@ public class SaveAnswersCommandHandler : IRequestHandler<SaveAnswersCommand, Uni
             throw new ConflictException("This attempt is no longer in progress.");
         }
 
+        AssessmentTimePolicy.RequireAttemptOpen(
+            DateTimeOffset.UtcNow,
+            attempt.StartedAt,
+            attempt.Assessment.TimeLimitMinutes,
+            attempt.Assessment.Deadline);
+
         var validQuestionIds = await _context.AssessmentQuestions.AsNoTracking()
             .Where(aq => aq.AssessmentId == attempt.AssessmentId)
             .Select(aq => aq.QuestionId)
             .ToListAsync(cancellationToken);
         var valid = validQuestionIds.ToHashSet();
+
+        var optionRows = await _context.QuestionOptions.AsNoTracking()
+            .Where(o => valid.Contains(o.QuestionId))
+            .Select(o => new { o.QuestionId, o.Id })
+            .ToListAsync(cancellationToken);
+        var validOptions = optionRows
+            .GroupBy(o => o.QuestionId)
+            .ToDictionary(g => g.Key, g => g.Select(o => o.Id).ToHashSet());
 
         foreach (var input in request.Answers)
         {
@@ -56,10 +71,17 @@ public class SaveAnswersCommandHandler : IRequestHandler<SaveAnswersCommand, Uni
                 throw new ValidationException("Answers", $"Question {input.QuestionId} is not part of this assessment.");
             }
 
+            var selectedOptionIds = input.SelectedOptionIds.Distinct().ToList();
+            if (!validOptions.TryGetValue(input.QuestionId, out var optionsForQuestion)
+                || selectedOptionIds.Any(id => !optionsForQuestion.Contains(id)))
+            {
+                throw new ValidationException("Answers", $"One or more options are not valid for question {input.QuestionId}.");
+            }
+
             var existing = await _context.AttemptAnswers
                 .FirstOrDefaultAsync(a => a.AttemptId == attempt.Id && a.QuestionId == input.QuestionId, cancellationToken);
 
-            var payload = JsonSerializer.Serialize(input.SelectedOptionIds.Distinct().OrderBy(x => x));
+            var payload = JsonSerializer.Serialize(selectedOptionIds.OrderBy(x => x));
 
             if (existing is null)
             {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { CalendarPlus, ListFilter, Pencil, Plus, Trash2 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
@@ -15,11 +15,13 @@ import {
   filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
-import ActionMenu from "@/components/common/ActionMenu";
+import ActionMenu, {
+  type ActionMenuItem,
+} from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import StatusFilterTabs from "@/components/common/StatusFilterTabs";
-import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { ErrorState } from "@/components/common/AsyncStates";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import {
@@ -31,10 +33,12 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import {
   ClassIdentity,
+  ClassDeliverySummary,
   EnrollmentMeter,
   MentorIdentity,
-  ScheduleSummary,
 } from "@/features/coordinator/components/ClassDirectoryCells";
+import ClassOperationalCard from "@/features/coordinator/components/ClassOperationalCard";
+import { ClassDirectorySkeleton } from "@/features/coordinator/components/ClassWorkspaceSkeletons";
 import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
 import type {
   ClassInput,
@@ -110,6 +114,7 @@ export default function ClassesPage() {
   });
   const [removing, setRemoving] = useState<ClassRecord | null>(null);
   const [scheduling, setScheduling] = useState<ClassRecord | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const resource = useApiResource(
@@ -169,6 +174,19 @@ export default function ClassesPage() {
         ]),
     ),
   );
+  const contextualFilterCount = [
+    filters.programId,
+    filters.courseId,
+    filters.mentorId,
+  ].filter(Boolean).length;
+  const clearContextualFilters = () =>
+    setFilters((current) => ({
+      ...current,
+      programId: "",
+      courseId: "",
+      mentorId: "",
+      pageNumber: 1,
+    }));
   const openForm = useCallback(
     (item?: ClassRecord) => {
       setEditing(item ?? "new");
@@ -286,6 +304,14 @@ export default function ClassesPage() {
   };
   const submit = async () => {
     if (busy || !form.courseId || !form.name.trim()) return;
+    const capacity = Number(form.capacity);
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 200) {
+      setFeedback({
+        tone: "danger",
+        text: "Capacity must be a whole number between 1 and 200.",
+      });
+      return;
+    }
     setBusy(true);
     try {
       const created = editing === "new";
@@ -293,7 +319,7 @@ export default function ClassesPage() {
         ...form,
         courseId: Number(form.courseId),
         mentorId: form.mentorId ? Number(form.mentorId) : null,
-        capacity: Number(form.capacity),
+        capacity,
         startDate: form.startDate || null,
         endDate: form.endDate || null,
         schedulePattern: form.schedulePattern || null,
@@ -361,6 +387,28 @@ export default function ClassesPage() {
     const returnTo = searchParams.get("returnTo");
     if (returnTo?.startsWith("/coordinator/")) navigate(returnTo);
   };
+  const getClassActions = (row: ClassRecord): ActionMenuItem[] => [
+    ...(row.status === "Upcoming" || row.status === "InProgress"
+      ? [
+          {
+            label: "Generate sessions",
+            icon: CalendarPlus,
+            onSelect: () => setScheduling(row),
+          },
+        ]
+      : []),
+    {
+      label: "Edit class",
+      icon: Pencil,
+      onSelect: () => openForm(row),
+    },
+    {
+      label: "Archive class",
+      icon: Trash2,
+      tone: "danger" as const,
+      onSelect: () => setRemoving(row),
+    },
+  ];
   const columns: DataTableColumn<ClassRecord>[] = [
     {
       key: "name",
@@ -369,6 +417,7 @@ export default function ClassesPage() {
         <ClassIdentity
           name={row.name}
           courseName={row.courseName}
+          programName={row.programName}
           to={coordinatorRoutes.class(row.id)}
         />
       ),
@@ -376,7 +425,21 @@ export default function ClassesPage() {
     {
       key: "mentorName",
       label: "Mentor",
-      render: (row) => <MentorIdentity name={row.mentorName} />,
+      render: (row) => (
+        <div>
+          <MentorIdentity name={row.mentorName} />
+          {!row.mentorId &&
+          (row.status === "Upcoming" || row.status === "InProgress") ? (
+            <button
+              className="ml-[42px] mt-1 border-0 bg-transparent p-0 text-xs font-bold text-amber-800 hover:underline"
+              type="button"
+              onClick={() => navigate(coordinatorRoutes.classMentor(row.id))}
+            >
+              Assign mentor
+            </button>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: "capacity",
@@ -389,12 +452,13 @@ export default function ClassesPage() {
       ),
     },
     {
-      key: "schedulePattern",
-      label: "Weekly schedule",
+      key: "delivery",
+      label: "Delivery",
       render: (row) => (
-        <ScheduleSummary
-          pattern={row.schedulePattern}
-          slots={row.scheduleSlots}
+        <ClassDeliverySummary
+          classItem={row}
+          scheduleTo={coordinatorRoutes.classSchedule(row.id)}
+          sessionsTo={coordinatorRoutes.classSessions(row.id)}
         />
       ),
     },
@@ -414,30 +478,7 @@ export default function ClassesPage() {
         ) : (
           <ActionMenu
             label={`Actions for ${row.name}`}
-            items={[
-              ...(row.status === "Upcoming" || row.status === "InProgress"
-                ? [
-                    {
-                      label: "Configure schedule",
-                      icon: CalendarPlus,
-                      onSelect: () => {
-                        setScheduling(row);
-                      },
-                    },
-                  ]
-                : []),
-              {
-                label: "Edit class",
-                icon: Pencil,
-                onSelect: () => openForm(row),
-              },
-              {
-                label: "Archive class",
-                icon: Trash2,
-                tone: "danger" as const,
-                onSelect: () => setRemoving(row),
-              },
-            ]}
+            items={getClassActions(row)}
           />
         ),
     },
@@ -473,7 +514,7 @@ export default function ClassesPage() {
             }))
           }
         />
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-line bg-white px-5 py-4 max-sm:[&>*]:w-full">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-line bg-white px-5 py-4 max-md:[&>*]:w-full">
           <SearchField
             value={filters.search}
             onChange={(search) =>
@@ -485,82 +526,138 @@ export default function ClassesPage() {
             }
             placeholder="Search classes…"
           />
-          <select
-            className={filterControlClassName}
-            aria-label="Filter by program"
-            value={filters.programId}
-            onChange={(event) =>
-              setFilters((current) => ({
-                ...current,
-                programId: event.target.value,
-                courseId: "",
-                pageNumber: 1,
-              }))
-            }
+          <Button
+            className="hidden max-md:inline-flex"
+            variant="secondary"
+            icon={ListFilter}
+            aria-expanded={mobileFiltersOpen}
+            aria-controls="class-context-filters"
+            onClick={() => setMobileFiltersOpen((current) => !current)}
           >
-            <option value="">All programs</option>
-            {programOptions.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <select
-            className={filterControlClassName}
-            aria-label="Filter by course"
-            value={filters.courseId}
-            onChange={(event) =>
-              setFilters((current) => ({
-                ...current,
-                courseId: event.target.value,
-                pageNumber: 1,
-              }))
-            }
+            Filters{contextualFilterCount ? ` (${contextualFilterCount})` : ""}
+          </Button>
+          <div
+            id="class-context-filters"
+            className={`${mobileFiltersOpen ? "max-md:grid" : "max-md:hidden"} contents max-md:gap-2.5 rounded-md max-md:bg-surface-muted max-md:p-3 max-md:[&>*]:w-full`}
           >
-            <option value="">All courses</option>
-            {pageItems(courses.data)
-              .filter(
-                (course) =>
-                  !filters.programId ||
-                  String(course.programId) === filters.programId,
-              )
-              .map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.name}
+            <select
+              className={filterControlClassName}
+              aria-label="Filter by program"
+              value={filters.programId}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  programId: event.target.value,
+                  courseId: "",
+                  pageNumber: 1,
+                }))
+              }
+            >
+              <option value="">All programs</option>
+              {programOptions.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
                 </option>
               ))}
-          </select>
-          <select
-            className={filterControlClassName}
-            aria-label="Filter by mentor"
-            value={filters.mentorId}
-            onChange={(event) =>
-              setFilters((current) => ({
-                ...current,
-                mentorId: event.target.value,
-                pageNumber: 1,
-              }))
-            }
-          >
-            <option value="">All mentors</option>
-            {(mentors.data || []).map((mentor) => (
-              <option key={mentor.id} value={mentor.id}>
-                {mentor.fullName || mentor.name}
-              </option>
-            ))}
-          </select>
+            </select>
+            <select
+              className={filterControlClassName}
+              aria-label="Filter by course"
+              value={filters.courseId}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  courseId: event.target.value,
+                  pageNumber: 1,
+                }))
+              }
+            >
+              <option value="">All courses</option>
+              {pageItems(courses.data)
+                .filter(
+                  (course) =>
+                    !filters.programId ||
+                    String(course.programId) === filters.programId,
+                )
+                .map((course) => (
+                  <option key={course.id} value={course.id}>
+                    {course.name}
+                  </option>
+                ))}
+            </select>
+            <select
+              className={filterControlClassName}
+              aria-label="Filter by mentor"
+              value={filters.mentorId}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  mentorId: event.target.value,
+                  pageNumber: 1,
+                }))
+              }
+            >
+              <option value="">All mentors</option>
+              {(mentors.data || []).map((mentor) => (
+                <option key={mentor.id} value={mentor.id}>
+                  {mentor.fullName || mentor.name}
+                </option>
+              ))}
+            </select>
+            {contextualFilterCount ? (
+              <Button
+                className="hidden max-md:inline-flex"
+                variant="ghost"
+                size="sm"
+                onClick={clearContextualFilters}
+              >
+                Clear filters
+              </Button>
+            ) : null}
+          </div>
         </div>
         {resource.loading ? (
-          <SkeletonState />
+          <ClassDirectorySkeleton />
         ) : resource.error ? (
           <ErrorState error={resource.error} onRetry={resource.reload} />
         ) : (
           <>
-            <DataTable
-              columns={columns}
-              rows={pageItems(resource.data)}
-              emptyTitle="No classes found"
-            />
+            <div className="max-md:hidden">
+              <DataTable
+                columns={columns}
+                rows={pageItems(resource.data)}
+                emptyTitle="No classes found"
+              />
+            </div>
+            <div className="hidden gap-3 px-4 py-4 max-md:grid">
+              {pageItems(resource.data).length ? (
+                pageItems(resource.data).map((row) => (
+                  <div
+                    className="relative rounded-md border border-line bg-white px-4 shadow-sm [&>article]:pr-12"
+                    key={row.id}
+                  >
+                    {row.status !== "Archived" ? (
+                      <div className="absolute right-2 top-2 z-[1]">
+                        <ActionMenu
+                          label={`Actions for ${row.name}`}
+                          items={getClassActions(row)}
+                        />
+                      </div>
+                    ) : null}
+                    <ClassOperationalCard
+                      classItem={row}
+                      to={coordinatorRoutes.class(row.id)}
+                      mentorTo={coordinatorRoutes.classMentor(row.id)}
+                      scheduleTo={coordinatorRoutes.classSchedule(row.id)}
+                    />
+                  </div>
+                ))
+              ) : (
+                <div className="py-10 text-center text-sm text-ink-muted">
+                  No classes found.
+                </div>
+              )}
+            </div>
             <Pagination
               page={filters.pageNumber}
               totalPages={pageCount(resource.data)}
@@ -606,7 +703,14 @@ export default function ClassesPage() {
               Cancel
             </Button>
             <Button
-              disabled={busy || !form.courseId || !form.name.trim()}
+              disabled={
+                busy ||
+                !form.courseId ||
+                !form.name.trim() ||
+                !Number.isInteger(Number(form.capacity)) ||
+                Number(form.capacity) < 1 ||
+                Number(form.capacity) > 200
+              }
               onClick={submit}
             >
               {busy ? "Saving…" : "Save class"}
@@ -655,11 +759,15 @@ export default function ClassesPage() {
               ))}
             </select>
           </Field>
-          <Field label="Capacity" required>
+          <Field
+            label="Capacity"
+            required
+            hint="Enter a whole number from 1 to 200."
+          >
             <input
               type="number"
               min="1"
-              max="32767"
+              max="200"
               value={form.capacity}
               onChange={(event) =>
                 setForm({ ...form, capacity: event.target.value })
@@ -710,6 +818,7 @@ export default function ClassesPage() {
           className={scheduling.name}
           startDate={scheduling.startDate}
           endDate={scheduling.endDate}
+          scheduleSlots={scheduling.scheduleSlots}
           onClose={() => closeContextualAction("schedule")}
           onGenerated={handleSessionsGenerated}
         />

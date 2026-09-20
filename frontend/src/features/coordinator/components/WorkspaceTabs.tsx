@@ -1,8 +1,9 @@
 import { NavLink } from "react-router-dom";
+import type { ReactNode } from "react";
 import { cn } from "@/shared/utils/cn";
 
 interface WorkspaceTab {
-  label: string;
+  label: ReactNode;
   to: string;
   end?: boolean;
 }
@@ -24,7 +25,7 @@ export default function WorkspaceTabs({
     <nav
       className={cn(
         "mb-6 flex items-stretch gap-7 overflow-x-auto border-b border-line bg-white px-5 pt-1 [scrollbar-width:none]",
-        className
+        className,
       )}
       aria-label={label}
     >

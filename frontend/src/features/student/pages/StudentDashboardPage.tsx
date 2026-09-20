@@ -74,7 +74,7 @@ export default function StudentDashboardPage() {
 
   const totalAssignments = assignments.length;
   const completedCount = submittedAssignments.length;
-  const progressPercent = totalAssignments > 0 ? Math.round((completedCount / totalAssignments) * 100) : 100;
+  const progressPercent = totalAssignments > 0 ? Math.round((completedCount / totalAssignments) * 100) : 0;
 
   // Format date helper for next session
   const nextSessionDate = nextSession
@@ -358,7 +358,7 @@ export default function StudentDashboardPage() {
       <section className="grid grid-cols-[180px_minmax(0,1fr)_auto] items-center gap-6 rounded-lg border border-line bg-white p-5 shadow-sm max-md:grid-cols-[140px_minmax(0,1fr)] max-sm:grid-cols-1">
         <div className="grid place-items-center rounded-lg bg-brand-50 p-5 text-center">
           <strong className="text-3xl text-brand-900">
-            {completedCount}/{totalAssignments || 1}
+            {completedCount}/{totalAssignments}
           </strong>
           <span className="text-[9px] font-extrabold tracking-widest text-brand-700">
             COMPLETED TASKS
@@ -369,7 +369,9 @@ export default function StudentDashboardPage() {
             ACADEMIC PROGRESS
           </span>
           <h2 className="mb-2 mt-1 text-xl font-extrabold text-ink">
-            {completedCount >= totalAssignments && totalAssignments > 0
+            {totalAssignments === 0
+              ? "No assignments currently pending"
+              : completedCount >= totalAssignments
               ? "Great job! All current assignments completed"
               : "Keep moving toward your English fluency goal"}
           </h2>
@@ -383,15 +385,22 @@ export default function StudentDashboardPage() {
               {pendingAssignments.length} pending
             </span>
           </div>
-          <Progress value={progressPercent} label="Course completion" />
+          <Progress value={progressPercent} label="Assignment progress" />
         </div>
-        <Button
-          variant="secondary"
-          onClick={() => navigate("/student/courses")}
-          className="max-md:col-span-2 max-sm:col-auto"
-        >
-          Open courses <ArrowRight size={16} />
-        </Button>
+        <div className="flex flex-col sm:flex-row gap-2 max-md:col-span-2 max-sm:col-auto">
+          <Button
+            variant="secondary"
+            onClick={() => navigate("/student/assignments")}
+          >
+            View assignments <ArrowRight size={16} />
+          </Button>
+          <Button
+            variant="light"
+            onClick={() => navigate("/student/courses")}
+          >
+            Curriculum courses
+          </Button>
+        </div>
       </section>
     </main>
   );

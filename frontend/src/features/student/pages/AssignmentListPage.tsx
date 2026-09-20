@@ -1,17 +1,25 @@
-import React, { useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Award,
+  CheckCircle2,
+  Clock,
+  FileCheck,
+  ListChecks,
+  Search,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   Button,
   DataTable,
   PageHeader,
-  Section,
   StatusBadge,
   filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
-import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { EmptyState, ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import {
   pageCount,
@@ -19,50 +27,140 @@ import {
   useApiResource,
 } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
-import type {
-  Assignment,
-  AssignmentStatus,
-} from "@/features/assignments/types";
+import type { Assignment } from "@/features/assignments/types";
+
+type FilterTab = "all" | "pending" | "submitted" | "graded";
+
 export default function AssignmentListPage() {
   const navigate = useNavigate();
-  const [filters, setFilters] = useState<{
-    status: AssignmentStatus | "";
-    pageNumber: number;
-    pageSize: number;
-  }>({
-    status: "",
-    pageNumber: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
+  const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const [pageNumber, setPageNumber] = useState(1);
+  const pageSize = DEFAULT_PAGE_SIZE;
+
   const resource = useApiResource(
-    (signal) => assignmentsApi.list(filters, { signal }),
-    [filters.status, filters.pageNumber, filters.pageSize],
+    (signal) => assignmentsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
+    [],
   );
+
+  const assignments = pageItems<Assignment>(resource.data);
+
+  // Compute stats
+  const pendingCount = assignments.filter(
+    (a) => !a.currentSubmission || a.currentSubmission.status === "NotSubmitted",
+  ).length;
+
+  const submittedCount = assignments.filter(
+    (a) =>
+      a.currentSubmission &&
+      a.currentSubmission.status !== "NotSubmitted" &&
+      a.currentSubmission.status !== "Returned",
+  ).length;
+
+  const gradedCount = assignments.filter(
+    (a) => a.currentSubmission?.status === "Returned",
+  ).length;
+
+  // Filter items
+  const filteredAssignments = useMemo(() => {
+    return assignments.filter((item) => {
+      const matchesSearch =
+        item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.className.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (item.skillAreaName &&
+          item.skillAreaName.toLowerCase().includes(searchTerm.toLowerCase()));
+
+      if (!matchesSearch) return false;
+
+      if (activeTab === "pending") {
+        return !item.currentSubmission || item.currentSubmission.status === "NotSubmitted";
+      }
+      if (activeTab === "submitted") {
+        return (
+          item.currentSubmission &&
+          item.currentSubmission.status !== "NotSubmitted" &&
+          item.currentSubmission.status !== "Returned"
+        );
+      }
+      if (activeTab === "graded") {
+        return item.currentSubmission?.status === "Returned";
+      }
+      return true;
+    });
+  }, [assignments, searchTerm, activeTab]);
+
+  // Client-side pagination over fetched list
+  const totalFiltered = filteredAssignments.length;
+  const totalPages = Math.ceil(totalFiltered / pageSize) || 1;
+  const paginatedItems = filteredAssignments.slice(
+    (pageNumber - 1) * pageSize,
+    pageNumber * pageSize,
+  );
+
   const columns: DataTableColumn<Assignment>[] = [
     {
       key: "title",
-      label: "Assignment",
+      label: "Assignment & Class",
+      render: (row) => {
+        const isPastDue = row.isPastDue;
+        const isSubmitted =
+          row.currentSubmission && row.currentSubmission.status !== "NotSubmitted";
+        return (
+          <div className="grid gap-1 py-1">
+            <strong className="text-sm font-bold text-ink">{row.title}</strong>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+              <span>{row.className}</span>
+              <span>·</span>
+              <span className={isPastDue && !isSubmitted ? "text-red-600 font-medium" : ""}>
+                Due: {new Date(row.deadline).toLocaleDateString()}
+              </span>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "skillAreaName",
+      label: "Skill Area",
       render: (row) => (
-        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
-          <strong>{row.title}</strong>
-          <small>
-            {row.className} · Due {new Date(row.deadline).toLocaleString()}
-          </small>
-        </div>
+        <span className="text-xs font-semibold text-ink-muted">
+          {row.skillAreaName || "General English"}
+        </span>
       ),
     },
-    { key: "skillAreaName", label: "Skill area" },
     {
       key: "status",
       label: "Status",
-      render: (row) => <StatusBadge status={row.status || "Unknown"} />,
+      render: (row) => {
+        const isPastDue = row.isPastDue;
+        const sub = row.currentSubmission;
+        if (sub && sub.status !== "NotSubmitted") {
+          return <StatusBadge status={sub.status} />;
+        }
+        if (isPastDue) {
+          return (
+            <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700">
+              <AlertTriangle size={12} /> Overdue
+            </span>
+          );
+        }
+        return <StatusBadge status={row.status || "Published"} />;
+      },
     },
     {
-      key: "submission",
-      label: "Submission",
-      render: (row) => (
-        <StatusBadge status={row.currentSubmission?.status || "NotSubmitted"} />
-      ),
+      key: "evaluation",
+      label: "Score",
+      render: (row) => {
+        const grade = row.currentSubmission?.currentGrade;
+        if (grade && row.currentSubmission?.status === "Returned") {
+          return (
+            <span className="text-xs font-extrabold text-brand-900">
+              {grade.score} <span className="font-normal text-ink-subtle">/ {row.maxScore}</span>
+            </span>
+          );
+        }
+        return <span className="text-xs text-ink-subtle italic">—</span>;
+      },
     },
     {
       key: "actions",
@@ -70,69 +168,213 @@ export default function AssignmentListPage() {
       render: (row) => (
         <Button
           size="sm"
+          variant="secondary"
           icon={ArrowRight}
           onClick={() => navigate(`/student/assignments/${row.id}`)}
         >
-          Open
+          {row.currentSubmission?.status === "Returned" ? "Review" : "Open"}
         </Button>
       ),
     },
   ];
+
   return (
-    <>
+    <main className="grid gap-6">
       <PageHeader
-        eyebrow="STUDENT"
-        title="Assignments"
-        description="Open assignments and review your submission status."
+        eyebrow="STUDENT · COURSEWORK"
+        title="Assignments & tasks"
+        description="Track upcoming deadlines, submit your exercises, and review mentor evaluation results."
       />
-      <Section>
-        <select
-          className={filterControlClassName}
-          aria-label="Filter assignments by status"
-          value={filters.status}
-          onChange={(event) =>
-            setFilters((current) => ({
-              ...current,
-              status: event.target.value as AssignmentStatus | "",
-              pageNumber: 1,
-            }))
+
+      {/* Summary KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+            <ListChecks size={22} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+              Total assigned
+            </span>
+            <p className="text-2xl font-extrabold text-ink leading-tight">
+              {assignments.length}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--yellow-100)] text-[var(--yellow-800)]">
+            <Clock size={22} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+              Needs submission
+            </span>
+            <p className="text-2xl font-extrabold text-ink leading-tight">
+              {pendingCount}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700">
+            <FileCheck size={22} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+              Submitted / review
+            </span>
+            <p className="text-2xl font-extrabold text-ink leading-tight">
+              {submittedCount}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+            <Award size={22} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+              Graded & feedback
+            </span>
+            <p className="text-2xl font-extrabold text-ink leading-tight">
+              {gradedCount}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs and Search Controls */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line pb-4">
+        <div className="flex items-center gap-1.5 p-1 bg-[#f1f5f7] rounded-lg">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("all");
+              setPageNumber(1);
+            }}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === "all"
+                ? "bg-white text-brand-900 shadow-xs"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            All ({assignments.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("pending");
+              setPageNumber(1);
+            }}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === "pending"
+                ? "bg-white text-brand-900 shadow-xs"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            Pending ({pendingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("submitted");
+              setPageNumber(1);
+            }}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === "submitted"
+                ? "bg-white text-brand-900 shadow-xs"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            Submitted ({submittedCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("graded");
+              setPageNumber(1);
+            }}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === "graded"
+                ? "bg-white text-brand-900 shadow-xs"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            Graded ({gradedCount})
+          </button>
+        </div>
+
+        <div className="relative sm:w-72">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
+          <input
+            type="text"
+            className={filterControlClassName}
+            style={{ paddingLeft: "34px" }}
+            placeholder="Search assignments or classes..."
+            value={searchTerm}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPageNumber(1);
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      {resource.loading ? (
+        <SkeletonState />
+      ) : resource.error ? (
+        <ErrorState error={resource.error} onRetry={resource.reload} />
+      ) : paginatedItems.length > 0 ? (
+        <div className="space-y-4">
+          <DataTable
+            rows={paginatedItems}
+            columns={columns}
+            emptyTitle="No assignments found"
+          />
+          <Pagination
+            page={pageNumber}
+            totalPages={totalPages}
+            totalCount={totalFiltered}
+            pageSize={pageSize}
+            onChange={(newPage) => setPageNumber(newPage)}
+          />
+        </div>
+      ) : (
+        <EmptyState
+          title="No assignments found"
+          description={
+            searchTerm
+              ? "No assignments matched your search query."
+              : activeTab === "pending"
+              ? "Hooray! You don't have any pending assignments right now."
+              : "No assignments found in this category."
           }
-        >
-          <option value="">All statuses</option>
-          <option>Published</option>
-          <option>PastDue</option>
-          <option>Closed</option>
-        </select>
-        {resource.loading ? (
-          <SkeletonState />
-        ) : resource.error ? (
-          <ErrorState error={resource.error} onRetry={resource.reload} />
-        ) : (
-          <>
-            <DataTable
-              rows={pageItems(resource.data)}
-              columns={columns}
-              emptyTitle="No assignments found"
-            />
-            <Pagination
-              page={filters.pageNumber}
-              totalPages={pageCount(resource.data)}
-              totalCount={resource.data?.totalCount}
-              pageSize={filters.pageSize}
-              onChange={(pageNumber) =>
-                setFilters((current) => ({ ...current, pageNumber }))
-              }
-              onPageSizeChange={(pageSize) =>
-                setFilters((current) => ({
-                  ...current,
-                  pageSize,
-                  pageNumber: 1,
-                }))
-              }
-            />
-          </>
-        )}
-      </Section>
-    </>
+          action={
+            searchTerm ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearchTerm("");
+                  setPageNumber(1);
+                }}
+              >
+                Clear search
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                onClick={() => navigate("/student/courses")}
+              >
+                Explore courses
+              </Button>
+            )
+          }
+        />
+      )}
+    </main>
   );
 }
+

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import {
   AlertTriangle,
-  Calendar,
+  BookOpen,
+  CalendarClock,
   CheckCircle2,
   CircleDashed,
   HelpCircle,
   Pencil,
   Plus,
+  Users,
 } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button, EmptyState, Section, StatusBadge } from "@/components/ui";
@@ -27,6 +29,7 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { formatDate } from "@/shared/utils/date";
+import { cn } from "@/shared/utils/cn";
 
 export default function ProgramDetailPage() {
   const { programId } = useParams();
@@ -74,8 +77,15 @@ export default function ProgramDetailPage() {
   const readinessIssues = program.readinessIssues ?? [];
   const visibleReadinessIssues = readinessIssues.slice(0, 3);
 
+  // Derived stats
+  const enrollPct =
+    program.totalCapacity > 0
+      ? Math.round((program.activeEnrollmentsCount / program.totalCapacity) * 100)
+      : 0;
+
   return (
     <>
+      {/* ── Page header ──────────────────────────────────────────────── */}
       <div className="-mx-5 -mt-6 mb-6 border-b border-line bg-white sm:-mx-8 sm:-mt-8 px-5 pt-6 sm:px-8 sm:pt-8">
         <CoordinatorBreadcrumbs
           items={[
@@ -84,38 +94,107 @@ export default function ProgramDetailPage() {
           ]}
         />
         <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-extrabold text-ink">
                 {program.name}
               </h1>
               <StatusBadge status={program.status} />
             </div>
             {program.description ? (
-              <p className="mt-1.5 text-sm font-medium text-ink-muted">
+              <p className="mt-1 text-sm text-ink-muted">
                 {program.description}
               </p>
             ) : null}
-            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-medium text-ink-subtle">
-              <span className="flex items-center gap-2">
-                <span className="text-ink font-semibold">
-                  {program.courses.length}
-                </span>{" "}
-                Courses
-              </span>
-              <span className="flex items-center gap-2">
-                <span className="text-ink font-semibold">
-                  {program.classesCount}
-                </span>{" "}
-                Classes
-              </span>
-              <span className="flex items-center gap-2">
-                <span className="text-ink font-semibold">
-                  {program.activeEnrollmentsCount}
-                  {program.totalCapacity > 0 ? `/${program.totalCapacity}` : ""}
-                </span>{" "}
-                Enrolled
-              </span>
+            {/* Stats strip — labeled metric blocks */}
+            <div className="mt-5 flex flex-wrap gap-5">
+              <div className="grid gap-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink-subtle">
+                  Courses
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <BookOpen size={14} className="mb-0.5 shrink-0 text-brand-600" aria-hidden="true" />
+                  <span className="text-[22px] font-extrabold leading-none text-ink">
+                    {program.courses.length}
+                  </span>
+                  <span className="text-xs text-ink-subtle">
+                    {program.classesCount} {program.classesCount === 1 ? "class" : "classes"}
+                  </span>
+                </div>
+              </div>
+              <div className="w-px self-stretch bg-line" aria-hidden="true" />
+              <div className="grid min-w-[140px] gap-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink-subtle">
+                  Enrollment
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <Users size={14} className="mb-0.5 shrink-0 text-brand-600" aria-hidden="true" />
+                  <span
+                    className={cn(
+                      "text-[22px] font-extrabold leading-none",
+                      enrollPct >= 90 ? "text-[var(--orange-700)]" : "text-ink",
+                    )}
+                  >
+                    {program.activeEnrollmentsCount}
+                  </span>
+                  {program.totalCapacity > 0 && (
+                    <span className="text-xs text-ink-subtle">
+                      /{program.totalCapacity} · {enrollPct}%
+                    </span>
+                  )}
+                </div>
+                {program.totalCapacity > 0 && (
+                  <div
+                    className="mt-1 h-[4px] w-[120px] overflow-hidden rounded-full bg-[#e5eaed]"
+                    role="progressbar"
+                    aria-label={`${enrollPct}% enrolled`}
+                    aria-valuenow={enrollPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <span
+                      className={cn(
+                        "block h-full rounded-full",
+                        enrollPct >= 90
+                          ? "bg-[var(--orange-600)]"
+                          : enrollPct === 0
+                            ? "bg-[#d0dce5]"
+                            : "bg-brand-600",
+                      )}
+                      style={{ width: `${enrollPct}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="w-px self-stretch bg-line" aria-hidden="true" />
+              <div className="grid gap-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink-subtle">
+                  Upcoming
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <CalendarClock
+                    size={14}
+                    className={cn(
+                      "mb-0.5 shrink-0",
+                      program.upcomingSessionsCount > 0
+                        ? "text-brand-600"
+                        : "text-ink-subtle",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={cn(
+                      "text-[22px] font-extrabold leading-none",
+                      program.upcomingSessionsCount > 0
+                        ? "text-ink"
+                        : "text-ink-muted",
+                    )}
+                  >
+                    {program.upcomingSessionsCount}
+                  </span>
+                  <span className="text-xs text-ink-subtle">sessions</span>
+                </div>
+              </div>
             </div>
           </div>
           {program.status !== "Archived" ? (
@@ -172,8 +251,8 @@ export default function ProgramDetailPage() {
           />
         ) : (
           <div className="space-y-4">
-            <section className="overflow-hidden rounded-lg border border-line bg-white shadow-xs">
-              <div className="border-b border-line px-5 py-4">
+            <section className="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
+              <div className="border-b border-line bg-surface-muted/40 px-5 py-4">
                 <h2 className="m-0 text-base font-bold text-ink">
                   Courses in this program
                 </h2>
@@ -201,30 +280,40 @@ export default function ProgramDetailPage() {
           </div>
         )
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          {/* ── Operational Readiness ─────────────────────────────────── */}
           <section
-            className="grid gap-4 rounded-lg border border-line bg-white px-5 py-4 shadow-xs lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"
+            className="overflow-hidden rounded-xl border border-line bg-white shadow-sm"
             aria-labelledby="program-readiness-title"
           >
-            <div className="min-w-0">
+            <div
+              className={cn(
+                "border-b border-line px-5 py-3.5",
+                program.classesCount > 0 &&
+                  (program.classesMissingMentorCount > 0 ||
+                    program.classesMissingScheduleCount > 0)
+                  ? "bg-[#fff7f6]"
+                  : "bg-surface-muted/40",
+              )}
+            >
               <div className="flex items-center gap-2">
                 {program.classesCount === 0 ? (
                   <CircleDashed
                     className="shrink-0 text-ink-subtle"
-                    size={18}
+                    size={16}
                     aria-hidden="true"
                   />
                 ) : program.classesMissingMentorCount > 0 ||
                   program.classesMissingScheduleCount > 0 ? (
                   <AlertTriangle
                     className="shrink-0 text-[var(--red-700)]"
-                    size={18}
+                    size={16}
                     aria-hidden="true"
                   />
                 ) : (
                   <CheckCircle2
                     className="shrink-0 text-[var(--green-700)]"
-                    size={18}
+                    size={16}
                     aria-hidden="true"
                   />
                 )}
@@ -235,89 +324,110 @@ export default function ProgramDetailPage() {
                   Operational readiness
                 </h2>
               </div>
-              {program.classesCount === 0 ? (
-                <p className="mb-0 mt-1 text-[13px] text-ink-muted">
-                  No classes are available to evaluate yet. Add classes inside a
-                  course to begin delivery setup.
-                </p>
-              ) : program.classesMissingMentorCount > 0 ||
-                program.classesMissingScheduleCount > 0 ? (
-                <div className="mt-2 grid gap-2 text-[13px]">
-                  <p className="m-0 text-ink-muted">
-                    <strong className="font-semibold text-[var(--red-700)]">
-                      {program.classesMissingMentorCount} mentor issue
-                      {program.classesMissingMentorCount === 1 ? "" : "s"}
-                    </strong>
-                    <span aria-hidden="true"> · </span>
-                    <strong className="font-semibold text-[var(--red-700)]">
-                      {program.classesMissingScheduleCount} schedule issue
-                      {program.classesMissingScheduleCount === 1 ? "" : "s"}
-                    </strong>
-                  </p>
-                  {visibleReadinessIssues.length ? (
-                    <div className="flex flex-wrap gap-2">
-                      {visibleReadinessIssues.map((issue) => {
-                        const issueLabel = [
-                          issue.missingMentor ? "Mentor" : null,
-                          issue.missingSchedule ? "Schedule" : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" + ");
-
-                        return (
-                          <Link
-                            key={issue.classId}
-                            className="inline-flex min-w-0 items-center gap-2 rounded-md border border-[var(--red-200)] bg-[var(--red-50)] px-2.5 py-1.5 font-semibold text-ink transition-colors hover:border-[var(--red-300)] hover:bg-white"
-                            to={coordinatorRoutes.class(issue.classId)}
-                          >
-                            <span className="truncate">{issue.className}</span>
-                            <span className="shrink-0 text-[11px] font-medium text-[var(--red-700)]">
-                              {issueLabel}
-                            </span>
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                  <Link
-                    className="w-fit font-bold text-brand-700 hover:underline"
-                    to={`${coordinatorRoutes.classes}?programId=${program.id}`}
-                  >
-                    {readinessIssues.length > visibleReadinessIssues.length
-                      ? "View more readiness issues"
-                      : "View all program classes"}
-                  </Link>
-                </div>
-              ) : (
-                <p className="mb-0 mt-1 text-[13px] text-ink-muted">
-                  Every class has a mentor and recurring schedule configured.
-                </p>
-              )}
             </div>
+            <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_240px]">
+              {/* Left: readiness status */}
+              <div className="px-5 py-4">
+                {program.classesCount === 0 ? (
+                  <p className="m-0 text-[13px] text-ink-muted">
+                    No classes are available to evaluate yet. Add classes inside
+                    a course to begin delivery setup.
+                  </p>
+                ) : program.classesMissingMentorCount > 0 ||
+                  program.classesMissingScheduleCount > 0 ? (
+                  <div className="grid gap-3 text-[13px]">
+                    {/* Issue summary pills */}
+                    <div className="flex flex-wrap gap-2">
+                      {program.classesMissingMentorCount > 0 && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--red-200)] bg-[var(--red-50)] px-3 py-1 text-[12px] font-semibold text-[var(--red-700)]">
+                          <AlertTriangle size={11} aria-hidden="true" />
+                          {program.classesMissingMentorCount} mentor{" "}
+                          {program.classesMissingMentorCount === 1
+                            ? "issue"
+                            : "issues"}
+                        </span>
+                      )}
+                      {program.classesMissingScheduleCount > 0 && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--red-200)] bg-[var(--red-50)] px-3 py-1 text-[12px] font-semibold text-[var(--red-700)]">
+                          <AlertTriangle size={11} aria-hidden="true" />
+                          {program.classesMissingScheduleCount} schedule{" "}
+                          {program.classesMissingScheduleCount === 1
+                            ? "issue"
+                            : "issues"}
+                        </span>
+                      )}
+                    </div>
+                    {/* Class chips */}
+                    {visibleReadinessIssues.length ? (
+                      <div className="flex flex-wrap gap-2">
+                        {visibleReadinessIssues.map((issue) => {
+                          const issueLabel = [
+                            issue.missingMentor ? "Mentor" : null,
+                            issue.missingSchedule ? "Schedule" : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" + ");
 
-            <div className="flex min-w-[210px] items-center gap-3 border-line lg:border-l lg:pl-5">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
-                <Calendar size={18} aria-hidden="true" />
-              </div>
-              <div className="grid gap-0.5 text-[13px]">
-                <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink-subtle">
-                  Next session
-                </span>
-                {program.nextSessionDate && program.nextSessionStartTime ? (
-                  <strong className="font-semibold text-ink">
-                    {formatDate(program.nextSessionDate)} ·{" "}
-                    {program.nextSessionStartTime}
-                  </strong>
+                          return (
+                            <Link
+                              key={issue.classId}
+                              className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-[var(--red-200)] bg-white px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:border-[var(--red-300)] hover:bg-[var(--red-50)]"
+                              to={coordinatorRoutes.class(issue.classId)}
+                            >
+                              <span className="truncate">{issue.className}</span>
+                              <span className="shrink-0 rounded-full bg-[var(--red-100)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--red-700)]">
+                                {issueLabel}
+                              </span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                    <Link
+                      className="w-fit text-[13px] font-bold text-brand-700 hover:underline"
+                      to={`${coordinatorRoutes.classes}?programId=${program.id}`}
+                    >
+                      {readinessIssues.length > visibleReadinessIssues.length
+                        ? `View ${readinessIssues.length - visibleReadinessIssues.length} more issues →`
+                        : "View all program classes →"}
+                    </Link>
+                  </div>
                 ) : (
-                  <span className="font-medium text-ink-muted">
-                    No upcoming session
-                  </span>
+                  <p className="m-0 text-[13px] text-ink-muted">
+                    Every class has a mentor and recurring schedule configured.
+                  </p>
                 )}
+              </div>
+
+              {/* Right: next session */}
+              <div className="flex items-start gap-3 border-line px-5 py-4 lg:border-l">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+                  <CalendarClock size={17} aria-hidden="true" />
+                </div>
+                <div className="grid gap-1">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink-subtle">
+                    Next session
+                  </span>
+                  {program.nextSessionDate && program.nextSessionStartTime ? (
+                    <>
+                      <strong className="text-[13px] font-semibold text-ink">
+                        {formatDate(program.nextSessionDate)}
+                      </strong>
+                      <span className="text-xs text-ink-muted">
+                        {program.nextSessionStartTime}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[13px] font-medium text-ink-muted">
+                      No upcoming session
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </section>
 
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3 lg:gap-8">
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3 lg:gap-6">
             <div className="lg:col-span-2">
               <Section
                 title="Courses in this program"
@@ -366,8 +476,8 @@ export default function ProgramDetailPage() {
               </Section>
             </div>
 
-            <div className="lg:col-span-1 space-y-6">
-              <aside className="rounded-lg border border-line bg-white/80 px-5 py-5">
+            <div className="space-y-5 lg:col-span-1">
+              <aside className="rounded-xl border border-line bg-white px-5 py-5 shadow-sm">
                 <h2 className="mb-4 text-sm font-bold text-ink">
                   Program information
                 </h2>
@@ -378,7 +488,8 @@ export default function ProgramDetailPage() {
                       {program.startDate
                         ? formatDate(program.startDate)
                         : "TBD"}{" "}
-                      – {program.endDate ? formatDate(program.endDate) : "TBD"}
+                      –{" "}
+                      {program.endDate ? formatDate(program.endDate) : "TBD"}
                     </dd>
                   </div>
                   <div>
@@ -398,6 +509,47 @@ export default function ProgramDetailPage() {
                     <dd>{program.hopeSchoolLink || "Not set"}</dd>
                   </div>
                 </dl>
+
+                {/* Enrollment summary */}
+                {program.totalCapacity > 0 && (
+                  <>
+                    <div className="my-4 border-t border-line" />
+                    <div className="grid gap-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold uppercase tracking-wider text-ink-subtle">
+                          Capacity
+                        </span>
+                        <span className="font-semibold text-ink">
+                          {program.activeEnrollmentsCount}/{program.totalCapacity}{" "}
+                          enrolled
+                        </span>
+                      </div>
+                      <div
+                        className="h-[6px] overflow-hidden rounded-full bg-[#e5eaed]"
+                        role="progressbar"
+                        aria-label={`${enrollPct}% capacity filled`}
+                        aria-valuenow={enrollPct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <span
+                          className={cn(
+                            "block h-full rounded-full",
+                            enrollPct >= 90
+                              ? "bg-[var(--orange-600)]"
+                              : enrollPct === 0
+                                ? "bg-[#d0dce5]"
+                                : "bg-brand-600",
+                          )}
+                          style={{ width: `${enrollPct}%` }}
+                        />
+                      </div>
+                      <p className="m-0 text-xs text-ink-subtle">
+                        {enrollPct}% of total capacity across all classes
+                      </p>
+                    </div>
+                  </>
+                )}
               </aside>
             </div>
           </div>

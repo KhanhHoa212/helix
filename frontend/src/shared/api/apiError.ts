@@ -1,5 +1,7 @@
 import axios from "axios";
 
+export const isAxiosError = axios.isAxiosError;
+
 interface ProblemDetails {
   title?: string;
   detail?: string;

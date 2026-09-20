@@ -23,6 +23,18 @@ export interface UserListParams extends PaginationParams {
   createdTo?: string;
 }
 
+export interface UserSummary {
+  totalUsers: number;
+  activeUsers: number;
+  pendingUsers: number;
+  inactiveUsers: number;
+  adminCount: number;
+  coordinatorCount: number;
+  mentorCount: number;
+  studentCount: number;
+  hopeSchoolRepresentativeCount: number;
+}
+
 export interface CreateUserInput {
   fullName: string;
   email: string;

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pencil, UserPlus } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Calendar, Pencil, UserPlus } from "lucide-react";
 import {
   Button,
   DataTable,
@@ -43,6 +44,7 @@ import {
 import { useAuth } from "@/features/auth/AuthContext";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
+import { formatDate } from "@/shared/utils/date";
 import type { FeedbackMessage } from "@/shared/types/api";
 
 function toDayStartIso(date: string): string | undefined {
@@ -74,10 +76,21 @@ export default function UserManagementPage() {
     pageNumber: 1,
     pageSize: DEFAULT_PAGE_SIZE,
   });
+  const [searchParams, setSearchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
+  const isCreateOpen = showCreate || searchParams.get("create") === "true";
   const [editingUser, setEditingUser] = useState<UserDto | null>(null);
   const [target, setTarget] = useState<UserDto | null>(null);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
+
+  const closeCreate = () => {
+    setShowCreate(false);
+    if (searchParams.get("create")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("create");
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const dateRangeInvalid =
     filters.createdFrom !== "" &&
@@ -123,7 +136,7 @@ export default function UserManagementPage() {
         role: data.role,
         phone: data.phone || null,
       });
-      setShowCreate(false);
+      closeCreate();
       setNotice({ tone: "success", text: "User created." });
     } catch (error) {
       setNotice({
@@ -173,45 +186,110 @@ export default function UserManagementPage() {
   };
 
   const columns: DataTableColumn<UserDto>[] = [
-    { key: "id", label: "ID" },
+    {
+      key: "id",
+      label: "ID",
+      width: "60px",
+      render: (row) => (
+        <span className="font-mono text-xs text-ink-subtle font-medium">#{row.id}</span>
+      ),
+    },
     {
       key: "fullName",
-      label: "Name",
-      render: (row) => (
-        <div className="grid gap-1 [&>small]:text-[11px] [&>small]:text-ink-subtle [&>strong]:text-[13px] [&>strong]:text-ink">
-          <strong>{row.fullName}</strong>
-          <small>{row.email}</small>
-        </div>
-      ),
+      label: "User",
+      width: "28%",
+      render: (row) => {
+        const isCurrent = authUser?.id === row.id;
+        return (
+          <div className="grid gap-0.5 min-w-0 pr-2">
+            <div className="flex items-center gap-1.5">
+              <strong className="text-[13px] text-ink truncate font-semibold">{row.fullName}</strong>
+              {isCurrent && (
+                <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded border border-brand-200 shrink-0">
+                  You
+                </span>
+              )}
+            </div>
+            <small className="text-[11px] text-ink-muted truncate">{row.email}</small>
+          </div>
+        );
+      },
     },
     {
       key: "role",
       label: "Role",
-      render: (row) => <UserRoleBadge role={row.role} />,
+      width: "16%",
+      align: "center",
+      render: (row) => (
+        <div className="flex justify-center">
+          <UserRoleBadge role={row.role} />
+        </div>
+      ),
     },
     {
       key: "status",
       label: "Status",
-      render: (row) => <UserStatusBadge status={row.status} />,
+      width: "12%",
+      align: "center",
+      render: (row) => (
+        <div className="flex justify-center">
+          <UserStatusBadge status={row.status} />
+        </div>
+      ),
+    },
+    {
+      key: "phone",
+      label: "Phone",
+      width: "14%",
+      align: "center",
+      render: (row) => (
+        <span className="text-xs text-ink-muted font-mono whitespace-nowrap">
+          {row.phone || <span className="text-ink-subtle">—</span>}
+        </span>
+      ),
+    },
+    {
+      key: "createdAt",
+      label: "Joined",
+      width: "13%",
+      align: "center",
+      render: (row) => (
+        <span className="text-xs text-ink-muted whitespace-nowrap">
+          {formatDate(row.createdAt)}
+        </span>
+      ),
     },
     {
       key: "actions",
       label: "Actions",
-      render: (row) => (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={Pencil}
-            onClick={() => setEditingUser(row)}
-          >
-            Edit
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => setTarget(row)}>
-            {row.status === "Active" ? "Deactivate" : "Activate"}
-          </Button>
-        </div>
-      ),
+      width: "17%",
+      align: "center",
+      render: (row) => {
+        const isSelf = authUser?.id === row.id;
+        return (
+          <div className="flex items-center justify-center gap-1.5">
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={Pencil}
+              onClick={() => setEditingUser(row)}
+              className="text-xs h-8 px-2.5"
+            >
+              Edit
+            </Button>
+            <Button
+              size="sm"
+              variant={row.status === "Active" ? "secondary" : "primary"}
+              disabled={isSelf}
+              title={isSelf ? "You cannot deactivate your own account" : undefined}
+              onClick={() => setTarget(row)}
+              className="text-xs h-8 px-2.5"
+            >
+              {row.status === "Active" ? "Deactivate" : "Activate"}
+            </Button>
+          </div>
+        );
+      },
     },
   ];
 
@@ -260,25 +338,38 @@ export default function UserManagementPage() {
               <option key={status}>{status}</option>
             ))}
           </select>
-          <input
-            type="date"
-            className={filterControlClassName}
-            aria-label="Filter by created from date"
-            value={filters.createdFrom}
-            max={filters.createdTo || undefined}
-            onChange={(event) => changeFilter("createdFrom", event.target.value)}
-          />
-          <input
-            type="date"
-            className={filterControlClassName}
-            aria-label="Filter by created to date"
-            value={filters.createdTo}
-            min={filters.createdFrom || undefined}
-            onChange={(event) => changeFilter("createdTo", event.target.value)}
-          />
-          <Button size="sm" variant="ghost" onClick={resetFilters}>
-            Clear filters
-          </Button>
+
+          <div className="flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 h-[38px] text-xs shadow-2xs">
+            <Calendar size={14} className="text-ink-subtle shrink-0" />
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">From:</span>
+            <input
+              type="date"
+              className="bg-transparent border-0 text-xs text-ink focus:outline-none p-0 cursor-pointer"
+              aria-label="Filter by created from date"
+              value={filters.createdFrom}
+              max={filters.createdTo || undefined}
+              onChange={(event) => changeFilter("createdFrom", event.target.value)}
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 h-[38px] text-xs shadow-2xs">
+            <Calendar size={14} className="text-ink-subtle shrink-0" />
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">To:</span>
+            <input
+              type="date"
+              className="bg-transparent border-0 text-xs text-ink focus:outline-none p-0 cursor-pointer"
+              aria-label="Filter by created to date"
+              value={filters.createdTo}
+              min={filters.createdFrom || undefined}
+              onChange={(event) => changeFilter("createdTo", event.target.value)}
+            />
+          </div>
+
+          {(filters.searchTerm || filters.role || filters.status || filters.createdFrom || filters.createdTo) && (
+            <Button size="sm" variant="ghost" onClick={resetFilters}>
+              Clear filters
+            </Button>
+          )}
         </div>
         {dateRangeInvalid ? (
           <p
@@ -303,6 +394,7 @@ export default function UserManagementPage() {
               rows={pageItems(usersQuery.data)}
               emptyTitle="No users found"
               emptyText="Try changing the current filters."
+              tableLayout="fixed"
             />
             <Pagination
               page={filters.pageNumber}
@@ -324,9 +416,9 @@ export default function UserManagementPage() {
         )}
       </Section>
       <UserFormModal
-        isOpen={showCreate}
+        isOpen={isCreateOpen}
         isSubmitting={createUser.isPending}
-        onClose={() => setShowCreate(false)}
+        onClose={closeCreate}
         onSubmit={handleCreate}
       />
       <EditUserModal

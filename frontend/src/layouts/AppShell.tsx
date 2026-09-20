@@ -25,7 +25,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
-import { Bot, ClipboardList } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UserRole } from "@/features/auth/types";
 import { cn } from "@/shared/utils/cn";
@@ -68,14 +67,9 @@ const navByRole: Record<PortalKey, NavItem[]> = {
   student: [
     { to: "/student", label: "Today", icon: LayoutDashboard },
     { to: "/student/courses", label: "Courses", icon: BookOpen },
-    {
-      to: "/student/learning-profile",
-      label: "Learning profile",
-      icon: UserRound,
-    },
-    { to: "/student/sessions", label: "Sessions", icon: CalendarDays },
-    { to: "/student/timetable", label: "Weekly schedule", icon: CalendarDays },
+    { to: "/student/sessions", label: "Schedule", icon: CalendarDays },
     { to: "/student/assignments", label: "Assignments", icon: ListChecks },
+    { to: "/student/grades", label: "Grades", icon: ClipboardCheck },
   ],
   "hope-school": [
     { to: "/hope-school", label: "Overview", icon: LayoutDashboard },
@@ -96,15 +90,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { user, role: accountRole, logout, getDefaultRouteForRole } = useAuth();
   const role: PortalKey = accountRole ? roleKeys[accountRole] : "student";
   const nav = useMemo(
-    () => [
-      ...navByRole[role],
-      ...(role === "student"
-        ? [
-            { to: "/student/ai", label: "AI Practice", icon: Bot },
-            { to: "/student/assessments", label: "Tests", icon: ClipboardList },
-          ]
-        : []),
-    ],
+    () => navByRole[role],
     [role],
   );
   const initials = (user?.fullName || user?.email || "User")
@@ -131,7 +117,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
       nav.find(
         (item) =>
           location.pathname === item.to ||
-          (item.to !== `/${role}` && location.pathname.startsWith(item.to)),
+          (item.to !== `/${role}` && location.pathname.startsWith(item.to)) ||
+          (item.to === "/student/sessions" &&
+            location.pathname === "/student/timetable"),
       ) || nav[0],
     [location.pathname, nav, role],
   );
@@ -209,22 +197,28 @@ export default function AppShell({ children }: { children: ReactNode }) {
             className="ml-2.5 flex self-stretch items-stretch gap-1 max-xl:ml-0 max-[1080px]:hidden"
             aria-label="Primary navigation"
           >
-            {nav.map(({ to, label }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === `/${role}`}
-                className={({ isActive }) =>
-                  cn(
-                    "relative flex min-w-[86px] items-center justify-center whitespace-nowrap px-3.5 text-[13px] font-semibold text-ink-muted no-underline hover:bg-brand-50 hover:text-brand-800 max-xl:min-w-[72px] max-xl:px-2.5",
-                    isActive &&
-                      "font-extrabold text-brand-900 after:absolute after:inset-x-3.5 after:bottom-[-1px] after:h-1 after:bg-brand-600 after:content-['']",
-                  )
-                }
-              >
-                {label}
-              </NavLink>
-            ))}
+            {nav.map(({ to, label }) => {
+              const isItemActive =
+                location.pathname === to ||
+                (to !== `/${role}` && location.pathname.startsWith(to)) ||
+                (to === "/student/sessions" && location.pathname === "/student/timetable");
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={to === `/${role}`}
+                  className={({ isActive }) =>
+                    cn(
+                      "relative flex min-w-[86px] items-center justify-center whitespace-nowrap px-3.5 text-[13px] font-semibold text-ink-muted no-underline hover:bg-brand-50 hover:text-brand-800 max-xl:min-w-[72px] max-xl:px-2.5",
+                      (isActive || isItemActive) &&
+                        "font-extrabold text-brand-900 after:absolute after:inset-x-3.5 after:bottom-[-1px] after:h-1 after:bg-brand-600 after:content-['']",
+                    )
+                  }
+                >
+                  {label}
+                </NavLink>
+              );
+            })}
           </nav>
 
           <div className="ml-auto flex min-w-0 items-center gap-[7px]">
@@ -251,7 +245,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
               aria-label="Notifications"
             >
               <Bell size={19} />
-              <i className="absolute right-[7px] top-[7px] h-[7px] w-[7px] rounded-full border-2 border-white bg-accent-600" />
             </button>
             <div className="relative" ref={roleMenuRef}>
               <button
@@ -293,6 +286,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
                       </small>
                     </span>
                   </button>
+                  {accountRole === "Student" && (
+                    <button
+                      className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-[9px] rounded-[3px] border-0 bg-transparent px-[9px] py-2 text-left text-xs text-ink-muted hover:bg-brand-50 hover:text-brand-900"
+                      onClick={() => navigateShared("/student/learning-profile")}
+                    >
+                      <BookOpen size={16} />
+                      <span className="grid gap-0.5">
+                        <strong className="text-xs">Learning profile</strong>
+                        <small className="text-[10px] text-ink-subtle">
+                          Study goals & preferences
+                        </small>
+                      </span>
+                    </button>
+                  )}
                   <button
                     className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-[9px] rounded-[3px] border-0 bg-transparent px-[9px] py-2 text-left text-xs text-ink-muted hover:bg-brand-50 hover:text-brand-900"
                     onClick={async () => {
@@ -339,12 +346,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 to={to}
                 end={to === `/${role}`}
                 onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  cn(
+                className={({ isActive }) => {
+                  const isItemActive =
+                    isActive ||
+                    location.pathname === to ||
+                    (to !== `/${role}` && location.pathname.startsWith(to)) ||
+                    (to === "/student/sessions" &&
+                      location.pathname === "/student/timetable");
+                  return cn(
                     "grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline",
-                    isActive && "text-brand-800",
-                  )
-                }
+                    isItemActive && "text-brand-800",
+                  );
+                }}
               >
                 <Icon size={19} />
                 <span>{label}</span>
@@ -359,6 +372,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <Bell size={19} />
               <span>Notifications</span>
             </NavLink>
+            {accountRole === "Student" && (
+              <NavLink
+                className="grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline"
+                to="/student/learning-profile"
+                onClick={() => setMobileOpen(false)}
+              >
+                <BookOpen size={19} />
+                <span>Learning profile</span>
+                <ChevronRight size={17} />
+              </NavLink>
+            )}
             <NavLink
               className="grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline"
               to="/profile"

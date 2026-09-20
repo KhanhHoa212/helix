@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, Field, InlineNotice, Modal } from "@/components/ui";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import type { RecurringScheduleInput } from "@/features/coordinator/types";
@@ -24,7 +24,10 @@ interface ScheduleForm {
   notes: string;
 }
 
-function initialForm(startDate?: string | null, endDate?: string | null): ScheduleForm {
+function initialForm(
+  startDate?: string | null,
+  endDate?: string | null,
+): ScheduleForm {
   return {
     startDate: startDate || "",
     endDate: endDate || "",
@@ -59,12 +62,6 @@ export default function ClassScheduleDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
-    setForm(initialForm(startDate, endDate));
-    setError("");
-  }, [classId, endDate, open, startDate]);
-
   const toggleDay = (day: string) =>
     setForm((current) => ({
       ...current,
@@ -74,12 +71,7 @@ export default function ClassScheduleDialog({
     }));
 
   const generate = async () => {
-    if (
-      busy ||
-      !form.startDate ||
-      !form.endDate ||
-      !form.daysOfWeek.length
-    )
+    if (busy || !form.startDate || !form.endDate || !form.daysOfWeek.length)
       return;
     setBusy(true);
     setError("");

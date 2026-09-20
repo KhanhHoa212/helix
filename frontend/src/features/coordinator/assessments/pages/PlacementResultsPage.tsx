@@ -15,11 +15,12 @@ import {
 } from 'lucide-react'
 import { Button, Card, Input, SlidePanel } from '@/components/ui'
 import { assessmentAdminApi } from '../api/assessmentAdminApi'
-import { coordinatorApi } from '../../api/coordinatorApi'
+import { classesApi } from '../../api/classesApi'
+import { coursesApi } from '../../api/coursesApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
-import { ROUTES } from '@/shared/constants'
 import { formatDate } from '@/shared/utils/date'
-import { cn } from '@/shared/utils'
+import { cn } from '@/shared/utils/cn'
+import { assessmentRoutes } from '../paths'
 import { CEFR_DESCRIPTION, CEFR_LABEL } from '../types'
 import type { CourseLevel, PlacementOverviewRow, PlacementProgressStatus } from '../types'
 
@@ -79,8 +80,8 @@ export function PlacementResultsPage() {
     queryKey: ['coord-placement-suggestions', selected?.studentId, detailQuery.data?.suggestedLevel],
     queryFn: async () => {
       const [classes, courses] = await Promise.all([
-        coordinatorApi.getClasses({ pageNumber: 1, pageSize: 100 }),
-        coordinatorApi.getCourses({ pageNumber: 1, pageSize: 100 }),
+        classesApi.list({ pageNumber: 1, pageSize: 100 }),
+        coursesApi.list({ pageNumber: 1, pageSize: 100 }),
       ])
       const levelByCourse = new Map(courses.items.map((c) => [c.id, c.level]))
       return classes.items
@@ -412,7 +413,7 @@ export function PlacementResultsPage() {
                         {c.mentorName ? ` · ${c.mentorName}` : ''}
                       </p>
                     </div>
-                    <Link to={ROUTES.COORDINATOR_CLASSES} className="shrink-0">
+                    <Link to={assessmentRoutes.classes} className="shrink-0">
                       <Button size="sm" variant="outline">Xếp lớp</Button>
                     </Link>
                   </div>

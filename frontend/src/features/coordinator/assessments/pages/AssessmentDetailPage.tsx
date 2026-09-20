@@ -6,8 +6,8 @@ import { ArrowDown, ArrowLeft, ArrowUp, Pencil, Plus, Send, AlertCircle, RotateC
 import { Button, Card, ConfirmDialog, Input } from '@/components/ui'
 import { assessmentAdminApi } from '../api/assessmentAdminApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
-import { ROUTES } from '@/shared/constants'
-import { cn } from '@/shared/utils'
+import { cn } from '@/shared/utils/cn'
+import { assessmentRoutes } from '../paths'
 import type { AdminQuestionDto, CourseLevel, QuestionType } from '../types'
 
 interface OptionDraft {
@@ -326,7 +326,7 @@ export function AssessmentDetailPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-left">
-      <Link to={ROUTES.COORDINATOR_ASSESSMENTS}>
+      <Link to={assessmentRoutes.list}>
         <Button variant="ghost" size="sm" leadingIcon={<ArrowLeft className="w-4 h-4" />}>
           Về danh sách đề
         </Button>

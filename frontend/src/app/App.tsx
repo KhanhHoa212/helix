@@ -1,36 +1,612 @@
-import { BrowserRouter } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Toaster } from 'sonner'
-import { GoogleOAuthProvider } from '@react-oauth/google'
-import AppRoutes from '@/app/routes'
-import { AuthProvider } from '@/features/auth'
+import { lazy, Suspense, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Navigate, Route, Routes } from "react-router-dom";
+import AppShell from "@/layouts/AppShell";
+import { AuthProvider } from "@/features/auth/AuthContext";
+import ProtectedRoute from "@/features/auth/ProtectedRoute";
+import {
+  LoadingState,
+  UnauthorizedState,
+  UnavailableState,
+} from "@/components/common/AsyncStates";
+import type { AuthSession, UserRole } from "@/features/auth/types";
+
+const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
+const PublicLandingPage = lazy(
+  () => import("@/pages/shared/PublicLandingPage"),
+);
+const ProfileSettingsPage = lazy(
+  () => import("@/pages/shared/ProfileSettingsPage"),
+);
+const NotificationCenterPage = lazy(
+  () => import("@/pages/shared/NotificationCenterPage"),
+);
+const ExperienceHubPage = lazy(
+  () => import("@/pages/shared/ExperienceHubPage"),
+);
+const WeeklyTimetablePage = lazy(
+  () => import("@/features/sessions/pages/WeeklyTimetablePage"),
+);
+const AdminDashboardPage = lazy(
+  () => import("@/features/admin/pages/AdminDashboardPage"),
+);
+const UserManagementPage = lazy(
+  () => import("@/features/admin/pages/UserManagementPage"),
+);
+const CreateEditUserPage = lazy(
+  () => import("@/features/admin/pages/CreateEditUserPage"),
+);
+const BulkImportUsersPage = lazy(
+  () => import("@/features/admin/pages/BulkImportUsersPage"),
+);
+const SystemConfigurationPage = lazy(
+  () => import("@/features/admin/pages/SystemConfigurationPage"),
+);
+const AuditLogPage = lazy(() => import("@/features/admin/pages/AuditLogPage"));
+const CoordinatorDashboardPage = lazy(
+  () => import("@/features/coordinator/pages/CoordinatorDashboardPage"),
+);
+const ProgramsPage = lazy(
+  () => import("@/features/coordinator/pages/ProgramsPage"),
+);
+const ProgramDetailPage = lazy(
+  () => import("@/features/coordinator/pages/ProgramDetailPage"),
+);
+const CoursesPage = lazy(
+  () => import("@/features/coordinator/pages/CoursesPage"),
+);
+const ClassesPage = lazy(
+  () => import("@/features/coordinator/pages/ClassesPage"),
+);
+const EnrollmentPage = lazy(
+  () => import("@/features/coordinator/pages/EnrollmentPage"),
+);
+const MentorDashboardPage = lazy(
+  () => import("@/features/mentor/pages/MentorDashboardPage"),
+);
+const MyClassesPage = lazy(
+  () => import("@/features/mentor/pages/MyClassesPage"),
+);
+const ClassDetailPage = lazy(
+  () => import("@/features/mentor/pages/ClassDetailPage"),
+);
+const SessionDetailPage = lazy(
+  () => import("@/features/mentor/pages/SessionDetailPage"),
+);
+const AttendancePage = lazy(
+  () => import("@/features/mentor/pages/AttendancePage"),
+);
+const MaterialsPage = lazy(
+  () => import("@/features/mentor/pages/MaterialsPage"),
+);
+const AssignmentsPage = lazy(
+  () => import("@/features/mentor/pages/AssignmentsPage"),
+);
+const GradingPage = lazy(() => import("@/features/mentor/pages/GradingPage"));
+const StudentDashboardPage = lazy(
+  () => import("@/features/student/pages/StudentDashboardPage"),
+);
+const HopeSchoolDashboardPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
+);
+const MyCoursesPage = lazy(
+  () => import("@/features/student/pages/MyCoursesPage"),
+);
+const SessionsPage = lazy(
+  () => import("@/features/student/pages/SessionsPage"),
+);
+const AssignmentListPage = lazy(
+  () => import("@/features/student/pages/AssignmentListPage"),
+);
+const AssignmentDetailPage = lazy(
+  () => import("@/features/student/pages/AssignmentDetailPage"),
+);
+const GradeFeedbackPage = lazy(
+  () => import("@/features/student/pages/GradeFeedbackPage"),
+);
+const LearningProfilePage = lazy(
+  () => import("@/features/student/pages/LearningProfilePage"),
+);
+const PlacementIntroPage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementIntroPage").then(
+    ({ PlacementIntroPage: page }) => ({ default: page }),
+  ),
+);
+const PlacementTakePage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementTakePage").then(
+    ({ PlacementTakePage: page }) => ({ default: page }),
+  ),
+);
+const PlacementResultPage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementResultPage").then(
+    ({ PlacementResultPage: page }) => ({ default: page }),
+  ),
+);
+const AssessmentsManagementPage = lazy(() =>
+  import(
+    "@/features/coordinator/assessments/pages/AssessmentsManagementPage"
+  ).then(({ AssessmentsManagementPage: page }) => ({ default: page })),
+);
+const AssessmentDetailPage = lazy(() =>
+  import("@/features/coordinator/assessments/pages/AssessmentDetailPage").then(
+    ({ AssessmentDetailPage: page }) => ({ default: page }),
+  ),
+);
+const PlacementResultsPage = lazy(() =>
+  import("@/features/coordinator/assessments/pages/PlacementResultsPage").then(
+    ({ PlacementResultsPage: page }) => ({ default: page }),
+  ),
+);
+
+const roles: Record<string, UserRole[]> = {
+  admin: ["Admin"],
+  coordinator: ["Coordinator"],
+  mentor: ["Mentor"],
+  student: ["Student"],
+  hopeSchool: ["HopeSchoolRepresentative"],
+};
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
       refetchOnWindowFocus: false,
+      retry: false,
+      staleTime: 30_000,
     },
+    mutations: { retry: false },
   },
-})
+});
+const Shell = ({ children, view }: { children: ReactNode; view: string }) => (
+  <AppShell>
+    <div
+      className="relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
+      data-view={view}
+    >
+      {children}
+    </div>
+  </AppShell>
+);
+const Guarded = ({
+  allow,
+  view,
+  children,
+}: {
+  allow: UserRole[];
+  view: string;
+  children: ReactNode;
+}) => (
+  <ProtectedRoute roles={allow}>
+    <Shell view={view}>{children}</Shell>
+  </ProtectedRoute>
+);
 
-const GOOGLE_CLIENT_ID =
-  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-  '887136538240-hb0d72vta2evleedcfnetno9hlk72r2k.apps.googleusercontent.com'
-
-function App() {
+function AppRoutes() {
   return (
-    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <AuthProvider>
-            <AppRoutes />
-            <Toaster richColors position="top-right" />
-          </AuthProvider>
-        </BrowserRouter>
-      </QueryClientProvider>
-    </GoogleOAuthProvider>
-  )
+    <Routes>
+      <Route path="/" element={<Navigate to="/welcome" replace />} />
+      <Route path="/welcome" element={<PublicLandingPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/forgot-password"
+        element={
+          <UnavailableState
+            title="Password recovery is unavailable"
+            description="No password-recovery service is currently provided."
+          />
+        }
+      />
+      <Route
+        path="/first-login"
+        element={
+          <UnavailableState
+            title="Profile setup is unavailable"
+            description="Sign in to continue with your existing account."
+          />
+        }
+      />
+      <Route path="/unauthorized" element={<UnauthorizedState />} />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <Shell view="shared-profile">
+              <ProfileSettingsPage />
+            </Shell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/notifications"
+        element={
+          <ProtectedRoute>
+            <Shell view="shared-notifications">
+              <NotificationCenterPage />
+            </Shell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <Guarded allow={roles.admin} view="admin-overview">
+            <AdminDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/users"
+        element={
+          <Guarded allow={roles.admin} view="admin-users">
+            <UserManagementPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/users/new"
+        element={
+          <Guarded allow={roles.admin} view="admin-user-form">
+            <CreateEditUserPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/users/:userId/edit"
+        element={
+          <Guarded allow={roles.admin} view="admin-user-form">
+            <CreateEditUserPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/users/import"
+        element={
+          <Guarded allow={roles.admin} view="admin-user-import">
+            <BulkImportUsersPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/config"
+        element={
+          <Guarded allow={roles.admin} view="admin-config">
+            <SystemConfigurationPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/timetable"
+        element={
+          <Guarded allow={roles.admin} view="admin-timetable">
+            <UnavailableState
+              title="System schedule is unavailable"
+              description="No administrator session-query endpoint is currently provided."
+            />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/audit"
+        element={
+          <Guarded allow={roles.admin} view="admin-audit">
+            <AuditLogPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-overview">
+            <CoordinatorDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/programs"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-programs">
+            <ProgramsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/programs/:programId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-program-detail">
+            <ProgramDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/courses"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-courses">
+            <CoursesPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/classes"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-classes">
+            <ClassesPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/enrollment"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-enrollment">
+            <EnrollmentPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/sessions"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-sessions">
+            <WeeklyTimetablePage role="Coordinator" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/assessments"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-assessments">
+            <AssessmentsManagementPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/assessments/:assessmentId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-assessment-detail">
+            <AssessmentDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/assessments/results"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-placement-results">
+            <PlacementResultsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/timetable"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-sessions">
+            <Navigate to="/coordinator/sessions" replace />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-overview">
+            <MentorDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/classes"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-classes">
+            <MyClassesPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/classes/:classId"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-class-detail">
+            <ClassDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/session/:sessionId?"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-session">
+            <SessionDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/attendance/:sessionId?"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-attendance">
+            <AttendancePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/materials"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-materials">
+            <MaterialsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/assignments"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-assignments">
+            <AssignmentsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/grading"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-grading">
+            <GradingPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/timetable"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-timetable">
+            <WeeklyTimetablePage role="Mentor" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/meet"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-meet">
+            <ExperienceHubPage mode="meet" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student"
+        element={
+          <Guarded allow={roles.student} view="student-overview">
+            <StudentDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/courses"
+        element={
+          <Guarded allow={roles.student} view="student-courses">
+            <MyCoursesPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/learning-profile"
+        element={
+          <Guarded allow={roles.student} view="student-profile">
+            <LearningProfilePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement"
+        element={
+          <Guarded allow={roles.student} view="student-placement">
+            <PlacementIntroPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement/take/:attemptId"
+        element={
+          <Guarded allow={roles.student} view="student-placement-take">
+            <PlacementTakePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement/attempt/:attemptId/result"
+        element={
+          <Guarded allow={roles.student} view="student-placement-result">
+            <PlacementResultPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/sessions"
+        element={
+          <Guarded allow={roles.student} view="student-sessions">
+            <SessionsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/timetable"
+        element={
+          <Guarded allow={roles.student} view="student-timetable">
+            <WeeklyTimetablePage role="Student" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/assignments"
+        element={
+          <Guarded allow={roles.student} view="student-assignments">
+            <AssignmentListPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/assignments/:assignmentId"
+        element={
+          <Guarded allow={roles.student} view="student-assignment-detail">
+            <AssignmentDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/grades/:assignmentId"
+        element={
+          <Guarded allow={roles.student} view="student-grade-feedback">
+            <GradeFeedbackPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/ai/*"
+        element={
+          <Guarded allow={roles.student} view="student-ai">
+            <UnavailableState title="AI Practice is unavailable" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/assessments"
+        element={
+          <Guarded allow={roles.student} view="student-assessments">
+            <UnavailableState title="Assessments are unavailable" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/wallet"
+        element={
+          <Guarded allow={roles.student} view="student-wallet">
+            <UnavailableState title="Payments are unavailable" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school">
+            <HopeSchoolDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="*"
+        element={
+          <UnavailableState
+            title="Page not found"
+            description="The page you requested does not exist."
+          />
+        }
+      />
+    </Routes>
+  );
 }
 
-export default App
+export default function App({
+  initialSession,
+  restore = true,
+}: {
+  initialSession?: AuthSession | null;
+  restore?: boolean;
+}) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider initialSession={initialSession} restore={restore}>
+        <Suspense fallback={<LoadingState label="Loading page…" />}>
+          <AppRoutes />
+        </Suspense>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}

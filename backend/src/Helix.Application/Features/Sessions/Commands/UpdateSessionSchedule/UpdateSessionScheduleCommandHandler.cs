@@ -55,7 +55,6 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
         }
 
         var mentor = await _context.Users
-            .AsNoTracking()
             .SingleOrDefaultAsync(user => user.Id == request.MentorId
                 && user.Role == UserRole.Mentor
                 && user.Status == UserStatus.Active, cancellationToken);

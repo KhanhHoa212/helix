@@ -3,34 +3,66 @@
 @tailwind utilities;
 
 :root {
-  --color-primary: #4f46e5;
-  --color-primary-light: #6366f1;
-  --color-primary-dark: #4338ca;
-  --color-secondary: #06b6d4;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --color-bg: #f8fafc;
-  --color-surface: #ffffff;
-  --color-text: #1e293b;
-  --color-text-muted: #64748b;
-  --color-border: #e2e8f0;
-  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --radius: 8px;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  --blue-950: #062b4a;
+  --blue-900: #073b66;
+  --blue-800: #0b4f85;
+  --blue-700: #0d66ad;
+  --blue-600: #1683d2;
+  --blue-100: #dceefe;
+  --blue-50: #eff7fd;
+  --orange-700: #d95324;
+  --orange-600: #f3703f;
+  --orange-500: #ff8754;
+  --orange-100: #fff0e8;
+  --green-700: #237a47;
+  --green-100: #e5f5ec;
+  --red-700: #b93632;
+  --red-100: #fae8e7;
+  --yellow-800: #8a5a00;
+  --yellow-100: #fff4d6;
+  --ink: #12283a;
+  --ink-2: #455d6d;
+  --ink-3: #708695;
+  --line: #d8e5ed;
+  --line-dark: #c4d5df;
+  --canvas: #eef6fb;
+  --surface: #ffffff;
+  --surface-2: #f6fafc;
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --shadow-sm: 0 3px 10px rgb(7 50 74 / 5.5%);
+  --shadow-md: 0 14px 34px rgb(7 50 74 / 10%);
+  --timetable-row-height: 82px;
+  color: var(--ink);
+  background: var(--canvas);
+  font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizelegibility;
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
 }
 
 body {
-  font-family: var(--font-family);
-  background-color: var(--color-bg);
-  color: var(--color-text);
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--canvas);
 }
 
-#root {
-  min-height: 100vh;
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--blue-100);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

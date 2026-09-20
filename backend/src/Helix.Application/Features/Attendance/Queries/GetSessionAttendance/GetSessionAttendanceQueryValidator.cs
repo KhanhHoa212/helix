@@ -7,5 +7,7 @@ public class GetSessionAttendanceQueryValidator : AbstractValidator<GetSessionAt
     public GetSessionAttendanceQueryValidator()
     {
         RuleFor(query => query.SessionId).GreaterThan(0);
+        RuleFor(query => query.PageNumber).GreaterThan(0);
+        RuleFor(query => query.PageSize).InclusiveBetween(1, 100);
     }
 }

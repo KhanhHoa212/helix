@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Award, AlertCircle, RotateCcw, ArrowLeft, BarChart3 } from 'lucide-react'
 import { Button, Card } from '@/components/ui'
 import { assessmentApi } from '../api/placementApi'
-import { ROUTES } from '@/shared/constants'
-import { cn } from '@/shared/utils'
+import { cn } from '@/shared/utils/cn'
+import { placementRoutes } from '../paths'
 import { CEFR_DESCRIPTION, CEFR_LABEL } from '../types'
 
 const CEFR_STYLE: Record<string, string> = {
@@ -125,7 +125,7 @@ export function PlacementResultPage() {
       </Card>
 
       <div>
-        <Link to={ROUTES.STUDENT_PLACEMENT}>
+        <Link to={placementRoutes.intro}>
           <Button variant="outline" leadingIcon={<ArrowLeft className="w-4 h-4" />}>
             Về danh sách bài kiểm tra
           </Button>

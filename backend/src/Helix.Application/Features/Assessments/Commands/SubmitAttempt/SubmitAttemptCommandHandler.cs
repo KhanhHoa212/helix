@@ -1,9 +1,7 @@
-using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
-using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.Application.Features.Assessments.DTOs;
 using MediatR;
@@ -40,7 +38,7 @@ public class SubmitAttemptCommandHandler : IRequestHandler<SubmitAttemptCommand,
             throw new ForbiddenAccessException("You may only submit your own attempt.");
         }
 
-        if (attempt.Status is AttemptStatus.Graded or AttemptStatus.Submitted)
+        if (attempt.Status is AttemptStatus.Graded or AttemptStatus.Submitted or AttemptStatus.Expired)
         {
             throw new ConflictException("This attempt has already been submitted.");
         }
@@ -50,112 +48,56 @@ public class SubmitAttemptCommandHandler : IRequestHandler<SubmitAttemptCommand,
             .Select(a => new
             {
                 a.Id, a.Purpose, a.ElementaryThreshold, a.IntermediateThreshold,
-                a.TimeLimitMinutes, a.RevealAnswersAfter
+                a.TimeLimitMinutes, a.RevealAnswersAfter, a.IsStaged, a.Deadline
             })
             .SingleAsync(cancellationToken);
 
-        var items = await (
-            from aq in _context.AssessmentQuestions.AsNoTracking()
-            join q in _context.Questions.AsNoTracking() on aq.QuestionId equals q.Id
-            where aq.AssessmentId == attempt.AssessmentId && q.IsActive
-            select new
-            {
-                q.Id, q.SkillAreaId, q.Type,
-                Points = aq.PointsOverride ?? q.Points,
-                CorrectIds = _context.QuestionOptions.AsNoTracking()
-                    .Where(o => o.QuestionId == q.Id && o.IsCorrect)
-                    .Select(o => o.Id)
-                    .ToList()
-            })
-            .ToListAsync(cancellationToken);
+        var expired = AssessmentTimePolicy.IsAttemptExpired(
+            DateTimeOffset.UtcNow,
+            attempt.StartedAt,
+            assessment.TimeLimitMinutes,
+            assessment.Deadline);
 
-        var answersByQuestion = attempt.Answers.ToDictionary(a => a.QuestionId);
-        decimal total = 0;
-        var skillAgg = new Dictionary<int, (decimal Earned, decimal Max)>();
-
-        foreach (var item in items)
+        HashSet<long>? onlyIds = null;
+        var isStaged = assessment.Purpose != AssessmentPurpose.Placement && assessment.IsStaged;
+        if (isStaged)
         {
-            HashSet<long> selected = new();
-            if (answersByQuestion.TryGetValue(item.Id, out var saved))
-            {
-                try
-                {
-                    var parsed = JsonSerializer.Deserialize<List<long>>(saved.SelectedOptionIds) ?? new();
-                    selected = parsed.ToHashSet();
-                }
-                catch (JsonException) { selected = new(); }
-            }
-
-            var grade = AssessmentScoring.GradeQuestion(new AssessmentScoring.QuestionGradeInput(
-                item.Id, item.SkillAreaId, item.Type, item.Points,
-                item.CorrectIds.ToHashSet(), selected));
-
-            total += grade.ScoreAwarded;
-
-            if (answersByQuestion.TryGetValue(item.Id, out var row))
-            {
-                row.IsCorrect = grade.IsCorrect;
-                row.ScoreAwarded = grade.ScoreAwarded;
-            }
-            else
-            {
-                _context.AttemptAnswers.Add(new AttemptAnswer
-                {
-                    AttemptId = attempt.Id,
-                    QuestionId = item.Id,
-                    SelectedOptionIds = "[]",
-                    IsCorrect = false,
-                    ScoreAwarded = 0
-                });
-            }
-
-            if (!skillAgg.TryGetValue(item.SkillAreaId, out var agg))
-            {
-                agg = (0, 0);
-            }
-
-            skillAgg[item.SkillAreaId] = (agg.Earned + grade.ScoreAwarded, agg.Max + item.Points);
+            onlyIds = await AdministeredIdsAsync(
+                attempt.AssessmentId, attempt.BranchStage,
+                attempt.Answers.Select(a => a.QuestionId),
+                cancellationToken);
         }
 
-        var max = items.Sum(i => i.Points);
-        var percent = AssessmentScoring.ToPercent(total, max);
-        var level = AssessmentScoring.MapToLevel(percent, assessment.ElementaryThreshold, assessment.IntermediateThreshold);
-        var cefr = AssessmentScoring.MapToCefr(percent, assessment.ElementaryThreshold, assessment.IntermediateThreshold);
+        var items = await AttemptGrader.LoadItemsAsync(_context, attempt.AssessmentId, onlyIds, cancellationToken);
 
-        var expired = attempt.StartedAt.AddMinutes(assessment.TimeLimitMinutes) < DateTimeOffset.UtcNow;
-        attempt.TotalScore = total;
-        attempt.MaxScore = max;
-        attempt.Percent = percent;
-        attempt.SubmittedAt = DateTimeOffset.UtcNow;
-        attempt.Status = expired ? AttemptStatus.Expired : AttemptStatus.Submitted;
+        return await AttemptGrader.FinalizeAsync(
+            _context,
+            attempt,
+            items,
+            new GradePolicy(
+                assessment.ElementaryThreshold, assessment.IntermediateThreshold,
+                assessment.Purpose, assessment.RevealAnswersAfter, assessment.TimeLimitMinutes),
+            cancellationToken,
+            expired);
+    }
 
-        // Grade immediately (v1: objective only).
-        attempt.Status = AttemptStatus.Graded;
+    /// <summary>
+    /// Staged attempts grade only administered questions:
+    /// routing stage + decided branch + anything the student actually answered.
+    /// </summary>
+    internal async Task<HashSet<long>> AdministeredIdsAsync(
+        long assessmentId,
+        short? branchStage,
+        IEnumerable<long> answeredIds,
+        CancellationToken cancellationToken)
+    {
+        var stageIds = await _context.AssessmentQuestions.AsNoTracking()
+            .Where(aq => aq.AssessmentId == assessmentId
+                && (aq.Stage == AssessmentStaging.RoutingStage
+                    || (branchStage != null && aq.Stage == branchStage)))
+            .Select(aq => aq.QuestionId)
+            .ToListAsync(cancellationToken);
 
-        var skillScores = skillAgg.ToDictionary(
-            kv => kv.Key,
-            kv => new SkillScoreDto(kv.Value.Earned, kv.Value.Max, AssessmentScoring.ToPercent(kv.Value.Earned, kv.Value.Max)));
-
-        var result = new AssessmentResult
-        {
-            AttemptId = attempt.Id,
-            AssessmentId = attempt.AssessmentId,
-            StudentId = attempt.StudentId,
-            TotalScore = total,
-            MaxScore = max,
-            Percent = percent,
-            SuggestedLevel = level,
-            CefrLevel = cefr,
-            SkillScores = JsonSerializer.Serialize(skillScores),
-            UsedForMatching = assessment.Purpose == AssessmentPurpose.Placement
-        };
-        _context.AssessmentResults.Add(result);
-
-        await _context.SaveChangesAsync(cancellationToken);
-
-        var revealed = assessment.Purpose == AssessmentPurpose.Practice
-            || (assessment.RevealAnswersAfter.HasValue && assessment.RevealAnswersAfter <= DateTimeOffset.UtcNow);
-
-        return new AttemptResultDto(attempt.Id, attempt.AssessmentId, total, max, percent, level, cefr, skillScores, revealed);
+        return stageIds.Concat(answeredIds).ToHashSet();
     }
 }

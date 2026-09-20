@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Save } from "lucide-react";
-import { Button, Field, PageHeader, Section, Toast } from "@/components/ui";
+import { Award, Calendar, Laptop, Save, Sparkles, Target } from "lucide-react";
+import { Button, Field, PageHeader, Toast } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { learningProfilesApi } from "@/features/student/api/learningProfilesApi";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
@@ -137,17 +137,127 @@ export default function LearningProfilePage() {
     return (
       <ErrorState error={{ message: "Lookup options are unavailable." }} />
     );
+  const currentLevelLabel =
+    lookupData.levels.find((l) => optionValue(l) === currentForm.selfAssessedLevel)?.label ||
+    currentForm.selfAssessedLevel ||
+    "Not set";
+  const currentSkillLabel =
+    lookupData.skills.find((s) => String(s.id) === String(currentForm.targetSkills))?.name ||
+    "Not set";
+  const currentDeviceLabel =
+    lookupData.devices.find((d) => optionValue(d) === currentForm.deviceAvailability)?.label ||
+    currentForm.deviceAvailability ||
+    "Not set";
+
+  const handleDiscard = () => {
+    if (profile.data) {
+      setForm(normalizeProfile(profile.data));
+    } else {
+      setForm(blank);
+    }
+    setInitialized(false);
+  };
+
+  const selectClassName =
+    "w-full min-h-[42px] rounded-lg border border-line bg-white px-3.5 py-2 text-sm text-ink transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600";
+
   return (
-    <>
+    <main className="grid gap-6">
       <PageHeader
-        eyebrow="STUDENT"
+        eyebrow="STUDENT · PERSONALIZATION"
         title="Learning profile"
-        description="Keep your goals, level, schedule, skills, and device access up to date."
+        description="Keep your goals, self-assessed level, preferred schedule, target skills, and device access up to date."
       />
-      <Section>
-        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
+
+      {/* Guidance Banner */}
+      <section className="flex flex-col sm:flex-row items-start gap-4 rounded-xl border border-brand-800/15 bg-gradient-to-r from-brand-50/80 via-white to-brand-50/40 p-5 shadow-xs">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-100 text-brand-700">
+          <Sparkles size={20} />
+        </div>
+        <div className="space-y-1 text-xs">
+          <strong className="text-sm font-bold text-brand-900 block">
+            Why keep your profile updated?
+          </strong>
+          <p className="text-ink-muted leading-relaxed m-0">
+            Coordinators and mentors use this information to match you into the best-fitting class, schedule live sessions that accommodate your availability, and adapt English materials to your learning goals and equipment.
+          </p>
+        </div>
+      </section>
+
+      {/* Current Settings Overview Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 shadow-xs">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+            <Award size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+              Level
+            </span>
+            <p className="text-sm font-extrabold text-ink truncate m-0">
+              {currentLevelLabel}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 shadow-xs">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+            <Target size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+              Target Skill
+            </span>
+            <p className="text-sm font-extrabold text-ink truncate m-0">
+              {currentSkillLabel}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 shadow-xs">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700">
+            <Laptop size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+              Primary Device
+            </span>
+            <p className="text-sm font-extrabold text-ink truncate m-0">
+              {currentDeviceLabel}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 shadow-xs">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--yellow-100)] text-[var(--yellow-800)]">
+            <Calendar size={18} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+              Schedule Set
+            </span>
+            <p className="text-sm font-extrabold text-ink truncate m-0">
+              {currentForm.preferredSchedule ? "Configured" : "Not set"}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Settings Form */}
+      <div className="rounded-xl border border-line bg-white p-6 shadow-xs">
+        <div className="border-b border-line pb-4 mb-6">
+          <h2 className="text-base font-extrabold text-ink m-0">
+            Profile Preferences & Goals
+          </h2>
+          <p className="text-xs text-ink-muted mt-1 mb-0">
+            Fill in all required fields to help us tailor your educational journey.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <Field label="Preferred schedule" required>
             <select
+              className={selectClassName}
               value={currentForm.preferredSchedule}
               onChange={(event) =>
                 change("preferredSchedule", event.target.value)
@@ -161,8 +271,10 @@ export default function LearningProfilePage() {
               ))}
             </select>
           </Field>
+
           <Field label="Self-assessed level">
             <select
+              className={selectClassName}
               value={currentForm.selfAssessedLevel || ""}
               onChange={(event) =>
                 change("selfAssessedLevel", event.target.value)
@@ -176,8 +288,10 @@ export default function LearningProfilePage() {
               ))}
             </select>
           </Field>
+
           <Field label="Device availability" required>
             <select
+              className={selectClassName}
               value={currentForm.deviceAvailability || ""}
               onChange={(event) =>
                 change("deviceAvailability", event.target.value)
@@ -191,8 +305,10 @@ export default function LearningProfilePage() {
               ))}
             </select>
           </Field>
+
           <Field label="Target skill" required>
             <select
+              className={selectClassName}
               value={currentForm.targetSkills || ""}
               onChange={(event) => change("targetSkills", event.target.value)}
             >
@@ -204,15 +320,30 @@ export default function LearningProfilePage() {
               ))}
             </select>
           </Field>
-          <Field label="Learning goals">
-            <textarea
-              rows={5}
-              maxLength={1000}
-              value={currentForm.learningGoals || ""}
-              onChange={(event) => change("learningGoals", event.target.value)}
-            />
-          </Field>
-          <div className="col-span-full mt-5 flex items-center justify-end gap-[9px] max-md:col-auto">
+
+          <div className="col-span-full">
+            <Field label="Learning goals">
+              <textarea
+                className="w-full rounded-lg border border-line bg-white p-3 text-sm text-ink transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 resize-y"
+                rows={4}
+                maxLength={1000}
+                placeholder="Describe your learning aspirations (e.g., gain confidence in conversational English, prepare for high school exams, improve pronunciation)..."
+                value={currentForm.learningGoals || ""}
+                onChange={(event) => change("learningGoals", event.target.value)}
+              />
+            </Field>
+          </div>
+
+          <div className="col-span-full flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-line">
+            {initialized && (
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={handleDiscard}
+              >
+                Discard changes
+              </Button>
+            )}
             <Button
               icon={Save}
               disabled={
@@ -227,12 +358,12 @@ export default function LearningProfilePage() {
             </Button>
           </div>
         </div>
-      </Section>
+      </div>
       {notice ? (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>
           {notice.text}
         </Toast>
       ) : null}
-    </>
+    </main>
   );
 }

@@ -66,6 +66,7 @@ const routes = [
   "/student/timetable",
   "/student/assignments",
   "/student/assignments/as-108",
+  "/student/grades",
   "/student/grades/as-102",
   "/student/ai",
   "/student/assessments",

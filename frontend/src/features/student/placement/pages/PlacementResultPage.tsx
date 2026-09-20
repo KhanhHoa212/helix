@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Award, AlertCircle, RotateCcw, ArrowLeft, BarChart3 } from 'lucide-react'
 import { Button, Card } from '@/components/ui'
-import { placementApi } from '../api/placementApi'
+import { assessmentApi } from '../api/placementApi'
 import { ROUTES } from '@/shared/constants'
 import { cn } from '@/shared/utils'
 import { CEFR_DESCRIPTION, CEFR_LABEL } from '../types'
@@ -22,14 +22,14 @@ export function PlacementResultPage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['placement', 'attempt', attemptNumericId, 'result'],
-    queryFn: () => placementApi.getAttemptResult(attemptNumericId),
+    queryFn: () => assessmentApi.getAttemptResult(attemptNumericId),
     enabled: Number.isFinite(attemptNumericId),
     retry: 1,
   })
 
   const { data: skillAreas } = useQuery({
     queryKey: ['skill-areas'],
-    queryFn: placementApi.getSkillAreas,
+    queryFn: assessmentApi.getSkillAreas,
     staleTime: 10 * 60 * 1000,
   })
 

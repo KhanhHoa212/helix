@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ClipboardList, Clock, Play, RotateCcw, AlertCircle, FileQuestion } from 'lucide-react'
-import { Button, Card } from '@/components/ui'
-import { placementApi } from '../api/placementApi'
+import { Button, Card, ConfirmDialog } from '@/components/ui'
+import { assessmentApi } from '../api/placementApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import type { ActiveAssessment } from '../types'
 
@@ -14,25 +14,37 @@ const PURPOSE_LABEL: Record<string, string> = {
   Practice: 'Luyện tập',
 }
 
+const FINAL_ATTEMPT_STATUSES = new Set(['Graded', 'Submitted', 'Expired'])
+
 export function PlacementIntroPage() {
   const navigate = useNavigate()
   const [selected, setSelected] = useState<ActiveAssessment | null>(null)
+  const [startConfirmOpen, setStartConfirmOpen] = useState(false)
+
+  const selectedIsCompleted = selected?.studentAttemptStatus
+    ? FINAL_ATTEMPT_STATUSES.has(selected.studentAttemptStatus)
+    : false
+  const selectedIsInProgress = selected?.studentAttemptStatus === 'InProgress'
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['placement', 'active'],
-    queryFn: placementApi.getActive,
-    select: (items) => items.filter((a) => a.purpose !== 'Practice'),
+    queryFn: assessmentApi.getActive,
+    // Placement has its own fixed-question flow. Class tests are shown from
+    // the class area once that student experience is implemented.
+    select: (items) => items.filter((a) => a.purpose === 'Placement'),
   })
 
   const startMutation = useMutation({
-    mutationFn: (assessmentId: number) => placementApi.startAttempt(assessmentId),
+    mutationFn: (assessmentId: number) => assessmentApi.startAttempt(assessmentId),
     onSuccess: (result, assessmentId) => {
+      setStartConfirmOpen(false)
       sessionStorage.setItem(`placement-expires-${result.attemptId}`, result.expiresAt)
       navigate(`/student/placement/take/${result.attemptId}`, {
         state: { assessmentId, expiresAt: result.expiresAt },
       })
     },
     onError: (error: unknown) => {
+      setStartConfirmOpen(false)
       toast.error(getApiErrorMessage(error, 'Không thể bắt đầu bài làm.'))
     },
   })
@@ -88,12 +100,21 @@ export function PlacementIntroPage() {
         {data.map((item) => (
           <Card
             key={item.id}
+            role="button"
+            tabIndex={0}
+            aria-pressed={selected?.id === item.id}
             className={`p-5 cursor-pointer transition-all ${
               selected?.id === item.id
                 ? 'ring-2 ring-sky-500 border-sky-300'
                 : 'hover:border-slate-300'
             }`}
             onClick={() => setSelected(item)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                setSelected(item)
+              }
+            }}
           >
             <span className="inline-block text-[11px] font-bold uppercase tracking-wide text-sky-700 bg-sky-50 border border-sky-200 rounded-full px-2.5 py-0.5">
               {PURPOSE_LABEL[item.purpose] ?? item.purpose}
@@ -108,6 +129,12 @@ export function PlacementIntroPage() {
               </span>
               <span>{item.maxAttempts === 1 ? '1 lượt duy nhất' : `${item.maxAttempts} lượt`}</span>
             </div>
+            {item.studentAttemptStatus && FINAL_ATTEMPT_STATUSES.has(item.studentAttemptStatus) && (
+              <p className="mt-3 text-xs font-semibold text-emerald-700">Đã hoàn thành</p>
+            )}
+            {item.studentAttemptStatus === 'InProgress' && (
+              <p className="mt-3 text-xs font-semibold text-amber-700">Đang làm dở</p>
+            )}
           </Card>
         ))}
       </div>
@@ -116,24 +143,49 @@ export function PlacementIntroPage() {
         <Card className="p-6 space-y-4 border-sky-200 bg-sky-50/50">
           <h2 className="font-bold text-slate-900">Hướng dẫn làm bài: {selected.title}</h2>
           <ul className="text-sm text-slate-600 space-y-1.5 list-disc list-inside">
-            <li>Bài gồm {selected.questionCount} câu trắc nghiệm, làm trong {selected.timeLimitMinutes} phút.</li>
+            <li>Bài gồm {selected.questionCount} câu trắc nghiệm, hiển thị 5 câu mỗi trang, làm trong {selected.timeLimitMinutes} phút.</li>
             <li>Bài làm tự động lưu nháp sau mỗi lựa chọn.</li>
-            {selected.maxAttempts === 1 && (
+            {selectedIsCompleted ? (
+              <li className="font-semibold text-emerald-700">Bạn đã hoàn thành đề này.</li>
+            ) : selected.maxAttempts === 1 && (
               <li className="font-semibold text-amber-700">
                 Chỉ được làm 1 lần duy nhất — bấm Nộp bài là chốt kết quả.
               </li>
             )}
           </ul>
-          <Button
-            size="lg"
-            isLoading={startMutation.isPending}
-            leadingIcon={<Play className="w-4 h-4" />}
-            onClick={() => startMutation.mutate(selected.id)}
-          >
-            Bắt đầu làm bài
-          </Button>
+          {selectedIsCompleted && selected.studentAttemptId ? (
+            <Link to={`/student/placement/attempt/${selected.studentAttemptId}/result`}>
+              <Button size="lg">Xem kết quả</Button>
+            </Link>
+          ) : (
+            <Button
+              size="lg"
+              isLoading={startMutation.isPending}
+              leadingIcon={<Play className="w-4 h-4" />}
+              onClick={() => setStartConfirmOpen(true)}
+            >
+              {selectedIsInProgress ? 'Tiếp tục làm bài' : 'Bắt đầu làm bài'}
+            </Button>
+          )}
         </Card>
       )}
+
+      <ConfirmDialog
+        isOpen={startConfirmOpen && selected !== null}
+        title="Bắt đầu Placement Test?"
+        description={
+          <span>
+            Sau khi bắt đầu, đồng hồ sẽ chạy trong <strong>{selected?.timeLimitMinutes} phút</strong>.
+            Bạn chỉ có một lượt làm bài cho đề này.
+          </span>
+        }
+        confirmLabel="Bắt đầu tính giờ"
+        cancelLabel="Chưa bắt đầu"
+        tone="primary"
+        isPending={startMutation.isPending}
+        onConfirm={() => selected && startMutation.mutate(selected.id)}
+        onClose={() => setStartConfirmOpen(false)}
+      />
     </div>
   )
 }

@@ -77,6 +77,19 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
                 c.ScheduleSlots,
                 ActiveEnrollmentsCount = c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active),
                 SessionsCount = c.Sessions.Count,
+                UpcomingSessionsCount = c.Sessions.Count(s => s.Status == SessionStatus.Upcoming),
+                NextSessionDate = c.Sessions
+                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .OrderBy(s => s.SessionDate)
+                    .ThenBy(s => s.StartTime)
+                    .Select(s => (DateOnly?)s.SessionDate)
+                    .FirstOrDefault(),
+                NextSessionStartTime = c.Sessions
+                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .OrderBy(s => s.SessionDate)
+                    .ThenBy(s => s.StartTime)
+                    .Select(s => (TimeOnly?)s.StartTime)
+                    .FirstOrDefault(),
                 c.CreatedAt,
                 c.UpdatedAt
             })
@@ -100,7 +113,10 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
             c.SessionsCount,
             c.CreatedAt,
             c.UpdatedAt,
-            c.ScheduleSlots?.Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime)).ToList()
+            c.ScheduleSlots?.Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime)).ToList(),
+            c.UpcomingSessionsCount,
+            c.NextSessionDate,
+            c.NextSessionStartTime
         )).ToList();
 
         return new PagedResponse<ClassDto>

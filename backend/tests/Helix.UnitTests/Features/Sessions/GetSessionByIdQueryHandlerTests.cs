@@ -27,10 +27,10 @@ public class GetSessionByIdQueryHandlerTests
     }
 
     [Fact]
-    public async Task GetSessionById_WhenCoordinatorOwnsProgram_ReturnsSession()
+    public async Task GetSessionById_WhenCoordinatorDoesNotOwnProgram_ReturnsSession()
     {
         // Arrange
-        var fixture = CreateFixture(UserRole.Coordinator, actorId: 1);
+        var fixture = CreateFixture(UserRole.Coordinator, actorId: 99);
         var handler = fixture.CreateHandler();
 
         // Act

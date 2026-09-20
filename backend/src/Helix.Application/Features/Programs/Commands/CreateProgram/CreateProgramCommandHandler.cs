@@ -64,6 +64,12 @@ public class CreateProgramCommandHandler : IRequestHandler<CreateProgramCommand,
             coordinatorName,
             program.HopeSchoolLink,
             0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
             program.CreatedAt,
             program.UpdatedAt
         );

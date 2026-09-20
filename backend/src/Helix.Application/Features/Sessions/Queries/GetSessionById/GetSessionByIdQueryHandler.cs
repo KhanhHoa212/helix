@@ -52,8 +52,7 @@ public class GetSessionByIdQueryHandler : IRequestHandler<GetSessionByIdQuery, S
                     item.Notes,
                     item.CreatedAt,
                     item.UpdatedAt),
-                item.MentorId,
-                CoordinatorId = item.Class.Course.Program.CoordinatorId
+                item.MentorId
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -64,7 +63,7 @@ public class GetSessionByIdQueryHandler : IRequestHandler<GetSessionByIdQuery, S
 
         var canView = actor.Role switch
         {
-            UserRole.Coordinator => session.CoordinatorId == actor.Id,
+            UserRole.Coordinator => true,
             UserRole.Mentor => session.MentorId == actor.Id,
             UserRole.Student => await _context.Enrollments.AsNoTracking().AnyAsync(
                 enrollment => enrollment.ClassId == session.Dto.ClassId

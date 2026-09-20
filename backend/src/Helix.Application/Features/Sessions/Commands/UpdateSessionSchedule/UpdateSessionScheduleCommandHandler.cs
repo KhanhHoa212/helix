@@ -26,8 +26,6 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions
             .Include(item => item.Class)
-                .ThenInclude(classEntity => classEntity.Course)
-                .ThenInclude(course => course.Program)
             .Include(item => item.Mentor)
             .SingleOrDefaultAsync(item => item.Id == request.SessionId, cancellationToken);
 
@@ -36,7 +34,7 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
             throw new NotFoundException(nameof(Session), request.SessionId);
         }
 
-        SessionAccess.RequireOwningCoordinator(actor, session.Class.Course.Program.CoordinatorId);
+        SessionAccess.RequireCoordinator(actor);
 
         if (session.Status != SessionStatus.Upcoming)
         {

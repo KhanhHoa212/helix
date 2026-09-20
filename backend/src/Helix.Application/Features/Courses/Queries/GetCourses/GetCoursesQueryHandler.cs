@@ -1,6 +1,7 @@
 using Helix.Application.Common.Responses;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Courses.DTOs;
+using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -64,7 +65,34 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
                 c.Status,
                 c.Classes.Count,
                 c.CreatedAt,
-                c.UpdatedAt
+                c.UpdatedAt,
+                c.Classes.Sum(classItem => (int)classItem.Capacity),
+                c.Classes.Sum(classItem => classItem.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)),
+                c.Classes.Sum(classItem => classItem.Sessions.Count),
+                c.Classes.Sum(classItem => classItem.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
+                c.Classes.Count(classItem =>
+                    (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
+                    && classItem.MentorId == null),
+                c.Classes.Count(classItem =>
+                    (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
+                    && classItem.SchedulePattern == null
+                    && classItem.ScheduleSlots == null),
+                c.Classes
+                    .SelectMany(classItem => classItem.Sessions)
+                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .OrderBy(s => s.SessionDate)
+                    .ThenBy(s => s.StartTime)
+                    .Select(s => (DateOnly?)s.SessionDate)
+                    .FirstOrDefault(),
+                c.Classes
+                    .SelectMany(classItem => classItem.Sessions)
+                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .OrderBy(s => s.SessionDate)
+                    .ThenBy(s => s.StartTime)
+                    .Select(s => (TimeOnly?)s.StartTime)
+                    .FirstOrDefault(),
+                c.Classes.Count(classItem =>
+                    classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
             ))
             .ToListAsync(cancellationToken);
 

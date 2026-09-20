@@ -185,8 +185,40 @@ export function formatStatusLabel(status: unknown = ""): string {
     .replace(/\s+/g, " ");
 }
 
-export function StatusBadge({ status }: { status: unknown }) {
-  return <Badge tone={statusTone(status)}>{formatStatusLabel(status)}</Badge>;
+const statusDotClasses: Record<Tone, string> = {
+  success: "bg-[var(--green-700)]",
+  warning: "bg-[#d18b00]",
+  danger: "bg-[var(--red-700)]",
+  info: "bg-brand-600",
+  neutral: "bg-ink-subtle",
+};
+
+export function StatusBadge({
+  status,
+  variant = "pill",
+}: {
+  status: unknown;
+  variant?: "pill" | "dot";
+}) {
+  const tone = statusTone(status);
+  const label = formatStatusLabel(status);
+
+  if (variant === "dot") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+        <span
+          className={cn(
+            "h-2 w-2 shrink-0 rounded-full",
+            statusDotClasses[tone] || statusDotClasses.neutral,
+          )}
+          aria-hidden="true"
+        />
+        <span>{label}</span>
+      </span>
+    );
+  }
+
+  return <Badge tone={tone}>{label}</Badge>;
 }
 
 interface PageHeaderProps {
@@ -197,6 +229,7 @@ interface PageHeaderProps {
   breadcrumbs?: ReactNode;
   variant?: string;
   meta?: ReactNode;
+  badge?: ReactNode;
 }
 
 export function PageHeader({
@@ -207,6 +240,7 @@ export function PageHeader({
   breadcrumbs,
   variant = "default",
   meta,
+  badge,
 }: PageHeaderProps) {
   return (
     <header
@@ -230,14 +264,17 @@ export function PageHeader({
             {eyebrow}
           </div>
         ) : null}
-        <h1
-          className={cn(
-            "mb-[9px] mt-1 text-[clamp(28px,3vw,40px)] font-extrabold leading-[1.1] text-ink",
-            variant === "welcome" && "text-white",
-          )}
-        >
-          {title}
-        </h1>
+        <div className="mb-[9px] mt-1 flex flex-wrap items-center gap-3">
+          <h1
+            className={cn(
+              "text-[clamp(28px,3vw,40px)] font-extrabold leading-[1.1] text-ink",
+              variant === "welcome" && "text-white",
+            )}
+          >
+            {title}
+          </h1>
+          {badge}
+        </div>
         {description ? (
           <p
             className={cn(

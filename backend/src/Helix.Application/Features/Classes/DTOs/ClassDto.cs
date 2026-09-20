@@ -20,5 +20,8 @@ public record ClassDto(
     int SessionsCount,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<ClassScheduleSlotDto>? ScheduleSlots = null
+    IReadOnlyList<ClassScheduleSlotDto>? ScheduleSlots = null,
+    int UpcomingSessionsCount = 0,
+    DateOnly? NextSessionDate = null,
+    TimeOnly? NextSessionStartTime = null
 );

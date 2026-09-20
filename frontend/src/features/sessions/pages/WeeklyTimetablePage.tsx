@@ -1,5 +1,6 @@
 import React, { useMemo, useState, type CSSProperties } from "react";
-import { Plus } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Clock, List, Plus, Video } from "lucide-react";
 import { Button, Field, Modal, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
@@ -228,10 +229,12 @@ function SessionCard({
   session,
   role,
   onEdit,
+  onSelect,
 }: {
   session: SessionDto;
   role: PortalRole;
   onEdit: (session: SessionDto) => void;
+  onSelect?: (session: SessionDto) => void;
 }) {
   const state =
     session.status === "Done"
@@ -240,25 +243,32 @@ function SessionCard({
         ? "absent"
         : "upcoming";
   const editable = role === "Coordinator";
+  const clickable = editable || Boolean(onSelect);
   const statusLabel =
     session.status === "Done"
       ? "Completed"
       : session.status === "Cancelled"
         ? "Cancelled"
         : "Upcoming";
-  const edit = () => editable && onEdit(session);
+  const handleClick = () => {
+    if (editable) {
+      onEdit(session);
+    } else if (onSelect) {
+      onSelect(session);
+    }
+  };
   return (
     <div className="w-full min-w-0">
       <article
-        className={`relative grid min-w-0 content-start gap-[3px] rounded-[5px] border border-l-[3px] border-[#d7e4ec] bg-white px-[7px] pb-1.5 pt-[7px] text-brand-950 shadow-[0_3px_9px_rgba(24,79,112,0.07)] outline-none focus-visible:ring-2 focus-visible:ring-brand-500/20 ${state === "upcoming" ? "border-l-[#ff9d42]" : state === "absent" ? "border-l-[#f05c64]" : "border-l-[#21b96d]"} ${editable ? "cursor-pointer hover:border-brand-500" : ""}`}
-        aria-label={`${session.className}, ${session.sessionDate}, ${session.startTime} to ${session.endTime}${editable ? ", open to edit" : ""}`}
-        role={editable ? "button" : undefined}
-        tabIndex={editable ? 0 : undefined}
-        onClick={edit}
+        className={`relative grid min-w-0 content-start gap-[3px] rounded-[5px] border border-l-[3px] border-[#d7e4ec] bg-white px-[7px] pb-1.5 pt-[7px] text-brand-950 shadow-[0_3px_9px_rgba(24,79,112,0.07)] outline-none focus-visible:ring-2 focus-visible:ring-brand-500/20 ${state === "upcoming" ? "border-l-[#ff9d42]" : state === "absent" ? "border-l-[#f05c64]" : "border-l-[#21b96d]"} ${clickable ? "cursor-pointer hover:border-brand-500 hover:shadow-md transition-shadow" : ""}`}
+        aria-label={`${session.className}, ${session.sessionDate}, ${session.startTime} to ${session.endTime}${editable ? ", open to edit" : ", open details"}`}
+        role={clickable ? "button" : undefined}
+        tabIndex={clickable ? 0 : undefined}
+        onClick={handleClick}
         onKeyDown={(event) => {
-          if (editable && (event.key === "Enter" || event.key === " ")) {
+          if (clickable && (event.key === "Enter" || event.key === " ")) {
             event.preventDefault();
-            edit();
+            handleClick();
           }
         }}
       >
@@ -296,10 +306,12 @@ function SessionCard({
 }
 
 export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
+  const navigate = useNavigate();
   const coordinator = role === "Coordinator";
   const [calendar, setCalendar] = useState(initialCalendar);
   const [pageNumber, setPageNumber] = useState(1);
   const [open, setOpen] = useState(false);
+  const [selectedSession, setSelectedSession] = useState<SessionDto | null>(null);
   const [editing, setEditing] = useState<SessionDto | null>(null);
   const [form, setForm] = useState<SessionForm>(() => blankForm());
   const [cancelling, setCancelling] = useState<SessionDto | null>(null);
@@ -460,7 +472,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   );
   return (
     <div className="w-full text-brand-950">
-      <header className="grid min-h-[108px] grid-cols-[auto_1fr] items-center gap-4 rounded-[7px] border-b border-t-[3px] border-b-brand-700/15 border-t-brand-600 bg-[linear-gradient(105deg,rgba(255,255,255,0.96),rgba(237,248,255,0.92)_62%,rgba(255,244,235,0.86))] px-5 py-[17px] shadow-[0_7px_22px_rgba(15,72,106,0.06)] max-sm:gap-2.5 max-sm:p-3.5">
+      <header className="grid min-h-[108px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-[7px] border-b border-t-[3px] border-b-brand-700/15 border-t-brand-600 bg-[linear-gradient(105deg,rgba(255,255,255,0.96),rgba(237,248,255,0.92)_62%,rgba(255,244,235,0.86))] px-5 py-[17px] shadow-[0_7px_22px_rgba(15,72,106,0.06)] max-sm:grid-cols-[auto_1fr] max-sm:gap-2.5 max-sm:p-3.5">
         <CalendarGlyph />
         <div>
           <h1 className="mb-[3px] mt-1 text-[clamp(24px,2.2vw,34px)] font-extrabold tracking-[-0.035em] max-sm:text-2xl">
@@ -483,6 +495,17 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             </p>
           </div>
         </div>
+        {role === "Student" && (
+          <div className="flex items-center gap-2 max-sm:col-span-2">
+            <Button
+              variant="secondary"
+              icon={List}
+              onClick={() => navigate("/student/sessions")}
+            >
+              Session list
+            </Button>
+          </div>
+        )}
       </header>
 
       <section
@@ -610,6 +633,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                                   session={session}
                                   role={role}
                                   onEdit={openEdit}
+                                  onSelect={setSelectedSession}
                                   key={session.id}
                                 />
                               ))}
@@ -677,6 +701,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                           session={session}
                           role={role}
                           onEdit={openEdit}
+                          onSelect={setSelectedSession}
                           key={session.id}
                         />
                       ))
@@ -713,6 +738,119 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           />
         </>
       )}
+
+      {/* Session Details Inspection Modal for Students / Non-coordinators */}
+      <Modal
+        open={Boolean(selectedSession)}
+        onClose={() => setSelectedSession(null)}
+        title="Session details"
+        description="Review class information, schedule, and live meeting access."
+        footer={
+          <>
+            {role === "Student" && (
+              <Button
+                variant="secondary"
+                icon={List}
+                onClick={() => {
+                  setSelectedSession(null);
+                  navigate("/student/sessions");
+                }}
+              >
+                Go to sessions list
+              </Button>
+            )}
+            <Button
+              variant="light"
+              onClick={() => setSelectedSession(null)}
+            >
+              Close
+            </Button>
+          </>
+        }
+      >
+        {selectedSession && (
+          <div className="grid gap-4 py-1 text-sm text-ink">
+            <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-accent-700">
+                  Class
+                </span>
+                <h3 className="text-lg font-extrabold text-ink m-0">
+                  {selectedSession.className}
+                </h3>
+              </div>
+              <span
+                className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                  selectedSession.status === "Done"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : selectedSession.status === "Cancelled"
+                    ? "bg-red-100 text-red-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {selectedSession.status}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+              <div className="rounded-lg bg-surface-muted p-3">
+                <span className="text-[10px] font-bold uppercase text-ink-subtle block">
+                  Date & Time
+                </span>
+                <strong className="text-sm">
+                  {selectedSession.sessionDate} · {selectedSession.startTime} – {selectedSession.endTime}
+                </strong>
+              </div>
+
+              <div className="rounded-lg bg-surface-muted p-3">
+                <span className="text-[10px] font-bold uppercase text-ink-subtle block">
+                  Assigned Mentor
+                </span>
+                <strong className="text-sm">
+                  {selectedSession.mentorName}
+                </strong>
+              </div>
+            </div>
+
+            {selectedSession.notes && (
+              <div className="rounded-lg border border-line p-3 text-xs">
+                <span className="text-[10px] font-bold uppercase text-ink-subtle block mb-1">
+                  Lesson Notes & Outline
+                </span>
+                <p className="m-0 text-ink-muted leading-relaxed">
+                  {selectedSession.notes}
+                </p>
+              </div>
+            )}
+
+            {selectedSession.meetingLink ? (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+                <div className="space-y-0.5 text-left">
+                  <strong className="text-xs font-bold text-emerald-950 block">
+                    Online Room Link
+                  </strong>
+                  <span className="text-[11px] text-emerald-800 truncate max-w-xs block">
+                    {selectedSession.meetingLink}
+                  </span>
+                </div>
+                <Button
+                  onClick={() =>
+                    window.open(selectedSession.meetingLink || undefined, "_blank", "noopener,noreferrer")
+                  }
+                  icon={Video}
+                >
+                  Join meeting
+                </Button>
+              </div>
+            ) : (
+              <div className="rounded-lg bg-surface-muted p-3 text-xs text-ink-muted flex items-center gap-2">
+                <Clock size={15} className="shrink-0 text-ink-subtle" />
+                <span>No online meeting link has been attached to this session yet.</span>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={open}

@@ -88,7 +88,7 @@ export default function StudentGradesPage() {
   // Attendance statistics
   const completedSessions = sessions.filter((s) => s.status === "Done").length;
   const attendanceRate =
-    sessions.length > 0 ? Math.round((completedSessions / sessions.length) * 100) : 100;
+    sessions.length > 0 ? Math.round((completedSessions / sessions.length) * 100) : null;
 
   // Filter assignments
   const filteredAssignments = assignments.filter((item) => {
@@ -260,7 +260,7 @@ export default function StudentGradesPage() {
               Attendance rate
             </span>
             <p className="text-2xl font-extrabold text-ink leading-tight">
-              {attendanceRate}%
+              {attendanceRate !== null ? `${attendanceRate}%` : "N/A"}
             </p>
           </div>
         </div>
@@ -338,6 +338,23 @@ export default function StudentGradesPage() {
             searchTerm
               ? "No assignments matched your search criteria."
               : "No assignments match the selected filter category."
+          }
+          action={
+            searchTerm ? (
+              <Button
+                variant="secondary"
+                onClick={() => setSearchTerm("")}
+              >
+                Clear search
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                onClick={() => navigate("/student/courses")}
+              >
+                Browse classes & courses
+              </Button>
+            )
           }
         />
       )}

@@ -1,22 +1,40 @@
-import { useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  AlertCircle,
+  BookOpen,
+  Calendar,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Download,
+  ExternalLink,
+  FileText,
+  HelpCircle,
+  Paperclip,
+  Search,
+  User,
+  UserCheck,
+  Video,
+  XCircle,
+} from "lucide-react";
 import {
   Button,
   DataTable,
   Modal,
   PageHeader,
-  Section,
   StatusBadge,
   Toast,
   filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
-import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { EmptyState, ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
+import { attendanceApi } from "@/features/attendance/api/attendanceApi";
+import { useAuth } from "@/features/auth/AuthContext";
 import {
-  pageCount,
   pageItems,
   useApiResource,
 } from "@/shared/hooks/useApiResource";
@@ -24,34 +42,56 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type {
   Session,
-  SessionListParams,
   SessionStatus,
 } from "@/features/sessions/types";
 import type { SessionMaterial } from "@/features/materials/types";
+import type { Attendance } from "@/features/attendance/types";
 import type { FeedbackMessage } from "@/shared/types/api";
+
+type StatusTab = "all" | "Upcoming" | "Done" | "Cancelled";
+
 export default function SessionsPage() {
-  const [filters, setFilters] = useState<
-    SessionListParams & {
-      status: SessionStatus | "";
-    }
-  >({
-    status: "",
-    pageNumber: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
-  const [materialSession, setMaterialSession] = useState<Session | null>(null);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<StatusTab>("all");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [pageNumber, setPageNumber] = useState(1);
+  const pageSize = DEFAULT_PAGE_SIZE;
+
+  const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
+
   const resource = useApiResource(
-    (signal) => sessionsApi.list(filters, { signal }),
-    [filters.status, filters.pageNumber, filters.pageSize],
+    (signal) => sessionsApi.list({ pageSize: 100 }, { signal }),
+    [],
   );
+
+  const sessions = pageItems<Session>(resource.data);
+
+  // Load materials for active session
   const sessionMaterials = useApiResource(
     (signal) =>
-      materialSession
-        ? sessionsApi.materials(materialSession.id, { signal })
+      activeSession
+        ? sessionsApi.materials(activeSession.id, { signal })
         : Promise.resolve([]),
-    [materialSession?.id],
+    [activeSession?.id],
   );
+
+  // Load attendance list for active session to extract current student's record
+  const sessionAttendance = useApiResource(
+    async (signal) => {
+      if (!activeSession) return null;
+      try {
+        const paged = await attendanceApi.list(activeSession.id, { pageSize: 100 }, { signal });
+        const list = pageItems<Attendance>(paged);
+        return list.find((a) => a.studentId === user?.id) || null;
+      } catch {
+        return null;
+      }
+    },
+    [activeSession?.id, user?.id],
+  );
+
   const openMaterial = async (item: SessionMaterial) => {
     try {
       const access = await materialsApi.access(item.material.id);
@@ -60,146 +100,414 @@ export default function SessionsPage() {
       setNotice({ tone: "danger", text: normalizeApiError(error).message });
     }
   };
+
+  // Filter sessions
+  const filteredSessions = useMemo(() => {
+    return sessions.filter((session) => {
+      const matchesSearch =
+        session.className.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        session.mentorName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        session.sessionDate.includes(searchTerm);
+
+      if (!matchesSearch) return false;
+
+      if (activeTab === "Upcoming") return session.status === "Upcoming";
+      if (activeTab === "Done") return session.status === "Done";
+      if (activeTab === "Cancelled") return session.status === "Cancelled";
+      return true;
+    });
+  }, [sessions, searchTerm, activeTab]);
+
+  const totalFiltered = filteredSessions.length;
+  const totalPages = Math.ceil(totalFiltered / pageSize) || 1;
+  const paginatedSessions = filteredSessions.slice(
+    (pageNumber - 1) * pageSize,
+    pageNumber * pageSize,
+  );
+
+  const upcomingCount = sessions.filter((s) => s.status === "Upcoming").length;
+  const doneCount = sessions.filter((s) => s.status === "Done").length;
+
   const columns: DataTableColumn<Session>[] = [
-    { key: "sessionDate", label: "Date" },
-    { key: "className", label: "Class" },
-    { key: "mentorName", label: "Mentor" },
     {
-      key: "time",
-      label: "Time",
-      render: (row) => `${row.startTime} – ${row.endTime}`,
+      key: "sessionDate",
+      label: "Date & Time",
+      render: (row) => (
+        <div className="grid gap-1 py-1">
+          <strong className="text-sm font-bold text-ink">
+            {new Date(row.sessionDate).toLocaleDateString(undefined, {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })}
+          </strong>
+          <span className="text-xs text-ink-muted flex items-center gap-1">
+            <Clock size={12} /> {row.startTime} – {row.endTime}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "className",
+      label: "Class & Mentor",
+      render: (row) => (
+        <div className="grid gap-0.5">
+          <span className="text-sm font-bold text-ink">{row.className}</span>
+          <span className="text-xs text-ink-muted flex items-center gap-1">
+            <User size={12} className="text-brand-700" /> Mentor: {row.mentorName}
+          </span>
+        </div>
+      ),
     },
     {
       key: "status",
-      label: "Status",
+      label: "Session Status",
       render: (row) => <StatusBadge status={row.status || "Unknown"} />,
     },
     {
       key: "actions",
-      label: "Actions",
+      label: "",
       render: (row) => (
-        <div className="flex flex-wrap items-center gap-2">
-          {row.meetingLink && row.status === "Upcoming" ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {row.meetingLink && row.status === "Upcoming" && (
             <Button
               size="sm"
-              variant="ghost"
-              icon={ExternalLink}
+              icon={Video}
               onClick={() =>
-                window.open(
-                  row.meetingLink || undefined,
-                  "_blank",
-                  "noopener,noreferrer",
-                )
+                window.open(row.meetingLink || undefined, "_blank", "noopener,noreferrer")
               }
             >
-              Open meeting
+              Join live
             </Button>
-          ) : null}
+          )}
           <Button
             size="sm"
-            variant="ghost"
-            onClick={() => setMaterialSession(row)}
+            variant="secondary"
+            icon={BookOpen}
+            onClick={() => setActiveSession(row)}
           >
-            View materials
+            Details & materials
           </Button>
         </div>
       ),
     },
   ];
+
   return (
-    <>
+    <main className="grid gap-6">
       <PageHeader
-        eyebrow="STUDENT"
-        title="Sessions"
-        description="Upcoming and completed learning sessions."
+        eyebrow="STUDENT · TIMETABLE & SESSIONS"
+        title="Class sessions"
+        description="View scheduled live classes, access Google Meet/Zoom links, track attendance records, and download materials."
+        actions={
+          <Button
+            variant="secondary"
+            icon={CalendarDays}
+            onClick={() => navigate("/student/timetable")}
+          >
+            Weekly timetable
+          </Button>
+        }
       />
-      <Section>
-        <select
-          className={filterControlClassName}
-          aria-label="Filter sessions by status"
-          value={filters.status}
-          onChange={(event) =>
-            setFilters((current) => ({
-              ...current,
-              status: event.target.value as SessionStatus | "",
-              pageNumber: 1,
-            }))
+
+      {/* KPI Overview Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+            <Calendar size={22} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+              Total sessions
+            </span>
+            <p className="text-2xl font-extrabold text-ink leading-tight">
+              {sessions.length}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--yellow-100)] text-[var(--yellow-800)]">
+            <Clock size={22} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+              Upcoming classes
+            </span>
+            <p className="text-2xl font-extrabold text-ink leading-tight">
+              {upcomingCount}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+            <CheckCircle2 size={22} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+              Completed sessions
+            </span>
+            <p className="text-2xl font-extrabold text-ink leading-tight">
+              {doneCount}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs and Search Controls */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line pb-4">
+        <div className="flex items-center gap-1.5 p-1 bg-[#f1f5f7] rounded-lg">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("all");
+              setPageNumber(1);
+            }}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === "all"
+                ? "bg-white text-brand-900 shadow-xs"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            All ({sessions.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("Upcoming");
+              setPageNumber(1);
+            }}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === "Upcoming"
+                ? "bg-white text-brand-900 shadow-xs"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            Upcoming ({upcomingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("Done");
+              setPageNumber(1);
+            }}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === "Done"
+                ? "bg-white text-brand-900 shadow-xs"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            Completed ({doneCount})
+          </button>
+        </div>
+
+        <div className="relative sm:w-72">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
+          <input
+            type="text"
+            className={filterControlClassName}
+            style={{ paddingLeft: "34px" }}
+            placeholder="Search class or mentor..."
+            value={searchTerm}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPageNumber(1);
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      {resource.loading ? (
+        <SkeletonState />
+      ) : resource.error ? (
+        <ErrorState error={resource.error} onRetry={resource.reload} />
+      ) : paginatedSessions.length > 0 ? (
+        <div className="space-y-4">
+          <DataTable
+            rows={paginatedSessions}
+            columns={columns}
+            emptyTitle="No sessions found"
+          />
+          <Pagination
+            page={pageNumber}
+            totalPages={totalPages}
+            totalCount={totalFiltered}
+            pageSize={pageSize}
+            onChange={(newPage) => setPageNumber(newPage)}
+          />
+        </div>
+      ) : (
+        <EmptyState
+          title="No sessions found"
+          description={
+            searchTerm
+              ? "No sessions matched your search criteria."
+              : "No sessions currently found in this filter."
           }
-        >
-          <option value="">All statuses</option>
-          <option>Upcoming</option>
-          <option>Done</option>
-          <option>Cancelled</option>
-        </select>
-        {resource.loading ? (
-          <SkeletonState />
-        ) : resource.error ? (
-          <ErrorState error={resource.error} onRetry={resource.reload} />
-        ) : (
-          <>
-            <DataTable
-              rows={pageItems(resource.data)}
-              columns={columns}
-              emptyTitle="No sessions found"
-            />
-            <Pagination
-              page={filters.pageNumber}
-              totalPages={pageCount(resource.data)}
-              totalCount={resource.data?.totalCount}
-              pageSize={filters.pageSize}
-              onChange={(pageNumber) =>
-                setFilters((current) => ({ ...current, pageNumber }))
-              }
-              onPageSizeChange={(pageSize) =>
-                setFilters((current) => ({
-                  ...current,
-                  pageSize,
-                  pageNumber: 1,
-                }))
-              }
-            />
-          </>
-        )}
-      </Section>
+        />
+      )}
+
+      {/* Session Details & Materials Modal with Personal Attendance Tracking */}
       <Modal
-        open={Boolean(materialSession)}
-        onClose={() => setMaterialSession(null)}
-        title="Session materials"
+        open={Boolean(activeSession)}
+        onClose={() => setActiveSession(null)}
+        title={activeSession ? `${activeSession.className} · Session Details` : "Session Details"}
         footer={
-          <Button variant="secondary" onClick={() => setMaterialSession(null)}>
+          <Button variant="secondary" onClick={() => setActiveSession(null)}>
             Close
           </Button>
         }
       >
-        {sessionMaterials.loading ? (
-          <SkeletonState />
-        ) : sessionMaterials.error ? (
-          <ErrorState
-            error={sessionMaterials.error}
-            onRetry={sessionMaterials.reload}
-          />
-        ) : !(sessionMaterials.data || []).length ? (
-          <p>No materials are attached to this session.</p>
-        ) : (
-          <div className="grid gap-2">
-            {(sessionMaterials.data ?? []).map((item) => (
-              <Button
-                key={item.material.id}
-                variant="ghost"
-                icon={ExternalLink}
-                onClick={() => openMaterial(item)}
-              >
-                {item.material.title}
-              </Button>
-            ))}
+        {activeSession && (
+          <div className="space-y-5 text-xs text-ink">
+            {/* Header info */}
+            <div className="rounded-xl border border-line bg-surface-muted p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-ink-subtle uppercase text-[11px]">
+                  Scheduled Time:
+                </span>
+                <span className="font-semibold text-ink">
+                  {new Date(activeSession.sessionDate).toLocaleDateString(undefined, {
+                    weekday: "long",
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                  {" · "}
+                  {activeSession.startTime} – {activeSession.endTime}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-ink-subtle uppercase text-[11px]">
+                  Instructor:
+                </span>
+                <span className="font-semibold text-ink">{activeSession.mentorName}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-ink-subtle uppercase text-[11px]">
+                  Session Status:
+                </span>
+                <StatusBadge status={activeSession.status || "Unknown"} />
+              </div>
+
+              {activeSession.meetingLink && (
+                <div className="pt-2 border-t border-line flex items-center justify-between">
+                  <span className="font-bold text-ink-subtle uppercase text-[11px]">
+                    Online Room:
+                  </span>
+                  <a
+                    href={activeSession.meetingLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-bold text-brand-700 hover:text-brand-900"
+                  >
+                    Open Meeting Link <ExternalLink size={13} />
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* Personal Attendance Status Section */}
+            <div className="rounded-xl border border-line bg-white p-4 space-y-2">
+              <div className="flex items-center gap-2 border-b border-line pb-2">
+                <UserCheck size={16} className="text-brand-700" />
+                <h3 className="font-bold text-ink text-sm">Your Attendance Record</h3>
+              </div>
+
+              {sessionAttendance.loading ? (
+                <p className="text-xs text-ink-subtle italic">Checking attendance records...</p>
+              ) : sessionAttendance.data && sessionAttendance.data.isRecorded ? (
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-ink-muted">Recorded Status:</span>
+                    {sessionAttendance.data.status === "Present" && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-bold text-emerald-800">
+                        <CheckCircle2 size={13} /> Present
+                      </span>
+                    )}
+                    {sessionAttendance.data.status === "Late" && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-800">
+                        <Clock size={13} /> Late
+                      </span>
+                    )}
+                    {sessionAttendance.data.status === "Absent" && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-0.5 text-xs font-bold text-rose-800">
+                        <XCircle size={13} /> Absent
+                      </span>
+                    )}
+                    {sessionAttendance.data.status === "Excused" && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-0.5 text-xs font-bold text-blue-800">
+                        <HelpCircle size={13} /> Excused
+                      </span>
+                    )}
+                  </div>
+                  {sessionAttendance.data.note && (
+                    <p className="text-xs text-ink-muted bg-surface-muted p-2 rounded border border-line">
+                      Mentor note: <em>"{sessionAttendance.data.note}"</em>
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-xs text-ink-subtle pt-1">
+                  <AlertCircle size={14} />
+                  <span>
+                    {activeSession.status === "Done"
+                      ? "Attendance record has not been published yet."
+                      : "Attendance will be taken by your mentor during the lesson."}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Materials List Section */}
+            <div className="rounded-xl border border-line bg-white p-4 space-y-3">
+              <div className="flex items-center gap-2 border-b border-line pb-2">
+                <Paperclip size={16} className="text-brand-700" />
+                <h3 className="font-bold text-ink text-sm">
+                  Learning Materials ({(sessionMaterials.data || []).length})
+                </h3>
+              </div>
+
+              {sessionMaterials.loading ? (
+                <p className="text-xs text-ink-subtle italic">Loading files...</p>
+              ) : sessionMaterials.error ? (
+                <p className="text-xs text-red-600">Failed to load materials for this session.</p>
+              ) : !(sessionMaterials.data || []).length ? (
+                <p className="text-xs text-ink-subtle italic">No materials attached to this session.</p>
+              ) : (
+                <div className="grid gap-2">
+                  {sessionMaterials.data?.map((item) => (
+                    <button
+                      key={item.material.id}
+                      type="button"
+                      onClick={() => openMaterial(item)}
+                      className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-line bg-surface-muted hover:border-brand-300 hover:bg-brand-50/50 text-left transition group cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText size={16} className="text-brand-700 shrink-0" />
+                        <span className="text-xs font-semibold text-ink group-hover:text-brand-900 truncate">
+                          {item.material.title}
+                        </span>
+                      </div>
+                      <Download size={14} className="text-ink-subtle group-hover:text-brand-700 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </Modal>
-      {notice ? (
+
+      {notice && (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>
           {notice.text}
         </Toast>
-      ) : null}
-    </>
+      )}
+    </main>
   );
 }
+

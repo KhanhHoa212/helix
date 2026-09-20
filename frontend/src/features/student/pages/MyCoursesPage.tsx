@@ -299,6 +299,17 @@ export default function MyCoursesPage() {
                 ? "No enrolled classes matched your search term."
                 : "You are not enrolled in any active classes yet. Once a coordinator confirms your class matching, your classes will appear here."
             }
+            action={
+              !searchTerm && curriculumCourses.length > 0 ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => setActiveTab("curriculum")}
+                  className="mt-2"
+                >
+                  View curriculum catalog ({curriculumCourses.length} courses)
+                </Button>
+              ) : undefined
+            }
           />
         )
       ) : filteredCurriculum.length > 0 ? (
@@ -334,7 +345,21 @@ export default function MyCoursesPage() {
       ) : (
         <EmptyState
           title="No curriculum courses found"
-          description="No courses matched your current filter criteria."
+          description={
+            searchTerm
+              ? "No curriculum courses matched your search query."
+              : "No courses matched your current filter criteria."
+          }
+          action={
+            searchTerm ? (
+              <Button
+                variant="secondary"
+                onClick={() => setSearchTerm("")}
+              >
+                Clear search
+              </Button>
+            ) : undefined
+          }
         />
       )}
     </main>

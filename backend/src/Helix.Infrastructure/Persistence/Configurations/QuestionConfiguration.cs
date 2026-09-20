@@ -44,6 +44,9 @@ public class QuestionConfiguration : IEntityTypeConfiguration<Question>
                 v => ToSnake(v.ToString()),
                 v => Enum.Parse<QuestionVisibility>(ToPascal(v), true));
         builder.Property(q => q.AllowPracticeReuse).HasColumnName("allow_practice_reuse").HasDefaultValue(false);
+        builder.Property(q => q.AudioStorageKey).HasColumnName("audio_storage_key").HasMaxLength(500);
+        builder.Property(q => q.AudioTranscript).HasColumnName("audio_transcript");
+        builder.Property(q => q.AllowedPlays).HasColumnName("allowed_plays").HasDefaultValue(0);
         builder.Property(q => q.CreatedBy).HasColumnName("created_by").IsRequired();
         builder.Property(q => q.IsActive).HasColumnName("is_active").HasDefaultValue(true);
         builder.Property(q => q.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");

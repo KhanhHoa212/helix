@@ -1,209 +1,231 @@
-import { useAuth } from '@/features/auth'
-import { useNavigate } from 'react-router-dom'
 import {
+  ArrowRight,
+  BookOpenCheck,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock3,
+  ExternalLink,
+  FolderOpen,
   Sparkles,
   Users,
-  CheckCircle2,
-  Calendar,
-  Clock,
-  MessageSquare,
-  BookOpen,
-  ArrowUpRight,
-  AlertCircle,
-} from 'lucide-react'
-import { Button } from '@/components/ui'
-import { ROUTES } from '@/shared/constants'
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import RoleDashboardHero from "@/components/common/RoleDashboardHero";
+import { Button, MetricStrip, Section, StatusBadge } from "@/components/ui";
 
-export function MentorDashboardPage() {
-  const { user } = useAuth()
-  const navigate = useNavigate()
+const teachingPlan = [
+  {
+    time: "19:00",
+    title: "Speaking · Giving directions",
+    detail: "Class A2-01 · 24 learners",
+    active: true,
+  },
+  {
+    time: "Tomorrow",
+    title: "Grammar · Past experiences",
+    detail: "Class B1-02 · 18 learners",
+    active: false,
+  },
+  {
+    time: "Friday",
+    title: "Listening · Everyday conversations",
+    detail: "Class A2-03 · 22 learners",
+    active: false,
+  },
+];
+
+const quickActions = [
+  {
+    icon: ClipboardCheck,
+    title: "Take attendance",
+    detail: "Record attendance for today's session.",
+    path: "/mentor/attendance",
+  },
+  {
+    icon: BookOpenCheck,
+    title: "Open assignments",
+    detail: "Prepare, open, or close class assignments.",
+    path: "/mentor/assignments",
+  },
+  {
+    icon: FolderOpen,
+    title: "Material library",
+    detail: "Reuse your teaching materials across sessions.",
+    path: "/mentor/materials",
+  },
+];
+
+export default function MentorDashboardPage() {
+  const navigate = useNavigate();
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 p-7 sm:p-9 text-white shadow-lg shadow-emerald-600/15">
-        <div className="relative z-10 max-w-2xl space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider text-white">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>FPT University · Mentor Giảng Dạy</span>
+    <div className="grid gap-5">
+      <RoleDashboardHero
+        role="mentor"
+        eyebrow="TEACHING WORKSPACE · OVERVIEW"
+        title={<>Lead every lesson </>}
+        accent="with clarity."
+        description="Prepare the next session, support learners, and keep teaching work moving in one focused flow."
+        image="/assets/roles/mentor-dashboard.jpg"
+        imageAlt="An English mentor guiding learners during a lesson"
+        meta={[
+          { icon: CalendarDays, label: "Next session at 19:00" },
+          { icon: Users, label: "24 learners" },
+          { icon: Sparkles, label: "Unit 6 · Speaking" },
+        ]}
+        actions={
+          <>
+            <Button onClick={() => navigate("/mentor/session")}>
+              Prepare session <ArrowRight size={16} />
+            </Button>
+            <Button variant="light" onClick={() => navigate("/mentor/classes")}>
+              View my classes
+            </Button>
+          </>
+        }
+        status={{
+          short: "A2",
+          title: "Giving directions",
+          detail: "Online session · 90 minutes",
+          state: "Ready",
+        }}
+      />
+
+      <MetricStrip
+        items={[
+          { label: "Assigned classes", value: "3", note: "68 learners" },
+          { label: "Sessions this week", value: "6", note: "One today" },
+          {
+            label: "Pending grading",
+            value: "31",
+            note: "12 due soon",
+            tone: "warning",
+          },
+          { label: "Attendance rate", value: "94%", note: "Current month" },
+        ]}
+      />
+
+      <Section
+        title="Today's session"
+        description="Everything needed for the next teaching block."
+      >
+        <div className="grid grid-cols-[110px_minmax(0,1fr)_auto] items-center gap-6 rounded-lg border border-brand-100 bg-gradient-to-r from-brand-50 via-white to-[#fff8f4] p-5 max-md:grid-cols-[88px_minmax(0,1fr)] max-sm:grid-cols-1">
+          <div className="grid min-h-[112px] place-content-center rounded-md bg-brand-900 text-center text-white shadow-md max-sm:min-h-[82px] max-sm:grid-flow-col max-sm:items-center max-sm:gap-3">
+            <span className="text-[10px] font-bold tracking-[0.16em] text-white/60">
+              TODAY
+            </span>
+            <strong className="text-4xl leading-none max-sm:text-2xl">
+              15
+            </strong>
+            <small className="text-[10px] font-bold text-white/70">SEP</small>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-            Xin chào Mentor, {user?.firstName || 'Bạn'}! 🌟
-          </h1>
-          <p className="text-sm text-emerald-100 leading-relaxed">
-            Hôm nay bạn có <strong>1 lớp học trực tuyến</strong> vào lúc 19:30. Hãy kiểm tra danh sách điểm danh và tài liệu trước giờ lên lớp nhé.
-          </p>
-          <div className="pt-2 flex flex-wrap gap-3">
+          <div className="grid min-w-0 gap-2">
+            <span className="flex flex-wrap items-center gap-2">
+              <StatusBadge status="Upcoming" />
+              <small className="font-semibold text-brand-800">A2-01</small>
+            </span>
+            <h2 className="m-0 text-xl font-extrabold text-ink">
+              Unit 6 · Giving directions
+            </h2>
+            <p className="m-0 text-sm text-ink-muted">
+              Everyday English A2 · Speaking and interaction
+            </p>
+            <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-ink-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock3 size={15} /> 19:00–20:30
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Users size={15} /> 24 learners
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 size={15} /> Online
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 max-md:col-span-2 max-md:flex-row max-sm:col-auto max-sm:flex-col">
             <Button
-              variant="primary"
-              className="bg-white text-emerald-700 hover:bg-emerald-50 border-white shadow-sm font-bold text-xs"
-              onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
+              variant="secondary"
+              onClick={() => navigate("/mentor/session")}
             >
-              <CheckCircle2 className="w-4 h-4 mr-1.5 text-emerald-600" />
-              Điểm danh & Bắt đầu lớp
+              Session details
             </Button>
             <Button
-              variant="outline"
-              className="bg-emerald-700/30 text-white border-white/40 hover:bg-emerald-700/50 text-xs"
-              onClick={() => navigate(ROUTES.MENTOR_ASSIGNMENTS)}
+              icon={ExternalLink}
+              onClick={() => navigate("/mentor/session")}
             >
-              Quản lý bài tập
+              Open meeting
             </Button>
           </div>
         </div>
+      </Section>
 
-        {/* Decorative background shape */}
-        <div className="absolute right-0 bottom-0 translate-x-8 translate-y-8 w-64 h-64 rounded-full bg-white/10 blur-2xl pointer-events-none" />
-      </div>
-
-      {/* Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Lớp đang phụ trách</span>
-            <BookOpen className="w-4 h-4 text-emerald-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">2 Lớp</p>
-          <p className="text-[11px] text-emerald-600 font-medium">Hy Vọng A1 & Hy Vọng B2</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Tổng số học sinh</span>
-            <Users className="w-4 h-4 text-sky-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">12 Em</p>
-          <p className="text-[11px] text-slate-500 font-medium">100% tài khoản đã kích hoạt</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Buổi dạy hôm nay</span>
-            <Calendar className="w-4 h-4 text-amber-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">1 Buổi</p>
-          <p className="text-[11px] text-amber-600 font-medium">19:30 - 20:30 (Online)</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Chuyên cần trung bình</span>
-            <CheckCircle2 className="w-4 h-4 text-teal-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">96.8%</p>
-          <p className="text-[11px] text-emerald-600 font-medium">Đạt mục tiêu tháng</p>
-        </div>
-      </div>
-
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Assigned Classes & Feedback Queue */}
-        <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-emerald-600" />
-                Lớp học đang phụ trách
-              </h2>
+      <div className="grid grid-cols-[minmax(0,1.08fr)_minmax(320px,0.92fr)] gap-5 max-lg:grid-cols-1">
+        <Section
+          title="Teaching plan"
+          description="Your next three scheduled learning blocks."
+        >
+          <div className="grid gap-2">
+            {teachingPlan.map((item) => (
               <button
                 type="button"
-                onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
-                className="text-xs font-bold text-emerald-600 hover:text-emerald-700"
+                key={`${item.time}-${item.title}`}
+                onClick={() => navigate("/mentor/timetable")}
+                className="grid grid-cols-[82px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-line bg-white p-3 text-left transition hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 max-sm:grid-cols-[70px_minmax(0,1fr)]"
               >
-                Quản lý buổi học
+                <strong
+                  className={
+                    item.active
+                      ? "text-xs text-accent-700"
+                      : "text-xs text-brand-800"
+                  }
+                >
+                  {item.time}
+                </strong>
+                <span className="grid min-w-0 gap-1">
+                  <strong className="truncate text-sm text-ink">
+                    {item.title}
+                  </strong>
+                  <small className="text-xs text-ink-muted">
+                    {item.detail}
+                  </small>
+                </span>
+                <ArrowRight
+                  className="text-ink-subtle max-sm:hidden"
+                  size={16}
+                />
               </button>
-            </div>
-
-            <div className="space-y-3">
-              <div className="p-4 rounded-2xl border border-slate-200 hover:border-emerald-300 transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                      Lớp Hy Vọng A1
-                    </span>
-                    <span className="text-xs text-slate-500">6 học sinh</span>
-                  </div>
-                  <h3 className="font-bold text-sm text-slate-800">
-                    Tiếng Anh Giao Tiếp Cơ Bản — Khóa Mùa Thu 2026
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Lịch: <strong>Thứ 2 - Thứ 4 (19:30 - 20:30)</strong> · Buổi tiếp theo: Hôm nay
-                  </p>
-                </div>
-                <div className="flex gap-2 w-full sm:w-auto">
-                  <Button
-                    variant="outline"
-                    className="text-xs w-full sm:w-auto"
-                    onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
-                  >
-                    Điểm danh
-                  </Button>
-                  <Button
-                    variant="primary"
-                    className="text-xs w-full sm:w-auto font-bold bg-emerald-600 hover:bg-emerald-700"
-                    onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
-                  >
-                    Vào lớp
-                  </Button>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl border border-slate-200 hover:border-emerald-300 transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md">
-                      Lớp Hy Vọng B2
-                    </span>
-                    <span className="text-xs text-slate-500">6 học sinh</span>
-                  </div>
-                  <h3 className="font-bold text-sm text-slate-800">
-                    Luyện Âm & Giao Tiếp Nâng Cao — Khóa Mùa Thu 2026
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Lịch: <strong>Thứ 3 - Thứ 5 (19:30 - 20:30)</strong> · Buổi tiếp theo: Ngày mai
-                  </p>
-                </div>
-                <div className="flex gap-2 w-full sm:w-auto">
-                  <Button
-                    variant="outline"
-                    className="text-xs w-full sm:w-auto"
-                    onClick={() => navigate(ROUTES.MENTOR_SESSIONS)}
-                  >
-                    Chi tiết lớp
-                  </Button>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
-        </div>
+        </Section>
 
-        {/* Right 1 Col: Quick Notice & Feedback */}
-        <div className="space-y-6">
-          {/* Notification / Alert for Mentor */}
-          <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-500" />
-              Nhắc nhở từ Điều phối viên
-            </h2>
-            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 space-y-1.5">
-              <p className="font-bold">Nhập nhận xét tuần 2</p>
-              <p className="text-amber-700 leading-relaxed">
-                Vui lòng cập nhật nhận xét quá trình học tập của các em học sinh lớp A1 trước 23:59 Chủ Nhật này.
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              className="w-full text-xs font-semibold"
-              onClick={() => navigate(ROUTES.MENTOR_ASSIGNMENTS)}
-            >
-              <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
-              Gửi nhận xét học sinh
-            </Button>
+        <Section
+          title="Quick actions"
+          description="Continue common teaching work."
+        >
+          <div className="grid gap-2">
+            {quickActions.map(({ icon: Icon, ...item }) => (
+              <button
+                type="button"
+                key={item.title}
+                onClick={() => navigate(item.path)}
+                className="group grid grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-line bg-white p-3 text-left transition hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+              >
+                <span className="grid h-[42px] w-[42px] place-items-center rounded-md bg-brand-50 text-brand-700 group-hover:bg-white">
+                  <Icon size={18} />
+                </span>
+                <span className="grid min-w-0 gap-1">
+                  <strong className="text-sm text-ink">{item.title}</strong>
+                  <small className="text-xs text-ink-muted">
+                    {item.detail}
+                  </small>
+                </span>
+                <ArrowRight size={16} className="text-ink-subtle" />
+              </button>
+            ))}
           </div>
-        </div>
+        </Section>
       </div>
     </div>
-  )
+  );
 }
-
-export default MentorDashboardPage

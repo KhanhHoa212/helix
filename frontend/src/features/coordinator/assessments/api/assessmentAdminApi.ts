@@ -1,5 +1,5 @@
-import axiosInstance from '@/shared/api/axiosInstance'
-import type { PagedResponse } from '@/shared/types'
+import client from '@/shared/api/client'
+import type { PagedResponse } from '@/shared/types/api'
 import type {
   AdminAssessmentDto,
   AssessmentDetailDto,
@@ -79,38 +79,38 @@ export const assessmentAdminApi = {
     pageNumber?: number
     pageSize?: number
   }) => {
-    const res = await axiosInstance.get<PagedResponse<AdminAssessmentDto>>('/assessments', {
+    const res = await client.get<PagedResponse<AdminAssessmentDto>>('/assessments', {
       params,
     })
     return res.data
   },
 
   getDetail: async (id: number) => {
-    const res = await axiosInstance.get<AssessmentDetailDto>(`/assessments/${id}`)
+    const res = await client.get<AssessmentDetailDto>(`/assessments/${id}`)
     return res.data
   },
 
   create: async (payload: CreateAssessmentPayload) => {
-    const res = await axiosInstance.post<AdminAssessmentDto>('/assessments', payload)
+    const res = await client.post<AdminAssessmentDto>('/assessments', payload)
     return res.data
   },
 
   publish: async (id: number, expectedUpdatedAt: string) => {
-    const res = await axiosInstance.post<AdminAssessmentDto>(`/assessments/${id}/publish`, {
+    const res = await client.post<AdminAssessmentDto>(`/assessments/${id}/publish`, {
       expectedUpdatedAt,
     })
     return res.data
   },
 
   archive: async (id: number, expectedUpdatedAt: string) => {
-    const res = await axiosInstance.post<AdminAssessmentDto>(`/assessments/${id}/archive`, {
+    const res = await client.post<AdminAssessmentDto>(`/assessments/${id}/archive`, {
       expectedUpdatedAt,
     })
     return res.data
   },
 
   addQuestion: async (assessmentId: number, payload: AddQuestionPayload) => {
-    const res = await axiosInstance.post<number>(
+    const res = await client.post<number>(
       `/assessments/${assessmentId}/questions`,
       payload
     )
@@ -118,16 +118,16 @@ export const assessmentAdminApi = {
   },
 
   update: async (id: number, payload: UpdateAssessmentPayload) => {
-    const res = await axiosInstance.put<AdminAssessmentDto>(`/assessments/${id}`, payload)
+    const res = await client.put<AdminAssessmentDto>(`/assessments/${id}`, payload)
     return res.data
   },
 
   updateQuestion: async (questionId: number, payload: UpdateQuestionPayload) => {
-    await axiosInstance.put(`/assessments/questions/${questionId}`, payload)
+    await client.put(`/assessments/questions/${questionId}`, payload)
   },
 
   deactivateQuestion: async (questionId: number, expectedUpdatedAt: string) => {
-    await axiosInstance.post(`/assessments/questions/${questionId}/deactivate`, {
+    await client.post(`/assessments/questions/${questionId}/deactivate`, {
       expectedUpdatedAt,
     })
   },
@@ -137,28 +137,28 @@ export const assessmentAdminApi = {
     questionIds: number[],
     expectedUpdatedAt: string,
   ) => {
-    await axiosInstance.post(`/assessments/${assessmentId}/questions/reorder`, {
+    await client.post(`/assessments/${assessmentId}/questions/reorder`, {
       questionIds,
       expectedUpdatedAt,
     })
   },
 
   getBanks: async (type?: BankType) => {
-    const res = await axiosInstance.get<BankDto[]>('/assessments/banks', {
+    const res = await client.get<BankDto[]>('/assessments/banks', {
       params: type ? { type } : undefined,
     })
     return res.data
   },
 
   getSkillAreas: async () => {
-    const res = await axiosInstance.get<SkillAreaDto[]>('/skillareas')
+    const res = await client.get<SkillAreaDto[]>('/skillareas')
     return res.data
   },
 
   uploadAudio: async (file: File) => {
     const formData = new FormData()
     formData.append('file', file)
-    const res = await axiosInstance.post<{ storageKey: string }>(
+    const res = await client.post<{ storageKey: string }>(
       '/files/upload',
       formData,
       { headers: { 'Content-Type': 'multipart/form-data' } }
@@ -167,7 +167,7 @@ export const assessmentAdminApi = {
   },
 
   getStudentLatestResult: async (studentId: number, attemptId?: number | null) => {
-    const res = await axiosInstance.get<LatestResultDto | null>(
+    const res = await client.get<LatestResultDto | null>(
       `/assessments/students/${studentId}/latest-result`,
       { params: attemptId ? { attemptId } : undefined },
     )
@@ -181,7 +181,7 @@ export const assessmentAdminApi = {
     pageNumber?: number
     pageSize?: number
   }) => {
-    const res = await axiosInstance.get<PlacementOverviewResponse>(
+    const res = await client.get<PlacementOverviewResponse>(
       '/assessments/placement-overview',
       { params }
     )
@@ -189,7 +189,7 @@ export const assessmentAdminApi = {
   },
 
   getStudentPlacementHistory: async (studentId: number) => {
-    const res = await axiosInstance.get<PlacementHistoryItem[]>(
+    const res = await client.get<PlacementHistoryItem[]>(
       `/assessments/students/${studentId}/placement-history`
     )
     return res.data

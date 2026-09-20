@@ -1,162 +1,176 @@
-export type ProgramStatus = 'Draft' | 'Active' | 'Completed' | 'Archived'
-export type CourseLevel = 'Beginner' | 'Elementary' | 'Intermediate'
-export type CourseStatus = 'Active' | 'Archived'
-export type ClassStatus = 'Upcoming' | 'InProgress' | 'Completed' | 'Archived'
-export type SessionStatus = 'Upcoming' | 'Done' | 'Cancelled'
+import type { PaginationParams } from "@/shared/types/api";
 
-export interface ProgramDto {
-  id: number
-  name: string
-  description?: string | null
-  status: ProgramStatus
-  startDate?: string | null
-  endDate?: string | null
-  coordinatorId?: number | null
-  coordinatorName?: string | null
-  hopeSchoolLink?: string | null
-  coursesCount: number
-  createdAt: string
-  updatedAt: string
+export type ProgramStatus = "Draft" | "Active" | "Completed" | "Archived";
+export type CourseStatus = "Active" | "Archived";
+export type CourseLevel = "Beginner" | "Elementary" | "Intermediate";
+export type ClassStatus = "Upcoming" | "InProgress" | "Completed" | "Archived";
+
+export interface Program {
+  id: number;
+  name: string;
+  description?: string | null;
+  status: ProgramStatus;
+  startDate?: string | null;
+  endDate?: string | null;
+  coordinatorId?: number | null;
+  coordinatorName?: string | null;
+  hopeSchoolLink?: string | null;
+  coursesCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface CourseSummaryDto {
-  id: number
-  name: string
-  level: CourseLevel
-  status: CourseStatus
-  goal?: string | null
-  classesCount: number
+export interface Course {
+  id: number;
+  programId: number;
+  programName?: string | null;
+  name: string;
+  level: CourseLevel;
+  goal?: string | null;
+  description?: string | null;
+  status: CourseStatus;
+  classesCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface ProgramDetailDto {
-  id: number
-  name: string
-  description?: string | null
-  status: ProgramStatus
-  startDate?: string | null
-  endDate?: string | null
-  coordinatorId?: number | null
-  coordinatorName?: string | null
-  hopeSchoolLink?: string | null
-  createdAt: string
-  updatedAt: string
-  courses: CourseSummaryDto[]
+export interface ClassScheduleSlot {
+  dayOfWeek: string;
+  startTime: string;
+  endTime: string;
 }
 
-export interface CourseDto {
-  id: number
-  programId: number
-  programName?: string | null
-  name: string
-  level: CourseLevel
-  goal?: string | null
-  description?: string | null
-  status: CourseStatus
-  classesCount: number
-  createdAt: string
-  updatedAt: string
+export interface ClassRecord {
+  id: number;
+  courseId: number;
+  courseName: string;
+  programId: number;
+  programName: string;
+  name: string;
+  capacity: number;
+  status: ClassStatus;
+  mentorId?: number | null;
+  mentorName?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  schedulePattern?: string | null;
+  activeEnrollmentsCount: number;
+  sessionsCount: number;
+  createdAt: string;
+  updatedAt: string;
+  scheduleSlots?: ClassScheduleSlot[] | null;
 }
 
-export interface ScheduleSlot {
-  dayOfWeek: number // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-  startTime: string // "HH:mm"
-  endTime: string // "HH:mm"
+export interface MentorOption {
+  id: number;
+  fullName: string;
+  name?: string;
+  email: string;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  assignedClassesCount: number;
 }
 
-export interface ClassSummaryDto {
-  id: number
-  name: string
-  capacity: number
-  status: ClassStatus
-  mentorId?: number | null
-  mentorName?: string | null
-  startDate?: string | null
-  endDate?: string | null
-  schedulePattern?: string | null
-  scheduleSlots?: ScheduleSlot[] | null
-  activeEnrollmentsCount: number
+export interface ProgramCourseSummary {
+  id: number;
+  name: string;
+  level: CourseLevel;
+  status: CourseStatus;
+  goal?: string | null;
+  classesCount: number;
 }
 
-export interface CourseDetailDto {
-  id: number
-  programId: number
-  programName?: string | null
-  name: string
-  level: CourseLevel
-  goal?: string | null
-  description?: string | null
-  status: CourseStatus
-  createdAt: string
-  updatedAt: string
-  classes: ClassSummaryDto[]
+export interface ProgramDetail extends Program {
+  courses: ProgramCourseSummary[];
 }
 
-export interface ClassDto {
-  id: number
-  courseId: number
-  courseName: string
-  programId: number
-  programName: string
-  name: string
-  capacity: number
-  status: ClassStatus
-  mentorId?: number | null
-  mentorName?: string | null
-  startDate?: string | null
-  endDate?: string | null
-  schedulePattern?: string | null
-  scheduleSlots?: ScheduleSlot[] | null
-  activeEnrollmentsCount: number
-  sessionsCount: number
-  createdAt: string
-  updatedAt: string
+export interface CourseClassSummary {
+  id: number;
+  name: string;
+  capacity: number;
+  status: ClassStatus;
+  mentorId?: number | null;
+  mentorName?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  schedulePattern?: string | null;
+  activeEnrollmentsCount: number;
 }
 
-export interface SessionSummaryDto {
-  id: number
-  classId: number
-  sessionDate: string
-  startTime: string
-  endTime: string
-  status: SessionStatus
-  meetingLink?: string | null
-  recordingLink?: string | null
-  notes?: string | null
+export interface CourseDetail extends Course {
+  classes: CourseClassSummary[];
 }
 
-export interface MentorSummaryDto {
-  id: number
-  fullName: string
-  email: string
-  phone?: string | null
-  avatarUrl?: string | null
+export interface ClassSessionSummary {
+  id: number;
+  classId: number;
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+  status: "Upcoming" | "Done" | "Cancelled";
+  meetingLink?: string | null;
+  recordingLink?: string | null;
+  notes?: string | null;
 }
 
-export interface ClassDetailDto {
-  id: number
-  courseId: number
-  courseName: string
-  programId: number
-  programName: string
-  name: string
-  capacity: number
-  status: ClassStatus
-  mentor?: MentorSummaryDto | null
-  startDate?: string | null
-  endDate?: string | null
-  schedulePattern?: string | null
-  scheduleSlots?: ScheduleSlot[] | null
-  activeEnrollmentsCount: number
-  createdAt: string
-  updatedAt: string
-  sessions: SessionSummaryDto[]
+export interface ClassDetail extends ClassRecord {
+  mentor?: {
+    id: number;
+    fullName: string;
+    email: string;
+    phone?: string | null;
+    avatarUrl?: string | null;
+  } | null;
+  sessions: ClassSessionSummary[];
 }
 
-export interface AvailableMentorDto {
-  id: number
-  fullName: string
-  email: string
-  phone?: string | null
-  avatarUrl?: string | null
-  assignedClassesCount: number
+export interface ProgramListParams extends PaginationParams {
+  status?: ProgramStatus | "";
+  search?: string;
+}
+
+export interface CourseListParams extends PaginationParams {
+  programId?: number;
+  level?: CourseLevel | "";
+  status?: CourseStatus | "";
+  search?: string;
+}
+
+export interface ClassListParams extends PaginationParams {
+  courseId?: number;
+  programId?: number;
+  mentorId?: number;
+  status?: ClassStatus;
+  search?: string;
+}
+
+export type ProgramInput = Omit<
+  Program,
+  "id" | "coursesCount" | "createdAt" | "updatedAt" | "coordinatorName"
+>;
+export type CourseInput = Omit<
+  Course,
+  "id" | "programName" | "classesCount" | "createdAt" | "updatedAt"
+>;
+export type ClassInput = Omit<
+  ClassRecord,
+  | "id"
+  | "courseName"
+  | "programId"
+  | "programName"
+  | "mentorName"
+  | "activeEnrollmentsCount"
+  | "sessionsCount"
+  | "createdAt"
+  | "updatedAt"
+>;
+
+export interface RecurringScheduleInput {
+  startDate: string;
+  endDate: string;
+  daysOfWeek: string[];
+  startTime: string;
+  endTime: string;
+  meetingLink?: string | null;
+  notes?: string | null;
 }

@@ -14,9 +14,9 @@ import {
 import { Button, Card, ConfirmDialog, Input } from '@/components/ui'
 import { assessmentAdminApi } from '../api/assessmentAdminApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
-import { ROUTES } from '@/shared/constants'
 import { formatDate } from '@/shared/utils/date'
-import { cn } from '@/shared/utils'
+import { cn } from '@/shared/utils/cn'
+import { assessmentRoutes } from '../paths'
 import type { AdminAssessmentDto, AssessmentPurpose, AssessmentStatus } from '../types'
 
 const STATUS_STYLE: Record<string, string> = {
@@ -190,7 +190,7 @@ export function AssessmentsManagementPage() {
                 <tr key={a.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
                   <td className="px-4 py-3">
                     <Link
-                      to={`${ROUTES.COORDINATOR_ASSESSMENTS}/${a.id}`}
+                      to={assessmentRoutes.detail(a.id)}
                       className="font-semibold text-sky-700 hover:underline"
                     >
                       {a.title}
@@ -209,7 +209,7 @@ export function AssessmentsManagementPage() {
                   <td className="px-4 py-3 text-slate-500 text-xs">{formatDate(a.updatedAt)}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1.5">
-                      <Link to={`${ROUTES.COORDINATOR_ASSESSMENTS}/${a.id}`}>
+                      <Link to={assessmentRoutes.detail(a.id)}>
                         <Button size="sm" variant="ghost" title="Xem chi tiết">
                           <Eye className="w-4 h-4" />
                         </Button>

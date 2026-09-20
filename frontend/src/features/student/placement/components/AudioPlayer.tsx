@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Headphones, Loader2 } from 'lucide-react'
 import { assessmentApi } from '../api/placementApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
-import { cn } from '@/shared/utils'
+import { cn } from '@/shared/utils/cn'
 
 interface AudioPlayerProps {
   questionId: number

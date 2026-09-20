@@ -1,4 +1,4 @@
-import axiosInstance from '@/shared/api/axiosInstance'
+import client from '@/shared/api/client'
 import type {
   ActiveAssessment,
   AttemptQuestion,
@@ -12,40 +12,40 @@ import type {
 
 export const assessmentApi = {
   getActive: async (): Promise<ActiveAssessment[]> => {
-    const res = await axiosInstance.get<ActiveAssessment[]>('/assessments/active')
+    const res = await client.get<ActiveAssessment[]>('/assessments/active')
     return res.data
   },
 
   startAttempt: async (assessmentId: number): Promise<StartAttemptResult> => {
-    const res = await axiosInstance.post<StartAttemptResult>(
+    const res = await client.post<StartAttemptResult>(
       `/assessments/${assessmentId}/start`
     )
     return res.data
   },
 
   getAttemptQuestions: async (attemptId: number): Promise<AttemptQuestion[]> => {
-    const res = await axiosInstance.get<AttemptQuestion[]>(
+    const res = await client.get<AttemptQuestion[]>(
       `/assessments/attempts/${attemptId}/questions`
     )
     return res.data
   },
 
   getAttemptStage: async (attemptId: number): Promise<AttemptStage> => {
-    const res = await axiosInstance.get<AttemptStage>(
+    const res = await client.get<AttemptStage>(
       `/assessments/attempts/${attemptId}/stage`
     )
     return res.data
   },
 
   submitStage: async (attemptId: number): Promise<SubmitStageResult> => {
-    const res = await axiosInstance.post<SubmitStageResult>(
+    const res = await client.post<SubmitStageResult>(
       `/assessments/attempts/${attemptId}/stage/submit`
     )
     return res.data
   },
 
   getQuestionAudio: async (questionId: number, attemptId: number): Promise<QuestionAudio> => {
-    const res = await axiosInstance.get<QuestionAudio>(
+    const res = await client.get<QuestionAudio>(
       `/assessments/questions/${questionId}/audio-url`,
       { params: { attemptId } }
     )
@@ -56,27 +56,27 @@ export const assessmentApi = {
     attemptId: number,
     answers: Array<{ questionId: number; selectedOptionIds: number[] }>
   ): Promise<void> => {
-    await axiosInstance.post(`/assessments/attempts/${attemptId}/answers`, {
+    await client.post(`/assessments/attempts/${attemptId}/answers`, {
       answers,
     })
   },
 
   submitAttempt: async (attemptId: number): Promise<AttemptResult> => {
-    const res = await axiosInstance.post<AttemptResult>(
+    const res = await client.post<AttemptResult>(
       `/assessments/attempts/${attemptId}/submit`
     )
     return res.data
   },
 
   getAttemptResult: async (attemptId: number): Promise<AttemptResult> => {
-    const res = await axiosInstance.get<AttemptResult>(
+    const res = await client.get<AttemptResult>(
       `/assessments/attempts/${attemptId}/result`
     )
     return res.data
   },
 
   getSkillAreas: async (): Promise<SkillArea[]> => {
-    const res = await axiosInstance.get<SkillArea[]>('/skillareas')
+    const res = await client.get<SkillArea[]>('/skillareas')
     return res.data
   },
 }

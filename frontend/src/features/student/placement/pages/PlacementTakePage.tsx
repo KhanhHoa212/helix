@@ -17,7 +17,7 @@ import { Button, Card, ConfirmDialog } from '@/components/ui'
 import { assessmentApi } from '../api/placementApi'
 import { AudioPlayer } from '../components/AudioPlayer'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
-import { cn } from '@/shared/utils'
+import { cn } from '@/shared/utils/cn'
 
 const QUESTIONS_PER_PAGE = 5
 

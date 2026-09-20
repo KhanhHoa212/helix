@@ -49,6 +49,11 @@ export default function ClassOperationalCard({
           <StatusBadge status={classItem.status} />
         </div>
         <div className="mt-2 text-xs text-ink-subtle">
+          {"courseName" in classItem ? (
+            <span className="mb-1 block font-semibold text-ink-muted">
+              {classItem.courseName} · {classItem.programName}
+            </span>
+          ) : null}
           {classItem.startDate
             ? formatDate(classItem.startDate, "DD MMM YYYY")
             : "Start date not set"}

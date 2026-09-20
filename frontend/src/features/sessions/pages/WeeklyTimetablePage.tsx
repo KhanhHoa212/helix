@@ -8,10 +8,7 @@ import Breadcrumbs, {
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import type {
-  Session,
-  SessionOptions,
-} from "@/features/sessions/types";
+import type { Session, SessionOptions } from "@/features/sessions/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 
@@ -121,7 +118,10 @@ function initialCalendar(): { year: number; weekIndex: number } {
   return { year, weekIndex };
 }
 
-function calendarFromWeek(value: string | null): { year: number; weekIndex: number } {
+function calendarFromWeek(value: string | null): {
+  year: number;
+  weekIndex: number;
+} {
   if (!value) return initialCalendar();
   const selected = new Date(`${value}T00:00:00`);
   if (Number.isNaN(selected.getTime())) return initialCalendar();
@@ -230,7 +230,7 @@ function SessionCard({
       : session.status === "Cancelled"
         ? "absent"
         : "upcoming";
-  const editable = role === "Coordinator";
+  const editable = role === "Coordinator" && session.status === "Upcoming";
   const clickable = editable || Boolean(onSelect);
   const statusLabel =
     session.status === "Done"
@@ -297,10 +297,18 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const navigate = useNavigate();
   const coordinator = role === "Coordinator";
   const [searchParams, setSearchParams] = useSearchParams();
-  const classId = coordinator ? Number(searchParams.get("classId")) || undefined : undefined;
-  const programId = coordinator ? Number(searchParams.get("programId")) || undefined : undefined;
-  const courseId = coordinator ? Number(searchParams.get("courseId")) || undefined : undefined;
-  const mentorId = coordinator ? Number(searchParams.get("mentorId")) || undefined : undefined;
+  const classId = coordinator
+    ? Number(searchParams.get("classId")) || undefined
+    : undefined;
+  const programId = coordinator
+    ? Number(searchParams.get("programId")) || undefined
+    : undefined;
+  const courseId = coordinator
+    ? Number(searchParams.get("courseId")) || undefined
+    : undefined;
+  const mentorId = coordinator
+    ? Number(searchParams.get("mentorId")) || undefined
+    : undefined;
   const contextProgramName = searchParams.get("programName") || undefined;
   const contextCourseName = searchParams.get("courseName") || undefined;
   const contextClassName = searchParams.get("className") || undefined;
@@ -313,7 +321,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         ? `/coordinator/classes/${classId}/sessions`
         : "/coordinator/classes";
   const [calendar, setCalendar] = useState(() =>
-    coordinator ? calendarFromWeek(searchParams.get("week")) : initialCalendar(),
+    coordinator
+      ? calendarFromWeek(searchParams.get("week"))
+      : initialCalendar(),
   );
   const [open, setOpen] = useState(false);
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
@@ -430,7 +440,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             ]
           : []),
         {
-          label: contextClassName || contextualClass?.name || `Class ${classId}`,
+          label:
+            contextClassName || contextualClass?.name || `Class ${classId}`,
           to: contextualReturnTo,
         },
         { label: "Weekly timetable" },
@@ -468,8 +479,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     }
     if (key === "courseId") next.delete("classId");
     if (key !== "mentorId") {
-      ["className", "courseName", "programName", "returnTo"].forEach(
-        (item) => next.delete(item),
+      ["className", "courseName", "programName", "returnTo"].forEach((item) =>
+        next.delete(item),
       );
     }
     setSearchParams(next);
@@ -622,7 +633,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       </header>
 
       {coordinator && contextual ? (
-        <section className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-md border border-line bg-white px-4 py-3 text-sm shadow-sm" aria-label="Academic context">
+        <section
+          className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-md border border-line bg-white px-4 py-3 text-sm shadow-sm"
+          aria-label="Academic context"
+        >
           <div className="min-w-0">
             <div className="text-[10px] font-extrabold uppercase tracking-wider text-brand-700">
               Contextual class timetable
@@ -641,7 +655,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             >
               <ArrowLeft size={16} aria-hidden="true" /> Back to class sessions
             </Link>
-            <Button variant="ghost" size="sm" icon={X} onClick={clearClassContext}>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={X}
+              onClick={clearClassContext}
+            >
               Show all classes
             </Button>
           </div>
@@ -651,7 +670,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       {coordinator && options.error ? (
         <div className="mt-3">
           <InlineNotice tone="warning" title="Academic filters are unavailable">
-            {options.error.message} Session data is still shown for the selected week.
+            {options.error.message} Session data is still shown for the selected
+            week.
           </InlineNotice>
         </div>
       ) : null}
@@ -970,7 +990,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         </>
       )}
 
-      {/* Session Details Inspection Modal for Students / Non-coordinators */}
+      {/* Read-only session details for non-editable session states and non-coordinators. */}
       <Modal
         open={Boolean(selectedSession)}
         onClose={() => setSelectedSession(null)}
@@ -990,10 +1010,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 Go to sessions list
               </Button>
             )}
-            <Button
-              variant="light"
-              onClick={() => setSelectedSession(null)}
-            >
+            <Button variant="light" onClick={() => setSelectedSession(null)}>
               Close
             </Button>
           </>
@@ -1015,8 +1032,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   selectedSession.status === "Done"
                     ? "bg-emerald-100 text-emerald-800"
                     : selectedSession.status === "Cancelled"
-                    ? "bg-red-100 text-red-800"
-                    : "bg-amber-100 text-amber-800"
+                      ? "bg-red-100 text-red-800"
+                      : "bg-amber-100 text-amber-800"
                 }`}
               >
                 {selectedSession.status}
@@ -1029,7 +1046,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   Date & Time
                 </span>
                 <strong className="text-sm">
-                  {selectedSession.sessionDate} · {selectedSession.startTime} – {selectedSession.endTime}
+                  {selectedSession.sessionDate} · {selectedSession.startTime} –{" "}
+                  {selectedSession.endTime}
                 </strong>
               </div>
 
@@ -1066,7 +1084,11 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 </div>
                 <Button
                   onClick={() =>
-                    window.open(selectedSession.meetingLink || undefined, "_blank", "noopener,noreferrer")
+                    window.open(
+                      selectedSession.meetingLink || undefined,
+                      "_blank",
+                      "noopener,noreferrer",
+                    )
                   }
                   icon={Video}
                 >
@@ -1076,7 +1098,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             ) : (
               <div className="rounded-lg bg-surface-muted p-3 text-xs text-ink-muted flex items-center gap-2">
                 <Clock size={15} className="shrink-0 text-ink-subtle" />
-                <span>No online meeting link has been attached to this session yet.</span>
+                <span>
+                  No online meeting link has been attached to this session yet.
+                </span>
               </div>
             )}
           </div>

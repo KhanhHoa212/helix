@@ -225,6 +225,8 @@ export interface ClassDetail {
   sessionsCount: number;
   upcomingSessionsCount: number;
   completedSessionsCount: number;
+  cancelledSessionsCount: number;
+  nonCancelledSessionsCount: number;
   createdAt: string;
   updatedAt: string;
   upcomingSessions: ClassSessionSummary[];
@@ -301,9 +303,10 @@ export type ClassInput = Omit<
 export interface RecurringScheduleInput {
   startDate: string;
   endDate: string;
-  daysOfWeek: string[];
-  startTime: string;
-  endTime: string;
+  slots: ClassScheduleSlot[];
+  daysOfWeek?: string[];
+  startTime?: string;
+  endTime?: string;
   meetingLink?: string | null;
   notes?: string | null;
 }

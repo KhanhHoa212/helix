@@ -2,6 +2,7 @@ export type AssessmentPurpose = 'Placement' | 'ClassTest' | 'Practice'
 export type AssessmentStatus = 'Draft' | 'Published' | 'Archived'
 export type QuestionType = 'SingleChoice' | 'MultipleChoice'
 export type QuestionVisibility = 'PlacementOnly' | 'ClassOnly' | 'Public' | 'Private'
+export type PlacementProgressStatus = 'NotStarted' | 'InProgress' | 'Completed' | 'Expired'
 export type CourseLevel = 'Beginner' | 'Elementary' | 'Intermediate'
 export type BankType = 'Placement' | 'Class' | 'Practice'
 export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'
@@ -43,6 +44,7 @@ export interface AdminAssessmentDto {
   timeLimitMinutes: number
   maxAttempts: number
   questionCount: number
+  isStaged: boolean
   createdAt: string
   updatedAt: string
 }
@@ -51,6 +53,7 @@ export interface AdminOptionDto {
   id: number
   content: string
   order: number
+  isCorrect?: boolean | null
 }
 
 export interface AdminQuestionDto {
@@ -61,6 +64,11 @@ export interface AdminQuestionDto {
   content: string
   points: number
   order: number
+  stage: number
+  hasAudio: boolean
+  audioStorageKey?: string | null
+  audioTranscript: string | null
+  allowedPlays: number
   options: AdminOptionDto[]
 }
 
@@ -76,6 +84,8 @@ export interface AssessmentDetailDto {
   maxAttempts: number
   elementaryThreshold: number
   intermediateThreshold: number
+  isStaged: boolean
+  branchThreshold: number
   deadline: string | null
   updatedAt: string
   questions: AdminQuestionDto[]
@@ -102,14 +112,22 @@ export interface PlacementOverviewRow {
   studentId: number
   fullName: string
   email: string
-  percent: number
-  suggestedLevel: CourseLevel
-  cefrLevel: CefrLevel
-  testedAt: string
+  status: PlacementProgressStatus
+  attemptId: number | null
+  assessmentId: number | null
+  assessmentTitle: string | null
+  percent: number | null
+  suggestedLevel: CourseLevel | null
+  cefrLevel: CefrLevel | null
+  testedAt: string | null
 }
 
 export interface PlacementOverviewSummary {
-  testedCount: number
+  totalStudents: number
+  notStartedCount: number
+  inProgressCount: number
+  completedCount: number
+  expiredCount: number
   beginnerCount: number
   elementaryCount: number
   intermediateCount: number

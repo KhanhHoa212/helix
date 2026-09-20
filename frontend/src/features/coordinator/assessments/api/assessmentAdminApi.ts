@@ -11,6 +11,7 @@ import type {
   LatestResultDto,
   PlacementHistoryItem,
   PlacementOverviewResponse,
+  PlacementProgressStatus,
   QuestionType,
   QuestionVisibility,
   SkillAreaDto,
@@ -27,7 +28,21 @@ export interface CreateAssessmentPayload {
   maxAttempts: number
   elementaryThreshold: number
   intermediateThreshold: number
+  isStaged: boolean
+  branchThreshold: number
   deadline?: string | null
+}
+
+export interface UpdateAssessmentPayload {
+  title: string
+  description?: string | null
+  timeLimitMinutes: number
+  elementaryThreshold: number
+  intermediateThreshold: number
+  isStaged: boolean
+  branchThreshold: number
+  deadline?: string | null
+  expectedUpdatedAt: string
 }
 
 export interface AddQuestionPayload {
@@ -38,7 +53,23 @@ export interface AddQuestionPayload {
   points: number
   visibility: QuestionVisibility
   allowPracticeReuse: boolean
+  stage: number
+  audioStorageKey?: string | null
+  audioTranscript?: string | null
+  allowedPlays: number
   options: Array<{ content: string; isCorrect: boolean }>
+}
+
+export interface UpdateQuestionPayload {
+  content: string
+  points: number
+  type: QuestionType
+  allowPracticeReuse: boolean
+  audioStorageKey?: string | null
+  audioTranscript?: string | null
+  allowedPlays: number
+  options: Array<{ optionId?: number | null; content: string; isCorrect: boolean }>
+  expectedUpdatedAt: string
 }
 
 export const assessmentAdminApi = {
@@ -86,6 +117,32 @@ export const assessmentAdminApi = {
     return res.data
   },
 
+  update: async (id: number, payload: UpdateAssessmentPayload) => {
+    const res = await axiosInstance.put<AdminAssessmentDto>(`/assessments/${id}`, payload)
+    return res.data
+  },
+
+  updateQuestion: async (questionId: number, payload: UpdateQuestionPayload) => {
+    await axiosInstance.put(`/assessments/questions/${questionId}`, payload)
+  },
+
+  deactivateQuestion: async (questionId: number, expectedUpdatedAt: string) => {
+    await axiosInstance.post(`/assessments/questions/${questionId}/deactivate`, {
+      expectedUpdatedAt,
+    })
+  },
+
+  reorderQuestions: async (
+    assessmentId: number,
+    questionIds: number[],
+    expectedUpdatedAt: string,
+  ) => {
+    await axiosInstance.post(`/assessments/${assessmentId}/questions/reorder`, {
+      questionIds,
+      expectedUpdatedAt,
+    })
+  },
+
   getBanks: async (type?: BankType) => {
     const res = await axiosInstance.get<BankDto[]>('/assessments/banks', {
       params: type ? { type } : undefined,
@@ -98,9 +155,21 @@ export const assessmentAdminApi = {
     return res.data
   },
 
-  getStudentLatestResult: async (studentId: number) => {
+  uploadAudio: async (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    const res = await axiosInstance.post<{ storageKey: string }>(
+      '/files/upload',
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    )
+    return res.data
+  },
+
+  getStudentLatestResult: async (studentId: number, attemptId?: number | null) => {
     const res = await axiosInstance.get<LatestResultDto | null>(
-      `/assessments/students/${studentId}/latest-result`
+      `/assessments/students/${studentId}/latest-result`,
+      { params: attemptId ? { attemptId } : undefined },
     )
     return res.data
   },
@@ -108,6 +177,7 @@ export const assessmentAdminApi = {
   getPlacementOverview: async (params?: {
     level?: CourseLevel
     search?: string
+    status?: PlacementProgressStatus
     pageNumber?: number
     pageSize?: number
   }) => {

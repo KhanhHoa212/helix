@@ -60,13 +60,32 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
                 ActiveEnrollmentsCount = course.Classes.Sum(c => c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)),
                 SessionsCount = course.Classes.Sum(c => c.Sessions.Count),
                 UpcomingSessionsCount = course.Classes.Sum(c => c.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
-                ClassesMissingMentorCount = course.Classes.Count(c => c.MentorId == null),
-                ClassesMissingScheduleCount = course.Classes.Count(c => c.SchedulePattern == null),
+                ClassesMissingMentorCount = course.Classes.Count(c =>
+                    (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
+                    && c.MentorId == null),
+                ClassesMissingScheduleCount = course.Classes.Count(c =>
+                    (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
+                    && c.SchedulePattern == null
+                    && c.ScheduleSlots == null),
                 NextSession = course.Classes
                     .SelectMany(c => c.Sessions)
                     .Where(s => s.Status == SessionStatus.Upcoming)
                     .OrderBy(s => s.SessionDate).ThenBy(s => s.StartTime)
-                    .FirstOrDefault()
+                    .FirstOrDefault(),
+                ReadinessIssues = course.Classes
+                    .Where(c =>
+                        (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
+                        && (c.MentorId == null
+                            || (c.SchedulePattern == null && c.ScheduleSlots == null)))
+                    .OrderBy(c => c.Name)
+                    .Select(c => new
+                    {
+                        c.Id,
+                        c.Name,
+                        MissingMentor = c.MentorId == null,
+                        MissingSchedule = c.SchedulePattern == null && c.ScheduleSlots == null
+                    })
+                    .ToList()
             })
             .ToListAsync(cancellationToken);
 
@@ -101,6 +120,19 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
             .OrderBy(s => s.SessionDate).ThenBy(s => s.StartTime)
             .FirstOrDefault();
 
+        var readinessIssues = courses
+            .SelectMany(course => course.ReadinessIssues.Select(issue => new ProgramReadinessIssueDto(
+                issue.Id,
+                issue.Name,
+                course.Id,
+                course.Name,
+                issue.MissingMentor,
+                issue.MissingSchedule
+            )))
+            .OrderBy(issue => issue.CourseName)
+            .ThenBy(issue => issue.ClassName)
+            .ToList();
+
         return new ProgramDetailDto(
             program.Id,
             program.Name,
@@ -122,7 +154,8 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
             classesMissingScheduleCount,
             nextSession?.SessionDate,
             nextSession?.StartTime,
-            coursesDtos
+            coursesDtos,
+            readinessIssues
         );
     }
 }

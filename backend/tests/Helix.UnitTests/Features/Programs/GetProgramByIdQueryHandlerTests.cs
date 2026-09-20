@@ -31,6 +31,7 @@ public class GetProgramByIdQueryHandlerTests
             Status = CourseStatus.Active
         };
         var firstClass = CreateClass(100, course, ClassStatus.InProgress);
+        firstClass.SchedulePattern = "Mon 19:00-20:00";
         firstClass.Enrollments = new List<Enrollment>
         {
             new() { Id = 1, Status = EnrollmentStatus.Active },
@@ -42,6 +43,8 @@ public class GetProgramByIdQueryHandlerTests
             CreateSession(2, SessionStatus.Done)
         };
         var archivedClass = CreateClass(200, course, ClassStatus.Archived);
+        archivedClass.MentorId = 20;
+        archivedClass.SchedulePattern = "Wed 19:00-20:00";
         archivedClass.Enrollments = new List<Enrollment>
         {
             new() { Id = 3, Status = EnrollmentStatus.Active }
@@ -72,6 +75,11 @@ public class GetProgramByIdQueryHandlerTests
         Assert.Equal(2, courseSummary.ClassesCount);
         Assert.Equal(2, courseSummary.ActiveEnrollmentsCount);
         Assert.Equal(3, courseSummary.SessionsCount);
+        var readinessIssue = Assert.Single(result.ReadinessIssues);
+        Assert.Equal(firstClass.Id, readinessIssue.ClassId);
+        Assert.Equal(course.Id, readinessIssue.CourseId);
+        Assert.True(readinessIssue.MissingMentor);
+        Assert.False(readinessIssue.MissingSchedule);
     }
 
     private static Class CreateClass(long id, Course course, ClassStatus status) => new()

@@ -1,3 +1,4 @@
+using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Enums;
 
 namespace Helix.Application.Features.Courses.DTOs;
@@ -12,11 +13,19 @@ public record ClassSummaryDto(
     DateOnly? StartDate,
     DateOnly? EndDate,
     string? SchedulePattern,
+    IReadOnlyList<ClassScheduleSlotDto>? ScheduleSlots,
     int ActiveEnrollmentsCount,
     int SessionsCount,
     int UpcomingSessionsCount,
     DateOnly? NextSessionDate,
     TimeOnly? NextSessionStartTime
+);
+
+public record CourseReadinessIssueDto(
+    long ClassId,
+    string ClassName,
+    bool MissingMentor,
+    bool MissingSchedule
 );
 
 public record CourseDetailDto(
@@ -30,5 +39,16 @@ public record CourseDetailDto(
     CourseStatus Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<ClassSummaryDto> Classes
+    int ClassesCount,
+    int TotalCapacity,
+    int ActiveEnrollmentsCount,
+    int SessionsCount,
+    int UpcomingSessionsCount,
+    int OperationalClassesCount,
+    int AssignedMentorsCount,
+    int ScheduledClassesCount,
+    int ClassesMissingMentorCount,
+    int ClassesMissingScheduleCount,
+    IReadOnlyList<ClassSummaryDto> Classes,
+    IReadOnlyList<CourseReadinessIssueDto> ReadinessIssues
 );

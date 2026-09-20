@@ -64,4 +64,76 @@ public class GetProgramsQueryHandlerTests
         Assert.Equal(1, result.TotalCount);
         Assert.Equal("IELTS Preparation", result.Items[0].Name);
     }
+
+    [Fact]
+    public async Task Handle_WithOperationalData_ReturnsProgramReadinessSummary()
+    {
+        // Arrange
+        var programList = new List<Program>
+        {
+            new()
+            {
+                Id = 1,
+                Name = "Hope English",
+                Status = ProgramStatus.Active,
+                Courses = new List<Course>
+                {
+                    new()
+                    {
+                        Id = 10,
+                        Name = "Elementary",
+                        Classes = new List<Class>
+                        {
+                            new()
+                            {
+                                Id = 100,
+                                Name = "ELE-01",
+                                Capacity = 20,
+                                MentorId = 7,
+                                SchedulePattern = "Mon 18:00",
+                                Enrollments = new List<Enrollment>
+                                {
+                                    new() { Id = 1, Status = EnrollmentStatus.Active },
+                                    new() { Id = 2, Status = EnrollmentStatus.Dropped },
+                                },
+                                Sessions = new List<Session>
+                                {
+                                    new() { Id = 1, Status = SessionStatus.Upcoming },
+                                    new() { Id = 2, Status = SessionStatus.Done },
+                                },
+                            },
+                            new()
+                            {
+                                Id = 101,
+                                Name = "ELE-02",
+                                Capacity = 15,
+                                MentorId = null,
+                                SchedulePattern = null,
+                            },
+                        },
+                    },
+                },
+            },
+        };
+
+        var programsMock = programList.BuildMockDbSet();
+        _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
+
+        var handler = new GetProgramsQueryHandler(_contextMock.Object);
+
+        // Act
+        var result = await handler.Handle(
+            new GetProgramsQuery(PageNumber: 1, PageSize: 10),
+            CancellationToken.None);
+
+        // Assert
+        var program = Assert.Single(result.Items);
+        Assert.Equal(1, program.CoursesCount);
+        Assert.Equal(2, program.ClassesCount);
+        Assert.Equal(35, program.TotalCapacity);
+        Assert.Equal(1, program.ActiveEnrollmentsCount);
+        Assert.Equal(1, program.UpcomingSessionsCount);
+        Assert.Equal(1, program.ClassesMissingMentorCount);
+        Assert.Equal(1, program.ClassesMissingScheduleCount);
+    }
 }

@@ -19,6 +19,15 @@ public record CourseSummaryDto(
     TimeOnly? NextSessionStartTime
 );
 
+public record ProgramReadinessIssueDto(
+    long ClassId,
+    string ClassName,
+    long CourseId,
+    string CourseName,
+    bool MissingMentor,
+    bool MissingSchedule
+);
+
 public record ProgramDetailDto(
     long Id,
     string Name,
@@ -40,5 +49,6 @@ public record ProgramDetailDto(
     int ClassesMissingScheduleCount,
     DateOnly? NextSessionDate,
     TimeOnly? NextSessionStartTime,
-    IReadOnlyList<CourseSummaryDto> Courses
+    IReadOnlyList<CourseSummaryDto> Courses,
+    IReadOnlyList<ProgramReadinessIssueDto> ReadinessIssues
 );

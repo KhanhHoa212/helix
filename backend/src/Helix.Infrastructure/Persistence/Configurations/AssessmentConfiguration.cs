@@ -15,6 +15,7 @@ public class AssessmentConfiguration : IEntityTypeConfiguration<Assessment>
             table.HasCheckConstraint("ck_assessments_status", "status IN ('draft', 'published', 'archived')");
             table.HasCheckConstraint("ck_assessments_max_attempts", "max_attempts >= 1");
             table.HasCheckConstraint("ck_assessments_thresholds", "elementary_threshold >= 0 AND intermediate_threshold > elementary_threshold AND intermediate_threshold <= 100");
+            table.HasCheckConstraint("ck_assessments_branch_threshold", "branch_threshold >= 0 AND branch_threshold <= 100");
         });
 
         builder.HasKey(a => a.Id);
@@ -35,6 +36,8 @@ public class AssessmentConfiguration : IEntityTypeConfiguration<Assessment>
         builder.Property(a => a.PassingScore).HasColumnName("passing_score").HasPrecision(6, 2);
         builder.Property(a => a.ElementaryThreshold).HasColumnName("elementary_threshold").HasPrecision(5, 2).HasDefaultValue(40m);
         builder.Property(a => a.IntermediateThreshold).HasColumnName("intermediate_threshold").HasPrecision(5, 2).HasDefaultValue(70m);
+        builder.Property(a => a.IsStaged).HasColumnName("is_staged").HasDefaultValue(false);
+        builder.Property(a => a.BranchThreshold).HasColumnName("branch_threshold").HasPrecision(5, 2).HasDefaultValue(50m);
         builder.Property(a => a.Deadline).HasColumnName("deadline");
         builder.Property(a => a.RevealAnswersAfter).HasColumnName("reveal_answers_after");
         builder.Property(a => a.CreatedBy).HasColumnName("created_by").IsRequired();

@@ -46,19 +46,18 @@ public class CreateSessionCommandHandlerTests
     }
 
     [Fact]
-    public async Task CreateSession_WhenCoordinatorDoesNotOwnProgram_ThrowsForbiddenAccess()
+    public async Task CreateSession_WhenProgramHasDifferentCoordinator_CreatesSession()
     {
         // Arrange
         var fixture = CreateFixture(programCoordinatorId: 999);
         var handler = fixture.CreateHandler();
 
         // Act
-        var exception = await Record.ExceptionAsync(() =>
-            handler.Handle(ValidCommand(), CancellationToken.None));
+        var result = await handler.Handle(ValidCommand(), CancellationToken.None);
 
         // Assert
-        Assert.IsType<ForbiddenAccessException>(exception);
-        Assert.Empty(fixture.Sessions);
+        Assert.Equal(fixture.TargetClass.Id, result.ClassId);
+        Assert.Single(fixture.Sessions);
     }
 
     [Fact]

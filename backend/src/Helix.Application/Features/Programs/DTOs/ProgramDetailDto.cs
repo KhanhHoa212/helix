@@ -8,7 +8,24 @@ public record CourseSummaryDto(
     CourseLevel Level,
     CourseStatus Status,
     string? Goal,
-    int ClassesCount
+    int ClassesCount,
+    int TotalCapacity,
+    int ActiveEnrollmentsCount,
+    int SessionsCount,
+    int UpcomingSessionsCount,
+    int ClassesMissingMentorCount,
+    int ClassesMissingScheduleCount,
+    DateOnly? NextSessionDate,
+    TimeOnly? NextSessionStartTime
+);
+
+public record ProgramReadinessIssueDto(
+    long ClassId,
+    string ClassName,
+    long CourseId,
+    string CourseName,
+    bool MissingMentor,
+    bool MissingSchedule
 );
 
 public record ProgramDetailDto(
@@ -23,5 +40,15 @@ public record ProgramDetailDto(
     string? HopeSchoolLink,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<CourseSummaryDto> Courses
+    int ClassesCount,
+    int TotalCapacity,
+    int ActiveEnrollmentsCount,
+    int SessionsCount,
+    int UpcomingSessionsCount,
+    int ClassesMissingMentorCount,
+    int ClassesMissingScheduleCount,
+    DateOnly? NextSessionDate,
+    TimeOnly? NextSessionStartTime,
+    IReadOnlyList<CourseSummaryDto> Courses,
+    IReadOnlyList<ProgramReadinessIssueDto> ReadinessIssues
 );

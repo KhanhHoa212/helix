@@ -38,8 +38,7 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
                 classEntity.Name,
                 classEntity.StartDate,
                 classEntity.EndDate,
-                classEntity.Status,
-                CoordinatorId = classEntity.Course.Program.CoordinatorId
+                classEntity.Status
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -48,7 +47,7 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
             throw new NotFoundException(nameof(Class), request.ClassId);
         }
 
-        SessionAccess.RequireOwningCoordinator(actor, targetClass.CoordinatorId);
+        SessionAccess.RequireCoordinator(actor);
 
         var mentor = await _context.Users
             .AsNoTracking()

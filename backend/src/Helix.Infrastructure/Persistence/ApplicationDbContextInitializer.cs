@@ -391,6 +391,51 @@ public class ApplicationDbContextInitializer
             _logger.LogInformation("Seeded placement assessment with {Count} questions.", questionIds.Count);
         }
 
+        if (!await _context.Assessments.AnyAsync(a => a.Title == "Placement Multistage Demo"))
+        {
+            var staged = new Assessment
+            {
+                Title = "Placement Multistage Demo",
+                Description = "Multistage demo: stage 1 routes, stage 2/3 branch by score.",
+                Purpose = AssessmentPurpose.Placement,
+                Status = AssessmentStatus.Published,
+                BankId = bank.Id,
+                ProgramId = program.Id,
+                TimeLimitMinutes = 30,
+                MaxAttempts = 1,
+                IsStaged = true,
+                BranchThreshold = 50,
+                CreatedBy = coordinator
+            };
+            _context.Assessments.Add(staged);
+            await _context.SaveChangesAsync();
+
+            var stagedQuestions = await _context.Questions.AsNoTracking()
+                .Where(q => q.BankId == bank.Id && q.IsActive)
+                .Select(q => new { q.Id, q.Level })
+                .ToListAsync();
+
+            var orderByStage = new Dictionary<int, int>();
+            foreach (var q in stagedQuestions.OrderBy(q => q.Id))
+            {
+                var stage = q.Level switch
+                {
+                    CourseLevel.Beginner => 1,
+                    CourseLevel.Elementary => 2,
+                    _ => 3
+                };
+                orderByStage.TryGetValue(stage, out var order);
+                _context.AssessmentQuestions.Add(new AssessmentQuestion
+                {
+                    AssessmentId = staged.Id, QuestionId = q.Id, Order = order, Stage = (short)stage
+                });
+                orderByStage[stage] = order + 1;
+            }
+
+            await _context.SaveChangesAsync();
+            _logger.LogInformation("Seeded staged placement demo.");
+        }
+
         if (!await _context.Assessments.AnyAsync(a => a.Title == "ELE-01 Quiz 1"))
         {
             _context.Assessments.Add(new Assessment
@@ -427,6 +472,89 @@ public class ApplicationDbContextInitializer
             await _context.SaveChangesAsync();
             _logger.LogInformation("Seeded class test ELE-01 Quiz 1.");
         }
+
+        await SeedListeningSamplesAsync(bank.Id, coordinator, skills);
+    }
+
+    /// <summary>
+    /// Seeds sample listening questions with R2 audio (idempotent by content prefix).
+    /// Audio files must already be uploaded to R2; keys below are the dev samples.
+    /// </summary>
+    private async Task SeedListeningSamplesAsync(long placementBankId, long coordinatorId, Dictionary<string, int> skills)
+    {
+        var samples = new List<(string Content, CourseLevel Level, decimal Points, string AudioKey, string Transcript, string[] Options, int Correct)>
+        {
+            (
+                "Listening: What time does the train leave?",
+                CourseLevel.Elementary,
+                2,
+                "uploads/2026/09/17/346d0d69502d4233a369c5b181d13037_listening1.wav",
+                "The train leaves at half past eight.",
+                ["Half past seven", "Half past eight", "Eight o'clock", "Half past nine"],
+                1
+            ),
+            (
+                "Listening: Where has she lived since 2020?",
+                CourseLevel.Beginner,
+                2,
+                "uploads/2026/09/17/049e60c38a8d43529bed3d6c49cdb670_listening2.wav",
+                "She has lived in Da Nang since twenty twenty.",
+                ["Da Nang", "Hue", "Hanoi", "Saigon"],
+                0
+            ),
+        };
+
+        var staged = await _context.Assessments.FirstOrDefaultAsync(a => a.Title == "Placement Multistage Demo");
+        if (staged is null)
+        {
+            return;
+        }
+
+        foreach (var (content, level, points, audioKey, transcript, options, correct) in samples)
+        {
+            var existing = await _context.Questions.FirstOrDefaultAsync(q => q.Content == content);
+            if (existing is null)
+            {
+                existing = new Question
+                {
+                    BankId = placementBankId,
+                    SkillAreaId = skills["Listening"],
+                    Level = level,
+                    Type = QuestionType.SingleChoice,
+                    Content = content,
+                    Points = points,
+                    Visibility = QuestionVisibility.PlacementOnly,
+                    AudioStorageKey = audioKey,
+                    AudioTranscript = transcript,
+                    AllowedPlays = 2,
+                    CreatedBy = coordinatorId,
+                    IsActive = true,
+                    Options = options.Select((text, i) => new QuestionOption
+                    {
+                        Content = text, IsCorrect = i == correct, Order = i
+                    }).ToList()
+                };
+                _context.Questions.Add(existing);
+                await _context.SaveChangesAsync();
+            }
+
+            var linked = await _context.AssessmentQuestions.AnyAsync(aq =>
+                aq.AssessmentId == staged.Id && aq.QuestionId == existing.Id);
+            if (!linked)
+            {
+                var maxOrder = await _context.AssessmentQuestions
+                    .Where(aq => aq.AssessmentId == staged.Id && aq.Stage == 1)
+                    .Select(aq => (int?)aq.Order)
+                    .MaxAsync() ?? -1;
+                _context.AssessmentQuestions.Add(new AssessmentQuestion
+                {
+                    AssessmentId = staged.Id, QuestionId = existing.Id, Order = maxOrder + 1, Stage = 1
+                });
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        _logger.LogInformation("Seeded listening sample questions.");
     }
 }
 

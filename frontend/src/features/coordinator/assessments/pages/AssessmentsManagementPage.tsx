@@ -34,10 +34,12 @@ export function AssessmentsManagementPage() {
 
   // Create form state
   const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
   const [bankId, setBankId] = useState<number | ''>('')
   const [timeLimit, setTimeLimit] = useState(30)
   const [elementary, setElementary] = useState(40)
   const [intermediate, setIntermediate] = useState(70)
+  const [deadline, setDeadline] = useState('')
 
   const listQuery = useQuery({
     queryKey: ['coord-assessments', purpose, status],
@@ -63,18 +65,24 @@ export function AssessmentsManagementPage() {
     mutationFn: () =>
       assessmentAdminApi.create({
         title,
+        description: description.trim() || null,
         purpose: 'Placement',
         bankId: Number(bankId),
         timeLimitMinutes: timeLimit,
         maxAttempts: 1,
         elementaryThreshold: elementary,
         intermediateThreshold: intermediate,
+        isStaged: false,
+        branchThreshold: 50,
+        deadline: deadline ? new Date(deadline).toISOString() : null,
       }),
     onSuccess: () => {
       toast.success('Đã tạo đề thi mới.')
       setShowCreate(false)
       setTitle('')
+      setDescription('')
       setBankId('')
+      setDeadline('')
       invalidate()
     },
     onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Tạo đề thất bại.')),
@@ -189,6 +197,7 @@ export function AssessmentsManagementPage() {
                     </Link>
                     <p className="text-xs text-slate-400">
                       {a.purpose} · {a.timeLimitMinutes} phút · {a.maxAttempts} lượt
+                      {a.isStaged ? ' · Phân chặng' : ''}
                     </p>
                   </td>
                   <td className="px-4 py-3">
@@ -249,6 +258,19 @@ export function AssessmentsManagementPage() {
               placeholder="Placement Test - Oct 2026"
             />
             <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 tracking-wide" htmlFor="placement-description">
+                Hướng dẫn / mô tả
+              </label>
+              <textarea
+                id="placement-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                placeholder="Mục đích, đối tượng và lưu ý cho học viên…"
+                className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none focus:ring-3 focus:ring-sky-500/15"
+              />
+            </div>
+            <div className="space-y-1.5">
               <label className="text-sm font-semibold text-slate-700">Ngân hàng câu hỏi</label>
               <select
                 value={bankId}
@@ -268,8 +290,15 @@ export function AssessmentsManagementPage() {
               <Input label="Ngưỡng Elementary %" type="number" value={String(elementary)} onChange={(e) => setElementary(Number(e.target.value))} />
               <Input label="Ngưỡng Intermediate %" type="number" value={String(intermediate)} onChange={(e) => setIntermediate(Number(e.target.value))} />
             </div>
+            <Input
+              label="Hạn làm bài (tuỳ chọn)"
+              type="datetime-local"
+              value={deadline}
+              onChange={(e) => setDeadline(e.target.value)}
+              hint="Để trống nếu bài không có hạn đóng."
+            />
             <p className="text-xs text-slate-400">
-              Placement mặc định 1 lượt duy nhất. Thêm câu hỏi ở màn chi tiết sau khi tạo.
+              Placement gồm một bộ câu hỏi cố định, mặc định 1 lượt duy nhất. Thêm câu hỏi ở màn chi tiết sau khi tạo.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setShowCreate(false)}>Hủy</Button>

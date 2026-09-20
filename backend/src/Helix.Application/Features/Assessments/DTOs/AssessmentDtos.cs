@@ -12,8 +12,11 @@ public record AssessmentDto(
     int TimeLimitMinutes,
     int MaxAttempts,
     int QuestionCount,
+    bool IsStaged,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    long? StudentAttemptId = null,
+    AttemptStatus? StudentAttemptStatus = null);
 
 public record AssessmentDetailDto(
     long Id,
@@ -27,6 +30,8 @@ public record AssessmentDetailDto(
     int MaxAttempts,
     decimal ElementaryThreshold,
     decimal IntermediateThreshold,
+    bool IsStaged,
+    decimal BranchThreshold,
     DateTimeOffset? Deadline,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<AssessmentQuestionDto> Questions);
@@ -39,9 +44,16 @@ public record AssessmentQuestionDto(
     string Content,
     decimal Points,
     int Order,
-    IReadOnlyList<AssessmentOptionDto> Options);
+    short Stage,
+    bool HasAudio,
+    string? AudioTranscript,
+    int AllowedPlays,
+    IReadOnlyList<AssessmentOptionDto> Options,
+    string? AudioStorageKey = null);
 
-public record AssessmentOptionDto(long Id, string Content, int Order);
+// IsCorrect is populated only by coordinator/mentor assessment-detail queries.
+// Student attempt endpoints leave it null to avoid leaking answers.
+public record AssessmentOptionDto(long Id, string Content, int Order, bool? IsCorrect = null);
 
 public record AttemptQuestionDto(
     long QuestionId,
@@ -50,7 +62,10 @@ public record AttemptQuestionDto(
     string Content,
     decimal Points,
     int Order,
-    IReadOnlyList<AssessmentOptionDto> Options);
+    bool HasAudio,
+    int AllowedPlays,
+    IReadOnlyList<AssessmentOptionDto> Options,
+    IReadOnlyList<long>? SelectedOptionIds = null);
 
 public record AttemptResultDto(
     long AttemptId,

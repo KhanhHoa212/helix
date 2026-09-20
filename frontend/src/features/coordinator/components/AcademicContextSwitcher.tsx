@@ -18,6 +18,7 @@ export default function AcademicContextSwitcher({
   value,
   options,
   loading = false,
+  variant = "panel",
   onChange,
 }: {
   ancestors: ContextLink[];
@@ -26,11 +27,36 @@ export default function AcademicContextSwitcher({
   value: number;
   options: ContextOption[];
   loading?: boolean;
+  variant?: "panel" | "compact";
   onChange: (id: number) => void;
 }) {
   const availableOptions = options.length
     ? options
     : [{ id: value, label: currentLabel }];
+
+  if (variant === "compact") {
+    return (
+      <label className="flex min-w-0 items-center gap-2">
+        <span className="shrink-0 text-xs font-semibold text-ink-subtle">
+          Switch {label}
+        </span>
+        <select
+          className="min-h-9 min-w-0 max-w-56 rounded-sm border border-line-dark bg-white px-2.5 text-xs font-semibold text-ink focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/10"
+          aria-label={`Switch ${label}`}
+          value={value}
+          disabled={loading || availableOptions.length <= 1}
+          onChange={(event) => onChange(Number(event.target.value))}
+        >
+          {availableOptions.map((item) => (
+            <option value={item.id} key={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
   return (
     <nav
       className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-white px-4 py-3 shadow-sm"
@@ -41,14 +67,21 @@ export default function AcademicContextSwitcher({
           Current context
         </span>
         {ancestors.map((item) => (
-          <span className="inline-flex min-w-0 items-center gap-1.5" key={item.to}>
+          <span
+            className="inline-flex min-w-0 items-center gap-1.5"
+            key={item.to}
+          >
             <Link
               className="max-w-[220px] truncate font-semibold text-ink-muted hover:text-brand-700 hover:underline"
               to={item.to}
             >
               {item.label}
             </Link>
-            <ChevronRight className="shrink-0 text-ink-subtle" size={13} aria-hidden="true" />
+            <ChevronRight
+              className="shrink-0 text-ink-subtle"
+              size={13}
+              aria-hidden="true"
+            />
           </span>
         ))}
         <strong className="max-w-[260px] truncate text-ink">

@@ -1,5 +1,6 @@
 export type AssessmentPurpose = 'Placement' | 'ClassTest' | 'Practice'
 export type AssessmentStatus = 'Draft' | 'Published' | 'Archived'
+export type AttemptStatus = 'InProgress' | 'Submitted' | 'Graded' | 'Expired'
 export type QuestionType = 'SingleChoice' | 'MultipleChoice'
 export type CourseLevel = 'Beginner' | 'Elementary' | 'Intermediate'
 export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'
@@ -32,10 +33,13 @@ export interface ActiveAssessment {
   timeLimitMinutes: number
   maxAttempts: number
   questionCount: number
+  isStaged: boolean
   createdAt: string
+  studentAttemptId?: number | null
+  studentAttemptStatus?: AttemptStatus | null
 }
 
-export interface PlacementOption {
+export interface AssessmentOption {
   id: number
   content: string
   order: number
@@ -48,7 +52,10 @@ export interface AttemptQuestion {
   content: string
   points: number
   order: number
-  options: PlacementOption[]
+  hasAudio: boolean
+  allowedPlays: number
+  options: AssessmentOption[]
+  selectedOptionIds: number[]
 }
 
 export interface StartAttemptResult {
@@ -79,4 +86,25 @@ export interface AttemptResult {
 export interface SkillArea {
   id: number
   name: string
+}
+
+export interface AttemptStage {
+  attemptId: number
+  assessmentId: number
+  stage: number
+  isLastStage: boolean
+  totalStages: number
+  questions: AttemptQuestion[]
+}
+
+export interface SubmitStageResult {
+  isComplete: boolean
+  nextStage: AttemptStage | null
+  result: AttemptResult | null
+}
+
+export interface QuestionAudio {
+  url: string
+  allowedPlays: number
+  expiresInMinutes: number
 }

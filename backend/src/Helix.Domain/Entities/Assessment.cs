@@ -33,6 +33,12 @@ public class Assessment : BaseEntity
 
     public decimal IntermediateThreshold { get; set; } = 70;
 
+    /// <summary>Multistage (poor-man's CAT): stage 1 routes, stage 2/3 branch by score.</summary>
+    public bool IsStaged { get; set; }
+
+    /// <summary>Stage-1 percent needed to route to the hard branch (stage 3). Default 50.</summary>
+    public decimal BranchThreshold { get; set; } = 50;
+
     public DateTimeOffset? Deadline { get; set; }
 
     public DateTimeOffset? RevealAnswersAfter { get; set; }

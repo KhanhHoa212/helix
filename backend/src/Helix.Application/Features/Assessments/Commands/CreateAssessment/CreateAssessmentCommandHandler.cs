@@ -28,7 +28,7 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
         var bank = await _context.QuestionBanks
             .AsNoTracking()
             .Where(b => b.Id == request.BankId)
-            .Select(b => new { b.Id, b.Type, b.ClassId, b.IsLocked })
+            .Select(b => new { b.Id, b.Type, b.ClassId, b.IsLocked, b.OwnerId })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (bank is null)
@@ -73,12 +73,27 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
                     throw new ValidationException("Bank", "Class tests must use a class bank.");
                 }
 
+                if (bank.ClassId != request.ClassId)
+                {
+                    throw new ValidationException("Bank", "The class test bank must belong to the selected class.");
+                }
+
+                if (bank.OwnerId != actor.Id)
+                {
+                    throw new ForbiddenAccessException("You may only use your own class question bank.");
+                }
+
                 break;
             case AssessmentPurpose.Practice:
                 AssessmentAccess.RequireStudent(actor);
                 if (bank.Type != BankType.Practice)
                 {
                     throw new ValidationException("Bank", "Practice assessments must use a practice bank.");
+                }
+
+                if (bank.OwnerId != actor.Id)
+                {
+                    throw new ForbiddenAccessException("You may only use your own practice question bank.");
                 }
 
                 break;
@@ -99,6 +114,8 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
             MaxAttempts = request.Purpose == AssessmentPurpose.Placement ? 1 : request.MaxAttempts,
             ElementaryThreshold = request.ElementaryThreshold,
             IntermediateThreshold = request.IntermediateThreshold,
+            IsStaged = request.Purpose != AssessmentPurpose.Placement && request.IsStaged,
+            BranchThreshold = request.BranchThreshold,
             Deadline = request.Deadline,
             CreatedBy = actor.Id
         };
@@ -109,6 +126,6 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
         return new AssessmentDto(
             assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
             assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
-            assessment.MaxAttempts, 0, assessment.CreatedAt, assessment.UpdatedAt);
+            assessment.MaxAttempts, 0, assessment.IsStaged, assessment.CreatedAt, assessment.UpdatedAt);
     }
 }

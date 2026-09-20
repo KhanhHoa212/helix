@@ -15,4 +15,6 @@ public record CreateAssessmentCommand(
     int MaxAttempts,
     decimal ElementaryThreshold,
     decimal IntermediateThreshold,
+    bool IsStaged,
+    decimal BranchThreshold,
     DateTimeOffset? Deadline) : IRequest<AssessmentDto>;

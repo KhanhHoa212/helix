@@ -19,5 +19,8 @@ public class CreateAssessmentCommandValidator : AbstractValidator<CreateAssessme
             .WithMessage("Class test requires a class.");
         RuleFor(x => x.MaxAttempts).Equal(1).When(x => x.Purpose == AssessmentPurpose.Placement)
             .WithMessage("Placement allows exactly one attempt.");
+        RuleFor(x => x.IsStaged).Equal(false).When(x => x.Purpose == AssessmentPurpose.Placement)
+            .WithMessage("Placement assessments use a fixed question set and cannot be staged.");
+        RuleFor(x => x.BranchThreshold).InclusiveBetween(0, 100);
     }
 }

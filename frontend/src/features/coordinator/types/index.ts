@@ -16,6 +16,12 @@ export interface Program {
   coordinatorName?: string | null;
   hopeSchoolLink?: string | null;
   coursesCount: number;
+  classesCount: number;
+  totalCapacity: number;
+  activeEnrollmentsCount: number;
+  upcomingSessionsCount: number;
+  classesMissingMentorCount: number;
+  classesMissingScheduleCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -30,6 +36,15 @@ export interface Course {
   description?: string | null;
   status: CourseStatus;
   classesCount: number;
+  totalCapacity: number;
+  activeEnrollmentsCount: number;
+  sessionsCount: number;
+  upcomingSessionsCount: number;
+  classesMissingMentorCount: number;
+  classesMissingScheduleCount: number;
+  nextSessionDate?: string | null;
+  nextSessionStartTime?: string | null;
+  operationalClassesCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -54,11 +69,14 @@ export interface ClassRecord {
   startDate?: string | null;
   endDate?: string | null;
   schedulePattern?: string | null;
+  scheduleSlots?: ClassScheduleSlot[] | null;
   activeEnrollmentsCount: number;
   sessionsCount: number;
+  upcomingSessionsCount: number;
+  nextSessionDate?: string | null;
+  nextSessionStartTime?: string | null;
   createdAt: string;
   updatedAt: string;
-  scheduleSlots?: ClassScheduleSlot[] | null;
 }
 
 export interface MentorOption {
@@ -88,6 +106,15 @@ export interface ProgramCourseSummary {
   nextSessionStartTime?: string | null;
 }
 
+export interface ProgramReadinessIssue {
+  classId: number;
+  className: string;
+  courseId: number;
+  courseName: string;
+  missingMentor: boolean;
+  missingSchedule: boolean;
+}
+
 export interface ProgramDetail {
   id: number;
   name: string;
@@ -110,6 +137,7 @@ export interface ProgramDetail {
   nextSessionDate?: string | null;
   nextSessionStartTime?: string | null;
   courses: ProgramCourseSummary[];
+  readinessIssues: ProgramReadinessIssue[];
 }
 
 export interface CourseClassSummary {
@@ -122,11 +150,19 @@ export interface CourseClassSummary {
   startDate?: string | null;
   endDate?: string | null;
   schedulePattern?: string | null;
+  scheduleSlots?: ClassScheduleSlot[] | null;
   activeEnrollmentsCount: number;
   sessionsCount: number;
   upcomingSessionsCount: number;
   nextSessionDate?: string | null;
   nextSessionStartTime?: string | null;
+}
+
+export interface CourseReadinessIssue {
+  classId: number;
+  className: string;
+  missingMentor: boolean;
+  missingSchedule: boolean;
 }
 
 export interface CourseDetail {
@@ -140,7 +176,18 @@ export interface CourseDetail {
   status: CourseStatus;
   createdAt: string;
   updatedAt: string;
+  classesCount: number;
+  totalCapacity: number;
+  activeEnrollmentsCount: number;
+  sessionsCount: number;
+  upcomingSessionsCount: number;
+  operationalClassesCount: number;
+  assignedMentorsCount: number;
+  scheduledClassesCount: number;
+  classesMissingMentorCount: number;
+  classesMissingScheduleCount: number;
   classes: CourseClassSummary[];
+  readinessIssues: CourseReadinessIssue[];
 }
 
 export interface ClassSessionSummary {
@@ -206,11 +253,34 @@ export interface ClassListParams extends PaginationParams {
 
 export type ProgramInput = Omit<
   Program,
-  "id" | "coursesCount" | "createdAt" | "updatedAt" | "coordinatorName"
+  | "id"
+  | "coursesCount"
+  | "classesCount"
+  | "totalCapacity"
+  | "activeEnrollmentsCount"
+  | "upcomingSessionsCount"
+  | "classesMissingMentorCount"
+  | "classesMissingScheduleCount"
+  | "createdAt"
+  | "updatedAt"
+  | "coordinatorName"
 >;
 export type CourseInput = Omit<
   Course,
-  "id" | "programName" | "classesCount" | "createdAt" | "updatedAt"
+  | "id"
+  | "programName"
+  | "classesCount"
+  | "totalCapacity"
+  | "activeEnrollmentsCount"
+  | "sessionsCount"
+  | "upcomingSessionsCount"
+  | "classesMissingMentorCount"
+  | "classesMissingScheduleCount"
+  | "nextSessionDate"
+  | "nextSessionStartTime"
+  | "operationalClassesCount"
+  | "createdAt"
+  | "updatedAt"
 >;
 export type ClassInput = Omit<
   ClassRecord,
@@ -221,6 +291,9 @@ export type ClassInput = Omit<
   | "mentorName"
   | "activeEnrollmentsCount"
   | "sessionsCount"
+  | "upcomingSessionsCount"
+  | "nextSessionDate"
+  | "nextSessionStartTime"
   | "createdAt"
   | "updatedAt"
 >;

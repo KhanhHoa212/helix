@@ -11,5 +11,8 @@ public record UpdateQuestionCommand(
     decimal Points,
     QuestionType Type,
     bool AllowPracticeReuse,
+    string? AudioStorageKey,
+    string? AudioTranscript,
+    int AllowedPlays,
     IReadOnlyList<UpdateQuestionOptionInput> Options,
     DateTimeOffset ExpectedUpdatedAt) : IRequest<Unit>;

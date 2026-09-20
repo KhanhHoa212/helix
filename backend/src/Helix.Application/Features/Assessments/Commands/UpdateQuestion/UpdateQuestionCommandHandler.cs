@@ -22,7 +22,7 @@ public class UpdateQuestionCommandHandler : IRequestHandler<UpdateQuestionComman
 
     public async Task<Unit> Handle(UpdateQuestionCommand request, CancellationToken cancellationToken)
     {
-        await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
 
         var question = await _context.Questions
             .Include(q => q.Options)
@@ -33,24 +33,79 @@ public class UpdateQuestionCommandHandler : IRequestHandler<UpdateQuestionComman
             throw new NotFoundException(nameof(Question), request.QuestionId);
         }
 
+        var bank = await _context.QuestionBanks.AsNoTracking()
+            .Where(b => b.Id == question.BankId)
+            .Select(b => new { b.Type, b.ClassId })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (bank is null)
+        {
+            throw new NotFoundException(nameof(QuestionBank), question.BankId);
+        }
+
+        if (bank.Type == BankType.Placement)
+        {
+            AssessmentAccess.RequireCoordinator(actor);
+        }
+        else if (bank.Type == BankType.Class)
+        {
+            var mentorId = await _context.Classes.AsNoTracking()
+                .Where(c => c.Id == bank.ClassId)
+                .Select(c => (long?)c.MentorId)
+                .SingleOrDefaultAsync(cancellationToken);
+            AssessmentAccess.RequireMentorOfClass(actor, mentorId);
+        }
+        else
+        {
+            throw new ForbiddenAccessException("This question bank is not editable by the current user.");
+        }
+
+        var isUsedByPublishedAssessment = await (
+            from aq in _context.AssessmentQuestions.AsNoTracking()
+            join assessment in _context.Assessments.AsNoTracking()
+                on aq.AssessmentId equals assessment.Id
+            where aq.QuestionId == request.QuestionId
+                && assessment.Status == AssessmentStatus.Published
+            select aq.AssessmentId).AnyAsync(cancellationToken);
+
+        if (isUsedByPublishedAssessment)
+        {
+            throw new ConflictException("Questions used by a published assessment cannot be edited.");
+        }
+
         // Optimistic concurrency: reject stale edits (BR-28 style).
         if (question.UpdatedAt != request.ExpectedUpdatedAt)
         {
             throw new ConflictException("The question was modified by another user. Please reload and retry.");
         }
 
-        if (request.Options.Count < 2 || request.Options.All(o => !o.IsCorrect))
+        if (string.IsNullOrWhiteSpace(request.Content)
+            || request.Points <= 0
+            || request.AllowedPlays < 0
+            || request.Options.Count < 2
+            || request.Options.Any(o => string.IsNullOrWhiteSpace(o.Content))
+            || request.Options.All(o => !o.IsCorrect)
+            || (request.Type == QuestionType.SingleChoice && request.Options.Count(o => o.IsCorrect) != 1))
         {
-            throw new ValidationException("Options", "A question requires at least 2 options with one correct.");
+            throw new ValidationException("Question", "A question needs content, positive points, at least 2 non-empty options and valid correct answers.");
         }
 
         question.Content = request.Content.Trim();
         question.Points = request.Points;
         question.Type = request.Type;
         question.AllowPracticeReuse = request.AllowPracticeReuse;
+        question.AudioStorageKey = string.IsNullOrWhiteSpace(request.AudioStorageKey) ? null : request.AudioStorageKey.Trim();
+        question.AudioTranscript = string.IsNullOrWhiteSpace(request.AudioTranscript) ? null : request.AudioTranscript.Trim();
+        question.AllowedPlays = request.AllowedPlays;
 
         // Soft-replace options: remove missing, update existing, add new.
         var incomingIds = request.Options.Where(o => o.OptionId.HasValue).Select(o => o.OptionId!.Value).ToHashSet();
+        var existingIds = question.Options.Select(o => o.Id).ToHashSet();
+        if (incomingIds.Any(optionId => !existingIds.Contains(optionId)))
+        {
+            throw new ValidationException("Options", "One or more options do not belong to this question.");
+        }
+
         var toRemove = question.Options.Where(o => !incomingIds.Contains(o.Id)).ToList();
         foreach (var dead in toRemove)
         {

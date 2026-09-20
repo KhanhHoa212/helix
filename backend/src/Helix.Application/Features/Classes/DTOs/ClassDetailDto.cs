@@ -39,6 +39,8 @@ public record ClassDetailDto(
     int SessionsCount,
     int UpcomingSessionsCount,
     int CompletedSessionsCount,
+    int CancelledSessionsCount,
+    int NonCancelledSessionsCount,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<SessionSummaryDto> UpcomingSessions,

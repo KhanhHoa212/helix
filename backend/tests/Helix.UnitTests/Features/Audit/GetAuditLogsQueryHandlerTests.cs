@@ -132,4 +132,73 @@ public class GetAuditLogsQueryHandlerTests
         Assert.Equal(0, result.TotalCount);
         Assert.Empty(result.Items);
     }
+
+    [Fact]
+    public async Task Handle_WithSearchTermMatchingActorName_ReturnsActorLogs()
+    {
+        // Arrange
+        var handler = Arrange(new DateTimeOffset(2026, 9, 13, 12, 0, 0, TimeSpan.Zero));
+
+        // Act
+        var result = await handler.Handle(
+            new GetAuditLogsQuery(SearchTerm: "mentor two", PageSize: 10),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal(2, Assert.Single(result.Items).Id);
+    }
+
+    [Fact]
+    public async Task Handle_WithSearchTermMatchingActorEmailCaseInsensitive_ReturnsActorLogs()
+    {
+        // Arrange
+        var handler = Arrange(new DateTimeOffset(2026, 9, 13, 12, 0, 0, TimeSpan.Zero));
+
+        // Act
+        var result = await handler.Handle(
+            new GetAuditLogsQuery(SearchTerm: "A1@HELIX.COM", PageSize: 10),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal(1, Assert.Single(result.Items).Id);
+    }
+
+    [Fact]
+    public async Task Handle_WithSearchTermMatchingTargetEmail_ReturnsTargetLogs()
+    {
+        // Arrange: logs #1 and #2 both target user #10.
+        var baseDate = new DateTimeOffset(2026, 9, 13, 12, 0, 0, TimeSpan.Zero);
+        var users = Users();
+        users.Add(new User { Id = 10, FullName = "Target Student", Email = "target10@helix.com", Role = UserRole.Student, Status = UserStatus.Active });
+        _contextMock.Setup(c => c.AuditLogs).Returns(Logs(baseDate).BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
+        var handler = new GetAuditLogsQueryHandler(_contextMock.Object);
+
+        // Act
+        var result = await handler.Handle(
+            new GetAuditLogsQuery(SearchTerm: "target10@helix.com", PageSize: 10),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(2, result.TotalCount);
+        Assert.Equal([2, 1], result.Items.Select(i => i.Id));
+    }
+
+    [Fact]
+    public async Task Handle_WithSearchTermMatchingNothing_ReturnsEmptyPage()
+    {
+        // Arrange
+        var handler = Arrange(new DateTimeOffset(2026, 9, 13, 12, 0, 0, TimeSpan.Zero));
+
+        // Act
+        var result = await handler.Handle(
+            new GetAuditLogsQuery(SearchTerm: "zzz-no-such-person", PageSize: 10),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(0, result.TotalCount);
+        Assert.Empty(result.Items);
+    }
 }

@@ -3,11 +3,14 @@ import type {
   ActiveAssessment,
   AttemptQuestion,
   AttemptResult,
+  AttemptStage,
+  QuestionAudio,
   SkillArea,
   StartAttemptResult,
+  SubmitStageResult,
 } from '../types'
 
-export const placementApi = {
+export const assessmentApi = {
   getActive: async (): Promise<ActiveAssessment[]> => {
     const res = await axiosInstance.get<ActiveAssessment[]>('/assessments/active')
     return res.data
@@ -23,6 +26,28 @@ export const placementApi = {
   getAttemptQuestions: async (attemptId: number): Promise<AttemptQuestion[]> => {
     const res = await axiosInstance.get<AttemptQuestion[]>(
       `/assessments/attempts/${attemptId}/questions`
+    )
+    return res.data
+  },
+
+  getAttemptStage: async (attemptId: number): Promise<AttemptStage> => {
+    const res = await axiosInstance.get<AttemptStage>(
+      `/assessments/attempts/${attemptId}/stage`
+    )
+    return res.data
+  },
+
+  submitStage: async (attemptId: number): Promise<SubmitStageResult> => {
+    const res = await axiosInstance.post<SubmitStageResult>(
+      `/assessments/attempts/${attemptId}/stage/submit`
+    )
+    return res.data
+  },
+
+  getQuestionAudio: async (questionId: number, attemptId: number): Promise<QuestionAudio> => {
+    const res = await axiosInstance.get<QuestionAudio>(
+      `/assessments/questions/${questionId}/audio-url`,
+      { params: { attemptId } }
     )
     return res.data
   },

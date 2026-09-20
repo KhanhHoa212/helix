@@ -35,6 +35,13 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("bank_id");
 
+                    b.Property<decimal>("BranchThreshold")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(50m)
+                        .HasColumnName("branch_threshold");
+
                     b.Property<long?>("ClassId")
                         .HasColumnType("bigint")
                         .HasColumnName("class_id");
@@ -70,6 +77,12 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(5,2)")
                         .HasDefaultValue(70m)
                         .HasColumnName("intermediate_threshold");
+
+                    b.Property<bool>("IsStaged")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_staged");
 
                     b.Property<int>("MaxAttempts")
                         .ValueGeneratedOnAdd()
@@ -137,6 +150,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.ToTable("assessments", null, t =>
                         {
+                            t.HasCheckConstraint("ck_assessments_branch_threshold", "branch_threshold >= 0 AND branch_threshold <= 100");
+
                             t.HasCheckConstraint("ck_assessments_max_attempts", "max_attempts >= 1");
 
                             t.HasCheckConstraint("ck_assessments_purpose", "purpose IN ('placement', 'class_test', 'practice')");
@@ -166,11 +181,21 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValue((short)1)
                         .HasColumnName("attempt_number");
 
+                    b.Property<short?>("BranchStage")
+                        .HasColumnType("smallint")
+                        .HasColumnName("branch_stage");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<short>("CurrentStage")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("current_stage");
 
                     b.Property<decimal>("MaxScore")
                         .ValueGeneratedOnAdd()
@@ -254,11 +279,20 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(6,2)")
                         .HasColumnName("points_override");
 
+                    b.Property<short>("Stage")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("display_stage");
+
                     b.HasKey("AssessmentId", "QuestionId");
 
                     b.HasIndex("QuestionId");
 
-                    b.ToTable("assessment_questions", (string)null);
+                    b.ToTable("assessment_questions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_assessment_questions_stage", "display_stage BETWEEN 1 AND 3");
+                        });
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.AssessmentResult", b =>
@@ -1288,6 +1322,21 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("allow_practice_reuse");
+
+                    b.Property<int>("AllowedPlays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("allowed_plays");
+
+                    b.Property<string>("AudioStorageKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("audio_storage_key");
+
+                    b.Property<string>("AudioTranscript")
+                        .HasColumnType("text")
+                        .HasColumnName("audio_transcript");
 
                     b.Property<long>("BankId")
                         .HasColumnType("bigint")

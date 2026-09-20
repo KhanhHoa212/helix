@@ -69,11 +69,6 @@ public class AddQuestionCommandHandler : IRequestHandler<AddQuestionCommand, lon
             throw new NotFoundException(nameof(SkillArea), request.SkillAreaId);
         }
 
-        var maxOrder = await _context.AssessmentQuestions.AsNoTracking()
-            .Where(aq => aq.AssessmentId == request.AssessmentId)
-            .Select(aq => (int?)aq.Order)
-            .MaxAsync(cancellationToken) ?? -1;
-
         var question = new Question
         {
             BankId = assessment.BankId,
@@ -84,6 +79,9 @@ public class AddQuestionCommandHandler : IRequestHandler<AddQuestionCommand, lon
             Points = request.Points,
             Visibility = request.Visibility,
             AllowPracticeReuse = request.AllowPracticeReuse,
+            AudioStorageKey = string.IsNullOrWhiteSpace(request.AudioStorageKey) ? null : request.AudioStorageKey.Trim(),
+            AudioTranscript = string.IsNullOrWhiteSpace(request.AudioTranscript) ? null : request.AudioTranscript.Trim(),
+            AllowedPlays = request.AllowedPlays,
             CreatedBy = actor.Id,
             IsActive = true,
             Options = request.Options
@@ -94,11 +92,22 @@ public class AddQuestionCommandHandler : IRequestHandler<AddQuestionCommand, lon
         _context.Questions.Add(question);
         await _context.SaveChangesAsync(cancellationToken);
 
+        // Placement always uses one fixed question set. Other assessment types may use stages.
+        var stage = assessment.Purpose == AssessmentPurpose.Placement
+            ? AssessmentStaging.RoutingStage
+            : request.Stage;
+
+        var maxOrder = await _context.AssessmentQuestions.AsNoTracking()
+            .Where(aq => aq.AssessmentId == request.AssessmentId && aq.Stage == stage)
+            .Select(aq => (int?)aq.Order)
+            .MaxAsync(cancellationToken) ?? -1;
+
         _context.AssessmentQuestions.Add(new AssessmentQuestion
         {
             AssessmentId = request.AssessmentId,
             QuestionId = question.Id,
-            Order = maxOrder + 1
+            Order = maxOrder + 1,
+            Stage = stage
         });
         await _context.SaveChangesAsync(cancellationToken);
 

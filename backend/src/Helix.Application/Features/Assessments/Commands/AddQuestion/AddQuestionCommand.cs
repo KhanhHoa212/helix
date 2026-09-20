@@ -14,4 +14,8 @@ public record AddQuestionCommand(
     decimal Points,
     QuestionVisibility Visibility,
     bool AllowPracticeReuse,
+    short Stage,
+    string? AudioStorageKey,
+    string? AudioTranscript,
+    int AllowedPlays,
     IReadOnlyList<QuestionOptionInput> Options) : IRequest<long>;

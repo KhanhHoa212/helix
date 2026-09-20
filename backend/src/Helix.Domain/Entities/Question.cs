@@ -25,6 +25,15 @@ public class Question : BaseEntity
 
     public bool AllowPracticeReuse { get; set; }
 
+    /// <summary>R2 storage key of the listening audio stimulus (BR-40). Null = text-only question.</summary>
+    public string? AudioStorageKey { get; set; }
+
+    /// <summary>Transcript for mentors and accessibility. Never exposed to students.</summary>
+    public string? AudioTranscript { get; set; }
+
+    /// <summary>Max allowed plays per attempt. 0 = unlimited.</summary>
+    public int AllowedPlays { get; set; }
+
     public long CreatedBy { get; set; }
 
     public bool IsActive { get; set; } = true;

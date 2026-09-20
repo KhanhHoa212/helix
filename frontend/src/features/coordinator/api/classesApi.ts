@@ -56,9 +56,9 @@ export const classesApi = {
     id: number,
     mentorId: number,
     config: ApiRequestConfig = {},
-  ): Promise<ClassSessionSummary[]> =>
+  ): Promise<ClassRecord> =>
     (
-      await client.post<ClassSessionSummary[]>(
+      await client.post<ClassRecord>(
         `/classes/${id}/assign-mentor`,
         { mentorId },
         config,
@@ -74,9 +74,9 @@ export const classesApi = {
     id: number,
     input: RecurringScheduleInput,
     config: ApiRequestConfig = {},
-  ): Promise<ClassRecord> =>
+  ): Promise<ClassSessionSummary[]> =>
     (
-      await client.post<ClassRecord>(
+      await client.post<ClassSessionSummary[]>(
         `/classes/${id}/generate-sessions`,
         input,
         config,

@@ -487,6 +487,10 @@ export interface DataTableColumn<T extends object> {
   label: ReactNode;
   dataLabel?: string;
   render?: (row: T, index: number) => ReactNode;
+  className?: string;
+  headerClassName?: string;
+  align?: "left" | "center" | "right";
+  width?: string;
 }
 
 interface DataTableProps<T extends object> {
@@ -495,6 +499,7 @@ interface DataTableProps<T extends object> {
   emptyTitle?: string;
   emptyText?: string;
   rowKey?: keyof T;
+  tableLayout?: "auto" | "fixed";
 }
 
 export function DataTable<T extends object>({
@@ -503,18 +508,33 @@ export function DataTable<T extends object>({
   emptyTitle = "No data yet",
   emptyText = "Data will appear here when it is created.",
   rowKey,
+  tableLayout,
 }: DataTableProps<T>) {
   if (!rows?.length)
     return <EmptyState title={emptyTitle} description={emptyText} />;
   return (
     <div className="w-full overflow-x-auto border-y border-line bg-white">
-      <table className="w-full min-w-[760px] border-collapse">
+      <table
+        className={cn(
+          "w-full min-w-[760px] border-collapse",
+          tableLayout === "fixed" ? "table-fixed" : "table-auto",
+        )}
+      >
         <thead>
           <tr>
             {columns.map((col) => (
               <th
-                className="h-11 whitespace-nowrap border-0 border-b border-solid border-line bg-[#eef8f7] px-4 py-0 text-left text-[10px] font-extrabold uppercase tracking-[0.07em] text-brand-900"
+                className={cn(
+                  "h-11 whitespace-nowrap border-0 border-b border-solid border-line bg-[#eef8f7] px-4 py-0 text-[10px] font-extrabold uppercase tracking-[0.07em] text-brand-900",
+                  col.align === "right"
+                    ? "text-right"
+                    : col.align === "center"
+                      ? "text-center"
+                      : "text-left",
+                  col.headerClassName,
+                )}
                 key={String(col.key)}
+                style={col.width ? { width: col.width } : undefined}
               >
                 {col.label}
               </th>
@@ -537,13 +557,22 @@ export function DataTable<T extends object>({
             >
               {columns.map((col) => (
                 <td
-                  className="h-[68px] border-0 border-b border-solid border-line px-4 py-3 align-middle text-[13px] text-ink-muted transition-colors"
+                  className={cn(
+                    "h-[68px] border-0 border-b border-solid border-line px-4 py-3 align-middle text-[13px] text-ink-muted transition-colors",
+                    col.align === "right"
+                      ? "text-right"
+                      : col.align === "center"
+                        ? "text-center"
+                        : "text-left",
+                    col.className,
+                  )}
                   key={String(col.key)}
                   data-label={
                     typeof col.label === "string"
                       ? col.label
                       : col.dataLabel || ""
                   }
+                  style={col.width ? { width: col.width } : undefined}
                 >
                   {col.render
                     ? col.render(row, index)

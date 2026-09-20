@@ -11,6 +11,13 @@ import {
 import { useNavigate } from "react-router-dom";
 import RoleDashboardHero from "@/components/common/RoleDashboardHero";
 import { Button, MetricStrip, Section } from "@/components/ui";
+import {
+  useUserSummary,
+} from "@/features/admin/hooks/useUsers";
+
+function formatCount(value: number | undefined): string {
+  return typeof value === "number" ? `${value}` : "…";
+}
 
 const priorities = [
   {
@@ -33,15 +40,40 @@ const priorities = [
   },
 ];
 
-const roleMix = [
-  { label: "Students", value: "346", width: "w-[82%]" },
-  { label: "Mentors", value: "46", width: "w-[46%]" },
-  { label: "Coordinators", value: "28", width: "w-[31%]" },
-  { label: "Administrators", value: "8", width: "w-[16%]" },
-];
-
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
+
+  // One HTTP request + one GROUP BY query feeds every counter below.
+  const summaryQuery = useUserSummary();
+  const summary = summaryQuery.data;
+
+  const totalUsers = summary?.totalUsers;
+  const activeUsers = summary?.activeUsers;
+  const pendingUsers = summary?.pendingUsers;
+  const inactiveUsers = summary?.inactiveUsers;
+  const activeNote =
+    typeof totalUsers === "number" &&
+    totalUsers > 0 &&
+    typeof activeUsers === "number"
+      ? `${((activeUsers / totalUsers) * 100).toFixed(1)}% enabled`
+      : "Live from server";
+
+  const liveRoleMix = [
+    { label: "Students", value: summary?.studentCount },
+    { label: "Mentors", value: summary?.mentorCount },
+    { label: "Coordinators", value: summary?.coordinatorCount },
+    {
+      label: "Hope School reps",
+      value: summary?.hopeSchoolRepresentativeCount,
+    },
+    { label: "Administrators", value: summary?.adminCount },
+  ];
+  const roleMax = Math.max(
+    1,
+    ...liveRoleMix.map((item) =>
+      typeof item.value === "number" ? item.value : 0,
+    ),
+  );
 
   return (
     <div className="grid gap-5">
@@ -62,7 +94,7 @@ export default function AdminDashboardPage() {
           <>
             <Button
               icon={UserPlus}
-              onClick={() => navigate("/admin/users/new")}
+              onClick={() => navigate("/admin/users?create=true")}
             >
               Create user
             </Button>
@@ -85,17 +117,48 @@ export default function AdminDashboardPage() {
 
       <MetricStrip
         items={[
-          { label: "Total users", value: "428", note: "Across five roles" },
-          { label: "Active accounts", value: "397", note: "92.8% enabled" },
+          {
+            label: "Total users",
+            value: formatCount(totalUsers),
+            note: "Across five roles",
+          },
+          {
+            label: "Active accounts",
+            value: formatCount(activeUsers),
+            note: activeNote,
+          },
           {
             label: "Awaiting review",
-            value: "21",
+            value: formatCount(pendingUsers),
             note: "Needs attention",
             tone: "warning",
           },
-          { label: "Restricted", value: "10", note: "Locked or disabled" },
+          {
+            label: "Restricted",
+            value: formatCount(inactiveUsers),
+            note: "Locked or disabled",
+          },
         ]}
       />
+
+      {summaryQuery.error ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-white px-4 py-3 text-xs text-ink-muted shadow-sm"
+          role="alert"
+        >
+          <span>
+            Live counters are temporarily unavailable. Showing the last known
+            values where possible.
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void summaryQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(300px,0.6fr)] gap-5 max-lg:grid-cols-1">
         <Section
@@ -139,21 +202,30 @@ export default function AdminDashboardPage() {
           description="A compact view of the HELIX community."
         >
           <div className="grid gap-5">
-            {roleMix.map((item) => (
-              <div className="grid gap-2" key={item.label}>
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="font-semibold text-ink-muted">
-                    {item.label}
-                  </span>
-                  <strong className="text-ink">{item.value}</strong>
+            {liveRoleMix.map((item) => {
+              const width =
+                typeof item.value === "number" && roleMax > 0
+                  ? Math.max(8, Math.round((item.value / roleMax) * 100))
+                  : 8;
+              return (
+                <div className="grid gap-2" key={item.label}>
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="font-semibold text-ink-muted">
+                      {item.label}
+                    </span>
+                    <strong className="text-ink">
+                      {formatCount(item.value)}
+                    </strong>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-brand-50">
+                    <span
+                      className="block h-full rounded-full bg-gradient-to-r from-brand-700 to-brand-600"
+                      style={{ width: `${width}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-brand-50">
-                  <span
-                    className={`block h-full rounded-full bg-gradient-to-r from-brand-700 to-brand-600 ${item.width}`}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Section>
       </div>

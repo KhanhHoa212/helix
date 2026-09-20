@@ -3,4 +3,4 @@ using MediatR;
 
 namespace Helix.Application.Features.Assessments.Queries.GetStudentLatestResult;
 
-public record GetStudentLatestResultQuery(long StudentId) : IRequest<AttemptResultDto?>;
+public record GetStudentLatestResultQuery(long StudentId, long? AttemptId = null) : IRequest<AttemptResultDto?>;

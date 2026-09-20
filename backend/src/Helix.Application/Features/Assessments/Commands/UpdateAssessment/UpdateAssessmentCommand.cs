@@ -10,5 +10,7 @@ public record UpdateAssessmentCommand(
     int TimeLimitMinutes,
     decimal ElementaryThreshold,
     decimal IntermediateThreshold,
+    bool IsStaged,
+    decimal BranchThreshold,
     DateTimeOffset? Deadline,
     DateTimeOffset ExpectedUpdatedAt) : IRequest<AssessmentDto>;

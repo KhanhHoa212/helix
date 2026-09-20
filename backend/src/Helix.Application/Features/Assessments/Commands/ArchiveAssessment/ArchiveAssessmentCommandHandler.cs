@@ -41,6 +41,14 @@ public class ArchiveAssessmentCommandHandler : IRequestHandler<ArchiveAssessment
         {
             AssessmentAccess.RequireCoordinator(actor);
         }
+        else if (assessment.Purpose == AssessmentPurpose.ClassTest)
+        {
+            var mentorId = await _context.Classes.AsNoTracking()
+                .Where(c => c.Id == assessment.ClassId)
+                .Select(c => (long?)c.MentorId)
+                .SingleOrDefaultAsync(cancellationToken);
+            AssessmentAccess.RequireMentorOfClass(actor, mentorId);
+        }
 
         assessment.Status = AssessmentStatus.Archived;
         await _context.SaveChangesAsync(cancellationToken);
@@ -50,6 +58,6 @@ public class ArchiveAssessmentCommandHandler : IRequestHandler<ArchiveAssessment
 
         return new AssessmentDto(assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
             assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
-            assessment.MaxAttempts, count, assessment.CreatedAt, assessment.UpdatedAt);
+            assessment.MaxAttempts, count, assessment.IsStaged, assessment.CreatedAt, assessment.UpdatedAt);
     }
 }

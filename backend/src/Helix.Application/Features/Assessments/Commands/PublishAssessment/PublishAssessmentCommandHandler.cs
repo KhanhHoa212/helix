@@ -45,6 +45,10 @@ public class PublishAssessmentCommandHandler : IRequestHandler<PublishAssessment
         if (assessment.Purpose == AssessmentPurpose.Placement)
         {
             AssessmentAccess.RequireCoordinator(actor);
+            if (assessment.IsStaged)
+            {
+                throw new ConflictException("Placement assessments use a fixed question set and cannot be staged.");
+            }
         }
         else if (assessment.Purpose == AssessmentPurpose.ClassTest)
         {
@@ -55,12 +59,52 @@ public class PublishAssessmentCommandHandler : IRequestHandler<PublishAssessment
             AssessmentAccess.RequireMentorOfClass(actor, mentorId);
         }
 
-        var questionCount = await _context.AssessmentQuestions.AsNoTracking()
-            .CountAsync(aq => aq.AssessmentId == assessment.Id, cancellationToken);
+        var questionRows = await (
+            from aq in _context.AssessmentQuestions.AsNoTracking()
+            join q in _context.Questions.AsNoTracking() on aq.QuestionId equals q.Id
+            where aq.AssessmentId == assessment.Id && q.IsActive
+            select new { q.Id, q.IsActive, q.Type }
+        ).ToListAsync(cancellationToken);
+
+        var questionIds = questionRows.Select(q => q.Id).ToList();
+        var optionRows = await _context.QuestionOptions.AsNoTracking()
+            .Where(o => questionIds.Contains(o.QuestionId))
+            .Select(o => new { o.QuestionId, o.IsCorrect })
+            .ToListAsync(cancellationToken);
+
+        var invalidQuestion = questionRows.FirstOrDefault(q =>
+            !optionRows.Any(o => o.QuestionId == q.Id)
+            || !optionRows.Any(o => o.QuestionId == q.Id && o.IsCorrect)
+            || (q.Type == QuestionType.SingleChoice
+                && optionRows.Count(o => o.QuestionId == q.Id && o.IsCorrect) != 1));
+
+        if (invalidQuestion is not null)
+        {
+            throw new ConflictException("Every question must be active and have valid answer options before publishing.");
+        }
+
+        var questionCount = questionRows.Count(q => q.IsActive);
 
         if (questionCount == 0)
         {
             throw new ConflictException("Cannot publish an assessment without questions.");
+        }
+
+        if (assessment.IsStaged)
+        {
+            var stages = await _context.AssessmentQuestions.AsNoTracking()
+                .Where(aq => aq.AssessmentId == assessment.Id && aq.Question.IsActive)
+                .GroupBy(aq => aq.Stage)
+                .Select(g => new { Stage = g.Key, Count = g.Count() })
+                .ToListAsync(cancellationToken);
+
+            foreach (var required in new[] { AssessmentStaging.RoutingStage, AssessmentStaging.EasyBranchStage, AssessmentStaging.HardBranchStage })
+            {
+                if (stages.All(s => s.Stage != required || s.Count == 0))
+                {
+                    throw new ConflictException($"Staged assessments need at least one question in stage {required}.");
+                }
+            }
         }
 
         assessment.Status = AssessmentStatus.Published;
@@ -68,6 +112,6 @@ public class PublishAssessmentCommandHandler : IRequestHandler<PublishAssessment
 
         return new AssessmentDto(assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
             assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
-            assessment.MaxAttempts, questionCount, assessment.CreatedAt, assessment.UpdatedAt);
+            assessment.MaxAttempts, questionCount, assessment.IsStaged, assessment.CreatedAt, assessment.UpdatedAt);
     }
 }

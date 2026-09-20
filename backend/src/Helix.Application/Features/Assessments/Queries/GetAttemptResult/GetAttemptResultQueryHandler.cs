@@ -39,9 +39,10 @@ public class GetAttemptResultQueryHandler : IRequestHandler<GetAttemptResultQuer
             throw new NotFoundException("Result", request.AttemptId);
         }
 
-        if (result.StudentId != actor.Id && actor.Role == UserRole.Student)
+        if (result.StudentId != actor.Id
+            && actor.Role is not (UserRole.Admin or UserRole.Coordinator))
         {
-            throw new ForbiddenAccessException("You may only view your own result.");
+            throw new ForbiddenAccessException("You are not allowed to view this result.");
         }
 
         var skills = JsonSerializer.Deserialize<Dictionary<int, SkillScoreDto>>(result.SkillScores)

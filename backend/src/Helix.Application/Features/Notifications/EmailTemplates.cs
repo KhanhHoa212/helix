@@ -40,6 +40,33 @@ public static class EmailTemplates
         return (subject, Layout("Tài khoản đã được tạo", content));
     }
 
+    /// <summary>
+    /// Activation email for bulk-imported student accounts. Contains a one-time
+    /// link to set a password and activate the account (BR-03: 72 h expiry).
+    /// </summary>
+    public static (string Subject, string HtmlBody) AccountActivation(
+        string fullName, string email, string activationUrl)
+    {
+        var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        var safeUrl = WebUtility.HtmlEncode(activationUrl);
+
+        var subject = "Kích hoạt tài khoản HELIX của bạn";
+        var content = $@"<p>Xin chào {safeName},</p>
+<p>Quản trị viên đã tạo cho bạn một tài khoản <strong>Học viên</strong> trên hệ thống HELIX với địa chỉ email <strong>{safeEmail}</strong>.</p>
+<p>Để bắt đầu sử dụng, vui lòng bấm nút bên dưới để thiết lập mật khẩu:</p>
+<p style=""text-align:center;margin:24px 0;"">
+  <a href=""{safeUrl}""
+     style=""display:inline-block;padding:12px 28px;background:#1d4ed8;color:#ffffff;
+            text-decoration:none;border-radius:6px;font-weight:bold;font-size:14px;"">
+    Thiết lập mật khẩu
+  </a>
+</p>
+<p style=""color:#6b7280;font-size:13px;"">Liên kết này có hiệu lực trong <strong>72 giờ</strong>. Nếu hết hạn, hãy liên hệ quản trị viên để được gửi lại.</p>";
+
+        return (subject, Layout("Kích hoạt tài khoản", content));
+    }
+
     private static string Layout(string title, string content) =>
         $@"<!DOCTYPE html><html lang=""vi""><head><meta charset=""utf-8""></head>
 <body style=""font-family:Arial,sans-serif;color:#1f2937;max-width:560px;margin:0 auto;"">

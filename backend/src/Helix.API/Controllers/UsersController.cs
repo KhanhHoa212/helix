@@ -1,10 +1,13 @@
+using Helix.Application.Features.Users.Commands.BulkImportUsers;
 using Helix.Application.Features.Users.Commands.ChangeUserRole;
 using Helix.Application.Features.Users.Commands.CreateUser;
 using Helix.Application.Features.Users.Commands.SetUserStatus;
 using Helix.Application.Features.Users.Commands.UpdateUser;
+using Helix.Application.Features.Users.Queries.GenerateImportTemplate;
 using Helix.Application.Features.Users.Queries.GetUserById;
 using Helix.Application.Features.Users.Queries.GetUserSummary;
 using Helix.Application.Features.Users.Queries.GetUsers;
+using Helix.Application.Features.Users.Queries.ValidateBulkImport;
 using Helix.Domain.Enums;
 using Helix.Shared.Constants;
 using MediatR;
@@ -119,6 +122,62 @@ public class UsersController : BaseApiController
         var result = await _mediator.Send(
             new UpdateUserCommand(id, request.FullName, request.Phone, request.Role, request.Status),
             cancellationToken);
+
+        return Ok(result);
+    }
+
+    // ────────────────────────────────────────────────────────────────
+    //  Bulk Import endpoints
+    // ────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Downloads the .xlsx template file for bulk student import.
+    /// </summary>
+    [HttpGet("import/template")]
+    public async Task<IActionResult> DownloadImportTemplate(CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(new GenerateImportTemplateQuery(), cancellationToken);
+
+        return File(result.FileBytes, result.ContentType, result.FileName);
+    }
+
+    /// <summary>
+    /// Validates an uploaded .xlsx file and returns a row-by-row preview
+    /// with error details. No accounts are created at this stage.
+    /// </summary>
+    [HttpPost("import/validate")]
+    [RequestSizeLimit(5 * 1024 * 1024)] // 5 MB
+    public async Task<IActionResult> ValidateImportFile(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new { success = false, message = "No file uploaded." });
+        }
+
+        var extension = Path.GetExtension(file.FileName);
+        if (!string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { success = false, message = "Only .xlsx files are accepted. Please use the provided template." });
+        }
+
+        using var stream = file.OpenReadStream();
+        var result = await _mediator.Send(new ValidateBulkImportQuery(stream), cancellationToken);
+
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Creates student accounts from a list of validated rows.
+    /// Each student receives an activation email to set their password.
+    /// </summary>
+    [HttpPost("import/confirm")]
+    public async Task<IActionResult> ConfirmImport(
+        [FromBody] BulkImportUsersCommand command,
+        CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(command, cancellationToken);
 
         return Ok(result);
     }

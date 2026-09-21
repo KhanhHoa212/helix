@@ -1,0 +1,70 @@
+using Helix.Application.Contracts.Identity;
+using Helix.Application.Contracts.Persistence;
+using Helix.Domain.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Helix.Application.Features.Auth.Commands.SetupPassword;
+
+public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand, SetupPasswordResult>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly IIdentityService _identityService;
+    private readonly ILogger<SetupPasswordCommandHandler> _logger;
+
+    public SetupPasswordCommandHandler(
+        IApplicationDbContext context,
+        IIdentityService identityService,
+        ILogger<SetupPasswordCommandHandler> logger)
+    {
+        _context = context;
+        _identityService = identityService;
+        _logger = logger;
+    }
+
+    public async Task<SetupPasswordResult> Handle(
+        SetupPasswordCommand request,
+        CancellationToken cancellationToken)
+    {
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => u.ActivationToken == request.Token, cancellationToken);
+
+        if (user is null)
+        {
+            // Vague error — do not reveal whether the token ever existed (BR-04).
+            return new SetupPasswordResult(false, "Invalid or expired activation link. Please contact your administrator.");
+        }
+
+        // ── Token expiry check ────────────────────────────────────────
+        if (user.ActivationTokenExpiresAt.HasValue &&
+            user.ActivationTokenExpiresAt.Value < DateTimeOffset.UtcNow)
+        {
+            return new SetupPasswordResult(false, "This activation link has expired. Please contact your administrator to receive a new link.");
+        }
+
+        // ── Already activated (single-use guard, BR-03) ───────────────
+        if (user.Status == UserStatus.Active && user.PasswordHash is not null)
+        {
+            // Consume the token to prevent replay.
+            user.ActivationToken = null;
+            user.ActivationTokenExpiresAt = null;
+            await _context.SaveChangesAsync(cancellationToken);
+            return new SetupPasswordResult(false, "This account has already been activated. Please log in with your password.");
+        }
+
+        // ── Set password & activate ───────────────────────────────────
+        user.PasswordHash = _identityService.HashPassword(request.Password);
+        user.Status = UserStatus.Active;
+        user.ActivationToken = null;
+        user.ActivationTokenExpiresAt = null;
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation(
+            "User {UserId} ({Email}) activated their account via activation token.",
+            user.Id, user.Email);
+
+        return new SetupPasswordResult(true, "Your password has been set successfully. You can now log in.");
+    }
+}

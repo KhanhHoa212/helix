@@ -1,6 +1,9 @@
 import client from "@/shared/api/client";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
+  BulkImportResult,
+  BulkImportRowInput,
+  BulkImportValidationResult,
   ChangeUserRoleRequest,
   CreateUserInput,
   CreateUserRequest,
@@ -138,4 +141,44 @@ export const usersApi = {
     input: ChangeUserRoleRequest,
     config: ApiRequestConfig = {},
   ): Promise<UserDto> => usersApi.setRole(id, input.role, config),
+  downloadImportTemplate: async (
+    config: ApiRequestConfig = {},
+  ): Promise<Blob> =>
+    (
+      await client.get<Blob>("/users/import/template", {
+        ...config,
+        responseType: "blob",
+      })
+    ).data,
+  validateImportFile: async (
+    file: File,
+    config: ApiRequestConfig = {},
+  ): Promise<BulkImportValidationResult> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return (
+      await client.post<BulkImportValidationResult>(
+        "/users/import/validate",
+        formData,
+        {
+          ...config,
+          headers: {
+            ...config.headers,
+            "Content-Type": "multipart/form-data",
+          },
+        },
+      )
+    ).data;
+  },
+  confirmBulkImport: async (
+    rows: BulkImportRowInput[],
+    config: ApiRequestConfig = {},
+  ): Promise<BulkImportResult> =>
+    (
+      await client.post<BulkImportResult>(
+        "/users/import/confirm",
+        { rows },
+        config,
+      )
+    ).data,
 };

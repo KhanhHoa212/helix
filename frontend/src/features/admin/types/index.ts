@@ -165,3 +165,44 @@ export interface ExportAuditLogsParams {
 }
 
 export type ExportFileFormat = "csv" | "xlsx";
+
+export interface ImportRowError {
+  field: string;
+  message: string;
+}
+
+export interface ImportRowPreview {
+  rowNumber: number;
+  fullName: string;
+  email: string;
+  phone?: string | null;
+  isValid: boolean;
+  errors: ImportRowError[];
+}
+
+export interface BulkImportValidationResult {
+  totalRows: number;
+  validRowsCount?: number;
+  validCount?: number;
+  errorRowsCount?: number;
+  errorCount?: number;
+  rows: ImportRowPreview[];
+}
+
+export interface BulkImportRowInput {
+  fullName: string;
+  email: string;
+  phone?: string | null;
+}
+
+export interface BulkImportCreatedUser {
+  id: number;
+  fullName: string;
+  email: string;
+}
+
+export interface BulkImportResult {
+  createdCount: number;
+  skippedCount: number;
+  createdUsers: BulkImportCreatedUser[];
+}

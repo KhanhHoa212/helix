@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Calendar, Pencil, UserPlus } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Calendar, FileSpreadsheet, Pencil, UserPlus } from "lucide-react";
 import {
   Button,
   DataTable,
@@ -58,6 +58,7 @@ function toDayEndIso(date: string): string | undefined {
 }
 
 export default function UserManagementPage() {
+  const navigate = useNavigate();
   const { user: authUser } = useAuth();
   const [filters, setFilters] = useState<
     UserListParams & {
@@ -300,9 +301,18 @@ export default function UserManagementPage() {
         title="User management"
         description="Create accounts, assign roles, and manage account status."
         actions={
-          <Button icon={UserPlus} onClick={() => setShowCreate(true)}>
-            Create user
-          </Button>
+          <div className="flex items-center gap-2.5">
+            <Button
+              variant="secondary"
+              icon={FileSpreadsheet}
+              onClick={() => navigate("/admin/users/import")}
+            >
+              Import students
+            </Button>
+            <Button icon={UserPlus} onClick={() => setShowCreate(true)}>
+              Create user
+            </Button>
+          </div>
         }
       />
       <Section>

@@ -211,18 +211,44 @@ export default function AuditLogPage() {
     {
       key: "entity",
       label: "Target",
-      render: (row) => (
-        <div className="grid min-w-0 gap-0.5 max-w-[200px]">
-          <strong className="text-xs font-bold text-ink truncate">
-            {row.entityName || row.entityEmail || "Target Account"}
-          </strong>
-          {row.entityEmail && row.entityName ? (
-            <small className="text-[11px] text-ink-subtle truncate">
-              {row.entityEmail}
-            </small>
-          ) : null}
-        </div>
-      ),
+      render: (row) => {
+        if (row.action === "User.BulkImported") {
+          return (
+            <div className="grid min-w-0 gap-0.5 max-w-[200px]">
+              <strong className="text-xs font-bold text-ink truncate">
+                Bulk Student Import
+              </strong>
+              <small className="text-[11px] text-ink-subtle truncate font-mono">
+                {row.entityId || "Excel Import"}
+              </small>
+            </div>
+          );
+        }
+        if (row.entityType === "AuditExport" || row.action === "Audit.Exported") {
+          return (
+            <div className="grid min-w-0 gap-0.5 max-w-[200px]">
+              <strong className="text-xs font-bold text-ink truncate">
+                Audit Trail Report
+              </strong>
+              <small className="text-[11px] text-ink-subtle truncate font-mono">
+                {row.entityId || "Export File"}
+              </small>
+            </div>
+          );
+        }
+        return (
+          <div className="grid min-w-0 gap-0.5 max-w-[200px]">
+            <strong className="text-xs font-bold text-ink truncate">
+              {row.entityName || row.entityEmail || "Target Account"}
+            </strong>
+            {row.entityEmail && row.entityName ? (
+              <small className="text-[11px] text-ink-subtle truncate">
+                {row.entityEmail}
+              </small>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       key: "actor",

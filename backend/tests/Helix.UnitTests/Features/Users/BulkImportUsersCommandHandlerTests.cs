@@ -17,6 +17,7 @@ public class BulkImportUsersCommandHandlerTests
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<IEmailService> _emailMock = new();
     private readonly Mock<IAppUrlService> _urlMock = new();
+    private readonly Mock<IAuditScope> _auditScopeMock = new();
     private readonly BulkImportUsersCommandHandler _handler;
 
     public BulkImportUsersCommandHandlerTests()
@@ -28,7 +29,7 @@ public class BulkImportUsersCommandHandlerTests
         _handler = new BulkImportUsersCommandHandler(
             _contextMock.Object,
             _emailMock.Object,
-            Mock.Of<IAuditScope>(),
+            _auditScopeMock.Object,
             _urlMock.Object,
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
     }
@@ -116,5 +117,40 @@ public class BulkImportUsersCommandHandlerTests
 
         // Assert
         Assert.Equal(1, result.CreatedCount);
+    }
+
+    [Fact]
+    public async Task Handle_WithFileName_EnrichesAuditScopeWithFileNameAndAccountsCount()
+    {
+        // Arrange
+        var auditLog = new AuditLog();
+        var auditScope = new AuditScope { Current = auditLog };
+        var handler = new BulkImportUsersCommandHandler(
+            _contextMock.Object,
+            _emailMock.Object,
+            auditScope,
+            _urlMock.Object,
+            Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
+
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var rows = new List<BulkImportUserRow>
+        {
+            new("Nguyen Van A", "a@helix.local", "0901234567"),
+            new("Tran Thi B", "b@helix.local", null)
+        };
+        var command = new BulkImportUsersCommand(rows, "students_k18.xlsx");
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(2, result.CreatedCount);
+        Assert.Equal("students_k18.xlsx", auditLog.EntityId);
+        Assert.NotNull(auditLog.Details);
+        Assert.Contains("Accounts: 2 student accounts added", auditLog.Details);
+        Assert.Contains("File: students_k18.xlsx", auditLog.Details);
+        Assert.Contains("Status: Pending", auditLog.Details);
     }
 }

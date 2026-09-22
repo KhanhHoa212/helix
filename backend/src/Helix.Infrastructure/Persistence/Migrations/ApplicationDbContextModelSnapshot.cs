@@ -1241,6 +1241,15 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("ActivationToken")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("activation_token");
+
+                    b.Property<DateTimeOffset?>("ActivationTokenExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activation_token_expires_at");
+
                     b.Property<string>("AvatarUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
@@ -1300,6 +1309,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ActivationToken")
+                        .IsUnique()
+                        .HasDatabaseName("uq_users_activation_token")
+                        .HasFilter("activation_token IS NOT NULL");
 
                     b.HasIndex("Email")
                         .IsUnique()

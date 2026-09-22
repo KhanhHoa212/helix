@@ -2,12 +2,14 @@ using Helix.Application.Features.Auth.Commands.GoogleLogin;
 using Helix.Application.Features.Auth.Commands.Login;
 using Helix.Application.Features.Auth.Commands.Logout;
 using Helix.Application.Features.Auth.Commands.RefreshSession;
+using Helix.Application.Features.Auth.Commands.SetupPassword;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Helix.API.Controllers;
 
 public record GoogleLoginRequest(string Credential);
+public record SetupPasswordRequest(string Token, string Password);
 
 public class AuthController : BaseApiController
 {
@@ -108,6 +110,27 @@ public class AuthController : BaseApiController
             expiresAt = result.ExpiresAt,
             user = result.User
         });
+    }
+
+    /// <summary>
+    /// Public endpoint — students click the activation link from their email
+    /// to set their password and activate their account.
+    /// </summary>
+    [HttpPost("setup-password")]
+    public async Task<IActionResult> SetupPassword(
+        [FromBody] SetupPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(
+            new SetupPasswordCommand(request.Token, request.Password),
+            cancellationToken);
+
+        if (!result.Success)
+        {
+            return BadRequest(new { success = false, message = result.Message });
+        }
+
+        return Ok(new { success = true, message = result.Message });
     }
 
     private void SetRefreshTokenCookie(string refreshToken, DateTimeOffset expiresAt)

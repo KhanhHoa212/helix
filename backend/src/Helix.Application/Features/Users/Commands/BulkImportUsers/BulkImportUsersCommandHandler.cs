@@ -91,14 +91,6 @@ public class BulkImportUsersCommandHandler
         _auditScope.Enrich(
             createdIds.Length <= 50 ? createdIds : createdIds[..47] + "...",
             $"Bulk imported {users.Count} student(s).\nEmails: {string.Join(", ", users.Select(u => u.Email))}");
-        try
-        {
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Audit enrichment failed for bulk import.");
-        }
 
         // ── Send activation emails (best-effort, non-blocking) ───────
         // Dispatched asynchronously so the HTTP response returns immediately (<100ms)

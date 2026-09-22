@@ -90,4 +90,33 @@ public class SetupPasswordCommandHandlerTests
         Assert.False(result.Success);
         Assert.Contains("expired", result.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task Handle_WhenUserAlreadyActive_ClearsTokenAndReturnsFailure()
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 1,
+            Email = "student@helix.local",
+            Status = UserStatus.Active,
+            PasswordHash = "EXISTING_HASH",
+            ActivationToken = "reused_token",
+            ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var command = new SetupPasswordCommand("reused_token", "MyNewPassword123!");
+
+        // Act
+        var result = await _handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.False(result.Success);
+        Assert.Contains("already been activated", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(user.ActivationToken);
+        Assert.Null(user.ActivationTokenExpiresAt);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

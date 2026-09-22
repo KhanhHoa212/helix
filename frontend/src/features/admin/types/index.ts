@@ -182,10 +182,8 @@ export interface ImportRowPreview {
 
 export interface BulkImportValidationResult {
   totalRows: number;
-  validRowsCount?: number;
-  validCount?: number;
-  errorRowsCount?: number;
-  errorCount?: number;
+  validCount: number;
+  errorCount: number;
   rows: ImportRowPreview[];
 }
 

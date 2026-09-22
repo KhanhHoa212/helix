@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock3,
+  FileSpreadsheet,
   ShieldCheck,
   UserCog,
   UserPlus,
@@ -97,6 +98,13 @@ export default function AdminDashboardPage() {
               onClick={() => navigate("/admin/users?create=true")}
             >
               Create user
+            </Button>
+            <Button
+              variant="light"
+              icon={FileSpreadsheet}
+              onClick={() => navigate("/admin/users/import")}
+            >
+              Import students
             </Button>
             <Button
               variant="light"

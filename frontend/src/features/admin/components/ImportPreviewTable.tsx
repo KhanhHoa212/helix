@@ -31,13 +31,11 @@ export function ImportPreviewTable({
   const [searchTerm, setSearchTerm] = useState("");
 
   const totalRows = validationResult.totalRows ?? 0;
-  const validRowsCount =
-    validationResult.validCount ?? validationResult.validRowsCount ?? 0;
-  const errorRowsCount =
-    validationResult.errorCount ?? validationResult.errorRowsCount ?? 0;
-  const rows = validationResult.rows ?? [];
+  const validRowsCount = validationResult.validCount ?? 0;
+  const errorRowsCount = validationResult.errorCount ?? 0;
 
   const filteredRows = useMemo(() => {
+    const rows = validationResult.rows ?? [];
     return rows.filter((row) => {
       // Filter by tab
       if (activeTab === "valid" && !row.isValid) return false;
@@ -54,7 +52,7 @@ export function ImportPreviewTable({
 
       return true;
     });
-  }, [rows, activeTab, searchTerm]);
+  }, [validationResult.rows, activeTab, searchTerm]);
 
   return (
     <div className="space-y-6">

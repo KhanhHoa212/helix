@@ -1,6 +1,7 @@
 using Helix.Application.Features.Users.Commands.BulkImportUsers;
 using Helix.Application.Features.Users.Commands.ChangeUserRole;
 using Helix.Application.Features.Users.Commands.CreateUser;
+using Helix.Application.Features.Users.Commands.ResendActivationEmail;
 using Helix.Application.Features.Users.Commands.SetUserStatus;
 using Helix.Application.Features.Users.Commands.UpdateUser;
 using Helix.Application.Features.Users.Queries.GenerateImportTemplate;
@@ -181,5 +182,17 @@ public class UsersController : BaseApiController
 
         return Ok(result);
     }
-}
 
+    /// <summary>
+    /// Generates a new 72-hour activation token and resends the activation email to a pending user.
+    /// </summary>
+    [HttpPost("{id:long}/resend-activation")]
+    public async Task<IActionResult> ResendActivationEmail(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(new ResendActivationEmailCommand(id), cancellationToken);
+
+        return Ok(result);
+    }
+}

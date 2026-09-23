@@ -8,6 +8,7 @@ import type {
   CreateUserInput,
   CreateUserRequest,
   GetUsersParams,
+  ResendActivationResult,
   SetUserStatusRequest,
   UpdateUserInput,
   UpdateUserRequest,
@@ -179,6 +180,17 @@ export const usersApi = {
       await client.post<BulkImportResult>(
         "/users/import/confirm",
         { rows, fileName },
+        config,
+      )
+    ).data,
+  resendActivationEmail: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<ResendActivationResult> =>
+    (
+      await client.post<ResendActivationResult>(
+        `/users/${id}/resend-activation`,
+        {},
         config,
       )
     ).data,

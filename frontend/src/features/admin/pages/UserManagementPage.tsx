@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Calendar, FileSpreadsheet, Pencil, UserPlus } from "lucide-react";
+import { Calendar, FileSpreadsheet, Mail, Pencil, UserPlus } from "lucide-react";
 import {
   Button,
   DataTable,
@@ -29,6 +29,7 @@ import {
 import {
   getAdminApiErrorMessage,
   useCreateUser,
+  useResendActivationEmail,
   useSetUserStatus,
   useUpdateUser,
   useUsers,
@@ -82,6 +83,7 @@ export default function UserManagementPage() {
   const isCreateOpen = showCreate || searchParams.get("create") === "true";
   const [editingUser, setEditingUser] = useState<UserDto | null>(null);
   const [target, setTarget] = useState<UserDto | null>(null);
+  const [resendingUser, setResendingUser] = useState<UserDto | null>(null);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
 
   const closeCreate = () => {
@@ -112,6 +114,7 @@ export default function UserManagementPage() {
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
   const setUserStatus = useSetUserStatus();
+  const resendActivation = useResendActivationEmail();
 
   const changeFilter = <K extends keyof typeof filters>(
     key: K,
@@ -186,6 +189,30 @@ export default function UserManagementPage() {
     }
   };
 
+  const handleResendActivation = async () => {
+    if (!resendingUser) return;
+    try {
+      const result = await resendActivation.mutateAsync(resendingUser.id);
+      setNotice(
+        result.emailSent
+          ? {
+              tone: "success",
+              text: `Activation email resent to ${resendingUser.email}. Valid for 72 hours.`,
+            }
+          : {
+              tone: "warning",
+              text: `New activation link created for ${resendingUser.email}, but the email could not be delivered. Check the mail server and try resending.`,
+            },
+      );
+      setResendingUser(null);
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        text: getAdminApiErrorMessage(error, "Could not resend activation email."),
+      });
+    }
+  };
+
   const columns: DataTableColumn<UserDto>[] = [
     {
       key: "id",
@@ -198,7 +225,7 @@ export default function UserManagementPage() {
     {
       key: "fullName",
       label: "User",
-      width: "28%",
+      width: "26%",
       render: (row) => {
         const isCurrent = authUser?.id === row.id;
         return (
@@ -219,7 +246,7 @@ export default function UserManagementPage() {
     {
       key: "role",
       label: "Role",
-      width: "16%",
+      width: "15%",
       align: "center",
       render: (row) => (
         <div className="flex justify-center">
@@ -241,7 +268,7 @@ export default function UserManagementPage() {
     {
       key: "phone",
       label: "Phone",
-      width: "14%",
+      width: "13%",
       align: "center",
       render: (row) => (
         <span className="text-xs text-ink-muted font-mono whitespace-nowrap">
@@ -252,7 +279,7 @@ export default function UserManagementPage() {
     {
       key: "createdAt",
       label: "Joined",
-      width: "13%",
+      width: "12%",
       align: "center",
       render: (row) => (
         <span className="text-xs text-ink-muted whitespace-nowrap">
@@ -263,7 +290,7 @@ export default function UserManagementPage() {
     {
       key: "actions",
       label: "Actions",
-      width: "17%",
+      width: "22%",
       align: "center",
       render: (row) => {
         const isSelf = authUser?.id === row.id;
@@ -278,6 +305,18 @@ export default function UserManagementPage() {
             >
               Edit
             </Button>
+            {row.status === "Pending" && (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={Mail}
+                onClick={() => setResendingUser(row)}
+                title="Resend account activation link"
+                className="text-xs h-8 px-2.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border-indigo-200"
+              >
+                Resend
+              </Button>
+            )}
             <Button
               size="sm"
               variant={row.status === "Active" ? "secondary" : "primary"}
@@ -449,6 +488,20 @@ export default function UserManagementPage() {
         busy={setUserStatus.isPending}
         onCancel={() => setTarget(null)}
         onConfirm={changeStatus}
+      />
+      <ConfirmDialog
+        open={Boolean(resendingUser)}
+        title="Resend activation email?"
+        description={
+          resendingUser
+            ? `Resend the activation email to ${resendingUser.fullName} (${resendingUser.email})? The previous link will be invalidated and the new link expires in 72 hours.`
+            : ""
+        }
+        confirmLabel="Resend email"
+        tone="primary"
+        busy={resendActivation.isPending}
+        onCancel={() => setResendingUser(null)}
+        onConfirm={handleResendActivation}
       />
       {notice ? (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>

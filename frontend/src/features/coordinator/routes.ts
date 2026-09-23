@@ -1,14 +1,13 @@
 export const coordinatorRoutes = {
   overview: "/coordinator",
   programs: "/coordinator/programs",
-  program: (programId: number | string) =>
-    `/coordinator/programs/${programId}`,
+  program: (programId: number | string) => `/coordinator/programs/${programId}`,
   programCourses: (programId: number | string) =>
-    `/coordinator/programs/${programId}/courses`,
+    `/coordinator/programs/${programId}#courses`,
   courses: "/coordinator/courses",
   course: (courseId: number | string) => `/coordinator/courses/${courseId}`,
   courseClasses: (courseId: number | string) =>
-    `/coordinator/courses/${courseId}/classes`,
+    `/coordinator/courses/${courseId}#classes`,
   classes: "/coordinator/classes",
   class: (classId: number | string) => `/coordinator/classes/${classId}`,
   classSessions: (classId: number | string) =>

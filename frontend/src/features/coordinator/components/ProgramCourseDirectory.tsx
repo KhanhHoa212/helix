@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, CircleDashed } from "lucide-react";
-import { Link } from "react-router-dom";
+import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
 import { EmptyState, StatusBadge } from "@/components/ui";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import type { Course } from "@/features/coordinator/types";
@@ -103,10 +103,7 @@ function CourseReadiness({
     return (
       <div className="flex flex-col gap-1.5">
         <span className="inline-flex items-center gap-1.5">
-          <AlertTriangle
-            size={13}
-            className="shrink-0 text-[var(--red-700)]"
-          />
+          <AlertTriangle size={13} className="shrink-0 text-[var(--red-700)]" />
           <span className="text-[13px] font-semibold text-[var(--red-700)]">
             {issues} {issues === 1 ? "issue" : "issues"}
           </span>
@@ -131,7 +128,7 @@ function CourseReadiness({
     <span className="inline-flex items-center gap-1.5">
       <CheckCircle2 size={13} className="shrink-0 text-[var(--green-700)]" />
       <span className="text-[13px] font-semibold text-[var(--green-700)]">
-        Ready to operate
+        No mentor or schedule gaps
       </span>
     </span>
   );
@@ -158,8 +155,8 @@ export default function ProgramCourseDirectory({
 
         return (
           <li key={course.id} className="list-none">
-            <Link
-              className="group grid gap-5 px-5 py-4 transition-colors hover:bg-brand-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600 lg:grid-cols-[minmax(220px,1.4fr)_minmax(130px,.6fr)_minmax(170px,.75fr)_minmax(160px,.7fr)_auto]"
+            <AcademicEntityLink
+              className="group grid gap-4 px-5 py-4 transition-colors hover:bg-brand-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,.8fr)_minmax(0,1fr)_minmax(0,1fr)_16px]"
               to={coordinatorRoutes.course(course.id)}
               aria-label={`Open ${course.name}`}
             >
@@ -256,7 +253,7 @@ export default function ProgramCourseDirectory({
                   />
                 </svg>
               </div>
-            </Link>
+            </AcademicEntityLink>
           </li>
         );
       })}

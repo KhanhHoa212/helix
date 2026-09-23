@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, ListFilter, Pencil, Plus, Trash2 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   DataTable,
-  Field,
-  Modal,
   PageHeader,
   SearchField,
   Section,
@@ -38,14 +36,10 @@ import {
   MentorIdentity,
 } from "@/features/coordinator/components/ClassDirectoryCells";
 import ClassOperationalCard from "@/features/coordinator/components/ClassOperationalCard";
+import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import { ClassDirectorySkeleton } from "@/features/coordinator/components/ClassWorkspaceSkeletons";
 import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
-import type {
-  ClassInput,
-  ClassRecord,
-  ClassScheduleSlot,
-  ClassStatus,
-} from "@/features/coordinator/types";
+import type { ClassRecord, ClassStatus } from "@/features/coordinator/types";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
@@ -58,28 +52,6 @@ const classStatuses = [
   { value: "Archived", label: "Archived" },
 ];
 
-interface ClassForm {
-  courseId: string;
-  name: string;
-  capacity: string;
-  startDate: string;
-  endDate: string;
-  schedulePattern: string;
-  mentorId: string;
-  status: ClassStatus;
-  scheduleSlots: ClassScheduleSlot[];
-}
-const blank: ClassForm = {
-  courseId: "",
-  name: "",
-  capacity: "30",
-  startDate: "",
-  endDate: "",
-  schedulePattern: "",
-  mentorId: "",
-  status: "Upcoming",
-  scheduleSlots: [],
-};
 export default function ClassesPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -108,10 +80,6 @@ export default function ClassesPage() {
   const [editing, setEditing] = useState<ClassRecord | "new" | null>(
     searchParams.get("create") === "1" ? "new" : null,
   );
-  const [form, setForm] = useState<ClassForm>({
-    ...blank,
-    courseId: initialCourseId,
-  });
   const [removing, setRemoving] = useState<ClassRecord | null>(null);
   const [scheduling, setScheduling] = useState<ClassRecord | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -187,29 +155,10 @@ export default function ClassesPage() {
       mentorId: "",
       pageNumber: 1,
     }));
-  const openForm = useCallback(
-    (item?: ClassRecord) => {
-      setEditing(item ?? "new");
-      setForm(
-        item
-          ? {
-              ...blank,
-              courseId: String(item.courseId),
-              name: item.name,
-              capacity: String(item.capacity),
-              mentorId: item.mentorId ? String(item.mentorId) : "",
-              startDate: item.startDate || "",
-              endDate: item.endDate || "",
-              schedulePattern: item.schedulePattern || "",
-              status: item.status,
-              scheduleSlots: item.scheduleSlots || [],
-            }
-          : { ...blank, courseId: initialCourseId },
-      );
-      setFeedback(null);
-    },
-    [initialCourseId, setEditing, setFeedback, setForm],
-  );
+  const openForm = (item?: ClassRecord) => {
+    setEditing(item ?? "new");
+    setFeedback(null);
+  };
   useEffect(() => {
     const next = new URLSearchParams(searchParams);
     const sync = (key: string, value: string, defaultValue = "") => {
@@ -270,7 +219,10 @@ export default function ClassesPage() {
           updatedAt: detail.updatedAt,
           scheduleSlots: detail.scheduleSlots,
         };
-        if (editId > 0) openForm(item);
+        if (editId > 0) {
+          setEditing(item);
+          setFeedback(null);
+        }
         if (scheduleId > 0) {
           setScheduling(item);
         }
@@ -285,7 +237,7 @@ export default function ClassesPage() {
     return () => {
       active = false;
     };
-  }, [openForm, searchParams]);
+  }, [searchParams]);
   const clearActionParam = (name: "create" | "edit" | "schedule") => {
     if (!searchParams.has(name)) return;
     const next = new URLSearchParams(searchParams);
@@ -301,62 +253,6 @@ export default function ClassesPage() {
       return;
     }
     clearActionParam(name);
-  };
-  const submit = async () => {
-    if (busy || !form.courseId || !form.name.trim()) return;
-    const capacity = Number(form.capacity);
-    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 200) {
-      setFeedback({
-        tone: "danger",
-        text: "Capacity must be a whole number between 1 and 200.",
-      });
-      return;
-    }
-    setBusy(true);
-    try {
-      const created = editing === "new";
-      const input: ClassInput = {
-        ...form,
-        courseId: Number(form.courseId),
-        mentorId: form.mentorId ? Number(form.mentorId) : null,
-        capacity,
-        startDate: form.startDate || null,
-        endDate: form.endDate || null,
-        schedulePattern: form.schedulePattern || null,
-        scheduleSlots: form.scheduleSlots?.length ? form.scheduleSlots : null,
-      };
-      if (editing !== "new" && editing?.id)
-        await classesApi.update(editing.id, input);
-      else await classesApi.create(input);
-      setEditing(null);
-      clearActionParam(searchParams.has("edit") ? "edit" : "create");
-      setFeedback({
-        tone: "success",
-        text:
-          editing !== "new" && editing?.id
-            ? "Class updated."
-            : "Class created.",
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.classes.all,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.courses.all,
-        }),
-      ]);
-      const returnTo = searchParams.get("returnTo");
-      if (
-        returnTo?.startsWith("/coordinator/") &&
-        (created || searchParams.has("edit"))
-      ) {
-        navigate(returnTo);
-      }
-    } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
-    } finally {
-      setBusy(false);
-    }
   };
   const archive = async () => {
     if (!removing || busy) return;
@@ -677,140 +573,24 @@ export default function ClassesPage() {
           </>
         )}
       </Section>
-      <Modal
+      <ClassEditorDialog
         open={editing !== null}
-        onClose={
-          busy
-            ? undefined
-            : () =>
-                closeContextualAction(
-                  searchParams.has("edit") ? "edit" : "create",
-                )
+        classItem={editing === "new" ? null : editing}
+        initialCourseId={initialCourseId ? Number(initialCourseId) : undefined}
+        courseOptions={pageItems(courses.data).map((course) => ({
+          id: course.id,
+          name: course.name,
+        }))}
+        onClose={() =>
+          closeContextualAction(editing === "new" ? "create" : "edit")
         }
-        size="lg"
-        title={editing !== "new" && editing?.id ? "Edit class" : "Create class"}
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
-                closeContextualAction(
-                  searchParams.has("edit") ? "edit" : "create",
-                )
-              }
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={
-                busy ||
-                !form.courseId ||
-                !form.name.trim() ||
-                !Number.isInteger(Number(form.capacity)) ||
-                Number(form.capacity) < 1 ||
-                Number(form.capacity) > 200
-              }
-              onClick={submit}
-            >
-              {busy ? "Saving…" : "Save class"}
-            </Button>
-          </>
+        onSaved={() =>
+          setFeedback({
+            tone: "success",
+            text: editing === "new" ? "Class created." : "Class updated.",
+          })
         }
-      >
-        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
-          <Field label="Course" required>
-            <select
-              value={form.courseId}
-              disabled={editing !== "new" && Boolean(editing?.id)}
-              onChange={(event) =>
-                setForm({ ...form, courseId: event.target.value })
-              }
-            >
-              <option value="">Select a course</option>
-              {pageItems(courses.data).map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Class name" required>
-            <input
-              value={form.name}
-              onChange={(event) =>
-                setForm({ ...form, name: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="Mentor">
-            <select
-              value={form.mentorId}
-              onChange={(event) =>
-                setForm({ ...form, mentorId: event.target.value })
-              }
-            >
-              <option value="">No mentor assigned</option>
-              {(mentors.data || []).map((mentor) => (
-                <option key={mentor.id} value={mentor.id}>
-                  {mentor.fullName || mentor.name} (
-                  {mentor.assignedClassesCount ?? 0} active)
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            label="Capacity"
-            required
-            hint="Enter a whole number from 1 to 200."
-          >
-            <input
-              type="number"
-              min="1"
-              max="200"
-              value={form.capacity}
-              onChange={(event) =>
-                setForm({ ...form, capacity: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="Start date">
-            <input
-              type="date"
-              value={form.startDate}
-              onChange={(event) =>
-                setForm({ ...form, startDate: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="End date">
-            <input
-              type="date"
-              value={form.endDate}
-              onChange={(event) =>
-                setForm({ ...form, endDate: event.target.value })
-              }
-            />
-          </Field>
-          {editing !== "new" && editing?.id ? (
-            <Field label="Status">
-              <select
-                value={form.status}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    status: event.target.value as ClassStatus,
-                  })
-                }
-              >
-                {["Upcoming", "InProgress", "Completed"].map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </select>
-            </Field>
-          ) : null}
-        </div>
-      </Modal>
+      />
       {scheduling ? (
         <ClassScheduleDialog
           open

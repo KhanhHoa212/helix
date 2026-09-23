@@ -36,6 +36,7 @@ const routes = [
   "/admin/audit",
   "/coordinator",
   "/coordinator/programs",
+  "/coordinator/structure",
   "/coordinator/programs/1",
   "/coordinator/programs/1/courses",
   "/coordinator/courses",

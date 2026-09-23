@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarClock } from "lucide-react";
 import { Link } from "react-router-dom";
+import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
 import { StatusBadge } from "@/components/ui";
 import {
   EnrollmentMeter,
@@ -32,10 +33,10 @@ export default function ClassOperationalCard({
   );
 
   return (
-    <article className="grid gap-5 py-5 first:pt-0 last:pb-0 lg:grid-cols-[minmax(180px,1.15fr)_minmax(150px,0.9fr)_minmax(130px,0.8fr)_minmax(220px,1.35fr)]">
+    <article className="grid gap-5 py-5 first:pt-0 last:pb-0 lg:grid-cols-2 2xl:grid-cols-[minmax(0,1.15fr)_minmax(160px,0.9fr)_minmax(112px,0.8fr)_minmax(0,1.35fr)]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <Link
+          <AcademicEntityLink
             className="group inline-flex min-w-0 items-center gap-2 text-base font-extrabold text-ink hover:text-brand-700 hover:underline"
             to={to}
           >
@@ -45,7 +46,7 @@ export default function ClassOperationalCard({
               size={16}
               aria-hidden="true"
             />
-          </Link>
+          </AcademicEntityLink>
           <StatusBadge status={classItem.status} />
         </div>
         <div className="mt-2 text-xs text-ink-subtle">

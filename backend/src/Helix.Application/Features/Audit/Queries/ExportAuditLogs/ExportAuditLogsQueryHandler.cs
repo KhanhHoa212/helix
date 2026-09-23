@@ -117,7 +117,7 @@ public class ExportAuditLogsQueryHandler : IRequestHandler<ExportAuditLogsQuery,
             result = new ExportAuditLogsResult(csvContent, csvFileName, "text/csv; charset=utf-8");
         }
 
-        await RecordExportTelemetryAsync(request, totalCount, stopwatch.ElapsedMilliseconds, cancellationToken);
+        await RecordExportTelemetryAsync(request, result.FileName, totalCount, stopwatch.ElapsedMilliseconds, cancellationToken);
 
         return result;
     }
@@ -131,6 +131,7 @@ public class ExportAuditLogsQueryHandler : IRequestHandler<ExportAuditLogsQuery,
     /// </summary>
     private async Task RecordExportTelemetryAsync(
         ExportAuditLogsQuery request,
+        string fileName,
         int totalCount,
         long durationMs,
         CancellationToken cancellationToken)
@@ -139,9 +140,10 @@ public class ExportAuditLogsQueryHandler : IRequestHandler<ExportAuditLogsQuery,
             request.Action, request.EntityType, request.SearchTerm, request.From, request.To);
         // One segment per line: audit UIs split Details into stacked rows.
         var details =
+            $"Exported: {totalCount:N0} audit records\n" +
             $"Format: {request.Format}\n" +
+            $"File: {fileName}\n" +
             $"Filters: {filters}\n" +
-            $"Rows: {totalCount}\n" +
             $"DurationMs: {durationMs}";
         if (details.Length > 1000)
         {
@@ -153,6 +155,7 @@ public class ExportAuditLogsQueryHandler : IRequestHandler<ExportAuditLogsQuery,
             ActorUserId = long.TryParse(_currentUser.UserId, out var actorId) ? actorId : null,
             Action = "Audit.Exported",
             EntityType = "AuditExport",
+            EntityId = fileName,
             Details = details,
             IpAddress = _currentUser.IpAddress,
             UserAgent = _currentUser.UserAgent,

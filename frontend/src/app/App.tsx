@@ -12,6 +12,9 @@ import {
 import type { AuthSession, UserRole } from "@/features/auth/types";
 
 const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
+const SetupPasswordPage = lazy(
+  () => import("@/features/auth/pages/SetupPasswordPage"),
+);
 const PublicLandingPage = lazy(
   () => import("@/pages/shared/PublicLandingPage"),
 );
@@ -168,6 +171,7 @@ function AppRoutes() {
       <Route path="/" element={<Navigate to="/welcome" replace />} />
       <Route path="/welcome" element={<PublicLandingPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/auth/setup-password" element={<SetupPasswordPage />} />
       <Route
         path="/forgot-password"
         element={

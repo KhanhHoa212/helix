@@ -25,6 +25,18 @@ public class User : BaseEntity
 
     public string? AvatarUrl { get; set; }
 
+    /// <summary>
+    /// Single-use token sent via email for account activation (set-password flow).
+    /// Null after activation is complete or if the account was created with a password.
+    /// BR-03: activation links are single-use; expires after <see cref="ActivationTokenExpiresAt"/>.
+    /// </summary>
+    public string? ActivationToken { get; set; }
+
+    /// <summary>
+    /// UTC expiry for the activation token. BR-03: default 72 hours from creation.
+    /// </summary>
+    public DateTimeOffset? ActivationTokenExpiresAt { get; set; }
+
     // Navigation properties
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 

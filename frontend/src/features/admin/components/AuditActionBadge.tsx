@@ -3,6 +3,7 @@ import {
   Activity,
   Download,
   FileEdit,
+  Mail,
   ShieldAlert,
   ToggleRight,
   Upload,
@@ -54,6 +55,12 @@ const ACTION_CONFIGS: Record<string, ActionConfig> = {
     className: "bg-blue-50 text-blue-700 border-blue-200/90",
     icon: Upload,
     iconColor: "text-blue-600",
+  },
+  "User.ActivationResent": {
+    label: "Resend activation",
+    className: "bg-indigo-50 text-indigo-700 border-indigo-200/90",
+    icon: Mail,
+    iconColor: "text-indigo-600",
   },
   "Audit.Exported": {
     label: "Export report",

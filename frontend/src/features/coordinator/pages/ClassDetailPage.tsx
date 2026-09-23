@@ -22,9 +22,11 @@ import {
 import { ErrorState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
-import CoordinatorBreadcrumbs from "@/features/coordinator/components/CoordinatorBreadcrumbs";
+import Breadcrumbs from "@/components/common/Breadcrumbs";
+import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
 import AcademicContextSwitcher from "@/features/coordinator/components/AcademicContextSwitcher";
 import ClassReadinessPanel from "@/features/coordinator/components/ClassReadinessPanel";
+import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
 import ClassSessionDirectory from "@/features/coordinator/components/ClassSessionDirectory";
 import {
@@ -77,6 +79,7 @@ export default function ClassDetailPage() {
   const id = Number(classId);
   const view = getView(location.pathname);
   const [mentorDialogOpen, setMentorDialogOpen] = useState(false);
+  const [editingClass, setEditingClass] = useState(false);
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [removingMentor, setRemovingMentor] = useState(false);
   const [mentorId, setMentorId] = useState("");
@@ -291,12 +294,13 @@ export default function ClassDetailPage() {
 
   return (
     <>
+      <WorkspaceBackLink />
       <PageHeader
         eyebrow="COORDINATOR · CLASS"
         title={classDetail.name}
         description={`${classDetail.courseName} · ${classDetail.programName}`}
         breadcrumbs={
-          <CoordinatorBreadcrumbs
+          <Breadcrumbs
             items={[
               { label: "Programs", to: coordinatorRoutes.programs },
               {
@@ -352,6 +356,7 @@ export default function ClassDetailPage() {
                       : view === "mentor"
                         ? coordinatorRoutes.classMentor(nextClassId)
                         : coordinatorRoutes.class(nextClassId),
+                  { state: location.state },
                 )
               }
             />
@@ -361,11 +366,7 @@ export default function ClassDetailPage() {
           !archived ? (
             <Button
               icon={Pencil}
-              onClick={() =>
-                navigate(
-                  `${coordinatorRoutes.classes}?edit=${classDetail.id}&returnTo=${encodeURIComponent(coordinatorRoutes.class(classDetail.id))}`,
-                )
-              }
+              onClick={() => setEditingClass(true)}
             >
               Edit class
             </Button>
@@ -870,6 +871,13 @@ export default function ClassDetailPage() {
           onGenerated={handleSessionsGenerated}
         />
       ) : null}
+      <ClassEditorDialog
+        open={editingClass}
+        classItem={classDetail}
+        courseId={classDetail.courseId}
+        courseName={classDetail.courseName}
+        onClose={() => setEditingClass(false)}
+      />
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
           {feedback.text}

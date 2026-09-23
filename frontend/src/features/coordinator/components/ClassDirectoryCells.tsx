@@ -1,5 +1,6 @@
 import { BookOpen, CalendarClock, CalendarDays } from "lucide-react";
 import { Link } from "react-router-dom";
+import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
 import type { ClassRecord } from "@/features/coordinator/types";
 import { formatDate, formatTimeOnly } from "@/shared/utils/date";
 
@@ -24,9 +25,12 @@ export function ClassIdentity({
       <span className="min-w-0">
         <strong className="block truncate text-sm font-extrabold text-ink">
           {to ? (
-            <Link className="hover:text-brand-700 hover:underline" to={to}>
+            <AcademicEntityLink
+              className="hover:text-brand-700 hover:underline"
+              to={to}
+            >
               {name}
-            </Link>
+            </AcademicEntityLink>
           ) : (
             name
           )}

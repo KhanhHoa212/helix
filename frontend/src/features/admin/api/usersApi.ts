@@ -172,12 +172,13 @@ export const usersApi = {
   },
   confirmBulkImport: async (
     rows: BulkImportRowInput[],
+    fileName?: string,
     config: ApiRequestConfig = {},
   ): Promise<BulkImportResult> =>
     (
       await client.post<BulkImportResult>(
         "/users/import/confirm",
-        { rows },
+        { rows, fileName },
         config,
       )
     ).data,

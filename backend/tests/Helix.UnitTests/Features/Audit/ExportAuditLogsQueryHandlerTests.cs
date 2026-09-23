@@ -144,9 +144,11 @@ public class ExportAuditLogsQueryHandlerTests
             a.Action == "Audit.Exported" &&
             a.EntityType == "AuditExport" &&
             a.ActorUserId == 1 &&
+            a.EntityId != null &&
+            a.EntityId.StartsWith("helix_audit_report_") &&
             a.IpAddress == "127.0.0.1" &&
             a.Details != null &&
-            a.Details.Contains("Rows: 2") &&
+            a.Details.Contains("Exported: 2 audit records") &&
             a.Details.Contains("Format: Csv"))), Times.Once);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }

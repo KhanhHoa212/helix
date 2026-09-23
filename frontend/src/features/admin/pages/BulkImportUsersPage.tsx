@@ -65,7 +65,10 @@ export default function BulkImportUsersPage() {
     toast.loading(`Đang tạo ${validRows.length} tài khoản học viên...`, { id: "confirm-import" });
 
     try {
-      const result = await confirmMutation.mutateAsync(validRows);
+      const result = await confirmMutation.mutateAsync({
+        rows: validRows,
+        fileName: uploadedFile?.name,
+      });
       setImportResult(result);
       setCurrentStep(3);
       toast.success(`Đã tạo thành công ${result.createdCount} tài khoản học viên!`, { id: "confirm-import" });

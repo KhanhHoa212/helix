@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import { cn } from "@/shared/utils/cn";
 
@@ -21,6 +21,7 @@ export default function WorkspaceTabs({
   showLabel = true,
   className,
 }: WorkspaceTabsProps) {
+  const location = useLocation();
   return (
     <nav
       className={cn(
@@ -41,6 +42,7 @@ export default function WorkspaceTabs({
         <NavLink
           key={item.to}
           to={item.to}
+          state={location.state}
           end={item.end}
           className={({ isActive }) =>
             cn(

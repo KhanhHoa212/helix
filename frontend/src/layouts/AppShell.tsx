@@ -16,7 +16,6 @@ import {
   ChevronDown,
   LogOut,
   Layers3,
-  UserPlus,
   School,
   ListChecks,
   Search,
@@ -49,10 +48,9 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     { to: "/coordinator/programs", label: "Programs", icon: Layers3 },
     { to: "/coordinator/courses", label: "Courses", icon: BookOpen },
     { to: "/coordinator/classes", label: "Classes", icon: School },
-    { to: "/coordinator/enrollment", label: "Enrollment", icon: UserPlus },
     {
       to: "/coordinator/sessions",
-      label: "Session Management",
+      label: "Sessions",
       icon: CalendarDays,
     },
   ],
@@ -89,10 +87,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { user, role: accountRole, logout, getDefaultRouteForRole } = useAuth();
   const role: PortalKey = accountRole ? roleKeys[accountRole] : "student";
-  const nav = useMemo(
-    () => navByRole[role],
-    [role],
-  );
+  const nav = useMemo(() => navByRole[role], [role]);
   const initials = (user?.fullName || user?.email || "User")
     .split(/\s+/)
     .map((part) => part[0])
@@ -133,6 +128,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (role === "coordinator") return;
         event.preventDefault();
         setSearchOpen(true);
         return;
@@ -157,7 +153,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("pointerdown", handlePointerDown);
     };
-  }, [roleMenu]);
+  }, [roleMenu, role]);
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -201,7 +197,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
               const isItemActive =
                 location.pathname === to ||
                 (to !== `/${role}` && location.pathname.startsWith(to)) ||
-                (to === "/student/sessions" && location.pathname === "/student/timetable");
+                (to === "/student/sessions" &&
+                  location.pathname === "/student/timetable");
               return (
                 <NavLink
                   key={to}
@@ -230,6 +227,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
               aria-label="Search"
+              disabled={role === "coordinator"}
+              title={
+                role === "coordinator"
+                  ? "Use search in Programs, Courses or Classes. Global search is not available yet."
+                  : undefined
+              }
               aria-expanded={searchOpen}
               aria-controls="global-search"
             >
@@ -289,7 +292,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   {accountRole === "Student" && (
                     <button
                       className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-[9px] rounded-[3px] border-0 bg-transparent px-[9px] py-2 text-left text-xs text-ink-muted hover:bg-brand-50 hover:text-brand-900"
-                      onClick={() => navigateShared("/student/learning-profile")}
+                      onClick={() =>
+                        navigateShared("/student/learning-profile")
+                      }
                     >
                       <BookOpen size={16} />
                       <span className="grid gap-0.5">

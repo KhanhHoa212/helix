@@ -105,6 +105,14 @@ export function useUpdateUser() {
   })
 }
 
+export function useResendActivationEmail() {
+  const invalidate = useInvalidateAdminUsers()
+  return useMutation({
+    mutationFn: (id: number) => usersApi.resendActivationEmail(id),
+    onSuccess: () => invalidate(),
+  })
+}
+
 
 /**
  * Single-shot dashboard counters from GET /users/summary: one HTTP request

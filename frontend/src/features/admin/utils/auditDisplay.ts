@@ -11,6 +11,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'User.RoleChanged': 'Change role',
   'User.StatusChanged': 'Change status',
   'User.BulkImported': 'Bulk import',
+  'User.ActivationResent': 'Resend activation',
   'Audit.Exported': 'Export report',
 }
 

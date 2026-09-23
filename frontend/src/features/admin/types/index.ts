@@ -204,3 +204,10 @@ export interface BulkImportResult {
   skippedCount: number;
   createdUsers: BulkImportCreatedUser[];
 }
+
+export interface ResendActivationResult {
+  userId: number;
+  email: string;
+  activationTokenExpiresAt: string;
+  emailSent: boolean;
+}

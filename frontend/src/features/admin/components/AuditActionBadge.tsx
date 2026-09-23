@@ -5,6 +5,7 @@ import {
   FileEdit,
   ShieldAlert,
   ToggleRight,
+  Upload,
   UserPlus,
 } from "lucide-react";
 import { cn } from "@/shared/utils";
@@ -47,6 +48,12 @@ const ACTION_CONFIGS: Record<string, ActionConfig> = {
     className: "bg-sky-50 text-sky-700 border-sky-200/90",
     icon: FileEdit,
     iconColor: "text-sky-600",
+  },
+  "User.BulkImported": {
+    label: "Bulk import",
+    className: "bg-blue-50 text-blue-700 border-blue-200/90",
+    icon: Upload,
+    iconColor: "text-blue-600",
   },
   "Audit.Exported": {
     label: "Export report",

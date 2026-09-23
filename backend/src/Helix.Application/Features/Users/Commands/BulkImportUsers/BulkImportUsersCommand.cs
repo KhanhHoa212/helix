@@ -10,12 +10,13 @@ namespace Helix.Application.Features.Users.Commands.BulkImportUsers;
 /// no password, and an activation token emailed to the student.
 /// </summary>
 public record BulkImportUsersCommand(
-    List<BulkImportUserRow> Rows
+    List<BulkImportUserRow> Rows,
+    string? FileName = null
 ) : IRequest<BulkImportResultDto>, IAuditableCommand
 {
     public string AuditAction => "User.BulkImported";
     public string? AuditEntityType => "User";
-    public string? AuditDetails => $"Bulk import: {Rows.Count} student(s)";
+    public string? AuditDetails => $"Accounts: {Rows.Count} student accounts added";
 }
 
 /// <summary>

@@ -87,10 +87,29 @@ public class BulkImportUsersCommandHandler
         await _context.SaveChangesAsync(cancellationToken);
 
         // ── Enrich audit log ──────────────────────────────────────────
-        var createdIds = string.Join(", ", users.Select(u => u.Id));
-        _auditScope.Enrich(
-            createdIds.Length <= 50 ? createdIds : createdIds[..47] + "...",
-            $"Bulk imported {users.Count} student(s).\nEmails: {string.Join(", ", users.Select(u => u.Email))}");
+        var auditEntityId = !string.IsNullOrWhiteSpace(request.FileName)
+            ? request.FileName.Trim()
+            : (users.Count > 0 ? $"Batch ({users.Count} students)" : "Import");
+        if (auditEntityId.Length > 50)
+        {
+            auditEntityId = auditEntityId[..47] + "...";
+        }
+
+        var fileLine = !string.IsNullOrWhiteSpace(request.FileName)
+            ? $"File: {request.FileName.Trim()}\n"
+            : "";
+
+        var details =
+            $"Accounts: {users.Count} student accounts added\n" +
+            fileLine +
+            "Status: Pending (Activation links sent)\n" +
+            $"Emails: {string.Join(", ", users.Select(u => u.Email))}";
+        if (details.Length > 1000)
+        {
+            details = details[..997] + "...";
+        }
+
+        _auditScope.Enrich(auditEntityId, details);
 
         // ── Send activation emails (best-effort, non-blocking) ───────
         // Dispatched asynchronously so the HTTP response returns immediately (<100ms)

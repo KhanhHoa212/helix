@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   FolderOpen,
   FileCheck2,
+  FileSpreadsheet,
   Bell,
   UserRound,
   Menu,
@@ -29,16 +30,42 @@ import type { UserRole } from "@/features/auth/types";
 import { cn } from "@/shared/utils/cn";
 
 type PortalKey = "admin" | "coordinator" | "mentor" | "student" | "hope-school";
+interface NavSubItem {
+  to: string;
+  label: string;
+  icon?: LucideIcon;
+  description?: string;
+}
+
 interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
+  children?: NavSubItem[];
 }
 
 const navByRole: Record<PortalKey, NavItem[]> = {
   admin: [
     { to: "/admin", label: "Overview", icon: LayoutDashboard },
-    { to: "/admin/users", label: "Users", icon: Users },
+    {
+      to: "/admin/users",
+      label: "Users",
+      icon: Users,
+      children: [
+        {
+          to: "/admin/users",
+          label: "Users list",
+          icon: Users,
+          description: "Manage accounts, roles, and status",
+        },
+        {
+          to: "/admin/users/import",
+          label: "Import students",
+          icon: FileSpreadsheet,
+          description: "Bulk import student accounts from Excel",
+        },
+      ],
+    },
     { to: "/admin/audit", label: "Audit trail", icon: ScrollText },
     { to: "/admin/timetable", label: "System schedule", icon: CalendarDays },
     { to: "/admin/config", label: "System settings", icon: Settings },
@@ -193,17 +220,97 @@ export default function AppShell({ children }: { children: ReactNode }) {
             className="ml-2.5 flex self-stretch items-stretch gap-1 max-xl:ml-0 max-[1080px]:hidden"
             aria-label="Primary navigation"
           >
-            {nav.map(({ to, label }) => {
+            {nav.map((item) => {
+              const hasChildren = Boolean(item.children && item.children.length > 0);
               const isItemActive =
-                location.pathname === to ||
-                (to !== `/${role}` && location.pathname.startsWith(to)) ||
-                (to === "/student/sessions" &&
-                  location.pathname === "/student/timetable");
+                location.pathname === item.to ||
+                (item.to !== `/${role}` &&
+                  location.pathname.startsWith(item.to)) ||
+                (item.to === "/student/sessions" &&
+                  location.pathname === "/student/timetable") ||
+                Boolean(
+                  hasChildren &&
+                    item.children?.some(
+                      (child) =>
+                        location.pathname === child.to ||
+                        location.pathname.startsWith(child.to),
+                    ),
+                );
+
+              if (hasChildren) {
+                return (
+                  <div key={item.to} className="group relative flex items-stretch">
+                    <NavLink
+                      to={item.to}
+                      end={false}
+                      className={({ isActive }) =>
+                        cn(
+                          "relative flex min-w-[86px] items-center justify-center gap-1 whitespace-nowrap px-3.5 text-[13px] font-semibold text-ink-muted no-underline transition-colors hover:bg-brand-50 hover:text-brand-800 max-xl:min-w-[72px] max-xl:px-2.5",
+                          (isActive || isItemActive) &&
+                            "font-extrabold text-brand-900 after:absolute after:inset-x-3.5 after:bottom-[-1px] after:h-1 after:bg-brand-600 after:content-['']",
+                        )
+                      }
+                    >
+                      <span>{item.label}</span>
+                      <ChevronDown
+                        size={13}
+                        className="text-ink-subtle transition-transform duration-200 group-hover:rotate-180"
+                      />
+                    </NavLink>
+
+                    {/* Dropdown Menu on hover */}
+                    <div className="invisible pointer-events-none absolute left-0 top-[calc(100%-2px)] z-50 min-w-[270px] rounded-xl border border-line bg-white p-1.5 opacity-0 shadow-xl ring-1 ring-black/5 transition-all duration-150 group-hover:visible group-hover:pointer-events-auto group-hover:opacity-100">
+                      <div className="border-b border-line/60 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                        {item.label} Actions
+                      </div>
+                      <div className="mt-1 space-y-0.5">
+                        {item.children?.map((child) => {
+                          const isChildActive = location.pathname === child.to;
+                          const ChildIcon = child.icon || item.icon;
+                          return (
+                            <NavLink
+                              key={child.to}
+                              to={child.to}
+                              className={cn(
+                                "group/item flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-xs no-underline transition-colors hover:bg-brand-50/80",
+                                isChildActive
+                                  ? "bg-brand-50 font-bold text-brand-900"
+                                  : "text-ink hover:text-brand-900",
+                              )}
+                            >
+                              <div
+                                className={cn(
+                                  "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-brand-700 transition-colors",
+                                  isChildActive
+                                    ? "border-brand-300 bg-brand-100"
+                                    : "border-line bg-surface group-hover/item:border-brand-300 group-hover/item:bg-white",
+                                )}
+                              >
+                                <ChildIcon size={14} />
+                              </div>
+                              <div>
+                                <div className="text-[13px] font-bold leading-tight">
+                                  {child.label}
+                                </div>
+                                {child.description && (
+                                  <div className="mt-0.5 text-[11px] font-normal leading-tight text-ink-muted">
+                                    {child.description}
+                                  </div>
+                                )}
+                              </div>
+                            </NavLink>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <NavLink
-                  key={to}
-                  to={to}
-                  end={to === `/${role}`}
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === `/${role}`}
                   className={({ isActive }) =>
                     cn(
                       "relative flex min-w-[86px] items-center justify-center whitespace-nowrap px-3.5 text-[13px] font-semibold text-ink-muted no-underline hover:bg-brand-50 hover:text-brand-800 max-xl:min-w-[72px] max-xl:px-2.5",
@@ -212,7 +319,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     )
                   }
                 >
-                  {label}
+                  {item.label}
                 </NavLink>
               );
             })}
@@ -345,30 +452,56 @@ export default function AppShell({ children }: { children: ReactNode }) {
             className="grid px-4 pb-[18px] pt-2"
             aria-label="Mobile navigation"
           >
-            {nav.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === `/${role}`}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) => {
-                  const isItemActive =
-                    isActive ||
-                    location.pathname === to ||
-                    (to !== `/${role}` && location.pathname.startsWith(to)) ||
-                    (to === "/student/sessions" &&
-                      location.pathname === "/student/timetable");
-                  return cn(
-                    "grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline",
-                    isItemActive && "text-brand-800",
-                  );
-                }}
-              >
-                <Icon size={19} />
-                <span>{label}</span>
-                <ChevronRight size={17} />
-              </NavLink>
-            ))}
+            {nav.map(({ to, label, icon: Icon, children }) => {
+              const hasChildren = Boolean(children && children.length > 0);
+              const isItemActive =
+                location.pathname === to ||
+                (to !== `/${role}` && location.pathname.startsWith(to)) ||
+                (to === "/student/sessions" &&
+                  location.pathname === "/student/timetable") ||
+                Boolean(hasChildren && children?.some((c) => location.pathname === c.to || location.pathname.startsWith(c.to)));
+
+              return (
+                <div key={to} className="border-b border-line">
+                  <NavLink
+                    to={to}
+                    end={to === `/${role}`}
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      cn(
+                        "grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 px-[7px] text-sm font-bold text-ink-muted no-underline",
+                        (isActive || isItemActive) && "text-brand-800",
+                      )
+                    }
+                  >
+                    <Icon size={19} />
+                    <span>{label}</span>
+                    <ChevronRight size={17} />
+                  </NavLink>
+                  {hasChildren && (
+                    <div className="bg-slate-50/70 pb-1">
+                      {children?.map((child) => (
+                        <NavLink
+                          key={child.to}
+                          to={child.to}
+                          onClick={() => setMobileOpen(false)}
+                          className={({ isActive }) =>
+                            cn(
+                              "flex items-center gap-2.5 py-2 pl-9 pr-3 text-xs font-semibold text-ink-muted no-underline hover:text-brand-800",
+                              (isActive || location.pathname === child.to) &&
+                                "bg-brand-100/50 font-bold text-brand-900",
+                            )
+                          }
+                        >
+                          {child.icon ? <child.icon size={15} /> : null}
+                          <span>{child.label}</span>
+                        </NavLink>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             <NavLink
               className="grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline"
               to="/notifications"

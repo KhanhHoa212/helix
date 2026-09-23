@@ -32,6 +32,9 @@ function getValueStyle(field: string, value: string): string {  const f = field.
   if (f === "role") {
     return "bg-purple-100 text-purple-800 border-purple-200";
   }
+  if (f === "accounts" || f === "exported") {
+    return "bg-teal-100 text-teal-800 border-teal-200";
+  }
   if (f === "status") {
     if (v === "active") return "bg-emerald-100 text-emerald-800 border-emerald-200";
     if (v === "inactive") return "bg-rose-100 text-rose-800 border-rose-200";

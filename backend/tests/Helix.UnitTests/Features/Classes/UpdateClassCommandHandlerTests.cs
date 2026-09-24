@@ -1,6 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Classes.Commands.UpdateClass;
+using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
@@ -94,5 +95,119 @@ public class UpdateClassCommandHandlerTests
         Assert.Equal(new DateOnly(2026, 9, 20), result.StartDate);
 
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenNewDeliveryPeriodExcludesExistingSession_ThrowsConflictException()
+    {
+        var course = new Course
+        {
+            Id = 1,
+            Name = "Course 1",
+            Program = new Program { Id = 1, Name = "Program" }
+        };
+        var targetClass = new Class
+        {
+            Id = 5,
+            CourseId = 1,
+            Course = course,
+            Name = "Class 5",
+            Capacity = 30,
+            Status = ClassStatus.Upcoming,
+            Enrollments = new List<Enrollment>(),
+            Sessions = new List<Session>
+            {
+                new()
+                {
+                    Id = 10,
+                    ClassId = 5,
+                    MentorId = 50,
+                    SessionDate = new DateOnly(2026, 11, 15),
+                    StartTime = new TimeOnly(18, 0),
+                    EndTime = new TimeOnly(19, 30),
+                    Status = SessionStatus.Upcoming
+                }
+            }
+        };
+        _contextMock.Setup(context => context.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+
+        var handler = new UpdateClassCommandHandler(_contextMock.Object);
+        var command = new UpdateClassCommand(
+            5,
+            targetClass.Name,
+            targetClass.Capacity,
+            targetClass.Status,
+            new DateOnly(2026, 9, 1),
+            new DateOnly(2026, 10, 31),
+            null,
+            null);
+
+        var exception = await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        Assert.Contains("nằm ngoài khoảng ngày mới", exception.Message);
+        _contextMock.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenSavedScheduleConflictsWithMentorClass_ThrowsConflictException()
+    {
+        // Arrange
+        var program = new Program { Id = 1, Name = "Program" };
+        var course = new Course { Id = 1, Name = "Course 1", Program = program };
+        var mentor = new User { Id = 50, FullName = "Mentor", Role = UserRole.Mentor, Status = UserStatus.Active };
+        var targetClass = new Class
+        {
+            Id = 5,
+            CourseId = course.Id,
+            Course = course,
+            Name = "Target Class",
+            Capacity = 30,
+            Status = ClassStatus.Upcoming,
+            MentorId = mentor.Id,
+            Mentor = mentor,
+            StartDate = new DateOnly(2026, 9, 1),
+            EndDate = new DateOnly(2026, 12, 1),
+            Enrollments = [],
+            Sessions = [],
+        };
+        var otherClass = new Class
+        {
+            Id = 6,
+            CourseId = course.Id,
+            Course = course,
+            Name = "Existing Class",
+            Status = ClassStatus.InProgress,
+            MentorId = mentor.Id,
+            StartDate = new DateOnly(2026, 9, 1),
+            EndDate = new DateOnly(2026, 12, 1),
+            ScheduleSlots =
+            [
+                new ClassScheduleSlot(DayOfWeek.Monday, new TimeOnly(19, 0), new TimeOnly(20, 30)),
+            ],
+            Sessions = [],
+        };
+        _contextMock.Setup(context => context.Classes)
+            .Returns(new List<Class> { targetClass, otherClass }.BuildMockDbSet().Object);
+        var handler = new UpdateClassCommandHandler(_contextMock.Object);
+        var command = new UpdateClassCommand(
+            targetClass.Id,
+            targetClass.Name,
+            targetClass.Capacity,
+            targetClass.Status,
+            targetClass.StartDate,
+            targetClass.EndDate,
+            null,
+            mentor.Id,
+            [
+                new ClassScheduleSlotDto(DayOfWeek.Monday, new TimeOnly(18, 30), new TimeOnly(19, 30)),
+            ]);
+
+        // Act & Assert
+        var exception = await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(command, CancellationToken.None));
+        Assert.Contains("Existing Class", exception.Message);
+        _contextMock.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }

@@ -52,9 +52,11 @@ public class ClassesController : BaseApiController
 
     [HttpGet("available-mentors")]
     [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
-    public async Task<IActionResult> GetAvailableMentors(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetAvailableMentors(
+        [FromQuery] long? classId,
+        CancellationToken cancellationToken)
     {
-        var query = new GetAvailableMentorsQuery();
+        var query = new GetAvailableMentorsQuery(classId);
         var result = await _mediator.Send(query, cancellationToken);
         return Ok(result);
     }

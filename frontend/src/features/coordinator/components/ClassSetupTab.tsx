@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Lock,
   Mail,
-  MoreHorizontal,
   Phone,
   Trash2,
   UserRound,
@@ -14,12 +13,14 @@ import {
 } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
-import ActionMenu from "@/components/common/ActionMenu";
 import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
 import { ScheduleSummary } from "@/features/coordinator/components/ClassDirectoryCells";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
-import type { ClassDetail } from "@/features/coordinator/types";
+import type {
+  ClassDetail,
+  ClassScheduleSlot,
+} from "@/features/coordinator/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDate } from "@/shared/utils/date";
@@ -35,6 +36,7 @@ interface ClassSetupTabProps {
 }
 
 type StepState = "done" | "current" | "blocked";
+type ScheduleDialogMode = "schedule" | "generate";
 
 function StepIndicator({ num, state }: { num: number; state: StepState }) {
   return (
@@ -44,10 +46,16 @@ function StepIndicator({ num, state }: { num: number; state: StepState }) {
           "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ring-4 ring-white transition-colors",
           state === "done" && "bg-emerald-500 text-white",
           state === "current" && "bg-brand-100 text-brand-700",
-          state === "blocked" && "bg-surface-muted text-ink-muted/50"
+          state === "blocked" && "bg-surface-muted text-ink-muted/50",
         )}
       >
-        {state === "done" ? <CheckCircle2 size={14} strokeWidth={2.5} /> : state === "blocked" ? <Lock size={12} strokeWidth={2} /> : num}
+        {state === "done" ? (
+          <CheckCircle2 size={14} strokeWidth={2.5} />
+        ) : state === "blocked" ? (
+          <Lock size={12} strokeWidth={2} />
+        ) : (
+          num
+        )}
       </div>
     </div>
   );
@@ -63,11 +71,10 @@ export default function ClassSetupTab({
   const queryClient = useQueryClient();
   const [mentorDialogOpen, setMentorDialogOpen] = useState(false);
   const [removingMentor, setRemovingMentor] = useState(false);
-  const [scheduleDialogOpen, setScheduleDialogOpen] = useState(
-    Boolean(autoOpenSchedule)
-  );
+  const [scheduleDialogMode, setScheduleDialogMode] =
+    useState<ScheduleDialogMode | null>(autoOpenSchedule ? "generate" : null);
   const [mentorId, setMentorId] = useState(
-    classDetail.mentor ? String(classDetail.mentor.id) : ""
+    classDetail.mentor ? String(classDetail.mentor.id) : "",
   );
   const [busy, setBusy] = useState(false);
 
@@ -79,36 +86,53 @@ export default function ClassSetupTab({
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
   const hasMentor = Boolean(classDetail.mentor);
   const hasSchedule = Boolean(
-    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length
+    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length,
   );
   const hasSessions = classDetail.sessionsCount > 0;
 
   const step1State: StepState = hasBasicInfo ? "done" : "current";
-  const step2State: StepState = hasMentor ? "done" : step1State === "done" ? "current" : "blocked";
-  const step3State: StepState = hasSchedule ? "done" : step2State === "done" ? "current" : "blocked";
-  const step4State: StepState = hasSessions ? "done" : step3State === "done" ? "current" : "blocked";
+  const step2State: StepState = hasMentor
+    ? "done"
+    : step1State === "done"
+      ? "current"
+      : "blocked";
+  const step3State: StepState = hasSchedule
+    ? "done"
+    : hasBasicInfo
+      ? "current"
+      : "blocked";
+  const step4State: StepState = hasSessions
+    ? "done"
+    : step3State === "done"
+      ? "current"
+      : "blocked";
 
   const allReadyForGeneration = hasBasicInfo && hasMentor && hasSchedule;
 
   const mentors = useApiResource(
-    (signal) => classesApi.availableMentors({ signal }),
+    (signal) =>
+      classesApi.availableMentors({ classId: classDetail.id }, { signal }),
     [],
     {
-      queryKey: coordinatorQueryKeys.classes.mentors,
+      queryKey: coordinatorQueryKeys.classes.mentors(classDetail.id),
       enabled: mentorDialogOpen,
-    }
+    },
+  );
+  const selectedMentor = mentors.data?.find(
+    (mentor) => String(mentor.id) === mentorId,
   );
 
   const canRemoveMentor =
     classDetail.status === "Upcoming" &&
-    (classDetail.nonCancelledSessionsCount === 0 || classDetail.sessionsCount === 0);
+    (classDetail.nonCancelledSessionsCount === 0 ||
+      classDetail.sessionsCount === 0);
 
   const disableRemoveReason =
     classDetail.status !== "Upcoming"
       ? "Cannot remove mentor from a class that is not Upcoming. Use Reassign instead."
       : !canRemoveMentor
-      ? "Cannot remove mentor because sessions have already been generated."
-      : undefined;
+        ? "Cannot remove mentor because sessions have already been generated."
+        : undefined;
 
   const saveMentor = async () => {
     if (!mentorId || busy) return;
@@ -145,7 +169,7 @@ export default function ClassSetupTab({
   };
 
   const handleSessionsGenerated = async (count: number) => {
-    setScheduleDialogOpen(false);
+    setScheduleDialogMode(null);
     onFeedback({
       tone: "success",
       text: `${count} session${count === 1 ? "" : "s"} generated.`,
@@ -154,6 +178,29 @@ export default function ClassSetupTab({
       queryKey: coordinatorQueryKeys.classes.all,
     });
     onSessionsGenerated(count);
+  };
+
+  const handleScheduleSaved = async (input: {
+    startDate: string;
+    endDate: string;
+    slots: ClassScheduleSlot[];
+  }) => {
+    await classesApi.update(classDetail.id, {
+      courseId: classDetail.courseId,
+      name: classDetail.name,
+      capacity: classDetail.capacity,
+      status: classDetail.status,
+      mentorId: classDetail.mentor?.id ?? null,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      schedulePattern: null,
+      scheduleSlots: input.slots,
+    });
+    setScheduleDialogMode(null);
+    onFeedback({ tone: "success", text: "Recurring schedule saved." });
+    await queryClient.invalidateQueries({
+      queryKey: coordinatorQueryKeys.classes.all,
+    });
   };
 
   const initials = classDetail.mentor?.fullName
@@ -176,7 +223,11 @@ export default function ClassSetupTab({
           <div
             className={cn(
               "flex-1 rounded-2xl border bg-white p-5 transition-colors",
-              step1State === "done" ? "border-emerald-100 shadow-sm" : step1State === "current" ? "border-brand-200 shadow-md ring-1 ring-brand-100" : "border-line opacity-60"
+              step1State === "done"
+                ? "border-emerald-100 shadow-sm"
+                : step1State === "current"
+                  ? "border-brand-200 shadow-md ring-1 ring-brand-100"
+                  : "border-line opacity-60",
             )}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -189,7 +240,7 @@ export default function ClassSetupTab({
                 </span>
               )}
             </div>
-            
+
             <div className="grid grid-cols-[1.5fr_1fr_1.5fr] gap-x-8 gap-y-4">
               {/* Identity */}
               <div>
@@ -203,7 +254,7 @@ export default function ClassSetupTab({
                   {classDetail.courseName} · {classDetail.programName}
                 </div>
               </div>
-              
+
               {/* Capacity / Status */}
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
@@ -229,10 +280,16 @@ export default function ClassSetupTab({
                   </div>
                 ) : (
                   <div className="mt-1.5">
-                    <span className="text-[13px] italic text-red-600 font-medium">Delivery period not set</span>
+                    <span className="text-[13px] italic text-red-600 font-medium">
+                      Delivery period not set
+                    </span>
                     {!archived && (
                       <div className="mt-2">
-                        <Button size="sm" variant="secondary" onClick={onEditClass}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={onEditClass}
+                        >
                           Set delivery period
                         </Button>
                       </div>
@@ -250,13 +307,15 @@ export default function ClassSetupTab({
           <div
             className={cn(
               "flex-1 rounded-2xl border bg-white p-5 transition-colors",
-              step2State === "done" ? "border-emerald-100 shadow-sm" : step2State === "current" ? "border-brand-200 shadow-md ring-1 ring-brand-100" : "border-line bg-surface-muted/30 opacity-70"
+              step2State === "done"
+                ? "border-emerald-100 shadow-sm"
+                : step2State === "current"
+                  ? "border-brand-200 shadow-md ring-1 ring-brand-100"
+                  : "border-line bg-surface-muted/30 opacity-70",
             )}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
-              <h3 className="text-[15px] font-bold text-brand-950">
-                Mentor
-              </h3>
+              <h3 className="text-[15px] font-bold text-brand-950">Mentor</h3>
               {step2State === "current" && (
                 <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
                   Action required
@@ -312,9 +371,11 @@ export default function ClassSetupTab({
                       >
                         <Trash2 size={15} />
                       </button>
-                      
+
                       <div className="pointer-events-none absolute bottom-full right-0 mb-2 w-max max-w-[220px] rounded-md bg-brand-950 px-2.5 py-1.5 text-left text-[11px] leading-relaxed text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 z-50">
-                        {canRemoveMentor ? "Remove mentor" : disableRemoveReason}
+                        {canRemoveMentor
+                          ? "Remove mentor"
+                          : disableRemoveReason}
                         <div className="absolute -bottom-1 right-3 border-l-4 border-r-4 border-t-4 border-transparent border-t-brand-950" />
                       </div>
                     </div>
@@ -328,8 +389,8 @@ export default function ClassSetupTab({
                     No mentor assigned
                   </div>
                   <div className="mt-0.5 text-[12px] text-ink-muted">
-                    {step2State === "blocked" 
-                      ? "Complete basic information first." 
+                    {step2State === "blocked"
+                      ? "Complete basic information first."
                       : "A mentor is required before sessions can be generated."}
                   </div>
                 </div>
@@ -357,7 +418,11 @@ export default function ClassSetupTab({
           <div
             className={cn(
               "flex-1 rounded-2xl border bg-white p-5 transition-colors",
-              step3State === "done" ? "border-emerald-100 shadow-sm" : step3State === "current" ? "border-brand-200 shadow-md ring-1 ring-brand-100" : "border-line bg-surface-muted/30 opacity-70"
+              step3State === "done"
+                ? "border-emerald-100 shadow-sm"
+                : step3State === "current"
+                  ? "border-brand-200 shadow-md ring-1 ring-brand-100"
+                  : "border-line bg-surface-muted/30 opacity-70",
             )}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -383,8 +448,8 @@ export default function ClassSetupTab({
                   No weekly schedule configured
                 </div>
                 <div className="mt-0.5 text-[12px] text-ink-muted">
-                  {step3State === "blocked" 
-                    ? "Assign a mentor first." 
+                  {step3State === "blocked"
+                    ? "Complete basic information first."
                     : "Configure a recurring weekly schedule for this class."}
                 </div>
               </div>
@@ -394,7 +459,7 @@ export default function ClassSetupTab({
                 <Button
                   variant={hasSchedule ? "secondary" : "primary"}
                   icon={CalendarDays}
-                  onClick={() => setScheduleDialogOpen(true)}
+                  onClick={() => setScheduleDialogMode("schedule")}
                 >
                   {hasSchedule ? "Edit schedule" : "Configure schedule"}
                 </Button>
@@ -409,7 +474,11 @@ export default function ClassSetupTab({
           <div
             className={cn(
               "flex-1 rounded-2xl border bg-white p-5 transition-colors",
-              step4State === "done" ? "border-emerald-100 shadow-sm" : step4State === "current" ? "border-brand-200 shadow-md ring-1 ring-brand-100" : "border-line bg-surface-muted/30 opacity-70"
+              step4State === "done"
+                ? "border-emerald-100 shadow-sm"
+                : step4State === "current"
+                  ? "border-brand-200 shadow-md ring-1 ring-brand-100"
+                  : "border-line bg-surface-muted/30 opacity-70",
             )}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -422,7 +491,7 @@ export default function ClassSetupTab({
                 </span>
               )}
             </div>
-            
+
             {hasSessions ? (
               <div className="rounded-xl bg-surface-muted p-4">
                 <div className="text-[13px] font-semibold text-ink-dark">
@@ -437,7 +506,7 @@ export default function ClassSetupTab({
                   <div className="mt-3">
                     <button
                       type="button"
-                      onClick={() => setScheduleDialogOpen(true)}
+                      onClick={() => setScheduleDialogMode("generate")}
                       className="flex items-center gap-1.5 text-[12px] font-semibold text-brand-600 hover:underline"
                     >
                       <CalendarPlus size={13} /> Generate additional sessions
@@ -454,20 +523,56 @@ export default function ClassSetupTab({
                   </div>
                   <ul className="space-y-2.5">
                     <li className="flex items-center gap-2.5 text-[13px]">
-                      {hasBasicInfo ? <CheckCircle2 size={16} className="text-emerald-500" /> : <XCircle size={16} className="text-red-500" />}
-                      <span className={hasBasicInfo ? "text-ink-dark font-medium" : "text-red-700 font-semibold"}>Delivery period set</span>
+                      {hasBasicInfo ? (
+                        <CheckCircle2 size={16} className="text-emerald-500" />
+                      ) : (
+                        <XCircle size={16} className="text-red-500" />
+                      )}
+                      <span
+                        className={
+                          hasBasicInfo
+                            ? "text-ink-dark font-medium"
+                            : "text-red-700 font-semibold"
+                        }
+                      >
+                        Delivery period set
+                      </span>
                     </li>
                     <li className="flex items-center gap-2.5 text-[13px]">
-                      {hasMentor ? <CheckCircle2 size={16} className="text-emerald-500" /> : <XCircle size={16} className="text-red-500" />}
-                      <span className={hasMentor ? "text-ink-dark font-medium" : "text-red-700 font-semibold"}>Mentor assigned</span>
+                      {hasMentor ? (
+                        <CheckCircle2 size={16} className="text-emerald-500" />
+                      ) : (
+                        <XCircle size={16} className="text-red-500" />
+                      )}
+                      <span
+                        className={
+                          hasMentor
+                            ? "text-ink-dark font-medium"
+                            : "text-red-700 font-semibold"
+                        }
+                      >
+                        Mentor assigned
+                      </span>
                     </li>
                     <li className="flex items-center gap-2.5 text-[13px]">
-                      {hasSchedule ? <CheckCircle2 size={16} className="text-emerald-500" /> : <XCircle size={16} className="text-red-500" />}
-                      <span className={hasSchedule ? "text-ink-dark font-medium" : "text-red-700 font-semibold"}>Weekly schedule configured</span>
+                      {hasSchedule ? (
+                        <CheckCircle2 size={16} className="text-emerald-500" />
+                      ) : (
+                        <XCircle size={16} className="text-red-500" />
+                      )}
+                      <span
+                        className={
+                          hasSchedule
+                            ? "text-ink-dark font-medium"
+                            : "text-red-700 font-semibold"
+                        }
+                      >
+                        Weekly schedule configured
+                      </span>
                     </li>
                   </ul>
                 </div>
-                
+
                 {/* Action Area */}
                 <div className="w-[240px] shrink-0 rounded-xl border border-line bg-surface-muted/40 p-5 text-center">
                   {!allReadyForGeneration ? (
@@ -479,7 +584,9 @@ export default function ClassSetupTab({
                         Complete prerequisites before generating sessions.
                       </div>
                       <div className="mt-3">
-                        <Button disabled icon={CalendarPlus} className="w-full">Generate sessions</Button>
+                        <Button disabled icon={CalendarPlus} className="w-full">
+                          Generate sessions
+                        </Button>
                       </div>
                     </>
                   ) : (
@@ -488,13 +595,14 @@ export default function ClassSetupTab({
                         <CalendarPlus size={18} />
                       </div>
                       <div className="text-[12px] text-ink-dark font-medium">
-                        All set! Sessions will be scheduled based on the delivery period and weekly schedule.
+                        All set! Sessions will be scheduled based on the
+                        delivery period and weekly schedule.
                       </div>
                       <div className="mt-3">
-                        <Button 
+                        <Button
                           icon={CalendarPlus}
                           className="w-full"
-                          onClick={() => setScheduleDialogOpen(true)}
+                          onClick={() => setScheduleDialogMode("generate")}
                         >
                           Generate sessions
                         </Button>
@@ -524,7 +632,12 @@ export default function ClassSetupTab({
             >
               Cancel
             </Button>
-            <Button disabled={busy || !mentorId} onClick={saveMentor}>
+            <Button
+              disabled={
+                busy || !mentorId || selectedMentor?.isAvailable === false
+              }
+              onClick={saveMentor}
+            >
               {busy ? "Saving…" : "Save assignment"}
             </Button>
           </>
@@ -537,9 +650,16 @@ export default function ClassSetupTab({
           >
             <option value="">Select a mentor</option>
             {(mentors.data || []).map((mentor) => (
-              <option key={mentor.id} value={mentor.id}>
+              <option
+                key={mentor.id}
+                value={mentor.id}
+                disabled={!mentor.isAvailable}
+              >
                 {mentor.fullName || mentor.name} ({mentor.assignedClassesCount}{" "}
                 active)
+                {!mentor.isAvailable
+                  ? ` — ${mentor.unavailableReason || "Schedule conflict"}`
+                  : ""}
               </option>
             ))}
           </select>
@@ -558,15 +678,17 @@ export default function ClassSetupTab({
       />
 
       {/* Schedule & generate dialog */}
-      {scheduleDialogOpen && (
+      {scheduleDialogMode && (
         <ClassScheduleDialog
           open
+          mode={scheduleDialogMode}
           classId={classDetail.id}
           className={classDetail.name}
           startDate={classDetail.startDate}
           endDate={classDetail.endDate}
           scheduleSlots={classDetail.scheduleSlots}
-          onClose={() => setScheduleDialogOpen(false)}
+          onClose={() => setScheduleDialogMode(null)}
+          onSaveSchedule={handleScheduleSaved}
           onGenerated={handleSessionsGenerated}
         />
       )}

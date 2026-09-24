@@ -38,6 +38,12 @@ public class GenerateSessionsCommandHandler : IRequestHandler<GenerateSessionsCo
             throw new ConflictException("Lớp học chưa có Mentor phụ trách. Vui lòng phân công Mentor trước khi sinh lịch học.");
         }
 
+        if ((targetClass.StartDate.HasValue && request.StartDate < targetClass.StartDate.Value)
+            || (targetClass.EndDate.HasValue && request.EndDate > targetClass.EndDate.Value))
+        {
+            throw new ConflictException("Khoảng ngày sinh buổi học phải nằm trong thời gian hoạt động của lớp.");
+        }
+
         List<ClassScheduleSlot>? domainSlots = null;
         if (request.Slots != null && request.Slots.Count > 0)
         {
@@ -104,41 +110,34 @@ public class GenerateSessionsCommandHandler : IRequestHandler<GenerateSessionsCo
             currentDate = currentDate.AddDays(1);
         }
 
+        if (newSessions.Count == 0)
+        {
+            throw new ConflictException("Lịch học đã chọn không tạo ra buổi học nào trong khoảng ngày này.");
+        }
+
         if (newSessions.Count > 0)
         {
+            var existingSessions = await _context.Sessions
+                .AsNoTracking()
+                .Where(existing =>
+                    existing.SessionDate >= request.StartDate
+                    && existing.SessionDate <= request.EndDate
+                    && existing.Status != SessionStatus.Cancelled
+                    && (existing.ClassId == request.ClassId || existing.MentorId == mentorId))
+                .ToListAsync(cancellationToken);
+
             foreach (var s in newSessions)
             {
-                var hasConflict = await _context.Sessions
-                    .AsNoTracking()
-                    .AnyAsync(existing =>
-                        existing.SessionDate == s.SessionDate
-                        && existing.Status != SessionStatus.Cancelled
-                        && s.StartTime < existing.EndTime
-                        && s.EndTime > existing.StartTime
-                        && (existing.ClassId == s.ClassId || existing.MentorId == s.MentorId),
-                        cancellationToken);
+                var hasConflict = existingSessions.Any(existing =>
+                    existing.SessionDate == s.SessionDate
+                    && s.StartTime < existing.EndTime
+                    && s.EndTime > existing.StartTime);
 
                 if (hasConflict)
                 {
                     throw new ConflictException($"Buổi học ngày {s.SessionDate:dd/MM/yyyy} ({s.StartTime:HH\\:mm} - {s.EndTime:HH\\:mm}) bị trùng với lịch dạy khác của lớp hoặc Mentor.");
                 }
             }
-
-            // Sync class schedule slots & date range if not yet set
-            if (targetClass.ScheduleSlots == null || targetClass.ScheduleSlots.Count == 0)
-            {
-                var syncedSlots = domainSlots ?? request.DaysOfWeek
-                    .Select(d => new ClassScheduleSlot(d, request.StartTime!.Value, request.EndTime!.Value))
-                    .ToList();
-                targetClass.ScheduleSlots = syncedSlots;
-                if (string.IsNullOrWhiteSpace(targetClass.SchedulePattern))
-                {
-                    targetClass.SchedulePattern = ScheduleFormatter.FormatSchedulePattern(syncedSlots);
-                }
-            }
-
-            targetClass.StartDate ??= request.StartDate;
-            targetClass.EndDate ??= request.EndDate;
 
             _context.Sessions.AddRange(newSessions);
             await _context.SaveChangesAsync(cancellationToken);

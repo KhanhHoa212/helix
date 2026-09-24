@@ -21,6 +21,12 @@ export const coordinatorQueryKeys = {
     detail: (id: number) => ["coordinator", "classes", "detail", id] as const,
     sessions: (id: number, filters: readonly unknown[]) =>
       ["coordinator", "classes", "detail", id, "sessions", ...filters] as const,
-    mentors: ["coordinator", "classes", "available-mentors"] as const,
+    mentors: (classId?: number) =>
+      [
+        "coordinator",
+        "classes",
+        "available-mentors",
+        classId ?? "new",
+      ] as const,
   },
 } as const;

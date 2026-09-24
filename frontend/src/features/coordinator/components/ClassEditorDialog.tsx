@@ -108,10 +108,10 @@ function ClassEditorDialogContent({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mentors = useApiResource(
-    (signal) => classesApi.availableMentors({ signal }),
+    (signal) => classesApi.availableMentors({}, { signal }),
     [],
     {
-      queryKey: coordinatorQueryKeys.classes.mentors,
+      queryKey: coordinatorQueryKeys.classes.mentors(),
       enabled: open && !classItem,
     },
   );

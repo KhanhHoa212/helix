@@ -87,6 +87,8 @@ export interface MentorOption {
   phone?: string | null;
   avatarUrl?: string | null;
   assignedClassesCount: number;
+  isAvailable: boolean;
+  unavailableReason?: string | null;
 }
 
 export interface ProgramCourseSummary {

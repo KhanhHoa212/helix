@@ -48,10 +48,15 @@ export const classesApi = {
   ): Promise<MutationResult> =>
     (await client.delete<MutationResult>(`/classes/${id}`, config)).data,
   availableMentors: async (
+    params: { classId?: number } = {},
     config: ApiRequestConfig = {},
   ): Promise<MentorOption[]> =>
-    (await client.get<MentorOption[]>("/classes/available-mentors", config))
-      .data,
+    (
+      await client.get<MentorOption[]>("/classes/available-mentors", {
+        ...config,
+        params,
+      })
+    ).data,
   assignMentor: async (
     id: number,
     mentorId: number,

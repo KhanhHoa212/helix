@@ -37,6 +37,19 @@ public class User : BaseEntity
     /// </summary>
     public DateTimeOffset? ActivationTokenExpiresAt { get; set; }
 
+    /// <summary>
+    /// Consecutive failed login attempts. BR-01: 5 failed attempts lock the account.
+    /// Reset to 0 on successful login or administrative unlock.
+    /// </summary>
+    public int FailedLoginAttempts { get; set; } = 0;
+
+    /// <summary>
+    /// UTC timestamp until which the account is locked out from logging in.
+    /// BR-01: Locked for 30 minutes after 5 consecutive failed attempts.
+    /// Null if the account is not currently locked.
+    /// </summary>
+    public DateTimeOffset? LockoutEnd { get; set; }
+
     // Navigation properties
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 

@@ -283,7 +283,7 @@ completion.
 
 Known implementation gaps that require explicit attention:
 
-- BR-01–03 are not implemented.
+- BR-01 (account lockout) is implemented; BR-02 (password reset) is not implemented; BR-03 (activation token & resend) is implemented.
 - Attendance currently allows Mentor changes only on the session's Vietnam-local date,
   not a 24-hour grace period.
 - Assignment validation/database constraints currently disable late submissions and

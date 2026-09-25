@@ -52,6 +52,13 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
 
         var oldStatus = user.Status;
         user.Status = request.Status;
+
+        if (request.Status == UserStatus.Active)
+        {
+            user.FailedLoginAttempts = 0;
+            user.LockoutEnd = null;
+        }
+
         _auditScope.Enrich(request.Id.ToString(), $"Status: {oldStatus} -> {request.Status}");
         await _context.SaveChangesAsync(cancellationToken);
 

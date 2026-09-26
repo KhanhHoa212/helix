@@ -70,6 +70,14 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.ActivationTokenExpiresAt)
             .HasColumnName("activation_token_expires_at");
 
+        builder.Property(u => u.FailedLoginAttempts)
+            .HasColumnName("failed_login_attempts")
+            .IsRequired()
+            .HasDefaultValue(0);
+
+        builder.Property(u => u.LockoutEnd)
+            .HasColumnName("lockout_end");
+
         builder.Property(u => u.CreatedAt)
             .HasColumnName("created_at")
             .HasDefaultValueSql("CURRENT_TIMESTAMP");

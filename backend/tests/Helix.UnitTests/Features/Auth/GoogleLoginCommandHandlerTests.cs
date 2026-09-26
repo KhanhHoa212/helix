@@ -48,4 +48,36 @@ public class GoogleLoginCommandHandlerTests
             service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator"),
             Times.Once);
     }
+
+    [Fact]
+    public async Task GoogleLogin_WhenAccountIsLockedOut_ThrowsUnauthorizedAccessException()
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 8,
+            Email = "locked@example.com",
+            FullName = "Locked User",
+            Role = UserRole.Student,
+            Status = UserStatus.Active,
+            FailedLoginAttempts = 5,
+            LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(25)
+        };
+        var users = new List<User> { user };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(users).Object);
+
+        var googleAuth = new Mock<IGoogleAuthService>();
+        googleAuth.Setup(service => service.ValidateIdTokenAsync("credential", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GoogleUserInfo("google-id", user.Email, user.FullName, null));
+
+        var tokenService = new Mock<ITokenService>();
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None));
+        Assert.Contains("temporarily locked due to multiple failed login attempts", ex.Message);
+        tokenService.Verify(service => service.GenerateAccessToken(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
 }

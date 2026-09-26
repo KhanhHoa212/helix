@@ -50,6 +50,17 @@ public class User : BaseEntity
     /// </summary>
     public DateTimeOffset? LockoutEnd { get; set; }
 
+    /// <summary>
+    /// Single-use token sent via email for password reset (BR-02).
+    /// Null when no password reset request is active or after consumption.
+    /// </summary>
+    public string? PasswordResetToken { get; set; }
+
+    /// <summary>
+    /// UTC expiry for the password reset token. BR-02: 15 minutes from creation.
+    /// </summary>
+    public DateTimeOffset? PasswordResetTokenExpiresAt { get; set; }
+
     // Navigation properties
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 

@@ -174,7 +174,7 @@ meeting workspace. These states must not be replaced with mock success data.
 These are current code facts, not replacement requirements:
 
 | BR-01 lockout | Implemented: 5 consecutive failed logins lock account for 30 minutes |
-| BR-02/03 reset/activation | Activation token and resend implemented; password reset flow not yet implemented |
+| BR-02/03 reset/activation | Implemented: activation links (72h) and password reset flow (15-min token, single-use, anti-enumeration) |
 | BR-16 24-hour attendance grace | Mentor updates are limited to the Vietnam-local session date |
 | BR-19/20 late submission and penalty | Validator and DB require late submission off and penalty zero |
 | BR-30–38 risk/class health | No model, job, API, or UI implementation |

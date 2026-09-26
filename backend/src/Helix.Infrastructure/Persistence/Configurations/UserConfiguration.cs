@@ -78,6 +78,13 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.LockoutEnd)
             .HasColumnName("lockout_end");
 
+        builder.Property(u => u.PasswordResetToken)
+            .HasColumnName("password_reset_token")
+            .HasMaxLength(128);
+
+        builder.Property(u => u.PasswordResetTokenExpiresAt)
+            .HasColumnName("password_reset_token_expires_at");
+
         builder.Property(u => u.CreatedAt)
             .HasColumnName("created_at")
             .HasDefaultValueSql("CURRENT_TIMESTAMP");
@@ -95,6 +102,10 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .IsUnique()
             .HasDatabaseName("uq_users_activation_token")
             .HasFilter("activation_token IS NOT NULL");
+        builder.HasIndex(u => u.PasswordResetToken)
+            .IsUnique()
+            .HasDatabaseName("uq_users_password_reset_token")
+            .HasFilter("password_reset_token IS NOT NULL");
     }
 
     private static string ConvertEnumToSnakeCase<TEnum>(TEnum value) where TEnum : struct, Enum

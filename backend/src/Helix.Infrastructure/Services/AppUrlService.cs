@@ -18,4 +18,9 @@ public class AppUrlService : IAppUrlService
     {
         return $"{_frontendBaseUrl}/auth/setup-password?token={Uri.EscapeDataString(token)}";
     }
+
+    public string GetPasswordResetUrl(string token)
+    {
+        return $"{_frontendBaseUrl}/auth/reset-password?token={Uri.EscapeDataString(token)}";
+    }
 }

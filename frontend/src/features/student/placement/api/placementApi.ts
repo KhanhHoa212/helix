@@ -10,7 +10,7 @@ import type {
   SubmitStageResult,
 } from '../types'
 
-export const assessmentApi = {
+export const placementApi = {
   getActive: async (): Promise<ActiveAssessment[]> => {
     const res = await client.get<ActiveAssessment[]>('/assessments/active')
     return res.data

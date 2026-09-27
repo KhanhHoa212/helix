@@ -4,7 +4,7 @@ import { useQuery, useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ClipboardList, Clock, Play, RotateCcw, AlertCircle, FileQuestion } from 'lucide-react'
 import { Button, Card, ConfirmDialog } from '@/components/ui'
-import { assessmentApi } from '../api/placementApi'
+import { placementApi } from '../api/placementApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import type { ActiveAssessment } from '../types'
 
@@ -28,14 +28,14 @@ export function PlacementIntroPage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['placement', 'active'],
-    queryFn: assessmentApi.getActive,
+    queryFn: placementApi.getActive,
     // Placement has its own fixed-question flow. Class tests are shown from
     // the class area once that student experience is implemented.
     select: (items) => items.filter((a) => a.purpose === 'Placement'),
   })
 
   const startMutation = useMutation({
-    mutationFn: (assessmentId: number) => assessmentApi.startAttempt(assessmentId),
+    mutationFn: (assessmentId: number) => placementApi.startAttempt(assessmentId),
     onSuccess: (result, assessmentId) => {
       setStartConfirmOpen(false)
       sessionStorage.setItem(`placement-expires-${result.attemptId}`, result.expiresAt)
@@ -176,7 +176,9 @@ export function PlacementIntroPage() {
         description={
           <span>
             Sau khi bắt đầu, đồng hồ sẽ chạy trong <strong>{selected?.timeLimitMinutes} phút</strong>.
-            Bạn chỉ có một lượt làm bài cho đề này.
+            {selected?.maxAttempts === 1
+              ? ' Bạn chỉ có một lượt làm bài cho đề này.'
+              : ` Bạn có tối đa ${selected?.maxAttempts} lượt làm bài.`}
           </span>
         }
         confirmLabel="Bắt đầu tính giờ"

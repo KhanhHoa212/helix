@@ -67,6 +67,34 @@ public static class EmailTemplates
         return (subject, Layout("Kích hoạt tài khoản", content));
     }
 
+    /// <summary>
+    /// Password reset email for forgotten credentials (BR-02: 15-minute expiry).
+    /// Contains a single-use link to reset the user's password.
+    /// </summary>
+    public static (string Subject, string HtmlBody) PasswordReset(
+        string fullName, string email, string resetUrl)
+    {
+        var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        var safeUrl = WebUtility.HtmlEncode(resetUrl);
+
+        var subject = "Đặt lại mật khẩu HELIX của bạn";
+        var content = $@"<p>Xin chào {safeName},</p>
+<p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản HELIX với địa chỉ email <strong>{safeEmail}</strong>.</p>
+<p>Vui lòng bấm nút bên dưới để tiến hành đặt mật khẩu mới:</p>
+<p style=""text-align:center;margin:24px 0;"">
+  <a href=""{safeUrl}""
+     style=""display:inline-block;padding:12px 28px;background:#1d4ed8;color:#ffffff;
+            text-decoration:none;border-radius:6px;font-weight:bold;font-size:14px;"">
+    Đặt lại mật khẩu
+  </a>
+</p>
+<p style=""color:#b91c1c;font-size:13px;font-weight:bold;"">Liên kết này chỉ có hiệu lực trong vòng <strong>15 phút</strong> và chỉ sử dụng được <strong>một lần</strong> (BR-02).</p>
+<p style=""color:#6b7280;font-size:13px;"">Nếu bạn không gửi yêu cầu này, vui lòng bỏ qua email. Mật khẩu hiện tại của bạn vẫn được giữ nguyên an toàn.</p>";
+
+        return (subject, Layout("Đặt lại mật khẩu", content));
+    }
+
     private static string Layout(string title, string content) =>
         $@"<!DOCTYPE html><html lang=""vi""><head><meta charset=""utf-8""></head>
 <body style=""font-family:Arial,sans-serif;color:#1f2937;max-width:560px;margin:0 auto;"">

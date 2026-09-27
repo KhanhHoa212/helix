@@ -424,18 +424,18 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/coordinator/assessments/:assessmentId"
-        element={
-          <Guarded allow={roles.coordinator} view="coordinator-assessment-detail">
-            <AssessmentDetailPage />
-          </Guarded>
-        }
-      />
-      <Route
         path="/coordinator/assessments/results"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-placement-results">
             <PlacementResultsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/assessments/:assessmentId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-assessment-detail">
+            <AssessmentDetailPage />
           </Guarded>
         }
       />

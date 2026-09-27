@@ -14,7 +14,7 @@ import {
   Timer,
 } from 'lucide-react'
 import { Button, Card, ConfirmDialog } from '@/components/ui'
-import { assessmentApi } from '../api/placementApi'
+import { placementApi } from '../api/placementApi'
 import { AudioPlayer } from '../components/AudioPlayer'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import { cn } from '@/shared/utils/cn'
@@ -57,7 +57,7 @@ export function PlacementTakePage() {
 
   const questionsQuery = useQuery({
     queryKey: ['placement', 'attempt', attemptNumericId, 'questions'],
-    queryFn: () => assessmentApi.getAttemptQuestions(attemptNumericId),
+    queryFn: () => placementApi.getAttemptQuestions(attemptNumericId),
     enabled: Number.isFinite(attemptNumericId),
     retry: 1,
   })
@@ -96,7 +96,7 @@ export function PlacementTakePage() {
   const saveMutation = useMutation({
     scope: { id: `placement-attempt-${attemptNumericId}-answers` },
     mutationFn: (payload: Array<{ questionId: number; selectedOptionIds: number[] }>) =>
-      assessmentApi.saveAnswers(attemptNumericId, payload),
+      placementApi.saveAnswers(attemptNumericId, payload),
     onError: (error: unknown) => {
       toast.error(getApiErrorMessage(error, 'Lưu đáp án thất bại.'))
     },
@@ -112,7 +112,7 @@ export function PlacementTakePage() {
       const payload = buildAnswerPayload(answersRef.current)
       if (payload.length > 0 && (remainingMs === null || remainingMs > 0)) {
         try {
-          await assessmentApi.saveAnswers(attemptNumericId, payload)
+          await placementApi.saveAnswers(attemptNumericId, payload)
         } catch (error: unknown) {
           // A request can cross the server-side deadline after the client
           // rendered its last tick. Let SubmitAttempt finalize the attempt
@@ -123,7 +123,7 @@ export function PlacementTakePage() {
         }
       }
 
-      return assessmentApi.submitAttempt(attemptNumericId)
+      return placementApi.submitAttempt(attemptNumericId)
     },
     onSuccess: (result) => {
       sessionStorage.removeItem(`placement-expires-${attemptId}`)

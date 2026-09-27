@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Headphones, Loader2 } from 'lucide-react'
-import { assessmentApi } from '../api/placementApi'
+import { placementApi } from '../api/placementApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import { cn } from '@/shared/utils/cn'
 
@@ -22,7 +22,7 @@ export function AudioPlayer({ questionId, attemptId, allowedPlays }: AudioPlayer
   const [plays, setPlays] = useState(0)
 
   const urlMutation = useMutation({
-    mutationFn: () => assessmentApi.getQuestionAudio(questionId, attemptId),
+    mutationFn: () => placementApi.getQuestionAudio(questionId, attemptId),
     onSuccess: (data) => {
       setUrl(data.url)
       // Autoplay after load so one tap = one play.

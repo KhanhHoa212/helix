@@ -36,7 +36,7 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
 
         query = actor.Role switch
         {
-            UserRole.Coordinator => query.Where(session => session.Class.Course.Program.CoordinatorId == actor.Id),
+            UserRole.Coordinator => query,
             UserRole.Mentor => query.Where(session => session.MentorId == actor.Id),
             UserRole.Student => query.Where(session => session.Class.Enrollments.Any(enrollment =>
                 enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)),
@@ -46,6 +46,21 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
         if (request.ClassId.HasValue)
         {
             query = query.Where(session => session.ClassId == request.ClassId.Value);
+        }
+
+        if (request.CourseId.HasValue)
+        {
+            query = query.Where(session => session.Class.CourseId == request.CourseId.Value);
+        }
+
+        if (request.ProgramId.HasValue)
+        {
+            query = query.Where(session => session.Class.Course.ProgramId == request.ProgramId.Value);
+        }
+
+        if (request.MentorId.HasValue)
+        {
+            query = query.Where(session => session.MentorId == request.MentorId.Value);
         }
 
         if (request.FromDate.HasValue)

@@ -36,8 +36,13 @@ public record ClassDetailDto(
     DateOnly? EndDate,
     string? SchedulePattern,
     int ActiveEnrollmentsCount,
+    int SessionsCount,
+    int UpcomingSessionsCount,
+    int CompletedSessionsCount,
+    int CancelledSessionsCount,
+    int NonCancelledSessionsCount,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<SessionSummaryDto> Sessions,
+    IReadOnlyList<SessionSummaryDto> UpcomingSessions,
     IReadOnlyList<ClassScheduleSlotDto>? ScheduleSlots = null
 );

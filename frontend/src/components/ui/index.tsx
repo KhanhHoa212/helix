@@ -210,8 +210,40 @@ export function formatStatusLabel(status: unknown = ""): string {
     .replace(/\s+/g, " ");
 }
 
-export function StatusBadge({ status }: { status: unknown }) {
-  return <Badge tone={statusTone(status)}>{formatStatusLabel(status)}</Badge>;
+const statusDotClasses: Record<Tone, string> = {
+  success: "bg-[var(--green-700)]",
+  warning: "bg-[#d18b00]",
+  danger: "bg-[var(--red-700)]",
+  info: "bg-brand-600",
+  neutral: "bg-ink-subtle",
+};
+
+export function StatusBadge({
+  status,
+  variant = "pill",
+}: {
+  status: unknown;
+  variant?: "pill" | "dot";
+}) {
+  const tone = statusTone(status);
+  const label = formatStatusLabel(status);
+
+  if (variant === "dot") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+        <span
+          className={cn(
+            "h-2 w-2 shrink-0 rounded-full",
+            statusDotClasses[tone] || statusDotClasses.neutral,
+          )}
+          aria-hidden="true"
+        />
+        <span>{label}</span>
+      </span>
+    );
+  }
+
+  return <Badge tone={tone}>{label}</Badge>;
 }
 
 interface PageHeaderProps {
@@ -222,6 +254,7 @@ interface PageHeaderProps {
   breadcrumbs?: ReactNode;
   variant?: string;
   meta?: ReactNode;
+  badge?: ReactNode;
 }
 
 export function PageHeader({
@@ -232,6 +265,7 @@ export function PageHeader({
   breadcrumbs,
   variant = "default",
   meta,
+  badge,
 }: PageHeaderProps) {
   return (
     <header
@@ -255,14 +289,17 @@ export function PageHeader({
             {eyebrow}
           </div>
         ) : null}
-        <h1
-          className={cn(
-            "mb-[9px] mt-1 text-[clamp(28px,3vw,40px)] font-extrabold leading-[1.1] text-ink",
-            variant === "welcome" && "text-white",
-          )}
-        >
-          {title}
-        </h1>
+        <div className="mb-[9px] mt-1 flex flex-wrap items-center gap-3">
+          <h1
+            className={cn(
+              "text-[clamp(28px,3vw,40px)] font-extrabold leading-[1.1] text-ink",
+              variant === "welcome" && "text-white",
+            )}
+          >
+            {title}
+          </h1>
+          {badge}
+        </div>
         {description ? (
           <p
             className={cn(
@@ -512,6 +549,10 @@ export interface DataTableColumn<T extends object> {
   label: ReactNode;
   dataLabel?: string;
   render?: (row: T, index: number) => ReactNode;
+  className?: string;
+  headerClassName?: string;
+  align?: "left" | "center" | "right";
+  width?: string;
 }
 
 interface DataTableProps<T extends object> {
@@ -520,6 +561,7 @@ interface DataTableProps<T extends object> {
   emptyTitle?: string;
   emptyText?: string;
   rowKey?: keyof T;
+  tableLayout?: "auto" | "fixed";
 }
 
 export function DataTable<T extends object>({
@@ -528,18 +570,33 @@ export function DataTable<T extends object>({
   emptyTitle = "No data yet",
   emptyText = "Data will appear here when it is created.",
   rowKey,
+  tableLayout,
 }: DataTableProps<T>) {
   if (!rows?.length)
     return <EmptyState title={emptyTitle} description={emptyText} />;
   return (
     <div className="w-full overflow-x-auto border-y border-line bg-white">
-      <table className="w-full min-w-[760px] border-collapse">
+      <table
+        className={cn(
+          "w-full min-w-[760px] border-collapse",
+          tableLayout === "fixed" ? "table-fixed" : "table-auto",
+        )}
+      >
         <thead>
           <tr>
             {columns.map((col) => (
               <th
-                className="h-11 whitespace-nowrap border-0 border-b border-solid border-line bg-[#eef8f7] px-4 py-0 text-left text-[10px] font-extrabold uppercase tracking-[0.07em] text-brand-900"
+                className={cn(
+                  "h-11 whitespace-nowrap border-0 border-b border-solid border-line bg-[#eef8f7] px-4 py-0 text-[10px] font-extrabold uppercase tracking-[0.07em] text-brand-900",
+                  col.align === "right"
+                    ? "text-right"
+                    : col.align === "center"
+                      ? "text-center"
+                      : "text-left",
+                  col.headerClassName,
+                )}
                 key={String(col.key)}
+                style={col.width ? { width: col.width } : undefined}
               >
                 {col.label}
               </th>
@@ -562,13 +619,22 @@ export function DataTable<T extends object>({
             >
               {columns.map((col) => (
                 <td
-                  className="h-[68px] border-0 border-b border-solid border-line px-4 py-3 align-middle text-[13px] text-ink-muted transition-colors"
+                  className={cn(
+                    "h-[68px] border-0 border-b border-solid border-line px-4 py-3 align-middle text-[13px] text-ink-muted transition-colors",
+                    col.align === "right"
+                      ? "text-right"
+                      : col.align === "center"
+                        ? "text-center"
+                        : "text-left",
+                    col.className,
+                  )}
                   key={String(col.key)}
                   data-label={
                     typeof col.label === "string"
                       ? col.label
                       : col.dataLabel || ""
                   }
+                  style={col.width ? { width: col.width } : undefined}
                 >
                   {col.render
                     ? col.render(row, index)

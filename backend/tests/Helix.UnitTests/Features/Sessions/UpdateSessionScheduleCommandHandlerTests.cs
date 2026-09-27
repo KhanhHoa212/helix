@@ -32,7 +32,7 @@ public class UpdateSessionScheduleCommandHandlerTests
         var program = new Helix.Domain.Entities.Program
         {
             Id = 3,
-            CoordinatorId = coordinator.Id
+            CoordinatorId = 999
         };
         var course = new Course
         {

@@ -13,9 +13,13 @@ public class UpdateUserCommandValidator : AbstractValidator<UpdateUserCommand>
             .NotEmpty().WithMessage("Full name is required.")
             .MaximumLength(150).WithMessage("Full name must not exceed 150 characters.");
 
-        RuleFor(x => x.Phone)
-            .MaximumLength(20).WithMessage("Phone must not exceed 20 characters.")
-            .When(x => !string.IsNullOrEmpty(x.Phone));
+        When(x => !string.IsNullOrWhiteSpace(x.Phone), () =>
+        {
+            RuleFor(x => x.Phone!)
+                .MaximumLength(20).WithMessage("Phone must not exceed 20 characters.")
+                .Must(UserAdminGuards.IsValidPhoneNumber)
+                .WithMessage("Invalid phone number format. Please enter a valid 10-digit Vietnamese phone number or international format.");
+        });
 
         RuleFor(x => x.Role)
             .IsInEnum().WithMessage("Invalid role selected.");

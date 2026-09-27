@@ -1,5 +1,7 @@
 import axios from "axios";
 
+export const isAxiosError = axios.isAxiosError;
+
 interface ProblemDetails {
   title?: string;
   detail?: string;
@@ -48,6 +50,7 @@ const statusMessages: Record<number, string> = {
   403: "You do not have permission to perform this action.",
   404: "This item no longer exists.",
   409: "This information changed while you were editing it. Reload the latest version and try again.",
+  429: "Too many requests. Please wait a moment and try again.",
 };
 
 export function normalizeApiError(

@@ -1,6 +1,7 @@
 using Helix.Application.Common.Responses;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Programs.DTOs;
+using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,6 +54,12 @@ public class GetProgramsQueryHandler : IRequestHandler<GetProgramsQuery, PagedRe
                 p.Coordinator != null ? p.Coordinator.FullName : null,
                 p.HopeSchoolLink,
                 p.Courses.Count,
+                p.Courses.Sum(c => c.Classes.Count),
+                p.Courses.SelectMany(c => c.Classes).Sum(c => (int)c.Capacity),
+                p.Courses.SelectMany(c => c.Classes).Sum(c => c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)),
+                p.Courses.SelectMany(c => c.Classes).Sum(c => c.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
+                p.Courses.SelectMany(c => c.Classes).Count(c => c.MentorId == null),
+                p.Courses.SelectMany(c => c.Classes).Count(c => c.SchedulePattern == null),
                 p.CreatedAt,
                 p.UpdatedAt
             ))

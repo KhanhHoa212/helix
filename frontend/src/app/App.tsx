@@ -15,6 +15,12 @@ const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
 const SetupPasswordPage = lazy(
   () => import("@/features/auth/pages/SetupPasswordPage"),
 );
+const ForgotPasswordPage = lazy(
+  () => import("@/features/auth/pages/ForgotPasswordPage"),
+);
+const ResetPasswordPage = lazy(
+  () => import("@/features/auth/pages/ResetPasswordPage"),
+);
 const PublicLandingPage = lazy(
   () => import("@/pages/shared/PublicLandingPage"),
 );
@@ -172,15 +178,9 @@ function AppRoutes() {
       <Route path="/welcome" element={<PublicLandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/auth/setup-password" element={<SetupPasswordPage />} />
-      <Route
-        path="/forgot-password"
-        element={
-          <UnavailableState
-            title="Password recovery is unavailable"
-            description="No password-recovery service is currently provided."
-          />
-        }
-      />
+      <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route
         path="/first-login"
         element={

@@ -6,7 +6,7 @@ namespace Helix.Application.Features.Assessments;
 /// Shared server-side time rules for assessment attempts.
 /// The client countdown is only a UX aid; commands must use these checks too.
 /// </summary>
-public static class AssessmentTimePolicy
+internal static class AssessmentTimePolicy
 {
     public static DateTimeOffset GetAttemptExpiresAt(DateTimeOffset startedAt, int timeLimitMinutes) =>
         startedAt.AddMinutes(timeLimitMinutes);

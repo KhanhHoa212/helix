@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Award, AlertCircle, RotateCcw, ArrowLeft, BarChart3 } from 'lucide-react'
 import { Button, Card } from '@/components/ui'
-import { assessmentApi } from '../api/placementApi'
+import { placementApi } from '../api/placementApi'
 import { cn } from '@/shared/utils/cn'
 import { placementRoutes } from '../paths'
 import { CEFR_DESCRIPTION, CEFR_LABEL } from '../types'
@@ -22,14 +22,14 @@ export function PlacementResultPage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['placement', 'attempt', attemptNumericId, 'result'],
-    queryFn: () => assessmentApi.getAttemptResult(attemptNumericId),
+    queryFn: () => placementApi.getAttemptResult(attemptNumericId),
     enabled: Number.isFinite(attemptNumericId),
     retry: 1,
   })
 
   const { data: skillAreas } = useQuery({
     queryKey: ['skill-areas'],
-    queryFn: assessmentApi.getSkillAreas,
+    queryFn: placementApi.getSkillAreas,
     staleTime: 10 * 60 * 1000,
   })
 
@@ -93,10 +93,12 @@ export function PlacementResultPage() {
         </p>
       </Card>
 
-      <Card
-        title="Kết quả theo kỹ năng"
-        description="Điểm chi tiết từng nhóm kỹ năng trong bài làm."
-      >
+      <Card className="overflow-hidden">
+        <div className="p-6">
+          <h2 className="font-bold text-slate-900">Kết quả theo kỹ năng</h2>
+          <p className="text-sm text-slate-500 mt-0.5">Điểm chi tiết từng nhóm kỹ năng trong bài làm.</p>
+        </div>
+        <div className="px-6 pb-6">
         {entries.length === 0 ? (
           <p className="text-sm text-slate-500">Chưa có dữ liệu theo kỹ năng.</p>
         ) : (
@@ -122,6 +124,7 @@ export function PlacementResultPage() {
             ))}
           </div>
         )}
+        </div>
       </Card>
 
       <div>

@@ -42,7 +42,7 @@ export function PlacementResultsPage() {
   const [selected, setSelected] = useState<PlacementOverviewRow | null>(null)
 
   const overviewQuery = useQuery({
-    queryKey: ['coord-placement-overview', level, appliedSearch, page],
+    queryKey: ['coord-placement-overview', level, status, appliedSearch, page],
     queryFn: () =>
       assessmentAdminApi.getPlacementOverview({
         level: level === 'All' ? undefined : level,

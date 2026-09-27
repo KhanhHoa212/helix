@@ -5,8 +5,10 @@ using Helix.Application.Features.Auth.Commands.Logout;
 using Helix.Application.Features.Auth.Commands.RefreshSession;
 using Helix.Application.Features.Auth.Commands.ResetPassword;
 using Helix.Application.Features.Auth.Commands.SetupPassword;
+using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Helix.API.Controllers;
 
@@ -29,6 +31,7 @@ public class AuthController : BaseApiController
     /// Refresh token is saved in a secure HttpOnly cookie.
     /// </summary>
     [HttpPost("google")]
+    [EnableRateLimiting(RateLimitingPolicies.Auth)]
     public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest request)
     {
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -104,6 +107,7 @@ public class AuthController : BaseApiController
     /// Standard email/password login (if enabled).
     /// </summary>
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimitingPolicies.Auth)]
     public async Task<IActionResult> Login([FromBody] LoginCommand command)
     {
         var result = await _mediator.Send(command);
@@ -121,6 +125,7 @@ public class AuthController : BaseApiController
     /// to set their password and activate their account.
     /// </summary>
     [HttpPost("setup-password")]
+    [EnableRateLimiting(RateLimitingPolicies.Auth)]
     public async Task<IActionResult> SetupPassword(
         [FromBody] SetupPasswordRequest request,
         CancellationToken cancellationToken)
@@ -142,6 +147,7 @@ public class AuthController : BaseApiController
     /// Always returns 200 with generic success message to prevent user enumeration (BR-04).
     /// </summary>
     [HttpPost("forgot-password")]
+    [EnableRateLimiting(RateLimitingPolicies.Auth)]
     public async Task<IActionResult> ForgotPassword(
         [FromBody] ForgotPasswordRequest request,
         CancellationToken cancellationToken)
@@ -157,6 +163,7 @@ public class AuthController : BaseApiController
     /// Resets user password using the single-use token sent via email (BR-02).
     /// </summary>
     [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimitingPolicies.Auth)]
     public async Task<IActionResult> ResetPassword(
         [FromBody] ResetPasswordRequest request,
         CancellationToken cancellationToken)

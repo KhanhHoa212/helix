@@ -84,6 +84,7 @@ builder.Services.AddApiServices();
 // Extensions
 builder.Services.AddCorsPolicy(builder.Configuration);
 builder.Services.AddForwardedHeadersPolicy(builder.Configuration);
+builder.Services.AddRateLimitingPolicy(builder.Configuration);
 builder.Services.AddSwaggerConfiguration();
 
 var app = builder.Build();
@@ -125,6 +126,8 @@ app.UseSerilogRequestLogging();
 app.UseHttpsRedirection();
 
 app.UseCors(CorsExtensions.AllowFrontend);
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

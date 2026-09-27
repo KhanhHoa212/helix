@@ -37,6 +37,20 @@ public class GetAuditLogsQueryValidatorTests
     }
 
     [Fact]
+    public void Validate_WhenSearchTermExceedsMaxLength_HasValidationError()
+    {
+        var result = _validator.TestValidate(new GetAuditLogsQuery(SearchTerm: new string('A', 201)));
+        result.ShouldHaveValidationErrorFor(x => x.SearchTerm);
+    }
+
+    [Fact]
+    public void Validate_WhenSearchTermIsValid_PassesValidation()
+    {
+        var result = _validator.TestValidate(new GetAuditLogsQuery(SearchTerm: "nguyen huu"));
+        result.ShouldNotHaveAnyValidationErrors();
+    }
+
+    [Fact]
     public void Validate_WhenValidParams_PassesValidation()
     {
         var now = DateTimeOffset.UtcNow;

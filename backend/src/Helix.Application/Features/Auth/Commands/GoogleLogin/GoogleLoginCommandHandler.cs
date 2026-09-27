@@ -45,8 +45,21 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
             throw new UnauthorizedAccessException("Tài khoản của bạn đang ở trạng thái không hoạt động hoặc đang chờ duyệt. Vui lòng liên hệ Quản trị viên.");
         }
 
+        if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow)
+        {
+            var remainingMinutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEnd.Value - DateTimeOffset.UtcNow).TotalMinutes));
+            throw new UnauthorizedAccessException(
+                $"Account is temporarily locked due to multiple failed login attempts. Please try again in {remainingMinutes} minute(s).");
+        }
+
         // Sync profile details from Google if empty or changed
         var isModified = false;
+        if (user.FailedLoginAttempts > 0 || user.LockoutEnd != null)
+        {
+            user.FailedLoginAttempts = 0;
+            user.LockoutEnd = null;
+            isModified = true;
+        }
         if (string.IsNullOrEmpty(user.GoogleId) || user.GoogleId != googleUser.GoogleId)
         {
             user.GoogleId = googleUser.GoogleId;

@@ -1,5 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Classes.DTOs;
 using Helix.Application.Features.Courses.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -10,6 +11,8 @@ namespace Helix.Application.Features.Courses.Queries.GetCourseById;
 
 public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, CourseDetailDto>
 {
+    private const int ClassPreviewLimit = 4;
+    private const int ReadinessIssuePreviewLimit = 3;
     private readonly IApplicationDbContext _context;
 
     public GetCourseByIdQueryHandler(IApplicationDbContext context)
@@ -21,37 +24,132 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
     {
         var course = await _context.Courses
             .AsNoTracking()
-            .Include(c => c.Program)
-            .Include(c => c.Classes)
-                .ThenInclude(cl => cl.Mentor)
-            .Include(c => c.Classes)
-                .ThenInclude(cl => cl.Enrollments)
-            .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
+            .Where(course => course.Id == request.Id)
+            .Select(course => new
+            {
+                course.Id,
+                course.ProgramId,
+                ProgramName = course.Program.Name,
+                course.Name,
+                course.Level,
+                course.Goal,
+                course.Description,
+                course.Status,
+                course.CreatedAt,
+                course.UpdatedAt,
+                ClassesCount = course.Classes.Count,
+                TotalCapacity = course.Classes.Sum(classEntity => (int)classEntity.Capacity),
+                ActiveEnrollmentsCount = course.Classes.Sum(classEntity =>
+                    classEntity.Enrollments.Count(enrollment => enrollment.Status == EnrollmentStatus.Active)),
+                SessionsCount = course.Classes.Sum(classEntity => classEntity.Sessions.Count),
+                UpcomingSessionsCount = course.Classes.Sum(classEntity =>
+                    classEntity.Sessions.Count(session => session.Status == SessionStatus.Upcoming)),
+                OperationalClassesCount = course.Classes.Count(classEntity =>
+                    classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress),
+                AssignedMentorsCount = course.Classes.Count(classEntity =>
+                    (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
+                    && classEntity.MentorId != null),
+                ScheduledClassesCount = course.Classes.Count(classEntity =>
+                    (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
+                    && (classEntity.SchedulePattern != null || classEntity.ScheduleSlots != null)),
+                ClassesMissingMentorCount = course.Classes.Count(classEntity =>
+                    (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
+                    && classEntity.MentorId == null),
+                ClassesMissingScheduleCount = course.Classes.Count(classEntity =>
+                    (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
+                    && classEntity.SchedulePattern == null
+                    && classEntity.ScheduleSlots == null)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
 
         if (course == null)
         {
             throw new NotFoundException(nameof(Course), request.Id);
         }
 
-        var classes = course.Classes
-            .Select(cl => new ClassSummaryDto(
-                cl.Id,
-                cl.Name,
-                cl.Capacity,
-                cl.Status,
-                cl.MentorId,
-                cl.Mentor?.FullName,
-                cl.StartDate,
-                cl.EndDate,
-                cl.SchedulePattern,
-                cl.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)
-            ))
-            .ToList();
+        var rawClasses = await _context.Classes
+            .AsNoTracking()
+            .Where(classEntity => classEntity.CourseId == request.Id)
+            .OrderBy(classEntity => classEntity.Status == ClassStatus.InProgress
+                ? 0
+                : classEntity.Status == ClassStatus.Upcoming ? 1 : 2)
+            .ThenBy(classEntity => classEntity.Name)
+            .Take(ClassPreviewLimit)
+            .Select(classEntity => new
+            {
+                classEntity.Id,
+                classEntity.Name,
+                classEntity.Capacity,
+                classEntity.Status,
+                classEntity.MentorId,
+                MentorName = classEntity.Mentor != null ? classEntity.Mentor.FullName : null,
+                classEntity.StartDate,
+                classEntity.EndDate,
+                classEntity.SchedulePattern,
+                classEntity.ScheduleSlots,
+                ActiveEnrollmentsCount = classEntity.Enrollments.Count(
+                    enrollment => enrollment.Status == EnrollmentStatus.Active),
+                SessionsCount = classEntity.Sessions.Count,
+                UpcomingSessionsCount = classEntity.Sessions.Count(
+                    session => session.Status == SessionStatus.Upcoming),
+                NextSessionDate = classEntity.Sessions
+                    .Where(session => session.Status == SessionStatus.Upcoming)
+                    .OrderBy(session => session.SessionDate)
+                    .ThenBy(session => session.StartTime)
+                    .Select(session => (DateOnly?)session.SessionDate)
+                    .FirstOrDefault(),
+                NextSessionStartTime = classEntity.Sessions
+                    .Where(session => session.Status == SessionStatus.Upcoming)
+                    .OrderBy(session => session.SessionDate)
+                    .ThenBy(session => session.StartTime)
+                    .Select(session => (TimeOnly?)session.StartTime)
+                    .FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+
+        var classes = rawClasses.Select(classEntity => new ClassSummaryDto(
+            classEntity.Id,
+            classEntity.Name,
+            classEntity.Capacity,
+            classEntity.Status,
+            classEntity.MentorId,
+            classEntity.MentorName,
+            classEntity.StartDate,
+            classEntity.EndDate,
+            classEntity.SchedulePattern,
+            classEntity.ScheduleSlots?
+                .Select(slot => new ClassScheduleSlotDto(
+                    slot.DayOfWeek,
+                    slot.StartTime,
+                    slot.EndTime))
+                .ToList(),
+            classEntity.ActiveEnrollmentsCount,
+            classEntity.SessionsCount,
+            classEntity.UpcomingSessionsCount,
+            classEntity.NextSessionDate,
+            classEntity.NextSessionStartTime
+        )).ToList();
+
+        var readinessIssues = await _context.Classes
+            .AsNoTracking()
+            .Where(classEntity => classEntity.CourseId == request.Id
+                && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
+                && (classEntity.MentorId == null
+                    || (classEntity.SchedulePattern == null && classEntity.ScheduleSlots == null)))
+            .OrderBy(classEntity => classEntity.Status == ClassStatus.InProgress ? 0 : 1)
+            .ThenBy(classEntity => classEntity.Name)
+            .Take(ReadinessIssuePreviewLimit)
+            .Select(classEntity => new CourseReadinessIssueDto(
+                classEntity.Id,
+                classEntity.Name,
+                classEntity.MentorId == null,
+                classEntity.SchedulePattern == null && classEntity.ScheduleSlots == null))
+            .ToListAsync(cancellationToken);
 
         return new CourseDetailDto(
             course.Id,
             course.ProgramId,
-            course.Program.Name,
+            course.ProgramName,
             course.Name,
             course.Level,
             course.Goal,
@@ -59,7 +157,18 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
             course.Status,
             course.CreatedAt,
             course.UpdatedAt,
-            classes
+            course.ClassesCount,
+            course.TotalCapacity,
+            course.ActiveEnrollmentsCount,
+            course.SessionsCount,
+            course.UpcomingSessionsCount,
+            course.OperationalClassesCount,
+            course.AssignedMentorsCount,
+            course.ScheduledClassesCount,
+            course.ClassesMissingMentorCount,
+            course.ClassesMissingScheduleCount,
+            classes,
+            readinessIssues
         );
     }
 }

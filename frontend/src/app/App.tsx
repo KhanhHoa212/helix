@@ -12,6 +12,15 @@ import {
 import type { AuthSession, UserRole } from "@/features/auth/types";
 
 const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
+const SetupPasswordPage = lazy(
+  () => import("@/features/auth/pages/SetupPasswordPage"),
+);
+const ForgotPasswordPage = lazy(
+  () => import("@/features/auth/pages/ForgotPasswordPage"),
+);
+const ResetPasswordPage = lazy(
+  () => import("@/features/auth/pages/ResetPasswordPage"),
+);
 const PublicLandingPage = lazy(
   () => import("@/pages/shared/PublicLandingPage"),
 );
@@ -49,14 +58,23 @@ const CoordinatorDashboardPage = lazy(
 const ProgramsPage = lazy(
   () => import("@/features/coordinator/pages/ProgramsPage"),
 );
+const AcademicRouteRedirectPage = lazy(
+  () => import("@/features/coordinator/pages/AcademicRouteRedirectPage"),
+);
 const ProgramDetailPage = lazy(
   () => import("@/features/coordinator/pages/ProgramDetailPage"),
 );
 const CoursesPage = lazy(
   () => import("@/features/coordinator/pages/CoursesPage"),
 );
+const CoordinatorCourseDetailPage = lazy(
+  () => import("@/features/coordinator/pages/CourseDetailPage"),
+);
 const ClassesPage = lazy(
   () => import("@/features/coordinator/pages/ClassesPage"),
+);
+const CoordinatorClassDetailPage = lazy(
+  () => import("@/features/coordinator/pages/ClassDetailPage"),
 );
 const EnrollmentPage = lazy(
   () => import("@/features/coordinator/pages/EnrollmentPage"),
@@ -103,6 +121,9 @@ const AssignmentDetailPage = lazy(
 );
 const GradeFeedbackPage = lazy(
   () => import("@/features/student/pages/GradeFeedbackPage"),
+);
+const StudentGradesPage = lazy(
+  () => import("@/features/student/pages/StudentGradesPage"),
 );
 const LearningProfilePage = lazy(
   () => import("@/features/student/pages/LearningProfilePage"),
@@ -186,15 +207,10 @@ function AppRoutes() {
       <Route path="/" element={<Navigate to="/welcome" replace />} />
       <Route path="/welcome" element={<PublicLandingPage />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/forgot-password"
-        element={
-          <UnavailableState
-            title="Password recovery is unavailable"
-            description="No password-recovery service is currently provided."
-          />
-        }
-      />
+      <Route path="/auth/setup-password" element={<SetupPasswordPage />} />
+      <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route
         path="/first-login"
         element={
@@ -309,10 +325,26 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/coordinator/structure"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-structure">
+            <AcademicRouteRedirectPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/coordinator/programs/:programId"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-program-detail">
             <ProgramDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/programs/:programId/courses"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-program-detail">
+            <AcademicRouteRedirectPage section="courses" />
           </Guarded>
         }
       />
@@ -325,6 +357,22 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/coordinator/courses/:courseId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-course-detail">
+            <CoordinatorCourseDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/courses/:courseId/classes"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-course-detail">
+            <AcademicRouteRedirectPage section="classes" />
+          </Guarded>
+        }
+      />
+      <Route
         path="/coordinator/classes"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-classes">
@@ -332,6 +380,25 @@ function AppRoutes() {
           </Guarded>
         }
       />
+      <Route
+        path="/coordinator/classes/:classId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-class-detail">
+            <CoordinatorClassDetailPage />
+          </Guarded>
+        }
+      />
+      {["sessions", "schedule", "mentor"].map((section) => (
+        <Route
+          key={section}
+          path={`/coordinator/classes/:classId/${section}`}
+          element={
+            <Guarded allow={roles.coordinator} view="coordinator-class-detail">
+              <CoordinatorClassDetailPage />
+            </Guarded>
+          }
+        />
+      ))}
       <Route
         path="/coordinator/enrollment"
         element={
@@ -537,6 +604,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-assignment-detail">
             <AssignmentDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/grades"
+        element={
+          <Guarded allow={roles.student} view="student-grades">
+            <StudentGradesPage />
           </Guarded>
         }
       />

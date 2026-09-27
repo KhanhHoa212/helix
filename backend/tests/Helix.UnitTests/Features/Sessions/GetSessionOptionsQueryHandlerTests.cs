@@ -17,8 +17,8 @@ public class GetSessionOptionsQueryHandlerTests
         var coordinator = new User { Id = 1, Role = UserRole.Coordinator, Status = UserStatus.Active };
         var activeMentor = new User { Id = 2, FullName = "Mentor Active", Role = UserRole.Mentor, Status = UserStatus.Active };
         var inactiveMentor = new User { Id = 3, FullName = "Mentor Inactive", Role = UserRole.Mentor, Status = UserStatus.Inactive };
-        var program = new Helix.Domain.Entities.Program { Id = 1, CoordinatorId = coordinator.Id };
-        var course = new Course { Id = 1, ProgramId = program.Id, Program = program };
+        var program = new Helix.Domain.Entities.Program { Id = 1, Name = "Hope English", CoordinatorId = 999 };
+        var course = new Course { Id = 1, Name = "Elementary", ProgramId = program.Id, Program = program };
         var classEntity = new Class
         {
             Id = 10,
@@ -28,12 +28,23 @@ public class GetSessionOptionsQueryHandlerTests
             MentorId = null,
             Status = ClassStatus.InProgress
         };
+        var completedClass = new Class
+        {
+            Id = 11,
+            Name = "Historical Class",
+            CourseId = course.Id,
+            Course = course,
+            Status = ClassStatus.Completed
+        };
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User>
         {
             coordinator, activeMentor, inactiveMentor
         }).Object);
-        context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);
+        context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class>
+        {
+            classEntity, completedClass
+        }).Object);
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
         currentUser.SetupGet(item => item.UserId).Returns(coordinator.Id.ToString());
@@ -43,7 +54,20 @@ public class GetSessionOptionsQueryHandlerTests
         var result = await handler.Handle(new GetSessionOptionsQuery(), CancellationToken.None);
 
         // Assert
-        Assert.Collection(result.Classes, item => Assert.Equal(classEntity.Id, item.Id));
+        Assert.Collection(
+            result.Classes,
+            item =>
+            {
+                Assert.Equal(completedClass.Id, item.Id);
+                Assert.Equal(program.Id, item.ProgramId);
+                Assert.Equal(course.Id, item.CourseId);
+                Assert.False(item.CanSchedule);
+            },
+            item =>
+            {
+                Assert.Equal(classEntity.Id, item.Id);
+                Assert.True(item.CanSchedule);
+            });
         Assert.Collection(result.Mentors, item => Assert.Equal(activeMentor.Id, item.Id));
     }
 }

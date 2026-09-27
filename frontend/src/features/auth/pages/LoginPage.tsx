@@ -8,7 +8,7 @@ import {
   Mail,
   Sparkles,
 } from "lucide-react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import AuthLayout from "@/layouts/AuthLayout";
 import { Button, Field, InlineNotice } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -182,6 +182,14 @@ export default function LoginPage() {
               </button>
             </div>
           </Field>
+          <div className="flex items-center justify-end -mt-2">
+            <Link
+              to="/forgot-password"
+              className="text-xs font-semibold text-accent-700 hover:text-accent-800 hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <Button
             type="submit"
             className="w-full"

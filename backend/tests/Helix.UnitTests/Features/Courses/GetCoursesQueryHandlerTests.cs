@@ -68,4 +68,84 @@ public class GetCoursesQueryHandlerTests
         Assert.Equal(1, result.TotalCount);
         Assert.Equal(CourseLevel.Intermediate, result.Items[0].Level);
     }
+
+    [Fact]
+    public async Task Handle_WithOperationalData_ReturnsCourseReadinessSummary()
+    {
+        // Arrange
+        var program = new Program { Id = 1, Name = "Program 1" };
+        var courseList = new List<Course>
+        {
+            new()
+            {
+                Id = 1,
+                ProgramId = program.Id,
+                Program = program,
+                Name = "Elementary",
+                Level = CourseLevel.Elementary,
+                Classes = new List<Class>
+                {
+                    new()
+                    {
+                        Id = 10,
+                        Status = ClassStatus.InProgress,
+                        Capacity = 20,
+                        MentorId = null,
+                        SchedulePattern = null,
+                        Enrollments = new List<Enrollment>
+                        {
+                            new() { Id = 1, Status = EnrollmentStatus.Active },
+                        },
+                        Sessions = new List<Session>
+                        {
+                            new()
+                            {
+                                Id = 1,
+                                Status = SessionStatus.Upcoming,
+                                SessionDate = new DateOnly(2026, 10, 1),
+                                StartTime = new TimeOnly(18, 30),
+                            },
+                            new() { Id = 2, Status = SessionStatus.Done },
+                        },
+                    },
+                    new()
+                    {
+                        Id = 11,
+                        Status = ClassStatus.Completed,
+                        Capacity = 15,
+                        MentorId = null,
+                        SchedulePattern = null,
+                    },
+                    new()
+                    {
+                        Id = 12,
+                        Status = ClassStatus.Archived,
+                        Capacity = 10,
+                        MentorId = null,
+                        SchedulePattern = null,
+                    },
+                },
+            },
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.Setup(c => c.Courses).Returns(courseList.BuildMockDbSet().Object);
+        var handler = new GetCoursesQueryHandler(context.Object);
+
+        // Act
+        var result = await handler.Handle(
+            new GetCoursesQuery(ProgramId: program.Id, PageNumber: 1, PageSize: 10),
+            CancellationToken.None);
+
+        // Assert
+        var course = Assert.Single(result.Items);
+        Assert.Equal(45, course.TotalCapacity);
+        Assert.Equal(1, course.ActiveEnrollmentsCount);
+        Assert.Equal(2, course.SessionsCount);
+        Assert.Equal(1, course.UpcomingSessionsCount);
+        Assert.Equal(1, course.ClassesMissingMentorCount);
+        Assert.Equal(1, course.ClassesMissingScheduleCount);
+        Assert.Equal(1, course.OperationalClassesCount);
+        Assert.Equal(new DateOnly(2026, 10, 1), course.NextSessionDate);
+        Assert.Equal(new TimeOnly(18, 30), course.NextSessionStartTime);
+    }
 }

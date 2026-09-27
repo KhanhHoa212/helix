@@ -124,4 +124,36 @@ public class SetUserStatusCommandHandlerTests
         // Assert
         Assert.Equal("Status: Active -> Inactive", _auditScopeMock.Object.Current!.Details);
     }
+
+    [Fact]
+    public async Task Handle_ActivatingUser_ClearsLockoutStateAndFailedLoginAttempts()
+    {
+        // Arrange
+        var lockedUser = new User
+        {
+            Id = 2,
+            FullName = "Student",
+            Email = "student@helix.com",
+            Role = UserRole.Student,
+            Status = UserStatus.Inactive,
+            FailedLoginAttempts = 5,
+            LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(25)
+        };
+
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active },
+            lockedUser
+        });
+        var handler = CreateHandler(currentUserId: "1");
+
+        // Act
+        var result = await handler.Handle(new SetUserStatusCommand(2, UserStatus.Active), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(UserStatus.Active, result.Status);
+        Assert.Equal(0, lockedUser.FailedLoginAttempts);
+        Assert.Null(lockedUser.LockoutEnd);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

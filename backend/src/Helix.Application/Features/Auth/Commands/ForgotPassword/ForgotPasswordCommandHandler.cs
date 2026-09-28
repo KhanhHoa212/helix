@@ -40,8 +40,8 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
 
-        // BR-04: Do not reveal whether the email exists or whether it has a password set.
-        if (user is null || string.IsNullOrEmpty(user.PasswordHash))
+        // BR-04: Do not reveal whether the email exists.
+        if (user is null)
         {
             return new ForgotPasswordResult(true, GenericSuccessMessage);
         }
@@ -61,6 +61,9 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
                 user.FullName, user.Email, resetUrl);
 
             await _emailService.SendEmailAsync(user.Email, subject, body, cancellationToken);
+            _logger.LogInformation(
+                "Password reset link generated for user {UserId} ({Email}): {ResetUrl}",
+                user.Id, user.Email, resetUrl);
         }
         catch (Exception ex)
         {

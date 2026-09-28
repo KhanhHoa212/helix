@@ -88,12 +88,13 @@ public class ForgotPasswordCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenUserHasEmptyPasswordHash_ReturnsGenericSuccessMessageWithoutSendingEmail()
+    public async Task Handle_WhenUserHasEmptyPasswordHash_GeneratesTokenAndSendsEmail()
     {
-        // Arrange — User registered with Google SSO only (no local password)
+        // Arrange — User registered with Google SSO only (no local password yet)
         var user = new User
         {
             Id = 11,
+            FullName = "Google User",
             Email = "google-only@helix.local",
             PasswordHash = null,
             GoogleId = "google-123",
@@ -101,6 +102,7 @@ public class ForgotPasswordCommandHandlerTests
         };
 
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var command = new ForgotPasswordCommand("google-only@helix.local");
 
@@ -110,9 +112,14 @@ public class ForgotPasswordCommandHandlerTests
         // Assert
         Assert.True(result.Success);
         Assert.Contains("If your email is registered", result.Message);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        Assert.NotNull(user.PasswordResetToken);
+        Assert.NotNull(user.PasswordResetTokenExpiresAt);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         _emailMock.Verify(e => e.SendEmailAsync(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            "google-only@helix.local",
+            It.Is<string>(s => s.Contains("Đặt lại mật khẩu")),
+            It.Is<string>(b => b.Contains(user.PasswordResetToken)),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

@@ -132,6 +132,40 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
         }
     }
 
+    public async Task<string> CopyFileAsync(
+        string sourceFileUrl,
+        string destinationFileName,
+        CancellationToken cancellationToken = default)
+    {
+        var sourceKey = ExtractKey(sourceFileUrl);
+        if (string.IsNullOrWhiteSpace(sourceKey))
+        {
+            throw new ArgumentException("Source file URL/key cannot be empty.", nameof(sourceFileUrl));
+        }
+
+        if (string.IsNullOrWhiteSpace(destinationFileName))
+        {
+            throw new ArgumentException("Destination file name cannot be empty.", nameof(destinationFileName));
+        }
+
+        var destinationKey = BuildStorageKey(destinationFileName);
+        var request = new CopyObjectRequest
+        {
+            SourceBucket = _options.BucketName,
+            SourceKey = sourceKey,
+            DestinationBucket = _options.BucketName,
+            DestinationKey = destinationKey
+        };
+
+        _logger.LogInformation(
+            "Copying R2 object {SourceKey} to {DestinationKey} in bucket {Bucket}",
+            sourceKey,
+            destinationKey,
+            _options.BucketName);
+        await _s3Client.CopyObjectAsync(request, cancellationToken);
+        return destinationKey;
+    }
+
     public async Task<bool> DeleteFileAsync(string fileUrl, CancellationToken cancellationToken = default)
     {
         var key = ExtractKey(fileUrl);

@@ -66,7 +66,8 @@ public static class DependencyInjection
             .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(Roles.Admin, "Admin"))
             .AddPolicy(Policies.CoordinatorOrAbove, policy => policy.RequireRole(Roles.Admin, "Admin", Roles.Coordinator, "Coordinator"))
             .AddPolicy(Policies.MentorOrAbove, policy => policy.RequireRole(Roles.Admin, "Admin", Roles.Coordinator, "Coordinator", Roles.Mentor, "Mentor"))
-            .AddPolicy(Policies.StudentOrAbove, policy => policy.RequireRole(Roles.Admin, "Admin", Roles.Coordinator, "Coordinator", Roles.Mentor, "Mentor", Roles.Student, "Student"));
+            .AddPolicy(Policies.StudentOrAbove, policy => policy.RequireRole(Roles.Admin, "Admin", Roles.Coordinator, "Coordinator", Roles.Mentor, "Mentor", Roles.Student, "Student"))
+            .AddPolicy(Policies.StudentImportsRead, policy => policy.RequireRole(Roles.Admin, Roles.Coordinator, Roles.HopeSchoolRepresentative));
 
         // Services
         services.AddScoped<IIdentityService, IdentityService>();
@@ -105,6 +106,9 @@ public static class DependencyInjection
         // SmtpEmailService throws a clear error at send-time when unconfigured.
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
         services.AddScoped<IEmailService, SmtpEmailService>();
+        services.AddSingleton<StudentImportEmailDispatcher>();
+        services.AddSingleton<IStudentImportEmailDispatcher>(provider => provider.GetRequiredService<StudentImportEmailDispatcher>());
+        services.AddHostedService(provider => provider.GetRequiredService<StudentImportEmailDispatcher>());
 
         return services;
     }

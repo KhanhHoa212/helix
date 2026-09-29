@@ -31,6 +31,8 @@ const routes = [
   "/admin/users",
   "/admin/users/new",
   "/admin/users/import",
+  "/admin/import-reviews",
+  "/admin/import-reviews/1",
   "/admin/config",
   "/admin/timetable",
   "/admin/audit",
@@ -48,6 +50,8 @@ const routes = [
   "/coordinator/classes/1/schedule",
   "/coordinator/classes/1/mentor",
   "/coordinator/enrollment",
+  "/coordinator/import-reviews",
+  "/coordinator/import-reviews/1",
   "/coordinator/sessions",
   "/coordinator/timetable",
   "/mentor",
@@ -72,6 +76,9 @@ const routes = [
   "/student/ai",
   "/student/assessments",
   "/hope-school",
+  "/hope-school/import",
+  "/hope-school/import/history",
+  "/hope-school/import/history/1",
   "/student/wallet",
   "/student/ai/session",
 ];
@@ -117,14 +124,20 @@ async function render(path) {
   return new Response(stream).text();
 }
 
+const failures = [];
 for (const route of routes) {
-  const markup = await render(route);
-  if (!markup || markup.length < 100)
-    throw new Error(`Empty SSR output for ${route}`);
-  if (vietnameseText.test(markup))
-    throw new Error(`Vietnamese UI text found in ${route}`);
-  if (mojibakeText.test(markup)) throw new Error(`Mojibake found in ${route}`);
-  console.log(`OK ${route} ${markup.length}`);
+  try {
+    const markup = await render(route);
+    if (!markup || markup.length < 100)
+      throw new Error(`Empty SSR output for ${route}`);
+    if (vietnameseText.test(markup))
+      throw new Error(`Vietnamese UI text found in ${route}`);
+    if (mojibakeText.test(markup))
+      throw new Error(`Mojibake found in ${route}`);
+    console.log(`OK ${route} ${markup.length}`);
+  } catch (error) {
+    failures.push({ route, error: error.message });
+  }
 }
 
 async function writePreview(path, filename, title) {
@@ -155,3 +168,7 @@ await writePreview(
   "HELIX Grading Preview",
 );
 await vite.close();
+if (failures.length) {
+  console.error(JSON.stringify({ failures }, null, 2));
+  process.exitCode = 1;
+}

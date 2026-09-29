@@ -1,0 +1,287 @@
+import { useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import {
+  Button,
+  DataTable,
+  Field,
+  InlineNotice,
+  Modal,
+  PageHeader,
+  buttonClassName,
+} from "@/components/ui";
+import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
+import {
+  useImportBatch,
+  useReviewImportBatch,
+} from "@/features/student-imports/hooks/useStudentImports";
+import ImportBatchStatusBadge from "@/features/student-imports/components/ImportBatchStatusBadge";
+import ImportRequestError from "@/features/student-imports/components/ImportRequestError";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { formatDateTime } from "@/shared/utils/date";
+
+export default function ImportBatchDetailView({
+  basePath,
+  review = false,
+}: {
+  basePath: string;
+  review?: boolean;
+}) {
+  const { id: routeId } = useParams();
+  const id = Number(routeId);
+  const location = useLocation();
+  const query = useImportBatch(id);
+  const mutation = useReviewImportBatch(id);
+  const [dialog, setDialog] = useState<"approve" | "reject" | null>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const [conflict, setConflict] = useState(false);
+  const actionInFlight = useRef(false);
+  const state = location.state as { importListSearch?: unknown } | null;
+  const listSearch =
+    typeof state?.importListSearch === "string" &&
+    state.importListSearch.startsWith("?")
+      ? state.importListSearch
+      : "";
+  const back = (
+    <Link
+      to={`${basePath}${listSearch}`}
+      className={buttonClassName({ variant: "secondary" })}
+    >
+      Back to imports
+    </Link>
+  );
+
+  async function decide(action: "approve" | "reject") {
+    const batch = query.data;
+    if (
+      !batch ||
+      batch.status !== "Pending" ||
+      actionInFlight.current ||
+      conflict
+    )
+      return;
+    if (action === "reject" && (!reason.trim() || reason.trim().length > 500))
+      return;
+    actionInFlight.current = true;
+    setError(null);
+    try {
+      await mutation.mutateAsync({
+        action,
+        expectedUpdatedAt: batch.updatedAt,
+        rejectionReason: reason.trim(),
+      });
+      setDialog(null);
+      setReason("");
+      toast.success(
+        action === "approve"
+          ? "Import approved. Student accounts created."
+          : "Import rejected. The representative can view your reason.",
+      );
+    } catch (cause) {
+      setError(cause);
+      if (normalizeApiError(cause).status === 409) {
+        setDialog(null);
+        setConflict(true);
+        void query.refetch();
+      }
+    } finally {
+      actionInFlight.current = false;
+    }
+  }
+
+  async function reload() {
+    const result = await query.refetch();
+    if (!result.isError) {
+      setConflict(false);
+      setError(null);
+    }
+  }
+
+  if (!Number.isSafeInteger(id) || id < 1)
+    return (
+      <div className="space-y-4">
+        {back}
+        <ErrorState error={{ message: "This import batch does not exist." }} />
+      </div>
+    );
+  if (query.isPending) return <LoadingState label="Loading import details…" />;
+  if (query.isError)
+    return (
+      <div className="space-y-4">
+        {back}
+        <ErrorState
+          error={normalizeApiError(query.error)}
+          onRetry={() => void query.refetch()}
+        />
+      </div>
+    );
+  const batch = query.data;
+  const busy = mutation.isPending;
+
+  return (
+    <div className="space-y-5">
+      {back}
+      <PageHeader
+        eyebrow={`IMPORT #${batch.id}`}
+        title={batch.fileName || `Student import #${batch.id}`}
+        badge={<ImportBatchStatusBadge status={batch.status} />}
+        description={`${batch.totalRecords} students · Submitted by ${batch.submittedByName} on ${formatDateTime(batch.createdAt)}`}
+      />
+      {error && !dialog ? <ImportRequestError error={error} /> : null}
+      {conflict && (
+        <InlineNotice tone="warning" title="Review could not be completed">
+          This batch or its student data changed. Read the latest details and
+          resolve the reported conflict before trying again.
+        </InlineNotice>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button
+          variant="secondary"
+          disabled={query.isFetching || busy}
+          onClick={() => void reload()}
+        >
+          Reload latest details
+        </Button>
+        {review && batch.status === "Pending" && (
+          <>
+            <Button
+              disabled={busy || conflict || query.isFetching}
+              onClick={() => {
+                setError(null);
+                setDialog("approve");
+              }}
+            >
+              Approve import
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy || conflict || query.isFetching}
+              onClick={() => {
+                setError(null);
+                setDialog("reject");
+              }}
+            >
+              Reject import
+            </Button>
+          </>
+        )}
+      </div>
+      {batch.status === "Pending" && (
+        <InlineNotice title="Awaiting review">
+          No student accounts have been created from this batch. The submitted
+          list is read-only.
+        </InlineNotice>
+      )}
+      {batch.status === "Approved" && (
+        <InlineNotice tone="success" title="Import approved">
+          Student accounts were created. Students must activate their accounts;
+          enrollment and class placement are handled separately by the
+          Coordinator.
+        </InlineNotice>
+      )}
+      {batch.reviewedAt && (
+        <p className="text-sm text-ink-muted">
+          Reviewed by {batch.reviewedByName || "a reviewer"} on{" "}
+          {formatDateTime(batch.reviewedAt)}.
+        </p>
+      )}
+      {batch.status === "Rejected" && (
+        <InlineNotice tone="danger" title="Reason for rejection">
+          {batch.rejectionReason || "No reason was provided."}
+        </InlineNotice>
+      )}
+      {!review && batch.status === "Rejected" && (
+        <Link className={buttonClassName()} to="/hope-school/import">
+          Upload a corrected list
+        </Link>
+      )}
+      <section
+        className="max-h-[32rem] overflow-auto rounded-xl border border-line bg-white"
+        aria-label="Submitted students"
+      >
+        <DataTable
+          rows={batch.rows}
+          rowKey="id"
+          columns={[
+            { key: "sourceRowNumber", label: "Excel row" },
+            { key: "fullName", label: "Full name" },
+            { key: "email", label: "Email" },
+            { key: "phone", label: "Phone", render: (row) => row.phone || "—" },
+            ...(batch.status === "Approved"
+              ? [{ key: "createdUserId", label: "Account ID" }]
+              : []),
+          ]}
+        />
+      </section>
+      <Modal
+        open={dialog === "approve"}
+        title="Approve this student import?"
+        description={`Create ${batch.totalRecords} student accounts awaiting activation. This does not enroll or place students in classes.`}
+        onClose={busy ? undefined : () => setDialog(null)}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setDialog(null)}
+            >
+              Cancel
+            </Button>
+            <Button disabled={busy} onClick={() => void decide("approve")}>
+              {busy ? "Approving…" : "Confirm approval"}
+            </Button>
+          </>
+        }
+      >
+        {error ? (
+          <ImportRequestError error={error} />
+        ) : (
+          <p className="text-sm text-ink-muted">
+            Approve the entire submitted list of {batch.totalRecords} students.
+          </p>
+        )}
+      </Modal>
+      <Modal
+        open={dialog === "reject"}
+        title="Reject student import"
+        description="Explain what the representative needs to correct. The submitted batch will remain in history."
+        onClose={busy ? undefined : () => setDialog(null)}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setDialog(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy || !reason.trim() || reason.trim().length > 500}
+              onClick={() => void decide("reject")}
+            >
+              {busy ? "Rejecting…" : "Confirm rejection"}
+            </Button>
+          </>
+        }
+      >
+        {error ? <ImportRequestError error={error} /> : null}
+        <Field
+          label="Rejection reason"
+          required
+          hint={`${reason.length}/500 characters`}
+        >
+          <textarea
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={500}
+            rows={5}
+            disabled={busy}
+            className="w-full rounded-md border border-line bg-white p-3 text-sm text-ink"
+          />
+        </Field>
+      </Modal>
+    </div>
+  );
+}

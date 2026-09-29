@@ -67,6 +67,7 @@ const navByRole: Record<PortalKey, NavItem[]> = {
       ],
     },
     { to: "/admin/audit", label: "Audit trail", icon: ScrollText },
+    { to: "/admin/import-reviews", label: "Import reviews", icon: FileCheck2 },
     { to: "/admin/timetable", label: "System schedule", icon: CalendarDays },
     { to: "/admin/config", label: "System settings", icon: Settings },
   ],
@@ -75,6 +76,11 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     { to: "/coordinator/programs", label: "Programs", icon: Layers3 },
     { to: "/coordinator/courses", label: "Courses", icon: BookOpen },
     { to: "/coordinator/classes", label: "Classes", icon: School },
+    {
+      to: "/coordinator/import-reviews",
+      label: "Import reviews",
+      icon: FileCheck2,
+    },
     {
       to: "/coordinator/sessions",
       label: "Sessions",
@@ -98,6 +104,25 @@ const navByRole: Record<PortalKey, NavItem[]> = {
   ],
   "hope-school": [
     { to: "/hope-school", label: "Overview", icon: LayoutDashboard },
+    {
+      to: "/hope-school/import/history",
+      label: "Student imports",
+      icon: FileSpreadsheet,
+      children: [
+        {
+          to: "/hope-school/import",
+          label: "Import students",
+          icon: FileSpreadsheet,
+          description: "Submit a student list for review",
+        },
+        {
+          to: "/hope-school/import/history",
+          label: "Import history",
+          icon: ClipboardCheck,
+          description: "Track submitted lists and decisions",
+        },
+      ],
+    },
   ],
 };
 
@@ -221,7 +246,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-label="Primary navigation"
           >
             {nav.map((item) => {
-              const hasChildren = Boolean(item.children && item.children.length > 0);
+              const hasChildren = Boolean(
+                item.children && item.children.length > 0,
+              );
               const isItemActive =
                 location.pathname === item.to ||
                 (item.to !== `/${role}` &&
@@ -239,7 +266,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
               if (hasChildren) {
                 return (
-                  <div key={item.to} className="group relative flex items-stretch">
+                  <div
+                    key={item.to}
+                    className="group relative flex items-stretch"
+                  >
                     <NavLink
                       to={item.to}
                       end={false}
@@ -271,6 +301,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                             <NavLink
                               key={child.to}
                               to={child.to}
+                              end={child.to === "/hope-school/import"}
                               className={cn(
                                 "group/item flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-xs no-underline transition-colors hover:bg-brand-50/80",
                                 isChildActive
@@ -459,7 +490,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 (to !== `/${role}` && location.pathname.startsWith(to)) ||
                 (to === "/student/sessions" &&
                   location.pathname === "/student/timetable") ||
-                Boolean(hasChildren && children?.some((c) => location.pathname === c.to || location.pathname.startsWith(c.to)));
+                Boolean(
+                  hasChildren &&
+                    children?.some(
+                      (c) =>
+                        location.pathname === c.to ||
+                        location.pathname.startsWith(c.to),
+                    ),
+                );
 
               return (
                 <div key={to} className="border-b border-line">
@@ -484,6 +522,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                         <NavLink
                           key={child.to}
                           to={child.to}
+                          end={child.to === "/hope-school/import"}
                           onClick={() => setMobileOpen(false)}
                           className={({ isActive }) =>
                             cn(

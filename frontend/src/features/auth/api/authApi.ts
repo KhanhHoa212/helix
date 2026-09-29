@@ -46,4 +46,24 @@ export const authApi = {
       setAccessToken(null);
     }
   },
+  async forgotPassword(email: string, config: ApiRequestConfig = {}) {
+    const { data } = await client.post<{ success: boolean; message: string }>(
+      "/auth/forgot-password",
+      { email },
+      config,
+    );
+    return data;
+  },
+  async resetPassword(
+    token: string,
+    newPassword: string,
+    config: ApiRequestConfig = {},
+  ) {
+    const { data } = await client.post<{ success: boolean; message: string }>(
+      "/auth/reset-password",
+      { token, newPassword },
+      config,
+    );
+    return data;
+  },
 };

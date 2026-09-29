@@ -1,0 +1,79 @@
+using Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
+using Helix.Application.Features.StudentImports.Commands.RejectImportBatch;
+using Helix.Application.Features.StudentImports.Commands.SubmitImportBatch;
+using Helix.Application.Features.StudentImports.Queries.GenerateStudentImportTemplate;
+using Helix.Application.Features.StudentImports.Queries.GetImportBatchDetail;
+using Helix.Application.Features.StudentImports.Queries.GetImportBatches;
+using Helix.Application.Features.StudentImports.Queries.ValidateStudentImport;
+using Helix.Domain.Enums;
+using Helix.Shared.Constants;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using ValidationException = Helix.Application.Common.Exceptions.ValidationException;
+
+namespace Helix.API.Controllers;
+
+public record ApproveStudentImportRequest(DateTimeOffset ExpectedUpdatedAt);
+public record RejectStudentImportRequest(DateTimeOffset ExpectedUpdatedAt, string RejectionReason);
+
+[Route("api/student-imports")]
+[Authorize(Policy = Policies.StudentImportsRead)]
+public class StudentImportsController : BaseApiController
+{
+    private readonly ISender _sender;
+
+    public StudentImportsController(ISender sender) => _sender = sender;
+
+    [HttpGet("template")]
+    [Authorize(Roles = Roles.HopeSchoolRepresentative)]
+    public async Task<IActionResult> DownloadTemplate(CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new GenerateStudentImportTemplateQuery(), cancellationToken);
+        return File(result.FileBytes, result.ContentType, result.FileName);
+    }
+
+    [HttpPost("validate")]
+    [Authorize(Roles = Roles.HopeSchoolRepresentative)]
+    [RequestSizeLimit(6 * 1024 * 1024)] // Allow multipart overhead around a file capped at 5 MB.
+    public async Task<IActionResult> ValidateFile([FromForm] IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+            throw new ValidationException("file", "Upload an Excel file containing student rows.");
+        if (file.Length > 5 * 1024 * 1024)
+            throw new ValidationException("file", "The file must not exceed 5 MB.");
+        if (!string.Equals(Path.GetExtension(file.FileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
+            throw new ValidationException("file", "Only .xlsx files are supported. Download the provided template.");
+        await using var stream = file.OpenReadStream();
+        return Ok(await _sender.Send(new ValidateStudentImportQuery(stream), cancellationToken));
+    }
+
+    [HttpPost("submit")]
+    [Authorize(Roles = Roles.HopeSchoolRepresentative)]
+    public async Task<IActionResult> Submit([FromBody] SubmitImportBatchCommand command, CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(command, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetBatches(
+        [FromQuery] ImportBatchStatus? status, [FromQuery] string? searchTerm,
+        [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+        => Ok(await _sender.Send(new GetImportBatchesQuery(status, searchTerm, pageNumber, pageSize), cancellationToken));
+
+    [HttpGet("{id:long}")]
+    public async Task<IActionResult> GetDetail(long id, CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new GetImportBatchDetailQuery(id), cancellationToken));
+
+    [HttpPost("{id:long}/approve")]
+    [Authorize(Policy = Policies.CoordinatorOrAbove)]
+    public async Task<IActionResult> Approve(long id, [FromBody] ApproveStudentImportRequest request, CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new ApproveImportBatchCommand(id, request.ExpectedUpdatedAt), cancellationToken));
+
+    [HttpPost("{id:long}/reject")]
+    [Authorize(Policy = Policies.CoordinatorOrAbove)]
+    public async Task<IActionResult> Reject(long id, [FromBody] RejectStudentImportRequest request, CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new RejectImportBatchCommand(id, request.ExpectedUpdatedAt, request.RejectionReason), cancellationToken));
+}

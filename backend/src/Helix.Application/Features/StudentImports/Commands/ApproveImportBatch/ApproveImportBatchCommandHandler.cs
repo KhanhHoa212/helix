@@ -1,0 +1,101 @@
+using System.Security.Cryptography;
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.StudentImports.DTOs;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
+
+public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBatchCommand, ImportBatchDetailDto>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
+    private readonly IAuditScope _auditScope;
+    private readonly IStudentImportEmailDispatcher _emailDispatcher;
+    private readonly ILogger<ApproveImportBatchCommandHandler> _logger;
+
+    public ApproveImportBatchCommandHandler(
+        IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock,
+        IAuditScope auditScope, IStudentImportEmailDispatcher emailDispatcher,
+        ILogger<ApproveImportBatchCommandHandler>? logger = null)
+    {
+        _context = context;
+        _currentUser = currentUser;
+        _clock = clock;
+        _auditScope = auditScope;
+        _emailDispatcher = emailDispatcher;
+        _logger = logger ?? NullLogger<ApproveImportBatchCommandHandler>.Instance;
+    }
+
+    public async Task<ImportBatchDetailDto> Handle(ApproveImportBatchCommand request, CancellationToken cancellationToken)
+    {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        StudentImportAccess.RequireReviewer(actor);
+        var batch = await _context.ImportBatches.Include(item => item.Rows)
+            .SingleOrDefaultAsync(item => item.Id == request.BatchId, cancellationToken)
+            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId);
+        if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
+            throw new ConflictException("The batch has already been reviewed or changed. Refresh and try again.");
+
+        var emails = batch.Rows.Select(row => row.Email).ToList();
+        if (await _context.Users.AsNoTracking().AnyAsync(user => emails.Contains(user.Email.ToLower()), cancellationToken))
+            throw new ConflictException("A student email already has an account. Reject this batch and request a corrected submission.");
+
+        var now = new DateTimeOffset(_clock.UtcNow);
+        var users = new List<User>(batch.Rows.Count);
+        foreach (var row in batch.Rows)
+        {
+            var user = new User
+            {
+                FullName = row.FullName, Email = row.Email, Phone = row.Phone,
+                Role = UserRole.Student, Status = UserStatus.Pending, PasswordHash = null,
+                ActivationToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))
+                    .Replace('+', '-').Replace('/', '_').TrimEnd('='),
+                ActivationTokenExpiresAt = now.AddHours(72)
+            };
+            users.Add(user);
+            row.CreatedUser = user;
+            row.PendingEmail = null;
+        }
+
+        batch.Status = ImportBatchStatus.Approved;
+        batch.ReviewedById = actor.Id;
+        batch.ReviewedAt = now;
+        batch.RejectionReason = null;
+        _auditScope.Enrich(batch.Id.ToString(), $"Student accounts created: {users.Count}; status: Approved.");
+        try
+        {
+            await _context.ExecuteInTransactionAsync(async transactionToken =>
+            {
+                _context.Users.AddRange(users);
+                await _context.SaveChangesAsync(transactionToken);
+            }, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new ConflictException("The batch was reviewed by another request. Refresh and try again.", exception);
+        }
+
+        // Only enqueue after the transaction committed. Delivery is explicitly best-effort.
+        try
+        {
+            _emailDispatcher.Queue(users.Select(user => new StudentImportActivationEmail(
+                user.Id, user.FullName, user.Email, user.ActivationToken!)).ToList());
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Activation delivery could not be queued for import batch {BatchId}. Admin resend is available.", batch.Id);
+        }
+
+        return await _context.ImportBatches.AsNoTracking().Where(item => item.Id == batch.Id)
+            .Select(ImportBatchProjection.Detail).SingleAsync(cancellationToken);
+    }
+}

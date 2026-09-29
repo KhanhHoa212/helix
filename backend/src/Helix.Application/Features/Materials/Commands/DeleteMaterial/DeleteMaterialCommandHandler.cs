@@ -34,10 +34,13 @@ public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialComman
         }
 
         var material = await _context.Materials
+            .Include(item => item.Class)
             .SingleOrDefaultAsync(
-                item => item.Id == request.MaterialId && item.UploadedBy == actor.Id,
+                item => item.Id == request.MaterialId,
                 cancellationToken);
-        if (material is null)
+        if (material is null
+            || material.UploadedBy != actor.Id
+                && material.Class?.MentorId != actor.Id)
         {
             throw new NotFoundException(nameof(Material), request.MaterialId);
         }

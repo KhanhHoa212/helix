@@ -50,7 +50,7 @@ public class DeleteMaterialTests
     public async Task Handle_WhenMaterialBelongsToAnotherMentor_ThrowsNotFoundWithoutMutation()
     {
         // Arrange
-        var fixture = CreateFixture(FileType.Pdf, ownerId: 8);
+        var fixture = CreateFixture(FileType.Pdf, ownerId: 8, assignedMentorId: 8);
 
         // Act
         var exception = await Record.ExceptionAsync(() => fixture.Handler.Handle(
@@ -65,6 +65,19 @@ public class DeleteMaterialTests
         fixture.Storage.Verify(
             service => service.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenMaterialWasCopiedByAnotherMentor_AllowsAssignedClassMentorToDelete()
+    {
+        var fixture = CreateFixture(FileType.Pdf, ownerId: 8, assignedMentorId: 2);
+
+        await fixture.Handler.Handle(new DeleteMaterialCommand(7), CancellationToken.None);
+
+        Assert.Empty(fixture.Materials);
+        fixture.Storage.Verify(
+            service => service.DeleteFileAsync("materials/lesson.pdf", It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -101,7 +114,10 @@ public class DeleteMaterialTests
         Assert.False(result.IsValid);
     }
 
-    private static Fixture CreateFixture(FileType fileType, long ownerId)
+    private static Fixture CreateFixture(
+        FileType fileType,
+        long ownerId,
+        long? assignedMentorId = null)
     {
         var mentor = new User
         {
@@ -119,7 +135,8 @@ public class DeleteMaterialTests
                 FileUrl = fileType == FileType.Link ? "https://example.com/lesson" : "materials/lesson.pdf",
                 SkillAreaId = 1,
                 ClassId = 10,
-                UploadedBy = ownerId
+                UploadedBy = ownerId,
+                Class = new Class { Id = 10, MentorId = assignedMentorId ?? ownerId }
             }
         };
         var materialSet = MockDbSetFactory.Create(materials);

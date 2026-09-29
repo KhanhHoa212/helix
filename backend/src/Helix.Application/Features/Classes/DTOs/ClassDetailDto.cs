@@ -44,5 +44,6 @@ public record ClassDetailDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<SessionSummaryDto> UpcomingSessions,
-    IReadOnlyList<ClassScheduleSlotDto>? ScheduleSlots = null
+    IReadOnlyList<ClassScheduleSlotDto>? ScheduleSlots,
+    bool CanDeletePermanently
 );

@@ -28,5 +28,9 @@ public interface IApplicationDbContext
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }
 
+    Task ExecuteInTransactionAsync(
+        Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

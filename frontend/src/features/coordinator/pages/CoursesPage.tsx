@@ -2,16 +2,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Archive,
   BookOpen,
   CalendarClock,
   CircleDashed,
+  Copy,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
 import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
+import DuplicateCourseDialog from "@/features/coordinator/components/DuplicateCourseDialog";
 import {
   Button,
   EmptyState,
@@ -66,8 +70,12 @@ function getCoursePalette(id: number) {
 
 type CourseFormSource = Pick<
   Course,
-  "id" | "programId" | "name" | "level" | "goal" | "description" | "status"
+  "id" | "programId" | "name" | "level" | "goal" | "description"
 >;
+type CourseLifecycleAction = {
+  course: Course;
+  type: "archive" | "restore" | "delete";
+};
 const courseStatuses = [
   { value: "", label: "All courses" },
   { value: "Active", label: "Active" },
@@ -146,7 +154,9 @@ export default function CoursesPage() {
   const [editing, setEditing] = useState<CourseFormSource | "new" | null>(
     searchParams.get("create") === "1" ? "new" : null,
   );
-  const [removing, setRemoving] = useState<Course | null>(null);
+  const [lifecycleAction, setLifecycleAction] =
+    useState<CourseLifecycleAction | null>(null);
+  const [duplicating, setDuplicating] = useState<Course | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const openForm = (course?: CourseFormSource) => {
@@ -216,13 +226,28 @@ export default function CoursesPage() {
       setSearchParams(next, { replace: true });
     }
   };
-  const remove = async () => {
-    if (!removing || busy) return;
+  const applyLifecycleAction = async () => {
+    if (!lifecycleAction || busy) return;
     setBusy(true);
     try {
-      await coursesApi.delete(removing.id);
-      setRemoving(null);
-      setFeedback({ tone: "success", text: "Course archived." });
+      if (lifecycleAction.type === "archive") {
+        await coursesApi.archive(lifecycleAction.course.id);
+      } else if (lifecycleAction.type === "restore") {
+        await coursesApi.restore(lifecycleAction.course.id);
+      } else {
+        await coursesApi.deletePermanently(lifecycleAction.course.id);
+      }
+      const completedAction = lifecycleAction.type;
+      setLifecycleAction(null);
+      setFeedback({
+        tone: "success",
+        text:
+          completedAction === "archive"
+            ? "Course archived."
+            : completedAction === "restore"
+              ? "Course restored."
+              : "Unused course permanently deleted.",
+      });
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: coordinatorQueryKeys.courses.all,
@@ -515,24 +540,63 @@ export default function CoursesPage() {
 
                         {/* Actions */}
                         <div className="flex justify-end">
-                          {course.status !== "Archived" && (
-                            <ActionMenu
-                              label={`Actions for ${course.name}`}
-                              items={[
-                                {
-                                  label: "Edit course",
-                                  icon: Pencil,
-                                  onSelect: () => openForm(course),
-                                },
-                                {
-                                  label: "Archive course",
-                                  icon: Trash2,
-                                  tone: "danger",
-                                  onSelect: () => setRemoving(course),
-                                },
-                              ]}
-                            />
-                          )}
+                          <ActionMenu
+                            label={`Actions for ${course.name}`}
+                            items={[
+                              ...(course.status !== "Archived"
+                                ? [
+                                    {
+                                      label: "Edit course",
+                                      icon: Pencil,
+                                      onSelect: () => openForm(course),
+                                    },
+                                  ]
+                                : []),
+                              {
+                                label: "Duplicate course",
+                                icon: Copy,
+                                onSelect: () => setDuplicating(course),
+                              },
+                              ...(course.status !== "Archived"
+                                ? [
+                                    {
+                                      label: "Archive course",
+                                      icon: Archive,
+                                      tone: "danger" as const,
+                                      onSelect: () =>
+                                        setLifecycleAction({
+                                          course,
+                                          type: "archive",
+                                        }),
+                                    },
+                                  ]
+                                : [
+                                    {
+                                      label: "Restore course",
+                                      icon: RotateCcw,
+                                      onSelect: () =>
+                                        setLifecycleAction({
+                                          course,
+                                          type: "restore",
+                                        }),
+                                    },
+                                  ]),
+                              ...(course.classesCount === 0
+                                ? [
+                                    {
+                                      label: "Delete permanently",
+                                      icon: Trash2,
+                                      tone: "danger" as const,
+                                      onSelect: () =>
+                                        setLifecycleAction({
+                                          course,
+                                          type: "delete",
+                                        }),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
                         </div>
                       </div>
                     );
@@ -577,14 +641,43 @@ export default function CoursesPage() {
         }
       />
       <ConfirmDialog
-        open={Boolean(removing)}
-        title="Archive course?"
-        description="The course will no longer be active. Existing records are retained."
-        confirmLabel="Archive course"
+        open={Boolean(lifecycleAction)}
+        title={
+          lifecycleAction?.type === "archive"
+            ? "Archive course?"
+            : lifecycleAction?.type === "restore"
+              ? "Restore course?"
+              : "Delete unused course permanently?"
+        }
+        description={
+          lifecycleAction?.type === "archive"
+            ? "The course will become read-only in the workspace. Active enrollments and Upcoming or In Progress classes must be resolved first. Existing records are retained."
+            : lifecycleAction?.type === "restore"
+              ? "The course will become active again. Its parent program must not be archived."
+              : "This permanently removes the course and cannot be undone. Only a course with no classes can be deleted."
+        }
+        confirmLabel={
+          lifecycleAction?.type === "archive"
+            ? "Archive course"
+            : lifecycleAction?.type === "restore"
+              ? "Restore course"
+              : "Delete permanently"
+        }
+        tone={lifecycleAction?.type === "restore" ? "primary" : "danger"}
         busy={busy}
-        onCancel={() => setRemoving(null)}
-        onConfirm={remove}
+        onCancel={() => setLifecycleAction(null)}
+        onConfirm={applyLifecycleAction}
       />
+      {duplicating ? (
+        <DuplicateCourseDialog
+          open
+          sourceCourse={duplicating}
+          onClose={() => setDuplicating(null)}
+          onDuplicated={(result) =>
+            navigate(coordinatorRoutes.course(result.createdCourseId))
+          }
+        />
+      ) : null}
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
           {feedback.text}

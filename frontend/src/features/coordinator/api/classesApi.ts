@@ -6,6 +6,10 @@ import type {
 } from "@/shared/types/api";
 import type {
   ClassDetail,
+  DuplicateClassInput,
+  DuplicateClassResult,
+  RebuildSessionsInput,
+  RebuildSessionsResult,
   ClassSessionSummary,
   ClassInput,
   ClassListParams,
@@ -35,6 +39,18 @@ export const classesApi = {
     config: ApiRequestConfig = {},
   ): Promise<ClassRecord> =>
     (await client.post<ClassRecord>("/classes", input, config)).data,
+  duplicate: async (
+    id: number,
+    input: DuplicateClassInput,
+    config: ApiRequestConfig = {},
+  ): Promise<DuplicateClassResult> =>
+    (
+      await client.post<DuplicateClassResult>(
+        `/classes/${id}/duplicate`,
+        input,
+        config,
+      )
+    ).data,
   update: async (
     id: number,
     input: ClassInput,
@@ -47,6 +63,12 @@ export const classesApi = {
     config: ApiRequestConfig = {},
   ): Promise<MutationResult> =>
     (await client.delete<MutationResult>(`/classes/${id}`, config)).data,
+  archive: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<MutationResult> =>
+    (await client.post<MutationResult>(`/classes/${id}/archive`, {}, config))
+      .data,
   availableMentors: async (
     params: { classId?: number } = {},
     config: ApiRequestConfig = {},
@@ -83,6 +105,18 @@ export const classesApi = {
     (
       await client.post<ClassSessionSummary[]>(
         `/classes/${id}/generate-sessions`,
+        input,
+        config,
+      )
+    ).data,
+  rebuildSessions: async (
+    id: number,
+    input: RebuildSessionsInput,
+    config: ApiRequestConfig = {},
+  ): Promise<RebuildSessionsResult> =>
+    (
+      await client.post<RebuildSessionsResult>(
+        `/classes/${id}/rebuild-sessions`,
         input,
         config,
       )

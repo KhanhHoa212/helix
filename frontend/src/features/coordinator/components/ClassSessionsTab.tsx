@@ -7,22 +7,18 @@ import {
   CalendarDays,
   ExternalLink,
   Pencil,
-  UserRound,
+  Plus,
+  RefreshCw,
   Video,
   XCircle,
 } from "lucide-react";
-import {
-  Button,
-  Field,
-  Modal,
-  StatusBadge,
-  Tabs,
-} from "@/components/ui";
+import { Button, Field, Modal, StatusBadge, Tabs } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import ActionMenu from "@/components/common/ActionMenu";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import {
   pageCount,
@@ -42,6 +38,7 @@ interface SessionScheduleForm {
   startTime: string;
   endTime: string;
   meetingLink: string;
+  notes: string;
 }
 
 interface ClassSessionsTabProps {
@@ -56,14 +53,16 @@ function NoSessionsState({
   classDetail,
   onGoToSetup,
   onGenerateSessions,
+  onAddSession,
 }: {
   classDetail: ClassDetail;
   onGoToSetup: () => void;
   onGenerateSessions: () => void;
+  onAddSession: () => void;
 }) {
   const hasMentor = Boolean(classDetail.mentor);
   const hasSchedule = Boolean(
-    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length
+    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length,
   );
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
   const operational =
@@ -97,6 +96,13 @@ function NoSessionsState({
             className="mt-4 flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-brand-700 transition-colors"
           >
             <CalendarDays size={15} /> Generate sessions
+          </button>
+          <button
+            type="button"
+            onClick={onAddSession}
+            className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-brand-600 hover:underline"
+          >
+            <Plus size={14} /> Add one session instead
           </button>
         </>
       ) : (
@@ -136,6 +142,15 @@ function NoSessionsState({
           >
             Go to Setup <ArrowRight size={14} />
           </button>
+          {hasBasicInfo && hasMentor && (
+            <button
+              type="button"
+              onClick={onAddSession}
+              className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-brand-600 hover:underline"
+            >
+              <Plus size={14} /> Add a single session
+            </button>
+          )}
         </>
       )}
     </div>
@@ -143,6 +158,86 @@ function NoSessionsState({
 }
 
 // ─── Session row ──────────────────────────────────────────────────────────────
+function SessionEditorFields({
+  form,
+  startDate,
+  endDate,
+  showNotes = false,
+  onChange,
+}: {
+  form: SessionScheduleForm;
+  startDate?: string | null;
+  endDate?: string | null;
+  showNotes?: boolean;
+  onChange: (next: SessionScheduleForm) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      <Field label="Date" required>
+        <input
+          type="date"
+          min={startDate || undefined}
+          max={endDate || undefined}
+          value={form.sessionDate}
+          onChange={(event) =>
+            onChange({ ...form, sessionDate: event.target.value })
+          }
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Start" required>
+          <input
+            type="time"
+            value={form.startTime}
+            onChange={(event) =>
+              onChange({ ...form, startTime: event.target.value })
+            }
+          />
+        </Field>
+        <Field label="End" required>
+          <input
+            type="time"
+            value={form.endTime}
+            onChange={(event) =>
+              onChange({ ...form, endTime: event.target.value })
+            }
+          />
+        </Field>
+      </div>
+      <div className="col-span-2">
+        <Field label="Meeting URL">
+          <input
+            type="url"
+            value={form.meetingLink}
+            placeholder="https://meet.google.com/..."
+            onChange={(event) =>
+              onChange({ ...form, meetingLink: event.target.value })
+            }
+          />
+        </Field>
+      </div>
+      {showNotes && (
+        <div className="col-span-2">
+          <Field label="Notes">
+            <textarea
+              rows={3}
+              value={form.notes}
+              onChange={(event) =>
+                onChange({ ...form, notes: event.target.value })
+              }
+            />
+          </Field>
+        </div>
+      )}
+      {form.startTime && form.endTime && form.startTime >= form.endTime && (
+        <p className="col-span-2 text-[12px] font-medium text-red-600">
+          End time must be later than start time.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function SessionRow({
   session,
   onEdit,
@@ -160,7 +255,7 @@ function SessionRow({
       role="listitem"
       className={cn(
         "group flex items-center gap-4 border-b border-line py-3.5 last:border-0",
-        session.status === "Cancelled" && "opacity-55"
+        session.status === "Cancelled" && "opacity-55",
       )}
     >
       {/* Day number avatar */}
@@ -170,8 +265,8 @@ function SessionRow({
           done
             ? "bg-emerald-50 text-emerald-700"
             : upcoming
-            ? "bg-brand-50 text-brand-800"
-            : "bg-surface-muted text-ink-muted"
+              ? "bg-brand-50 text-brand-800"
+              : "bg-surface-muted text-ink-muted",
         )}
       >
         <span className="text-[16px] font-extrabold leading-none">
@@ -254,12 +349,19 @@ export default function ClassSessionsTab({
   const [sessionPage, setSessionPage] = useState(1);
   const [sessionPageSize, setSessionPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [editingSession, setEditingSession] = useState<Session | null>(null);
-  const [cancellingSession, setCancellingSession] = useState<Session | null>(null);
+  const [creatingSession, setCreatingSession] = useState(false);
+  const [rebuildingSessions, setRebuildingSessions] = useState(false);
+  const [rebuildMeetingLink, setRebuildMeetingLink] = useState("");
+  const [rebuildNotes, setRebuildNotes] = useState("");
+  const [cancellingSession, setCancellingSession] = useState<Session | null>(
+    null,
+  );
   const [sessionForm, setSessionForm] = useState<SessionScheduleForm>({
     sessionDate: "",
     startTime: "",
     endTime: "",
     meetingLink: "",
+    notes: "",
   });
   const [busy, setBusy] = useState(false);
 
@@ -272,7 +374,7 @@ export default function ClassSessionsTab({
           pageNumber: sessionPage,
           pageSize: sessionPageSize,
         },
-        { signal }
+        { signal },
       ),
     [classDetail.id, sessionStatus, sessionPage, sessionPageSize],
     {
@@ -281,7 +383,7 @@ export default function ClassSessionsTab({
         sessionPageSize,
         sessionStatus,
       ]),
-    }
+    },
   );
 
   const refreshSessions = async () => {
@@ -303,24 +405,88 @@ export default function ClassSessionsTab({
       startTime: session.startTime.slice(0, 5),
       endTime: session.endTime.slice(0, 5),
       meetingLink: session.meetingLink || "",
+      notes: session.notes || "",
     });
     setEditingSession(session);
   };
 
-  const saveReschedule = async () => {
-    if (!editingSession || busy) return;
+  const openCreator = () => {
+    const firstSlot = classDetail.scheduleSlots?.[0];
+    setSessionForm({
+      sessionDate: classDetail.startDate || "",
+      startTime: firstSlot?.startTime.slice(0, 5) || "",
+      endTime: firstSlot?.endTime.slice(0, 5) || "",
+      meetingLink: "",
+      notes: "",
+    });
+    setCreatingSession(true);
+  };
+
+  const closeSessionEditor = () => {
+    setEditingSession(null);
+    setCreatingSession(false);
+  };
+
+  const saveSession = async () => {
+    if ((!editingSession && !creatingSession) || busy) return;
+    if (!classDetail.mentor) {
+      onFeedback({
+        tone: "danger",
+        text: "Assign a mentor before adding a session.",
+      });
+      return;
+    }
     setBusy(true);
     try {
-      await sessionsApi.updateSchedule(editingSession.id, {
-        mentorId: editingSession.mentorId,
-        sessionDate: sessionForm.sessionDate,
-        startTime: sessionForm.startTime,
-        endTime: sessionForm.endTime,
-        meetingLink: sessionForm.meetingLink || null,
-        expectedUpdatedAt: editingSession.updatedAt,
+      if (editingSession) {
+        await sessionsApi.updateSchedule(editingSession.id, {
+          mentorId: editingSession.mentorId,
+          sessionDate: sessionForm.sessionDate,
+          startTime: sessionForm.startTime,
+          endTime: sessionForm.endTime,
+          meetingLink: sessionForm.meetingLink || null,
+          expectedUpdatedAt: editingSession.updatedAt,
+        });
+        onFeedback({ tone: "success", text: "Session rescheduled." });
+      } else {
+        await sessionsApi.create({
+          classId: classDetail.id,
+          mentorId: classDetail.mentor.id,
+          sessionDate: sessionForm.sessionDate,
+          startTime: sessionForm.startTime,
+          endTime: sessionForm.endTime,
+          meetingLink: sessionForm.meetingLink || null,
+          notes: sessionForm.notes || null,
+        });
+        onFeedback({ tone: "success", text: "Session added." });
+      }
+      closeSessionEditor();
+      await refreshSessions();
+    } catch (error) {
+      onFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rebuildSchedule = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await classesApi.rebuildSessions(classDetail.id, {
+        expectedClassUpdatedAt: classDetail.updatedAt,
+        meetingLink: rebuildMeetingLink || null,
+        notes: rebuildNotes || null,
       });
-      setEditingSession(null);
-      onFeedback({ tone: "success", text: "Session rescheduled." });
+      setRebuildingSessions(false);
+      setRebuildMeetingLink("");
+      setRebuildNotes("");
+      setSessionPage(1);
+      setSessionStatus("");
+      onFeedback({
+        tone: "success",
+        text: `${result.cancelledSessionsCount} upcoming sessions cancelled and ${result.createdSessionsCount} replacement sessions created.`,
+      });
       await refreshSessions();
     } catch (error) {
       onFeedback({ tone: "danger", text: normalizeApiError(error).message });
@@ -333,7 +499,10 @@ export default function ClassSessionsTab({
     if (!cancellingSession || busy) return;
     setBusy(true);
     try {
-      await sessionsApi.cancel(cancellingSession.id, cancellingSession.updatedAt);
+      await sessionsApi.cancel(
+        cancellingSession.id,
+        cancellingSession.updatedAt,
+      );
       setCancellingSession(null);
       onFeedback({ tone: "success", text: "Session cancelled." });
       await refreshSessions();
@@ -346,6 +515,19 @@ export default function ClassSessionsTab({
 
   const sessionItems = pageItems(sessions.data);
   const hasAnySessions = classDetail.sessionsCount > 0;
+  const canAddSession =
+    (classDetail.status === "Upcoming" ||
+      classDetail.status === "InProgress") &&
+    Boolean(classDetail.mentor && classDetail.startDate && classDetail.endDate);
+  const canRebuildSessions =
+    classDetail.status === "Upcoming" &&
+    classDetail.completedSessionsCount === 0 &&
+    Boolean(
+      classDetail.mentor &&
+        classDetail.startDate &&
+        classDetail.endDate &&
+        classDetail.scheduleSlots?.length,
+    );
 
   // ── No sessions at all — show contextual state ─────────────────────────────
   if (!hasAnySessions && !sessions.loading) {
@@ -356,8 +538,46 @@ export default function ClassSessionsTab({
             classDetail={classDetail}
             onGoToSetup={onGoToSetup}
             onGenerateSessions={onGenerateSessions}
+            onAddSession={openCreator}
           />
         </div>
+        <Modal
+          open={creatingSession}
+          title="Add single session"
+          description={`Add an individual session for ${classDetail.name}. It will not change the weekly schedule.`}
+          onClose={busy ? undefined : closeSessionEditor}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={closeSessionEditor}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={
+                  busy ||
+                  !sessionForm.sessionDate ||
+                  !sessionForm.startTime ||
+                  !sessionForm.endTime ||
+                  sessionForm.startTime >= sessionForm.endTime
+                }
+                onClick={saveSession}
+              >
+                {busy ? "Adding…" : "Add session"}
+              </Button>
+            </>
+          }
+        >
+          <SessionEditorFields
+            form={sessionForm}
+            startDate={classDetail.startDate}
+            endDate={classDetail.endDate}
+            showNotes
+            onChange={setSessionForm}
+          />
+        </Modal>
       </div>
     );
   }
@@ -377,7 +597,7 @@ export default function ClassSessionsTab({
                 <div className="mt-0.5 text-[14px] font-bold text-brand-950">
                   {formatDate(
                     classDetail.upcomingSessions[0].sessionDate,
-                    "ddd, DD MMM YYYY"
+                    "ddd, DD MMM YYYY",
                   )}{" "}
                   · {classDetail.upcomingSessions[0].startTime.slice(0, 5)}–
                   {classDetail.upcomingSessions[0].endTime.slice(0, 5)}
@@ -392,15 +612,29 @@ export default function ClassSessionsTab({
       <div className="rounded-2xl border border-line bg-white shadow-sm overflow-hidden">
         {/* Table header */}
         <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
-          <h3 className="text-[14px] font-bold text-brand-950">
-            Sessions
-          </h3>
-          <div className="flex items-center gap-2 text-[12px] text-ink-muted">
-            <span>{classDetail.completedSessionsCount} completed</span>
-            <span>·</span>
-            <span>{classDetail.upcomingSessionsCount} upcoming</span>
-            <span>·</span>
-            <span>{classDetail.cancelledSessionsCount} cancelled</span>
+          <h3 className="text-[14px] font-bold text-brand-950">Sessions</h3>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-[12px] text-ink-muted">
+              <span>{classDetail.completedSessionsCount} completed</span>
+              <span>·</span>
+              <span>{classDetail.upcomingSessionsCount} upcoming</span>
+              <span>·</span>
+              <span>{classDetail.cancelledSessionsCount} cancelled</span>
+            </div>
+            {canRebuildSessions && (
+              <Button
+                variant="secondary"
+                icon={RefreshCw}
+                onClick={() => setRebuildingSessions(true)}
+              >
+                Rebuild schedule
+              </Button>
+            )}
+            {canAddSession && (
+              <Button icon={Plus} onClick={openCreator}>
+                Add session
+              </Button>
+            )}
           </div>
         </div>
 
@@ -410,9 +644,18 @@ export default function ClassSessionsTab({
             label="Filter sessions by status"
             items={[
               { key: "all", label: `All (${classDetail.sessionsCount})` },
-              { key: "Upcoming", label: `Upcoming (${classDetail.upcomingSessionsCount})` },
-              { key: "Done", label: `Completed (${classDetail.completedSessionsCount})` },
-              { key: "Cancelled", label: `Cancelled (${classDetail.cancelledSessionsCount})` },
+              {
+                key: "Upcoming",
+                label: `Upcoming (${classDetail.upcomingSessionsCount})`,
+              },
+              {
+                key: "Done",
+                label: `Completed (${classDetail.completedSessionsCount})`,
+              },
+              {
+                key: "Cancelled",
+                label: `Cancelled (${classDetail.cancelledSessionsCount})`,
+              },
             ]}
             active={sessionStatus || "all"}
             onChange={(next) => {
@@ -472,16 +715,20 @@ export default function ClassSessionsTab({
 
       {/* ── Reschedule modal ── */}
       <Modal
-        open={Boolean(editingSession)}
-        title="Reschedule session"
-        description="Update the date and time for this upcoming session."
-        onClose={busy ? undefined : () => setEditingSession(null)}
+        open={Boolean(editingSession) || creatingSession}
+        title={editingSession ? "Reschedule session" : "Add single session"}
+        description={
+          editingSession
+            ? "Update the date and time for this upcoming session."
+            : `Add an individual session for ${classDetail.name}. It will not change the weekly schedule.`
+        }
+        onClose={busy ? undefined : closeSessionEditor}
         footer={
           <>
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => setEditingSession(null)}
+              onClick={closeSessionEditor}
             >
               Cancel
             </Button>
@@ -490,60 +737,70 @@ export default function ClassSessionsTab({
                 busy ||
                 !sessionForm.sessionDate ||
                 !sessionForm.startTime ||
-                !sessionForm.endTime
+                !sessionForm.endTime ||
+                sessionForm.startTime >= sessionForm.endTime
               }
-              onClick={saveReschedule}
+              onClick={saveSession}
             >
-              {busy ? "Saving…" : "Save changes"}
+              {busy
+                ? "Saving…"
+                : editingSession
+                  ? "Save changes"
+                  : "Add session"}
             </Button>
           </>
         }
       >
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Date" required>
+        <SessionEditorFields
+          form={sessionForm}
+          startDate={classDetail.startDate}
+          endDate={classDetail.endDate}
+          showNotes={creatingSession}
+          onChange={setSessionForm}
+        />
+      </Modal>
+
+      <Modal
+        open={rebuildingSessions}
+        title="Rebuild upcoming sessions"
+        description="Create a fresh session set from the saved delivery period and weekly schedule."
+        onClose={busy ? undefined : () => setRebuildingSessions(false)}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setRebuildingSessions(false)}
+            >
+              Keep current sessions
+            </Button>
+            <Button disabled={busy} onClick={rebuildSchedule}>
+              {busy ? "Rebuilding…" : "Rebuild sessions"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] text-amber-900">
+            {classDetail.upcomingSessionsCount} upcoming session(s) will be
+            marked Cancelled. Completed and already-cancelled sessions stay in
+            history. No session is permanently deleted.
+          </div>
+          <Field label="Meeting URL for new sessions">
             <input
-              type="date"
-              value={sessionForm.sessionDate}
-              onChange={(e) =>
-                setSessionForm((f) => ({ ...f, sessionDate: e.target.value }))
-              }
+              type="url"
+              value={rebuildMeetingLink}
+              placeholder="https://meet.google.com/..."
+              onChange={(event) => setRebuildMeetingLink(event.target.value)}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Start" required>
-              <input
-                type="time"
-                value={sessionForm.startTime}
-                onChange={(e) =>
-                  setSessionForm((f) => ({ ...f, startTime: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="End" required>
-              <input
-                type="time"
-                value={sessionForm.endTime}
-                onChange={(e) =>
-                  setSessionForm((f) => ({ ...f, endTime: e.target.value }))
-                }
-              />
-            </Field>
-          </div>
-          <div className="col-span-2">
-            <Field label="Meeting URL">
-              <input
-                type="url"
-                value={sessionForm.meetingLink}
-                placeholder="https://meet.google.com/..."
-                onChange={(e) =>
-                  setSessionForm((f) => ({
-                    ...f,
-                    meetingLink: e.target.value,
-                  }))
-                }
-              />
-            </Field>
-          </div>
+          <Field label="Notes for new sessions">
+            <textarea
+              rows={3}
+              value={rebuildNotes}
+              onChange={(event) => setRebuildNotes(event.target.value)}
+            />
+          </Field>
         </div>
       </Modal>
 

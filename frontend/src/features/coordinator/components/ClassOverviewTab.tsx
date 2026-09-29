@@ -42,10 +42,10 @@ function ReadinessStrip({
     classDetail.status === "Upcoming" || classDetail.status === "InProgress";
   const hasMentor = Boolean(classDetail.mentor);
   const hasSchedule = Boolean(
-    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length
+    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length,
   );
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
-  const hasSessions = classDetail.sessionsCount > 0;
+  const hasSessions = classDetail.nonCancelledSessionsCount > 0;
 
   const steps = [
     {
@@ -78,7 +78,9 @@ function ReadinessStrip({
       num: 4,
       label: "Sessions",
       done: hasSessions,
-      value: hasSessions ? `${classDetail.sessionsCount} sessions` : null,
+      value: hasSessions
+        ? `${classDetail.nonCancelledSessionsCount} active sessions`
+        : null,
       action:
         operational && !hasSessions && hasMentor && hasSchedule && hasBasicInfo
           ? onGenerateSessions
@@ -98,7 +100,7 @@ function ReadinessStrip({
         "rounded-2xl border p-4",
         allDone
           ? "border-emerald-200 bg-emerald-50/40"
-          : "border-amber-200 bg-amber-50/30"
+          : "border-amber-200 bg-amber-50/30",
       )}
     >
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -115,7 +117,7 @@ function ReadinessStrip({
               "rounded-full px-2 py-0.5 text-[11px] font-bold",
               allDone
                 ? "bg-emerald-100 text-emerald-700"
-                : "bg-amber-100 text-amber-700"
+                : "bg-amber-100 text-amber-700",
             )}
           >
             {doneCount}/{steps.length}
@@ -133,21 +135,32 @@ function ReadinessStrip({
       </div>
       <div className="flex gap-2">
         {steps.map((step, i) => (
-          <div key={step.num} className="flex items-center gap-2 flex-1 min-w-0">
+          <div
+            key={step.num}
+            className="flex items-center gap-2 flex-1 min-w-0"
+          >
             <div
               className={cn(
                 "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
                 step.done
                   ? "bg-emerald-500 text-white"
-                  : "bg-white border border-line text-ink-muted"
+                  : "bg-white border border-line text-ink-muted",
               )}
             >
-              {step.done ? <CheckCircle2 size={12} strokeWidth={2.5} /> : step.num}
+              {step.done ? (
+                <CheckCircle2 size={12} strokeWidth={2.5} />
+              ) : (
+                step.num
+              )}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-semibold text-ink-dark">{step.label}</div>
+              <div className="text-[11px] font-semibold text-ink-dark">
+                {step.label}
+              </div>
               {step.value ? (
-                <div className="truncate text-[10px] text-emerald-700">{step.value}</div>
+                <div className="truncate text-[10px] text-emerald-700">
+                  {step.value}
+                </div>
               ) : step.action ? (
                 <button
                   type="button"
@@ -157,7 +170,9 @@ function ReadinessStrip({
                   {step.actionLabel} →
                 </button>
               ) : (
-                <div className="text-[10px] text-ink-subtle italic">Not set</div>
+                <div className="text-[10px] text-ink-subtle italic">
+                  Not set
+                </div>
               )}
             </div>
             {i < steps.length - 1 && (
@@ -186,12 +201,12 @@ function ClassSnapshotCard({
 }) {
   const hasMentor = Boolean(classDetail.mentor);
   const hasSchedule = Boolean(
-    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length
+    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length,
   );
   const enrollmentPct =
     classDetail.capacity > 0
       ? Math.round(
-          (classDetail.activeEnrollmentsCount / classDetail.capacity) * 100
+          (classDetail.activeEnrollmentsCount / classDetail.capacity) * 100,
         )
       : 0;
 
@@ -299,7 +314,8 @@ function ClassSnapshotCard({
               onClick={onSwitchToSessions}
               className="text-[12px] font-semibold text-brand-600 hover:underline"
             >
-              {classDetail.completedSessionsCount} done · {classDetail.upcomingSessionsCount} upcoming →
+              {classDetail.completedSessionsCount} done ·{" "}
+              {classDetail.upcomingSessionsCount} upcoming →
             </button>
           ) : (
             <span className="text-[12px] text-ink-subtle italic">None yet</span>
@@ -316,7 +332,7 @@ export default function ClassOverviewTab({
   onAssignMentor,
   onConfigureSchedule,
   onGenerateSessions,
-  onEditClass,
+  onEditClass: _onEditClass,
   onSwitchToSetup,
   onSwitchToSessions,
 }: ClassOverviewTabProps) {
@@ -342,7 +358,11 @@ export default function ClassOverviewTab({
         <div className="rounded-2xl border border-line bg-white p-5 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-[14px] font-bold text-brand-950">
-              <CalendarClock size={16} className="text-brand-600" strokeWidth={1.5} />
+              <CalendarClock
+                size={16}
+                className="text-brand-600"
+                strokeWidth={1.5}
+              />
               Upcoming sessions
             </h3>
             {classDetail.sessionsCount > 0 && (
@@ -358,18 +378,30 @@ export default function ClassOverviewTab({
 
           {classDetail.sessionsCount === 0 ? (
             <div className="rounded-xl border border-dashed border-line bg-surface-muted/40 p-6 text-center">
-              <CalendarClock size={22} className="mx-auto mb-2 text-ink-muted/50" strokeWidth={1} />
-              <div className="text-[13px] font-semibold text-ink-dark">No sessions yet</div>
+              <CalendarClock
+                size={22}
+                className="mx-auto mb-2 text-ink-muted/50"
+                strokeWidth={1}
+              />
+              <div className="text-[13px] font-semibold text-ink-dark">
+                No sessions yet
+              </div>
               <div className="mt-1 text-[12px] text-ink-muted">
                 {!Boolean(classDetail.mentor)
                   ? "Assign a mentor first, then generate sessions."
-                  : !Boolean(classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length)
-                  ? "Configure a weekly schedule, then generate sessions."
-                  : "Ready to generate sessions."}
+                  : !Boolean(
+                        classDetail.schedulePattern?.trim() ||
+                          classDetail.scheduleSlots?.length,
+                      )
+                    ? "Configure a weekly schedule, then generate sessions."
+                    : "Ready to generate sessions."}
               </div>
               {operational &&
                 Boolean(classDetail.mentor) &&
-                Boolean(classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length) && (
+                Boolean(
+                  classDetail.schedulePattern?.trim() ||
+                    classDetail.scheduleSlots?.length,
+                ) && (
                   <button
                     type="button"
                     onClick={onGenerateSessions}
@@ -380,7 +412,10 @@ export default function ClassOverviewTab({
                 )}
             </div>
           ) : (
-            <UpcomingSessions sessions={classDetail.upcomingSessions} limit={4} />
+            <UpcomingSessions
+              sessions={classDetail.upcomingSessions}
+              limit={4}
+            />
           )}
         </div>
       </div>

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  Archive,
   CalendarClock,
   CalendarDays,
   ChevronRight,
+  Copy,
   Home,
   Pencil,
   Settings2,
@@ -11,21 +13,25 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button, StatusBadge, Toast } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
+import DuplicateClassDialog from "@/features/coordinator/components/DuplicateClassDialog";
 import ClassOverviewTab from "@/features/coordinator/components/ClassOverviewTab";
 import ClassSetupTab from "@/features/coordinator/components/ClassSetupTab";
 import ClassSessionsTab from "@/features/coordinator/components/ClassSessionsTab";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { normalizeApiError } from "@/shared/api/apiError";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { formatDate } from "@/shared/utils/date";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 type WorkspaceTab = "overview" | "setup" | "sessions";
 
@@ -46,12 +52,18 @@ export default function ClassWorkspacePane({
   initialTab = "overview",
   onMutated,
 }: ClassWorkspacePaneProps) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
   const [editingClass, setEditingClass] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   // Trigger to auto-open the schedule dialog from Overview → Generate
   const [autoOpenSchedule, setAutoOpenSchedule] = useState(false);
+  const [duplicatingClass, setDuplicatingClass] = useState(false);
+  const [removalAction, setRemovalAction] = useState<
+    "archive" | "delete" | null
+  >(null);
+  const [removalBusy, setRemovalBusy] = useState(false);
 
   const resource = useApiResource(
     (signal) => classesApi.get(classId, { signal }),
@@ -93,6 +105,42 @@ export default function ClassWorkspacePane({
   const goToSetup = (openSchedule = false) => {
     setAutoOpenSchedule(openSchedule);
     setActiveTab("setup");
+  };
+
+  const removeClass = async () => {
+    if (!removalAction) return;
+
+    setRemovalBusy(true);
+    try {
+      if (removalAction === "delete") {
+        await classesApi.delete(classDetail.id);
+      } else {
+        await classesApi.archive(classDetail.id);
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: coordinatorQueryKeys.classes.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: coordinatorQueryKeys.courses.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: coordinatorQueryKeys.programs.all,
+        }),
+      ]);
+      onMutated?.();
+      toast.success(
+        removalAction === "delete"
+          ? `Class "${classDetail.name}" was permanently deleted.`
+          : `Class "${classDetail.name}" was archived.`,
+      );
+      navigate(coordinatorRoutes.classes);
+    } catch (error) {
+      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setRemovalBusy(false);
+      setRemovalAction(null);
+    }
   };
 
   return (
@@ -172,21 +220,39 @@ export default function ClassWorkspacePane({
                 items={[
                   {
                     label: "Duplicate class",
-                    disabled: true,
-                    onSelect: () => {},
+                    icon: Copy,
+                    onSelect: () => setDuplicatingClass(true),
                   },
-                  {
-                    label: "Cancel class",
-                    disabled: true,
-                    onSelect: () => {},
-                  },
-                  {
-                    label: "Delete class",
-                    icon: Trash2,
-                    tone: "danger",
-                    disabled: true,
-                    onSelect: () => {},
-                  },
+                  ...(classDetail.canDeletePermanently
+                    ? [
+                        {
+                          label: "Delete permanently",
+                          icon: Trash2,
+                          tone: "danger" as const,
+                          onSelect: () => setRemovalAction("delete"),
+                        },
+                      ]
+                    : !archived
+                      ? [
+                          {
+                            label:
+                              classDetail.activeEnrollmentsCount > 0
+                                ? "Archive unavailable: active enrollments"
+                                : "Archive class",
+                            icon: Archive,
+                            disabled: classDetail.activeEnrollmentsCount > 0,
+                            onSelect: () => setRemovalAction("archive"),
+                          },
+                        ]
+                      : [
+                          {
+                            label: "Deletion blocked by class history",
+                            icon: Trash2,
+                            tone: "danger" as const,
+                            disabled: true,
+                            onSelect: () => {},
+                          },
+                        ]),
                 ]}
               />
             </div>
@@ -305,6 +371,7 @@ export default function ClassWorkspacePane({
               });
             }}
             onEditClass={() => setEditingClass(true)}
+            onOpenSessions={() => setActiveTab("sessions")}
             autoOpenSchedule={autoOpenSchedule}
           />
         )}
@@ -328,6 +395,37 @@ export default function ClassWorkspacePane({
         onSaved={() =>
           handleFeedback({ tone: "success", text: "Class updated." })
         }
+      />
+
+      <DuplicateClassDialog
+        open={duplicatingClass}
+        sourceClass={classDetail}
+        onClose={() => setDuplicatingClass(false)}
+        onDuplicated={(result) => {
+          setDuplicatingClass(false);
+          navigate(coordinatorRoutes.classSchedule(result.createdClassId));
+        }}
+      />
+
+      <ConfirmDialog
+        open={removalAction !== null}
+        title={
+          removalAction === "delete"
+            ? "Permanently delete class?"
+            : "Archive class?"
+        }
+        description={
+          removalAction === "delete"
+            ? `"${classDetail.name}" has no learning or delivery history. This action cannot be undone.`
+            : `"${classDetail.name}" will be removed from active operations while its history is preserved.`
+        }
+        confirmLabel={
+          removalAction === "delete" ? "Delete permanently" : "Archive class"
+        }
+        tone={removalAction === "delete" ? "danger" : "secondary"}
+        busy={removalBusy}
+        onCancel={() => setRemovalAction(null)}
+        onConfirm={() => void removeClass()}
       />
 
       {feedback && (

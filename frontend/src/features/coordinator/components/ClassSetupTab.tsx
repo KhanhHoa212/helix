@@ -32,6 +32,7 @@ interface ClassSetupTabProps {
   onFeedback: (msg: FeedbackMessage) => void;
   onSessionsGenerated: (count: number) => void;
   onEditClass: () => void;
+  onOpenSessions: () => void;
   autoOpenSchedule?: boolean;
 }
 
@@ -66,6 +67,7 @@ export default function ClassSetupTab({
   onFeedback,
   onSessionsGenerated,
   onEditClass,
+  onOpenSessions,
   autoOpenSchedule,
 }: ClassSetupTabProps) {
   const queryClient = useQueryClient();
@@ -88,7 +90,7 @@ export default function ClassSetupTab({
   const hasSchedule = Boolean(
     classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length,
   );
-  const hasSessions = classDetail.sessionsCount > 0;
+  const hasSessions = classDetail.nonCancelledSessionsCount > 0;
 
   const step1State: StepState = hasBasicInfo ? "done" : "current";
   const step2State: StepState = hasMentor
@@ -495,7 +497,7 @@ export default function ClassSetupTab({
             {hasSessions ? (
               <div className="rounded-xl bg-surface-muted p-4">
                 <div className="text-[13px] font-semibold text-ink-dark">
-                  {classDetail.sessionsCount} sessions generated
+                  {classDetail.nonCancelledSessionsCount} active sessions
                 </div>
                 <div className="mt-1 text-[12px] text-ink-muted">
                   {classDetail.completedSessionsCount} completed ·{" "}
@@ -506,10 +508,10 @@ export default function ClassSetupTab({
                   <div className="mt-3">
                     <button
                       type="button"
-                      onClick={() => setScheduleDialogMode("generate")}
+                      onClick={onOpenSessions}
                       className="flex items-center gap-1.5 text-[12px] font-semibold text-brand-600 hover:underline"
                     >
-                      <CalendarPlus size={13} /> Generate additional sessions
+                      <CalendarPlus size={13} /> Manage or rebuild sessions
                     </button>
                   </div>
                 )}

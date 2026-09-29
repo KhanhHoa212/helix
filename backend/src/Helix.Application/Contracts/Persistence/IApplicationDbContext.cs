@@ -6,6 +6,8 @@ namespace Helix.Application.Contracts.Persistence;
 public interface IApplicationDbContext
 {
     DbSet<User> Users { get; }
+    DbSet<ImportBatch> ImportBatches { get; }
+    DbSet<ImportBatchRow> ImportBatchRows { get; }
     DbSet<LearningProfile> LearningProfiles { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<Domain.Entities.Program> Programs { get; }

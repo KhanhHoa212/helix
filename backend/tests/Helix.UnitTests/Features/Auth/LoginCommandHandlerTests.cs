@@ -3,6 +3,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Auth.Commands.Login;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using Microsoft.Extensions.Logging;
 using MockQueryable.Moq;
 using Moq;
 
@@ -14,12 +15,18 @@ public class LoginCommandHandlerTests
     private readonly Mock<IIdentityService> _identityServiceMock = new();
     private readonly Mock<ITokenService> _tokenServiceMock = new();
 
+    public LoginCommandHandlerTests()
+    {
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+    }
+
     private LoginCommandHandler CreateHandler()
     {
         return new LoginCommandHandler(
             _contextMock.Object,
             _identityServiceMock.Object,
-            _tokenServiceMock.Object);
+            _tokenServiceMock.Object,
+            Mock.Of<ILogger<LoginCommandHandler>>());
     }
 
     [Fact]
@@ -92,10 +99,11 @@ public class LoginCommandHandlerTests
 
         // Must return generic message, NOT "Your account is currently inactive."
         Assert.Equal("Invalid email or password.", ex.Message);
+        Assert.Equal(1, user.FailedLoginAttempts);
     }
 
     [Fact]
-    public async Task Handle_WhenPasswordInvalidForActiveUser_ThrowsGenericUnauthorizedAccessException()
+    public async Task Handle_WhenPasswordInvalidForActiveUser_IncrementsFailedAttemptsAndThrowsGenericUnauthorizedAccessException()
     {
         // Arrange
         var user = new User
@@ -104,7 +112,8 @@ public class LoginCommandHandlerTests
             Email = "active@helix.com",
             PasswordHash = "valid-hash",
             Status = UserStatus.Active,
-            Role = UserRole.Coordinator
+            Role = UserRole.Coordinator,
+            FailedLoginAttempts = 2
         };
         var users = new List<User> { user }.BuildMockDbSet();
         _contextMock.Setup(c => c.Users).Returns(users.Object);
@@ -119,6 +128,120 @@ public class LoginCommandHandlerTests
         var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(command, CancellationToken.None));
         Assert.Equal("Invalid email or password.", ex.Message);
+        Assert.Equal(3, user.FailedLoginAttempts);
+        Assert.Null(user.LockoutEnd);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenFailedAttemptsReachFive_LocksAccountFor30Minutes()
+    {
+        // Arrange — BR-01: 5 failed logins lock an account for 30 minutes
+        var user = new User
+        {
+            Id = 4,
+            Email = "brute-target@helix.com",
+            PasswordHash = "target-hash",
+            Status = UserStatus.Active,
+            Role = UserRole.Student,
+            FailedLoginAttempts = 4
+        };
+        var users = new List<User> { user }.BuildMockDbSet();
+        _contextMock.Setup(c => c.Users).Returns(users.Object);
+        _identityServiceMock
+            .Setup(s => s.VerifyPassword("target-hash", "wrong-password"))
+            .Returns(false);
+
+        var handler = CreateHandler();
+        var command = new LoginCommand("brute-target@helix.com", "wrong-password");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        Assert.Contains("locked for 30 minutes due to 5 consecutive failed login attempts", ex.Message);
+        Assert.Equal(5, user.FailedLoginAttempts);
+        Assert.NotNull(user.LockoutEnd);
+        Assert.True(user.LockoutEnd > DateTimeOffset.UtcNow.AddMinutes(29));
+        Assert.True(user.LockoutEnd <= DateTimeOffset.UtcNow.AddMinutes(31));
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAccountIsCurrentlyLockedOut_RejectsImmediatelyWithoutCheckingPassword()
+    {
+        // Arrange — User is locked until 20 minutes in the future
+        var user = new User
+        {
+            Id = 5,
+            Email = "locked-user@helix.com",
+            PasswordHash = "correct-hash",
+            Status = UserStatus.Active,
+            Role = UserRole.Student,
+            FailedLoginAttempts = 5,
+            LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(20)
+        };
+        var users = new List<User> { user }.BuildMockDbSet();
+        _contextMock.Setup(c => c.Users).Returns(users.Object);
+
+        var handler = CreateHandler();
+        var command = new LoginCommand("locked-user@helix.com", "correct-password");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        Assert.Contains("temporarily locked due to multiple failed login attempts", ex.Message);
+        Assert.Contains("20 minute(s)", ex.Message);
+
+        // Security check: verify password was NEVER checked (saving BCrypt CPU cycles during attack)
+        _identityServiceMock.Verify(s => s.VerifyPassword(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLockoutExpired_AllowsSuccessfulLoginAndClearsLockoutState()
+    {
+        // Arrange — Lockout expired 5 minutes ago
+        var user = new User
+        {
+            Id = 6,
+            Email = "recovered@helix.com",
+            FullName = "Recovered User",
+            PasswordHash = "valid-hash",
+            Status = UserStatus.Active,
+            Role = UserRole.Student,
+            FailedLoginAttempts = 5,
+            LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(-5)
+        };
+        var users = new List<User> { user }.BuildMockDbSet();
+        var refreshTokens = new List<RefreshToken>();
+        var refreshTokensMock = refreshTokens.BuildMockDbSet();
+
+        _contextMock.Setup(c => c.Users).Returns(users.Object);
+        _contextMock.Setup(c => c.RefreshTokens).Returns(refreshTokensMock.Object);
+
+        _identityServiceMock
+            .Setup(s => s.VerifyPassword("valid-hash", "correct-password"))
+            .Returns(true);
+        _tokenServiceMock
+            .Setup(s => s.GenerateAccessToken(user.Id, user.Email, "Student"))
+            .Returns("access-token-123");
+        _tokenServiceMock
+            .Setup(s => s.GenerateRefreshToken())
+            .Returns("refresh-token-456");
+
+        var handler = CreateHandler();
+        var command = new LoginCommand("recovered@helix.com", "correct-password");
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Null(user.LockoutEnd);
+        Assert.Equal(0, user.FailedLoginAttempts);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
@@ -152,7 +275,7 @@ public class LoginCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenCredentialsValidAndActive_ReturnsLoginResponse()
+    public async Task Handle_WhenCredentialsValidAndActive_ResetsFailedAttemptsAndReturnsLoginResponse()
     {
         // Arrange
         var user = new User
@@ -163,7 +286,8 @@ public class LoginCommandHandlerTests
             PasswordHash = "admin-hash",
             Status = UserStatus.Active,
             Role = UserRole.Admin,
-            AvatarUrl = "https://avatar.test/admin.png"
+            AvatarUrl = "https://avatar.test/admin.png",
+            FailedLoginAttempts = 3 // had previous failed attempts
         };
         var users = new List<User> { user }.BuildMockDbSet();
         var refreshTokens = new List<RefreshToken>();
@@ -171,7 +295,6 @@ public class LoginCommandHandlerTests
 
         _contextMock.Setup(c => c.Users).Returns(users.Object);
         _contextMock.Setup(c => c.RefreshTokens).Returns(refreshTokensMock.Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         _identityServiceMock
             .Setup(s => s.VerifyPassword("admin-hash", "correct-admin-pass"))
@@ -197,6 +320,8 @@ public class LoginCommandHandlerTests
         Assert.Equal("admin@helix.com", result.User.Email);
         Assert.Equal("Admin", result.User.Role);
         Assert.Equal("Active", result.User.Status);
+        Assert.Equal(0, user.FailedLoginAttempts);
+        Assert.Null(user.LockoutEnd);
 
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }

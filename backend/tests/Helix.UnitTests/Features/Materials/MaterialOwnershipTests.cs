@@ -11,7 +11,7 @@ namespace Helix.UnitTests.Features.Materials;
 public class MaterialOwnershipTests
 {
     [Fact]
-    public async Task GetMaterials_ForMentor_ReturnsOnlyMaterialsUploadedByThatMentor()
+    public async Task GetMaterials_ForMentor_ReturnsAllMaterialsAssignedToRequestedClass()
     {
         // Arrange
         var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
@@ -40,8 +40,9 @@ public class MaterialOwnershipTests
 
         // Assert
         Assert.Equal(2, result.TotalCount);
-        Assert.All(result.Items, item => Assert.Equal(mentor.Id, item.UploadedBy));
-        Assert.Contains(result.Items, item => item.Id == 9);
+        Assert.All(result.Items, item => Assert.Equal(classEntity.Id, item.ClassId));
+        Assert.Contains(result.Items, item => item.Id == 7);
+        Assert.Contains(result.Items, item => item.Id == 8);
     }
 
     [Fact]

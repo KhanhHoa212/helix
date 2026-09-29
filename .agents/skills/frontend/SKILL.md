@@ -72,7 +72,7 @@ features/<feature-name>/
 
 ## 4. Routing (React Router v7)
 
-- Toàn bộ route đăng ký tập trung tại [frontend/src/app/routes.tsx](file:///c:/Users/nguye/OneDrive/M%C3%A1y%20t%C3%ADnh/KhanhHoa/helix/frontend/src/app/routes.tsx).
+- Toàn bộ route đăng ký tập trung tại [frontend/src/app/routes.tsx]
 - Luôn sử dụng hằng số từ `ROUTES` trong `@/shared/constants` thay vì hardcode string URL.
 - **Phân quyền Route bằng `ProtectedRoute`**:
   ```tsx
@@ -88,7 +88,7 @@ features/<feature-name>/
 
 ## 5. API Calling & Sử dụng Axios
 
-- **Luôn sử dụng singleton [axiosInstance](file:///c:/Users/nguye/OneDrive/M%C3%A1y%20t%C3%ADnh/KhanhHoa/helix/frontend/src/shared/api/axiosInstance.ts)**:
+- **Luôn sử dụng singleton [axiosInstance]
   - `baseURL: '/api'`: Được Vite proxy tự động chuyển tiếp sang Backend (`http://localhost:5250`).
   - `withCredentials: true`: Tự động gửi và nhận HttpOnly Cookie chứa Refresh Token.
   - Request Interceptor: Tự động gán Access Token từ in-memory storage vào header `Authorization: Bearer <token>`.
@@ -134,7 +134,7 @@ features/<feature-name>/
   - Dùng `useQuery` để fetch và cache dữ liệu API.
   - Dùng `useMutation` để tạo/sửa/xóa và tự động invalidate cache bằng `queryClient.invalidateQueries(...)`.
 - **Global Application State**:
-  - Sử dụng **React Context** cho các state dùng khắp app như [AuthContext](file:///c:/Users/nguye/OneDrive/M%C3%A1y%20t%C3%ADnh/KhanhHoa/helix/frontend/src/features/auth/context/AuthContext.tsx) (quản lý `user`, `role`, `isAuthenticated`, `isLoading`, `loginWithGoogle`, `logout`).
+  - Sử dụng **React Context** cho các state dùng khắp app như [AuthContext](quản lý `user`, `role`, `isAuthenticated`, `isLoading`, `loginWithGoogle`, `logout`).
 - **Local Component State**:
   - Sử dụng `useState`, `useReducer` cho các tương tác UI nội bộ (bật/tắt dropdown, modal, tab, filter tạm).
 - **Không tự cài thêm** các thư viện state management khác (Redux, Zustand) nếu chưa có yêu cầu rõ ràng.
@@ -144,7 +144,7 @@ features/<feature-name>/
 ## 8. Form & Validation
 
 - Sử dụng **React Hook Form (`react-hook-form`)** kết hợp schema validation với **Zod (`zod`, `@hookform/resolvers/zod`)**.
-- Các UI components nhập liệu như [Input.tsx](file:///c:/Users/nguye/OneDrive/M%C3%A1y%20t%C3%ADnh/KhanhHoa/helix/frontend/src/components/ui/Input.tsx) đã được cấu hình `forwardRef` để tương thích hoàn hảo với `register` của React Hook Form.
+- Các UI components nhập liệu như [Input.tsx]đã được cấu hình `forwardRef` để tương thích hoàn hảo với `register` của React Hook Form.
 - Mẫu chuẩn:
   ```tsx
   import { useForm } from 'react-hook-form'

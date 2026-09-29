@@ -106,23 +106,31 @@ function initialForm(
 
 interface ClassScheduleDialogProps {
   open: boolean;
+  mode?: "schedule" | "generate";
   classId: number;
   className: string;
   startDate?: string | null;
   endDate?: string | null;
   scheduleSlots?: ClassScheduleSlot[] | null;
   onClose: () => void;
+  onSaveSchedule?: (input: {
+    startDate: string;
+    endDate: string;
+    slots: ClassScheduleSlot[];
+  }) => void | Promise<void>;
   onGenerated: (sessionsCount: number) => void | Promise<void>;
 }
 
 export default function ClassScheduleDialog({
   open,
+  mode = "generate",
   classId,
   className,
   startDate,
   endDate,
   scheduleSlots,
   onClose,
+  onSaveSchedule,
   onGenerated,
 }: ClassScheduleDialogProps) {
   const [form, setForm] = useState(() =>
@@ -156,6 +164,15 @@ export default function ClassScheduleDialog({
       slots: current.slots.filter((_, slotIndex) => slotIndex !== index),
     }));
 
+  const hasOverlappingSlots = form.slots.some((slot, index) =>
+    form.slots.some(
+      (other, otherIndex) =>
+        otherIndex > index &&
+        slot.dayOfWeek === other.dayOfWeek &&
+        slot.startTime < other.endTime &&
+        slot.endTime > other.startTime,
+    ),
+  );
   const slotsValid =
     form.slots.length > 0 &&
     form.slots.every(
@@ -164,7 +181,8 @@ export default function ClassScheduleDialog({
         slot.startTime &&
         slot.endTime &&
         slot.endTime > slot.startTime,
-    );
+    ) &&
+    !hasOverlappingSlots;
   const dateRangeValid =
     Boolean(form.startDate && form.endDate) && form.endDate >= form.startDate;
   const preview = buildSchedulePreview(
@@ -173,11 +191,21 @@ export default function ClassScheduleDialog({
     slotsValid ? form.slots : [],
   );
 
-  const generate = async () => {
+  const submit = async () => {
     if (busy || !dateRangeValid || !slotsValid || preview.count === 0) return;
     setBusy(true);
     setError("");
     try {
+      if (mode === "schedule") {
+        if (!onSaveSchedule) return;
+        await onSaveSchedule({
+          startDate: form.startDate,
+          endDate: form.endDate,
+          slots: form.slots,
+        });
+        return;
+      }
+
       const input: RecurringScheduleInput = {
         ...form,
         daysOfWeek: [...new Set(form.slots.map((slot) => slot.dayOfWeek))],
@@ -198,8 +226,16 @@ export default function ClassScheduleDialog({
       open={open}
       onClose={busy ? undefined : onClose}
       size="lg"
-      title="Generate sessions from recurring schedule"
-      description={`Review the generation plan for ${className}, then create dated sessions. Existing sessions are not replaced and overlaps are rejected by the server.`}
+      title={
+        mode === "schedule"
+          ? "Configure recurring schedule"
+          : "Generate sessions from recurring schedule"
+      }
+      description={
+        mode === "schedule"
+          ? `Set the weekly delivery pattern for ${className}. Saving this schedule does not create or change dated sessions.`
+          : `Review the generation plan for ${className}, then create dated sessions. Existing sessions are not replaced and overlaps are rejected by the server.`
+      }
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={onClose}>
@@ -209,15 +245,28 @@ export default function ClassScheduleDialog({
             disabled={
               busy || !dateRangeValid || !slotsValid || preview.count === 0
             }
-            onClick={generate}
+            onClick={submit}
           >
-            {busy ? "Generating…" : "Generate sessions"}
+            {busy
+              ? mode === "schedule"
+                ? "Saving…"
+                : "Generating…"
+              : mode === "schedule"
+                ? "Save schedule"
+                : "Generate sessions"}
           </Button>
         </>
       }
     >
       {error ? (
-        <InlineNotice tone="danger" title="Sessions could not be generated">
+        <InlineNotice
+          tone="danger"
+          title={
+            mode === "schedule"
+              ? "Schedule could not be saved"
+              : "Sessions could not be generated"
+          }
+        >
           {error}
         </InlineNotice>
       ) : null}
@@ -225,6 +274,7 @@ export default function ClassScheduleDialog({
         <Field label="Start date" required>
           <input
             type="date"
+            disabled={mode === "schedule"}
             value={form.startDate}
             onChange={(event) =>
               setForm({ ...form, startDate: event.target.value })
@@ -242,6 +292,7 @@ export default function ClassScheduleDialog({
         >
           <input
             type="date"
+            disabled={mode === "schedule"}
             value={form.endDate}
             onChange={(event) =>
               setForm({ ...form, endDate: event.target.value })
@@ -252,11 +303,14 @@ export default function ClassScheduleDialog({
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
               <h3 className="m-0 text-sm font-bold text-ink">
-                Generation slots
+                {mode === "schedule"
+                  ? "Weekly schedule slots"
+                  : "Generation slots"}
               </h3>
               <p className="mb-0 mt-1 text-xs text-ink-muted">
-                Each day can use a different time. For a class with an existing
-                schedule, changes here apply to this generation run only.
+                {mode === "schedule"
+                  ? "Each day can use a different time. Overlapping slots on the same day are not allowed."
+                  : "Each day can use a different time. Changes here apply to this generation run only."}
               </p>
             </div>
             <Button variant="secondary" size="sm" icon={Plus} onClick={addSlot}>
@@ -324,24 +378,33 @@ export default function ClassScheduleDialog({
               </div>
             ))}
           </div>
+          {hasOverlappingSlots ? (
+            <p className="mb-0 mt-2 text-xs font-medium text-red-600">
+              Schedule slots on the same day must not overlap.
+            </p>
+          ) : null}
         </div>
-        <Field label="Meeting link">
-          <input
-            type="url"
-            value={form.meetingLink}
-            onChange={(event) =>
-              setForm({ ...form, meetingLink: event.target.value })
-            }
-          />
-        </Field>
-        <Field label="Notes">
-          <textarea
-            value={form.notes}
-            onChange={(event) =>
-              setForm({ ...form, notes: event.target.value })
-            }
-          />
-        </Field>
+        {mode === "generate" ? (
+          <>
+            <Field label="Meeting link">
+              <input
+                type="url"
+                value={form.meetingLink}
+                onChange={(event) =>
+                  setForm({ ...form, meetingLink: event.target.value })
+                }
+              />
+            </Field>
+            <Field label="Notes">
+              <textarea
+                value={form.notes}
+                onChange={(event) =>
+                  setForm({ ...form, notes: event.target.value })
+                }
+              />
+            </Field>
+          </>
+        ) : null}
         {dateRangeValid && slotsValid ? (
           <div className="col-span-2 rounded-md border border-brand-200 bg-brand-50/60 p-4 max-md:col-span-1">
             <div className="flex items-start gap-3">
@@ -350,14 +413,19 @@ export default function ClassScheduleDialog({
               </span>
               <div className="min-w-0">
                 <h3 className="m-0 text-sm font-extrabold text-ink">
-                  Generation preview
+                  {mode === "schedule"
+                    ? "Recurring schedule preview"
+                    : "Generation preview"}
                 </h3>
                 {preview.count ? (
                   <>
                     <p className="mb-0 mt-1 text-sm text-ink-muted">
-                      <strong className="text-ink">{preview.count}</strong> new
-                      session{preview.count === 1 ? "" : "s"} will be created.
-                      Existing sessions remain unchanged.
+                      <strong className="text-ink">{preview.count}</strong>{" "}
+                      session occurrence{preview.count === 1 ? "" : "s"} in this
+                      delivery period.
+                      {mode === "generate"
+                        ? " Existing sessions remain unchanged."
+                        : " No dated session is created by saving."}
                     </p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {preview.firstSessions.map((session, index) => (

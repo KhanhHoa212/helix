@@ -47,6 +47,13 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
                 CompletedSessionsCount = c.Sessions.Count(s => s.Status == SessionStatus.Done),
                 CancelledSessionsCount = c.Sessions.Count(s => s.Status == SessionStatus.Cancelled),
                 NonCancelledSessionsCount = c.Sessions.Count(s => s.Status != SessionStatus.Cancelled),
+                CanDeletePermanently =
+                    (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.Archived)
+                    && !c.Enrollments.Any()
+                    && !_context.Enrollments.Any(e => e.TransferredToClassId == c.Id)
+                    && !c.Sessions.Any()
+                    && !c.Assignments.Any()
+                    && !c.Materials.Any(),
                 c.CreatedAt,
                 c.UpdatedAt,
                 UpcomingSessions = c.Sessions
@@ -106,6 +113,7 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
             targetClass.CreatedAt,
             targetClass.UpdatedAt,
             targetClass.UpcomingSessions,
-            scheduleSlots);
+            scheduleSlots,
+            targetClass.CanDeletePermanently);
     }
 }

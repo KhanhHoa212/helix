@@ -8,13 +8,12 @@ import type {
   CourseDetail,
   CourseInput,
   CourseLevel,
-  CourseStatus,
 } from "@/features/coordinator/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 type CourseEditorSource = Pick<
   Course | CourseDetail,
-  "id" | "programId" | "name" | "level" | "goal" | "description" | "status"
+  "id" | "programId" | "name" | "level" | "goal" | "description"
 >;
 
 interface CourseEditorDialogProps {
@@ -34,7 +33,6 @@ interface CourseFormState {
   level: CourseLevel;
   goal: string;
   description: string;
-  status: CourseStatus;
 }
 
 const blankCourse: CourseFormState = {
@@ -43,7 +41,6 @@ const blankCourse: CourseFormState = {
   level: "Beginner",
   goal: "",
   description: "",
-  status: "Active",
 };
 
 export default function CourseEditorDialog(props: CourseEditorDialogProps) {
@@ -75,7 +72,6 @@ function CourseEditorDialogContent({
           level: course.level,
           goal: course.goal || "",
           description: course.description || "",
-          status: course.status,
         }
       : {
           ...blankCourse,

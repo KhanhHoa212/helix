@@ -49,6 +49,25 @@ export interface Course {
   updatedAt: string;
 }
 
+export interface DuplicateCourseInput {
+  targetProgramId: number;
+  newName: string;
+  copyClassTemplates: boolean;
+  copyWeeklySchedules: boolean;
+  copyAssignments: boolean;
+  copyMaterials: boolean;
+}
+
+export interface DuplicateCourseResult {
+  createdCourseId: number;
+  createdName: string;
+  targetProgramId: number;
+  classesCreatedCount: number;
+  weeklySchedulesCopiedCount: number;
+  assignmentsCopiedCount: number;
+  materialsCopiedCount: number;
+}
+
 export interface ClassScheduleSlot {
   dayOfWeek: string;
   startTime: string;
@@ -301,6 +320,7 @@ export type ProgramInput = Omit<
 export type CourseInput = Omit<
   Course,
   | "id"
+  | "status"
   | "programName"
   | "classesCount"
   | "totalCapacity"

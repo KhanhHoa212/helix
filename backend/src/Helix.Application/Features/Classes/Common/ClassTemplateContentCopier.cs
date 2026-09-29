@@ -1,0 +1,123 @@
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+
+namespace Helix.Application.Features.Classes.Common;
+
+internal static class ClassTemplateContentCopier
+{
+    public static async Task<ClassTemplateContentCopyResult> CopyAsync(
+        IApplicationDbContext context,
+        IFileStorageService storage,
+        Class sourceClass,
+        long targetClassId,
+        bool copyAssignments,
+        bool copyMaterials,
+        ICollection<string> copiedStorageKeys,
+        CancellationToken cancellationToken)
+    {
+        var assignmentsCopiedCount = 0;
+        var materialsCopiedCount = 0;
+
+        if (copyAssignments && sourceClass.Assignments.Count > 0)
+        {
+            var assignments = new List<Assignment>();
+            foreach (var sourceAssignment in sourceClass.Assignments)
+            {
+                var duplicateAssignment = new Assignment
+                {
+                    ClassId = targetClassId,
+                    Title = sourceAssignment.Title,
+                    Instructions = sourceAssignment.Instructions,
+                    SkillAreaId = sourceAssignment.SkillAreaId,
+                    // Deadline remains required by the current schema. Keeping it on a
+                    // draft preserves the template while publish validation forces a
+                    // mentor to replace an expired deadline before students can see it.
+                    Deadline = sourceAssignment.Deadline,
+                    MaxScore = sourceAssignment.MaxScore,
+                    Status = AssignmentStatus.Draft,
+                    AllowLateSubmission = sourceAssignment.AllowLateSubmission,
+                    LatePenaltyPercent = sourceAssignment.LatePenaltyPercent,
+                    AllowResubmission = sourceAssignment.AllowResubmission,
+                    MaxResubmissionCount = sourceAssignment.MaxResubmissionCount,
+                    MaxSubmissionFiles = sourceAssignment.MaxSubmissionFiles,
+                    CreatedBy = sourceAssignment.CreatedBy
+                };
+
+                foreach (var sourceAttachment in sourceAssignment.Attachments)
+                {
+                    var copiedKey = await storage.CopyFileAsync(
+                        sourceAttachment.FileUrl,
+                        sourceAttachment.FileName,
+                        cancellationToken);
+                    copiedStorageKeys.Add(copiedKey);
+                    duplicateAssignment.Attachments.Add(new AssignmentAttachment
+                    {
+                        FileName = sourceAttachment.FileName,
+                        FileUrl = copiedKey
+                    });
+                }
+
+                assignments.Add(duplicateAssignment);
+            }
+
+            context.Assignments.AddRange(assignments);
+            assignmentsCopiedCount = assignments.Count;
+        }
+
+        if (copyMaterials && sourceClass.Materials.Count > 0)
+        {
+            var materials = new List<Material>();
+            foreach (var sourceMaterial in sourceClass.Materials)
+            {
+                var copiedFileUrl = sourceMaterial.FileUrl;
+                if (sourceMaterial.FileType != FileType.Link)
+                {
+                    copiedFileUrl = await storage.CopyFileAsync(
+                        sourceMaterial.FileUrl,
+                        BuildMaterialFileName(sourceMaterial),
+                        cancellationToken);
+                    copiedStorageKeys.Add(copiedFileUrl);
+                }
+
+                materials.Add(new Material
+                {
+                    Title = sourceMaterial.Title,
+                    Description = sourceMaterial.Description,
+                    FileType = sourceMaterial.FileType,
+                    FileUrl = copiedFileUrl,
+                    FileSize = sourceMaterial.FileSize,
+                    SkillAreaId = sourceMaterial.SkillAreaId,
+                    Level = sourceMaterial.Level,
+                    ClassId = targetClassId,
+                    UploadedBy = sourceMaterial.UploadedBy
+                });
+            }
+
+            context.Materials.AddRange(materials);
+            materialsCopiedCount = materials.Count;
+        }
+
+        return new ClassTemplateContentCopyResult(
+            assignmentsCopiedCount,
+            materialsCopiedCount);
+    }
+
+    private static string BuildMaterialFileName(Material material)
+    {
+        var extension = material.FileType switch
+        {
+            FileType.Pdf => ".pdf",
+            FileType.Docx => ".docx",
+            FileType.Video => ".mp4",
+            _ => string.Empty
+        };
+
+        return $"{material.Title}{extension}";
+    }
+}
+
+internal record ClassTemplateContentCopyResult(
+    int AssignmentsCopiedCount,
+    int MaterialsCopiedCount);

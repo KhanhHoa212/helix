@@ -16,9 +16,6 @@ public class UpdateCourseCommandValidator : AbstractValidator<UpdateCourseComman
         RuleFor(x => x.Level)
             .IsInEnum().WithMessage("Trình độ khóa học không hợp lệ.");
 
-        RuleFor(x => x.Status)
-            .IsInEnum().WithMessage("Trạng thái khóa học không hợp lệ.");
-
         RuleFor(x => x.Goal)
             .MaximumLength(1000).WithMessage("Mục tiêu đầu ra không được vượt quá 1000 ký tự.");
 

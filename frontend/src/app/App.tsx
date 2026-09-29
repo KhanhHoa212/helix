@@ -73,9 +73,6 @@ const CoordinatorCourseDetailPage = lazy(
 const ClassesPage = lazy(
   () => import("@/features/coordinator/pages/ClassesPage"),
 );
-const CoordinatorClassDetailPage = lazy(
-  () => import("@/features/coordinator/pages/ClassDetailPage"),
-);
 const EnrollmentPage = lazy(
   () => import("@/features/coordinator/pages/EnrollmentPage"),
 );
@@ -348,29 +345,13 @@ function AppRoutes() {
           </Guarded>
         }
       />
-      <Route
-        path="/coordinator/classes"
-        element={
-          <Guarded allow={roles.coordinator} view="coordinator-classes">
-            <ClassesPage />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/coordinator/classes/:classId"
-        element={
-          <Guarded allow={roles.coordinator} view="coordinator-class-detail">
-            <CoordinatorClassDetailPage />
-          </Guarded>
-        }
-      />
-      {["sessions", "schedule", "mentor"].map((section) => (
+      {["/coordinator/classes", "/coordinator/classes/:classId", "/coordinator/classes/:classId/sessions", "/coordinator/classes/:classId/schedule", "/coordinator/classes/:classId/mentor"].map((path) => (
         <Route
-          key={section}
-          path={`/coordinator/classes/:classId/${section}`}
+          key={path}
+          path={path}
           element={
-            <Guarded allow={roles.coordinator} view="coordinator-class-detail">
-              <CoordinatorClassDetailPage />
+            <Guarded allow={roles.coordinator} view="coordinator-classes">
+              <ClassesPage />
             </Guarded>
           }
         />

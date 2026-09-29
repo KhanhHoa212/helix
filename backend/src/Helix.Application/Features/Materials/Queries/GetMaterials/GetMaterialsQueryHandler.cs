@@ -41,7 +41,7 @@ public class GetMaterialsQueryHandler : IRequestHandler<GetMaterialsQuery, Paged
 
         var query = actor.Role == UserRole.Mentor
             ? _context.Materials.AsNoTracking()
-                .Where(item => item.UploadedBy == actor.Id && item.ClassId.HasValue)
+                .Where(item => item.ClassId == request.ClassId)
             : _context.Materials.AsNoTracking()
                 .Where(item => item.SessionMaterials.Any(link =>
                     link.Session.ClassId == request.ClassId

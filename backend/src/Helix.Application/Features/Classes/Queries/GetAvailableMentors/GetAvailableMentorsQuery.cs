@@ -3,4 +3,4 @@ using MediatR;
 
 namespace Helix.Application.Features.Classes.Queries.GetAvailableMentors;
 
-public record GetAvailableMentorsQuery() : IRequest<IReadOnlyList<AvailableMentorDto>>;
+public record GetAvailableMentorsQuery(long? ClassId = null) : IRequest<IReadOnlyList<AvailableMentorDto>>;

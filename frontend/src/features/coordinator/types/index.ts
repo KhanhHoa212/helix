@@ -79,6 +79,34 @@ export interface ClassRecord {
   updatedAt: string;
 }
 
+export interface DuplicateClassInput {
+  targetCourseId: number;
+  newName: string;
+  copyWeeklySchedule: boolean;
+  copyAssignments: boolean;
+  copyMaterials: boolean;
+}
+
+export interface DuplicateClassResult {
+  createdClassId: number;
+  createdName: string;
+  targetCourseId: number;
+  weeklyScheduleCopied: boolean;
+  assignmentsCopiedCount: number;
+  materialsCopiedCount: number;
+}
+
+export interface RebuildSessionsInput {
+  expectedClassUpdatedAt: string;
+  meetingLink?: string | null;
+  notes?: string | null;
+}
+
+export interface RebuildSessionsResult {
+  cancelledSessionsCount: number;
+  createdSessionsCount: number;
+}
+
 export interface MentorOption {
   id: number;
   fullName: string;
@@ -87,6 +115,8 @@ export interface MentorOption {
   phone?: string | null;
   avatarUrl?: string | null;
   assignedClassesCount: number;
+  isAvailable: boolean;
+  unavailableReason?: string | null;
 }
 
 export interface ProgramCourseSummary {
@@ -231,6 +261,7 @@ export interface ClassDetail {
   updatedAt: string;
   upcomingSessions: ClassSessionSummary[];
   scheduleSlots?: ClassScheduleSlot[] | null;
+  canDeletePermanently: boolean;
 }
 
 export interface ProgramListParams extends PaginationParams {

@@ -40,6 +40,17 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
                 $"Không thể giảm sức chứa xuống {request.Capacity} vì lớp đang có {activeEnrollmentsCount} học viên đang theo học (BR-09).");
         }
 
+        var sessionOutsideDeliveryPeriod = targetClass.Sessions.Any(session =>
+            session.Status != SessionStatus.Cancelled
+            && (request.StartDate.HasValue && session.SessionDate < request.StartDate.Value
+                || request.EndDate.HasValue && session.SessionDate > request.EndDate.Value));
+
+        if (sessionOutsideDeliveryPeriod)
+        {
+            throw new ConflictException(
+                "Không thể thay đổi thời gian hoạt động vì lớp đang có buổi học nằm ngoài khoảng ngày mới. Vui lòng dời hoặc hủy các buổi học đó trước.");
+        }
+
         string? mentorName = targetClass.Mentor?.FullName;
         if (request.MentorId != targetClass.MentorId)
         {

@@ -9,4 +9,5 @@ public record GetAssignmentsQuery(
     long? ClassId = null,
     AssignmentStatus? Status = null,
     int PageNumber = 1,
-    int PageSize = 20) : IRequest<PagedResponse<AssignmentDto>>;
+    int PageSize = 20,
+    long? AssignmentId = null) : IRequest<PagedResponse<AssignmentDto>>;

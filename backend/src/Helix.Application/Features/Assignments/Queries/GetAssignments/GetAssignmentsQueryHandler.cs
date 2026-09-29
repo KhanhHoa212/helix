@@ -44,6 +44,10 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
         {
             query = query.Where(item => item.ClassId == request.ClassId.Value);
         }
+        if (request.AssignmentId.HasValue)
+        {
+            query = query.Where(item => item.Id == request.AssignmentId.Value);
+        }
 
         if (request.Status.HasValue)
         {
@@ -60,12 +64,13 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
         var totalCount = await query.CountAsync(cancellationToken);
         var rows = await query
             .OrderBy(item => item.Deadline)
+            .ThenBy(item => item.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(item => new { Assignment = item, ClassName = item.Class.Name, SkillName = item.SkillArea.Name })
+            .Select(item => new { Assignment = item, ClassName = item.Class.Name, SkillName = item.SkillArea.Name, HasExercise = item.Exercise != null })
             .ToListAsync(cancellationToken);
         var items = rows
-            .Select(row => AssignmentMapping.ToDto(row.Assignment, row.ClassName, row.SkillName, now))
+            .Select(row => AssignmentMapping.ToDto(row.Assignment, row.ClassName, row.SkillName, now) with { HasInteractiveExercise = row.HasExercise })
             .ToList();
 
         if (actor.Role == UserRole.Student && items.Count > 0)

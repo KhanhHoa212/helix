@@ -26,6 +26,8 @@ public class SubmissionConfiguration : IEntityTypeConfiguration<Submission>
         builder.Property(s => s.IdempotencyKey).HasColumnName("idempotency_key");
         builder.Property(s => s.RequestFingerprint).HasColumnName("request_fingerprint").HasMaxLength(64);
         builder.Property(s => s.TextResponse).HasColumnName("text_response");
+        builder.Property(s => s.ExerciseAnswersJson).HasColumnName("exercise_answers_json").HasColumnType("jsonb");
+        builder.Property(s => s.ExerciseSuggestedScore).HasColumnName("exercise_suggested_score").HasPrecision(6, 2);
         builder.Property(s => s.SubmittedAt).HasColumnName("submitted_at");
         builder.Property(s => s.Status)
             .HasColumnName("status")

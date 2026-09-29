@@ -12,7 +12,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import {
   Button,
   InlineNotice,
@@ -46,7 +46,7 @@ export default function AssignmentDetailPage() {
   const resource = useApiResource(
     async (signal) => {
       const page = await assignmentsApi.list(
-        { pageNumber: 1, pageSize: 100 },
+        { assignmentId: assignmentIdNumber, pageNumber: 1, pageSize: 1 },
         { signal },
       );
       const assignment = pageItems(page).find(
@@ -198,6 +198,8 @@ export default function AssignmentDetailPage() {
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   if (!assignment)
     return <ErrorState error={{ message: "Assignment not found." }} />;
+  if (assignment.hasInteractiveExercise)
+    return <Navigate to={`/student/assignments/${assignment.id}/exercise`} replace />;
 
   // Business rule evaluations
   const isPastDue = assignment.isPastDue;

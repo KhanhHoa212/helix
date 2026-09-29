@@ -170,7 +170,7 @@ export default function AssignmentListPage() {
           size="sm"
           variant="secondary"
           icon={ArrowRight}
-          onClick={() => navigate(`/student/assignments/${row.id}`)}
+          onClick={() => navigate(`/student/assignments/${row.id}${row.hasInteractiveExercise ? "/exercise" : ""}`)}
         >
           {row.currentSubmission?.status === "Returned" ? "Review" : "Open"}
         </Button>
@@ -377,4 +377,3 @@ export default function AssignmentListPage() {
     </main>
   );
 }
-

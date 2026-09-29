@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   FilePlus2,
   Paperclip,
@@ -67,6 +68,7 @@ const blank: AssignmentForm = {
   maxSubmissionFiles: "1",
 };
 export default function AssignmentsPage() {
+  const navigate = useNavigate();
   const [filters, setFilters] = useState<
     AssignmentListParams & {
       status: AssignmentStatus | "";
@@ -270,6 +272,7 @@ export default function AssignmentsPage() {
       label: "Actions",
       render: (row) => (
         <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="secondary" onClick={() => navigate(`/mentor/assignments/${row.id}/exercise`)}>PDF / Word → Bài trực tuyến</Button>
           <Button
             size="sm"
             variant="ghost"

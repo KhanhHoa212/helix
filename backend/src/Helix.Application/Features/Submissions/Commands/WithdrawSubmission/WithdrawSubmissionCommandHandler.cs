@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Submissions.DTOs;
+using Helix.Application.Features.Exercises;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -82,16 +83,31 @@ public class WithdrawSubmissionCommandHandler : IRequestHandler<WithdrawSubmissi
         }
 
         var storageKeys = submission.Files.Select(file => file.FileUrl).ToList();
+        if (submission.ExerciseAnswersJson is not null)
+        {
+            if (submission.Assignment.Status is AssignmentStatus.Draft or AssignmentStatus.Closed ||
+                !submission.Assignment.AllowResubmission ||
+                submission.AttemptNumber >= 1 + submission.Assignment.MaxResubmissionCount)
+                throw new ConflictException("This exercise has no available replacement attempt.");
+            if (!await _context.Enrollments.AsNoTracking().AnyAsync(e =>
+                e.ClassId == submission.Assignment.ClassId && e.StudentId == actor.Id &&
+                e.Status == EnrollmentStatus.Active, cancellationToken))
+                throw new ForbiddenAccessException("You are not actively enrolled in this class.");
+            await ExerciseResponseState.StageAsync(_context, submission.AssignmentId, actor.Id,
+                submission.ExerciseAnswersJson, cancellationToken);
+        }
         _context.SubmissionFiles.RemoveRange(submission.Files);
         submission.Files.Clear();
         submission.TextResponse = null;
+        submission.ExerciseAnswersJson = null;
+        submission.ExerciseSuggestedScore = null;
         submission.Status = SubmissionStatus.NotSubmitted;
 
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException exception)
+        catch (DbUpdateException exception)
         {
             throw new ConflictException("The submission changed. Refresh and try again.", exception);
         }

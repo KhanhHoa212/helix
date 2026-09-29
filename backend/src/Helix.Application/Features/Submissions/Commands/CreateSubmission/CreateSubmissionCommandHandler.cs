@@ -10,6 +10,8 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
+using Helix.Application.Features.Exercises;
+using Helix.Application.Features.Exercises.DTOs;
 
 namespace Helix.Application.Features.Submissions.Commands.CreateSubmission;
 
@@ -53,7 +55,8 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
                 item.AllowLateSubmission,
                 item.AllowResubmission,
                 item.MaxResubmissionCount,
-                item.MaxSubmissionFiles
+                item.MaxSubmissionFiles,
+                item.Exercise
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -74,6 +77,18 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
         }
 
         var fingerprintParts = new List<string> { request.TextResponse?.Trim() ?? string.Empty };
+        IReadOnlyList<ExerciseQuestionDto>? exerciseQuestions = null;
+        ExerciseEvaluationDto? evaluation = null;
+        if (assignment.Exercise is { } exercise)
+        {
+            if (exercise.Status != "approved" || request.ExerciseAnswers is null || request.Files.Count > 0 || !string.IsNullOrWhiteSpace(request.TextResponse))
+                throw new ConflictException("Use the approved interactive exercise form to submit this assignment.");
+            exerciseQuestions = ExerciseJson.Draft(exercise.DraftJson).Questions;
+            evaluation = ExerciseRules.Evaluate(exerciseQuestions, request.ExerciseAnswers);
+            fingerprintParts.Add(ExerciseJson.Write(request.ExerciseAnswers.OrderBy(a => a.QuestionId, StringComparer.Ordinal)));
+        }
+        else if (request.ExerciseAnswers is not null)
+            throw new ConflictException("This assignment has no interactive exercise.");
         foreach (var file in request.Files)
         {
             if (!file.Stream.CanSeek)
@@ -170,6 +185,14 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             throw;
         }
 
+        // Upload/hash work can cross the deadline. Check the authoritative clock again before accepting.
+        now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+        if (now >= assignment.Deadline)
+        {
+            await FileStorageCleanup.DeleteBestEffortAsync(_storage, uploaded.Select(item => item.Key));
+            throw new ConflictException("The assignment deadline has passed. Submissions are closed.");
+        }
+
         var submission = new Submission
         {
             AssignmentId = assignment.Id,
@@ -178,6 +201,8 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             IdempotencyKey = request.IdempotencyKey,
             RequestFingerprint = fingerprint,
             TextResponse = string.IsNullOrWhiteSpace(request.TextResponse) ? null : request.TextResponse.Trim(),
+            ExerciseAnswersJson = request.ExerciseAnswers is null ? null : ExerciseJson.Write(request.ExerciseAnswers),
+            ExerciseSuggestedScore = evaluation?.EarnedPoints,
             SubmittedAt = now,
             Status = SubmissionStatus.Submitted,
             Files = uploaded.Select(item => new SubmissionFile
@@ -187,6 +212,20 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
                 FileSize = item.File.FileSize
             }).ToList()
         };
+
+        if (exerciseQuestions is not null)
+        {
+            await ExerciseResponseState.StageAsync(_context, assignment.Id, actor.Id,
+                submission.ExerciseAnswersJson!, cancellationToken);
+            var answers = request.ExerciseAnswers!.ToDictionary(a => a.QuestionId, a => a.Value, StringComparer.Ordinal);
+            // Human-readable submission for the existing Mentor grading screen, without keys or suggested score.
+            submission.TextResponse = string.Join("\n\n", exerciseQuestions.Select((q, index) =>
+            {
+                var value = answers.GetValueOrDefault(q.Id, "");
+                var display = q.Options.FirstOrDefault(o => o.Id == value)?.Text ?? value;
+                return $"{index + 1}. {q.Prompt}\nAnswer: {display}";
+            }));
+        }
 
         _context.Submissions.Add(submission);
         try

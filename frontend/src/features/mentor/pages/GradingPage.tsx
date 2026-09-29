@@ -273,6 +273,10 @@ export default function GradingPage() {
         }
       >
         <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
+          {selected?.exerciseSuggestedScore != null && <div className="col-span-full space-y-3 rounded-xl border border-line bg-surface-muted p-4">
+            <p className="text-sm"><strong>Điểm gợi ý phần chấm tự động: {selected.exerciseSuggestedScore}</strong>. Chưa gồm điểm tự luận. Giáo viên kiểm tra và nhập điểm chính thức; hệ thống không tự trả điểm.</p>
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-sans text-sm">{selected.textResponse}</pre>
+          </div>}
           <Field label="Score" required>
             <input
               type="number"

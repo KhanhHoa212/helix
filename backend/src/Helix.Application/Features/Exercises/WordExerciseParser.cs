@@ -1,0 +1,175 @@
+using System.Text.RegularExpressions;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Exercises.DTOs;
+
+namespace Helix.Application.Features.Exercises;
+
+/// <summary>Numbered MCQs; answer evidence is private and always requires mentor review.</summary>
+public static partial class WordExerciseParser
+{
+    [GeneratedRegex(@"^(?:Read(?: of)? the following\b|Mark the letter\b|SECTION\s+\d+\s*:|PHẦN\s+\d+\s*:)", RegexOptions.IgnoreCase)]
+    private static partial Regex SectionStart();
+    [GeneratedRegex(@"^\s*(?:Question\s+|Câu\s+)(\d{1,3})[.:)]\s*(.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex QuestionStart();
+    [GeneratedRegex(@"(?:^|\s+)([A-H])[.)]\s+")]
+    private static partial Regex OptionStart();
+    [GeneratedRegex(@"^(?:Giải\s*Thích|Lời\s*giải|Tạm\s*Dịch|Explanation)(?:\s*[:：]|\s*$|\s+Bài\b)", RegexOptions.IgnoreCase)]
+    private static partial Regex TeacherText();
+    [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*[:：]\s*([A-H])\s*[.]?\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex ExplicitAnswer();
+    [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*[:：]", RegexOptions.IgnoreCase)]
+    private static partial Regex AnswerLine();
+    [GeneratedRegex(@"^(?:ANSWER\s*KEY|ANSWERS|ĐÁP\s*ÁN)\s*[:：]?\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex KeyHeading();
+    [GeneratedRegex(@"(\d{1,3})\s*[.):\-]\s*([A-H])\b", RegexOptions.IgnoreCase)]
+    private static partial Regex KeyPair();
+    [GeneratedRegex(@"<answer-mark>(.*?)</answer-mark>")]
+    private static partial Regex Highlight();
+    [GeneratedRegex(@"^\s*([A-H])[.)](?:\s|$)")]
+    private static partial Regex HighlightLabel();
+    [GeneratedRegex(@"(?:^|\t)\s*[.)]\s+\S")]
+    private static partial Regex OrphanOption();
+    private static string Unmark(string text) => text.Replace("<answer-mark>", "", StringComparison.Ordinal).Replace("</answer-mark>", "", StringComparison.Ordinal);
+
+    public static IReadOnlyList<ExtractedExercisePage> Sections(IReadOnlyList<string> paragraphs)
+    {
+        var sections = new List<List<string>> { new() };
+        foreach (var paragraph in paragraphs)
+        {
+            if (SectionStart().IsMatch(paragraph) && sections[^1].Any(p => QuestionStart().IsMatch(p)))
+                sections.Add([]);
+            sections[^1].Add(paragraph);
+        }
+        if (sections.Count > ExerciseRules.MaxPages) throw new InvalidDataException("Too many Word source sections.");
+        return sections.Select((s, i) => new ExtractedExercisePage(i + 1, string.Join("\n", s), "docx-native",
+            ["Word source section, NOT a rendered page. <answer-mark> marks cyan answer highlights. Keys/explanations are private; verify every detected key before approval. Other colors/bold/underline are not answer keys."], "")).ToList();
+    }
+
+    public static ExerciseDraftDto Suggest(IReadOnlyList<ExtractedExercisePage> sections)
+    {
+        var questions = new List<ExerciseQuestionDto>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var candidates = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var evidence = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var invalid = new HashSet<string>(StringComparer.Ordinal);
+        void Candidate(string n, string key, string reason)
+        {
+            if (!candidates.TryGetValue(n, out var values)) candidates[n] = values = [];
+            values.Add(key.ToUpperInvariant());
+            if (!evidence.TryGetValue(n, out var notes)) evidence[n] = notes = [];
+            if (notes.Count < 20) notes.Add(reason);
+        }
+        var keySection = false;
+        foreach (var section in sections)
+        {
+            var context = new List<string>();
+            var body = new List<string>();
+            string? number = null;
+            var explanation = false;
+            void Flush()
+            {
+                if (number is null) return;
+                var options = new List<ExerciseOptionDto>();
+                var prompt = new List<string>();
+                foreach (var line in body)
+                {
+                    if (OrphanOption().IsMatch(line))
+                        throw new WordExerciseFormatException($"Question {number}: a choice is missing its letter label. Correct the source before importing.");
+                    var matches = OptionStart().Matches(line);
+                    if (matches.Count == 0)
+                    {
+                        if (options.Count == 0) prompt.Add(line);
+                        else options[^1] = options[^1] with { Text = options[^1].Text + "\n" + line };
+                        continue;
+                    }
+                    if (matches[0].Index > 0)
+                    {
+                        var prefix = line[..matches[0].Index].Trim();
+                        if (options.Count == 0) prompt.Add(prefix);
+                        else options[^1] = options[^1] with { Text = options[^1].Text + "\n" + prefix };
+                    }
+                    for (var i = 0; i < matches.Count; i++)
+                    {
+                        var m = matches[i];
+                        var end = i + 1 < matches.Count ? matches[i + 1].Index : line.Length;
+                        options.Add(new(m.Groups[1].Value, line[(m.Index + m.Length)..end].Trim()));
+                    }
+                }
+                if (options.Count is < 2 or > 8 || options.Any(o => o.Text.Length == 0) ||
+                    !options.Select(o => o.Id).SequenceEqual(Enumerable.Range(0, options.Count).Select(i => ((char)('A' + i)).ToString())))
+                    throw new WordExerciseFormatException($"Question {number} has missing, repeated or ambiguous choices. Correct the source before importing.");
+                if (!seen.Add(number)) throw new InvalidDataException("Duplicate source question number.");
+                if (string.Join("\n", context).Length > 30000 || string.Join("\n", prompt).Length > 9900 || options.Any(o => o.Text.Length > 5000))
+                    throw new InvalidDataException("Word question exceeds editor limits.");
+                questions.Add(new("q" + number, "SingleChoice", $"Question {number}:" +
+                    (prompt.Count > 0 ? "\n" + string.Join("\n", prompt) : " Choose the best answer."),
+                    string.Join("\n", context), options, [], 1, section.Number, false));
+                body.Clear();
+            }
+            foreach (var line in section.Text.Split('\n').Select(p => p.Trim()).Where(p => p.Length > 0))
+            {
+                var plain = Unmark(line);
+                if (KeyHeading().IsMatch(plain)) { Flush(); number = null; keySection = true; continue; }
+                if (keySection)
+                {
+                    var pairs = KeyPair().Matches(plain);
+                    if (pairs.Count == 0 || !KeyPair().Replace(plain, "").All(c => char.IsWhiteSpace(c) || c is ',' or ';' or '|'))
+                        throw new InvalidDataException("Answer key must contain only numbered key pairs, for example 1. B; 2. A.");
+                    foreach (Match pair in pairs) Candidate(pair.Groups[1].Value, pair.Groups[2].Value, "Bảng đáp án: " + pair.Value);
+                    continue;
+                }
+                var match = QuestionStart().Match(plain);
+                if (match.Success)
+                {
+                    Flush();
+                    number = match.Groups[1].Value;
+                    explanation = false;
+                    if (match.Groups[2].Value.Length > 0) body.Add(match.Groups[2].Value);
+                }
+                else if (TeacherText().IsMatch(plain)) { explanation = true; continue; }
+                else if (AnswerLine().IsMatch(plain))
+                {
+                    if (number is null) throw new InvalidDataException("Answer has no question.");
+                    var answer = ExplicitAnswer().Match(plain);
+                    if (answer.Success) Candidate(number, answer.Groups[1].Value, "Dòng đáp án: " + plain);
+                    else invalid.Add(number);
+                    // An explicit answer terminates student content; subsequent prose stays private.
+                    explanation = true;
+                    continue;
+                }
+                else if (!explanation)
+                {
+                    if (number is null) context.Add(plain);
+                    else body.Add(plain);
+                }
+                if (number is not null && !explanation)
+                    foreach (Match marked in Highlight().Matches(line))
+                    {
+                        var markedText = marked.Groups[1].Value.Replace("<u>", "").Replace("</u>", "");
+                        // A whole highlighted row may cover several choices; never silently take the first.
+                        foreach (Match label in OptionStart().Matches(markedText))
+                            Candidate(number, label.Groups[1].Value, "Nhãn lựa chọn tô cyan: " + label.Groups[1].Value);
+                        // Some Word runs end immediately after the label, before its following space.
+                        if (markedText.Trim().Length == 2 && HighlightLabel().Match(markedText) is { Success: true } shortLabel)
+                            Candidate(number, shortLabel.Groups[1].Value, "Nhãn lựa chọn tô cyan: " + shortLabel.Groups[1].Value);
+                    }
+            }
+            Flush();
+        }
+        if (questions.Count is < 1 or > ExerciseRules.MaxQuestions)
+            throw new InvalidDataException("Word import requires 1–200 explicitly numbered multiple-choice questions.");
+        if (candidates.Keys.Any(n => !seen.Contains(n))) throw new InvalidDataException("Answer key refers to a missing question.");
+        for (var i = 0; i < questions.Count; i++)
+        {
+            var q = questions[i];
+            var n = q.Id[1..];
+            candidates.TryGetValue(n, out var values);
+            var valid = !invalid.Contains(n) && values?.Count == 1 && q.Options.Any(o => values.Contains(o.Id));
+            var note = evidence.TryGetValue(n, out var notes) ? string.Join("; ", notes.Distinct()) : "Không tìm thấy dấu hiệu đáp án được hỗ trợ.";
+            if (invalid.Contains(n) || values?.Count > 1 || (values?.Count == 1 && !valid))
+                note = "CẢNH BÁO: đáp án mâu thuẫn/không hợp lệ. Giáo viên phải xác nhận lại. " + note;
+            questions[i] = q with { AcceptedAnswers = valid ? values!.ToArray() : [], SourceAnswerEvidence = note };
+        }
+        return new(questions, [], "");
+    }
+}

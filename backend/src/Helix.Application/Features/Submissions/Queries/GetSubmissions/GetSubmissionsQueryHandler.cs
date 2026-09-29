@@ -72,7 +72,10 @@ public class GetSubmissionsQueryHandler : IRequestHandler<GetSubmissionsQuery, P
                         .SingleOrDefault()
                     : null,
                 item.CreatedAt,
-                item.UpdatedAt))
+                item.UpdatedAt)
+            {
+                ExerciseSuggestedScore = actor.Role == UserRole.Mentor ? item.ExerciseSuggestedScore : null
+            })
             .ToListAsync(cancellationToken);
 
         return new PagedResponse<SubmissionDto>

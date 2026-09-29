@@ -22,6 +22,7 @@ export interface Assignment {
   createdAt: string;
   updatedAt: string;
   currentSubmission?: AssignmentSubmission | null;
+  hasInteractiveExercise?: boolean;
 }
 
 export interface AssignmentSubmission {
@@ -45,6 +46,7 @@ export interface AssignmentSubmission {
 }
 
 export interface AssignmentListParams extends PaginationParams {
+  assignmentId?: number;
   classId?: number;
   status?: AssignmentStatus | "";
 }

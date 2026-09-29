@@ -18,6 +18,8 @@ public interface IApplicationDbContext
     DbSet<SkillArea> SkillAreas { get; }
     DbSet<Material> Materials { get; }
     DbSet<Assignment> Assignments { get; }
+    DbSet<AssignmentExercise> AssignmentExercises { get; }
+    DbSet<ExerciseResponseDraft> ExerciseResponseDrafts { get; }
     DbSet<AssignmentAttachment> AssignmentAttachments { get; }
     DbSet<Submission> Submissions { get; }
     DbSet<SubmissionFile> SubmissionFiles { get; }

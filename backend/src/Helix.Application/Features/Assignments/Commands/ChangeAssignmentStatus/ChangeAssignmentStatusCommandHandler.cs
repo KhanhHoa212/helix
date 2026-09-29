@@ -32,6 +32,7 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         var assignment = await _context.Assignments
             .Include(item => item.Class)
             .Include(item => item.SkillArea)
+            .Include(item => item.Exercise)
             .SingleOrDefaultAsync(item => item.Id == request.AssignmentId, cancellationToken);
 
         if (assignment is null)
@@ -59,6 +60,14 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         }
 
         var now = UtcNow(_clock);
+        if (request.Status == AssignmentStatus.Published && assignment.Exercise is { } exercise)
+        {
+            var errors = Helix.Application.Features.Exercises.ExerciseRules.PublicationErrors(
+                Helix.Application.Features.Exercises.ExerciseJson.Draft(exercise.DraftJson),
+                Helix.Application.Features.Exercises.ExerciseJson.Pages(exercise.PagesJson).Count, assignment.MaxScore);
+            if (exercise.Status != "approved" || exercise.ApprovedAt is null || errors.Count > 0)
+                throw new ConflictException("Review and approve the imported exercise before publishing the assignment.");
+        }
         if (request.Status == AssignmentStatus.Published
             && (string.IsNullOrWhiteSpace(assignment.Title)
                 || assignment.Deadline <= now

@@ -101,6 +101,12 @@ const AssignmentsPage = lazy(
   () => import("@/features/mentor/pages/AssignmentsPage"),
 );
 const GradingPage = lazy(() => import("@/features/mentor/pages/GradingPage"));
+const ExerciseEditorPage = lazy(
+  () => import("@/features/mentor/pages/ExerciseEditorPage"),
+);
+const ExercisePage = lazy(
+  () => import("@/features/student/pages/ExercisePage"),
+);
 const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
 );
@@ -446,6 +452,22 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.mentor} view="mentor-assignments">
             <AssignmentsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/assignments/:assignmentId/exercise"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-assignments">
+            <ExerciseEditorPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/assignments/:assignmentId/exercise"
+        element={
+          <Guarded allow={roles.student} view="student-assignment-detail">
+            <ExercisePage />
           </Guarded>
         }
       />

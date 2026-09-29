@@ -1,0 +1,113 @@
+using System.Text;
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Features.Exercises.DTOs;
+
+namespace Helix.Application.Features.Exercises;
+
+/// <summary>Pure publication and evaluation rules; OCR never decides the approved answer key.</summary>
+public static class ExerciseRules
+{
+    public const int MaxQuestions = 200;
+    public const int MaxPages = 60;
+    public const long MaxPdfBytes = 50 * 1024 * 1024;
+    public static readonly IReadOnlySet<string> Kinds =
+        new HashSet<string>(["SingleChoice", "TrueFalse", "ShortAnswer", "Essay"], StringComparer.Ordinal);
+
+    public static IReadOnlyList<string> PublicationErrors(ExerciseDraftDto draft, int pageCount, decimal maxScore)
+    {
+        var errors = new List<string>();
+        if (pageCount is < 1 or > MaxPages) errors.Add("Invalid source page count.");
+        if (draft.Questions.Count is < 1 or > MaxQuestions) errors.Add($"Provide 1–{MaxQuestions} questions.");
+        if (string.IsNullOrWhiteSpace(draft.CoverageNotes))
+            errors.Add("Record the included exercises and explain any excluded source content.");
+        if (draft.ReviewedPages.Count != pageCount ||
+            !draft.ReviewedPages.Order().SequenceEqual(Enumerable.Range(1, Math.Clamp(pageCount, 0, MaxPages))))
+            errors.Add("Every source page must be reviewed exactly once, including answer/excluded pages.");
+        if (draft.Questions.Select(q => q.Id).Distinct(StringComparer.Ordinal).Count() != draft.Questions.Count)
+            errors.Add("Question IDs must be unique.");
+        if (maxScore <= 0 || draft.Questions.Sum(q => q.Points) != maxScore)
+            errors.Add("Question points must total the assignment maximum score.");
+
+        foreach (var question in draft.Questions)
+        {
+            var prefix = $"Question {question.Id}: ";
+            if (string.IsNullOrWhiteSpace(question.Id) || question.Id.Length > 64) errors.Add(prefix + "invalid ID.");
+            if (!Kinds.Contains(question.Kind)) errors.Add(prefix + "unsupported question type.");
+            if (string.IsNullOrWhiteSpace(question.Prompt) || question.Prompt.Length > 10000)
+                errors.Add(prefix + "a prompt of at most 10000 characters is required.");
+            if (question.Context.Length > 30000 || question.Explanation?.Length > 10000)
+                errors.Add(prefix + "context or explanation is too long.");
+            if (!question.Reviewed) errors.Add(prefix + "compare text, image and key to the source before approval.");
+            if (question.SourcePage < 1 || question.SourcePage > pageCount) errors.Add(prefix + "invalid source page.");
+            if (question.Points <= 0 || question.Points > 10000 || decimal.Round(question.Points, 2) != question.Points)
+                errors.Add(prefix + "points must be positive with at most two decimal places.");
+            if (question.Image is { } image &&
+                (image.Page < 1 || image.Page > pageCount || image.X < 0 || image.Y < 0 ||
+                 image.Width <= 0 || image.Height <= 0 || image.X + image.Width > 1 || image.Y + image.Height > 1))
+                errors.Add(prefix + "image region must be inside a source page (normalized coordinates).");
+            if (question.AcceptedAnswers.Any(a => string.IsNullOrWhiteSpace(a) || a.Length > 2000) || question.AcceptedAnswers.Count > 20)
+                errors.Add(prefix + "answer keys must be nonempty and bounded.");
+
+            if (question.Kind is "SingleChoice" or "TrueFalse")
+            {
+                var minimum = 2;
+                var maximum = question.Kind == "TrueFalse" ? 2 : 8;
+                if (question.Options.Count < minimum || question.Options.Count > maximum ||
+                    question.Options.Any(o => string.IsNullOrWhiteSpace(o.Id) || o.Id.Length > 64 || string.IsNullOrWhiteSpace(o.Text) || o.Text.Length > 5000) ||
+                    question.Options.Select(o => o.Id).Distinct(StringComparer.Ordinal).Count() != question.Options.Count)
+                    errors.Add(prefix + "provide unique, nonempty options (two for true/false).");
+                if (question.AcceptedAnswers.Count != 1 || !question.Options.Any(o => o.Id == question.AcceptedAnswers.FirstOrDefault()))
+                    errors.Add(prefix + "select exactly one existing correct option.");
+            }
+            else
+            {
+                if (question.Options.Count != 0) errors.Add(prefix + "text questions cannot have options.");
+                if (question.Kind == "ShortAnswer" && question.AcceptedAnswers.Count == 0)
+                    errors.Add(prefix + "provide at least one accepted answer.");
+                if (question.Kind == "Essay" && question.AcceptedAnswers.Count != 0)
+                    errors.Add(prefix + "essays require manual grading, not an automatic answer key.");
+            }
+        }
+        return errors;
+    }
+
+    public static void ValidateAnswers(IReadOnlyList<ExerciseQuestionDto> questions, IReadOnlyList<ExerciseAnswerDto> answers)
+    {
+        if (answers.Count > MaxQuestions || answers.Select(a => a.QuestionId).Distinct(StringComparer.Ordinal).Count() != answers.Count)
+            throw new ValidationException("Answers", "Duplicate or excessive answers.");
+        var byId = questions.ToDictionary(q => q.Id, StringComparer.Ordinal);
+        foreach (var answer in answers)
+        {
+            if (!byId.TryGetValue(answer.QuestionId, out var question))
+                throw new ValidationException("Answers", "An answer refers to an unknown question.");
+            if (answer.Value.Length > 20000)
+                throw new ValidationException("Answers", "An answer is too long.");
+            if (question.Kind is "SingleChoice" or "TrueFalse" && answer.Value.Length > 0 &&
+                !question.Options.Any(o => o.Id == answer.Value))
+                throw new ValidationException("Answers", "An answer refers to an unknown option.");
+        }
+    }
+
+    public static ExerciseEvaluationDto Evaluate(IReadOnlyList<ExerciseQuestionDto> questions, IReadOnlyList<ExerciseAnswerDto> answers)
+    {
+        ValidateAnswers(questions, answers);
+        var values = answers.ToDictionary(a => a.QuestionId, a => a.Value, StringComparer.Ordinal);
+        decimal earned = 0;
+        foreach (var question in questions.Where(q => q.Kind != "Essay"))
+        {
+            if (!values.TryGetValue(question.Id, out var value) || string.IsNullOrWhiteSpace(value)) continue;
+            // Preserve case/punctuation/internal whitespace in language exercises. Only trim and NFC;
+            // teachers explicitly add variants. Never use fuzzy matching or OCR confidence as a grade.
+            var correct = question.Kind == "ShortAnswer"
+                ? question.AcceptedAnswers.Any(a => Normalize(a) == Normalize(value))
+                : question.AcceptedAnswers.Contains(value, StringComparer.Ordinal);
+            if (correct) earned += question.Points;
+        }
+        return new(earned, questions.Sum(q => q.Points), questions.Any(q => q.Kind == "Essay"));
+    }
+
+    public static StudentExerciseQuestionDto ForStudent(ExerciseQuestionDto question) => new(
+        question.Id, question.Kind, question.Prompt, question.Context, question.Options, question.Points, question.Image is not null);
+
+    private static string Normalize(string value) => value.Trim().Normalize(NormalizationForm.FormC);
+}

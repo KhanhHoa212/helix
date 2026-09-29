@@ -36,6 +36,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     // Module 5: Assignments & Grading
     public DbSet<Assignment> Assignments => Set<Assignment>();
+    public DbSet<AssignmentExercise> AssignmentExercises => Set<AssignmentExercise>();
+    public DbSet<ExerciseResponseDraft> ExerciseResponseDrafts => Set<ExerciseResponseDraft>();
     public DbSet<AssignmentAttachment> AssignmentAttachments => Set<AssignmentAttachment>();
     public DbSet<Submission> Submissions => Set<Submission>();
     public DbSet<SubmissionFile> SubmissionFiles => Set<SubmissionFile>();

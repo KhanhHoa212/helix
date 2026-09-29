@@ -10,5 +10,6 @@ public class GetAssignmentsQueryValidator : AbstractValidator<GetAssignmentsQuer
         RuleFor(query => query.Status).IsInEnum().When(query => query.Status.HasValue);
         RuleFor(query => query.PageNumber).GreaterThan(0);
         RuleFor(query => query.PageSize).InclusiveBetween(1, 100);
+        RuleFor(query => query.AssignmentId).GreaterThan(0).When(query => query.AssignmentId.HasValue);
     }
 }

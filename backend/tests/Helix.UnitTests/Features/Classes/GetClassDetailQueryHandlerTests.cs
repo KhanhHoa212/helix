@@ -54,6 +54,8 @@ public class GetClassDetailQueryHandlerTests
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(item => item.Classes)
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        context.SetupGet(item => item.Enrollments)
+            .Returns(new List<Enrollment>().BuildMockDbSet().Object);
         var handler = new GetClassDetailQueryHandler(context.Object);
 
         // Act
@@ -70,6 +72,49 @@ public class GetClassDetailQueryHandlerTests
         Assert.NotNull(result.ScheduleSlots);
         Assert.Equal(2, result.ScheduleSlots!.Count);
         Assert.Equal(DayOfWeek.Monday, result.ScheduleSlots[0].DayOfWeek);
+        Assert.False(result.CanDeletePermanently);
+    }
+
+    [Fact]
+    public async Task Handle_WhenUpcomingClassHasNoHistory_MarksClassAsPermanentlyDeletable()
+    {
+        var program = new Program { Id = 1, Name = "Hope English" };
+        var course = new Course
+        {
+            Id = 10,
+            ProgramId = program.Id,
+            Program = program,
+            Name = "Elementary English"
+        };
+        var targetClass = new Class
+        {
+            Id = 100,
+            CourseId = course.Id,
+            Course = course,
+            Name = "Draft delivery class",
+            Status = ClassStatus.Upcoming,
+            MentorId = 7,
+            StartDate = new DateOnly(2026, 10, 1),
+            EndDate = new DateOnly(2026, 12, 1),
+            SchedulePattern = "T2 (18:00 - 19:30)",
+            ScheduleSlots =
+            [
+                new ClassScheduleSlot(
+                    DayOfWeek.Monday,
+                    new TimeOnly(18, 0),
+                    new TimeOnly(19, 30))
+            ]
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        context.SetupGet(item => item.Enrollments)
+            .Returns(new List<Enrollment>().BuildMockDbSet().Object);
+        var handler = new GetClassDetailQueryHandler(context.Object);
+
+        var result = await handler.Handle(new GetClassDetailQuery(targetClass.Id), CancellationToken.None);
+
+        Assert.True(result.CanDeletePermanently);
     }
 
     private static Session CreateSession(long id, DateOnly date, SessionStatus status) => new()

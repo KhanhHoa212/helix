@@ -10,71 +10,119 @@ namespace Helix.UnitTests.Features.Classes;
 
 public class DeleteClassCommandHandlerTests
 {
-    private readonly Mock<IApplicationDbContext> _contextMock = new();
+    private readonly Mock<IApplicationDbContext> _context = new();
 
-    [Fact]
-    public async Task Handle_WhenClassExistsAndNoActiveEnrollments_SetsStatusArchivedAndReturnsTrue()
+    [Theory]
+    [InlineData(ClassStatus.Upcoming)]
+    [InlineData(ClassStatus.Archived)]
+    public async Task Handle_WhenClassHasNeverBeenUsed_RemovesClass(ClassStatus status)
     {
-        // Arrange
         var targetClass = new Class
         {
             Id = 40,
-            Name = "Class to Archive",
-            Status = ClassStatus.Upcoming
+            Name = "Unused class",
+            Status = status,
+            MentorId = 7,
+            StartDate = new DateOnly(2026, 10, 1),
+            EndDate = new DateOnly(2026, 12, 1),
+            SchedulePattern = "T2 (18:00 - 19:30)",
+            ScheduleSlots =
+            [
+                new ClassScheduleSlot(
+                    DayOfWeek.Monday,
+                    new TimeOnly(18, 0),
+                    new TimeOnly(19, 30))
+            ]
         };
+        ConfigureContext(targetClass);
 
-        var classesMock = new List<Class> { targetClass }.BuildMockDbSet();
-        var enrollmentsMock = new List<Enrollment>().BuildMockDbSet();
+        var handler = new DeleteClassCommandHandler(_context.Object);
 
-        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollmentsMock.Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(1);
+        var result = await handler.Handle(new DeleteClassCommand(targetClass.Id), CancellationToken.None);
 
-        var handler = new DeleteClassCommandHandler(_contextMock.Object);
-        var command = new DeleteClassCommand(40);
-
-        // Act
-        var result = await handler.Handle(command, CancellationToken.None);
-
-        // Assert
         Assert.True(result);
-        Assert.Equal(ClassStatus.Archived, targetClass.Status);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _context.Verify(item => item.Classes.Remove(targetClass), Times.Once);
+        _context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task Handle_WhenClassDoesNotExist_ThrowsNotFoundException()
     {
-        // Arrange
-        var classesMock = new List<Class>().BuildMockDbSet();
-        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+        ConfigureContext();
+        var handler = new DeleteClassCommandHandler(_context.Object);
 
-        var handler = new DeleteClassCommandHandler(_contextMock.Object);
-        var command = new DeleteClassCommand(999);
-
-        // Act & Assert
-        await Assert.ThrowsAsync<NotFoundException>(() => handler.Handle(command, CancellationToken.None));
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => handler.Handle(new DeleteClassCommand(999), CancellationToken.None));
     }
 
-    [Fact]
-    public async Task Handle_WhenActiveStudentsExist_ThrowsConflictException()
+    [Theory]
+    [InlineData(ClassStatus.InProgress)]
+    [InlineData(ClassStatus.Completed)]
+    public async Task Handle_WhenClassIsOperational_ThrowsConflictException(ClassStatus status)
     {
-        // Arrange
+        var targetClass = new Class { Id = 40, Status = status };
+        ConfigureContext(targetClass);
+        var handler = new DeleteClassCommandHandler(_context.Object);
+
+        await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(new DeleteClassCommand(targetClass.Id), CancellationToken.None));
+
+        _context.Verify(item => item.Classes.Remove(It.IsAny<Class>()), Times.Never);
+        _context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("enrollment")]
+    [InlineData("transfer")]
+    [InlineData("session")]
+    [InlineData("assignment")]
+    [InlineData("material")]
+    public async Task Handle_WhenClassHasOperationalHistory_ThrowsConflictException(string dependency)
+    {
         var targetClass = new Class { Id = 40, Status = ClassStatus.Upcoming };
-        var activeEnrollment = new Enrollment { Id = 400, ClassId = 40, Status = EnrollmentStatus.Active };
+        ConfigureContext(
+            targetClass,
+            enrollments: dependency switch
+            {
+                "enrollment" => [new Enrollment { Id = 1, ClassId = targetClass.Id }],
+                "transfer" => [new Enrollment { Id = 1, ClassId = 99, TransferredToClassId = targetClass.Id }],
+                _ => []
+            },
+            sessions: dependency == "session"
+                ? [new Session { Id = 1, ClassId = targetClass.Id }]
+                : [],
+            assignments: dependency == "assignment"
+                ? [new Assignment { Id = 1, ClassId = targetClass.Id }]
+                : [],
+            materials: dependency == "material"
+                ? [new Material { Id = 1, ClassId = targetClass.Id }]
+                : []);
+        var handler = new DeleteClassCommandHandler(_context.Object);
 
-        var classesMock = new List<Class> { targetClass }.BuildMockDbSet();
-        var enrollmentsMock = new List<Enrollment> { activeEnrollment }.BuildMockDbSet();
+        await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(new DeleteClassCommand(targetClass.Id), CancellationToken.None));
 
-        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollmentsMock.Object);
+        _context.Verify(item => item.Classes.Remove(It.IsAny<Class>()), Times.Never);
+        _context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
 
-        var handler = new DeleteClassCommandHandler(_contextMock.Object);
-        var command = new DeleteClassCommand(40);
-
-        // Act & Assert
-        var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
-        Assert.Contains("học viên đang theo học", ex.Message);
+    private void ConfigureContext(
+        Class? targetClass = null,
+        IReadOnlyCollection<Enrollment>? enrollments = null,
+        IReadOnlyCollection<Session>? sessions = null,
+        IReadOnlyCollection<Assignment>? assignments = null,
+        IReadOnlyCollection<Material>? materials = null)
+    {
+        var classes = targetClass == null ? new List<Class>() : [targetClass];
+        _context.SetupGet(item => item.Classes).Returns(classes.BuildMockDbSet().Object);
+        _context.SetupGet(item => item.Enrollments)
+            .Returns((enrollments ?? []).AsQueryable().BuildMockDbSet().Object);
+        _context.SetupGet(item => item.Sessions)
+            .Returns((sessions ?? []).AsQueryable().BuildMockDbSet().Object);
+        _context.SetupGet(item => item.Assignments)
+            .Returns((assignments ?? []).AsQueryable().BuildMockDbSet().Object);
+        _context.SetupGet(item => item.Materials)
+            .Returns((materials ?? []).AsQueryable().BuildMockDbSet().Object);
+        _context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
     }
 }

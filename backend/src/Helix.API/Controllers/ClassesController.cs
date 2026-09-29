@@ -1,8 +1,11 @@
 using Helix.Application.Features.Classes.Commands.AssignMentor;
+using Helix.Application.Features.Classes.Commands.ArchiveClass;
 using Helix.Application.Features.Classes.Commands.CreateClass;
 using Helix.Application.Features.Classes.Commands.DeleteClass;
+using Helix.Application.Features.Classes.Commands.DuplicateClass;
 using Helix.Application.Features.Classes.Commands.GenerateSessions;
 using Helix.Application.Features.Classes.Commands.RemoveMentor;
+using Helix.Application.Features.Classes.Commands.RebuildSessions;
 using Helix.Application.Features.Classes.Commands.UpdateClass;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Application.Features.Classes.Queries.GetAvailableMentors;
@@ -71,6 +74,24 @@ public class ClassesController : BaseApiController
         return CreatedAtAction(nameof(GetClassById), new { id = result.Id }, result);
     }
 
+    [HttpPost("{id:long}/duplicate")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> DuplicateClass(
+        long id,
+        [FromBody] DuplicateClassRequest request,
+        CancellationToken cancellationToken)
+    {
+        var command = new DuplicateClassCommand(
+            id,
+            request.TargetCourseId,
+            request.NewName,
+            request.CopyWeeklySchedule,
+            request.CopyAssignments,
+            request.CopyMaterials);
+        var result = await _mediator.Send(command, cancellationToken);
+        return CreatedAtAction(nameof(GetClassById), new { id = result.CreatedClassId }, result);
+    }
+
     [HttpPut("{id:long}")]
     [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
     public async Task<IActionResult> UpdateClass(
@@ -92,6 +113,15 @@ public class ClassesController : BaseApiController
     public async Task<IActionResult> DeleteClass(long id, CancellationToken cancellationToken)
     {
         var command = new DeleteClassCommand(id);
+        var result = await _mediator.Send(command, cancellationToken);
+        return Ok(new { success = result, message = "Lớp học chưa sử dụng đã được xóa vĩnh viễn." });
+    }
+
+    [HttpPost("{id:long}/archive")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> ArchiveClass(long id, CancellationToken cancellationToken)
+    {
+        var command = new ArchiveClassCommand(id);
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(new { success = result, message = "Lớp học đã được lưu trữ (Archived)." });
     }
@@ -140,9 +170,32 @@ public class ClassesController : BaseApiController
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
     }
+
+    [HttpPost("{id:long}/rebuild-sessions")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> RebuildSessions(
+        long id,
+        [FromBody] RebuildSessionsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var command = new RebuildSessionsCommand(
+            id,
+            request.ExpectedClassUpdatedAt,
+            request.MeetingLink,
+            request.Notes);
+        return Ok(await _mediator.Send(command, cancellationToken));
+    }
 }
 
 public record AssignMentorRequest(long MentorId);
+
+public record DuplicateClassRequest(
+    long TargetCourseId,
+    string NewName,
+    bool CopyWeeklySchedule,
+    bool CopyAssignments,
+    bool CopyMaterials
+);
 
 public record GenerateSessionsRequest(
     DateOnly StartDate,
@@ -153,4 +206,10 @@ public record GenerateSessionsRequest(
     string? MeetingLink = null,
     string? Notes = null,
     List<ClassScheduleSlotDto>? Slots = null
+);
+
+public record RebuildSessionsRequest(
+    DateTimeOffset ExpectedClassUpdatedAt,
+    string? MeetingLink = null,
+    string? Notes = null
 );

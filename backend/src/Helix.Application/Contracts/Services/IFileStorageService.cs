@@ -27,6 +27,15 @@ public interface IFileStorageService
     /// </summary>
     Task<Stream?> DownloadFileAsync(string fileUrl, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Creates an independent object-storage copy and returns its new storage key.
+    /// The copied object can be deleted without affecting the source object.
+    /// </summary>
+    Task<string> CopyFileAsync(
+        string sourceFileUrl,
+        string destinationFileName,
+        CancellationToken cancellationToken = default);
+
     Task<bool> DeleteFileAsync(string fileUrl, CancellationToken cancellationToken = default);
 
     /// <summary>

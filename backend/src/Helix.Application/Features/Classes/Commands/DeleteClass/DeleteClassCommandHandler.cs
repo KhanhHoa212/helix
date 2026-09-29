@@ -26,16 +26,30 @@ public class DeleteClassCommandHandler : IRequestHandler<DeleteClassCommand, boo
             throw new NotFoundException(nameof(Class), request.Id);
         }
 
-        // Chặn xóa nếu có học sinh đang theo học trong lớp này
-        var hasActiveStudents = await _context.Enrollments
-            .AnyAsync(e => e.ClassId == request.Id && e.Status == EnrollmentStatus.Active, cancellationToken);
-
-        if (hasActiveStudents)
+        if (targetClass.Status is not (ClassStatus.Upcoming or ClassStatus.Archived))
         {
-            throw new ConflictException("Không thể lưu trữ (xóa) lớp học vì đang có học viên đang theo học trong lớp này.");
+            throw new ConflictException(
+                "Chỉ có thể xóa vĩnh viễn lớp học đang ở trạng thái Upcoming hoặc Archived và chưa từng được sử dụng.");
         }
 
-        targetClass.Status = ClassStatus.Archived;
+        var hasEnrollmentHistory = await _context.Enrollments
+            .AnyAsync(
+                e => e.ClassId == request.Id || e.TransferredToClassId == request.Id,
+                cancellationToken);
+        var hasSessions = await _context.Sessions
+            .AnyAsync(s => s.ClassId == request.Id, cancellationToken);
+        var hasAssignments = await _context.Assignments
+            .AnyAsync(a => a.ClassId == request.Id, cancellationToken);
+        var hasMaterials = await _context.Materials
+            .AnyAsync(m => m.ClassId == request.Id, cancellationToken);
+
+        if (hasEnrollmentHistory || hasSessions || hasAssignments || hasMaterials)
+        {
+            throw new ConflictException(
+                "Không thể xóa vĩnh viễn lớp học đã có dữ liệu vận hành hoặc lịch sử học tập. Hãy lưu trữ lớp học thay vì xóa.");
+        }
+
+        _context.Classes.Remove(targetClass);
         await _context.SaveChangesAsync(cancellationToken);
 
         return true;

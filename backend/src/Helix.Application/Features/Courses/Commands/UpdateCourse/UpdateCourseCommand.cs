@@ -9,6 +9,5 @@ public record UpdateCourseCommand(
     string Name,
     CourseLevel Level,
     string? Goal,
-    string? Description,
-    CourseStatus Status
+    string? Description
 ) : IRequest<CourseDto>;

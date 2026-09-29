@@ -3,6 +3,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Classes.Commands.GenerateSessions;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using MockQueryable.Moq;
 using Moq;
 
@@ -151,9 +152,98 @@ public class GenerateSessionsCommandHandlerTests
         Assert.Equal(new TimeOnly(19, 30), thuSession.StartTime);
         Assert.Equal(new TimeOnly(21, 0), thuSession.EndTime);
 
-        // Verify that targetClass ScheduleSlots were automatically synced
-        Assert.NotNull(targetClass.ScheduleSlots);
-        Assert.Equal(2, targetClass.ScheduleSlots.Count);
-        Assert.Equal("T2 (18:00 - 19:30), T5 (19:30 - 21:00)", targetClass.SchedulePattern);
+        // Generating dated sessions must not silently change the recurring schedule.
+        Assert.Null(targetClass.ScheduleSlots);
+        Assert.Null(targetClass.SchedulePattern);
+    }
+
+    [Fact]
+    public async Task Handle_WhenRequestedRangeExceedsClassDeliveryPeriod_ThrowsConflictException()
+    {
+        var targetClass = new Class
+        {
+            Id = 1,
+            Name = "Bounded class",
+            MentorId = 50,
+            StartDate = new DateOnly(2026, 9, 1),
+            EndDate = new DateOnly(2026, 11, 30)
+        };
+        _contextMock.Setup(context => context.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        var command = new GenerateSessionsCommand(
+            1,
+            new DateOnly(2026, 11, 30),
+            new DateOnly(2026, 12, 7),
+            new List<DayOfWeek> { DayOfWeek.Monday },
+            new TimeOnly(18, 0),
+            new TimeOnly(19, 30));
+
+        var exception = await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        Assert.Contains("thời gian hoạt động", exception.Message);
+        _contextMock.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenScheduleHasNoOccurrenceInRange_ThrowsConflictException()
+    {
+        var targetClass = new Class { Id = 1, Name = "Class 1", MentorId = 50 };
+        _contextMock.Setup(context => context.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        _contextMock.Setup(context => context.Sessions)
+            .Returns(new List<Session>().BuildMockDbSet().Object);
+
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        var command = new GenerateSessionsCommand(
+            1,
+            new DateOnly(2026, 9, 8),
+            new DateOnly(2026, 9, 8),
+            new List<DayOfWeek> { DayOfWeek.Monday },
+            new TimeOnly(18, 0),
+            new TimeOnly(19, 30));
+
+        var exception = await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        Assert.Contains("không tạo ra buổi học", exception.Message);
+        _contextMock.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenMentorHasOverlappingSession_ThrowsConflictException()
+    {
+        var targetClass = new Class { Id = 1, Name = "Class 1", MentorId = 50 };
+        var existingSession = new Session
+        {
+            Id = 99,
+            ClassId = 2,
+            MentorId = 50,
+            SessionDate = new DateOnly(2026, 9, 7),
+            StartTime = new TimeOnly(18, 30),
+            EndTime = new TimeOnly(20, 0),
+            Status = SessionStatus.Upcoming
+        };
+        _contextMock.Setup(context => context.Classes)
+            .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
+        _contextMock.Setup(context => context.Sessions)
+            .Returns(new List<Session> { existingSession }.BuildMockDbSet().Object);
+
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        var command = new GenerateSessionsCommand(
+            1,
+            new DateOnly(2026, 9, 7),
+            new DateOnly(2026, 9, 7),
+            new List<DayOfWeek> { DayOfWeek.Monday },
+            new TimeOnly(18, 0),
+            new TimeOnly(19, 30));
+
+        var exception = await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        Assert.Contains("trùng với lịch dạy", exception.Message);
+        _contextMock.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }

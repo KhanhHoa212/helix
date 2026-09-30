@@ -98,7 +98,7 @@ public class ExerciseWorkflowTests
     {
         var f = new Fixture(); f.Assignment.Exercise = null;
         f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new DbUpdateException("failure"));
-        await Assert.ThrowsAsync<ConflictException>(() => f.Import().Handle(f.Upload(), CancellationToken.None));
+        await Assert.ThrowsAsync<DbUpdateException>(() => f.Import().Handle(f.Upload(), CancellationToken.None));
         f.Storage.Verify(s => s.DeleteFileAsync("private/source.pdf", CancellationToken.None), Times.Once);
     }
 

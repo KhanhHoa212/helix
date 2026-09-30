@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Application.Features.Files;
+using Helix.Application.Features.Exercises;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -32,6 +33,8 @@ public class DuplicateClassCommandHandler : IRequestHandler<DuplicateClassComman
             .AsNoTracking()
             .Include(classEntity => classEntity.Assignments)
                 .ThenInclude(assignment => assignment.Attachments)
+            .Include(classEntity => classEntity.Assignments)
+                .ThenInclude(assignment => assignment.Exercise)
             .Include(classEntity => classEntity.Materials)
             .FirstOrDefaultAsync(c => c.Id == request.SourceClassId, cancellationToken);
 
@@ -92,6 +95,8 @@ public class DuplicateClassCommandHandler : IRequestHandler<DuplicateClassComman
         };
 
         var copiedStorageKeys = new List<string>();
+        if (request.CopyAssignments && sourceClass.Assignments.Any(a => a.Exercise is { Status: not ("review" or "approved") }))
+            throw new ConflictException("Finish converting all interactive exercises before copying assignments.");
         var copiedAssignmentsCount = 0;
         var copiedMaterialsCount = 0;
 
@@ -139,6 +144,38 @@ public class DuplicateClassCommandHandler : IRequestHandler<DuplicateClassComman
                                 FileName = sourceAttachment.FileName,
                                 FileUrl = copiedKey
                             });
+                        }
+
+                        if (sourceAssignment.Exercise is { } sourceExercise)
+                        {
+                            var sourceKey = await _storage.CopyFileAsync(sourceExercise.SourceKey,
+                                sourceExercise.SourceName, transactionCancellationToken);
+                            copiedStorageKeys.Add(sourceKey);
+                            var pages = new List<Helix.Application.Contracts.Services.ExtractedExercisePage>();
+                            foreach (var page in ExerciseJson.Pages(sourceExercise.PagesJson))
+                            {
+                                var imageKey = "";
+                                if (!string.IsNullOrEmpty(page.ImageKey))
+                                {
+                                    imageKey = await _storage.CopyFileAsync(page.ImageKey,
+                                        $"exercise-page-{page.Number}.png", transactionCancellationToken);
+                                    copiedStorageKeys.Add(imageKey);
+                                }
+                                pages.Add(page with { ImageKey = imageKey });
+                            }
+                            var draft = ExerciseJson.Draft(sourceExercise.DraftJson);
+                            duplicateAssignment.Exercise = new AssignmentExercise
+                            {
+                                SourceKey = sourceKey, SourceName = sourceExercise.SourceName,
+                                SourceSha256 = sourceExercise.SourceSha256, Status = "review",
+                                PagesJson = ExerciseJson.Write(pages),
+                                DraftJson = ExerciseJson.Write(draft with {
+                                    Questions = draft.Questions.Select(q => q with { Reviewed = false }).ToArray(),
+                                    ReviewedPages = []
+                                }),
+                                // Recreate approved crops on review; never share mutable storage keys.
+                                QuestionImagesJson = "{}"
+                            };
                         }
 
                         assignments.Add(duplicateAssignment);

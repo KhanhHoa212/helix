@@ -93,6 +93,18 @@ public class LocalExerciseWordService(IFileStorageService storage) : IExerciseWo
             throw new InvalidDataException("Word contains unsupported visual, field, merged-table or tracked-change content.");
         var numbering = Read("word/numbering.xml");
         var styles = Read("word/styles.xml");
+        XElement? StyleProperty(string? id, string property, HashSet<string>? visited = null)
+        {
+            if (id is null) return null;
+            visited ??= [];
+            if (!visited.Add(id) || visited.Count > 32) throw new InvalidDataException("Cyclic Word style inheritance.");
+            var item = styles?.Root?.Elements(W + "style").FirstOrDefault(s => (string?)s.Attribute(W + "styleId") == id)
+                ?? throw new InvalidDataException("Unresolved Word style.");
+            return item.Element(W + "rPr")?.Element(W + property)
+                ?? StyleProperty(Val(item.Element(W + "basedOn")), property, visited);
+        }
+        var defaultStyleId = (string?)styles?.Root?.Elements(W + "style").FirstOrDefault(s =>
+            (string?)s.Attribute(W + "type") == "paragraph" && (string?)s.Attribute(W + "default") == "1")?.Attribute(W + "styleId");
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var paragraphs = new List<string>();
         var total = 0;
@@ -135,7 +147,11 @@ public class LocalExerciseWordService(IFileStorageService storage) : IExerciseWo
             var text = new StringBuilder(prefix);
             foreach (var run in paragraph.Descendants(W + "r"))
             {
-                if (run.Element(W + "rPr")?.Element(W + "vanish") is not null)
+                XElement? Property(string name) => run.Element(W + "rPr")?.Element(W + name)
+                    ?? StyleProperty(Val(run.Element(W + "rPr")?.Element(W + "rStyle")), name)
+                    ?? StyleProperty(styleId ?? defaultStyleId, name)
+                    ?? styles?.Root?.Element(W + "docDefaults")?.Element(W + "rPrDefault")?.Element(W + "rPr")?.Element(W + name);
+                if (Property("vanish") is { } hidden && Val(hidden) is not ("0" or "false" or "off"))
                     throw new InvalidDataException("Hidden text requires manual review.");
                 var runText = string.Concat(run.Elements().Select(e => e.Name.LocalName switch
                 {
@@ -147,12 +163,12 @@ public class LocalExerciseWordService(IFileStorageService storage) : IExerciseWo
                     "sym" => throw new InvalidDataException("Symbol fonts require PDF import."),
                     _ => ""
                 }));
-                var underline = run.Element(W + "rPr")?.Element(W + "u");
+                var underline = Property("u");
                 if (runText.Contains("<answer-mark>", StringComparison.Ordinal) || runText.Contains("</answer-mark>", StringComparison.Ordinal))
                     throw new InvalidDataException("Reserved import marker in source text.");
                 var rendered = underline is not null && Val(underline) != "none" && runText.Trim().Length > 0
                     ? "<u>" + runText + "</u>" : runText;
-                var highlight = Val(run.Element(W + "rPr")?.Element(W + "highlight"));
+                var highlight = Val(Property("highlight"));
                 text.Append(highlight == "cyan" && runText.Length > 0 ? "<answer-mark>" + rendered + "</answer-mark>" : rendered);
             }
             var result = text.ToString().Replace("</u><u>", "", StringComparison.Ordinal)

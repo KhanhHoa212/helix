@@ -55,6 +55,6 @@ internal static class ExerciseAccess
     public static async Task SaveAsync(IApplicationDbContext context, CancellationToken cancellationToken)
     {
         try { await context.SaveChangesAsync(cancellationToken); }
-        catch (DbUpdateException exception) { throw new ConflictException("The exercise changed. Refresh and try again.", exception); }
+        catch (DbUpdateConcurrencyException exception) { throw new ConflictException("The exercise changed. Refresh and try again.", exception); }
     }
 }

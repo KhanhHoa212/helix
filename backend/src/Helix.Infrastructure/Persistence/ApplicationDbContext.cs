@@ -81,13 +81,14 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        var now = PersistenceTimestamp.ToDatabasePrecision(DateTimeOffset.UtcNow);
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
             switch (entry.State)
             {
                 case EntityState.Added:
-                    entry.Entity.CreatedAt = DateTimeOffset.UtcNow;
-                    entry.Entity.UpdatedAt = DateTimeOffset.UtcNow;
+                    entry.Entity.CreatedAt = now;
+                    entry.Entity.UpdatedAt = now;
                     break;
             }
         }
@@ -95,12 +96,24 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         foreach (var entry in ChangeTracker.Entries<IHasUpdatedAt>()
                      .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
         {
-            entry.Entity.UpdatedAt = DateTimeOffset.UtcNow;
+            entry.Entity.UpdatedAt = now;
         }
 
         try
         {
             return await base.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } duplicate &&
+            duplicate.ConstraintName is "uq_exercise_response_draft_student" or "uq_assignment_exercises_assignment")
+        {
+            throw new ConflictException("The exercise changed. Refresh and try again.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } conflict &&
+            conflict.ConstraintName is "uq_submission_attempt" or "uq_submission_idempotency" or "uq_grades_one_current")
+        {
+            throw new ConflictException("A competing submission or grade changed this record. Refresh and try again.", exception);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException

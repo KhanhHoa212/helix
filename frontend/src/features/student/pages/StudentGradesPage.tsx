@@ -2,11 +2,9 @@ import { useState } from "react";
 import {
   ArrowRight,
   Award,
-  CheckCircle2,
   Clock3,
   FileCheck,
   GraduationCap,
-  MessageSquare,
   Search,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -34,12 +32,12 @@ export default function StudentGradesPage() {
 
   const resource = useApiResource(async (signal) => {
     const [assignmentsPage, sessionsPage] = await Promise.all([
-      assignmentsApi.list({ pageSize: 100 }, { signal }).catch(() => ({ items: [], totalCount: 0 })),
-      sessionsApi.list({ pageSize: 100 }, { signal }).catch(() => ({ items: [], totalCount: 0 })),
+      assignmentsApi.list({ pageSize: 100 }, { signal }).catch(() => null),
+      sessionsApi.list({ pageSize: 100 }, { signal }).catch(() => null),
     ]);
 
-    const assignments = pageItems<Assignment>(assignmentsPage as any);
-    const sessions = pageItems<Session>(sessionsPage as any);
+    const assignments = pageItems<Assignment>(assignmentsPage);
+    const sessions = pageItems<Session>(sessionsPage);
 
     return {
       assignments,

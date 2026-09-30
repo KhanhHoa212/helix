@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Archive,
   CalendarClock,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
   BookOpen,
   Users,
@@ -18,6 +20,7 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
 import ProgramEditorDialog from "@/features/coordinator/components/ProgramEditorDialog";
+import DuplicateProgramDialog from "@/features/coordinator/components/DuplicateProgramDialog";
 import { Button, EmptyState, SearchField, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
@@ -220,7 +223,11 @@ export default function ProgramsPage() {
     setSearchParams(params, { replace: true });
   };
   const [editing, setEditing] = useState<Program | "new" | null>(null);
-  const [removing, setRemoving] = useState<Program | null>(null);
+  const [duplicating, setDuplicating] = useState<Program | null>(null);
+  const [lifecycleAction, setLifecycleAction] = useState<{
+    program: Program;
+    type: "archive" | "restore" | "delete";
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const openForm = (program?: Program) => {
@@ -277,13 +284,28 @@ export default function ProgramsPage() {
       setSearchParams(next, { replace: true });
     }
   };
-  const remove = async () => {
-    if (!removing || busy) return;
+  const applyLifecycleAction = async () => {
+    if (!lifecycleAction || busy) return;
     setBusy(true);
     try {
-      await programsApi.delete(removing.id);
-      setRemoving(null);
-      setFeedback({ tone: "success", text: "Program archived." });
+      if (lifecycleAction.type === "archive") {
+        await programsApi.archive(lifecycleAction.program.id);
+      } else if (lifecycleAction.type === "restore") {
+        await programsApi.restore(lifecycleAction.program.id);
+      } else {
+        await programsApi.deletePermanently(lifecycleAction.program.id);
+      }
+      const completedAction = lifecycleAction.type;
+      setLifecycleAction(null);
+      setFeedback({
+        tone: "success",
+        text:
+          completedAction === "archive"
+            ? "Program archived."
+            : completedAction === "restore"
+              ? "Program restored as Draft."
+              : "Unused program permanently deleted.",
+      });
       await queryClient.invalidateQueries({
         queryKey: coordinatorQueryKeys.programs.all,
       });
@@ -509,24 +531,63 @@ export default function ProgramsPage() {
                                 Open Program &rarr;
                               </AcademicEntityLink>
                               <div className="w-8 flex justify-center shrink-0">
-                                {program.status !== "Archived" && (
-                                  <ActionMenu
-                                    label={`Actions for ${program.name}`}
-                                    items={[
-                                      {
-                                        label: "Edit program",
-                                        icon: Pencil,
-                                        onSelect: () => openForm(program),
-                                      },
-                                      {
-                                        label: "Archive program",
-                                        icon: Trash2,
-                                        tone: "danger",
-                                        onSelect: () => setRemoving(program),
-                                      },
-                                    ]}
-                                  />
-                                )}
+                                <ActionMenu
+                                  label={`Actions for ${program.name}`}
+                                  items={[
+                                    ...(program.status !== "Archived"
+                                      ? [
+                                          {
+                                            label: "Edit program",
+                                            icon: Pencil,
+                                            onSelect: () => openForm(program),
+                                          },
+                                        ]
+                                      : []),
+                                    {
+                                      label: "Duplicate program",
+                                      icon: Copy,
+                                      onSelect: () => setDuplicating(program),
+                                    },
+                                    ...(program.status !== "Archived"
+                                      ? [
+                                          {
+                                            label: "Archive program",
+                                            icon: Archive,
+                                            tone: "danger" as const,
+                                            onSelect: () =>
+                                              setLifecycleAction({
+                                                program,
+                                                type: "archive",
+                                              }),
+                                          },
+                                        ]
+                                      : [
+                                          {
+                                            label: "Restore as Draft",
+                                            icon: RotateCcw,
+                                            onSelect: () =>
+                                              setLifecycleAction({
+                                                program,
+                                                type: "restore",
+                                              }),
+                                          },
+                                        ]),
+                                    ...(program.coursesCount === 0
+                                      ? [
+                                          {
+                                            label: "Delete permanently",
+                                            icon: Trash2,
+                                            tone: "danger" as const,
+                                            onSelect: () =>
+                                              setLifecycleAction({
+                                                program,
+                                                type: "delete",
+                                              }),
+                                          },
+                                        ]
+                                      : []),
+                                  ]}
+                                />
                               </div>
                             </div>
                           </div>
@@ -572,14 +633,44 @@ export default function ProgramsPage() {
           })
         }
       />
+      {duplicating ? (
+        <DuplicateProgramDialog
+          open
+          sourceProgram={duplicating}
+          onClose={() => setDuplicating(null)}
+          onDuplicated={(result) => {
+            setDuplicating(null);
+            navigate(coordinatorRoutes.program(result.createdProgramId));
+          }}
+        />
+      ) : null}
       <ConfirmDialog
-        open={Boolean(removing)}
-        title="Archive program?"
-        description="The program will no longer be active. Existing records are retained."
-        confirmLabel="Archive program"
+        open={Boolean(lifecycleAction)}
+        title={
+          lifecycleAction?.type === "archive"
+            ? "Archive program?"
+            : lifecycleAction?.type === "restore"
+              ? "Restore program as Draft?"
+              : "Delete unused program permanently?"
+        }
+        description={
+          lifecycleAction?.type === "archive"
+            ? "The program will become read-only. Active courses, operational classes, and active enrollments must be resolved first. Existing records are retained."
+            : lifecycleAction?.type === "restore"
+              ? "The program will return as Draft so its structure can be reviewed before activation. Child courses remain archived."
+              : "This permanently removes the program and cannot be undone. Only a program with no courses can be deleted."
+        }
+        confirmLabel={
+          lifecycleAction?.type === "archive"
+            ? "Archive program"
+            : lifecycleAction?.type === "restore"
+              ? "Restore as Draft"
+              : "Delete permanently"
+        }
+        tone={lifecycleAction?.type === "restore" ? "primary" : "danger"}
         busy={busy}
-        onCancel={() => setRemoving(null)}
-        onConfirm={remove}
+        onCancel={() => setLifecycleAction(null)}
+        onConfirm={applyLifecycleAction}
       />
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>

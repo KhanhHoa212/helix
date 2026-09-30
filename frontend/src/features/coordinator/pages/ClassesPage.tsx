@@ -7,7 +7,6 @@ import ClassWorkspacePane from "@/features/coordinator/components/ClassWorkspace
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
-import { cn } from "@/shared/utils/cn";
 
 /**
  * ClassesPage — 2-column workspace layout:

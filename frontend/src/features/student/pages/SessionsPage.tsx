@@ -40,10 +40,7 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
-import type {
-  Session,
-  SessionStatus,
-} from "@/features/sessions/types";
+import type { Session } from "@/features/sessions/types";
 import type { SessionMaterial } from "@/features/materials/types";
 import type { Attendance } from "@/features/attendance/types";
 import type { FeedbackMessage } from "@/shared/types/api";

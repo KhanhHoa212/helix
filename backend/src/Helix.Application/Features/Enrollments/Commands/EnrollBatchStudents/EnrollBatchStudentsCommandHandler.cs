@@ -17,16 +17,20 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
     private readonly IDateTimeService _clock;
     private readonly IAuditScope _auditScope;
 
+    private readonly INotificationRealtimeService? _realtimeService;
+
     public EnrollBatchStudentsCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IAuditScope auditScope)
+        IAuditScope auditScope,
+        INotificationRealtimeService? realtimeService = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _auditScope = auditScope;
+        _realtimeService = realtimeService;
     }
 
     public async Task<BatchEnrollmentResultDto> Handle(EnrollBatchStudentsCommand request, CancellationToken cancellationToken)
@@ -175,6 +179,20 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
 
             await _context.SaveChangesAsync(transactionToken);
         }, cancellationToken);
+
+        if (_realtimeService != null && studentsToEnroll.Count > 0)
+        {
+            var notificationDto = new Helix.Application.Features.Notifications.DTOs.NotificationDto
+            {
+                Type = NotificationType.Enrollment,
+                Title = $"Enrolled in {targetClass.Name}",
+                Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
+                LinkUrl = $"/student/courses/{targetClass.CourseId}",
+                CreatedAt = now,
+                IsRead = false
+            };
+            await _realtimeService.PushNotificationsAsync(studentsToEnroll, notificationDto, cancellationToken);
+        }
 
         var totalActiveInClass = currentActiveCount + newlyEnrolledCount;
 

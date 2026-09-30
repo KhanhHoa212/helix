@@ -39,12 +39,12 @@ export default function MyCoursesPage() {
 
   const resource = useApiResource(async (signal) => {
     const [sessionsPage, coursesPage] = await Promise.all([
-      sessionsApi.list({ pageSize: 100 }, { signal }).catch(() => ({ items: [], totalCount: 0 })),
-      coursesApi.list({ pageSize: 50 }, { signal }).catch(() => ({ items: [], totalCount: 0 })),
+      sessionsApi.list({ pageSize: 100 }, { signal }).catch(() => null),
+      coursesApi.list({ pageSize: 50 }, { signal }).catch(() => null),
     ]);
 
-    const sessions = pageItems<Session>(sessionsPage as any);
-    const courses = pageItems<Course>(coursesPage as any);
+    const sessions = pageItems<Session>(sessionsPage);
+    const courses = pageItems<Course>(coursesPage);
 
     // Group sessions by classId to build enrolled class summaries
     const classMap = new Map<number, EnrolledClassSummary>();

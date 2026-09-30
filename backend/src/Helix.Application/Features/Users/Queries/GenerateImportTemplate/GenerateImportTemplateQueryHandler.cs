@@ -9,7 +9,7 @@ public class GenerateImportTemplateQueryHandler
         GenerateImportTemplateQuery request,
         CancellationToken cancellationToken)
     {
-        var bytes = ImportTemplateXlsxBuilder.Build();
+        var bytes = ImportTemplateXlsxBuilder.Build(request.RequiresApproval);
 
         return Task.FromResult(new GenerateImportTemplateResult(
             bytes,

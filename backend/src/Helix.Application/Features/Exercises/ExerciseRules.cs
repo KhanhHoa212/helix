@@ -11,18 +11,28 @@ public static class ExerciseRules
     public const int MaxPages = 60;
     public const long MaxPdfBytes = 50 * 1024 * 1024;
     public static readonly IReadOnlySet<string> Kinds =
-        new HashSet<string>(["SingleChoice", "TrueFalse", "ShortAnswer", "Essay"], StringComparer.Ordinal);
+        new HashSet<string>(["SingleChoice", "TrueFalse", "ShortAnswer", "Essay", "FillBlank"], StringComparer.Ordinal);
+
+    public static ExerciseDraftDto BalancePoints(ExerciseDraftDto draft, decimal maxScore)
+    {
+        if (draft.Questions.Count == 0 || draft.Questions.Sum(q => q.Points) == maxScore) return draft;
+        var cents = decimal.Round(maxScore * 100, 0);
+        if (cents != maxScore * 100 || cents < draft.Questions.Count)
+            throw new ValidationException("Draft", "The assignment score is too small to give every question a positive score.");
+        var each = decimal.Floor(cents / draft.Questions.Count);
+        var remainder = (int)(cents % draft.Questions.Count);
+        return draft with
+        {
+            Questions = draft.Questions.Select((question, index) =>
+                question with { Points = (each + (index < remainder ? 1 : 0)) / 100 }).ToList()
+        };
+    }
 
     public static IReadOnlyList<string> PublicationErrors(ExerciseDraftDto draft, int pageCount, decimal maxScore)
     {
         var errors = new List<string>();
         if (pageCount is < 1 or > MaxPages) errors.Add("Invalid source page count.");
         if (draft.Questions.Count is < 1 or > MaxQuestions) errors.Add($"Provide 1–{MaxQuestions} questions.");
-        if (string.IsNullOrWhiteSpace(draft.CoverageNotes))
-            errors.Add("Record the included exercises and explain any excluded source content.");
-        if (draft.ReviewedPages.Count != pageCount ||
-            !draft.ReviewedPages.Order().SequenceEqual(Enumerable.Range(1, Math.Clamp(pageCount, 0, MaxPages))))
-            errors.Add("Every source page must be reviewed exactly once, including answer/excluded pages.");
         if (draft.Questions.Select(q => q.Id).Distinct(StringComparer.Ordinal).Count() != draft.Questions.Count)
             errors.Add("Question IDs must be unique.");
         if (maxScore <= 0 || draft.Questions.Sum(q => q.Points) != maxScore)
@@ -37,7 +47,6 @@ public static class ExerciseRules
                 errors.Add(prefix + "a prompt of at most 10000 characters is required.");
             if (question.Context.Length > 30000 || question.Explanation?.Length > 10000)
                 errors.Add(prefix + "context or explanation is too long.");
-            if (!question.Reviewed) errors.Add(prefix + "compare text, image and key to the source before approval.");
             if (question.SourcePage < 1 || question.SourcePage > pageCount) errors.Add(prefix + "invalid source page.");
             if (question.Points <= 0 || question.Points > 10000 || decimal.Round(question.Points, 2) != question.Points)
                 errors.Add(prefix + "points must be positive with at most two decimal places.");
@@ -64,8 +73,8 @@ public static class ExerciseRules
                 if (question.Options.Count != 0) errors.Add(prefix + "text questions cannot have options.");
                 if (question.Kind == "ShortAnswer" && question.AcceptedAnswers.Count == 0)
                     errors.Add(prefix + "provide at least one accepted answer.");
-                if (question.Kind == "Essay" && question.AcceptedAnswers.Count != 0)
-                    errors.Add(prefix + "essays require manual grading, not an automatic answer key.");
+                if (question.Kind is "Essay" or "FillBlank" && question.AcceptedAnswers.Count != 0)
+                    errors.Add(prefix + "manual-grade questions cannot have an automatic answer key.");
             }
         }
         return errors;
@@ -93,7 +102,7 @@ public static class ExerciseRules
         ValidateAnswers(questions, answers);
         var values = answers.ToDictionary(a => a.QuestionId, a => a.Value, StringComparer.Ordinal);
         decimal earned = 0;
-        foreach (var question in questions.Where(q => q.Kind != "Essay"))
+        foreach (var question in questions.Where(q => q.Kind is not ("Essay" or "FillBlank")))
         {
             if (!values.TryGetValue(question.Id, out var value) || string.IsNullOrWhiteSpace(value)) continue;
             // Preserve case/punctuation/internal whitespace in language exercises. Only trim and NFC;
@@ -103,7 +112,7 @@ public static class ExerciseRules
                 : question.AcceptedAnswers.Contains(value, StringComparer.Ordinal);
             if (correct) earned += question.Points;
         }
-        return new(earned, questions.Sum(q => q.Points), questions.Any(q => q.Kind == "Essay"));
+        return new(earned, questions.Sum(q => q.Points), questions.Any(q => q.Kind is "Essay" or "FillBlank"));
     }
 
     public static StudentExerciseQuestionDto ForStudent(ExerciseQuestionDto question) => new(

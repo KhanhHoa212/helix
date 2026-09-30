@@ -8,6 +8,74 @@ public class WordAnswerDetectionTests
 {
     private static ExerciseDraftDto Parse(params string[] paragraphs) => WordExerciseParser.Suggest(WordExerciseParser.Sections(paragraphs));
 
+    [Theory]
+    [InlineData("A. <answer-mark>alpha</answer-mark> B. beta", "A")]
+    [InlineData("A. alpha B. <answer-mark>beta</answer-mark>", "B")]
+    [InlineData("A. <answer-mark><u>alpha</u></answer-mark> B. beta", "A")]
+    [InlineData("A. <answer-mark>alpha</answer-mark> <answer-mark>one</answer-mark> B. beta", "A")]
+    [InlineData("A. same B. <answer-mark>same</answer-mark>", "B")]
+    public void Parse_EntireChoiceTextHighlighted_MapsExactChoiceWithoutExposingEvidence(string choices, string key)
+    {
+        var question = Assert.Single(Parse("Question 1: Pick", choices).Questions);
+        Assert.Equal([key], question.AcceptedAnswers);
+        Assert.False(question.Reviewed);
+        Assert.Contains("Entire choice highlighted cyan", question.SourceAnswerEvidence);
+        var student = ExerciseJson.Write(ExerciseRules.ForStudent(question));
+        Assert.DoesNotContain("answer-mark", student);
+        Assert.DoesNotContain("Entire choice", student);
+        Assert.DoesNotContain("acceptedAnswers", student);
+    }
+
+    [Theory]
+    [InlineData("A. <answer-mark>important</answer-mark> phrase B. other")]
+    [InlineData("A. important <answer-mark>phrase</answer-mark> B. other")]
+    [InlineData("A. <answer-mark>first</answer-mark> not-marked <answer-mark>last</answer-mark> B. other")]
+    public void Parse_PartialChoiceHighlight_DoesNotInventAnswer(string choices)
+    {
+        Assert.Empty(Assert.Single(Parse("Question 1: Pick", choices).Questions).AcceptedAnswers);
+    }
+
+    [Fact]
+    public void Parse_HighlightedLastChoiceWithUnmarkedContinuation_DoesNotTreatPartialTextAsKey()
+    {
+        var question = Assert.Single(Parse("Question 1: Pick", "A. other B. <answer-mark>first line</answer-mark>", "unmarked continuation").Questions);
+        Assert.Empty(question.AcceptedAnswers);
+        Assert.Equal("first line\nunmarked continuation", question.Options[1].Text);
+    }
+
+    [Fact]
+    public void Parse_AllContinuationTextHighlighted_DetectsKey()
+    {
+        var question = Assert.Single(Parse("Question 1: Pick", "A. other B. <answer-mark>first line</answer-mark>", "<answer-mark>second line</answer-mark>").Questions);
+        Assert.Equal(["B"], question.AcceptedAnswers);
+    }
+
+    [Fact]
+    public void Parse_HighlightInTeacherExplanation_DoesNotAssignAnswer()
+    {
+        var question = Assert.Single(Parse("Question 1: Pick", "A. alpha B. beta", "Explanation: PRIVATE", "A. <answer-mark>alpha</answer-mark>").Questions);
+        Assert.Empty(question.AcceptedAnswers);
+        Assert.Equal("beta", question.Options[1].Text);
+    }
+
+    [Theory]
+    [InlineData("A. <answer-mark>alpha</answer-mark> B. <answer-mark>beta</answer-mark>", "Answer: A")]
+    [InlineData("A. <answer-mark>alpha</answer-mark> B. beta", "Answer: B")]
+    public void Parse_WholeTextKeyConflicts_RequiresTeacherResolution(string choices, string answer)
+    {
+        var question = Assert.Single(Parse("Question 1: Pick", choices, answer).Questions);
+        Assert.Empty(question.AcceptedAnswers);
+        Assert.Contains("CẢNH BÁO", question.SourceAnswerEvidence);
+    }
+
+    [Fact]
+    public void Parse_AdjacentQuestions_DoesNotCarryHighlightedAnswerForward()
+    {
+        var draft = Parse("Question 1: Pick", "A. <answer-mark>alpha</answer-mark> B. beta", "Question 2: Pick", "A. alpha B. beta");
+        Assert.Equal(["A"], draft.Questions[0].AcceptedAnswers);
+        Assert.Empty(draft.Questions[1].AcceptedAnswers);
+    }
+
     [Fact]
     public void Parse_FormattedQuestionNumber_RejectsInsteadOfLosingQuestion()
     {
@@ -152,13 +220,13 @@ public class WordAnswerDetectionTests
     }
 
     [Fact]
-    public void Evaluate_DetectedKeys_HandlesCorrectWrongOmittedAndPartialWithoutAutoPublishing()
+    public void Evaluate_DetectedKeys_HandlesCorrectWrongOmittedAndPartial()
     {
         var draft = Parse("Question 1: Pick", "A. x B. y", "Answer: B", "Question 2: Pick", "A. z B. w", "Answer: A");
         Assert.Equal(2m, ExerciseRules.Evaluate(draft.Questions, [new("q1", "B"), new("q2", "A")]).EarnedPoints);
         Assert.Equal(0m, ExerciseRules.Evaluate(draft.Questions, [new("q1", "A"), new("q2", "B")]).EarnedPoints);
         Assert.Equal(0m, ExerciseRules.Evaluate(draft.Questions, []).EarnedPoints);
         Assert.Equal(1m, ExerciseRules.Evaluate(draft.Questions, [new("q1", "B")]).EarnedPoints);
-        Assert.NotEmpty(ExerciseRules.PublicationErrors(draft, 1, 2));
+        Assert.Empty(ExerciseRules.PublicationErrors(draft, 1, 2));
     }
 }

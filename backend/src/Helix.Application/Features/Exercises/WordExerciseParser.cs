@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Exercises.DTOs;
@@ -32,6 +33,44 @@ public static partial class WordExerciseParser
     private static string Unmark(string text) => text.Replace("<answer-mark>", "", StringComparison.Ordinal).Replace("</answer-mark>", "", StringComparison.Ordinal);
     private static string SemanticText(string text) => Unmark(text).Replace("<u>", "").Replace("</u>", "");
 
+    // Word may generate the A/B/C label from numbering.xml while only the option
+    // text is highlighted. Require the ENTIRE option (including continuations),
+    // not a highlighted word or a substring shared with another option.
+    private static IEnumerable<string> FullyHighlightedOptions(IReadOnlyList<string> lines)
+    {
+        var marked = string.Join("\n", lines).Replace("<u>", "").Replace("</u>", "");
+        var plain = new StringBuilder();
+        var ranges = new List<(int Start, int End)>();
+        var cursor = 0;
+        foreach (Match match in Highlight().Matches(marked))
+        {
+            plain.Append(marked[cursor..match.Index]);
+            var start = plain.Length;
+            plain.Append(match.Groups[1].Value);
+            ranges.Add((start, plain.Length));
+            cursor = match.Index + match.Length;
+        }
+        plain.Append(marked[cursor..]);
+        var text = plain.ToString();
+        var options = OptionStart().Matches(text);
+        for (var i = 0; i < options.Count; i++)
+        {
+            var start = options[i].Index + options[i].Length;
+            var end = i + 1 < options.Count ? options[i + 1].Index : text.Length;
+            while (start < end && char.IsWhiteSpace(text[start])) start++;
+            while (end > start && char.IsWhiteSpace(text[end - 1])) end--;
+            if (start == end) continue;
+            var covered = start;
+            foreach (var range in ranges.Where(r => r.End > start && r.Start < end))
+            {
+                while (covered < Math.Min(range.Start, end) && char.IsWhiteSpace(text[covered])) covered++;
+                if (range.Start > covered) break;
+                covered = Math.Max(covered, range.End);
+            }
+            if (covered >= end) yield return options[i].Groups[1].Value;
+        }
+    }
+
     public static IReadOnlyList<ExtractedExercisePage> Sections(IReadOnlyList<string> paragraphs)
     {
         var sections = new List<List<string>> { new() };
@@ -65,6 +104,7 @@ public static partial class WordExerciseParser
         {
             var context = new List<string>();
             var body = new List<string>();
+            var studentLines = new List<string>();
             string? number = null;
             var explanation = false;
             void Flush()
@@ -105,7 +145,10 @@ public static partial class WordExerciseParser
                 questions.Add(new("q" + number, "SingleChoice", $"Question {number}:" +
                     (prompt.Count > 0 ? "\n" + string.Join("\n", prompt) : " Choose the best answer."),
                     string.Join("\n", context), options, [], 1, section.Number, false));
+                foreach (var key in FullyHighlightedOptions(studentLines))
+                    Candidate(number, key, "Entire choice highlighted cyan: " + key);
                 body.Clear();
+                studentLines.Clear();
             }
             foreach (var line in section.Text.Split('\n').Select(p => p.Trim()).Where(p => p.Length > 0))
             {
@@ -148,6 +191,8 @@ public static partial class WordExerciseParser
                     else body.Add(plain);
                 }
                 if (number is not null && !explanation)
+                {
+                    studentLines.Add(line);
                     foreach (Match marked in Highlight().Matches(line))
                     {
                         var markedText = marked.Groups[1].Value.Replace("<u>", "").Replace("</u>", "");
@@ -158,6 +203,7 @@ public static partial class WordExerciseParser
                         if (markedText.Trim().Length == 2 && HighlightLabel().Match(markedText) is { Success: true } shortLabel)
                             Candidate(number, shortLabel.Groups[1].Value, "Nhãn lựa chọn tô cyan: " + shortLabel.Groups[1].Value);
                     }
+                }
             }
             Flush();
         }

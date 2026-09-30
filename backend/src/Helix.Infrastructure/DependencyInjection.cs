@@ -105,6 +105,7 @@ public static class DependencyInjection
         services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
         services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
         services.AddHostedService<ExerciseImportWorker>();
+        services.AddHostedService<AssignmentFileDeletionWorker>();
 
         // SMTP email. Bound but NOT validated on startup:
         // email is best-effort and must never prevent the API from booting.

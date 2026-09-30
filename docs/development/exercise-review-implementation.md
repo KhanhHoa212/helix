@@ -1,5 +1,130 @@
 # Kết quả sửa và nghiệm thu module bài tập
 
+## Teacher preview parity fix (2026-09-30)
+
+- Fixed the missed Preview questions branch: it rendered every question vertically even after the editor and student workspace were redesigned. Preview now uses the same 30/70 structure, left-side question grid and Previous/Next, and one selected AnswerQuestion on the right. Source crops remain attached to their selected question.
+- Added a two-question browser regression checking selection, retained trial answers, returning to editing without changing the prompt, and zero extra API writes. Verified four viewport widths and desktop panel alignment/ratio. TypeScript, scoped ESLint and production build passed; browser checks use mocked APIs.
+
+## Reference-style teacher/student workspace (2026-09-30)
+
+- Followed the supplied screenshot's two-card composition using the redesign skill: question count, Previous/Next and numbered grid on the left; editable/answerable question on the right. Both role workspaces use the existing 30/70 desktop ratio and stack on mobile. Student save/submit controls are in the page header; source inspection remains available to teachers.
+- AnswerQuestion is used only by these exercise screens. Its answer rows now have circular letter markers and a full-row native radio target with keyboard focus styling. Underlying option IDs, saved answers, scoring and review requirements are unchanged. No unsupported bookmark/report/AI actions were copied from the screenshot.
+- Added browser assertions for teacher panel alignment/ratio, sidebar navigation and keyboard radio selection. TypeScript, scoped ESLint and production build passed; browser checks use synthetic data and intercepted APIs, not a live acceptance claim.
+
+## Focused exercise workflow redesign (2026-09-30)
+
+- Used the redesign/frontend skills and Ponytail simplification: existing HELIX components and icons only, no new dependencies or backend business-rule changes.
+- Mentor: simplified upload heading; edit questions without the source panel by default; show source comparison on request; collapse type/points/source-page settings and answer evidence; visually distinguish the correct option; keep the explicit checked-against-source control. Move coverage notes and approval totals into Review & finish instead of repeating them in the question editor. Approval still requires the existing server validations; nothing is auto-reviewed.
+- Student: removed duplicate summary cards from the assignment list. The exercise workspace is 30/70 on desktop, with a four-column question-number grid on the left and only the selected question on the right. Previous/Next and number navigation retain all answer values, including answers in unmounted questions. Mobile stacks the panels and scrolls to the chosen question. Existing autosave, submission confirmation, conflict recovery, deadlines and withdrawal logic remain.
+- Browser regression with intercepted APIs verifies 12-question navigation, exact saved answers after switching, a required image on a previously unmounted question, 30/70 widths, four-column numbering and no horizontal overflow at 320/390/768/1440px. Existing create/upload/approval/error/reload/delete regressions are retained, with selectors updated for the intentional final-review step.
+- Verification: TypeScript, scoped ESLint, production build, 11 frontend unit tests and browser regression passed. Inspected desktop/mobile captures. This pass does not certify live worker/storage behavior or every source-document format; those earlier acceptance limits remain.
+
+## Compact assignment cards (2026-09-30)
+
+- Applied the redesign skill within HELIX's existing typography, Lucide icons and color tokens. Combined class, deadline, skill and score into the header; removed the separate score row; added a blue edge and a subtly tinted action row. All actions remain visible, with destructive deletion visually distinguished.
+- Presentation-only change to AssignmentsPage; no API, permission or business-rule changes in this pass. Desktop fixture card is under 150px high; actions stay visible at 320/390/768/1440px without horizontal page overflow.
+- TypeScript, scoped ESLint, production build and the API-mocked exercise browser regression passed. Inspected generated desktop and mobile screenshots. These checks do not extend previous live-storage/deletion acceptance claims.
+
+## Assignment actions and permanent deletion (2026-09-30)
+
+- Removed the Manage assignment disclosure. Question editing, details/deadline editing, files and status actions are visible directly; deletion sits in the same action row. Draft-only editing remains enforced by the existing backend rule.
+- Explicit user decision: hard deletion, including published assignments, not archiving. Confirmation states that submissions, answers, grades and files are deleted permanently. No actual group assignment was deleted during this work.
+- Assigned-mentor authorization, expected-version check and conversion-in-progress protection apply. Database deletion and file-cleanup jobs commit together in a serializable transaction. Existing cascade rules remove submission grades/comments/files. Storage cleanup retries asynchronously; the queue stores file keys only, not an archived assignment.
+- Applied `20260930102850_AddAssignmentFileDeletionQueue` to the configured database (new queue table/index only). Restarted the backend at localhost:5250.
+- Backend unit tests: 694 passed. Browser API-mock regression covers cancellation, failure/retry and deletion for Draft, Published, PastDue and Closed; layout checks cover 320/390/768/1440px. TypeScript and scoped ESLint passed.
+- Limits: the new permanent-delete cascade and cleanup worker have not been exercised end-to-end against real assignment data/storage. Mock and unit results do not establish live concurrent-deletion correctness. Earlier acceptance entries below are historical, not a claim of whole-system acceptance.
+
+## Creation form: shorter panels and visual labels
+
+Following `redesign-existing-projects`, audited the expanding options section as
+the source of excessive modal height. Kept HELIX/Lucide and shared Modal unchanged.
+Added decorative icons beside the four persistent text labels and the options/back
+control. Options replace the main fields visually rather than stacking beneath
+them; values remain mounted and are preserved. Native invalid-field handling
+reveals the panel containing the first invalid control, including when both panels
+contain errors. Narrow-screen footer actions share a row when space permits.
+
+Browser regressions now cover both panels at 1366x650 without dialog scrolling,
+returning to missing required details on submit, and alternate file submission.
+Small screens/zoom retain accessible scrolling where necessary; no scrollbar is
+merely hidden. Previous medium-modal notes below are superseded by this layout.
+
+## Minimal creation dialog — follow-up feedback
+
+Supersedes the earlier two-card creation layout below. The default dialog now
+contains only Class, Skill area, Title and Deadline, a collapsed More options
+section and Next: upload file. Removed the header paragraph, mode cards,
+workflow banner, routine field hints and repeated publication explanations;
+one short Draft only label remains. Modal uses the existing medium size.
+
+Online import remains the default. File submission is still selectable inside
+More options, alongside scoring and resubmission settings. No backend defaults,
+permissions, required fields, deadlines or publication behavior were changed.
+Browser regression expectations now check the simpler default and explicitly
+open More options to exercise the alternate file-submission path.
+
+Verification: scoped ESLint, TypeScript, production build, 11 exercise unit tests
+and the full mocked-API exercise browser regression script passed. Creation was
+checked at 320/390/768/1440 px; desktop and 320 px captures were visually inspected.
+
+## Simplified exercise editor — 2026-09-30
+
+Scope: exercise editor, its browser regressions and this log only. Existing
+assignment-creation changes remain intact; no shared UI, backend, scoring or
+publication-rule changes in this pass.
+
+- Questions come first in visual and keyboard order. Source comparison can be
+  hidden without losing edits; on mobile it follows the question editor.
+- Removed the long header description; review instructions and file-format help
+  use collapsed native details. Empty passage/explanation fields are collapsed;
+  existing imported content remains expanded and editable.
+- PDF-unavailable notice only appears at import, not during Word review. Reduced
+  labels and warnings without removing source/answer review requirements.
+- Validation messages are split by line and deduplicated, preserving distinct
+  errors and unsaved content. Approval still requires the existing coverage,
+  source-review, question-review and total-point rules.
+- Regression coverage includes hidden guide, source toggle, absence of irrelevant
+  PDF notice, duplicate multi-line errors, retained edits, save/reload/approval,
+  and no horizontal overflow at 320, 390, 768 and 1440 px. Browser tests use
+  synthetic API responses, not live end-to-end grading or storage.
+- TypeScript, scoped ESLint, 11 exercise unit tests and production build passed.
+  Desktop/mobile screenshots were visually inspected under ignored artifacts.
+
+Reference patterns, not a copied design:
+[Wordwall](https://wordwall.net/en) separates choosing a template, entering content
+and playing; [Test-English](https://test-english.com/grammar-points/a1/present-simple/)
+separates exercises, explanations and downloads. Applied here as content-first
+editing with optional help, retaining HELIX components and colors. No dependency added.
+
+## Cập nhật luồng tạo bài sau phản hồi dùng thử
+
+Phạm vi lượt này: `AssignmentsPage.tsx`, browser regression và tài liệu này;
+không sửa backend, quyền Mentor/Coordinator, component dùng chung hoặc dữ liệu lớp.
+
+- Chọn rõ Online exercise / File submission. Online: tạo draft thành công rồi
+  điều hướng thẳng tới `/mentor/assignments/{id}/exercise` để upload và duyệt.
+  File submission giữ đường tạo draft thông thường. Không tự publish.
+- Bốn trường chính: lớp, kỹ năng, tên bài, hạn nộp; tự chọn lớp khi API chỉ trả
+  một lựa chọn. Điểm, số file, hướng dẫn, nộp lại đưa vào Advanced settings.
+- Loading, lỗi API, chưa có lớp phù hợp, chưa có kỹ năng có thông báo và retry
+  riêng. Không dùng select rỗng như một form có thể hoàn thành; không gán lớp giả.
+- Dùng form validation, giới hạn tiêu đề/điểm/số file theo hợp đồng hiện có;
+  mở Advanced settings khi trường bên trong không hợp lệ. Lỗi save hiển thị trong
+  modal và giữ dữ liệu. Guard ngăn gửi trùng khi đang lưu.
+- Sửa bài vẫn giữ deadline chính xác cả giây/millisecond nếu không thay thời gian.
+
+Kiểm chứng: TypeScript, ESLint hai file thay đổi, build, 11 frontend unit tests
+và browser regression API mock. Ca bổ sung bao gồm bốn trạng thái options + retry,
+required fields, advanced field không hợp lệ, POST thất bại giữ dữ liệu, hai đường
+tạo bài, payload nộp lại, chuyển tiếp đúng ID ở 320/390/768/1440px. Đã xem screenshot
+320px và desktop 1440px; kiểm tra dialog không tràn ngang. Audit trang sửa: 0 findings.
+Không tạo bài thật trong database khi chạy các ca browser này. Các ảnh nằm trong
+`frontend/artifacts/exercise-ui-english/create-*.png` (ignored).
+
+Lưu ý: giao diện mới không khắc phục việc tài khoản chưa được phân công lớp; chỉ
+Coordinator mới có thể xử lý phân công theo quyền hiện tại. Không kết luận dữ liệu
+của tài khoản trong ảnh sai khi chưa kiểm tra phiên đăng nhập đó.
+
 Ngày: 2026-09-30. Branch: `feature/DE180444/interactive-exercises`. Thay đổi vẫn ở worktree, chưa commit/push/deploy trong lượt này. Không thay schema hoặc ghi vào database lớp thật.
 
 ## Bổ sung: kiểm nghiệm ghi trên PostgreSQL và R2 thật

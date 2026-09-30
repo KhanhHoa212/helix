@@ -33,8 +33,8 @@ public class ExerciseRulesTests
     }
 
     [Fact]
-    public void Publish_UnreviewedQuestion_IsBlocked() =>
-        Assert.NotEmpty(ExerciseRules.PublicationErrors(Draft(Question() with { Reviewed = false }), 1, 10m));
+    public void Publish_UnreviewedQuestion_DoesNotRequireCheckbox() =>
+        Assert.Empty(ExerciseRules.PublicationErrors(Draft(Question() with { Reviewed = false }), 1, 10m));
 
     [Theory]
     [InlineData(0)] [InlineData(2)]
@@ -42,12 +42,12 @@ public class ExerciseRulesTests
         Assert.NotEmpty(ExerciseRules.PublicationErrors(Draft(Question() with { SourcePage = page }), 1, 10m));
 
     [Fact]
-    public void Publish_MissingPageReview_IsBlocked() =>
-        Assert.NotEmpty(ExerciseRules.PublicationErrors(Draft() with { ReviewedPages = [] }, 1, 10m));
+    public void Publish_MissingPageReview_DoesNotRequireCheckbox() =>
+        Assert.Empty(ExerciseRules.PublicationErrors(Draft() with { ReviewedPages = [] }, 1, 10m));
 
     [Fact]
-    public void Publish_DuplicatePageReview_IsBlocked() =>
-        Assert.NotEmpty(ExerciseRules.PublicationErrors(Draft() with { ReviewedPages = [1, 1] }, 2, 10m));
+    public void Publish_DuplicatePageReview_DoesNotBlock() =>
+        Assert.Empty(ExerciseRules.PublicationErrors(Draft() with { ReviewedPages = [1, 1] }, 2, 10m));
 
     [Fact]
     public void Publish_UnknownCorrectOption_IsBlocked() =>
@@ -70,8 +70,24 @@ public class ExerciseRulesTests
         Assert.NotEmpty(ExerciseRules.PublicationErrors(Draft(), 1, 100m));
 
     [Fact]
-    public void Publish_MissingCoverageNotes_IsBlocked() =>
-        Assert.NotEmpty(ExerciseRules.PublicationErrors(Draft() with { CoverageNotes = " " }, 1, 10m));
+    public void BalancePoints_FourQuestionsIntoTenPoints_IsAutomaticAndExact()
+    {
+        var questions = Enumerable.Range(1, 4).Select(i => Question() with { Id = $"q{i}", Points = 1m }).ToList();
+        var balanced = ExerciseRules.BalancePoints(new(questions, [], ""), 10m);
+        Assert.All(balanced.Questions, q => Assert.Equal(2.5m, q.Points));
+        Assert.Empty(ExerciseRules.PublicationErrors(balanced, 1, 10m));
+    }
+
+    [Fact]
+    public void BalancePoints_PreservesCustomWeightsWhenTotalMatches()
+    {
+        var draft = new ExerciseDraftDto([Question() with { Id = "q1", Points = 3m }, Question() with { Id = "q2", Points = 7m }], [], "");
+        Assert.Same(draft, ExerciseRules.BalancePoints(draft, 10m));
+    }
+
+    [Fact]
+    public void Publish_MissingCoverageNotes_DoesNotBlock() =>
+        Assert.Empty(ExerciseRules.PublicationErrors(Draft() with { CoverageNotes = " " }, 1, 10m));
 
     [Fact]
     public void Publish_CropOutsidePage_IsBlocked() =>
@@ -120,6 +136,17 @@ public class ExerciseRulesTests
     {
         var question = Question() with { Kind = "Essay", Options = [], AcceptedAnswers = [] };
         var result = ExerciseRules.Evaluate([question], [new("q1", "My essay")]);
+        Assert.True(result.RequiresManualGrading);
+        Assert.Equal(0, result.EarnedPoints);
+        Assert.Equal(10, result.PossiblePoints);
+    }
+
+    [Fact]
+    public void Evaluate_FillBlankWithoutKey_RequiresManualGradingAndKeepsAnswersPrivate()
+    {
+        var question = Question() with { Kind = "FillBlank", Prompt = "She _____ before she _____", Options = [], AcceptedAnswers = [] };
+        Assert.Empty(ExerciseRules.PublicationErrors(Draft(question), 1, 10m));
+        var result = ExerciseRules.Evaluate([question], [new("q1", "had lived\nmoved")]);
         Assert.True(result.RequiresManualGrading);
         Assert.Equal(0, result.EarnedPoints);
         Assert.Equal(10, result.PossiblePoints);

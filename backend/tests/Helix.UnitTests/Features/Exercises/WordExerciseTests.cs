@@ -39,6 +39,129 @@ public class WordExerciseTests
         """;
     private static ExerciseDraftDto Parse(params string[] text) => WordExerciseParser.Suggest(WordExerciseParser.Sections(text));
 
+    private static string Cell(string value) => $"<w:tc>{P(value)}</w:tc>";
+    private static string Row(params string[] values) => "<w:tr>" + string.Concat(values.Select(Cell)) + "</w:tr>";
+    private static string Table(params string[] rows) => "<w:tbl>" + string.Concat(rows) + "</w:tbl>";
+
+    [Fact]
+    public void VerbForm_NumberedAndUnnumberedSections_PreserveMultiblankSentences()
+    {
+        var body = P("Exercise 1: Put the verbs into correct form") +
+            P("1. She _____ (live) there before she _____ (move).") +
+            P("2. He (not/wear) that before.") +
+            P("Bài 1. Chia động từ ở trong ngoặc ở thì quá khứ tiếp diễn") +
+            P("I lost my keys when I ________ (walk) home.") +
+            P("It was raining while we ________ (have) dinner.");
+        using var source = Doc(body);
+        var paragraphs = LocalExerciseWordService.ReadParagraphs(source);
+        Assert.True(VerbFormWordParser.IsWorksheet(paragraphs));
+        var pages = VerbFormWordParser.Sections(paragraphs);
+        var draft = VerbFormWordParser.Suggest(pages);
+        Assert.Equal(2, pages.Count);
+        Assert.Equal(4, draft.Questions.Count);
+        Assert.Equal("FillBlank", draft.Questions[0].Kind);
+        Assert.Contains("before she _____", draft.Questions[0].Prompt);
+        Assert.Contains("not/wear", draft.Questions[1].Prompt);
+        Assert.Equal(2, draft.Questions[2].SourcePage);
+        Assert.All(draft.Questions, q => Assert.Empty(q.AcceptedAnswers));
+    }
+
+    [Fact]
+    public void VerbForm_OptionalLocalCorpus_HasEverySourceSentence()
+    {
+        var path = Environment.GetEnvironmentVariable("HELIX_QKHT_DOCX");
+        if (string.IsNullOrWhiteSpace(path)) return;
+        using var source = File.OpenRead(path);
+        var pages = LocalExerciseWordService.ReadPages(source);
+        var draft = VerbFormWordParser.Suggest(pages);
+        source.Position = 0;
+        var paragraphs = LocalExerciseWordService.ReadParagraphs(source);
+        Assert.Equal(6, pages.Count);
+        Assert.Equal(75, draft.Questions.Count);
+        Assert.All(draft.Questions, q => Assert.Equal("FillBlank", q.Kind));
+        Assert.Contains(draft.Questions, q => q.Prompt.Contains("Julie", StringComparison.Ordinal));
+        Assert.Contains(draft.Questions, q => q.Prompt.Contains("tommorrow", StringComparison.Ordinal));
+        var represented = string.Join("\n", draft.Questions.Select(q => q.Prompt));
+        foreach (var paragraph in paragraphs.Where(p => !pages.Any(s => s.Text.Split('\n')[0] == p)))
+            Assert.Contains(paragraph, represented, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HopeTask_FiveTasksAndPrivateKey_KeepSourceOrderAndUnderlinedReadingText()
+    {
+        var blankTable = Table(Enumerable.Range(1, 5)
+            .Select(_ => Row("", "first", "second", "third", "fourth")).ToArray());
+        var order = string.Concat(Enumerable.Range(1, 5).Select(i => P($"Sentence {i}"))) +
+            P("a-b-c-d-e") + P("b-a-c-d-e") + P("c-a-b-d-e") + P("d-a-b-c-e");
+        var reading = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Which word is </w:t></w:r>" +
+            "<w:r><w:rPr><w:u w:val='single'/></w:rPr><w:t>closest</w:t></w:r>" +
+            "<w:r><w:t>?</w:t></w:r></w:p></w:tc></w:tr>" + Row("one", "two", "three", "four") + "</w:tbl>";
+        var body = P("TASK 1: Fill the blanks") + P("A story (1) ____ (2) ____ (3) ____ (4) ____ (5) ____") + blankTable +
+            P("TASK 2: Fill the blanks") + P("A note (1) ____ (2) ____ (3) ____ (4) ____ (5) ____") + blankTable +
+            P("TASK 3: Order") + order + P("TASK 4: Order") + order +
+            P("TASK 5: Read") + P("A reading passage") + reading +
+            P("KEY") + P("TASK 1") + P("1. A2. B3. C4. D5. A") +
+            P("TASK 2") + P("1. B2. C3. D4. A5. B") +
+            P("TASK 3") + P("A") + P("TASK 4") + P("B") +
+            P("TASK 5") + P("1. C");
+        using var source = Doc(body);
+        var pages = LocalExerciseWordService.ReadPages(source);
+        var draft = HopeTaskWordParser.Suggest(pages);
+
+        Assert.Equal(6, pages.Count);
+        Assert.Equal(13, draft.Questions.Count);
+        Assert.Equal(["A", "B", "C", "D", "A"], draft.Questions.Take(5).Select(q => q.AcceptedAnswers.Single()));
+        Assert.Equal("C", draft.Questions.Last().AcceptedAnswers.Single());
+        Assert.Contains("<u>closest</u>", draft.Questions.Last().Prompt);
+        Assert.All(draft.Questions, q => Assert.False(q.Reviewed));
+        Assert.DoesNotContain("KEY", draft.Questions.Last().Context);
+        var publicJson = System.Text.Json.JsonSerializer.Serialize(draft.Questions.Select(ExerciseRules.ForStudent));
+        Assert.DoesNotContain("AcceptedAnswers", publicJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SourceAnswerEvidence", publicJson, StringComparison.OrdinalIgnoreCase);
+        var full = ExerciseRules.Evaluate(draft.Questions,
+            draft.Questions.Select(q => new ExerciseAnswerDto(q.Id, q.AcceptedAnswers.Single())).ToArray());
+        Assert.Equal(draft.Questions.Count, full.EarnedPoints);
+        Assert.Contains("  |  ", HopeTaskWordParser.ReadableSource(pages[0].Text));
+        Assert.DoesNotContain(HopeTaskWordParser.TableRow, HopeTaskWordParser.ReadableSource(pages[0].Text));
+    }
+
+    [Fact]
+    public void HopeTask_AutomaticLetteredChoices_RecoversLabelsFromWordNumbering()
+    {
+        var blank = P("A passage (1) ____ (2) ____ (3) ____ (4) ____ (5) ____") +
+            string.Concat(Enumerable.Range(1, 5).Select(i =>
+                P($"A. first {i}") + ListP(2, "second") + ListP(2, "third") + ListP(2, "fourth")));
+        var order = string.Concat(Enumerable.Range(1, 5).Select(i => P($"Sentence {i}"))) +
+            P("a-b-c-d-e") + P("b-a-c-d-e") + P("c-a-b-d-e") + P("d-a-b-c-e");
+        var body = P("TASK 1") + blank + P("TASK 2") + blank + P("TASK 3") + order +
+            P("TASK 4") + order + P("TASK 5") + P("Reading") +
+            Table(Row("A question?"), Row("one", "two", "three", "four")) +
+            P("KEY") + P("TASK 1") + P("1. A2. B3. C4. D5. A") +
+            P("TASK 2") + P("1. A2. B3. C4. D5. A") + P("TASK 3") + P("A") +
+            P("TASK 4") + P("B") + P("TASK 5") + P("1. C");
+        using var source = Doc(body, Numbering(start: 2));
+        var pages = LocalExerciseWordService.ReadPages(source);
+        Assert.Contains("B. second", pages[0].Text);
+        // A single list continues beyond D, so source numbering is genuinely
+        // inconsistent and import must reject rather than invent restart labels.
+        Assert.Throws<WordExerciseFormatException>(() => HopeTaskWordParser.Suggest(pages));
+    }
+
+    [Fact]
+    public void Read_AutomaticChoiceLabelWithHighlightedText_DetectsHopeAnswerAndPreservesLabels()
+    {
+        using var source = Doc(P("Question 13: Order the dialogue.") +
+            "<w:p><w:pPr><w:numPr><w:ilvl w:val='0'/><w:numId w:val='1'/></w:numPr></w:pPr>" +
+            "<w:r><w:rPr><w:highlight w:val='cyan'/></w:rPr><w:t>b-a-c</w:t></w:r>" +
+            "<w:r><w:tab/><w:t>B. a-b-c C. c-b-a D. b-c-a</w:t></w:r></w:p>", Numbering());
+        var question = Assert.Single(WordExerciseParser.Suggest(
+            WordExerciseParser.Sections(LocalExerciseWordService.ReadParagraphs(source))).Questions);
+        Assert.Equal(["A"], question.AcceptedAnswers);
+        Assert.Equal(["A", "B", "C", "D"], question.Options.Select(o => o.Id));
+        Assert.Equal("b-a-c", question.Options[0].Text);
+        Assert.False(question.Reviewed);
+    }
+
     [Theory]
     [InlineData("", "<u>important</u>")]
     [InlineData("<w:u w:val='none'/>", "important")]
@@ -217,6 +340,44 @@ public class WordExerciseTests
         var service = new LocalExerciseWordService(Moq.Mock.Of<Helix.Application.Contracts.Services.IFileStorageService>());
         var exception = Assert.Throws<Helix.Application.Common.Exceptions.ValidationException>(() => service.Validate(source));
         Assert.DoesNotContain("not a zip archive", exception.Message);
+        Assert.Equal(0, source.Position);
+    }
+
+    [Fact]
+    public void ReadPages_ValidWordWithUnsupportedDrawing_ProvidesManualAuthoringSource()
+    {
+        using var source = Doc(P("Question 1: Look at the picture") +
+            "<w:p><w:r><w:drawing/></w:r></w:p>");
+        var service = new LocalExerciseWordService(Mock.Of<Helix.Application.Contracts.Services.IFileStorageService>());
+
+        service.Validate(source);
+        Assert.Equal(0, source.Position);
+        var page = Assert.Single(LocalExerciseWordService.ReadPages(source));
+
+        Assert.Equal("docx-manual", page.Method);
+        Assert.Contains("Download the original", page.Text);
+    }
+
+    [Fact]
+    public void Validate_AmbiguousChoices_AllowsManualCorrectionWithoutGuessingKey()
+    {
+        using var source = Doc(P("Question 1: Pick") + P("A. one A. duplicate"));
+        var service = new LocalExerciseWordService(Mock.Of<Helix.Application.Contracts.Services.IFileStorageService>());
+
+        service.Validate(source);
+
+        Assert.Equal(0, source.Position);
+        Assert.Throws<WordExerciseFormatException>(() =>
+            WordExerciseParser.Suggest(WordExerciseParser.Sections(LocalExerciseWordService.ReadParagraphs(source))));
+    }
+
+    [Fact]
+    public void Validate_UnsafeWordArchive_StillRejects()
+    {
+        using var source = Doc(P("Question 1: Pick"), extraName: "word/vbaProject.bin");
+        var service = new LocalExerciseWordService(Mock.Of<Helix.Application.Contracts.Services.IFileStorageService>());
+
+        Assert.Throws<Helix.Application.Common.Exceptions.ValidationException>(() => service.Validate(source));
         Assert.Equal(0, source.Position);
     }
 

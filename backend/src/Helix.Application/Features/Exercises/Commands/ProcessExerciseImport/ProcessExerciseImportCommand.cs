@@ -1,6 +1,7 @@
 using FluentValidation;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Exercises.DTOs;
 using Helix.Application.Features.Files;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -24,16 +25,43 @@ public class ProcessExerciseImportCommandHandler(IApplicationDbContext context, 
         IReadOnlyList<ExtractedExercisePage>? pages = null;
         try
         {
-            var isWord = string.Equals(Path.GetExtension(job.SourceName), ".docx", StringComparison.OrdinalIgnoreCase);
+            var extension = Path.GetExtension(job.SourceName);
+            var isWord = string.Equals(extension, ".docx", StringComparison.OrdinalIgnoreCase);
+            var isLegacyWord = string.Equals(extension, ".doc", StringComparison.OrdinalIgnoreCase);
             pages = isWord ? await word.ExtractAsync(job.SourceKey, cancellationToken)
-                : await pdf.ExtractAsync(job.SourceKey, cancellationToken);
+                : isLegacyWord
+                    ? [new ExtractedExercisePage(1,
+                        "Legacy Word cannot be converted automatically. Download the original file and add questions manually.",
+                        "doc-manual", ["No questions were extracted from this legacy Word file."], "")]
+                    : await pdf.ExtractAsync(job.SourceKey, cancellationToken);
             if (pages.Count is < 1 or > ExerciseRules.MaxPages || !pages.Select(p => p.Number).SequenceEqual(Enumerable.Range(1, pages.Count)))
                 throw new InvalidOperationException("The extractor returned an invalid page sequence.");
-            var draft = isWord ? WordExerciseParser.Suggest(pages) : ExerciseDraftParser.Suggest(pages);
-            pages = pages.Select(p => p with { Warnings = p.Warnings.Concat(new[] {
+            ExerciseDraftDto draft;
+            if (!isWord && !isLegacyWord) draft = ExerciseDraftParser.Suggest(pages);
+            else
+            {
+                try
+                {
+                    draft = pages[0].Method switch
+                    {
+                        "docx-hope-task" => HopeTaskWordParser.Suggest(pages),
+                        "docx-verb-form" => VerbFormWordParser.Suggest(pages),
+                        "doc-manual" => new([], [], ""),
+                        "docx-manual" => new([], [], ""),
+                        _ => WordExerciseParser.Suggest(pages)
+                    };
+                }
+                catch (Exception e) when (e is WordExerciseFormatException or InvalidDataException)
+                {
+                    draft = new([], [], "");
+                    logger.LogInformation("Word import {ExerciseId} needs manual question authoring ({ErrorType}).", job.Id, e.GetType().Name);
+                }
+            }
+            pages = pages.Select(p => p with { Text = p.Method == "docx-hope-task" ? HopeTaskWordParser.ReadableSource(p.Text) : p.Text,
+                Warnings = p.Warnings.Concat(new[] {
                 draft.Questions.Any(q => q.SourcePage == p.Number)
                     ? "Partial suggestions only. Compare every exercise, subquestion, image and audio requirement; a suggestion count is not a completeness check."
-                    : "No structured questions were detected on this page. Conversion is incomplete; manually represent or explicitly exclude its content before approval."
+                    : "No structured questions were detected on this page. Conversion is incomplete; add missing questions before publishing."
             }).ToArray() }).ToList();
             job.PagesJson = ExerciseJson.Write(pages);
             job.DraftJson = ExerciseJson.Write(draft);
@@ -50,7 +78,7 @@ public class ProcessExerciseImportCommandHandler(IApplicationDbContext context, 
             job.DraftJson = null;
             job.Status = "failed";
             job.Failure = exception is WordExerciseFormatException format ? format.Message
-                : "Cannot convert this source. DOCX requires numbered MCQs, supported answer markers and clearly separated explanations; tables/drawings/formulas are unsupported. PDF requires configured OCR.";
+                : "Could not process this file. Try again or replace it. PDF conversion requires configured OCR.";
             await context.SaveChangesAsync(cancellationToken);
         }
     }

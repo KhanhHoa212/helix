@@ -3,6 +3,8 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Assignments.DTOs;
+using Helix.Application.Features.Exercises;
+using Helix.Application.Features.Exercises.Commands.SaveExercise;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -15,15 +17,18 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly IMediator _mediator;
 
     public ChangeAssignmentStatusCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        IMediator mediator)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
+        _mediator = mediator;
     }
 
     public async Task<AssignmentDto> Handle(ChangeAssignmentStatusCommand request, CancellationToken cancellationToken)
@@ -60,22 +65,26 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         }
 
         var now = UtcNow(_clock);
-        if (request.Status == AssignmentStatus.Published && assignment.Exercise is { } exercise)
-        {
-            var errors = Helix.Application.Features.Exercises.ExerciseRules.PublicationErrors(
-                Helix.Application.Features.Exercises.ExerciseJson.Draft(exercise.DraftJson),
-                Helix.Application.Features.Exercises.ExerciseJson.Pages(exercise.PagesJson).Count, assignment.MaxScore);
-            if (exercise.Status != "approved" || exercise.ApprovedAt is null || errors.Count > 0)
-                throw new ConflictException("Review and approve the imported exercise before publishing the assignment.");
-        }
         if (request.Status == AssignmentStatus.Published
             && (string.IsNullOrWhiteSpace(assignment.Title)
                 || assignment.Deadline <= now
                 || assignment.MaxScore <= 0))
         {
-            throw new ConflictException("The assignment must be complete and have a future deadline before it can be published.");
+            throw new ConflictException("The assignment needs a title, a score and a future deadline before publishing.");
         }
-
+        if (request.Status == AssignmentStatus.Published && assignment.Exercise is { } exercise)
+        {
+            if (exercise.Status == "review")
+            {
+                // ponytail: reuse the existing approval path so crops, scoring and answer checks stay in one place.
+                await _mediator.Send(new SaveExerciseCommand(assignment.Id, exercise.UpdatedAt,
+                    ExerciseJson.Draft(exercise.DraftJson), true), cancellationToken);
+            }
+            var errors = ExerciseRules.PublicationErrors(ExerciseJson.Draft(exercise.DraftJson),
+                ExerciseJson.Pages(exercise.PagesJson).Count, assignment.MaxScore);
+            if (exercise.Status != "approved" || exercise.ApprovedAt is null || errors.Count > 0)
+                throw new ConflictException("Finish importing the exercise and provide valid questions and answers before publishing.");
+        }
         assignment.Status = request.Status;
 
         if (request.Status == AssignmentStatus.Published)

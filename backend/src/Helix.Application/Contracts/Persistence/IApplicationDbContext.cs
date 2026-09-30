@@ -18,6 +18,7 @@ public interface IApplicationDbContext
     DbSet<SkillArea> SkillAreas { get; }
     DbSet<Material> Materials { get; }
     DbSet<Assignment> Assignments { get; }
+    DbSet<AssignmentFileDeletion> AssignmentFileDeletions { get; }
     DbSet<AssignmentExercise> AssignmentExercises { get; }
     DbSet<ExerciseResponseDraft> ExerciseResponseDrafts { get; }
     DbSet<AssignmentAttachment> AssignmentAttachments { get; }
@@ -35,4 +36,5 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
 }

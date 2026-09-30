@@ -40,17 +40,20 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
         ExerciseAccess.RequireVersion(exercise, request.ExpectedUpdatedAt);
         if (exercise.Status is not ("review" or "approved")) throw new ConflictException("Wait for conversion to finish before editing.");
         var pages = ExerciseJson.Pages(exercise.PagesJson);
+        // Keep teacher-entered weighting when it totals the assignment score; otherwise
+        // distribute the score automatically so a valid worksheet needs no points setup.
+        var draft = request.Approve ? ExerciseRules.BalancePoints(request.Draft, assignment.MaxScore) : request.Draft;
         var oldImages = exercise.QuestionImagesJson is null ? [] : ExerciseJson.Read<Dictionary<string, string>>(exercise.QuestionImagesJson).Values.ToList();
         var newImages = new Dictionary<string, string>();
         if (request.Approve)
         {
-            var errors = ExerciseRules.PublicationErrors(request.Draft, pages.Count, assignment.MaxScore);
+            var errors = ExerciseRules.PublicationErrors(draft, pages.Count, assignment.MaxScore);
             if (errors.Count > 0) throw new Common.Exceptions.ValidationException("Draft", string.Join("\n", errors));
         }
         try
         {
             if (request.Approve)
-                foreach (var question in request.Draft.Questions.Where(q => q.Image is not null))
+                foreach (var question in draft.Questions.Where(q => q.Image is not null))
                 {
                     var region = question.Image!;
                     if (string.IsNullOrEmpty(pages.Single(p => p.Number == region.Page).ImageKey))
@@ -58,7 +61,7 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
                     newImages.Add(question.Id, await pdf.CropAsync(pages.Single(p => p.Number == region.Page).ImageKey, region, cancellationToken));
                 }
             // Saving any edit revokes previous approval. Approval is never carried over implicitly.
-            exercise.DraftJson = ExerciseJson.Write(request.Draft);
+            exercise.DraftJson = ExerciseJson.Write(draft);
             exercise.QuestionImagesJson = ExerciseJson.Write(newImages);
             exercise.Status = request.Approve ? "approved" : "review";
             exercise.ApprovedAt = request.Approve ? DateTimeOffset.UtcNow : null;

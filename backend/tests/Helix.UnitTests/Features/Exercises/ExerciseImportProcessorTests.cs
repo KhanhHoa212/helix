@@ -25,6 +25,49 @@ public class ExerciseImportProcessorTests
     }
 
     [Fact]
+    public async Task Process_UnsupportedWordLayout_KeepsPrivateSourceForManualQuestions()
+    {
+        var f = new Fixture(); f.Job.SourceName = "workbook.docx";
+        f.Word.Setup(w => w.ExtractAsync("source", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new(1, "Download the original Word file.", "docx-manual", [], "")]);
+
+        await f.Handler.Handle(new(1), CancellationToken.None);
+
+        Assert.Equal("review", f.Job.Status);
+        Assert.Empty(ExerciseJson.Draft(f.Job.DraftJson).Questions);
+        Assert.Contains("No structured questions", f.Job.PagesJson);
+        Assert.Equal("source", f.Job.SourceKey);
+    }
+
+    [Fact]
+    public async Task Process_LegacyWord_DoesNotRunOcrAndRequiresManualQuestions()
+    {
+        var f = new Fixture(); f.Job.SourceName = "workbook.doc";
+
+        await f.Handler.Handle(new(1), CancellationToken.None);
+
+        Assert.Equal("review", f.Job.Status);
+        Assert.Empty(ExerciseJson.Draft(f.Job.DraftJson).Questions);
+        Assert.Equal("doc-manual", Assert.Single(ExerciseJson.Pages(f.Job.PagesJson)).Method);
+        f.Pdf.Verify(p => p.ExtractAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        f.Word.Verify(w => w.ExtractAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Process_AmbiguousWordChoices_KeepsSourceWithoutInventingAnswers()
+    {
+        var f = new Fixture(); f.Job.SourceName = "workbook.docx";
+        f.Word.Setup(w => w.ExtractAsync("source", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(WordExerciseParser.Sections(["Question 1: Pick", "A. one A. duplicate"]));
+
+        await f.Handler.Handle(new(1), CancellationToken.None);
+
+        Assert.Equal("review", f.Job.Status);
+        Assert.Empty(ExerciseJson.Draft(f.Job.DraftJson).Questions);
+        Assert.Contains("A. one A. duplicate", f.Job.PagesJson);
+    }
+
+    [Fact]
     public async Task Process_NoRecognizedQuestions_PreservesSourceAndExplicitlyWarns()
     {
         var f = new Fixture();

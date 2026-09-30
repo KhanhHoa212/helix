@@ -9,7 +9,8 @@ export type QuestionKind =
   | "SingleChoice"
   | "TrueFalse"
   | "ShortAnswer"
-  | "Essay";
+  | "Essay"
+  | "FillBlank";
 export interface ExerciseOption {
   id: string;
   text: string;

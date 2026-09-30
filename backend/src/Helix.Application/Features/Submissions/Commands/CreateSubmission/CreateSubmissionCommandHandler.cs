@@ -232,10 +232,15 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
         {
             await _context.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception)
+        catch (DbUpdateConcurrencyException exception)
         {
             await FileStorageCleanup.DeleteBestEffortAsync(_storage, uploaded.Select(item => item.Key));
             throw new ConflictException("A competing submission used the same attempt. Refresh and try again.", exception);
+        }
+        catch
+        {
+            await FileStorageCleanup.DeleteBestEffortAsync(_storage, uploaded.Select(item => item.Key));
+            throw;
         }
 
         return new SubmissionDto(

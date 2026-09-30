@@ -112,10 +112,6 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
         {
             throw new ConflictException("The submission was graded by another request. Refresh and try again.", exception);
         }
-        catch (DbUpdateException exception)
-        {
-            throw new ConflictException("Another current grade already exists for this submission.", exception);
-        }
 
         return new GradeDto(
             grade.Id, grade.SubmissionId, grade.Score, grade.Feedback,

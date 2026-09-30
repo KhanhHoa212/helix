@@ -15,7 +15,7 @@ public class WordExerciseTests
         """;
     private static string P(string text) => $"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>";
     private static string ListP(int id, string text) => $"<w:p><w:pPr><w:numPr><w:ilvl w:val='0'/><w:numId w:val='{id}'/></w:numPr></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>";
-    private static MemoryStream Doc(string body, string? numbering = null, string? extraName = null, string? types = Types)
+    private static MemoryStream Doc(string body, string? numbering = null, string? extraName = null, string? types = Types, string? styles = null)
     {
         var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
@@ -25,6 +25,7 @@ public class WordExerciseTests
             Add("word/document.xml", $"<w:document xmlns:w='{W}'><w:body>{body}</w:body></w:document>");
             if (numbering is not null) Add("word/numbering.xml", numbering);
             if (extraName is not null) Add(extraName, "x");
+            if (styles is not null) Add("word/styles.xml", styles);
         }
         stream.Position = 0;
         return stream;
@@ -37,6 +38,24 @@ public class WordExerciseTests
         </w:numbering>
         """;
     private static ExerciseDraftDto Parse(params string[] text) => WordExerciseParser.Suggest(WordExerciseParser.Sections(text));
+
+    [Theory]
+    [InlineData("", "<u>important</u>")]
+    [InlineData("<w:u w:val='none'/>", "important")]
+    public void Read_CharacterStyleInheritance_PreservesUnderlineAndDirectOverride(string direct, string expected)
+    {
+        using var doc = Doc($"<w:p><w:r><w:rPr><w:rStyle w:val='Child'/>{direct}</w:rPr><w:t>important</w:t></w:r></w:p>",
+            styles: $"<w:styles xmlns:w='{W}'><w:style w:styleId='Child'><w:basedOn w:val='Parent'/></w:style><w:style w:styleId='Parent'><w:rPr><w:u w:val='single'/></w:rPr></w:style></w:styles>");
+        Assert.Equal(expected, Assert.Single(LocalExerciseWordService.ReadParagraphs(doc)));
+    }
+
+    [Fact]
+    public void Read_CyclicStyle_RejectsInsteadOfHanging()
+    {
+        using var doc = Doc("<w:p><w:r><w:rPr><w:rStyle w:val='Loop'/></w:rPr><w:t>text</w:t></w:r></w:p>",
+            styles: $"<w:styles xmlns:w='{W}'><w:style w:styleId='Loop'><w:basedOn w:val='Loop'/></w:style></w:styles>");
+        Assert.Throws<InvalidDataException>(() => LocalExerciseWordService.ReadParagraphs(doc));
+    }
 
     [Fact]
     public void Read_AutomaticChoices_RecoversLabelsAndRestartsPerList()

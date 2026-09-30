@@ -7,11 +7,33 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
 using Moq;
+using Microsoft.EntityFrameworkCore;
 
 namespace Helix.UnitTests.Features.Grades;
 
 public class GradeSubmissionTests
 {
+    [Fact]
+    public async Task Grade_DatabaseFailure_IsNotMisreportedAsConflict()
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateException("database failure"));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => fixture.CreateGradeHandler().Handle(
+            new GradeSubmissionCommand(1, 80, "Reviewed", null, fixture.Submission.UpdatedAt), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Grade_ConcurrentSave_IsReportedAsConflict()
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException());
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateGradeHandler().Handle(
+            new GradeSubmissionCommand(1, 80, "Reviewed", null, fixture.Submission.UpdatedAt), CancellationToken.None));
+    }
     [Fact]
     public void Validate_WhenFeedbackIsEmpty_IsInvalid()
     {

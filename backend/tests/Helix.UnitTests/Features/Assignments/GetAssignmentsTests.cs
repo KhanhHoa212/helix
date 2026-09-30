@@ -13,6 +13,71 @@ public class GetAssignmentsTests
     private static readonly DateTime Now = new(2026, 9, 13, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public async Task Handle_MoreThanOneHundredAssignments_SearchAndPagingReachLastItem()
+    {
+        var handler = CreateHandler(out var context);
+        var group = new Class { Id = 10, Name = "Class A", MentorId = 2 };
+        var skill = new SkillArea { Id = 1, Name = "Writing" };
+        context.SetupGet(c => c.Assignments).Returns(MockDbSetFactory.Create(Enumerable.Range(1, 121)
+            .Select(i => CreateAssignment(i, AssignmentStatus.Published, Now.AddDays(1), group, skill)).ToList()).Object);
+
+        var last = await handler.Handle(new(PageNumber: 7, PageSize: 20), CancellationToken.None);
+        var searched = await handler.Handle(new(Search: "assignment 121"), CancellationToken.None);
+
+        Assert.Equal(121, last.TotalCount);
+        Assert.Equal(121, Assert.Single(last.Items).Id);
+        Assert.Equal(121, Assert.Single(searched.Items).Id);
+    }
+
+    [Theory]
+    [InlineData("pending", 1)]
+    [InlineData("submitted", 2)]
+    [InlineData("graded", 3)]
+    public async Task Handle_StudentStateFilter_UsesLatestOwnAttemptAndUnpagedCounts(string state, int expectedId)
+    {
+        var student = new User { Id = 3, Role = UserRole.Student, Status = UserStatus.Active };
+        var group = new Class { Id = 10, Name = "A", MentorId = 2 };
+        group.Enrollments.Add(new Enrollment { StudentId = 3, Status = EnrollmentStatus.Active });
+        var skill = new SkillArea { Id = 1, Name = "Writing" };
+        var assignments = Enumerable.Range(1, 3).Select(i => CreateAssignment(i, AssignmentStatus.Published, Now.AddDays(1), group, skill)).ToList();
+        var submissions = new List<Submission>
+        {
+            new() { Id = 1, AssignmentId = 1, StudentId = 3, AttemptNumber = 1, Status = SubmissionStatus.Submitted },
+            new() { Id = 2, AssignmentId = 1, StudentId = 3, AttemptNumber = 2, Status = SubmissionStatus.NotSubmitted },
+            new() { Id = 3, AssignmentId = 2, StudentId = 3, AttemptNumber = 1, Status = SubmissionStatus.Graded },
+            new() { Id = 4, AssignmentId = 3, StudentId = 3, AttemptNumber = 1, Status = SubmissionStatus.Returned },
+            new() { Id = 5, AssignmentId = 1, StudentId = 4, AttemptNumber = 10, Status = SubmissionStatus.Returned }
+        };
+        foreach (var submission in submissions)
+        {
+            submission.Assignment = assignments.Single(a => a.Id == submission.AssignmentId);
+            submission.Student = student;
+        }
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { student }).Object);
+        context.SetupGet(c => c.Assignments).Returns(MockDbSetFactory.Create(assignments).Object);
+        context.SetupGet(c => c.Submissions).Returns(MockDbSetFactory.Create(submissions).Object);
+        var user = new Mock<ICurrentUserService>();
+        user.SetupGet(u => u.IsAuthenticated).Returns(true);
+        user.SetupGet(u => u.UserId).Returns("3");
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(c => c.UtcNow).Returns(Now);
+
+        var result = await new GetAssignmentsQueryHandler(context.Object, user.Object, clock.Object)
+            .Handle(new(SubmissionState: state, PageSize: 1), CancellationToken.None);
+
+        Assert.Equal(expectedId, Assert.Single(result.Items).Id);
+        Assert.Equal(new AssignmentCountsDto(3, 1, 1, 1), result.Counts);
+        Assert.Equal(1, result.TotalCount);
+    }
+
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("Returned")]
+    public void Validate_UnknownSubmissionFilter_IsRejected(string state) =>
+        Assert.False(new GetAssignmentsQueryValidator().Validate(new GetAssignmentsQuery(SubmissionState: state)).IsValid);
+
+    [Fact]
     public async Task Handle_PastDueFilter_ReturnsOnlyExpiredPublishedAssignments()
     {
         var handler = CreateHandler(out _);

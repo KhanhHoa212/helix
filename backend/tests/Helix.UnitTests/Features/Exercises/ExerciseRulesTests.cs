@@ -11,6 +11,19 @@ public class ExerciseRulesTests
         [new("a", "One"), new("b", "Two")], ["a"], 10m, 1, true);
     private static ExerciseDraftDto Draft(ExerciseQuestionDto? question = null) => new([question ?? Question()], [1], "Page 1: all questions included.");
 
+    [Theory]
+    [InlineData("ShortAnswer", 20000, true)]
+    [InlineData("ShortAnswer", 20001, false)]
+    [InlineData("Essay", 20000, true)]
+    [InlineData("Essay", 20001, false)]
+    public void ValidateAnswers_TextLengthBoundary_MatchesWebLimit(string kind, int length, bool allowed)
+    {
+        var question = Question() with { Kind = kind, Options = [] };
+        var error = Record.Exception(() => ExerciseRules.ValidateAnswers([question], [new("q1", new string('x', length))]));
+        if (allowed) Assert.Null(error);
+        else Assert.IsType<ValidationException>(error);
+    }
+
     [Fact]
     public void Publish_ReviewedValidDraft_HasNoErrors()
     {

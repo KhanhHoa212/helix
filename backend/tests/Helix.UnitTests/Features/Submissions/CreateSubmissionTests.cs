@@ -184,7 +184,7 @@ public class CreateSubmissionTests
         var exception = await Record.ExceptionAsync(() =>
             fixture.CreateHandler().Handle(command, CancellationToken.None));
 
-        Assert.IsType<ConflictException>(exception);
+        Assert.IsType<DbUpdateException>(exception);
         fixture.Storage.Verify(service => service.DeleteFileAsync(
             "submissions/file.pdf", CancellationToken.None), Times.Once);
     }

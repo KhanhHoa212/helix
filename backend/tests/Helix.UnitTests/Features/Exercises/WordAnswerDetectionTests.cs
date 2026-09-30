@@ -8,6 +8,42 @@ public class WordAnswerDetectionTests
 {
     private static ExerciseDraftDto Parse(params string[] paragraphs) => WordExerciseParser.Suggest(WordExerciseParser.Sections(paragraphs));
 
+    [Fact]
+    public void Parse_FormattedQuestionNumber_RejectsInsteadOfLosingQuestion()
+    {
+        Assert.Throws<WordExerciseFormatException>(() => Parse("Question 1: Pick", "A. one B. two", "<u>Question 2:</u> Pick", "A. red B. blue"));
+    }
+
+    [Fact]
+    public void Parse_FormattedSectionHeading_PreservesContextBoundary()
+    {
+        var draft = Parse("Read the following passage", "First context", "Question 1: Pick", "A. one B. two",
+            "<u>Read the following passage</u>", "Second context", "Question 2: Pick", "A. red B. blue");
+        Assert.Equal(2, draft.Questions[1].SourcePage);
+        Assert.Equal("two", draft.Questions[0].Options[1].Text);
+        Assert.DoesNotContain("First context", draft.Questions[1].Context);
+    }
+
+    [Theory]
+    [InlineData("<u>Answer:</u> B")]
+    [InlineData("Correct answer is B.")]
+    [InlineData("<u>Đáp án:</u> B")]
+    public void Parse_FormattedAnswerBoundary_DoesNotLeakIntoStudentChoice(string key)
+    {
+        var q = Assert.Single(Parse("Question 1: Pick", "A. alpha B. beta C. gamma D. delta", key, "PRIVATE explanation").Questions);
+        Assert.Equal(["B"], q.AcceptedAnswers);
+        Assert.Equal("delta", q.Options[3].Text);
+        Assert.DoesNotContain("PRIVATE", ExerciseJson.Write(ExerciseRules.ForStudent(q)));
+    }
+
+    [Fact]
+    public void Parse_UnderlinedExplanationBoundary_RemovesPrivateProse()
+    {
+        var q = Assert.Single(Parse("Question 1: Pick", "A. alpha B. beta", "<u>Explanation:</u> PRIVATE", "SECRET").Questions);
+        Assert.Equal("beta", q.Options[1].Text);
+        Assert.DoesNotContain("SECRET", ExerciseJson.Write(ExerciseRules.ForStudent(q)));
+    }
+
     [Theory]
     [InlineData("Answer: B")]
     [InlineData("Đáp án: B")]

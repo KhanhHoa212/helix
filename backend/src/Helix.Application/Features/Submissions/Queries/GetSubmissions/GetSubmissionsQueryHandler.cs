@@ -52,6 +52,7 @@ public class GetSubmissionsQueryHandler : IRequestHandler<GetSubmissionsQuery, P
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
             .OrderByDescending(item => item.AttemptNumber)
+            .ThenBy(item => item.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
             .Select(item => new SubmissionDto(

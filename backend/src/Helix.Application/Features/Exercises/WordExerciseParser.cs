@@ -15,9 +15,9 @@ public static partial class WordExerciseParser
     private static partial Regex OptionStart();
     [GeneratedRegex(@"^(?:Giải\s*Thích|Lời\s*giải|Tạm\s*Dịch|Explanation)(?:\s*[:：]|\s*$|\s+Bài\b)", RegexOptions.IgnoreCase)]
     private static partial Regex TeacherText();
-    [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*[:：]\s*([A-H])\s*[.]?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*(?:[:：]|\bis\b|\blà\b)\s*([A-H])\s*[.]?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex ExplicitAnswer();
-    [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*[:：]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*(?:[:：]|\bis\b|\blà\b)", RegexOptions.IgnoreCase)]
     private static partial Regex AnswerLine();
     [GeneratedRegex(@"^(?:ANSWER\s*KEY|ANSWERS|ĐÁP\s*ÁN)\s*[:：]?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex KeyHeading();
@@ -30,13 +30,14 @@ public static partial class WordExerciseParser
     [GeneratedRegex(@"(?:^|\t)\s*[.)]\s+\S")]
     private static partial Regex OrphanOption();
     private static string Unmark(string text) => text.Replace("<answer-mark>", "", StringComparison.Ordinal).Replace("</answer-mark>", "", StringComparison.Ordinal);
+    private static string SemanticText(string text) => Unmark(text).Replace("<u>", "").Replace("</u>", "");
 
     public static IReadOnlyList<ExtractedExercisePage> Sections(IReadOnlyList<string> paragraphs)
     {
         var sections = new List<List<string>> { new() };
         foreach (var paragraph in paragraphs)
         {
-            if (SectionStart().IsMatch(paragraph) && sections[^1].Any(p => QuestionStart().IsMatch(p)))
+            if (SectionStart().IsMatch(SemanticText(paragraph)) && sections[^1].Any(p => QuestionStart().IsMatch(SemanticText(p))))
                 sections.Add([]);
             sections[^1].Add(paragraph);
         }
@@ -109,16 +110,20 @@ public static partial class WordExerciseParser
             foreach (var line in section.Text.Split('\n').Select(p => p.Trim()).Where(p => p.Length > 0))
             {
                 var plain = Unmark(line);
-                if (KeyHeading().IsMatch(plain)) { Flush(); number = null; keySection = true; continue; }
+                // Formatting must not conceal a private answer/explanation boundary.
+                var semantic = SemanticText(plain);
+                if (KeyHeading().IsMatch(semantic)) { Flush(); number = null; keySection = true; continue; }
                 if (keySection)
                 {
-                    var pairs = KeyPair().Matches(plain);
-                    if (pairs.Count == 0 || !KeyPair().Replace(plain, "").All(c => char.IsWhiteSpace(c) || c is ',' or ';' or '|'))
+                    var pairs = KeyPair().Matches(semantic);
+                    if (pairs.Count == 0 || !KeyPair().Replace(semantic, "").All(c => char.IsWhiteSpace(c) || c is ',' or ';' or '|'))
                         throw new InvalidDataException("Answer key must contain only numbered key pairs, for example 1. B; 2. A.");
                     foreach (Match pair in pairs) Candidate(pair.Groups[1].Value, pair.Groups[2].Value, "Bảng đáp án: " + pair.Value);
                     continue;
                 }
                 var match = QuestionStart().Match(plain);
+                if (!match.Success && QuestionStart().IsMatch(semantic))
+                    throw new WordExerciseFormatException("Question numbering contains unsupported formatting. Use plain Question N: labels; underline only the question content.");
                 if (match.Success)
                 {
                     Flush();
@@ -126,12 +131,12 @@ public static partial class WordExerciseParser
                     explanation = false;
                     if (match.Groups[2].Value.Length > 0) body.Add(match.Groups[2].Value);
                 }
-                else if (TeacherText().IsMatch(plain)) { explanation = true; continue; }
-                else if (AnswerLine().IsMatch(plain))
+                else if (TeacherText().IsMatch(semantic)) { explanation = true; continue; }
+                else if (AnswerLine().IsMatch(semantic))
                 {
                     if (number is null) throw new InvalidDataException("Answer has no question.");
-                    var answer = ExplicitAnswer().Match(plain);
-                    if (answer.Success) Candidate(number, answer.Groups[1].Value, "Dòng đáp án: " + plain);
+                    var answer = ExplicitAnswer().Match(semantic);
+                    if (answer.Success) Candidate(number, answer.Groups[1].Value, "Dòng đáp án: " + semantic);
                     else invalid.Add(number);
                     // An explicit answer terminates student content; subsequent prose stays private.
                     explanation = true;

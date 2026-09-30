@@ -80,27 +80,4 @@ export const studentImportsApi = {
         expectedUpdatedAt,
       })
     ).data,
-  enroll: async (
-    id: number,
-    data: { classId: number; studentUserIds?: number[] },
-  ): Promise<{
-    batchId: number;
-    classId: number;
-    className: string;
-    enrolledCount: number;
-    alreadyEnrolledCount: number;
-    totalActiveInClass: number;
-    classCapacity: number;
-  }> =>
-    (
-      await client.post<{
-        batchId: number;
-        classId: number;
-        className: string;
-        enrolledCount: number;
-        alreadyEnrolledCount: number;
-        totalActiveInClass: number;
-        classCapacity: number;
-      }>(`${root}/${id}/enroll`, data)
-    ).data,
 };

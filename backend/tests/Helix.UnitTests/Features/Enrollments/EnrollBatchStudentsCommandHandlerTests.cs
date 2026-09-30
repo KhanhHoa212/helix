@@ -63,6 +63,10 @@ public class EnrollBatchStudentsCommandHandlerTests
         _context.Setup(c => c.ImportBatches).Returns(batchSet.Object);
         _context.Setup(c => c.Enrollments).Returns(enrollmentSet.Object);
         _context.Setup(c => c.Notifications).Returns(notificationSet.Object);
+        _context.Setup(c => c.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task>, CancellationToken>((action, ct) => action(ct));
         _context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
     }
 

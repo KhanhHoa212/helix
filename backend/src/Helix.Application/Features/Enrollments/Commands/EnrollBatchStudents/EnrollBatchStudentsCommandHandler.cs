@@ -134,44 +134,47 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
         var now = new DateTimeOffset(_clock.UtcNow);
         var newlyEnrolledCount = 0;
 
-        foreach (var studentId in studentsToEnroll)
+        await _context.ExecuteInTransactionAsync(async transactionToken =>
         {
-            var existingEnrollment = existingClassEnrollments.FirstOrDefault(e => e.StudentId == studentId);
-            if (existingEnrollment != null)
+            foreach (var studentId in studentsToEnroll)
             {
-                existingEnrollment.Status = EnrollmentStatus.Active;
-                existingEnrollment.EnrolledAt = now;
-                existingEnrollment.UnenrolledAt = null;
-                existingEnrollment.TransferredToClassId = null;
-            }
-            else
-            {
-                var newEnrollment = new Enrollment
+                var existingEnrollment = existingClassEnrollments.FirstOrDefault(e => e.StudentId == studentId);
+                if (existingEnrollment != null)
                 {
-                    StudentId = studentId,
-                    ClassId = targetClass.Id,
-                    Status = EnrollmentStatus.Active,
-                    EnrolledAt = now
-                };
-                _context.Enrollments.Add(newEnrollment);
+                    existingEnrollment.Status = EnrollmentStatus.Active;
+                    existingEnrollment.EnrolledAt = now;
+                    existingEnrollment.UnenrolledAt = null;
+                    existingEnrollment.TransferredToClassId = null;
+                }
+                else
+                {
+                    var newEnrollment = new Enrollment
+                    {
+                        StudentId = studentId,
+                        ClassId = targetClass.Id,
+                        Status = EnrollmentStatus.Active,
+                        EnrolledAt = now
+                    };
+                    _context.Enrollments.Add(newEnrollment);
+                }
+
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = studentId,
+                    Type = NotificationType.Enrollment,
+                    Title = $"Enrolled in {targetClass.Name}",
+                    Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
+                    CreatedAt = now,
+                    IsRead = false
+                });
+
+                newlyEnrolledCount++;
             }
 
-            _context.Notifications.Add(new Notification
-            {
-                UserId = studentId,
-                Type = NotificationType.Enrollment,
-                Title = $"Enrolled in {targetClass.Name}",
-                Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
-                CreatedAt = now,
-                IsRead = false
-            });
+            _auditScope.Enrich(targetClass.Id.ToString(), $"Enrolled {newlyEnrolledCount} students from batch #{batch.Id} into class #{targetClass.Id} ({targetClass.Name}). Already enrolled: {alreadyEnrolledCount}.");
 
-            newlyEnrolledCount++;
-        }
-
-        _auditScope.Enrich(targetClass.Id.ToString(), $"Enrolled {newlyEnrolledCount} students from batch #{batch.Id} into class #{targetClass.Id} ({targetClass.Name}). Already enrolled: {alreadyEnrolledCount}.");
-
-        await _context.SaveChangesAsync(cancellationToken);
+            await _context.SaveChangesAsync(transactionToken);
+        }, cancellationToken);
 
         var totalActiveInClass = currentActiveCount + newlyEnrolledCount;
 

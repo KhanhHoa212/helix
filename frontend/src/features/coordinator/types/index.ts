@@ -26,6 +26,25 @@ export interface Program {
   updatedAt: string;
 }
 
+export interface DuplicateProgramInput {
+  newName: string;
+  copyCourses: boolean;
+  copyClassTemplates: boolean;
+  copyWeeklySchedules: boolean;
+  copyAssignments: boolean;
+  copyMaterials: boolean;
+}
+
+export interface DuplicateProgramResult {
+  createdProgramId: number;
+  createdName: string;
+  coursesCreatedCount: number;
+  classesCreatedCount: number;
+  weeklySchedulesCopiedCount: number;
+  assignmentsCopiedCount: number;
+  materialsCopiedCount: number;
+}
+
 export interface Course {
   id: number;
   programId: number;

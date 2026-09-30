@@ -645,6 +645,23 @@ function AppRoutes() {
           </Guarded>
         }
       />
+      {/* Aliases supporting /hope-school-representative path */}
+      <Route
+        path="/hope-school-representative"
+        element={<Navigate to="/hope-school" replace />}
+      />
+      <Route
+        path="/hope-school-representative/import"
+        element={<Navigate to="/hope-school/import" replace />}
+      />
+      <Route
+        path="/hope-school-representative/import/history"
+        element={<Navigate to="/hope-school/import/history" replace />}
+      />
+      <Route
+        path="/hope-school-representative/import/history/:id"
+        element={<Navigate to="/hope-school/import/history/:id" replace />}
+      />
       <Route
         path="*"
         element={

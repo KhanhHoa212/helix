@@ -149,27 +149,56 @@ public class ApproveImportBatchTests
     [InlineData(UserStatus.Active)]
     [InlineData(UserStatus.Inactive)]
     [InlineData(UserStatus.Pending)]
-    public async Task Handle_OneEmailBecameRegistered_RejectsWholeBatchAndKeepsReservations(UserStatus status)
+    public async Task Handle_OneEmailAlreadyExists_CreatesOnlyAvailableStudentAndSkipsExisting(UserStatus status)
     {
         var fixture = new StudentImportTestFixture(UserRole.Coordinator);
         var batch = fixture.AddBatch(ownerId: 42);
-        fixture.Users.Add(new User { Id = 90, Email = batch.Rows.Single().Email.ToUpperInvariant(), Status = status, Role = UserRole.Mentor });
+        var duplicateRow = batch.Rows.Single();
+        fixture.Users.Add(new User { Id = 90, Email = duplicateRow.Email.ToUpperInvariant(), Status = status, Role = UserRole.Mentor });
         batch.TotalRecords = 2;
-        batch.Rows.Add(new ImportBatchRow
+        var availableRow = new ImportBatchRow
         {
-            Id = 101, ImportBatchId = batch.Id, SourceRowNumber = 3,
+            Id = 101, ImportBatchId = batch.Id, ImportBatch = batch, SourceRowNumber = 3,
             FullName = "Available", Email = "available@example.com", PendingEmail = "available@example.com"
-        });
+        };
+        batch.Rows.Add(availableRow);
+        var dispatcher = new Mock<IStudentImportEmailDispatcher>();
+        IReadOnlyList<StudentImportActivationEmail>? emails = null;
+        dispatcher.Setup(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()))
+            .Callback<IReadOnlyList<StudentImportActivationEmail>>(jobs => emails = jobs);
+
+        await Handler(fixture, dispatcher).Handle(
+            new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+
+        Assert.Equal(ImportBatchStatus.Approved, batch.Status);
+        Assert.Null(duplicateRow.CreatedUserId);
+        Assert.Null(duplicateRow.CreatedUser);
+        Assert.Null(duplicateRow.PendingEmail);
+        Assert.Null(availableRow.PendingEmail);
+        Assert.NotNull(availableRow.CreatedUser);
+        Assert.Equal("available@example.com", availableRow.CreatedUser.Email);
+        Assert.Equal(3, fixture.Users.Count);
+        var email = Assert.Single(emails!);
+        Assert.Equal("available@example.com", email.Email);
+    }
+
+    [Fact]
+    public async Task Handle_AllEmailsAlreadyExist_ApprovesBatchWithZeroNewAccountsAndSendsNoEmails()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var batch = fixture.AddBatch(ownerId: 42);
+        var duplicateRow = batch.Rows.Single();
+        fixture.Users.Add(new User { Id = 90, Email = duplicateRow.Email.ToLowerInvariant(), Status = UserStatus.Active, Role = UserRole.Student });
         var dispatcher = new Mock<IStudentImportEmailDispatcher>();
 
-        await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture, dispatcher).Handle(
-            new(batch.Id, batch.UpdatedAt), CancellationToken.None));
+        await Handler(fixture, dispatcher).Handle(
+            new(batch.Id, batch.UpdatedAt), CancellationToken.None);
 
+        Assert.Equal(ImportBatchStatus.Approved, batch.Status);
+        Assert.Null(duplicateRow.CreatedUserId);
+        Assert.Null(duplicateRow.PendingEmail);
         Assert.Equal(2, fixture.Users.Count);
-        Assert.Equal(ImportBatchStatus.Pending, batch.Status);
-        Assert.All(batch.Rows, row => Assert.NotNull(row.PendingEmail));
         dispatcher.Verify(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()), Times.Never);
-        fixture.VerifyNoSave();
     }
 
     [Fact]

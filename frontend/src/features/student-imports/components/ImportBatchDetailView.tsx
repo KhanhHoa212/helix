@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
+  Badge,
   Button,
   DataTable,
   Field,
@@ -18,6 +19,7 @@ import {
 } from "@/features/student-imports/hooks/useStudentImports";
 import ImportBatchStatusBadge from "@/features/student-imports/components/ImportBatchStatusBadge";
 import ImportRequestError from "@/features/student-imports/components/ImportRequestError";
+import type { ImportBatchRow } from "@/features/student-imports/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
 
@@ -79,7 +81,7 @@ export default function ImportBatchDetailView({
       setReason("");
       toast.success(
         action === "approve"
-          ? "Import approved. Student accounts created."
+          ? "Import approved. Accounts created and duplicate emails skipped."
           : "Import rejected. The representative can view your reason.",
       );
     } catch (cause) {
@@ -151,6 +153,9 @@ export default function ImportBatchDetailView({
     );
   const batch = query.data;
   const busy = mutation.isPending || cancelMutation.isPending;
+  const createdCount =
+    batch?.rows.filter((row) => row.createdUserId != null).length ?? 0;
+  const skippedCount = (batch?.rows.length ?? 0) - createdCount;
 
   return (
     <div className="space-y-5">
@@ -220,9 +225,11 @@ export default function ImportBatchDetailView({
       )}
       {batch.status === "Approved" && (
         <InlineNotice tone="success" title="Import approved">
-          Student accounts were created. Students must activate their accounts;
-          enrollment and class placement are handled separately by the
-          Coordinator.
+          {skippedCount > 0
+            ? createdCount > 0
+              ? `${createdCount} new student accounts were created awaiting activation. ${skippedCount} students already had existing accounts and were skipped.`
+              : `All ${skippedCount} students in this batch already have existing accounts in the system. No duplicate accounts were created.`
+            : `All ${createdCount} student accounts were created awaiting activation. Students must activate their accounts; enrollment and class placement are handled separately by the Coordinator.`}
         </InlineNotice>
       )}
       {batch.reviewedAt && (
@@ -261,7 +268,20 @@ export default function ImportBatchDetailView({
             { key: "email", label: "Email" },
             { key: "phone", label: "Phone", render: (row) => row.phone || "—" },
             ...(batch.status === "Approved"
-              ? [{ key: "createdUserId", label: "Account ID" }]
+              ? [
+                  {
+                    key: "createdUserId",
+                    label: "Account status",
+                    render: (row: ImportBatchRow) =>
+                      row.createdUserId ? (
+                        <span className="font-mono text-xs">
+                          Account #{row.createdUserId}
+                        </span>
+                      ) : (
+                        <Badge tone="neutral">Existing account (Skipped)</Badge>
+                      ),
+                  },
+                ]
               : []),
           ]}
         />
@@ -269,7 +289,7 @@ export default function ImportBatchDetailView({
       <Modal
         open={dialog === "approve"}
         title="Approve this student import?"
-        description={`Create ${batch.totalRecords} student accounts awaiting activation. This does not enroll or place students in classes.`}
+        description="New accounts will be created for students not yet registered. Any student whose email already exists in the system will be skipped gracefully."
         onClose={busy ? undefined : () => setDialog(null)}
         footer={
           <>
@@ -290,7 +310,9 @@ export default function ImportBatchDetailView({
           <ImportRequestError error={error} />
         ) : (
           <p className="text-sm text-ink-muted">
-            Approve the entire submitted list of {batch.totalRecords} students.
+            Approve the submitted list of {batch.totalRecords} students.
+            Duplicate emails will be automatically skipped without causing
+            conflicts.
           </p>
         )}
       </Modal>

@@ -45,14 +45,25 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
         if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
             throw new ConflictException("The batch has already been reviewed or changed. Refresh and try again.");
 
-        var emails = batch.Rows.Select(row => row.Email).ToList();
-        if (await _context.Users.AsNoTracking().AnyAsync(user => emails.Contains(user.Email.ToLower()), cancellationToken))
-            throw new ConflictException("A student email already has an account. Reject this batch and request a corrected submission.");
+        var emails = batch.Rows.Select(row => row.Email.ToLower()).ToList();
+        var existingEmails = await _context.Users.AsNoTracking()
+            .Where(user => emails.Contains(user.Email.ToLower()))
+            .Select(user => user.Email.ToLower())
+            .ToListAsync(cancellationToken);
+        var existingEmailSet = existingEmails.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var now = new DateTimeOffset(_clock.UtcNow);
         var users = new List<User>(batch.Rows.Count);
         foreach (var row in batch.Rows)
         {
+            row.PendingEmail = null;
+            if (existingEmailSet.Contains(row.Email))
+            {
+                row.CreatedUser = null;
+                row.CreatedUserId = null;
+                continue;
+            }
+
             var user = new User
             {
                 FullName = row.FullName, Email = row.Email, Phone = row.Phone,
@@ -63,19 +74,22 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
             };
             users.Add(user);
             row.CreatedUser = user;
-            row.PendingEmail = null;
         }
 
         batch.Status = ImportBatchStatus.Approved;
         batch.ReviewedById = actor.Id;
         batch.ReviewedAt = now;
         batch.RejectionReason = null;
-        _auditScope.Enrich(batch.Id.ToString(), $"Student accounts created: {users.Count}; status: Approved.");
+        var skippedCount = batch.Rows.Count - users.Count;
+        _auditScope.Enrich(batch.Id.ToString(), $"Student accounts created: {users.Count}, skipped existing: {skippedCount}; status: Approved.");
         try
         {
             await _context.ExecuteInTransactionAsync(async transactionToken =>
             {
-                _context.Users.AddRange(users);
+                if (users.Count > 0)
+                {
+                    _context.Users.AddRange(users);
+                }
                 await _context.SaveChangesAsync(transactionToken);
             }, cancellationToken);
         }
@@ -84,15 +98,17 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
             throw new ConflictException("The batch was reviewed by another request. Refresh and try again.", exception);
         }
 
-        // Only enqueue after the transaction committed. Delivery is explicitly best-effort.
-        try
+        if (users.Count > 0)
         {
-            _emailDispatcher.Queue(users.Select(user => new StudentImportActivationEmail(
-                user.Id, user.FullName, user.Email, user.ActivationToken!)).ToList());
-        }
-        catch (Exception exception)
-        {
-            _logger.LogWarning(exception, "Activation delivery could not be queued for import batch {BatchId}. Admin resend is available.", batch.Id);
+            try
+            {
+                _emailDispatcher.Queue(users.Select(user => new StudentImportActivationEmail(
+                    user.Id, user.FullName, user.Email, user.ActivationToken!)).ToList());
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "Activation delivery could not be queued for import batch {BatchId}. Admin resend is available.", batch.Id);
+            }
         }
 
         return await _context.ImportBatches.AsNoTracking().Where(item => item.Id == batch.Id)

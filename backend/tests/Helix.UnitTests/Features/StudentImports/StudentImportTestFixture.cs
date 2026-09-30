@@ -21,8 +21,12 @@ internal sealed class StudentImportTestFixture
     public List<User> Users { get; } = [];
     public List<ImportBatch> Batches { get; } = [];
     public List<ImportBatchRow> Rows { get; } = [];
+    public List<OutboxEmailJob> OutboxJobs { get; } = [];
     public Mock<DbSet<User>> UserSet { get; }
     public Mock<DbSet<ImportBatch>> BatchSet { get; }
+    public Mock<DbSet<OutboxEmailJob>> OutboxSet { get; }
+    public Mock<IAppUrlService> UrlService { get; } = new();
+    public Mock<IOutboxEmailProcessor> OutboxProcessor { get; } = new();
     public User Actor { get; }
 
     public StudentImportTestFixture(UserRole role = UserRole.HopeSchoolRepresentative)
@@ -51,9 +55,15 @@ internal sealed class StudentImportTestFixture
                     Rows.Add(row);
                 }
             });
+        OutboxSet = MockDbSetFactory.Create(OutboxJobs);
+        OutboxSet.Setup(set => set.AddRange(It.IsAny<IEnumerable<OutboxEmailJob>>()))
+            .Callback<IEnumerable<OutboxEmailJob>>(jobs => OutboxJobs.AddRange(jobs));
         Context.SetupGet(context => context.Users).Returns(UserSet.Object);
         Context.SetupGet(context => context.ImportBatches).Returns(BatchSet.Object);
         Context.SetupGet(context => context.ImportBatchRows).Returns(MockDbSetFactory.Create(Rows).Object);
+        Context.SetupGet(context => context.OutboxEmailJobs).Returns(OutboxSet.Object);
+        UrlService.Setup(service => service.GetActivationUrl(It.IsAny<string>()))
+            .Returns<string>(token => $"https://app.helix.edu.vn/first-login?token={token}");
         Context.Setup(context => context.ExecuteInTransactionAsync(
                 It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns<Func<CancellationToken, Task>, CancellationToken>((action, token) => action(token));

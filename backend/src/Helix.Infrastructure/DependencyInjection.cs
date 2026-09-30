@@ -110,6 +110,10 @@ public static class DependencyInjection
         services.AddSingleton<IStudentImportEmailDispatcher>(provider => provider.GetRequiredService<StudentImportEmailDispatcher>());
         services.AddHostedService(provider => provider.GetRequiredService<StudentImportEmailDispatcher>());
 
+        services.AddSingleton<OutboxEmailProcessor>();
+        services.AddSingleton<IOutboxEmailProcessor>(provider => provider.GetRequiredService<OutboxEmailProcessor>());
+        services.AddHostedService(provider => provider.GetRequiredService<OutboxEmailProcessor>());
+
         return services;
     }
 }

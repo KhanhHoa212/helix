@@ -44,8 +44,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<GradeComment> GradeComments => Set<GradeComment>();
 
-    // Module 6: Notifications
+    // Module 6: Notifications & Outbox
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<OutboxEmailJob> OutboxEmailJobs => Set<OutboxEmailJob>();
 
     // Module 7: Audit
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();

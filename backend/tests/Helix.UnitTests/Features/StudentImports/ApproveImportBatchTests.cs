@@ -253,9 +253,26 @@ public class ApproveImportBatchTests
         dispatcher.Verify(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()), Times.Once);
     }
 
+    [Fact]
+    public async Task Handle_ReviewerApproves_CreatesTransactionalOutboxEmailJobAndTriggersProcessor()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var batch = fixture.AddBatch(ownerId: 42);
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+
+        var outboxJob = Assert.Single(fixture.OutboxJobs);
+        Assert.Equal("student10@example.com", outboxJob.ToEmail);
+        Assert.Equal(OutboxEmailStatus.Pending, outboxJob.Status);
+        Assert.Contains("first-login?token=", outboxJob.Body);
+        Assert.Equal(0, outboxJob.RetryCount);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Once);
+    }
+
     private static ApproveImportBatchCommandHandler Handler(
         StudentImportTestFixture fixture,
         Mock<IStudentImportEmailDispatcher>? dispatcher = null) => new(
             fixture.Context.Object, fixture.CurrentUser.Object, fixture.Clock.Object, fixture.AuditScope,
-            (dispatcher ?? new Mock<IStudentImportEmailDispatcher>()).Object);
+            (dispatcher ?? new Mock<IStudentImportEmailDispatcher>()).Object,
+            fixture.UrlService.Object, fixture.OutboxProcessor.Object);
 }

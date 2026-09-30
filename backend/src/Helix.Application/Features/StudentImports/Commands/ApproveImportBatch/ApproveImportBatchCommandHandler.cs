@@ -3,6 +3,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Notifications;
 using Helix.Application.Features.StudentImports.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -20,11 +21,14 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
     private readonly IDateTimeService _clock;
     private readonly IAuditScope _auditScope;
     private readonly IStudentImportEmailDispatcher _emailDispatcher;
+    private readonly IAppUrlService _urlService;
+    private readonly IOutboxEmailProcessor _outboxProcessor;
     private readonly ILogger<ApproveImportBatchCommandHandler> _logger;
 
     public ApproveImportBatchCommandHandler(
         IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock,
         IAuditScope auditScope, IStudentImportEmailDispatcher emailDispatcher,
+        IAppUrlService urlService, IOutboxEmailProcessor outboxProcessor,
         ILogger<ApproveImportBatchCommandHandler>? logger = null)
     {
         _context = context;
@@ -32,6 +36,8 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
         _clock = clock;
         _auditScope = auditScope;
         _emailDispatcher = emailDispatcher;
+        _urlService = urlService;
+        _outboxProcessor = outboxProcessor;
         _logger = logger ?? NullLogger<ApproveImportBatchCommandHandler>.Instance;
     }
 
@@ -76,6 +82,23 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
             row.CreatedUser = user;
         }
 
+        var outboxJobs = new List<OutboxEmailJob>(users.Count);
+        foreach (var user in users)
+        {
+            var (subject, body) = EmailTemplates.AccountActivation(
+                user.FullName, user.Email, _urlService.GetActivationUrl(user.ActivationToken!));
+
+            outboxJobs.Add(new OutboxEmailJob
+            {
+                ToEmail = user.Email,
+                Subject = subject,
+                Body = body,
+                Status = OutboxEmailStatus.Pending,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+        }
+
         batch.Status = ImportBatchStatus.Approved;
         batch.ReviewedById = actor.Id;
         batch.ReviewedAt = now;
@@ -89,6 +112,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
                 if (users.Count > 0)
                 {
                     _context.Users.AddRange(users);
+                    _context.OutboxEmailJobs.AddRange(outboxJobs);
                 }
                 await _context.SaveChangesAsync(transactionToken);
             }, cancellationToken);
@@ -98,8 +122,9 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
             throw new ConflictException("The batch was reviewed by another request. Refresh and try again.", exception);
         }
 
-        if (users.Count > 0)
+        if (outboxJobs.Count > 0)
         {
+            _outboxProcessor.Trigger();
             try
             {
                 _emailDispatcher.Queue(users.Select(user => new StudentImportActivationEmail(

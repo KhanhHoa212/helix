@@ -26,6 +26,7 @@ public interface IApplicationDbContext
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
 
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }

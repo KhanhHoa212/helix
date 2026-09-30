@@ -23,6 +23,7 @@ import DuplicateClassDialog from "@/features/coordinator/components/DuplicateCla
 import ClassOverviewTab from "@/features/coordinator/components/ClassOverviewTab";
 import ClassSetupTab from "@/features/coordinator/components/ClassSetupTab";
 import ClassSessionsTab from "@/features/coordinator/components/ClassSessionsTab";
+import ClassStudentsTab from "@/features/coordinator/components/ClassStudentsTab";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
@@ -33,12 +34,13 @@ import type { FeedbackMessage } from "@/shared/types/api";
 import { formatDate } from "@/shared/utils/date";
 import { Link, useNavigate } from "react-router-dom";
 
-type WorkspaceTab = "overview" | "setup" | "sessions";
+type WorkspaceTab = "overview" | "setup" | "sessions" | "students";
 
 const TABS: { key: WorkspaceTab; label: string; icon: React.ElementType }[] = [
   { key: "overview", label: "Overview", icon: Home },
   { key: "setup", label: "Setup", icon: Settings2 },
   { key: "sessions", label: "Sessions", icon: CalendarClock },
+  { key: "students", label: "Students", icon: Users },
 ];
 
 interface ClassWorkspacePaneProps {
@@ -341,6 +343,18 @@ export default function ClassWorkspacePane({
                     {classDetail.sessionsCount}
                   </span>
                 )}
+                {tab.key === "students" && classDetail.activeEnrollmentsCount > 0 && (
+                  <span
+                    className={cn(
+                      "ml-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
+                      isActive
+                        ? "bg-brand-100 text-brand-700"
+                        : "bg-surface-muted text-ink-muted",
+                    )}
+                  >
+                    {classDetail.activeEnrollmentsCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -382,6 +396,11 @@ export default function ClassWorkspacePane({
             onGoToSetup={() => goToSetup()}
             onGenerateSessions={() => goToSetup(true)}
           />
+        )}
+        {activeTab === "students" && (
+          <div className="p-6">
+            <ClassStudentsTab classDetail={classDetail} />
+          </div>
         )}
       </div>
 

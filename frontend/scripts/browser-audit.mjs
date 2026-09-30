@@ -119,7 +119,7 @@ async function mockApi(page, role, authenticated = true) {
     )
       return route.fulfill({ json: [] });
     if (
-      /\/api\/(users|auditlogs|programs|courses|classes|sessions|materials|assignments|submissions)$/.test(
+      /\/api\/(users|auditlogs|programs|courses|classes|sessions|materials|assignments|submissions|student-imports)$/.test(
         url.pathname,
       )
     )
@@ -191,8 +191,10 @@ try {
     "/login",
     "/admin",
     "/admin/users",
+    "/admin/import-reviews",
     "/admin/audit",
     "/coordinator",
+    "/coordinator/import-reviews",
     "/coordinator/programs",
     "/coordinator/programs/1",
     "/coordinator/programs/1/courses",
@@ -218,6 +220,8 @@ try {
     "/student/sessions",
     "/student/assignments",
     "/hope-school",
+    "/hope-school/import",
+    "/hope-school/import/history",
   ];
   const allViewports = [
     { width: 1440, height: 900 },

@@ -6,6 +6,8 @@ namespace Helix.Application.Contracts.Persistence;
 public interface IApplicationDbContext
 {
     DbSet<User> Users { get; }
+    DbSet<ImportBatch> ImportBatches { get; }
+    DbSet<ImportBatchRow> ImportBatchRows { get; }
     DbSet<LearningProfile> LearningProfiles { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<Domain.Entities.Program> Programs { get; }
@@ -24,6 +26,7 @@ public interface IApplicationDbContext
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
 
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }

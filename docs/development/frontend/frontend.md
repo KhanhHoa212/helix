@@ -119,9 +119,9 @@ Business DTOs and endpoint functions stay in their domain or role feature.
 
 ## 5. Routing and authorization
 
-- `main.tsx` creates `BrowserRouter`, the Google OAuth provider, and the global Sonner
+- `main.tsx` creates a `createBrowserRouter` / `RouterProvider` root (required for unsaved-change blockers), the Google OAuth provider, and the global Sonner
   toaster.
-- `app/App.tsx` currently owns `QueryClientProvider`, `AuthProvider`, all lazy page
+- The data router root delegates to `App`; `app/App.tsx` still owns `QueryClientProvider`, `AuthProvider`, all lazy page
   imports, and the complete `<Routes>` registry.
 - Do not assume a `routes.tsx` file exists. If routing is refactored later, update this
   document and all references in the same change.

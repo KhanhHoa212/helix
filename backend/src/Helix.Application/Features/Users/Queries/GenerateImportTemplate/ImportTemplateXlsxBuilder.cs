@@ -14,12 +14,12 @@ internal static class ImportTemplateXlsxBuilder
 
     private const int MaxRows = 500;
 
-    public static byte[] Build()
+    public static byte[] Build(bool requiresApproval = false)
     {
         using var workbook = new XLWorkbook();
 
         BuildStudentsSheet(workbook);
-        BuildInstructionsSheet(workbook);
+        BuildInstructionsSheet(workbook, requiresApproval);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -76,7 +76,7 @@ internal static class ImportTemplateXlsxBuilder
         sheet.Range(1, 1, 1, headers.Length).SetAutoFilter();
     }
 
-    private static void BuildInstructionsSheet(XLWorkbook workbook)
+    private static void BuildInstructionsSheet(XLWorkbook workbook, bool requiresApproval)
     {
         var sheet = workbook.Worksheets.Add("Instructions");
 
@@ -97,8 +97,12 @@ internal static class ImportTemplateXlsxBuilder
         AddLine("• Do NOT rename, reorder, or delete the column headers.");
         AddLine("• Delete the 2 sample rows before importing your data.");
         AddLine($"• Maximum {MaxRows} rows per import.");
-        AddLine("• All imported students will receive role = Student and status = Pending.");
-        AddLine("• Each student will receive an activation email to set up their password.");
+        AddLine(requiresApproval
+            ? "• Student accounts are created only after a Coordinator or Admin approves the entire list."
+            : "• All imported students will receive role = Student and status = Pending.");
+        AddLine(requiresApproval
+            ? "• Activation emails are sent after approval. Contact an Admin if an email needs to be resent."
+            : "• Each student will receive an activation email to set up their password.");
         row++;
         AddLine("COLUMN DETAILS", bold: true, color: "#1D4ED8");
         row++;
@@ -137,11 +141,19 @@ internal static class ImportTemplateXlsxBuilder
 
         row++;
         AddLine("WHAT HAPPENS AFTER IMPORT?", bold: true, color: "#1D4ED8");
-        AddLine("1. Admin uploads this file on the Bulk Import page.");
+        AddLine(requiresApproval
+            ? "1. The Hope School representative uploads this file on the Student Import page."
+            : "1. Admin uploads this file on the Bulk Import page.");
         AddLine("2. System validates every row and shows a preview.");
-        AddLine("3. Admin reviews errors (if any) and confirms import for valid rows.");
-        AddLine("4. System creates student accounts with status = Pending.");
-        AddLine("5. Each student receives an activation email with a link to set their password.");
+        AddLine(requiresApproval
+            ? "3. Correct every error before submitting the entire list for review. Emails must also be absent from other pending lists."
+            : "3. Admin reviews errors (if any) and confirms import for valid rows.");
+        AddLine(requiresApproval
+            ? "4. Coordinator or Admin approves or rejects the whole list. Approval creates Pending student accounts; rejection creates no accounts."
+            : "4. System creates student accounts with status = Pending.");
+        AddLine(requiresApproval
+            ? "5. After approval, activation email delivery is attempted for each student to set their password."
+            : "5. Each student receives an activation email with a link to set their password.");
         AddLine("6. Student clicks the link, sets a password, and the account becomes Active.");
 
         // Column widths

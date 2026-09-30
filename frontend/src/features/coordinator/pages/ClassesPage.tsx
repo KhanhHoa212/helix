@@ -7,7 +7,6 @@ import ClassWorkspacePane from "@/features/coordinator/components/ClassWorkspace
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
-import { cn } from "@/shared/utils/cn";
 
 /**
  * ClassesPage — 2-column workspace layout:
@@ -17,9 +16,10 @@ import { cn } from "@/shared/utils/cn";
  * Active class ID is taken from :classId URL param.
  * Sub-routes (/sessions, /schedule, /mentor) are mapped to the correct workspace tab.
  */
-function getInitialTab(pathname: string): "overview" | "setup" | "sessions" {
+function getInitialTab(pathname: string): "overview" | "setup" | "sessions" | "students" {
   if (pathname.endsWith("/sessions")) return "sessions";
   if (pathname.endsWith("/schedule") || pathname.endsWith("/mentor")) return "setup";
+  if (pathname.endsWith("/students")) return "students";
   return "overview";
 }
 

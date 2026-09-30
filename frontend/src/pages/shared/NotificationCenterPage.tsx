@@ -1,12 +1,9 @@
 import { useState } from "react";
 import {
-  Bell,
   BellOff,
   Calendar,
   CheckCheck,
-  ClipboardCheck,
   ArrowRight,
-  Info,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button, PageHeader } from "@/components/ui";

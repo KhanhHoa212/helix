@@ -2,6 +2,9 @@
 
 > Verified against `frontend/src` and `frontend/package.json` on **2026-09-17**.
 
+> Import workflow and dependency notes updated on **2026-09-29**. See
+> [student import approval](../student-import-approval.md).
+
 ## 1. Architectural shape
 
 The frontend uses a feature-based structure with two kinds of features:
@@ -10,7 +13,7 @@ The frontend uses a feature-based structure with two kinds of features:
   `student`, and `hope-school`.
 - **Domain contract features** own reusable API functions and TypeScript contracts:
   `assignments`, `attendance`, `grades`, `lookups`, `materials`, `notifications`,
-  `sessions`, and `submissions`.
+  `sessions`, `student-imports`, and `submissions`.
 
 This split is deliberate. A Mentor or Student page may consume the same assignment or
 submission API without duplicating contracts. Role features must not import pages or
@@ -171,9 +174,9 @@ queries.staleTime = 30_000
 mutations.retry = false
 ```
 
-Current mutation flows call feature APIs directly and then invalidate precise query
-keys. `useMutation` is not currently used. New work should follow the neighboring
-feature unless the task intentionally introduces a broader mutation convention.
+Mutation flows use direct feature API calls or TanStack `useMutation`, followed by
+precise query invalidation. Admin import and student import approval use mutation
+hooks. Follow the neighboring feature instead of introducing a competing convention.
 
 For unbounded lists:
 
@@ -190,9 +193,9 @@ Small lookup and explicitly bounded child collections may return arrays.
 
 ## 8. Forms and validation
 
-Current forms are controlled with React `useState`, `Field`, native input constraints,
-and normalized server validation errors. React Hook Form, Zod, and
-`@hookform/resolvers` are not installed.
+Many current forms use React `useState`, `Field`, native input constraints, and
+normalized server validation errors. React Hook Form, Zod, and `@hookform/resolvers`
+are also installed; inspect the relevant feature before choosing a form pattern.
 
 When adding a form:
 
@@ -238,10 +241,11 @@ Do not turn an unavailable capability into a local-only fake workflow.
 
 ## 11. Current unavailable areas
 
-The current backend does not provide real enrollment or notification data. Password
-recovery, profile editing, bulk import, system configuration, student course enrollment
-view, AI practice, assessments, payments, and meeting workspace are also unavailable.
-Keep their explicit unavailable states until real endpoints/contracts are added.
+The current backend does not provide real enrollment or notification data. System
+configuration, AI practice, assessments, payments, and meeting workspace remain
+unavailable. Keep explicit unavailable states until real endpoints/contracts exist.
+Admin direct student import and Representative import approval now have dedicated
+API workflows. Account creation through import does not imply class enrollment.
 
 ## 12. Quality checks
 
@@ -255,6 +259,7 @@ npm run build
 npm run test:quality
 npm run test:routes
 npm run test:e2e
+npm run test:imports
 ```
 
 `test:quality` and `test:routes` are Node repository audits. `test:e2e` uses the locally

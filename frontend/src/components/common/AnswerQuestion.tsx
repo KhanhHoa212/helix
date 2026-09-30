@@ -34,14 +34,14 @@ export default function AnswerQuestion({
   return (
     <fieldset
       id={`question-${id}`}
-      className="min-w-0 scroll-mt-24 rounded-2xl border border-line bg-surface p-5 sm:p-6"
+      className="min-w-0 scroll-mt-32 rounded-2xl border border-line bg-surface p-5 sm:p-6"
       disabled={disabled}
     >
       <legend className="px-2 text-sm font-bold text-brand-800">
-        Câu {number} · {points} điểm
+        Question {number} · {points} points
       </legend>
       {context && (
-        <div className="mb-4 whitespace-pre-wrap rounded-xl bg-surface-muted p-4 text-sm leading-7">
+        <div className="mb-4 whitespace-pre-wrap break-words rounded-xl bg-surface-muted p-4 text-sm leading-7">
           <ExerciseText text={context} />
         </div>
       )}
@@ -51,7 +51,7 @@ export default function AnswerQuestion({
           src={imageUrl}
           onLoad={onImageLoad}
           onError={onImageError}
-          alt={`Hình/ngữ liệu gốc cho câu ${number}`}
+          alt={`Source image/context for question ${number}`}
           className="mb-4 max-h-[650px] max-w-full object-contain"
         />
       )}
@@ -67,7 +67,7 @@ export default function AnswerQuestion({
             <label
               key={option.id}
               className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-xl border p-4",
+                "flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border p-4",
                 value === option.id
                   ? "border-brand-600 bg-brand-50"
                   : "border-line hover:bg-surface-muted",
@@ -81,7 +81,7 @@ export default function AnswerQuestion({
                 onChange={() => onChange(option.id)}
                 className="mt-1 h-4 w-4 shrink-0 accent-brand-700"
               />
-              <span className="whitespace-pre-wrap break-words text-sm leading-6">
+              <span className="min-w-0 whitespace-pre-wrap break-words text-sm leading-6">
                 {/^[A-H]$/.test(option.id) && (
                   <span className="mr-2 font-semibold">{option.id}.</span>
                 )}
@@ -104,9 +104,9 @@ export default function AnswerQuestion({
           aria-labelledby={`${id}-prompt`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          maxLength={2000}
+          maxLength={20000}
           className="w-full rounded-xl border border-line p-3"
-          placeholder="Nhập câu trả lời…"
+          placeholder="Enter your answer…"
         />
       )}
     </fieldset>

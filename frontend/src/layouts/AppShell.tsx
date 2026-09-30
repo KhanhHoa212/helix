@@ -186,7 +186,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-canvas">
       <header className="sticky top-0 z-[60] border-b border-line bg-white/[0.98]">
         <div className="relative h-1 bg-brand-600 after:block after:h-1 after:w-[94px] after:bg-accent-600 after:content-['']" />
-        <div className="mx-auto flex h-[74px] w-full max-w-[min(1530px,100vw)] items-center gap-6 px-[clamp(20px,3vw,48px)] max-xl:gap-[15px] max-xl:px-[22px] max-[1080px]:h-[66px]">
+        <div className="mx-auto flex h-[74px] w-full max-w-[min(1530px,100vw)] items-center gap-6 px-[clamp(20px,3vw,48px)] max-xl:gap-[15px] max-xl:px-[22px] max-[1080px]:h-[66px] max-[400px]:gap-2 max-[400px]:px-3">
           <button
             className="hidden h-[38px] w-[38px] place-items-center border-0 bg-transparent text-brand-900 max-[1080px]:grid"
             onClick={() => setMobileOpen((v) => !v)}

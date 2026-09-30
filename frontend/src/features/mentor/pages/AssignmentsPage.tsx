@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toDateTimeInput } from "@/shared/utils/dateTimeInput";
 import { useNavigate } from "react-router-dom";
 import {
   FilePlus2,
@@ -99,6 +100,11 @@ export default function AssignmentsPage() {
     (signal) => assignmentsApi.options({ signal }),
     [],
   );
+  if (resource.data && (filters.pageNumber ?? 1) > pageCount(resource.data))
+    setFilters((current) => ({
+      ...current,
+      pageNumber: pageCount(resource.data),
+    }));
   const attachments = useApiResource(
     (signal) =>
       attachmentFor
@@ -115,7 +121,7 @@ export default function AssignmentsPage() {
             title: item.title,
             instructions: item.instructions || "",
             skillAreaId: String(item.skillAreaId),
-            deadline: item.deadline.slice(0, 16),
+            deadline: toDateTimeInput(item.deadline),
             maxScore: String(item.maxScore),
             allowLateSubmission: item.allowLateSubmission,
             latePenaltyPercent: String(item.latePenaltyPercent),
@@ -146,7 +152,12 @@ export default function AssignmentsPage() {
         latePenaltyPercent: Number(form.latePenaltyPercent),
         maxResubmissionCount: Number(form.maxResubmissionCount),
         maxSubmissionFiles: Number(form.maxSubmissionFiles),
-        deadline: new Date(form.deadline).toISOString(),
+        deadline:
+          editing &&
+          editing !== "new" &&
+          form.deadline === toDateTimeInput(editing.deadline)
+            ? editing.deadline
+            : new Date(form.deadline).toISOString(),
         instructions: form.instructions || null,
       };
       if (editing !== "new" && editing?.id)
@@ -272,7 +283,13 @@ export default function AssignmentsPage() {
       label: "Actions",
       render: (row) => (
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={() => navigate(`/mentor/assignments/${row.id}/exercise`)}>PDF / Word → Bài trực tuyến</Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => navigate(`/mentor/assignments/${row.id}/exercise`)}
+          >
+            PDF / Word → Online exercise
+          </Button>
           <Button
             size="sm"
             variant="ghost"

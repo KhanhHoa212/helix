@@ -1,11 +1,8 @@
 import client from "@/shared/api/client";
-import type {
-  ApiRequestConfig,
-  PagedResponse,
-  UploadProgressEvent,
-} from "@/shared/types/api";
+import type { ApiRequestConfig, UploadProgressEvent } from "@/shared/types/api";
 import type {
   Assignment,
+  AssignmentPage,
   AssignmentAttachment,
   AssignmentInput,
   AssignmentListParams,
@@ -16,9 +13,9 @@ export const assignmentsApi = {
   list: async (
     params: AssignmentListParams = {},
     config: ApiRequestConfig = {},
-  ): Promise<PagedResponse<Assignment>> =>
+  ): Promise<AssignmentPage> =>
     (
-      await client.get<PagedResponse<Assignment>>("/assignments", {
+      await client.get<AssignmentPage>("/assignments", {
         ...config,
         params,
       })

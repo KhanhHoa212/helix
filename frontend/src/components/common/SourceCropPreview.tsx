@@ -22,7 +22,7 @@ export default function SourceCropPreview({
     x + width > 1 ||
     y + height > 1
   )
-    return <p role="alert">Vùng hình không hợp lệ.</p>;
+    return <p role="alert">Invalid image region.</p>;
   return (
     <div
       className="relative mb-4 w-full overflow-hidden rounded-lg border border-line bg-white"
@@ -30,7 +30,7 @@ export default function SourceCropPreview({
     >
       <img
         src={src}
-        alt="Vùng hình/ngữ liệu sẽ hiển thị cho học sinh"
+        alt="Image/context region shown to students"
         onLoad={(event) =>
           setRatio(
             event.currentTarget.naturalWidth /

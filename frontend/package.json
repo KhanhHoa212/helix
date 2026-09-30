@@ -18,6 +18,7 @@
     "test:routes": "node scripts/render-previews.mjs",
     "test:quality": "node scripts/quality-audit.mjs",
     "test:unit:exercises": "node --experimental-strip-types --test scripts/exercises.unit.test.mjs",
+    "test:review:exercises": "node scripts/exercise-review.browser.mjs",
     "test:e2e": "node scripts/browser-audit.mjs",
     "test:visual:capture": "node scripts/browser-audit.mjs --visual-capture",
     "test:visual": "node scripts/browser-audit.mjs --visual-compare",

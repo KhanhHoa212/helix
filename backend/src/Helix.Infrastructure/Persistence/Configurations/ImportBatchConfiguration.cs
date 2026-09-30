@@ -11,10 +11,11 @@ public class ImportBatchConfiguration : IEntityTypeConfiguration<ImportBatch>
     {
         builder.ToTable("import_batches", table =>
         {
-            table.HasCheckConstraint("ck_import_batches_status", "status IN ('pending', 'approved', 'rejected')");
+            table.HasCheckConstraint("ck_import_batches_status", "status IN ('pending', 'approved', 'rejected', 'cancelled')");
             table.HasCheckConstraint("ck_import_batches_total_records", "total_records BETWEEN 1 AND 500");
             table.HasCheckConstraint("ck_import_batches_review",
                 "(status = 'pending' AND reviewed_by_id IS NULL AND reviewed_at IS NULL AND rejection_reason IS NULL) OR " +
+                "(status = 'cancelled' AND reviewed_by_id IS NULL AND reviewed_at IS NULL AND rejection_reason IS NULL) OR " +
                 "(status = 'approved' AND reviewed_by_id IS NOT NULL AND reviewed_at IS NOT NULL AND rejection_reason IS NULL) OR " +
                 "(status = 'rejected' AND reviewed_by_id IS NOT NULL AND reviewed_at IS NOT NULL AND rejection_reason IS NOT NULL AND length(btrim(rejection_reason)) > 0)");
         });

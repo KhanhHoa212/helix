@@ -1,6 +1,6 @@
 import type { PaginationParams } from "@/shared/types/api";
 
-export type ImportBatchStatus = "Pending" | "Approved" | "Rejected";
+export type ImportBatchStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
 
 export interface ImportBatchSummary {
   id: number;

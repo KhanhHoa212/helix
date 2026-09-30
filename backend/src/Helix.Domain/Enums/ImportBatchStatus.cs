@@ -4,5 +4,6 @@ public enum ImportBatchStatus
 {
     Pending,
     Approved,
-    Rejected
+    Rejected,
+    Cancelled
 }

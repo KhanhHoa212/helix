@@ -12,6 +12,7 @@ import {
 } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import {
+  useCancelImportBatch,
   useImportBatch,
   useReviewImportBatch,
 } from "@/features/student-imports/hooks/useStudentImports";
@@ -32,7 +33,10 @@ export default function ImportBatchDetailView({
   const location = useLocation();
   const query = useImportBatch(id);
   const mutation = useReviewImportBatch(id);
-  const [dialog, setDialog] = useState<"approve" | "reject" | null>(null);
+  const cancelMutation = useCancelImportBatch(id);
+  const [dialog, setDialog] = useState<"approve" | "reject" | "cancel" | null>(
+    null,
+  );
   const [reason, setReason] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [conflict, setConflict] = useState(false);
@@ -90,6 +94,35 @@ export default function ImportBatchDetailView({
     }
   }
 
+  async function handleCancel() {
+    const batch = query.data;
+    if (
+      !batch ||
+      batch.status !== "Pending" ||
+      actionInFlight.current ||
+      conflict
+    )
+      return;
+    actionInFlight.current = true;
+    setError(null);
+    try {
+      await cancelMutation.mutateAsync({
+        expectedUpdatedAt: batch.updatedAt,
+      });
+      setDialog(null);
+      toast.success("Submission cancelled. Email reservations released.");
+    } catch (cause) {
+      setError(cause);
+      if (normalizeApiError(cause).status === 409) {
+        setDialog(null);
+        setConflict(true);
+        void query.refetch();
+      }
+    } finally {
+      actionInFlight.current = false;
+    }
+  }
+
   async function reload() {
     const result = await query.refetch();
     if (!result.isError) {
@@ -117,7 +150,7 @@ export default function ImportBatchDetailView({
       </div>
     );
   const batch = query.data;
-  const busy = mutation.isPending;
+  const busy = mutation.isPending || cancelMutation.isPending;
 
   return (
     <div className="space-y-5">
@@ -166,6 +199,18 @@ export default function ImportBatchDetailView({
             </Button>
           </>
         )}
+        {!review && batch.status === "Pending" && (
+          <Button
+            variant="danger"
+            disabled={busy || conflict || query.isFetching}
+            onClick={() => {
+              setError(null);
+              setDialog("cancel");
+            }}
+          >
+            Cancel submission
+          </Button>
+        )}
       </div>
       {batch.status === "Pending" && (
         <InlineNotice title="Awaiting review">
@@ -191,11 +236,18 @@ export default function ImportBatchDetailView({
           {batch.rejectionReason || "No reason was provided."}
         </InlineNotice>
       )}
-      {!review && batch.status === "Rejected" && (
-        <Link className={buttonClassName()} to="/hope-school/import">
-          Upload a corrected list
-        </Link>
+      {batch.status === "Cancelled" && (
+        <InlineNotice title="Submission cancelled">
+          This submission was cancelled by the representative. All pending email
+          reservations were released and no student accounts were created.
+        </InlineNotice>
       )}
+      {!review &&
+        (batch.status === "Rejected" || batch.status === "Cancelled") && (
+          <Link className={buttonClassName()} to="/hope-school/import">
+            Upload a new list
+          </Link>
+        )}
       <section
         className="max-h-[32rem] overflow-auto rounded-xl border border-line bg-white"
         aria-label="Submitted students"
@@ -281,6 +333,36 @@ export default function ImportBatchDetailView({
             className="w-full rounded-md border border-line bg-white p-3 text-sm text-ink"
           />
         </Field>
+      </Modal>
+      <Modal
+        open={dialog === "cancel"}
+        title="Cancel this student submission?"
+        description="Cancelling will release all pending email reservations immediately so you can submit a corrected list. This action cannot be undone."
+        onClose={busy ? undefined : () => setDialog(null)}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setDialog(null)}
+            >
+              Keep submission
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => void handleCancel()}
+            >
+              {busy ? "Cancelling…" : "Confirm cancellation"}
+            </Button>
+          </>
+        }
+      >
+        {error ? <ImportRequestError error={error} /> : null}
+        <p className="text-sm text-ink-muted">
+          Are you sure you want to cancel import #{batch.id} ({batch.totalRecords}{" "}
+          students)?
+        </p>
       </Modal>
     </div>
   );

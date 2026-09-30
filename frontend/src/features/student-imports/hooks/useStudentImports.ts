@@ -76,3 +76,21 @@ export function useReviewImportBatch(id: number) {
     },
   });
 }
+
+export function useCancelImportBatch(id: number) {
+  const { user } = useAuth();
+  const actorScope = user ? `${user.id}:${user.role}` : null;
+  const client = useQueryClient();
+  return useMutation({
+    onMutate: () => ({ actorScope }),
+    mutationFn: (input: { expectedUpdatedAt: string }) =>
+      studentImportsApi.cancel(id, input.expectedUpdatedAt),
+    onSuccess: (batch, _input, context) => {
+      client.setQueryData(
+        studentImportKeys.detail(context?.actorScope ?? null, batch.id),
+        batch,
+      );
+      void client.invalidateQueries({ queryKey: studentImportKeys.all });
+    },
+  });
+}

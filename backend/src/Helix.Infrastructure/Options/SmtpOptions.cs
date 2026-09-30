@@ -29,6 +29,12 @@ public class SmtpOptions
 
     public bool EnableSsl { get; set; } = true;
 
+    /// <summary>
+    /// Whether to check certificate revocation with the CA's online CRL/OCSP servers.
+    /// Defaults to false to prevent network/firewall timeouts when CRL servers are offline or blocked.
+    /// </summary>
+    public bool CheckCertificateRevocation { get; set; } = false;
+
     [Range(5, 300)]
     public int TimeoutSeconds { get; set; } = 30;
 

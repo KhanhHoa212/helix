@@ -293,22 +293,40 @@ export default function MyCoursesPage() {
           </div>
         ) : (
           <EmptyState
-            title="No enrolled classes found"
+            title={
+              searchTerm
+                ? "No enrolled classes found"
+                : "You have not been assigned to a class yet"
+            }
             description={
               searchTerm
                 ? "No enrolled classes matched your search term."
-                : "You are not enrolled in any active classes yet. Once a coordinator confirms your class matching, your classes will appear here."
+                : "Your class schedule and assigned mentor will appear here once academic coordinators confirm your placement matching. Make sure your learning profile is completed so we can match your schedule accurately."
             }
             action={
-              !searchTerm && curriculumCourses.length > 0 ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => setActiveTab("curriculum")}
-                  className="mt-2"
-                >
-                  View curriculum catalog ({curriculumCourses.length} courses)
+              searchTerm ? (
+                <Button variant="secondary" onClick={() => setSearchTerm("")}>
+                  Clear search
                 </Button>
-              ) : undefined
+              ) : (
+                <div className="flex flex-wrap justify-center gap-3 mt-2">
+                  <Button
+                    variant="primary"
+                    icon={BookOpen}
+                    onClick={() => navigate("/student/learning-profile")}
+                  >
+                    Complete learning profile
+                  </Button>
+                  {curriculumCourses.length > 0 && (
+                    <Button
+                      variant="light"
+                      onClick={() => setActiveTab("curriculum")}
+                    >
+                      Explore curriculum ({curriculumCourses.length} courses)
+                    </Button>
+                  )}
+                </div>
+              )
             }
           />
         )

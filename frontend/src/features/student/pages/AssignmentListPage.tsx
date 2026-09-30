@@ -342,13 +342,23 @@ export default function AssignmentListPage() {
         </div>
       ) : (
         <EmptyState
-          title="No assignments found"
+          title={
+            searchTerm
+              ? "No assignments found"
+              : assignments.length === 0
+              ? "No assignments available yet"
+              : activeTab === "pending"
+              ? "All caught up on pending work!"
+              : "No assignments found in this category"
+          }
           description={
             searchTerm
               ? "No assignments matched your search query."
+              : assignments.length === 0
+              ? "Once your mentor assigns homework or class projects, they will be listed here with deadlines and instructions."
               : activeTab === "pending"
-              ? "Hooray! You don't have any pending assignments right now."
-              : "No assignments found in this category."
+              ? "Hooray! You don't have any pending assignments waiting for submission."
+              : "No assignments currently match the selected filter category."
           }
           action={
             searchTerm ? (
@@ -361,6 +371,21 @@ export default function AssignmentListPage() {
               >
                 Clear search
               </Button>
+            ) : assignments.length === 0 ? (
+              <div className="flex flex-wrap justify-center gap-3 mt-2">
+                <Button
+                  variant="primary"
+                  onClick={() => navigate("/student/courses")}
+                >
+                  Explore curriculum courses
+                </Button>
+                <Button
+                  variant="light"
+                  onClick={() => navigate("/student/learning-profile")}
+                >
+                  Review learning profile
+                </Button>
+              </div>
             ) : (
               <Button
                 variant="secondary"

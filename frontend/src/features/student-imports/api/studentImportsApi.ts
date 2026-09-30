@@ -52,10 +52,12 @@ export const studentImportsApi = {
   approve: async (
     id: number,
     expectedUpdatedAt: string,
+    updateExistingProfiles: boolean = false,
   ): Promise<ImportBatchDetail> =>
     (
       await client.post<ImportBatchDetail>(`${root}/${id}/approve`, {
         expectedUpdatedAt,
+        updateExistingProfiles,
       })
     ).data,
   reject: async (
@@ -77,5 +79,28 @@ export const studentImportsApi = {
       await client.post<ImportBatchDetail>(`${root}/${id}/cancel`, {
         expectedUpdatedAt,
       })
+    ).data,
+  enroll: async (
+    id: number,
+    data: { classId: number; studentUserIds?: number[] },
+  ): Promise<{
+    batchId: number;
+    classId: number;
+    className: string;
+    enrolledCount: number;
+    alreadyEnrolledCount: number;
+    totalActiveInClass: number;
+    classCapacity: number;
+  }> =>
+    (
+      await client.post<{
+        batchId: number;
+        classId: number;
+        className: string;
+        enrolledCount: number;
+        alreadyEnrolledCount: number;
+        totalActiveInClass: number;
+        classCapacity: number;
+      }>(`${root}/${id}/enroll`, data)
     ).data,
 };

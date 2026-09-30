@@ -4,7 +4,10 @@ using MediatR;
 
 namespace Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
 
-public record ApproveImportBatchCommand(long BatchId, DateTimeOffset ExpectedUpdatedAt)
+public record ApproveImportBatchCommand(
+    long BatchId,
+    DateTimeOffset ExpectedUpdatedAt,
+    bool UpdateExistingProfiles = false)
     : IRequest<ImportBatchDetailDto>, IAuditableCommand
 {
     public string AuditAction => "StudentImport.Approved";

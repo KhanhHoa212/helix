@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { toast } from "sonner";
+import { UserPlus } from "lucide-react";
 import {
   Badge,
   Button,
@@ -19,6 +20,7 @@ import {
 } from "@/features/student-imports/hooks/useStudentImports";
 import ImportBatchStatusBadge from "@/features/student-imports/components/ImportBatchStatusBadge";
 import ImportRequestError from "@/features/student-imports/components/ImportRequestError";
+import { BatchEnrollModal } from "@/features/student-imports/components/BatchEnrollModal";
 import type { ImportBatchRow } from "@/features/student-imports/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
@@ -40,6 +42,8 @@ export default function ImportBatchDetailView({
     null,
   );
   const [reason, setReason] = useState("");
+  const [updateExistingProfiles, setUpdateExistingProfiles] = useState(false);
+  const [enrollModalOpen, setEnrollModalOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [conflict, setConflict] = useState(false);
   const actionInFlight = useRef(false);
@@ -76,6 +80,7 @@ export default function ImportBatchDetailView({
         action,
         expectedUpdatedAt: batch.updatedAt,
         rejectionReason: reason.trim(),
+        updateExistingProfiles,
       });
       setDialog(null);
       setReason("");
@@ -216,6 +221,15 @@ export default function ImportBatchDetailView({
             Cancel submission
           </Button>
         )}
+        {review && batch.status === "Approved" && (
+          <Button
+            disabled={busy || query.isFetching}
+            onClick={() => setEnrollModalOpen(true)}
+          >
+            <UserPlus className="mr-1.5 h-4 w-4" />
+            Enroll into class
+          </Button>
+        )}
       </div>
       {batch.status === "Pending" && (
         <InlineNotice title="Awaiting review">
@@ -309,11 +323,23 @@ export default function ImportBatchDetailView({
         {error ? (
           <ImportRequestError error={error} />
         ) : (
-          <p className="text-sm text-ink-muted">
-            Approve the submitted list of {batch.totalRecords} students.
-            Duplicate emails will be automatically skipped without causing
-            conflicts.
-          </p>
+          <div className="space-y-3">
+            <p className="text-sm text-ink-muted">
+              Approve the submitted list of {batch.totalRecords} students.
+              Duplicate emails will be automatically skipped without causing
+              conflicts.
+            </p>
+            <label className="flex items-center gap-2 cursor-pointer text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={updateExistingProfiles}
+                onChange={(e) => setUpdateExistingProfiles(e.target.checked)}
+                disabled={busy}
+                className="h-4 w-4 rounded border-line text-brand-primary focus:ring-brand-primary"
+              />
+              <span>Update profile info (phone/name) for students with existing accounts</span>
+            </label>
+          </div>
         )}
       </Modal>
       <Modal
@@ -386,6 +412,18 @@ export default function ImportBatchDetailView({
           students)?
         </p>
       </Modal>
+      <BatchEnrollModal
+        open={enrollModalOpen}
+        onClose={() => setEnrollModalOpen(false)}
+        batchId={batch.id}
+        studentCount={batch.totalRecords}
+        onSuccess={(result) => {
+          toast.success(
+            `Successfully enrolled ${result.enrolledCount} students into ${result.className}! (${result.totalActiveInClass}/${result.classCapacity} seats filled)`
+          );
+          void reload();
+        }}
+      />
     </div>
   );
 }

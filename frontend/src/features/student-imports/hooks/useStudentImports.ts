@@ -55,9 +55,14 @@ export function useReviewImportBatch(id: number) {
       expectedUpdatedAt: string;
       action: "approve" | "reject";
       rejectionReason?: string;
+      updateExistingProfiles?: boolean;
     }) =>
       input.action === "approve"
-        ? studentImportsApi.approve(id, input.expectedUpdatedAt)
+        ? studentImportsApi.approve(
+            id,
+            input.expectedUpdatedAt,
+            input.updateExistingProfiles ?? false,
+          )
         : studentImportsApi.reject(
             id,
             input.expectedUpdatedAt,

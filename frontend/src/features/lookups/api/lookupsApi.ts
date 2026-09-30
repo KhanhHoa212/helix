@@ -1,6 +1,7 @@
 import client from "@/shared/api/client";
-import type { ApiRequestConfig } from "@/shared/types/api";
+import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
+  ClassLookupItem,
   LearningLevelOption,
   LookupOption,
   ScheduleOption,
@@ -28,4 +29,14 @@ export const lookupsApi = {
       .data,
   skillAreas: async (config: ApiRequestConfig = {}): Promise<SkillArea[]> =>
     (await client.get<SkillArea[]>("/skillareas", config)).data,
+  classes: async (
+    params: { pageSize?: number; pageNumber?: number; courseId?: number } = {},
+    config: ApiRequestConfig = {},
+  ): Promise<PagedResponse<ClassLookupItem>> =>
+    (
+      await client.get<PagedResponse<ClassLookupItem>>("/classes", {
+        ...config,
+        params,
+      })
+    ).data,
 };

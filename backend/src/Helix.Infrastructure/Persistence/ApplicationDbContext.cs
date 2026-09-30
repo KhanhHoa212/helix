@@ -16,6 +16,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     // Module 1: Users & Auth
     public DbSet<User> Users => Set<User>();
+    public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
+    public DbSet<ImportBatchRow> ImportBatchRows => Set<ImportBatchRow>();
     public DbSet<LearningProfile> LearningProfiles => Set<LearningProfile>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
@@ -42,8 +44,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<GradeComment> GradeComments => Set<GradeComment>();
 
-    // Module 6: Notifications
+    // Module 6: Notifications & Outbox
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<OutboxEmailJob> OutboxEmailJobs => Set<OutboxEmailJob>();
 
     // Module 7: Audit
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -99,6 +102,40 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         try
         {
             return await base.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (
+            exception.GetBaseException() is PostgresException
+            {
+                SqlState: PostgresErrorCodes.DeadlockDetected
+            } && ChangeTracker.Entries<ImportBatch>()
+                .Any(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            // Overlapping batches can acquire email reservations in different orders.
+            // Include execution-strategy wrappers; the enclosing transaction rolls back
+            // before the caller retries or resolves its existing idempotency key.
+            throw new StudentImportConflictException(
+                "Another import is processing the same students. No changes from this request were committed. Refresh and retry.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "uq_import_batches_submitter_request" or "uq_import_batch_rows_pending_email"
+                    or "uq_import_batch_rows_batch_email" or "uq_import_batch_rows_batch_source_row"
+            })
+        {
+            throw new StudentImportConflictException(
+                "The request or one of its student emails is already included in a pending import. Refresh and try again.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "uq_users_email"
+            } && ChangeTracker.Entries<ImportBatch>().Any(entry => entry.State == EntityState.Modified))
+        {
+            throw new StudentImportConflictException(
+                "A student email was registered while this batch was being reviewed. No accounts were created by this approval.", exception);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException

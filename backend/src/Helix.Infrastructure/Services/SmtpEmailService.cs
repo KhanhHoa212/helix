@@ -53,6 +53,7 @@ public class SmtpEmailService : IEmailService
         try
         {
             using var client = new SmtpClient { Timeout = _options.TimeoutSeconds * 1000 };
+            client.CheckCertificateRevocation = _options.CheckCertificateRevocation;
             await client.ConnectAsync(
                 _options.Host,
                 _options.Port,

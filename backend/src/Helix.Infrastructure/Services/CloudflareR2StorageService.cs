@@ -58,6 +58,10 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
         => UploadCoreAsync(stream, "exercise-source.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
 
+    public Task<string> UploadLegacyWordAsync(Stream stream, CancellationToken cancellationToken)
+        => UploadCoreAsync(stream, "exercise-source.doc", "application/msword",
+            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
+
     private async Task<string> UploadCoreAsync(Stream fileStream, string fileName, string contentType,
         long maxBytes, CancellationToken cancellationToken)
     {

@@ -21,10 +21,11 @@ public class ExercisesController(IMediator mediator) : BaseApiController
     [HttpPost("import")]
     [RequestSizeLimit(54 * 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = 54 * 1024 * 1024)]
-    public async Task<IActionResult> Import(long assignmentId, [FromForm] IFormFile file, CancellationToken cancellationToken)
+    public async Task<IActionResult> Import(long assignmentId, [FromForm] IFormFile file,
+        [FromForm] DateTimeOffset? expectedUpdatedAt, CancellationToken cancellationToken)
     {
         await using var stream = file.OpenReadStream();
-        await mediator.Send(new ImportExerciseCommand(assignmentId, file.FileName, file.Length, stream), cancellationToken);
+        await mediator.Send(new ImportExerciseCommand(assignmentId, file.FileName, file.Length, stream, expectedUpdatedAt), cancellationToken);
         return Accepted();
     }
 

@@ -26,8 +26,8 @@ def normalize(text):
     return " ".join(text.split())
 
 
-def audit(source_dir, result_dir):
-    for name in FILES:
+def audit(source_dir, result_dir, files=FILES):
+    for name in files:
         path = source_dir / (name + ".docx")
         with zipfile.ZipFile(path) as archive:
             root = ET.fromstring(archive.read("word/document.xml"))
@@ -69,4 +69,4 @@ def audit(source_dir, result_dir):
 
 
 if __name__ == "__main__":
-    audit(Path(sys.argv[1]), Path(sys.argv[2]))
+    audit(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:] or FILES)

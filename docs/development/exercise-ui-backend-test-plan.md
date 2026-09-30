@@ -169,16 +169,16 @@ Use backend xUnit/Moq and existing frontend pure-function tests. Browser checks 
 ### 2. Teacher import and editing — every action
 
 - Choose/cancel file; valid DOCX/PDF, wrong extension/content, empty/oversize/corrupt file. Invalid input must not create a job.
-- Upload double-click, slow response, connection loss, 409 existing import; exactly one effective job, actionable status.
+- Upload double-click, slow response and connection loss. Replacing a wrong DOCX/PDF in a draft requires confirmation and the current exercise version; cancellation or invalid upload preserves the old draft, success queues a fresh conversion, and queued/processing jobs cannot be replaced.
 - Queued, processing, failed, retry, review, approved and published/read-only states. Retry only when permitted; worker diagnostics must not leak secrets.
 - Change source section, open original file, expand extraction warnings; valid signed-source access only for assigned teacher.
 - Select/add/delete question; select/add/delete options; delete selected correct option; change kind, points, prompt, context and key. Ensure invalid keys cannot be approved and editing revokes review.
 - PDF crop in both drag directions, tiny/outside-page crop, reset crop; Word source must not imply a PDF image exists.
-- Review each question/source, coverage note, score total, duplicate IDs and empty content. Approval must reject incomplete review even if client checks are bypassed.
+- Approval no longer requires per-question/page checkboxes or coverage notes. It must still reject missing prompts, invalid answer keys, duplicate IDs and invalid crops. If question points do not total the assignment score, approval distributes them automatically; custom weights that already total correctly remain unchanged.
 - Preview answers must not modify the draft or disclose teacher-only explanation to students.
 - Save success/error/conflict; version sent must match loaded draft. Refetch failure must not erase work.
 - Internal back link, sidebar, browser Back, refresh and tab close with unsaved changes; cancel keeps work, confirmed departure behaves explicitly.
-- Approve then publish, refresh and reopen; published data is read-only and students receive the approved version.
+- Save questions, then publish from the assignment list in one action. Publishing approves the saved exercise automatically only when its questions and answer keys are valid; published data is read-only and students receive that version.
 
 ### 3. Student work and buttons
 

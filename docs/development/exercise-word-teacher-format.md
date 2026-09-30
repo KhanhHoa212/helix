@@ -37,7 +37,7 @@ D. Lựa chọn thứ tư
 
 **Danh sách cuối file:** sau tất cả câu hỏi, thêm tiêu đề riêng `ANSWER KEY` hoặc `ĐÁP ÁN`, bên dưới ghi `1. B; 2. C; 3. A`. Đây là văn bản thường, không phải bảng Word. Không đặt đoạn giải thích hoặc câu hỏi sau danh sách này.
 
-**Bản GV Hope School:** tô nền **cyan** cho nhãn lựa chọn đúng, ví dụ toàn bộ `B. is`, như các bản lớp 11 đã khảo sát. Chỉ nhận nhãn A–H được tô; màu chữ, in đậm, gạch chân hoặc highlight màu khác không tự được coi là đáp án. Không tô nhiều lựa chọn. Khuyến nghị chuyển sang dòng `Đáp án:` khi soạn đề mới.
+**Bản GV Hope School:** tô nền **cyan** cho nhãn lựa chọn đúng hoặc toàn bộ nội dung lựa chọn đúng, ví dụ `B. is`. Bộ đọc hỗ trợ cả khi Word tạo nhãn A–H bằng danh sách tự động và chỉ nội dung lựa chọn được tô cyan. Tô một từ/cụm trong lựa chọn sẽ không tạo đáp án; màu chữ, in đậm, gạch chân hoặc highlight màu khác cũng không tự được coi là đáp án. Không tô nhiều lựa chọn. Khuyến nghị chuyển sang dòng `Đáp án:` khi soạn đề mới.
 
 Nếu hai dấu hiệu cho hai đáp án khác nhau, hệ thống để trống khóa chấm và hiện cảnh báo. Nếu không tìm thấy dấu hiệu hỗ trợ, giáo viên nhập đáp án trên editor. Không đoán đáp án bằng nghĩa câu hoặc lấy đáp án từ một bản khác chỉ dựa số câu.
 

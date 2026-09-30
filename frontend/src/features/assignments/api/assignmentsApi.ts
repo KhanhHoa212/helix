@@ -10,6 +10,9 @@ import type {
 } from "@/features/assignments/types";
 
 export const assignmentsApi = {
+  delete: async (id: number, expectedUpdatedAt: string): Promise<void> => {
+    await client.delete(`/assignments/${id}`, { data: { expectedUpdatedAt } });
+  },
   list: async (
     params: AssignmentListParams = {},
     config: ApiRequestConfig = {},

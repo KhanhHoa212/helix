@@ -202,7 +202,7 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             RequestFingerprint = fingerprint,
             TextResponse = string.IsNullOrWhiteSpace(request.TextResponse) ? null : request.TextResponse.Trim(),
             ExerciseAnswersJson = request.ExerciseAnswers is null ? null : ExerciseJson.Write(request.ExerciseAnswers),
-            ExerciseSuggestedScore = evaluation?.EarnedPoints,
+            ExerciseSuggestedScore = evaluation?.RequiresManualGrading == true ? null : evaluation?.EarnedPoints,
             SubmittedAt = now,
             Status = SubmissionStatus.Submitted,
             Files = uploaded.Select(item => new SubmissionFile
@@ -222,7 +222,9 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             submission.TextResponse = string.Join("\n\n", exerciseQuestions.Select((q, index) =>
             {
                 var value = answers.GetValueOrDefault(q.Id, "");
-                var display = q.Options.FirstOrDefault(o => o.Id == value)?.Text ?? value;
+                var display = q.Kind == "FillBlank"
+                    ? string.Join("; ", value.Split('\n').Select((answer, blank) => $"Blank {blank + 1}: {answer}"))
+                    : q.Options.FirstOrDefault(o => o.Id == value)?.Text ?? value;
                 return $"{index + 1}. {q.Prompt}\nAnswer: {display}";
             }));
         }

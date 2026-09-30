@@ -17,4 +17,5 @@ public interface IExerciseSourceStorage
 {
     Task<string> UploadPdfAsync(Stream stream, CancellationToken cancellationToken);
     Task<string> UploadWordAsync(Stream stream, CancellationToken cancellationToken);
+    Task<string> UploadLegacyWordAsync(Stream stream, CancellationToken cancellationToken);
 }

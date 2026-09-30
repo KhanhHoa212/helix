@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, Save, Send } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Save, Send } from "lucide-react";
 import { Button, PageHeader } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -64,6 +64,18 @@ function ExerciseForm({
     () => Date.parse(data.serverNow) - Date.now(),
   );
   const [dirty, setDirty] = useState(false);
+  const [selected, setSelected] = useState(0);
+  const questionPanel = useRef<HTMLElement>(null);
+  function selectQuestion(index: number) {
+    setSelected(index);
+    if (window.innerWidth < 1024) {
+      window.requestAnimationFrame(() =>
+        questionPanel.current?.scrollIntoView({ block: "start" }),
+      );
+    }
+  }
+  const question =
+    data.questions[Math.min(selected, data.questions.length - 1)];
   const [busy, setBusy] = useState(false);
   const [submissionConfirmed, setSubmissionConfirmed] = useState(false);
   const [saveStatus, setSaveStatus] = useState("Draft loaded");
@@ -278,7 +290,33 @@ function ExerciseForm({
       </Link>
       <PageHeader
         title={data.title}
-        description={`Deadline: ${formatDateTime(data.deadline)}. Submissions close at this exact time.`}
+        actions={
+          !data.submissionId && (
+            <>
+              <p className="text-xs leading-5 text-ink-muted" role="status">
+                {saveStatus}
+              </p>
+              <Button
+                variant="secondary"
+                icon={Save}
+                className="min-h-10"
+                disabled={closed || busy}
+                onClick={() => void save()}
+              >
+                Save draft
+              </Button>
+              <Button
+                icon={Send}
+                className="min-h-10"
+                disabled={closed || busy || pendingImages.length > 0}
+                onClick={() => setConfirm(true)}
+              >
+                {busy ? "Submitting…" : "Submit exercise"}
+              </Button>
+            </>
+          )
+        }
+        description={`Due ${formatDateTime(data.deadline)}`}
       />
       {data.submissionId && (
         <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-5">
@@ -330,55 +368,27 @@ function ExerciseForm({
           </button>
         </p>
       )}
-      <a
-        href="#exercise-controls"
-        className="sticky top-[70px] z-30 block rounded-xl border border-brand-600 bg-white px-4 py-3 text-center text-sm font-semibold text-brand-800 shadow-sm lg:hidden"
-      >
-        Questions / Save / Submit
-      </a>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
-        <main className="min-w-0 space-y-5 lg:order-1 order-2">
-          {data.instructions && (
-            <section className="whitespace-pre-wrap rounded-2xl border border-line bg-surface p-5 leading-7">
-              <h2 className="mb-2 font-bold">Instructions</h2>
-              {data.instructions}
-            </section>
-          )}
-          {data.questions.map((q, index) => (
-            <AnswerQuestion
-              key={q.id}
-              {...q}
-              number={index + 1}
-              multiline={q.kind === "Essay"}
-              imageUrl={data.imageUrls[q.id]}
-              onImageLoad={() =>
-                setLoadedImages((images) => ({
-                  ...images,
-                  [q.id]: data.imageUrls[q.id],
-                }))
-              }
-              onImageError={() =>
-                setLoadedImages((images) => ({ ...images, [q.id]: "" }))
-              }
-              value={values[q.id] ?? ""}
-              onChange={(value) => change(q.id, value)}
-              disabled={closed || busy}
-            />
-          ))}
-        </main>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]">
         <aside
           id="exercise-controls"
-          className="order-1 scroll-mt-32 space-y-4 rounded-2xl border border-line bg-surface p-5 lg:order-2 lg:sticky lg:top-24"
+          className="order-1 min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 lg:sticky lg:top-24 lg:p-5"
         >
           {pendingImages.length > 0 && (
             <div
               role="alert"
               className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm"
             >
-              <p>
-                {pendingImages.length} image(s) have not loaded. You can save a
-                draft, but must view all images before submitting.
-              </p>
+              <p>Open each question to view its images before submitting.</p>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  selectQuestion(
+                    data.questions.findIndex((q) => q.id === pendingImages[0]),
+                  )
+                }
+              >
+                View next image
+              </Button>
               <Button
                 variant="secondary"
                 disabled={refreshingImages}
@@ -397,7 +407,45 @@ function ExerciseForm({
               </Button>
             </div>
           )}
-          <h2 className="font-bold">Your progress</h2>
+          <h2 className="text-lg font-bold">
+            Question {selected + 1} / {data.questions.length}
+          </h2>
+          <p className="text-sm text-ink-muted">
+            {question?.options.length
+              ? "Choose one answer"
+              : "Write your answer"}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              variant="secondary"
+              icon={ArrowLeft}
+              aria-label="Previous question"
+              disabled={selected === 0}
+              onClick={() => selectQuestion(selected - 1)}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              icon={ArrowRight}
+              aria-label="Next question"
+              disabled={selected >= data.questions.length - 1}
+              onClick={() => selectQuestion(selected + 1)}
+            >
+              Next
+            </Button>
+          </div>
+          <p className="border-t border-line pt-4 text-sm font-semibold">
+            Question list
+          </p>
+          {data.instructions && (
+            <details className="whitespace-pre-wrap rounded-xl border border-line bg-surface p-4 leading-7">
+              <summary className="cursor-pointer font-semibold">
+                Instructions
+              </summary>
+              {data.instructions}
+            </details>
+          )}
           <p className="text-sm">
             Answered {answered}/{data.questions.length} questions
           </p>
@@ -407,50 +455,65 @@ function ExerciseForm({
             value={answered}
             className="h-2 w-full accent-brand-700"
           />
-          <div className="grid max-h-52 grid-cols-5 gap-2 overflow-auto">
+          <nav
+            aria-label="Question navigation"
+            className="grid max-h-40 grid-cols-4 gap-2 overflow-auto p-1 lg:max-h-64"
+          >
             {data.questions.map((q, index) => (
-              <a
+              <button
+                type="button"
                 key={q.id}
                 aria-label={`Go to question ${index + 1}${values[q.id]?.trim() ? ", answered" : ", unanswered"}`}
-                href={`#question-${q.id}`}
+                aria-current={selected === index ? "step" : undefined}
+                onClick={() => selectQuestion(index)}
                 className={cn(
-                  "grid h-9 place-items-center rounded-lg border text-sm",
-                  values[q.id]?.trim()
-                    ? "border-brand-600 bg-brand-50 text-brand-800"
-                    : "border-line",
+                  "grid min-h-11 place-items-center rounded-lg border text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700",
+                  selected === index
+                    ? "border-brand-700 bg-brand-700 text-white"
+                    : values[q.id]?.trim()
+                      ? "border-green-300 bg-green-50 text-green-800"
+                      : "border-line hover:bg-brand-50",
                 )}
               >
                 {index + 1}
-              </a>
+              </button>
             ))}
-          </div>
-          {!data.submissionId && (
-            <>
-              <p className="text-xs leading-5 text-ink-muted" role="status">
-                {saveStatus}. Saving a draft does not submit it.
-              </p>
-              <Button
-                variant="secondary"
-                icon={Save}
-                disabled={closed || busy}
-                onClick={() => void save()}
-              >
-                Save draft
-              </Button>
-              <Button
-                icon={Send}
-                disabled={closed || busy || pendingImages.length > 0}
-                onClick={() => setConfirm(true)}
-              >
-                {busy ? "Submitting…" : "Submit exercise"}
-              </Button>
-            </>
-          )}
+          </nav>
+          <p className="text-xs text-ink-muted">
+            Blue: current · Green: answered
+          </p>
           <p className="text-xs leading-5 text-ink-muted">
-            Check unanswered questions before submitting. Your work is not
-            submitted automatically at the deadline.
+            Submit before the deadline. Saving is not submitting.
           </p>
         </aside>
+        <section
+          ref={questionPanel}
+          aria-label="Current question"
+          className="order-2 min-w-0 scroll-mt-24 space-y-4"
+        >
+          {question && (
+            <AnswerQuestion
+              key={question.id}
+              {...question}
+              number={data.questions.indexOf(question) + 1}
+              multiline={question.kind === "Essay"}
+              fillBlank={question.kind === "FillBlank"}
+              imageUrl={data.imageUrls[question.id]}
+              onImageLoad={() =>
+                setLoadedImages((images) => ({
+                  ...images,
+                  [question.id]: data.imageUrls[question.id],
+                }))
+              }
+              onImageError={() =>
+                setLoadedImages((images) => ({ ...images, [question.id]: "" }))
+              }
+              value={values[question.id] ?? ""}
+              onChange={(value) => change(question.id, value)}
+              disabled={closed || busy}
+            />
+          )}
+        </section>
       </div>
       <ConfirmDialog
         open={confirmWithdraw}

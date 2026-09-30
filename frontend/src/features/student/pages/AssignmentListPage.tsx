@@ -1,13 +1,5 @@
 import { useState } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Award,
-  Clock,
-  FileCheck,
-  ListChecks,
-  Search,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   Button,
@@ -160,70 +152,7 @@ export default function AssignmentListPage() {
 
   return (
     <main className="grid min-w-0 grid-cols-1 gap-6">
-      <PageHeader
-        eyebrow="STUDENT · COURSEWORK"
-        title="Assignments & tasks"
-        description="Track upcoming deadlines, submit your exercises, and review mentor evaluation results."
-      />
-
-      {/* Summary KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
-            <ListChecks size={22} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-              Total assigned
-            </span>
-            <p className="text-2xl font-extrabold text-ink leading-tight">
-              {resource.data?.counts?.all ?? "—"}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--yellow-100)] text-[var(--yellow-800)]">
-            <Clock size={22} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-              Needs submission
-            </span>
-            <p className="text-2xl font-extrabold text-ink leading-tight">
-              {pendingCount}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700">
-            <FileCheck size={22} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-              Submitted / review
-            </span>
-            <p className="text-2xl font-extrabold text-ink leading-tight">
-              {submittedCount}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
-            <Award size={22} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-              Graded & feedback
-            </span>
-            <p className="text-2xl font-extrabold text-ink leading-tight">
-              {gradedCount}
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeader title="My assignments" />
 
       {/* Tabs and Search Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line pb-4">

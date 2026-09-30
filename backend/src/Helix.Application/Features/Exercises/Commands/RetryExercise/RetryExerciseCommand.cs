@@ -23,7 +23,7 @@ public class RetryExerciseCommandHandler(IApplicationDbContext context, ICurrent
         ExerciseAccess.RequireDraft(assignment);
         var exercise = ExerciseAccess.Required(assignment);
         ExerciseAccess.RequireVersion(exercise, request.ExpectedUpdatedAt);
-        var isWord = string.Equals(Path.GetExtension(exercise.SourceName), ".docx", StringComparison.OrdinalIgnoreCase);
+        var isWord = Path.GetExtension(exercise.SourceName).ToLowerInvariant() is ".docx" or ".doc";
         if ((!isWord && !pdf.IsConfigured) || exercise.Status != "failed") throw new ConflictException("Only a failed import with an available converter can be retried.");
         exercise.Status = "queued";
         exercise.Failure = null;

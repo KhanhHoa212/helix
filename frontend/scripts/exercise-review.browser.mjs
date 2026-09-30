@@ -168,8 +168,83 @@ try {
   }
   {
     let saved;
-    const row = { ...assignment(1), deadline: "2030-10-10T10:00:25.123Z" };
+    for (const status of ["Draft", "Published", "PastDue", "Closed"]) {
+      let removed = false,
+        fail = true;
+      const deletes = [];
+      const row = { ...assignment(71), status };
+      const { page, errors } = await setup("Mentor", 390, (route, req, url) => {
+        if (
+          req.method() === "DELETE" &&
+          url.pathname === "/api/assignments/71"
+        ) {
+          deletes.push(req.postDataJSON());
+          if (fail)
+            return route.fulfill({
+              status: 503,
+              json: { message: "Delete unavailable" },
+            });
+          removed = true;
+          return route.fulfill({ status: 204 });
+        }
+        if (url.pathname === "/api/assignments/options")
+          return route.fulfill({ json: { classes: [], skillAreas: [] } });
+        if (url.pathname === "/api/assignments")
+          return route.fulfill({
+            json: {
+              items: removed ? [] : [row],
+              totalCount: removed ? 0 : 1,
+              pageNumber: 1,
+              pageSize: 20,
+              totalPages: 1,
+            },
+          });
+        return empty(route);
+      });
+      await page.goto(`${origin}/mentor/assignments`);
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog
+        .getByText(/all student submissions, answers, grades/)
+        .waitFor();
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      assert.equal(deletes.length, 0);
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await dialog
+        .getByRole("button", { name: "Delete permanently", exact: true })
+        .click();
+      await dialog
+        .getByRole("alert")
+        .filter({ hasText: "Delete unavailable" })
+        .waitFor();
+      assert.equal(removed, false);
+      fail = false;
+      await dialog
+        .getByRole("button", { name: "Delete permanently", exact: true })
+        .click();
+      await page
+        .getByRole("heading", { name: "No assignments found", exact: true })
+        .waitFor();
+      assert.equal(deletes.length, 2);
+      assert.equal(deletes[1].expectedUpdatedAt, row.updatedAt);
+      assert.deepEqual(errors, []);
+      await page.close();
+      console.log(
+        `PASS: permanent delete cancel, failure and retry (${status}, mocked API)`,
+      );
+    }
+    const row = {
+      ...assignment(1),
+      status: "Draft",
+      deadline: "2030-10-10T10:00:25.123Z",
+    };
+    let publishes = 0;
     const { page, errors } = await setup("Mentor", 390, (route, req, url) => {
+      if (url.pathname === "/api/assignments/1/publish") {
+        publishes++;
+        row.status = "Published";
+        return route.fulfill({ json: row });
+      }
       if (req.method() === "PUT") {
         saved = req.postDataJSON();
         return route.fulfill({ json: row });
@@ -194,7 +269,55 @@ try {
       return empty(route);
     });
     await page.goto(`${origin}/mentor/assignments`);
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Edit questions", exact: true })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Edit details & deadline", exact: true })
+        .isVisible(),
+      true,
+    );
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 950 });
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      await page.screenshot({
+        path: path.join(screenshots, `mentor-assignment-list-${width}.png`),
+        fullPage: true,
+      });
+      const card = page
+        .getByRole("list", { name: "Assignments", exact: true })
+        .locator(":scope > li")
+        .first();
+      for (const name of [
+        "Edit questions",
+        "Edit details & deadline",
+        "Files",
+        "Publish to class",
+        "Delete",
+      ]) {
+        assert.equal(
+          await card.getByRole("button", { name, exact: true }).isVisible(),
+          true,
+        );
+      }
+      if (width === 1440) {
+        const bounds = await card.boundingBox();
+        assert.ok(
+          bounds && bounds.height <= 150,
+          "Desktop assignment cards should stay compact without hiding actions",
+        );
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 950 });
+    await page
+      .getByRole("button", { name: "Edit details & deadline", exact: true })
+      .click();
     const dialog = page.getByRole("dialog");
     assert.equal(
       await dialog.locator('input[type="datetime-local"]').inputValue(),
@@ -207,6 +330,23 @@ try {
       () => !document.querySelector('[role="dialog"]'),
     );
     assert.equal(saved.deadline, row.deadline);
+    await page
+      .getByRole("button", { name: "Publish to class", exact: true })
+      .click();
+    assert.equal(
+      await dialog
+        .getByText("Please review the consequence before continuing.")
+        .count(),
+      0,
+    );
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.equal(publishes, 0);
+    await page
+      .getByRole("button", { name: "Publish to class", exact: true })
+      .click();
+    await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+    await page.getByText("Assignment opened.", { exact: true }).waitFor();
+    assert.equal(publishes, 1);
     assert.deepEqual(errors, []);
     console.log(
       "PASS: editing assignment preserves exact deadline including seconds in UTC+07",
@@ -284,6 +424,152 @@ try {
     assert.equal(requestedId, "121");
     assert.deepEqual(errors, []);
     console.log("PASS: grade feedback loads assignment 121 by ID");
+    await page.close();
+  }
+  for (const width of [320, 390, 768, 1440]) {
+    const answers = [];
+    const { page, errors } = await setup(
+      "Student",
+      width,
+      (route, req, url) => {
+        if (url.pathname.endsWith("/response")) {
+          answers.push(req.postDataJSON());
+          return route.fulfill({ json: { updatedAt: "2026-09-30T00:01:00Z" } });
+        }
+        if (!url.pathname.endsWith("/exercise")) return empty(route);
+        return route.fulfill({
+          json: {
+            assignmentId: 1,
+            title: "Unit 2 · Practice",
+            instructions: "Choose one answer for each question.",
+            deadline: "2030-10-10T10:00:00Z",
+            serverNow: new Date().toISOString(),
+            acceptingAnswers: true,
+            canWithdraw: false,
+            questions: Array.from({ length: 12 }, (_, index) => ({
+              id: `q${index + 1}`,
+              kind: "SingleChoice",
+              prompt: `Practice question ${index + 1}`,
+              context: "",
+              options: [
+                { id: "A", text: "First answer" },
+                { id: "B", text: "Second answer" },
+              ],
+              points: 1,
+              hasImage: index === 11,
+            })),
+            imageUrls: {
+              q12:
+                "data:image/svg+xml," +
+                encodeURIComponent(
+                  '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="50"><text x="8" y="30">Question illustration</text></svg>',
+                ),
+            },
+            answers: [],
+            draftUpdatedAt: null,
+            submissionId: null,
+          },
+        });
+      },
+    );
+    await page.goto(`${origin}/student/assignments/1/exercise`);
+    const navigation = page.getByRole("navigation", {
+      name: "Question navigation",
+    });
+    await navigation.waitFor();
+    assert.equal(
+      await page
+        .locator("#exercise-controls")
+        .getByRole("button", { name: "Next question", exact: true })
+        .isVisible(),
+      true,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Submit exercise", exact: true })
+        .isDisabled(),
+      true,
+    );
+    assert.equal(await navigation.getByRole("button").count(), 12);
+    assert.equal(await page.locator('fieldset[id^="question-"]').count(), 1);
+    await page.locator('input[value="B"]').check();
+    await page.locator('input[value="B"]').focus();
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await page.locator('input[value="A"]').isChecked(), true);
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.locator('input[value="B"]').isChecked(), true);
+    await page
+      .getByRole("button", { name: "Next question", exact: true })
+      .click();
+    await page.getByText("Practice question 2", { exact: true }).waitFor();
+    await page.locator('input[value="A"]').check();
+    await page
+      .getByRole("button", { name: "Previous question", exact: true })
+      .click();
+    assert.equal(await page.locator('input[value="B"]').isChecked(), true);
+    await navigation
+      .getByRole("button", {
+        name: "Go to question 12, unanswered",
+        exact: true,
+      })
+      .click();
+    await page.getByText("Practice question 12", { exact: true }).waitFor();
+    await page
+      .getByRole("img", {
+        name: "Source image/context for question 12",
+        exact: true,
+      })
+      .waitFor();
+    await page.waitForFunction(
+      () =>
+        !Array.from(document.querySelectorAll("button")).find(
+          (b) => b.textContent.trim() === "Submit exercise",
+        )?.disabled,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Next question", exact: true })
+        .isDisabled(),
+      true,
+    );
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "Draft saved" }).waitFor();
+    assert.ok(answers.length > 0);
+    assert.deepEqual(answers.at(-1).answers, [
+      { questionId: "q1", value: "B" },
+      { questionId: "q2", value: "A" },
+    ]);
+    const boxes = await navigation.getByRole("button").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const r = button.getBoundingClientRect();
+        return { x: r.x, y: r.y };
+      }),
+    );
+    assert.equal(boxes[0].y, boxes[3].y);
+    assert.ok(boxes[4].y > boxes[0].y);
+    if (width === 1440) {
+      const sidebar = await page.locator("#exercise-controls").boundingBox();
+      const content = await page
+        .getByRole("region", { name: "Current question" })
+        .boundingBox();
+      assert.ok(sidebar.x < content.x);
+      assert.ok(Math.abs(sidebar.width / content.width - 3 / 7) < 0.03);
+    }
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      path: path.join(screenshots, `student-question-workspace-${width}.png`),
+      fullPage: true,
+    });
+    assert.deepEqual(errors, []);
+    console.log(
+      `PASS: 30/70 question workspace, four-column navigation, retained answers and save (${width}px, mocked API)`,
+    );
     await page.close();
   }
   {
@@ -371,10 +657,150 @@ try {
     await page.close();
   }
   {
+    const saves = [];
+    const { page, errors } = await setup("Student", 320, (route, req, url) => {
+      if (url.pathname.endsWith("/response")) {
+        saves.push(req.postDataJSON());
+        return route.fulfill({ json: { updatedAt: "2026-09-30T00:01:00Z" } });
+      }
+      if (url.pathname.endsWith("/exercise"))
+        return route.fulfill({
+          json: {
+            assignmentId: 1,
+            title: "Verb forms",
+            instructions: null,
+            deadline: "2030-10-10T10:00:00Z",
+            serverNow: new Date().toISOString(),
+            acceptingAnswers: true,
+            canWithdraw: false,
+            submissionId: null,
+            imageUrls: {},
+            draftUpdatedAt: null,
+            answers: [],
+            questions: [
+              {
+                id: "q1",
+                kind: "FillBlank",
+                prompt: "She _____ (live) there before she _____ (move).",
+                context: "Exercise 1: Put the verbs into correct form",
+                options: [],
+                points: 10,
+                hasImage: false,
+              },
+              {
+                id: "q2",
+                kind: "FillBlank",
+                prompt: "He told me he (not/wear) that before.",
+                context: "Exercise 2: Put the verbs into correct form",
+                options: [],
+                points: 10,
+                hasImage: false,
+              },
+            ],
+          },
+        });
+      return empty(route);
+    });
+    await page.goto(`${origin}/student/assignments/1/exercise`);
+    await page
+      .getByRole("textbox", { name: "Question 1, blank 1" })
+      .fill("had lived");
+    await page
+      .getByRole("textbox", { name: "Question 1, blank 2" })
+      .fill("moved");
+    await page.screenshot({
+      path: path.join(screenshots, "verb-form-320.png"),
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    assert.deepEqual(saves.at(-1).answers, [
+      { questionId: "q1", value: "had lived\nmoved" },
+    ]);
+    await page
+      .getByRole("button", { name: "Next question", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Question 2, answer" })
+      .fill("had not worn");
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    assert.deepEqual(saves.at(-1).answers, [
+      { questionId: "q1", value: "had lived\nmoved" },
+      { questionId: "q2", value: "had not worn" },
+    ]);
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS: multi-blank and no-marker verb-form questions save separately on a 320px screen",
+    );
+    await page.close();
+  }
+  {
+    const { page, errors } = await setup("Mentor", 320, (route, req, url) => {
+      if (url.pathname.endsWith("/review"))
+        return route.fulfill({
+          json: {
+            assignmentId: 1,
+            title: "Word manual fallback",
+            maxScore: 10,
+            assignmentStatus: "Draft",
+            configured: false,
+            status: "review",
+            sourceName: "workbook.docx",
+            sourceUrl: "https://example.test/original.docx",
+            updatedAt: "2026-09-30T00:00:00Z",
+            pages: [
+              {
+                number: 1,
+                text: "Download the original Word file.",
+                method: "docx-manual",
+                warnings: [],
+                imageUrl: "",
+              },
+            ],
+            draft: { questions: [], reviewedPages: [], coverageNotes: "" },
+          },
+        });
+      return empty(route);
+    });
+    await page.goto(`${origin}/mentor/assignments/1/exercise`);
+    await page
+      .getByText("No questions were recognized from this Word file.")
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("link", { name: "Download original" })
+        .getAttribute("href"),
+      "https://example.test/original.docx",
+    );
+    await page.getByRole("button", { name: "Add question" }).click();
+    assert.equal(await page.getByText("Essay · 1 points").isVisible(), true);
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    await page.screenshot({
+      path: path.join(screenshots, "editor-manual-word-320.png"),
+      fullPage: true,
+    });
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS: unsupported Word keeps original and offers manual question authoring on 320px",
+    );
+    await page.close();
+  }
+  {
     let version = "2026-09-30T00:00:00Z",
       fail = true;
     let failRead = false;
     const writes = [];
+    let rejectApproval = false;
     let draft = {
       questions: [
         {
@@ -401,6 +827,18 @@ try {
       if (url.pathname.endsWith("/draft")) {
         const body = req.postDataJSON();
         writes.push(body);
+        if (rejectApproval)
+          return route.fulfill({
+            status: 400,
+            json: {
+              errors: {
+                Draft: [
+                  "Question q1: select exactly one existing correct option.\nQuestion q1: provide unique, nonempty options.",
+                  "Question q1: select exactly one existing correct option.",
+                ],
+              },
+            },
+          });
         if (fail)
           return route.fulfill({
             status: 503,
@@ -451,32 +889,60 @@ try {
         nodes.findIndex((n) => n.value === "Original prompt"),
       );
     const field = page.locator("textarea").nth(index);
+    assert.equal(
+      await page.getByText(/PDF conversion is currently unavailable/).count(),
+      0,
+    );
+    assert.equal(
+      await page.getByText(/Compare every question, passage/).isVisible(),
+      false,
+    );
+    assert.equal(await page.locator("#exercise-source").isVisible(), false);
+    assert.equal(
+      await page
+        .getByText("Included / skipped content", { exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page.getByText("Source page", { exact: true }).isVisible(),
+      false,
+    );
+    await page
+      .getByRole("button", { name: "Compare with source", exact: true })
+      .click();
+    assert.equal(await page.locator("#exercise-source").isVisible(), true);
     await field.fill("Edited prompt");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Save questions", exact: true })
+      .click();
     await page.getByText("Save unavailable", { exact: true }).waitFor();
     assert.equal(await field.inputValue(), "Edited prompt");
     assert.equal(writes[0].draft.questions[0].reviewed, false);
     fail = false;
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
     await page
-      .getByText("Draft saved; not yet published.", { exact: true })
+      .getByRole("button", { name: "Save questions", exact: true })
+      .click();
+    await page
+      .getByText("Questions saved. Publish from Assignments when ready.", {
+        exact: true,
+      })
       .waitFor();
     await page
       .getByRole("radio", { name: "Correct answer: option 2", exact: true })
       .check();
-    await page.getByRole("checkbox").last().check();
     await page
-      .getByRole("button", { name: "Approve exercise", exact: true })
+      .getByRole("button", { name: "Save questions", exact: true })
       .click();
     await page
-      .getByText("Exercise approved. Return to assignments to publish it.", {
+      .getByText("Questions saved. Publish from Assignments when ready.", {
         exact: true,
       })
       .waitFor();
-    assert.equal(writes.at(-1).approve, true);
+    assert.equal(writes.at(-1).approve, false);
     assert.equal(writes.at(-1).expectedUpdatedAt, "2026-09-30T00:01:00Z");
     assert.deepEqual(writes.at(-1).draft.questions[0].acceptedAnswers, ["B"]);
-    assert.equal(writes.at(-1).draft.questions[0].reviewed, true);
+    assert.equal(writes.at(-1).draft.questions[0].reviewed, false);
     await field.fill("Unsaved reload test");
     await page
       .getByRole("button", { name: "Reload saved version", exact: true })
@@ -511,6 +977,57 @@ try {
       ),
     );
     assert.equal(writes.length, 3);
+    rejectApproval = true;
+    await page
+      .getByRole("button", { name: "Save questions", exact: true })
+      .click();
+    const validation = page
+      .getByRole("alert")
+      .filter({ hasText: "select exactly one existing correct option" });
+    await validation.waitFor();
+    assert.equal(
+      await validation.innerText(),
+      "Question q1: select exactly one existing correct option.\nQuestion q1: provide unique, nonempty options.",
+    );
+    assert.equal(await field.inputValue(), "Edited prompt");
+    await page
+      .getByRole("button", { name: "Hide source", exact: true })
+      .click();
+    await field.fill("Edited prompt for layout check");
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 950 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      await page.screenshot({
+        path: path.join(screenshots, `editor-compact-${width}.png`),
+        fullPage: true,
+      });
+      const controls = page.getByRole("complementary", {
+        name: "Teacher question controls",
+      });
+      assert.equal(
+        await controls
+          .getByRole("button", { name: "Next question", exact: true })
+          .isVisible(),
+        true,
+      );
+      if (width === 1440) {
+        const left = await controls.boundingBox();
+        const right = await page
+          .getByRole("region", { name: "Question editor" })
+          .boundingBox();
+        assert.ok(left.x < right.x && Math.abs(left.y - right.y) < 2);
+        assert.ok(Math.abs(left.width / right.width - 3 / 7) < 0.03);
+      }
+    }
+    console.log(
+      "PASS: compact editor keeps source comparison, hides manual review gates, deduplicates errors and fits four viewport widths",
+    );
     console.log(
       "PASS: teacher reload dialog cancel preserves edits, failed GET preserves edits, confirmed retry restores saved draft without writes",
     );
@@ -522,7 +1039,156 @@ try {
     );
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: teacher edit revokes review, failed save retains work, retry updates version, approval sends reviewed key B (API mock)",
+      "PASS: teacher edit and save preserve correct key B without a separate approval action (API mock)",
+    );
+    const writesBeforePreview = writes.length;
+    await page
+      .getByRole("button", { name: "Add question", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Preview questions", exact: true })
+      .click();
+    const previewNav = page.getByRole("navigation", {
+      name: "Preview question navigation",
+    });
+    await previewNav
+      .getByRole("button", { name: "Preview question 1", exact: true })
+      .click();
+    await page.locator('input[value="B"]').check();
+    const previewControls = page.getByRole("complementary", {
+      name: "Preview question controls",
+    });
+    await previewControls
+      .getByRole("button", { name: "Next", exact: true })
+      .click();
+    assert.equal(await page.locator('fieldset[id^="question-"]').count(), 1);
+    await page.locator('input[value="A"]').check();
+    await previewControls
+      .getByRole("button", { name: "Previous", exact: true })
+      .click();
+    assert.equal(await page.locator('input[value="B"]').isChecked(), true);
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 950 });
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      if (width === 1440) {
+        const left = await previewControls.boundingBox();
+        const right = await page
+          .getByRole("region", { name: "Preview current question" })
+          .boundingBox();
+        assert.ok(left.x < right.x && Math.abs(left.y - right.y) < 2);
+        assert.ok(Math.abs(left.width / right.width - 3 / 7) < 0.03);
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: path.join(screenshots, `teacher-student-preview-${width}.png`),
+        fullPage: true,
+      });
+    }
+    await page
+      .getByRole("button", { name: "Back to editing", exact: true })
+      .click();
+    assert.equal(await field.inputValue(), "Edited prompt for layout check");
+    assert.equal(writes.length, writesBeforePreview);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS: teacher preview uses 30/70 single-question layout, retains trial answers and never saves them",
+    );
+    await page.close();
+  }
+  {
+    let status = "review";
+    let uploads = 0;
+    let uploadBody = "";
+    const { page, errors } = await setup("Mentor", 768, (route, req, url) => {
+      if (url.pathname.endsWith("/import")) {
+        uploads++;
+        uploadBody = req.postData() ?? "";
+        status = "queued";
+        return route.fulfill({ status: 202 });
+      }
+      if (url.pathname.endsWith("/review"))
+        return route.fulfill({
+          json: {
+            assignmentId: 1,
+            title: "Replace file",
+            maxScore: 10,
+            assignmentStatus: "Draft",
+            configured: false,
+            status,
+            sourceName: "old.docx",
+            updatedAt: "2026-09-30T00:00:00Z",
+            pages: [
+              {
+                number: 1,
+                text: "Original",
+                method: "docx-native",
+                warnings: [],
+                imageUrl: "",
+              },
+            ],
+            draft: {
+              questions: [
+                {
+                  id: "q1",
+                  kind: "SingleChoice",
+                  prompt: "Old question",
+                  context: "",
+                  options: [
+                    { id: "A", text: "One" },
+                    { id: "B", text: "Two" },
+                  ],
+                  acceptedAnswers: ["A"],
+                  points: 10,
+                  sourcePage: 1,
+                  reviewed: false,
+                  image: null,
+                  explanation: null,
+                },
+              ],
+              reviewedPages: [],
+              coverageNotes: "",
+            },
+          },
+        });
+      return empty(route);
+    });
+    await page.goto(`${origin}/mentor/assignments/1/exercise`);
+    const fileInput = page.locator(
+      'label:has-text("Replace Word/PDF file") input[type=file]',
+    );
+    await fileInput.setInputFiles({
+      name: "new.docx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      buffer: Buffer.from("dummy docx"),
+    });
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Keep current file" })
+      .click();
+    assert.equal(uploads, 0);
+    await fileInput.setInputFiles({
+      name: "new.docx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      buffer: Buffer.from("dummy docx"),
+    });
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Replace file" })
+      .click();
+    await page.getByText(/Queued for conversion/).waitFor();
+    assert.equal(uploads, 1);
+    assert.match(uploadBody, /expectedUpdatedAt/);
+    assert.match(uploadBody, /2026-09-30T00:00:00Z/);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS: replacing an imported Word file requires confirmation and sends the exercise version",
     );
     await page.close();
   }
@@ -615,7 +1281,7 @@ try {
       .getByRole("button", { name: "Discard answers and reload", exact: true })
       .click();
     await page
-      .getByText("Saved draft loaded. Saving a draft does not submit it.", {
+      .getByText("Saved draft loaded", {
         exact: true,
       })
       .waitFor();
@@ -677,7 +1343,7 @@ try {
       buffer: Buffer.alloc(0),
     });
     await page
-      .getByText("Choose a nonempty PDF or Word .docx file, up to 50 MiB.", {
+      .getByText("Choose a nonempty PDF or Word file, up to 50 MiB.", {
         exact: true,
       })
       .waitFor();
@@ -688,7 +1354,7 @@ try {
     });
     await page
       .getByText(
-        "PDF conversion is unavailable. You can still import Word .docx.",
+        "PDF conversion is unavailable. You can still import Word files.",
         { exact: true },
       )
       .waitFor();
@@ -713,10 +1379,306 @@ try {
       2,
       "The same file must be selectable again after an upload failure",
     );
+    await input.setInputFiles({
+      name: "legacy.doc",
+      mimeType: "application/msword",
+      buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+    });
+    await page.waitForFunction(
+      () => document.querySelector('input[type="file"]').disabled === false,
+    );
+    assert.equal(uploads, 3, "Legacy Word should reach the manual import flow");
     assert.deepEqual(errors, []);
     console.log(
       `PASS: upload layout, empty/PDF guards, failed upload and same-file retry (${width}px, API mock)`,
     );
+    await page.close();
+  }
+  for (const state of ["loading", "error", "empty", "no-skills"]) {
+    let ready = false,
+      posts = 0;
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const { page, errors } = await setup(
+      "Mentor",
+      390,
+      async (route, req, url) => {
+        if (req.method() === "POST") {
+          posts++;
+          return route.fulfill({ status: 500 });
+        }
+        if (url.pathname.endsWith("/options")) {
+          if (state === "loading" && !ready) await gate;
+          if (state === "error" && !ready)
+            return route.fulfill({
+              status: 503,
+              json: { message: "Options temporarily unavailable" },
+            });
+          return route.fulfill({
+            json: {
+              classes:
+                state === "empty" && !ready ? [] : [{ id: 1, name: "Class A" }],
+              skillAreas:
+                state === "no-skills" && !ready
+                  ? []
+                  : [{ id: 1, name: "Writing" }],
+            },
+          });
+        }
+        return empty(route);
+      },
+    );
+    await page.goto(`${origin}/mentor/assignments`);
+    await page
+      .getByRole("button", { name: "Create assignment", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    const labels = {
+      loading: "Loading your classes and skill areas…",
+      error: "Could not load assignment options",
+      empty: "No eligible classes assigned",
+      "no-skills": "No skill areas available",
+    };
+    await dialog.getByText(labels[state], { exact: true }).waitFor();
+    assert.equal(
+      await dialog
+        .getByRole("button", { name: "Next: upload file", exact: true })
+        .isDisabled(),
+      true,
+    );
+    assert.equal(posts, 0);
+    await page.screenshot({
+      path: path.join(screenshots, `create-${state}.png`),
+      fullPage: true,
+    });
+    ready = true;
+    if (state === "loading") release();
+    else
+      await dialog
+        .getByRole("button", {
+          name: /Retry loading options|Refresh classes|Refresh options/,
+        })
+        .click();
+    await dialog
+      .getByRole("combobox", { name: "Class", exact: true })
+      .waitFor();
+    assert.equal(
+      await dialog
+        .getByRole("combobox", { name: "Class", exact: true })
+        .inputValue(),
+      "1",
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      `PASS: create assignment ${state} state is explained, blocks creation, and recovers without writes`,
+    );
+    await page.close();
+  }
+  for (const width of [320, 390, 768, 1440]) {
+    let fail = true;
+    const posts = [];
+    const { page, errors } = await setup("Mentor", width, (route, req, url) => {
+      if (url.pathname.endsWith("/options"))
+        return route.fulfill({
+          json: {
+            classes: [{ id: 1, name: "Class A" }],
+            skillAreas: [{ id: 1, name: "Writing" }],
+          },
+        });
+      if (url.pathname === "/api/assignments" && req.method() === "POST") {
+        posts.push(req.postDataJSON());
+        return fail
+          ? route.fulfill({
+              status: 503,
+              json: { message: "Create unavailable" },
+            })
+          : route.fulfill({ json: { ...assignment(88), status: "Draft" } });
+      }
+      if (url.pathname.endsWith("/88/exercise/review"))
+        return route.fulfill({
+          json: {
+            assignmentId: 88,
+            title: "New exercise",
+            maxScore: 10,
+            assignmentStatus: "Draft",
+            configured: false,
+            status: "none",
+            pages: [],
+          },
+        });
+      return empty(route);
+    });
+    await page.goto(`${origin}/mentor/assignments`);
+    await page
+      .getByRole("button", { name: "Create assignment", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    const create = dialog.getByRole("button", {
+      name: "Next: upload file",
+      exact: true,
+    });
+    await dialog
+      .getByRole("combobox", { name: "Skill area", exact: true })
+      .waitFor();
+    if (width === 1440) {
+      await page.setViewportSize({ width: 1366, height: 650 });
+      assert.equal(
+        await dialog.evaluate((n) => n.scrollHeight > n.clientHeight),
+        false,
+        "Basic form fits a short desktop viewport",
+      );
+      await dialog.locator("summary").click();
+      assert.equal(
+        await dialog
+          .getByRole("textbox", { name: "Title", exact: true })
+          .isVisible(),
+        false,
+      );
+      assert.equal(
+        await dialog.evaluate((n) => n.scrollHeight > n.clientHeight),
+        false,
+        "Options replace details instead of extending the dialog",
+      );
+      await page.screenshot({
+        path: path.join(screenshots, "create-options-short-desktop.png"),
+        fullPage: true,
+      });
+      await dialog
+        .getByRole("spinbutton", { name: "Maximum score", exact: true })
+        .fill("0");
+      await create.click();
+      assert.equal(posts.length, 0);
+      assert.equal(
+        await dialog.locator("details").evaluate((n) => n.open),
+        false,
+        "Missing required details are revealed on submit",
+      );
+      await page.screenshot({
+        path: path.join(screenshots, "create-basic-short-desktop.png"),
+        fullPage: true,
+      });
+      await dialog.locator("summary").click();
+      await dialog
+        .getByRole("spinbutton", { name: "Maximum score", exact: true })
+        .fill("10");
+      await dialog.locator("summary").click();
+      await page.setViewportSize({ width, height: 950 });
+    }
+    assert.equal(
+      await dialog
+        .getByText("How will students complete this assignment?")
+        .count(),
+      0,
+    );
+    assert.equal(
+      await dialog
+        .getByRole("radio", { name: "Online exercise", exact: true })
+        .isVisible(),
+      false,
+    );
+    assert.equal(
+      await dialog.locator("details").evaluate((n) => n.open),
+      false,
+    );
+    await page.screenshot({
+      path: path.join(screenshots, `create-ready-${width}.png`),
+      fullPage: true,
+    });
+    assert.equal(
+      await dialog.evaluate((n) => n.scrollWidth > n.clientWidth),
+      false,
+      `Dialog overflow at ${width}`,
+    );
+    await create.click();
+    assert.equal(posts.length, 0, "Required fields must block POST");
+    await dialog
+      .getByRole("combobox", { name: "Skill area", exact: true })
+      .selectOption("1");
+    await dialog
+      .getByRole("textbox", { name: "Title", exact: true })
+      .fill("Unit 2 practice");
+    await dialog
+      .locator('input[type="datetime-local"]')
+      .fill("2030-10-10T17:00");
+    await dialog.locator("summary").click();
+    await dialog
+      .getByRole("spinbutton", { name: "Maximum score", exact: true })
+      .fill("0");
+    await dialog.locator("summary").click();
+    await create.click();
+    assert.equal(
+      posts.length,
+      0,
+      "Invalid advanced settings must not create an assignment",
+    );
+    assert.equal(
+      await dialog.locator("details").evaluate((n) => n.open),
+      true,
+      "Reveal an invalid advanced field",
+    );
+    await dialog
+      .getByRole("spinbutton", { name: "Maximum score", exact: true })
+      .fill("10");
+    await dialog.locator("summary").click();
+    await create.click();
+    await dialog
+      .getByRole("alert")
+      .filter({ hasText: "Create unavailable" })
+      .waitFor();
+    assert.equal(
+      await dialog
+        .getByRole("textbox", { name: "Title", exact: true })
+        .inputValue(),
+      "Unit 2 practice",
+    );
+    fail = false;
+    await create.click();
+    await page.waitForURL("**/mentor/assignments/88/exercise");
+    assert.equal(posts.length, 2);
+    assert.equal(posts[1].deadline, "2030-10-10T10:00:00.000Z");
+    assert.equal(posts[1].classId, 1);
+    assert.equal(posts[1].maxScore, 10);
+    assert.equal(posts[1].allowLateSubmission, false);
+    assert.deepEqual(errors, []);
+    console.log(
+      `PASS: required fields, retained input after create failure, create-and-upload navigation and layout (${width}px)`,
+    );
+    // The alternate path must remain available, without navigating to the editor.
+    await page.goto(`${origin}/mentor/assignments`);
+    await page
+      .getByRole("button", { name: "Create assignment", exact: true })
+      .click();
+    await dialog.locator("summary").click();
+    await dialog.getByRole("radio", { name: /File submission/ }).check();
+    await dialog.locator("summary").click();
+    await dialog
+      .getByRole("combobox", { name: "Skill area", exact: true })
+      .selectOption("1");
+    await dialog
+      .getByRole("textbox", { name: "Title", exact: true })
+      .fill("Written homework");
+    await dialog
+      .locator('input[type="datetime-local"]')
+      .fill("2030-10-10T17:00");
+    await dialog.locator("summary").click();
+    await dialog
+      .getByRole("checkbox", { name: "Allow resubmissions", exact: true })
+      .check();
+    await dialog
+      .getByRole("combobox", { name: "Maximum resubmissions", exact: true })
+      .selectOption("2");
+    await dialog
+      .getByRole("button", { name: "Create draft", exact: true })
+      .click();
+    await page
+      .getByText("Assignment created as a draft.", { exact: true })
+      .waitFor();
+    assert.equal(new URL(page.url()).pathname, "/mentor/assignments");
+    assert.equal(posts.at(-1).maxResubmissionCount, 2);
+    assert.equal(posts.at(-1).allowResubmission, true);
+    assert.deepEqual(errors, []);
     await page.close();
   }
 } finally {

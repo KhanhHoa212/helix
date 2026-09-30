@@ -3,7 +3,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
-import { ArrowLeft, Check, Eye, Plus, Save, Upload } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Eye,
+  Plus,
+  Save,
+  Upload,
+  Trash2,
+  Settings2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button, Field, PageHeader } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
@@ -27,6 +36,7 @@ const kinds: { value: QuestionKind; label: string }[] = [
   { value: "TrueFalse", label: "True / False" },
   { value: "ShortAnswer", label: "Short answer" },
   { value: "Essay", label: "Essay" },
+  { value: "FillBlank", label: "Fill in the blanks" },
 ];
 
 export default function ExerciseEditorPage() {
@@ -43,26 +53,28 @@ export default function ExerciseEditorPage() {
   });
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
-  async function upload(file?: File) {
+  const [replacement, setReplacement] = useState<File | null>(null);
+  async function upload(file?: File, expectedUpdatedAt?: string) {
     if (!file || busy) return;
     if (
-      !/\.(pdf|docx)$/i.test(file.name) ||
+      !/\.(pdf|docx|doc)$/i.test(file.name) ||
       file.size > 50 * 1024 * 1024 ||
       file.size === 0
     ) {
-      toast.error("Choose a nonempty PDF or Word .docx file, up to 50 MiB.");
+      toast.error("Choose a nonempty PDF or Word file, up to 50 MiB.");
       return;
     }
     if (/\.pdf$/i.test(file.name) && !query.data?.configured) {
       toast.error(
-        "PDF conversion is unavailable. You can still import Word .docx.",
+        "PDF conversion is unavailable. You can still import Word files.",
       );
       return;
     }
     setBusy(true);
     try {
-      await exercisesApi.import(id, file, setProgress);
+      await exercisesApi.import(id, file, setProgress, expectedUpdatedAt);
       await query.refetch();
+      setReplacement(null);
       toast.success("File received. Conversion is running in the background.");
     } catch (error) {
       toast.error(normalizeApiError(error).message);
@@ -81,50 +93,60 @@ export default function ExerciseEditorPage() {
   const data = query.data;
   return (
     <div className="space-y-6">
+      <ConfirmDialog
+        open={replacement !== null}
+        title="Replace exercise file?"
+        description="The current questions and answer key will be replaced after the new file uploads. This cannot be undone."
+        confirmLabel="Replace file"
+        cancelLabel="Keep current file"
+        helpText=""
+        busy={busy}
+        onCancel={() => setReplacement(null)}
+        onConfirm={() =>
+          void upload(replacement ?? undefined, data.updatedAt ?? undefined)
+        }
+      />
       <Link
         to="/mentor/assignments"
         className="inline-flex items-center gap-2 text-sm text-brand-700"
       >
         <ArrowLeft size={16} /> Assignments
       </Link>
-      <PageHeader
-        title={data.title}
-        description="Import PDF / Word → Compare with source → Approve questions and answers → Publish to the class."
-      />
+      <PageHeader title={data.title} />
       {query.error && (
         <p role="alert" className="rounded-xl bg-amber-50 p-4">
           Unable to refresh status. Your edits have been preserved.
         </p>
       )}
-      {!data.configured && (
+      {!data.configured && data.status === "none" && (
         <p
           role="alert"
           className="rounded-xl border border-amber-300 bg-amber-50 p-4"
         >
-          PDF conversion is unavailable. Text-based Word .docx files can still
-          be imported without OCR.
+          Word import is available. PDF conversion is currently unavailable.
         </p>
       )}
       {data.status === "none" && (
         <section className="grid min-w-0 grid-cols-1 justify-items-center gap-4 rounded-2xl border-2 border-dashed border-line bg-surface p-4 text-center sm:p-12">
           <Upload size={36} className="text-brand-700" />
-          <h2 className="text-xl font-bold">
-            Convert PDF / Word into an online exercise
-          </h2>
-          <p className="max-w-xl text-sm leading-6 text-ink-muted">
-            Maximum 50 MiB. Word .docx supports numbered questions with Answer:
-            B, an ANSWER KEY section, or cyan-highlighted option labels in the
-            Hope School format. Start explanations with Explanation:. Bold,
-            underlined text and other colors are not treated as answer keys.
-            Legacy .doc, Word tables, drawings and formulas are unsupported.
-            Always compare with the source before approval.
-          </p>
+          <h2 className="text-xl font-bold">Upload your exercise</h2>
+          <p className="text-sm text-ink-muted">PDF or Word · Up to 50 MiB</p>
+          <details className="max-w-xl text-left text-sm leading-6 text-ink-muted">
+            <summary className="cursor-pointer text-center font-semibold">
+              Supported file formats
+            </summary>
+            <p className="mt-2">
+              Supported DOCX layouts produce editable questions. Other DOCX and
+              older .doc files stay private as sources; add their questions
+              manually. PDF conversion requires OCR.
+            </p>
+          </details>
           <label className="grid w-full min-w-0 max-w-xl gap-2 text-sm font-semibold">
-            Choose a PDF or Word .docx exercise (optional answer key)
+            Choose a PDF or Word exercise
             <input
               type="file"
               className="min-w-0 w-full max-w-full text-sm"
-              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              accept=".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
               disabled={busy || data.assignmentStatus !== "Draft"}
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -158,8 +180,7 @@ export default function ExerciseEditorPage() {
           <Button
             disabled={
               busy ||
-              (!data.configured &&
-                !data.sourceName?.toLowerCase().endsWith(".docx"))
+              (!data.configured && !/\.docx?$/i.test(data.sourceName ?? ""))
             }
             onClick={async () => {
               setBusy(true);
@@ -175,12 +196,29 @@ export default function ExerciseEditorPage() {
           >
             Retry conversion
           </Button>
+          {data.assignmentStatus === "Draft" && (
+            <label className="ml-3 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-700">
+              <Upload size={16} /> Choose another Word/PDF file
+              <input
+                type="file"
+                className="sr-only"
+                accept=".pdf,.docx,.doc"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) setReplacement(file);
+                }}
+              />
+            </label>
+          )}
         </div>
       )}
       {["review", "approved"].includes(data.status) && (
         <Editor
           key={id}
           data={data}
+          onReplace={setReplacement}
           onSaved={async () => {
             const result = await query.refetch({ throwOnError: true });
             await cache.invalidateQueries({ queryKey: ["assignments"] });
@@ -194,9 +232,11 @@ export default function ExerciseEditorPage() {
 
 function Editor({
   data,
+  onReplace,
   onSaved,
 }: {
   data: ExerciseReview;
+  onReplace: (file: File) => void;
   onSaved: () => Promise<ExerciseReview>;
 }) {
   const [draft, setDraft] = useState<ExerciseDraft>(data.draft);
@@ -206,6 +246,7 @@ function Editor({
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [showSource, setShowSource] = useState(false);
   const [confirmReload, setConfirmReload] = useState(false);
   const [message, setMessage] = useState("");
   const [previewValues, setPreviewValues] = useState<Record<string, string>>(
@@ -213,9 +254,14 @@ function Editor({
   );
   const drag = useRef<[number, number] | null>(null);
   const readOnly = data.assignmentStatus !== "Draft";
+  const manualWordLayout = ["docx-manual", "doc-manual"].includes(
+    data.pages[0]?.method ?? "",
+  );
+  const needsManualQuestions =
+    /\.docx?$/i.test(data.sourceName ?? "") &&
+    (manualWordLayout || draft.questions.length === 0);
   const question = draft.questions[selected];
   const page = data.pages.find((p) => p.number === pageNumber);
-  const total = draft.questions.reduce((sum, q) => sum + q.points, 0);
   const navigation = useUnsavedChanges(dirty || busy);
   function change(next: ExerciseDraft) {
     setDraft(next);
@@ -233,15 +279,17 @@ function Editor({
   function add() {
     const next: ExerciseQuestion = {
       id: crypto.randomUUID(),
-      kind: "SingleChoice",
+      kind: manualWordLayout ? "Essay" : "SingleChoice",
       prompt: "",
       context: "",
-      options: [
-        { id: "A", text: "" },
-        { id: "B", text: "" },
-        { id: "C", text: "" },
-        { id: "D", text: "" },
-      ],
+      options: manualWordLayout
+        ? []
+        : [
+            { id: "A", text: "" },
+            { id: "B", text: "" },
+            { id: "C", text: "" },
+            { id: "D", text: "" },
+          ],
       acceptedAnswers: [],
       points: 1,
       sourcePage: pageNumber,
@@ -252,27 +300,30 @@ function Editor({
     change({ ...draft, questions: [...draft.questions, next] });
     setSelected(draft.questions.length);
   }
-  async function save(approve: boolean) {
+  async function save() {
     if (busy || readOnly) return;
     setBusy(true);
     setMessage("");
     try {
-      await exercisesApi.save(data.assignmentId, baseVersion!, draft, approve);
+      await exercisesApi.save(data.assignmentId, baseVersion!, draft, false);
       const refreshed = await onSaved();
       setBaseVersion(refreshed.updatedAt);
       setDraft(refreshed.draft);
       setDirty(false);
-      toast.success(
-        approve
-          ? "Exercise approved. Return to assignments to publish it."
-          : "Draft saved; not yet published.",
-      );
+      toast.success("Questions saved. Publish from Assignments when ready.");
     } catch (error) {
       const normalized = normalizeApiError(error);
       setMessage(
         [
-          normalized.message,
-          ...Object.values(normalized.fieldErrors).flat(),
+          ...new Set(
+            [
+              normalized.message,
+              ...Object.values(normalized.fieldErrors).flat(),
+            ]
+              .flatMap((text) => text.split(/\r?\n/))
+              .map((text) => text.trim())
+              .filter(Boolean),
+          ),
         ].join("\n"),
       );
     } finally {
@@ -337,22 +388,36 @@ function Editor({
         onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
       />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
-        <div>
+        <div className="min-w-0">
           <strong>
-            {draft.questions.length} questions · {total.toFixed(2)} /{" "}
-            {data.maxScore} points
+            {draft.questions.length}{" "}
+            {draft.questions.length === 1 ? "question" : "questions"}
           </strong>
           <p className="text-xs text-ink-muted">
-            {data.sourceName} · {draft.reviewedPages.length}/{data.pages.length}{" "}
-            source sections reviewed ·{" "}
             {dirty
               ? "Unsaved changes"
               : data.status === "approved"
-                ? "Approved"
-                : "Unapproved draft"}
+                ? "Ready to publish"
+                : "Saved draft"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!readOnly && (
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+              <Upload size={16} /> Replace Word/PDF file
+              <input
+                type="file"
+                className="sr-only"
+                accept=".pdf,.docx,.doc"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) onReplace(file);
+                }}
+              />
+            </label>
+          )}
           <Button
             variant="secondary"
             icon={Eye}
@@ -364,27 +429,32 @@ function Editor({
             icon={Save}
             variant="secondary"
             disabled={busy || readOnly}
-            onClick={() => void save(false)}
+            onClick={() => void save()}
           >
-            Save draft
-          </Button>
-          <Button
-            icon={Check}
-            disabled={busy || readOnly}
-            onClick={() => void save(true)}
-          >
-            {busy ? "Saving…" : "Approve exercise"}
+            Save questions
           </Button>
         </div>
       </div>
-      <p className="rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-        Check all text, passages, option order, illustrations and answer keys.
-        OCR may misread or omit questions. Add missing questions manually; only
-        mark them reviewed after comparison. For PDF, drag on the source image
-        to preserve illustrations or passages without including answers. For
-        Word, download the original to check layout and preserve
-        &lt;u&gt;…&lt;/u&gt; tags for underlined text.
-      </p>
+      {needsManualQuestions && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <strong>
+            {draft.questions.length === 0
+              ? "No questions were recognized from this Word file."
+              : "This Word layout needs manual comparison."}
+          </strong>{" "}
+          Use the original to add and check every question before publishing.
+          {data.sourceUrl && (
+            <a
+              href={data.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-2 font-semibold underline underline-offset-2"
+            >
+              Download original
+            </a>
+          )}
+        </div>
+      )}
       {message && (
         <p
           role="alert"
@@ -394,6 +464,16 @@ function Editor({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
+        {!preview && (
+          <Button
+            variant="ghost"
+            aria-expanded={showSource}
+            aria-controls="exercise-source"
+            onClick={() => setShowSource(!showSource)}
+          >
+            {showSource ? "Hide source" : "Compare with source"}
+          </Button>
+        )}
         {data.updatedAt !== baseVersion && (
           <p role="alert">
             The saved version has changed. Your edits are preserved; compare
@@ -401,7 +481,7 @@ function Editor({
           </p>
         )}
         <Button
-          variant="secondary"
+          variant="ghost"
           disabled={busy}
           onClick={() => (dirty ? setConfirmReload(true) : void reloadDraft())}
         >
@@ -414,33 +494,452 @@ function Editor({
         </p>
       )}
       {preview ? (
-        <div className="mx-auto max-w-3xl space-y-5">
-          {draft.questions.map((q, i) => (
-            <div key={q.id}>
-              {q.image && (
-                <SourceCropPreview
-                  src={
-                    data.pages.find((p) => p.number === q.image!.page)
-                      ?.imageUrl ?? ""
-                  }
-                  {...q.image}
-                />
-              )}
-              <AnswerQuestion
-                number={i + 1}
-                {...q}
-                value={previewValues[q.id] ?? ""}
-                onChange={(value) =>
-                  setPreviewValues((v) => ({ ...v, [q.id]: value }))
-                }
-                multiline={q.kind === "Essay"}
-              />
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] lg:gap-8">
+          <aside
+            aria-label="Preview question controls"
+            className="min-w-0 space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-sm lg:sticky lg:top-24 lg:p-6"
+          >
+            <h2 className="text-lg font-bold">
+              {question
+                ? `Question ${selected + 1} / ${draft.questions.length}`
+                : "No questions yet"}
+            </h2>
+            <p className="text-sm text-ink-muted">
+              {question?.options.length
+                ? "Choose one answer"
+                : "Write your answer"}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={ArrowLeft}
+                disabled={selected === 0}
+                onClick={() => {
+                  setSelected(selected - 1);
+                  setPageNumber(draft.questions[selected - 1].sourcePage);
+                }}
+              >
+                Previous
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={ArrowRight}
+                disabled={selected >= draft.questions.length - 1}
+                onClick={() => {
+                  setSelected(selected + 1);
+                  setPageNumber(draft.questions[selected + 1].sourcePage);
+                }}
+              >
+                Next
+              </Button>
             </div>
-          ))}
+            <p className="border-t border-line pt-4 text-sm font-semibold">
+              Question list
+            </p>
+            <nav
+              aria-label="Preview question navigation"
+              className="grid max-h-64 grid-cols-4 gap-2 overflow-auto p-1"
+            >
+              {draft.questions.map((q, i) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  aria-label={`Preview question ${i + 1}`}
+                  aria-current={i === selected ? "step" : undefined}
+                  onClick={() => {
+                    setSelected(i);
+                    setPageNumber(q.sourcePage);
+                  }}
+                  className={cn(
+                    "grid min-h-11 place-items-center rounded-lg border text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700",
+                    i === selected
+                      ? "border-brand-700 bg-brand-700 text-white"
+                      : previewValues[q.id]?.trim()
+                        ? "border-green-300 bg-green-50 text-green-800"
+                        : "border-line hover:bg-brand-50",
+                  )}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </nav>
+            <p className="text-xs text-ink-muted">
+              Preview only · Answers are not submitted.
+            </p>
+          </aside>
+          <section
+            aria-label="Preview current question"
+            className="min-w-0 space-y-4"
+          >
+            {question ? (
+              <div key={question.id}>
+                {question.image && (
+                  <SourceCropPreview
+                    src={
+                      data.pages.find((p) => p.number === question.image!.page)
+                        ?.imageUrl ?? ""
+                    }
+                    {...question.image}
+                  />
+                )}
+                <AnswerQuestion
+                  number={selected + 1}
+                  {...question}
+                  value={previewValues[question.id] ?? ""}
+                  onChange={(value) =>
+                    setPreviewValues((v) => ({ ...v, [question.id]: value }))
+                  }
+                  multiline={question.kind === "Essay"}
+                  fillBlank={question.kind === "FillBlank"}
+                />
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-line bg-surface p-6">
+                Return to editing to add a question.
+              </p>
+            )}
+          </section>
         </div>
       ) : (
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          <section className="min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 xl:sticky xl:top-24">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] lg:gap-8">
+          <aside
+            aria-label="Teacher question controls"
+            className="min-w-0 space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-sm lg:sticky lg:top-24 lg:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-bold">
+                {question
+                  ? `Question ${selected + 1} of ${draft.questions.length}`
+                  : "Questions"}
+              </h2>
+            </div>
+            <p className="text-sm text-ink-muted">
+              {question
+                ? kinds.find((kind) => kind.value === question.kind)?.label
+                : "Add your first question"}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={ArrowLeft}
+                disabled={selected === 0}
+                onClick={() => {
+                  setSelected(selected - 1);
+                  setPageNumber(draft.questions[selected - 1].sourcePage);
+                }}
+              >
+                Previous
+              </Button>
+              <Button
+                size="sm"
+                aria-label="Next question"
+                variant="secondary"
+                icon={ArrowRight}
+                disabled={selected >= draft.questions.length - 1}
+                onClick={() => {
+                  setSelected(selected + 1);
+                  setPageNumber(draft.questions[selected + 1].sourcePage);
+                }}
+              >
+                Next
+              </Button>
+            </div>
+            <p className="border-t border-line pt-4 text-sm font-semibold">
+              Question list
+            </p>
+            <nav
+              aria-label="Teacher question navigation"
+              className="grid max-h-64 grid-cols-4 gap-2 overflow-auto p-1"
+            >
+              {draft.questions.map((q, i) => (
+                <button
+                  type="button"
+                  key={q.id}
+                  aria-label={`Question ${i + 1}`}
+                  aria-current={i === selected ? "step" : undefined}
+                  onClick={() => {
+                    setSelected(i);
+                    setPageNumber(q.sourcePage);
+                  }}
+                  className={cn(
+                    "h-10 min-w-10 rounded-lg border px-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700",
+                    i === selected
+                      ? "border-brand-700 bg-brand-700 text-white"
+                      : "border-line",
+                  )}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </nav>
+            <Button
+              icon={Plus}
+              variant="secondary"
+              className="w-full"
+              disabled={readOnly || busy || draft.questions.length >= 200}
+              onClick={add}
+            >
+              Add question
+            </Button>
+          </aside>
+          <section
+            aria-label="Question editor"
+            className="min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-8"
+          >
+            {!question ? (
+              <p className="rounded-xl bg-surface-muted p-5 text-sm leading-6">
+                No structured questions were detected. Check the original and
+                add each question. Images remain available in the source
+                document.
+              </p>
+            ) : (
+              <fieldset
+                disabled={busy || readOnly}
+                className="grid min-w-0 gap-4"
+              >
+                <details
+                  key={`settings-${question.id}`}
+                  className="rounded-lg border border-line p-3"
+                >
+                  <summary className="cursor-pointer text-sm font-semibold">
+                    <Settings2
+                      size={16}
+                      className="mr-2 inline"
+                      aria-hidden="true"
+                    />
+                    {kinds.find((kind) => kind.value === question.kind)?.label}{" "}
+                    · {question.points} points
+                  </summary>
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <Field label="Question type">
+                      <select
+                        className={control}
+                        value={question.kind}
+                        onChange={(e) => {
+                          const kind = e.target.value as QuestionKind;
+                          update({
+                            kind,
+                            acceptedAnswers: [],
+                            options:
+                              kind === "TrueFalse"
+                                ? [
+                                    { id: "true", text: "True" },
+                                    { id: "false", text: "False" },
+                                  ]
+                                : kind === "SingleChoice"
+                                  ? [
+                                      { id: "A", text: "" },
+                                      { id: "B", text: "" },
+                                    ]
+                                  : [],
+                          });
+                        }}
+                      >
+                        {kinds.map((k) => (
+                          <option key={k.value} value={k.value}>
+                            {k.label}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Points">
+                      <input
+                        type="number"
+                        min="0"
+                        max="10000"
+                        step="0.01"
+                        className={control}
+                        value={question.points}
+                        onChange={(e) =>
+                          update({ points: Number(e.target.value) })
+                        }
+                      />
+                    </Field>
+                    <Field label="Source page">
+                      <input
+                        type="number"
+                        min="1"
+                        max={data.pages.length}
+                        className={control}
+                        value={question.sourcePage}
+                        onChange={(e) =>
+                          update({ sourcePage: Number(e.target.value) })
+                        }
+                      />
+                    </Field>
+                  </div>
+                </details>
+                <Field label="Question">
+                  <textarea
+                    className={control}
+                    rows={2}
+                    maxLength={10000}
+                    value={question.prompt}
+                    onChange={(e) => update({ prompt: e.target.value })}
+                  />
+                </Field>
+                <details
+                  key={`context-${question.id}`}
+                  open={question.context ? true : undefined}
+                >
+                  <summary className="cursor-pointer text-sm font-semibold">
+                    Passage / instructions (optional)
+                  </summary>
+                  <Field label="Passage / context / shared instructions">
+                    <textarea
+                      className={control}
+                      rows={4}
+                      maxLength={30000}
+                      value={question.context}
+                      onChange={(e) => update({ context: e.target.value })}
+                    />
+                  </Field>
+                </details>
+                {question.options.length > 0 && (
+                  <p className="text-sm font-semibold">
+                    Answers{" "}
+                    <span className="font-normal text-ink-muted">
+                      · Select the correct one
+                    </span>
+                  </p>
+                )}
+                {question.options.map((option, index) => (
+                  <div
+                    key={option.id}
+                    className={cn(
+                      "flex items-center gap-3 rounded-xl border p-2",
+                      question.acceptedAnswers[0] === option.id
+                        ? "border-green-300 bg-green-50"
+                        : "border-line",
+                    )}
+                  >
+                    <input
+                      aria-label={`Correct answer: option ${index + 1}`}
+                      type="radio"
+                      className="h-5 w-5 shrink-0 accent-green-700"
+                      name="correct-option"
+                      checked={question.acceptedAnswers[0] === option.id}
+                      onChange={() => update({ acceptedAnswers: [option.id] })}
+                    />
+                    <textarea
+                      aria-label={`Option text ${index + 1}`}
+                      className={control}
+                      value={option.text}
+                      rows={1}
+                      maxLength={5000}
+                      onChange={(e) =>
+                        update({
+                          options: question.options.map((o, i) =>
+                            i === index ? { ...o, text: e.target.value } : o,
+                          ),
+                        })
+                      }
+                    />
+                    {question.kind === "SingleChoice" && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={Trash2}
+                        aria-label={`Delete option ${index + 1}`}
+                        onClick={() =>
+                          update({
+                            options: question.options.filter(
+                              (_, i) => i !== index,
+                            ),
+                            acceptedAnswers: [],
+                          })
+                        }
+                      >
+                        <span className="sr-only">
+                          Delete option {index + 1}
+                        </span>
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                {question.kind === "SingleChoice" &&
+                  question.options.length < 8 && (
+                    <Button
+                      variant="ghost"
+                      icon={Plus}
+                      className="justify-self-start"
+                      onClick={() =>
+                        update({
+                          options: [
+                            ...question.options,
+                            { id: crypto.randomUUID(), text: "" },
+                          ],
+                        })
+                      }
+                    >
+                      Add option
+                    </Button>
+                  )}
+                {question.kind === "ShortAnswer" && (
+                  <Field
+                    label="Accepted answers — one per line"
+                    hint="Case and punctuation matter; add all accepted variants here."
+                  >
+                    <textarea
+                      className={control}
+                      rows={3}
+                      value={question.acceptedAnswers.join("\n")}
+                      onChange={(e) =>
+                        update({ acceptedAnswers: e.target.value.split("\n") })
+                      }
+                    />
+                  </Field>
+                )}
+                {(question.kind === "Essay" ||
+                  question.kind === "FillBlank") && (
+                  <p className="text-sm text-ink-muted">
+                    The teacher grades this response manually.
+                  </p>
+                )}
+                {question.image && (
+                  <div className="rounded-lg bg-brand-50 p-3 text-sm">
+                    Image/context selected from page {question.image.page}.
+                    Check that the crop includes all necessary content and does
+                    not reveal answers.
+                    <Button
+                      variant="ghost"
+                      onClick={() => update({ image: null })}
+                    >
+                      Remove image
+                    </Button>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                  <Button
+                    variant="ghost"
+                    icon={Trash2}
+                    className="text-red-700"
+                    onClick={() => {
+                      change({
+                        ...draft,
+                        questions: draft.questions.filter(
+                          (_, i) => i !== selected,
+                        ),
+                      });
+                      setSelected(Math.max(0, selected - 1));
+                    }}
+                  >
+                    Delete selected question
+                  </Button>
+                </div>
+              </fieldset>
+            )}
+          </section>
+          <section
+            id="exercise-source"
+            className={cn(
+              "min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 lg:col-start-2",
+              !showSource && "hidden",
+            )}
+          >
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="font-bold">Source comparison</h2>
               {data.sourceUrl && (
@@ -461,27 +960,11 @@ function Editor({
               >
                 {data.pages.map((p) => (
                   <option key={p.number} value={p.number}>
-                    {p.method === "docx-native" ? "Word section" : "Page"}{" "}
+                    {p.method.startsWith("docx-") ? "Word section" : "Page"}{" "}
                     {p.number}
                   </option>
                 ))}
               </select>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  disabled={readOnly || busy}
-                  checked={draft.reviewedPages.includes(pageNumber)}
-                  onChange={(e) =>
-                    change({
-                      ...draft,
-                      reviewedPages: e.target.checked
-                        ? [...draft.reviewedPages, pageNumber]
-                        : draft.reviewedPages.filter((p) => p !== pageNumber),
-                    })
-                  }
-                />
-                I have reviewed this source section
-              </label>
             </div>
             {page && (
               <>
@@ -522,9 +1005,8 @@ function Editor({
                   </div>
                 ) : (
                   <div className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line p-4 text-sm leading-7">
-                    <p className="mb-3 font-semibold text-amber-800">
-                      Extracted Word text, not an image of the original page.
-                      Download the source to compare layout.
+                    <p className="mb-3 text-xs text-ink-muted">
+                      Extracted text · Download original for layout
                     </p>
                     <ExerciseText
                       text={page.text
@@ -535,7 +1017,10 @@ function Editor({
                 )}
                 <details className="text-sm">
                   <summary className="cursor-pointer font-semibold">
-                    Extracted text and warnings ({page.method})
+                    Import details
+                    {page.warnings.length > 0
+                      ? ` · ${page.warnings.length} warnings`
+                      : ""}
                   </summary>
                   <ul className="my-3 list-disc space-y-1 pl-5 text-amber-800">
                     {page.warnings.map((w) => (
@@ -548,292 +1033,6 @@ function Editor({
                 </details>
               </>
             )}
-          </section>
-          <section className="min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-5">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-bold">Question editor</h2>
-              <Button
-                icon={Plus}
-                variant="secondary"
-                disabled={readOnly || busy || draft.questions.length >= 200}
-                onClick={add}
-              >
-                Add question
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {draft.questions.map((q, i) => (
-                <button
-                  type="button"
-                  key={q.id}
-                  onClick={() => {
-                    setSelected(i);
-                    setPageNumber(q.sourcePage);
-                  }}
-                  className={cn(
-                    "h-9 min-w-9 rounded-lg border px-2 text-sm",
-                    i === selected
-                      ? "border-brand-700 bg-brand-700 text-white"
-                      : q.reviewed
-                        ? "border-green-300 bg-green-50"
-                        : "border-line",
-                  )}
-                >
-                  {i + 1}
-                  {q.reviewed ? " ✓" : ""}
-                </button>
-              ))}
-            </div>
-            {!question ? (
-              <p className="rounded-xl bg-surface-muted p-5 text-sm leading-6">
-                No structured questions were detected. Check the original and
-                add each question. Images remain available in the source
-                document.
-              </p>
-            ) : (
-              <fieldset
-                disabled={busy || readOnly}
-                className="grid min-w-0 gap-4"
-              >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <Field label="Question type">
-                    <select
-                      className={control}
-                      value={question.kind}
-                      onChange={(e) => {
-                        const kind = e.target.value as QuestionKind;
-                        update({
-                          kind,
-                          acceptedAnswers: [],
-                          options:
-                            kind === "TrueFalse"
-                              ? [
-                                  { id: "true", text: "True" },
-                                  { id: "false", text: "False" },
-                                ]
-                              : kind === "SingleChoice"
-                                ? [
-                                    { id: "A", text: "" },
-                                    { id: "B", text: "" },
-                                  ]
-                                : [],
-                        });
-                      }}
-                    >
-                      {kinds.map((k) => (
-                        <option key={k.value} value={k.value}>
-                          {k.label}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Points">
-                    <input
-                      type="number"
-                      min="0"
-                      max="10000"
-                      step="0.01"
-                      className={control}
-                      value={question.points}
-                      onChange={(e) =>
-                        update({ points: Number(e.target.value) })
-                      }
-                    />
-                  </Field>
-                  <Field label="Source page">
-                    <input
-                      type="number"
-                      min="1"
-                      max={data.pages.length}
-                      className={control}
-                      value={question.sourcePage}
-                      onChange={(e) =>
-                        update({ sourcePage: Number(e.target.value) })
-                      }
-                    />
-                  </Field>
-                </div>
-                <Field label="Question">
-                  <textarea
-                    className={control}
-                    rows={3}
-                    maxLength={10000}
-                    value={question.prompt}
-                    onChange={(e) => update({ prompt: e.target.value })}
-                  />
-                </Field>
-                <Field label="Passage / context / shared instructions">
-                  <textarea
-                    className={control}
-                    rows={4}
-                    maxLength={30000}
-                    value={question.context}
-                    onChange={(e) => update({ context: e.target.value })}
-                  />
-                </Field>
-                {question.options.map((option, index) => (
-                  <div key={option.id} className="flex items-center gap-2">
-                    <input
-                      aria-label={`Correct answer: option ${index + 1}`}
-                      type="radio"
-                      name="correct-option"
-                      checked={question.acceptedAnswers[0] === option.id}
-                      onChange={() => update({ acceptedAnswers: [option.id] })}
-                    />
-                    <textarea
-                      aria-label={`Option text ${index + 1}`}
-                      className={control}
-                      value={option.text}
-                      rows={2}
-                      maxLength={5000}
-                      onChange={(e) =>
-                        update({
-                          options: question.options.map((o, i) =>
-                            i === index ? { ...o, text: e.target.value } : o,
-                          ),
-                        })
-                      }
-                    />
-                    {question.kind === "SingleChoice" && (
-                      <Button
-                        variant="ghost"
-                        onClick={() =>
-                          update({
-                            options: question.options.filter(
-                              (_, i) => i !== index,
-                            ),
-                            acceptedAnswers: [],
-                          })
-                        }
-                      >
-                        Delete
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                {question.kind === "SingleChoice" &&
-                  question.options.length < 8 && (
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        update({
-                          options: [
-                            ...question.options,
-                            { id: crypto.randomUUID(), text: "" },
-                          ],
-                        })
-                      }
-                    >
-                      Add option
-                    </Button>
-                  )}
-                {question.kind === "ShortAnswer" && (
-                  <Field
-                    label="Accepted answers — one per line"
-                    hint="Case and punctuation matter; add all accepted variants here."
-                  >
-                    <textarea
-                      className={control}
-                      rows={3}
-                      value={question.acceptedAnswers.join("\n")}
-                      onChange={(e) =>
-                        update({ acceptedAnswers: e.target.value.split("\n") })
-                      }
-                    />
-                  </Field>
-                )}
-                {question.kind === "Essay" && (
-                  <p className="text-sm text-ink-muted">
-                    Essay questions are graded by the teacher, not
-                    automatically.
-                  </p>
-                )}
-                {question.image && (
-                  <div className="rounded-lg bg-brand-50 p-3 text-sm">
-                    Image/context selected from page {question.image.page}.
-                    Check that the crop includes all necessary content and does
-                    not reveal answers.
-                    <Button
-                      variant="ghost"
-                      onClick={() => update({ image: null })}
-                    >
-                      Remove image
-                    </Button>
-                  </div>
-                )}
-                {question.sourceAnswerEvidence && (
-                  <p
-                    className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm"
-                    role="note"
-                  >
-                    <strong>Answer evidence from source:</strong>{" "}
-                    {question.sourceAnswerEvidence}
-                    <br />
-                    This is detected source evidence, not a guarantee that the
-                    original answer is correct. Compare the current options
-                    before approval.
-                  </p>
-                )}
-                <Field label="Answer explanation (teachers only)">
-                  <textarea
-                    className={control}
-                    rows={2}
-                    maxLength={10000}
-                    value={question.explanation ?? ""}
-                    onChange={(e) => update({ explanation: e.target.value })}
-                  />
-                </Field>
-                <label className="flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={question.reviewed}
-                    onChange={(e) =>
-                      change({
-                        ...draft,
-                        questions: draft.questions.map((q, i) =>
-                          i === selected
-                            ? { ...q, reviewed: e.target.checked }
-                            : q,
-                        ),
-                      })
-                    }
-                  />
-                  I have reviewed this question: complete text/context/images,
-                  correct options and answer key, and no answers exposed in the
-                  student content.
-                </label>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    change({
-                      ...draft,
-                      questions: draft.questions.filter(
-                        (_, i) => i !== selected,
-                      ),
-                    });
-                    setSelected(Math.max(0, selected - 1));
-                  }}
-                >
-                  Delete selected question
-                </Button>
-              </fieldset>
-            )}
-            <Field
-              label="Exercise coverage and exclusions"
-              hint="Specify the assigned exercises/pages and explain excluded answer pages or other content."
-            >
-              <textarea
-                disabled={readOnly || busy}
-                className={control}
-                rows={3}
-                maxLength={10000}
-                value={draft.coverageNotes}
-                onChange={(e) =>
-                  change({ ...draft, coverageNotes: e.target.value })
-                }
-              />
-            </Field>
           </section>
         </div>
       )}

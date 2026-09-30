@@ -36,6 +36,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     // Module 5: Assignments & Grading
     public DbSet<Assignment> Assignments => Set<Assignment>();
+    public DbSet<AssignmentFileDeletion> AssignmentFileDeletions => Set<AssignmentFileDeletion>();
     public DbSet<AssignmentExercise> AssignmentExercises => Set<AssignmentExercise>();
     public DbSet<ExerciseResponseDraft> ExerciseResponseDrafts => Set<ExerciseResponseDraft>();
     public DbSet<AssignmentAttachment> AssignmentAttachments => Set<AssignmentAttachment>();
@@ -75,6 +76,26 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             {
                 await transaction.RollbackAsync(cancellationToken);
                 throw;
+            }
+        });
+    }
+
+    // Serializable protects the file-key snapshot from concurrent attachment /
+    // submission uploads. A serialization conflict must be retried by the caller
+    // with a fresh context, not with entities already marked Deleted.
+    public async Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+            try
+            {
+                await operation(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (PostgresException exception) when (exception.SqlState is "40001" or "40P01")
+            {
+                throw new ConflictException("The assignment changed during deletion. Refresh and try again.", exception);
             }
         });
     }

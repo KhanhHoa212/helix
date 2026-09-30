@@ -14,9 +14,11 @@ export const exercisesApi = {
     id: number,
     file: File,
     onProgress: (percent: number) => void,
+    expectedUpdatedAt?: string,
   ) => {
     const data = new FormData();
     data.append("file", file);
+    if (expectedUpdatedAt) data.append("expectedUpdatedAt", expectedUpdatedAt);
     await client.post(`${path(id)}/import`, data, {
       onUploadProgress: (e) =>
         onProgress(e.total ? Math.round((e.loaded / e.total) * 100) : 0),

@@ -36,13 +36,13 @@ export function ImportDropZone({
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     if (!isXlsx) {
-      setClientError("Chỉ chấp nhận file định dạng .xlsx. Vui lòng sử dụng file mẫu chuẩn.");
+      setClientError("Only .xlsx format is accepted. Please use the official template.");
       setSelectedFile(null);
       return;
     }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setClientError("Dung lượng file vượt quá giới hạn cho phép (tối đa 5 MB).");
+      setClientError("File size exceeds the 5 MB limit.");
       setSelectedFile(null);
       return;
     }
@@ -81,7 +81,7 @@ export function ImportDropZone({
       setIsDownloading(true);
       await downloadStudentImportTemplate();
     } catch {
-      setClientError("Không thể tải file mẫu. Vui lòng thử lại sau.");
+      setClientError("Unable to download template. Please try again later.");
     } finally {
       setIsDownloading(false);
     }
@@ -106,10 +106,10 @@ export function ImportDropZone({
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-ink">
-              1. Tải về file Excel mẫu
+              1. Download Excel template
             </h3>
             <p className="text-sm text-ink-muted">
-              File mẫu chuẩn gồm 2 sheet: <strong>Students</strong> (nhập dữ liệu học viên) và <strong>Instructions</strong> (hướng dẫn chi tiết quy tắc).
+              The standard template includes 2 sheets: <strong>Students</strong> (enter student data) and <strong>Instructions</strong> (detailed rules).
             </p>
           </div>
           <Button
@@ -119,22 +119,22 @@ export function ImportDropZone({
             disabled={isDownloading}
             className="shrink-0"
           >
-            {isDownloading ? "Đang tải mẫu..." : "Tải file mẫu (.xlsx)"}
+            {isDownloading ? "Downloading..." : "Download template (.xlsx)"}
           </Button>
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 border-t border-line/50 pt-4 text-xs text-ink-muted">
           <div className="flex items-start gap-2">
             <CheckCircle2 size={16} className="mt-0.5 text-accent-600 shrink-0" />
-            <span><strong>Cột họ và tên:</strong> Bắt buộc, tối đa 150 ký tự</span>
+            <span><strong>Full name column:</strong> Required, max 150 characters</span>
           </div>
           <div className="flex items-start gap-2">
             <CheckCircle2 size={16} className="mt-0.5 text-accent-600 shrink-0" />
-            <span><strong>Cột email:</strong> Bắt buộc, đúng định dạng, không trùng lặp</span>
+            <span><strong>Email column:</strong> Required, valid format, no duplicates</span>
           </div>
           <div className="flex items-start gap-2">
             <CheckCircle2 size={16} className="mt-0.5 text-accent-600 shrink-0" />
-            <span><strong>Số điện thoại:</strong> Tùy chọn, đúng chuẩn VN (10 chữ số)</span>
+            <span><strong>Phone number:</strong> Optional, standard format (max 20 digits)</span>
           </div>
         </div>
       </div>
@@ -143,10 +143,10 @@ export function ImportDropZone({
       <div className="rounded-xl border border-line bg-surface p-6 shadow-sm space-y-4">
         <div className="space-y-1">
           <h3 className="text-base font-bold text-ink">
-            2. Tải lên danh sách học viên
+            2. Upload student list
           </h3>
           <p className="text-sm text-ink-muted">
-            Kéo thả file <code>.xlsx</code> vào khung bên dưới hoặc bấm nút để chọn từ máy tính (tối đa 500 dòng/lần).
+            Drag and drop your <code>.xlsx</code> file into the area below or click to browse (up to 500 rows/import).
           </p>
         </div>
 
@@ -181,10 +181,10 @@ export function ImportDropZone({
               </div>
               <div>
                 <p className="text-base font-bold text-ink">
-                  Đang phân tích & kiểm tra file Excel...
+                  Analyzing & validating Excel file...
                 </p>
                 <p className="text-xs text-ink-muted mt-1">
-                  Đang đối soát định dạng, họ tên, email và kiểm tra trùng lặp trên hệ thống...
+                  Checking format, names, emails, and verifying potential system duplicates...
                 </p>
               </div>
             </div>
@@ -198,11 +198,11 @@ export function ImportDropZone({
                   {selectedFile.name}
                 </p>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Dung lượng: {formatFileSize(selectedFile.size)}
+                  Size: {formatFileSize(selectedFile.size)}
                 </p>
               </div>
               <p className="text-xs text-accent-700 underline font-medium">
-                Bấm vào đây để chọn file khác
+                Click here to choose another file
               </p>
             </div>
           ) : (
@@ -212,11 +212,11 @@ export function ImportDropZone({
               </div>
               <div>
                 <p className="text-sm font-semibold text-ink">
-                  Kéo thả file .xlsx vào đây hoặc{" "}
-                  <span className="text-accent-600 underline">chọn từ thiết bị</span>
+                  Drag and drop .xlsx file here or{" "}
+                  <span className="text-accent-600 underline">browse from device</span>
                 </p>
                 <p className="text-xs text-ink-muted mt-1">
-                  Định dạng hỗ trợ: Microsoft Excel (.xlsx) · Giới hạn: 5 MB / 500 học viên
+                  Supported format: Microsoft Excel (.xlsx) · Limit: 5 MB / 500 students
                 </p>
               </div>
             </div>
@@ -224,7 +224,7 @@ export function ImportDropZone({
         </div>
 
         {clientError && (
-          <InlineNotice tone="danger" title="Lỗi chọn file">
+          <InlineNotice tone="danger" title="File selection error">
             {clientError}
           </InlineNotice>
         )}
@@ -232,7 +232,7 @@ export function ImportDropZone({
         <div className="flex items-center justify-between pt-2">
           <div className="flex items-center gap-2 text-xs text-ink-muted">
             <Info size={15} />
-            <span>Mật khẩu sẽ do học viên tự thiết lập qua link kích hoạt gửi về email.</span>
+            <span>Students will set their own passwords via the activation link sent to their email.</span>
           </div>
           <Button
             variant="primary"
@@ -241,7 +241,7 @@ export function ImportDropZone({
             onClick={handleProceed}
             className="min-w-[170px]"
           >
-            {isValidating ? "Đang kiểm tra..." : "Kiểm tra dữ liệu →"}
+            {isValidating ? "Validating..." : "Validate data →"}
           </Button>
         </div>
       </div>

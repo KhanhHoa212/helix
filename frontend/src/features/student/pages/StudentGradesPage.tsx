@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { Award, Clock3, FileCheck, GraduationCap, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   Button,
   DataTable,
   PageHeader,
   StatusBadge,
+  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -101,29 +103,59 @@ export default function StudentGradesPage() {
   return (
     <main className="space-y-6">
       <PageHeader
-        title="Grades and feedback"
-        description="Official grades are visible only after the teacher returns them."
+        eyebrow="STUDENT · ACADEMIC RECORD"
+        title="Grades & performance"
+        description="Review your assignment grades and mentor feedback. Official scores appear after they are returned."
       />
-      <div className="flex flex-wrap gap-4 text-sm" aria-live="polite">
-        <span>All: {counts?.all ?? "—"}</span>
-        <span>Grade returned: {counts?.graded ?? "—"}</span>
-        <span>Submitted / awaiting grade: {counts?.submitted ?? "—"}</span>
-        <span>Not submitted: {counts?.pending ?? "—"}</span>
+      <div
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        aria-label="Grade summary"
+        aria-live="polite"
+      >
+        {[
+          { label: "All assignments", value: counts?.all, icon: GraduationCap },
+          { label: "Grade returned", value: counts?.graded, icon: Award },
+          { label: "Awaiting grade", value: counts?.submitted, icon: Clock3 },
+          { label: "Not submitted", value: counts?.pending, icon: FileCheck },
+        ].map(({ label, value, icon: Icon }) => (
+          <div
+            key={label}
+            className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 shadow-xs sm:p-4"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+              <Icon size={20} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <span className="text-xs font-semibold text-ink-muted">
+                {label}
+              </span>
+              <p className="text-xl font-extrabold text-ink">{value ?? "—"}</p>
+            </div>
+          </div>
+        ))}
       </div>
       <div className="flex flex-wrap gap-3">
-        <input
-          className="rounded-xl border border-line p-3"
-          aria-label="Search assignments"
-          placeholder="Search assignments, classes, skills…"
-          maxLength={200}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPageNumber(1);
-          }}
-        />
+        <div className="relative min-w-0 flex-1 sm:max-w-sm">
+          <Search
+            size={16}
+            aria-hidden="true"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle"
+          />
+          <input
+            className={filterControlClassName}
+            style={{ paddingLeft: "34px" }}
+            aria-label="Search assignments"
+            placeholder="Search assignments, classes, skills…"
+            maxLength={200}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPageNumber(1);
+            }}
+          />
+        </div>
         <select
-          className="rounded-xl border border-line p-3"
+          className={filterControlClassName}
           aria-label="Filter assignment status"
           value={state}
           onChange={(e) => {

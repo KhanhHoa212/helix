@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { AlertTriangle, ArrowRight, Search } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Award,
+  Clock,
+  FileCheck,
+  ListChecks,
+  Search,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   Button,
@@ -49,6 +57,7 @@ export default function AssignmentListPage() {
 
   const assignments = pageItems<Assignment>(resource.data);
 
+  const allCount = resource.data?.counts?.all ?? 0;
   const pendingCount = resource.data?.counts?.pending ?? 0;
   const submittedCount = resource.data?.counts?.submitted ?? 0;
   const gradedCount = resource.data?.counts?.graded ?? 0;
@@ -152,7 +161,42 @@ export default function AssignmentListPage() {
 
   return (
     <main className="grid min-w-0 grid-cols-1 gap-6">
-      <PageHeader title="My assignments" />
+      <PageHeader
+        eyebrow="STUDENT · COURSEWORK"
+        title="Assignments & tasks"
+        description="Track deadlines, submit your exercises, and review mentor feedback."
+      />
+
+      <div
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        aria-label="Assignment summary"
+      >
+        {[
+          { label: "Total assigned", count: allCount, icon: ListChecks },
+          { label: "Needs submission", count: pendingCount, icon: Clock },
+          {
+            label: "Submitted / review",
+            count: submittedCount,
+            icon: FileCheck,
+          },
+          { label: "Graded & feedback", count: gradedCount, icon: Award },
+        ].map(({ label, count, icon: Icon }) => (
+          <div
+            key={label}
+            className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 shadow-xs sm:p-4"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+              <Icon size={20} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <span className="text-xs font-semibold text-ink-muted">
+                {label}
+              </span>
+              <p className="text-xl font-extrabold text-ink">{count}</p>
+            </div>
+          </div>
+        ))}
+      </div>
 
       {/* Tabs and Search Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line pb-4">

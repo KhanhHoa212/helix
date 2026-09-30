@@ -1,5 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { toDateTimeInput } from "../src/shared/utils/dateTimeInput.ts";
+
+test("Deadline_LocalInput_RoundTripsInstantInUtcAndVietnam", () => {
+  const previous = process.env.TZ;
+  try {
+    for (const zone of ["UTC", "Asia/Ho_Chi_Minh"]) {
+      process.env.TZ = zone;
+      for (const instant of [
+        "2026-10-10T10:00:00.000Z",
+        "2026-10-10T23:30:00.000Z",
+      ]) {
+        assert.equal(new Date(toDateTimeInput(instant)).toISOString(), instant);
+      }
+    }
+    assert.equal(toDateTimeInput("invalid"), "");
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
 import {
   answerPayload,
   cropRegion,

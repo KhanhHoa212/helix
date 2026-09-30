@@ -1,4 +1,13 @@
-import type { PaginationParams } from "@/shared/types/api";
+import type { PaginationParams, PagedResponse } from "@/shared/types/api";
+
+export interface AssignmentPage extends PagedResponse<Assignment> {
+  counts?: {
+    all: number;
+    pending: number;
+    submitted: number;
+    graded: number;
+  } | null;
+}
 
 export type AssignmentStatus = "Draft" | "Published" | "PastDue" | "Closed";
 
@@ -46,6 +55,8 @@ export interface AssignmentSubmission {
 }
 
 export interface AssignmentListParams extends PaginationParams {
+  search?: string;
+  submissionState?: "all" | "pending" | "submitted" | "graded";
   assignmentId?: number;
   classId?: number;
   status?: AssignmentStatus | "";

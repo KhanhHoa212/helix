@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ArrowLeft, Check, Eye, Plus, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Field, PageHeader } from "@/components/ui";
@@ -21,10 +23,10 @@ import { cn } from "@/shared/utils/cn";
 
 const control = "w-full rounded-lg border border-line bg-surface p-2.5 text-sm";
 const kinds: { value: QuestionKind; label: string }[] = [
-  { value: "SingleChoice", label: "Trắc nghiệm" },
-  { value: "TrueFalse", label: "Đúng / Sai" },
-  { value: "ShortAnswer", label: "Điền đáp án" },
-  { value: "Essay", label: "Tự luận" },
+  { value: "SingleChoice", label: "Single choice" },
+  { value: "TrueFalse", label: "True / False" },
+  { value: "ShortAnswer", label: "Short answer" },
+  { value: "Essay", label: "Essay" },
 ];
 
 export default function ExerciseEditorPage() {
@@ -48,26 +50,28 @@ export default function ExerciseEditorPage() {
       file.size > 50 * 1024 * 1024 ||
       file.size === 0
     ) {
-      toast.error("Chọn PDF hoặc Word .docx không rỗng, tối đa 50 MiB.");
+      toast.error("Choose a nonempty PDF or Word .docx file, up to 50 MiB.");
       return;
     }
     if (/\.pdf$/i.test(file.name) && !query.data?.configured) {
-      toast.error("OCR chưa được cấu hình. Hiện có thể nhập Word .docx.");
+      toast.error(
+        "PDF conversion is unavailable. You can still import Word .docx.",
+      );
       return;
     }
     setBusy(true);
     try {
       await exercisesApi.import(id, file, setProgress);
       await query.refetch();
-      toast.success("Đã nhận file. Hệ thống đang chuyển đổi ở nền.");
+      toast.success("File received. Conversion is running in the background.");
     } catch (error) {
       toast.error(normalizeApiError(error).message);
     } finally {
       setBusy(false);
     }
   }
-  if (query.isPending) return <LoadingState label="Đang tải trình biên tập…" />;
-  if (query.error || !query.data)
+  if (query.isPending) return <LoadingState label="Loading exercise editor…" />;
+  if (!query.data)
     return (
       <ErrorState
         error={normalizeApiError(query.error)}
@@ -81,51 +85,61 @@ export default function ExerciseEditorPage() {
         to="/mentor/assignments"
         className="inline-flex items-center gap-2 text-sm text-brand-700"
       >
-        <ArrowLeft size={16} /> Danh sách bài tập
+        <ArrowLeft size={16} /> Assignments
       </Link>
       <PageHeader
         title={data.title}
-        description="Nhập PDF / Word → Đối chiếu nguồn → Duyệt đề và đáp án → Mở bài tập cho lớp."
+        description="Import PDF / Word → Compare with source → Approve questions and answers → Publish to the class."
       />
+      {query.error && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-4">
+          Unable to refresh status. Your edits have been preserved.
+        </p>
+      )}
       {!data.configured && (
         <p
           role="alert"
           className="rounded-xl border border-amber-300 bg-amber-50 p-4"
         >
-          OCR chưa được cấu hình nên chưa thể nhập PDF. Word .docx có chữ vẫn
-          nhập được, không cần OCR.
+          PDF conversion is unavailable. Text-based Word .docx files can still
+          be imported without OCR.
         </p>
       )}
       {data.status === "none" && (
-        <section className="grid justify-items-center gap-4 rounded-2xl border-2 border-dashed border-line bg-surface p-12 text-center">
+        <section className="grid min-w-0 grid-cols-1 justify-items-center gap-4 rounded-2xl border-2 border-dashed border-line bg-surface p-4 text-center sm:p-12">
           <Upload size={36} className="text-brand-700" />
           <h2 className="text-xl font-bold">
-            Chuyển PDF / Word thành bài tập trực tuyến
+            Convert PDF / Word into an online exercise
           </h2>
           <p className="max-w-xl text-sm leading-6 text-ink-muted">
-            Tối đa 50 MiB. Word .docx nhận câu hỏi và đáp án từ dòng “Đáp án:
-            B”, danh sách ANSWER KEY hoặc nhãn lựa chọn tô cyan theo mẫu Hope
-            School. Lời giải phải bắt đầu bằng “Giải Thích:” / “Explanation:”.
-            Không suy đáp án từ chữ in đậm, gạch chân hay màu khác. Chưa hỗ trợ
-            .doc, bảng/hình/công thức trong Word. Luôn đối chiếu trước khi
-            duyệt.
+            Maximum 50 MiB. Word .docx supports numbered questions with Answer:
+            B, an ANSWER KEY section, or cyan-highlighted option labels in the
+            Hope School format. Start explanations with Explanation:. Bold,
+            underlined text and other colors are not treated as answer keys.
+            Legacy .doc, Word tables, drawings and formulas are unsupported.
+            Always compare with the source before approval.
           </p>
-          <label className="grid gap-2 text-sm font-semibold">
-            Chọn PDF hoặc Word .docx đề bài (có thể kèm đáp án)
+          <label className="grid w-full min-w-0 max-w-xl gap-2 text-sm font-semibold">
+            Choose a PDF or Word .docx exercise (optional answer key)
             <input
               type="file"
+              className="min-w-0 w-full max-w-full text-sm"
               accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               disabled={busy || data.assignmentStatus !== "Draft"}
-              onChange={(e) => void upload(e.target.files?.[0])}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                void upload(file);
+              }}
             />
           </label>
-          {busy && <p role="status">Đang tải lên: {progress}%</p>}
+          {busy && <p role="status">Uploading: {progress}%</p>}
           <a
             href="/templates/helix-exercise-template.docx"
             download
             className="text-sm font-semibold text-brand-700 underline"
           >
-            Tải mẫu Word chuẩn cho giáo viên
+            Download the teacher Word template
           </a>
         </section>
       )}
@@ -133,8 +147,8 @@ export default function ExerciseEditorPage() {
         <LoadingState
           label={
             data.status === "queued"
-              ? "Đã xếp hàng chuyển đổi…"
-              : "Đang đọc tài liệu. Bạn có thể rời trang và quay lại sau."
+              ? "Queued for conversion…"
+              : "Processing the document. You can leave and return later."
           }
         />
       )}
@@ -159,17 +173,18 @@ export default function ExerciseEditorPage() {
               }
             }}
           >
-            Thử chuyển đổi lại
+            Retry conversion
           </Button>
         </div>
       )}
       {["review", "approved"].includes(data.status) && (
         <Editor
-          key={`${id}-${data.updatedAt}`}
+          key={id}
           data={data}
           onSaved={async () => {
-            await query.refetch();
+            const result = await query.refetch({ throwOnError: true });
             await cache.invalidateQueries({ queryKey: ["assignments"] });
+            return result.data!;
           }}
         />
       )}
@@ -182,14 +197,16 @@ function Editor({
   onSaved,
 }: {
   data: ExerciseReview;
-  onSaved: () => Promise<void>;
+  onSaved: () => Promise<ExerciseReview>;
 }) {
   const [draft, setDraft] = useState<ExerciseDraft>(data.draft);
+  const [baseVersion, setBaseVersion] = useState(data.updatedAt);
   const [pageNumber, setPageNumber] = useState(1);
   const [selected, setSelected] = useState(0);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
   const [message, setMessage] = useState("");
   const [previewValues, setPreviewValues] = useState<Record<string, string>>(
     {},
@@ -199,14 +216,7 @@ function Editor({
   const question = draft.questions[selected];
   const page = data.pages.find((p) => p.number === pageNumber);
   const total = draft.questions.reduce((sum, q) => sum + q.points, 0);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const navigation = useUnsavedChanges(dirty || busy);
   function change(next: ExerciseDraft) {
     setDraft(next);
     setDirty(true);
@@ -247,18 +257,15 @@ function Editor({
     setBusy(true);
     setMessage("");
     try {
-      await exercisesApi.save(
-        data.assignmentId,
-        data.updatedAt!,
-        draft,
-        approve,
-      );
+      await exercisesApi.save(data.assignmentId, baseVersion!, draft, approve);
+      const refreshed = await onSaved();
+      setBaseVersion(refreshed.updatedAt);
+      setDraft(refreshed.draft);
       setDirty(false);
-      await onSaved();
       toast.success(
         approve
-          ? "Đã duyệt đề. Quay lại danh sách để mở bài tập."
-          : "Đã lưu bản nháp; chưa xuất bản.",
+          ? "Exercise approved. Return to assignments to publish it."
+          : "Draft saved; not yet published.",
       );
     } catch (error) {
       const normalized = normalizeApiError(error);
@@ -268,6 +275,24 @@ function Editor({
           ...Object.values(normalized.fieldErrors).flat(),
         ].join("\n"),
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function reloadDraft() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const refreshed = await onSaved();
+      setDraft(refreshed.draft);
+      setBaseVersion(refreshed.updatedAt);
+      setSelected(0);
+      setDirty(false);
+      setMessage("");
+      setConfirmReload(false);
+    } catch (error) {
+      setMessage(normalizeApiError(error).message);
+      setConfirmReload(false);
     } finally {
       setBusy(false);
     }
@@ -289,20 +314,42 @@ function Editor({
     question?.image?.page === pageNumber ? question.image : null;
   return (
     <div className="space-y-4">
+      <ConfirmDialog
+        open={confirmReload}
+        title="Reload saved version?"
+        description="Unsaved edits will be replaced by the latest saved version."
+        confirmLabel="Discard edits and reload"
+        cancelLabel="Keep editing"
+        helpText=""
+        busy={busy}
+        onCancel={() => setConfirmReload(false)}
+        onConfirm={() => void reloadDraft()}
+      />
+      <ConfirmDialog
+        open={navigation.state === "blocked"}
+        title="Leave the editor?"
+        description="Unsaved changes will be lost."
+        confirmLabel="Leave page"
+        cancelLabel="Stay"
+        helpText=""
+        busy={busy}
+        onCancel={() => navigation.state === "blocked" && navigation.reset()}
+        onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4">
         <div>
           <strong>
-            {draft.questions.length} câu · {total.toFixed(2)} / {data.maxScore}{" "}
-            điểm
+            {draft.questions.length} questions · {total.toFixed(2)} /{" "}
+            {data.maxScore} points
           </strong>
           <p className="text-xs text-ink-muted">
             {data.sourceName} · {draft.reviewedPages.length}/{data.pages.length}{" "}
-            phần nguồn đã đối chiếu ·{" "}
+            source sections reviewed ·{" "}
             {dirty
-              ? "Có thay đổi chưa lưu"
+              ? "Unsaved changes"
               : data.status === "approved"
-                ? "Đã duyệt"
-                : "Bản nháp chưa duyệt"}
+                ? "Approved"
+                : "Unapproved draft"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -311,7 +358,7 @@ function Editor({
             icon={Eye}
             onClick={() => setPreview(!preview)}
           >
-            {preview ? "Quay lại sửa" : "Xem thử câu hỏi"}
+            {preview ? "Back to editing" : "Preview questions"}
           </Button>
           <Button
             icon={Save}
@@ -319,24 +366,24 @@ function Editor({
             disabled={busy || readOnly}
             onClick={() => void save(false)}
           >
-            Lưu nháp
+            Save draft
           </Button>
           <Button
             icon={Check}
             disabled={busy || readOnly}
             onClick={() => void save(true)}
           >
-            {busy ? "Đang lưu…" : "Duyệt đề"}
+            {busy ? "Saving…" : "Approve exercise"}
           </Button>
         </div>
       </div>
       <p className="rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-        Bắt buộc kiểm tra nội dung, ngữ liệu, thứ tự lựa chọn, hình minh họa và
-        đáp án. OCR có thể đọc sai hoặc chưa tách được câu. Thêm thủ công câu
-        còn thiếu; không đánh dấu đã duyệt khi chưa đối chiếu. Với PDF, kéo trên
-        ảnh gốc để giữ hình/ngữ liệu — vùng này không được chứa đáp án. Với
-        Word, tải file gốc để đối chiếu và giữ thẻ &lt;u&gt;…&lt;/u&gt; cho chữ
-        gạch chân.
+        Check all text, passages, option order, illustrations and answer keys.
+        OCR may misread or omit questions. Add missing questions manually; only
+        mark them reviewed after comparison. For PDF, drag on the source image
+        to preserve illustrations or passages without including answers. For
+        Word, download the original to check layout and preserve
+        &lt;u&gt;…&lt;/u&gt; tags for underlined text.
       </p>
       {message && (
         <p
@@ -346,9 +393,24 @@ function Editor({
           {message}
         </p>
       )}
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        {data.updatedAt !== baseVersion && (
+          <p role="alert">
+            The saved version has changed. Your edits are preserved; compare
+            before reloading.
+          </p>
+        )}
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => (dirty ? setConfirmReload(true) : void reloadDraft())}
+        >
+          Reload saved version
+        </Button>
+      </div>
       {readOnly && (
         <p className="rounded-xl bg-brand-50 p-4">
-          Đề đã mở cho học sinh nên không sửa nội dung/đáp án tại đây.
+          This exercise is published. Questions and answer keys are read-only.
         </p>
       )}
       {preview ? (
@@ -378,9 +440,9 @@ function Editor({
         </div>
       ) : (
         <div className="grid items-start gap-5 xl:grid-cols-2">
-          <section className="min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 xl:sticky xl:top-4">
+          <section className="min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 xl:sticky xl:top-24">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="font-bold">Đối chiếu nguồn</h2>
+              <h2 className="font-bold">Source comparison</h2>
               {data.sourceUrl && (
                 <a
                   href={data.sourceUrl}
@@ -388,18 +450,18 @@ function Editor({
                   rel="noopener noreferrer"
                   className="text-sm text-brand-700 underline"
                 >
-                  Tải file gốc
+                  Download original
                 </a>
               )}
               <select
-                aria-label="Trang hoặc phần nguồn"
+                aria-label="Source page or section"
                 value={pageNumber}
                 onChange={(e) => setPageNumber(Number(e.target.value))}
                 className="rounded-lg border border-line p-2"
               >
                 {data.pages.map((p) => (
                   <option key={p.number} value={p.number}>
-                    {p.method === "docx-native" ? "Phần Word" : "Trang"}{" "}
+                    {p.method === "docx-native" ? "Word section" : "Page"}{" "}
                     {p.number}
                   </option>
                 ))}
@@ -418,7 +480,7 @@ function Editor({
                     })
                   }
                 />
-                Đã đối chiếu phần nguồn này
+                I have reviewed this source section
               </label>
             </div>
             {page && (
@@ -440,7 +502,7 @@ function Editor({
                     >
                       <img
                         src={page.imageUrl}
-                        alt={`PDF gốc trang ${page.number}`}
+                        alt={`Original PDF page ${page.number}`}
                         draggable={false}
                         className="block w-full"
                       />
@@ -461,15 +523,19 @@ function Editor({
                 ) : (
                   <div className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line p-4 text-sm leading-7">
                     <p className="mb-3 font-semibold text-amber-800">
-                      Chữ trích xuất từ Word — không phải ảnh trang gốc. Tải
-                      file gốc để đối chiếu bố cục.
+                      Extracted Word text, not an image of the original page.
+                      Download the source to compare layout.
                     </p>
-                    <ExerciseText text={page.text} />
+                    <ExerciseText
+                      text={page.text
+                        .replaceAll("<answer-mark>", "【Answer marker: ")
+                        .replaceAll("</answer-mark>", "】")}
+                    />
                   </div>
                 )}
                 <details className="text-sm">
                   <summary className="cursor-pointer font-semibold">
-                    Chữ trích xuất & cảnh báo ({page.method})
+                    Extracted text and warnings ({page.method})
                   </summary>
                   <ul className="my-3 list-disc space-y-1 pl-5 text-amber-800">
                     {page.warnings.map((w) => (
@@ -477,7 +543,7 @@ function Editor({
                     ))}
                   </ul>
                   <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-muted p-3 font-sans">
-                    {page.text || "Không nhận dạng được chữ; xem ảnh gốc."}
+                    {page.text || "No text recognized; check the source image."}
                   </pre>
                 </details>
               </>
@@ -485,14 +551,14 @@ function Editor({
           </section>
           <section className="min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-5">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="font-bold">Biên tập câu hỏi</h2>
+              <h2 className="font-bold">Question editor</h2>
               <Button
                 icon={Plus}
                 variant="secondary"
                 disabled={readOnly || busy || draft.questions.length >= 200}
                 onClick={add}
               >
-                Thêm câu
+                Add question
               </Button>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -520,16 +586,17 @@ function Editor({
             </div>
             {!question ? (
               <p className="rounded-xl bg-surface-muted p-5 text-sm leading-6">
-                Chưa có câu hỏi được tách. Xem trang gốc và thêm từng câu. Đề có
-                hình vẫn được giữ nguyên trong bản gốc, không bị bỏ mất.
+                No structured questions were detected. Check the original and
+                add each question. Images remain available in the source
+                document.
               </p>
             ) : (
               <fieldset
                 disabled={busy || readOnly}
                 className="grid min-w-0 gap-4"
               >
-                <div className="grid grid-cols-3 gap-3">
-                  <Field label="Loại câu">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <Field label="Question type">
                     <select
                       className={control}
                       value={question.kind}
@@ -541,8 +608,8 @@ function Editor({
                           options:
                             kind === "TrueFalse"
                               ? [
-                                  { id: "true", text: "Đúng" },
-                                  { id: "false", text: "Sai" },
+                                  { id: "true", text: "True" },
+                                  { id: "false", text: "False" },
                                 ]
                               : kind === "SingleChoice"
                                 ? [
@@ -560,7 +627,7 @@ function Editor({
                       ))}
                     </select>
                   </Field>
-                  <Field label="Điểm">
+                  <Field label="Points">
                     <input
                       type="number"
                       min="0"
@@ -573,7 +640,7 @@ function Editor({
                       }
                     />
                   </Field>
-                  <Field label="Trang nguồn">
+                  <Field label="Source page">
                     <input
                       type="number"
                       min="1"
@@ -586,7 +653,7 @@ function Editor({
                     />
                   </Field>
                 </div>
-                <Field label="Câu hỏi">
+                <Field label="Question">
                   <textarea
                     className={control}
                     rows={3}
@@ -595,7 +662,7 @@ function Editor({
                     onChange={(e) => update({ prompt: e.target.value })}
                   />
                 </Field>
-                <Field label="Đoạn đọc / ngữ liệu / hướng dẫn chung">
+                <Field label="Passage / context / shared instructions">
                   <textarea
                     className={control}
                     rows={4}
@@ -607,14 +674,14 @@ function Editor({
                 {question.options.map((option, index) => (
                   <div key={option.id} className="flex items-center gap-2">
                     <input
-                      aria-label={`Đáp án đúng: lựa chọn ${index + 1}`}
+                      aria-label={`Correct answer: option ${index + 1}`}
                       type="radio"
                       name="correct-option"
                       checked={question.acceptedAnswers[0] === option.id}
                       onChange={() => update({ acceptedAnswers: [option.id] })}
                     />
                     <textarea
-                      aria-label={`Nội dung lựa chọn ${index + 1}`}
+                      aria-label={`Option text ${index + 1}`}
                       className={control}
                       value={option.text}
                       rows={2}
@@ -639,7 +706,7 @@ function Editor({
                           })
                         }
                       >
-                        Xóa
+                        Delete
                       </Button>
                     )}
                   </div>
@@ -657,13 +724,13 @@ function Editor({
                         })
                       }
                     >
-                      Thêm lựa chọn
+                      Add option
                     </Button>
                   )}
                 {question.kind === "ShortAnswer" && (
                   <Field
-                    label="Đáp án được chấp nhận — mỗi dòng một đáp án"
-                    hint="Phân biệt hoa/thường và dấu câu; thêm biến thể được chấp nhận tại đây."
+                    label="Accepted answers — one per line"
+                    hint="Case and punctuation matter; add all accepted variants here."
                   >
                     <textarea
                       className={control}
@@ -677,18 +744,20 @@ function Editor({
                 )}
                 {question.kind === "Essay" && (
                   <p className="text-sm text-ink-muted">
-                    Giáo viên chấm tự luận; hệ thống không tự quyết định điểm.
+                    Essay questions are graded by the teacher, not
+                    automatically.
                   </p>
                 )}
                 {question.image && (
                   <div className="rounded-lg bg-brand-50 p-3 text-sm">
-                    Đã chọn hình/ngữ liệu từ trang {question.image.page}. Kiểm
-                    tra không cắt mất nội dung hoặc lộ đáp án.
+                    Image/context selected from page {question.image.page}.
+                    Check that the crop includes all necessary content and does
+                    not reveal answers.
                     <Button
                       variant="ghost"
                       onClick={() => update({ image: null })}
                     >
-                      Bỏ hình
+                      Remove image
                     </Button>
                   </div>
                 )}
@@ -697,17 +766,19 @@ function Editor({
                     className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm"
                     role="note"
                   >
-                    <strong>Dấu hiệu đáp án từ file:</strong>{" "}
+                    <strong>Answer evidence from source:</strong>{" "}
                     {question.sourceAnswerEvidence}
                     <br />
-                    Đây là kết quả nhận diện từ nguồn, không phải xác nhận đề
-                    gốc đúng. Đối chiếu lựa chọn hiện tại trước khi duyệt.
+                    This is detected source evidence, not a guarantee that the
+                    original answer is correct. Compare the current options
+                    before approval.
                   </p>
                 )}
-                <Field label="Giải thích đáp án (chỉ giáo viên)">
+                <Field label="Answer explanation (teachers only)">
                   <textarea
                     className={control}
                     rows={2}
+                    maxLength={10000}
                     value={question.explanation ?? ""}
                     onChange={(e) => update({ explanation: e.target.value })}
                   />
@@ -728,8 +799,9 @@ function Editor({
                       })
                     }
                   />
-                  Tôi đã đối chiếu câu này: đủ chữ/ngữ liệu/hình, đúng lựa chọn
-                  và đáp án, không lộ đáp án trong nội dung học sinh.
+                  I have reviewed this question: complete text/context/images,
+                  correct options and answer key, and no answers exposed in the
+                  student content.
                 </label>
                 <Button
                   variant="ghost"
@@ -743,13 +815,13 @@ function Editor({
                     setSelected(Math.max(0, selected - 1));
                   }}
                 >
-                  Xóa câu đang chọn
+                  Delete selected question
                 </Button>
               </fieldset>
             )}
             <Field
-              label="Phạm vi đề và nội dung loại trừ"
-              hint="Ghi rõ bài/trang được giao; giải thích trang đáp án hoặc nội dung không đưa vào đề."
+              label="Exercise coverage and exclusions"
+              hint="Specify the assigned exercises/pages and explain excluded answer pages or other content."
             >
               <textarea
                 disabled={readOnly || busy}

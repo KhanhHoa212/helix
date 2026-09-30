@@ -16,6 +16,7 @@ import type { StudentExercise } from "@/features/exercises/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
+import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
 
 export default function ExercisePage() {
   const { assignmentId } = useParams();
@@ -24,7 +25,7 @@ export default function ExercisePage() {
     queryKey: ["student-exercise", id],
     queryFn: ({ signal }) => exercisesApi.student(id, signal),
   });
-  if (query.isPending) return <LoadingState label="Đang tải bài tập…" />;
+  if (query.isPending) return <LoadingState label="Loading exercise…" />;
   if (!query.data)
     return (
       <ErrorState
@@ -37,7 +38,8 @@ export default function ExercisePage() {
       key={`${id}-${query.data.submissionId ?? "draft"}`}
       data={query.data}
       onSubmitted={async () => {
-        await query.refetch({ throwOnError: true });
+        const result = await query.refetch({ throwOnError: true });
+        return result.data!;
       }}
     />
   );
@@ -48,7 +50,7 @@ function ExerciseForm({
   onSubmitted,
 }: {
   data: StudentExercise;
-  onSubmitted: () => Promise<void>;
+  onSubmitted: () => Promise<StudentExercise>;
 }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(data.answers.map((a) => [a.questionId, a.value])),
@@ -63,7 +65,8 @@ function ExerciseForm({
   );
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [saveStatus, setSaveStatus] = useState("Bản nháp đã tải");
+  const [submissionConfirmed, setSubmissionConfirmed] = useState(false);
+  const [saveStatus, setSaveStatus] = useState("Draft loaded");
   const [error, setError] = useState("");
   const [loadedImages, setLoadedImages] = useState<Record<string, string>>({});
   const [refreshingImages, setRefreshingImages] = useState(false);
@@ -74,10 +77,13 @@ function ExerciseForm({
   );
   const [confirm, setConfirm] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const request = useRef<{ fingerprint: string; key: string } | null>(null);
   const closed =
-    !data.acceptingAnswers || now + serverOffset >= Date.parse(data.deadline);
+    submissionConfirmed ||
+    !data.acceptingAnswers ||
+    now + serverOffset >= Date.parse(data.deadline);
   const answered = data.questions.filter((q) =>
     (values[q.id] ?? "").trim(),
   ).length;
@@ -85,24 +91,18 @@ function ExerciseForm({
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const navigation = useUnsavedChanges(dirty || busy);
   const save = useCallback(async () => {
     if (
       saving.current ||
       submitting.current ||
+      submissionConfirmed ||
       !data.acceptingAnswers ||
       Date.now() + serverOffset >= Date.parse(data.deadline)
     )
       return;
     saving.current = true;
-    setSaveStatus("Đang lưu…");
+    setSaveStatus("Saving…");
     const snapshot = currentValues.current;
     try {
       const result = await exercisesApi.saveResponse(
@@ -113,43 +113,51 @@ function ExerciseForm({
       draftVersion.current = result.updatedAt;
       if (currentValues.current === snapshot) {
         setDirty(false);
-        setSaveStatus("Đã lưu bản nháp trên hệ thống");
-      } else setSaveStatus("Có thay đổi mới chưa lưu");
+        setSaveStatus("Draft saved");
+      } else setSaveStatus("New unsaved changes");
       setError("");
     } catch (failure) {
       autoSavePaused.current = true;
-      setSaveStatus("Chưa lưu được");
+      setSaveStatus("Not saved");
       setError(
-        `${normalizeApiError(failure).message} Câu trả lời vẫn còn trên màn hình; hãy thử lưu lại.`,
+        `${normalizeApiError(failure).message} Your answers are still on screen; try saving again.`,
       );
     } finally {
       saving.current = false;
     }
-  }, [data.assignmentId, data.acceptingAnswers, data.deadline, serverOffset]);
+  }, [
+    data.assignmentId,
+    data.acceptingAnswers,
+    data.deadline,
+    serverOffset,
+    submissionConfirmed,
+  ]);
   useEffect(() => {
-    if (!dirty || closed) return;
+    if (!dirty || closed || confirmReload) return;
     const timer = window.setInterval(() => {
       if (!autoSavePaused.current) void save();
     }, 1800);
     return () => window.clearInterval(timer);
-  }, [values, dirty, closed, save]);
+  }, [values, dirty, closed, confirmReload, save]);
   function change(id: string, value: string) {
     autoSavePaused.current = false;
     const next = { ...currentValues.current, [id]: value };
     currentValues.current = next;
     setValues(next);
     setDirty(true);
-    setSaveStatus("Có thay đổi chưa lưu");
+    setSaveStatus("Unsaved changes");
   }
   async function submit() {
     if (submitting.current || closed) return;
     if (pendingImages.length) {
-      setError("Chưa tải đủ hình câu hỏi. Hãy tải lại hình trước khi nộp bài.");
+      setError(
+        "Some question images have not loaded. Reload images before submitting.",
+      );
       setConfirm(false);
       return;
     }
     if (saving.current) {
-      setError("Đang lưu nháp, vui lòng đợi một chút rồi nộp lại.");
+      setError("Your draft is being saved. Please wait before submitting.");
       return;
     }
     submitting.current = true;
@@ -160,17 +168,22 @@ function ExerciseForm({
     const fingerprint = JSON.stringify(answers);
     if (request.current?.fingerprint !== fingerprint)
       request.current = { fingerprint, key: crypto.randomUUID() };
+    let accepted = false;
     try {
       await exercisesApi.submit(
         data.assignmentId,
         answers,
         request.current.key,
       );
+      accepted = true;
+      setSubmissionConfirmed(true);
       setDirty(false);
       await onSubmitted();
     } catch (failure) {
       setError(
-        `${normalizeApiError(failure).message} Chưa xác nhận nộp thành công; câu trả lời vẫn được giữ lại.`,
+        accepted
+          ? "Your submission was received, but its status could not be refreshed. Reload status; do not submit again."
+          : `${normalizeApiError(failure).message} Submission has not been confirmed; your answers are preserved.`,
       );
     } finally {
       submitting.current = false;
@@ -197,8 +210,37 @@ function ExerciseForm({
       await onSubmitted();
     } catch (failure) {
       setError(
-        `${normalizeApiError(failure).message} Hãy tải lại trạng thái trước khi thử lại.`,
+        `${normalizeApiError(failure).message} Reload status before trying again.`,
       );
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+  async function reloadState() {
+    if (saving.current || submitting.current) {
+      setError("Saving or submitting. Please wait before reloading.");
+      return;
+    }
+    submitting.current = true;
+    setBusy(true);
+    try {
+      const fresh = await onSubmitted();
+      const next = Object.fromEntries(
+        fresh.answers.map((a) => [a.questionId, a.value]),
+      );
+      currentValues.current = next;
+      setValues(next);
+      draftVersion.current = fresh.draftUpdatedAt;
+      setDirty(false);
+      autoSavePaused.current = false;
+      setSaveStatus("Saved draft loaded");
+      setConfirmReload(false);
+      setSubmissionConfirmed(Boolean(fresh.submissionId));
+      setError("");
+    } catch (failure) {
+      setError(normalizeApiError(failure).message);
+      setConfirmReload(false);
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -206,24 +248,51 @@ function ExerciseForm({
   }
   return (
     <div className="space-y-6">
+      <ConfirmDialog
+        open={confirmReload}
+        title="Reload saved answers?"
+        description="Unsaved answers in this window will be replaced by the saved version."
+        confirmLabel="Discard answers and reload"
+        cancelLabel="Keep working"
+        helpText=""
+        busy={busy}
+        onCancel={() => setConfirmReload(false)}
+        onConfirm={() => void reloadState()}
+      />
+      <ConfirmDialog
+        open={navigation.state === "blocked"}
+        title="Leave the exercise?"
+        description="Unsaved answers will be lost. If submitting, wait for confirmation."
+        confirmLabel="Leave page"
+        cancelLabel="Stay"
+        helpText=""
+        busy={busy}
+        onCancel={() => navigation.state === "blocked" && navigation.reset()}
+        onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
+      />
       <Link
         to="/student/assignments"
         className="inline-flex items-center gap-2 text-sm text-brand-700"
       >
-        <ArrowLeft size={16} /> Bài tập của tôi
+        <ArrowLeft size={16} /> My assignments
       </Link>
       <PageHeader
         title={data.title}
-        description={`Hạn nộp: ${formatDateTime(data.deadline)}. Đúng giờ này hệ thống đóng nhận bài.`}
+        description={`Deadline: ${formatDateTime(data.deadline)}. Submissions close at this exact time.`}
       />
       {data.submissionId && (
         <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-5">
           <CheckCircle2 className="text-green-700" />
           <div>
-            <strong>Đã nộp bài</strong>
+            <strong>Submission received</strong>
             <p className="text-sm">
-              Trạng thái: {data.submissionStatus}. Điểm chính thức hiển thị khi
-              giáo viên trả bài.
+              Status:{" "}
+              {data.submissionStatus === "Returned"
+                ? "Grade returned"
+                : data.submissionStatus === "Graded"
+                  ? "Graded, awaiting release"
+                  : "Submitted"}
+              . Your official grade appears after the teacher returns it.
             </p>
             {data.canWithdraw &&
               now + serverOffset < Date.parse(data.deadline) && (
@@ -232,15 +301,15 @@ function ExerciseForm({
                   disabled={busy}
                   onClick={() => setConfirmWithdraw(true)}
                 >
-                  Rút bài để sửa
+                  Withdraw to edit
                 </Button>
               )}
           </div>
         </div>
       )}
-      {closed && !data.submissionId && (
+      {closed && !data.submissionId && !submissionConfirmed && (
         <p role="alert" className="rounded-xl bg-amber-50 p-4">
-          Bài tập hiện không nhận bài. Chỉ giáo viên có thể mở lại thời hạn.
+          This assignment is closed. Only the teacher can reopen the deadline.
         </p>
       )}
       {error && (
@@ -254,20 +323,24 @@ function ExerciseForm({
             className="ml-2 underline"
             disabled={busy}
             onClick={() =>
-              void onSubmitted().catch((failure: unknown) =>
-                setError(normalizeApiError(failure).message),
-              )
+              dirty ? setConfirmReload(true) : void reloadState()
             }
           >
-            Tải lại trạng thái
+            Reload status
           </button>
         </p>
       )}
+      <a
+        href="#exercise-controls"
+        className="sticky top-[70px] z-30 block rounded-xl border border-brand-600 bg-white px-4 py-3 text-center text-sm font-semibold text-brand-800 shadow-sm lg:hidden"
+      >
+        Questions / Save / Submit
+      </a>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
-        <main className="min-w-0 space-y-5">
+        <main className="min-w-0 space-y-5 lg:order-1 order-2">
           {data.instructions && (
             <section className="whitespace-pre-wrap rounded-2xl border border-line bg-surface p-5 leading-7">
-              <h2 className="mb-2 font-bold">Hướng dẫn làm bài</h2>
+              <h2 className="mb-2 font-bold">Instructions</h2>
               {data.instructions}
             </section>
           )}
@@ -293,15 +366,18 @@ function ExerciseForm({
             />
           ))}
         </main>
-        <aside className="space-y-4 rounded-2xl border border-line bg-surface p-5 lg:sticky lg:top-4">
+        <aside
+          id="exercise-controls"
+          className="order-1 scroll-mt-32 space-y-4 rounded-2xl border border-line bg-surface p-5 lg:order-2 lg:sticky lg:top-24"
+        >
           {pendingImages.length > 0 && (
             <div
               role="alert"
               className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm"
             >
               <p>
-                Còn {pendingImages.length} hình chưa tải được. Bạn vẫn có thể
-                lưu nháp, nhưng cần xem đủ hình trước khi nộp.
+                {pendingImages.length} image(s) have not loaded. You can save a
+                draft, but must view all images before submitting.
               </p>
               <Button
                 variant="secondary"
@@ -317,25 +393,25 @@ function ExerciseForm({
                   }
                 }}
               >
-                Tải lại hình
+                Reload images
               </Button>
             </div>
           )}
-          <h2 className="font-bold">Tiến độ làm bài</h2>
+          <h2 className="font-bold">Your progress</h2>
           <p className="text-sm">
-            Đã trả lời {answered}/{data.questions.length} câu
+            Answered {answered}/{data.questions.length} questions
           </p>
           <progress
-            aria-label="Tiến độ trả lời"
+            aria-label="Answer progress"
             max={data.questions.length}
             value={answered}
             className="h-2 w-full accent-brand-700"
           />
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid max-h-52 grid-cols-5 gap-2 overflow-auto">
             {data.questions.map((q, index) => (
               <a
                 key={q.id}
-                aria-label={`Đến câu ${index + 1}${values[q.id]?.trim() ? ", đã trả lời" : ", chưa trả lời"}`}
+                aria-label={`Go to question ${index + 1}${values[q.id]?.trim() ? ", answered" : ", unanswered"}`}
                 href={`#question-${q.id}`}
                 className={cn(
                   "grid h-9 place-items-center rounded-lg border text-sm",
@@ -351,7 +427,7 @@ function ExerciseForm({
           {!data.submissionId && (
             <>
               <p className="text-xs leading-5 text-ink-muted" role="status">
-                {saveStatus}. Lưu nháp không phải nộp bài.
+                {saveStatus}. Saving a draft does not submit it.
               </p>
               <Button
                 variant="secondary"
@@ -359,36 +435,41 @@ function ExerciseForm({
                 disabled={closed || busy}
                 onClick={() => void save()}
               >
-                Lưu nháp
+                Save draft
               </Button>
               <Button
                 icon={Send}
                 disabled={closed || busy || pendingImages.length > 0}
                 onClick={() => setConfirm(true)}
               >
-                {busy ? "Đang nộp…" : "Nộp bài"}
+                {busy ? "Submitting…" : "Submit exercise"}
               </Button>
             </>
           )}
           <p className="text-xs leading-5 text-ink-muted">
-            Kiểm tra câu chưa trả lời trước khi nộp. Không tự động nộp khi hết
-            giờ.
+            Check unanswered questions before submitting. Your work is not
+            submitted automatically at the deadline.
           </p>
         </aside>
       </div>
       <ConfirmDialog
         open={confirmWithdraw}
-        title="Rút bài để sửa và nộp lại?"
-        description="Câu trả lời vừa nộp sẽ được giữ trong bản nháp. Bài này không còn được tính là đã nộp và điểm gợi ý cũ sẽ bị xóa. Bạn phải nộp lại trước hạn; lần nộp mới được tính vào số lượt giáo viên cho phép."
-        confirmLabel="Rút bài để sửa"
+        cancelLabel="Cancel"
+        helpText=""
+        title="Withdraw to edit and resubmit?"
+        description="Your answers will be restored to a draft. This attempt will no longer count as submitted and its suggested score will be cleared. Submit again before the deadline; the new submission counts toward your allowed attempts."
+        confirmLabel="Withdraw to edit"
         onConfirm={() => void withdraw()}
         onCancel={() => setConfirmWithdraw(false)}
       />
       <ConfirmDialog
         open={confirm}
-        title="Xác nhận nộp bài?"
-        description={`Bạn đã trả lời ${answered}/${data.questions.length} câu. Còn ${data.questions.length - answered} câu chưa trả lời. Sau khi nộp, bạn không sửa trực tiếp bài này.`}
-        confirmLabel="Xác nhận nộp"
+        cancelLabel="Continue working"
+        helpText=""
+        tone="primary"
+        title="Confirm submission?"
+        description={`You have answered ${answered}/${data.questions.length} questions. ${data.questions.length - answered} remain unanswered. You cannot edit this attempt directly after submitting.`}
+        confirmLabel="Confirm submission"
         onConfirm={() => void submit()}
         onCancel={() => setConfirm(false)}
       />

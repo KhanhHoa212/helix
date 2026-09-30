@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import type { Assignment } from "@/features/assignments/types";
 import { CheckCheck, History, Save } from "lucide-react";
 import {
   Button,
@@ -34,6 +36,11 @@ import type { FeedbackMessage, PagedResponse } from "@/shared/types/api";
 
 export default function GradingPage() {
   const [assignmentId, setAssignmentId] = useState("");
+  const [assignmentPage, setAssignmentPage] = useState(1);
+  const [assignmentSearch, setAssignmentSearch] = useState("");
+  const [selectedAssignment, setSelectedAssignment] = useState<
+    Assignment | undefined
+  >();
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selected, setSelected] = useState<Submission | null>(null);
@@ -48,8 +55,11 @@ export default function GradingPage() {
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
   const assignments = useApiResource(
     (signal) =>
-      assignmentsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
-    [],
+      assignmentsApi.list(
+        { pageNumber: assignmentPage, pageSize: 20, search: assignmentSearch },
+        { signal },
+      ),
+    [assignmentPage, assignmentSearch],
   );
   const submissions = useApiResource(
     (signal) =>
@@ -74,13 +84,10 @@ export default function GradingPage() {
         : Promise.resolve([]),
     [historyFor?.id],
   );
-  const selectedAssignment = useMemo(
-    () =>
-      pageItems(assignments.data).find(
-        (item) => String(item.id) === String(assignmentId),
-      ),
-    [assignments.data, assignmentId],
-  );
+  if (assignments.data && assignmentPage > pageCount(assignments.data))
+    setAssignmentPage(pageCount(assignments.data));
+  if (submissions.data && pageNumber > pageCount(submissions.data))
+    setPageNumber(pageCount(submissions.data));
   const openGrade = (submission: Submission) => {
     setSelected(submission);
     setForm({
@@ -201,15 +208,41 @@ export default function GradingPage() {
         description="Review submissions, grade work, correct grades with reasons, and return results."
       />
       <Section>
+        <Field label="Search assignments">
+          <input
+            value={assignmentSearch}
+            maxLength={200}
+            onChange={(e) => {
+              setAssignmentSearch(e.target.value);
+              setAssignmentPage(1);
+            }}
+          />
+        </Field>
+        {assignments.error && (
+          <ErrorState error={assignments.error} onRetry={assignments.reload} />
+        )}
         <Field label="Assignment">
           <select
             value={assignmentId}
             onChange={(event) => {
               setAssignmentId(event.target.value);
+              setSelectedAssignment(
+                pageItems(assignments.data).find(
+                  (item) => String(item.id) === event.target.value,
+                ),
+              );
               setPageNumber(1);
             }}
           >
             <option value="">Select an assignment</option>
+            {selectedAssignment &&
+              !pageItems(assignments.data).some(
+                (item) => item.id === selectedAssignment.id,
+              ) && (
+                <option value={selectedAssignment.id}>
+                  {selectedAssignment.className} · {selectedAssignment.title}
+                </option>
+              )}
             {pageItems(assignments.data).map((item) => (
               <option key={item.id} value={item.id}>
                 {item.className} · {item.title}
@@ -217,6 +250,14 @@ export default function GradingPage() {
             ))}
           </select>
         </Field>
+        <Pagination
+          disabled={assignments.loading || Boolean(assignments.error)}
+          page={assignmentPage}
+          totalPages={pageCount(assignments.data)}
+          totalCount={assignments.data?.totalCount}
+          pageSize={20}
+          onChange={setAssignmentPage}
+        />
         {!assignmentId ? (
           <EmptyState title="Select an assignment" />
         ) : submissions.loading ? (
@@ -273,10 +314,28 @@ export default function GradingPage() {
         }
       >
         <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
-          {selected?.exerciseSuggestedScore != null && <div className="col-span-full space-y-3 rounded-xl border border-line bg-surface-muted p-4">
-            <p className="text-sm"><strong>Điểm gợi ý phần chấm tự động: {selected.exerciseSuggestedScore}</strong>. Chưa gồm điểm tự luận. Giáo viên kiểm tra và nhập điểm chính thức; hệ thống không tự trả điểm.</p>
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-sans text-sm">{selected.textResponse}</pre>
-          </div>}
+          {selected?.exerciseSuggestedScore != null && (
+            <div className="col-span-full space-y-3 rounded-xl border border-line bg-surface-muted p-4">
+              <p className="text-sm">
+                <strong>
+                  Suggested auto-graded score: {selected.exerciseSuggestedScore}
+                </strong>
+                . Excludes essay scores. The teacher reviews and enters the
+                official grade; it is not released automatically.
+              </p>
+              <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-sans text-sm">
+                {selected.textResponse}
+              </pre>
+              <Link
+                className="text-brand-700 underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                to={`/mentor/assignments/${selected.assignmentId}/exercise`}
+              >
+                Open the exercise to review context, images and answer keys
+              </Link>
+            </div>
+          )}
           <Field label="Score" required>
             <input
               type="number"

@@ -57,6 +57,7 @@ AddOverride("Smtp:Password", "Smtp__Password", "SMTP_PASSWORD");
 AddOverride("Smtp:FromEmail", "Smtp__FromEmail", "SMTP_FROM_EMAIL");
 AddOverride("Smtp:FromName", "Smtp__FromName", "SMTP_FROM_NAME");
 AddOverride("Smtp:EnableSsl", "Smtp__EnableSsl", "SMTP_ENABLE_SSL");
+AddOverride("Smtp:CheckCertificateRevocation", "Smtp__CheckCertificateRevocation", "SMTP_CHECK_CERTIFICATE_REVOCATION");
 AddOverride("Smtp:TimeoutSeconds", "Smtp__TimeoutSeconds", "SMTP_TIMEOUT_SECONDS");
 
 if (inMemoryOverrides.Count > 0)

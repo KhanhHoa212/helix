@@ -44,8 +44,12 @@ public class SmtpEmailService : IEmailService
                 "SMTP email is not configured. Fill Smtp__* in backend/.env (see backend/.env.example).");
         }
 
+        var senderEmail = !string.IsNullOrWhiteSpace(_options.FromEmail) && !_options.FromEmail.EndsWith("@helix.local", StringComparison.OrdinalIgnoreCase)
+            ? _options.FromEmail
+            : (!string.IsNullOrWhiteSpace(_options.Username) && _options.Username.Contains('@') ? _options.Username : _options.FromEmail);
+
         var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(_options.FromName, _options.FromEmail));
+        message.From.Add(new MailboxAddress(_options.FromName, senderEmail));
         message.To.Add(MailboxAddress.Parse(to.Trim()));
         message.Subject = subject ?? string.Empty;
         message.Body = new TextPart("html") { Text = body ?? string.Empty };

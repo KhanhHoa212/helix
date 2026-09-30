@@ -382,6 +382,7 @@ function AppRoutes() {
         "/coordinator/classes/:classId/sessions",
         "/coordinator/classes/:classId/schedule",
         "/coordinator/classes/:classId/mentor",
+        "/coordinator/classes/:classId/students",
       ].map((path) => (
         <Route
           key={path}

@@ -52,21 +52,32 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
             throw new ConflictException("The batch has already been reviewed or changed. Refresh and try again.");
 
         var emails = batch.Rows.Select(row => row.Email.ToLower()).ToList();
-        var existingEmails = await _context.Users.AsNoTracking()
-            .Where(user => emails.Contains(user.Email.ToLower()))
-            .Select(user => user.Email.ToLower())
-            .ToListAsync(cancellationToken);
-        var existingEmailSet = existingEmails.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var existingUsersQuery = _context.Users
+            .Where(user => emails.Contains(user.Email.ToLower()));
+
+        var existingUsers = request.UpdateExistingProfiles
+            ? await existingUsersQuery.ToListAsync(cancellationToken)
+            : await existingUsersQuery.AsNoTracking().ToListAsync(cancellationToken);
+
+        var existingUserMap = existingUsers.ToDictionary(u => u.Email.ToLower(), StringComparer.OrdinalIgnoreCase);
 
         var now = new DateTimeOffset(_clock.UtcNow);
         var users = new List<User>(batch.Rows.Count);
+        var updatedCount = 0;
         foreach (var row in batch.Rows)
         {
             row.PendingEmail = null;
-            if (existingEmailSet.Contains(row.Email))
+            if (existingUserMap.TryGetValue(row.Email, out var existingUser))
             {
                 row.CreatedUser = null;
                 row.CreatedUserId = null;
+                if (request.UpdateExistingProfiles)
+                {
+                    if (!string.IsNullOrWhiteSpace(row.FullName)) existingUser.FullName = row.FullName;
+                    if (!string.IsNullOrWhiteSpace(row.Phone)) existingUser.Phone = row.Phone;
+                    existingUser.UpdatedAt = now;
+                    updatedCount++;
+                }
                 continue;
             }
 
@@ -104,7 +115,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
         batch.ReviewedAt = now;
         batch.RejectionReason = null;
         var skippedCount = batch.Rows.Count - users.Count;
-        _auditScope.Enrich(batch.Id.ToString(), $"Student accounts created: {users.Count}, skipped existing: {skippedCount}; status: Approved.");
+        _auditScope.Enrich(batch.Id.ToString(), $"Student accounts created: {users.Count}, skipped existing: {skippedCount} (profiles updated: {updatedCount}); status: Approved.");
         try
         {
             await _context.ExecuteInTransactionAsync(async transactionToken =>

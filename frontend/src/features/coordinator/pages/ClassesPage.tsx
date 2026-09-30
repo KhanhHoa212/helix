@@ -16,9 +16,10 @@ import { coordinatorRoutes } from "@/features/coordinator/routes";
  * Active class ID is taken from :classId URL param.
  * Sub-routes (/sessions, /schedule, /mentor) are mapped to the correct workspace tab.
  */
-function getInitialTab(pathname: string): "overview" | "setup" | "sessions" {
+function getInitialTab(pathname: string): "overview" | "setup" | "sessions" | "students" {
   if (pathname.endsWith("/sessions")) return "sessions";
   if (pathname.endsWith("/schedule") || pathname.endsWith("/mentor")) return "setup";
+  if (pathname.endsWith("/students")) return "students";
   return "overview";
 }
 

@@ -1,3 +1,4 @@
+using Helix.Application.Features.Enrollments.Commands.EnrollBatchStudents;
 using Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
 using Helix.Application.Features.StudentImports.Commands.CancelImportBatch;
 using Helix.Application.Features.StudentImports.Commands.RejectImportBatch;
@@ -15,9 +16,10 @@ using ValidationException = Helix.Application.Common.Exceptions.ValidationExcept
 
 namespace Helix.API.Controllers;
 
-public record ApproveStudentImportRequest(DateTimeOffset ExpectedUpdatedAt);
+public record ApproveStudentImportRequest(DateTimeOffset ExpectedUpdatedAt, bool UpdateExistingProfiles = false);
 public record RejectStudentImportRequest(DateTimeOffset ExpectedUpdatedAt, string RejectionReason);
 public record CancelStudentImportRequest(DateTimeOffset ExpectedUpdatedAt);
+public record EnrollBatchStudentsRequest(long ClassId, IReadOnlyList<long>? StudentUserIds = null);
 
 [Route("api/student-imports")]
 [Authorize(Policy = Policies.StudentImportsRead)]
@@ -72,7 +74,7 @@ public class StudentImportsController : BaseApiController
     [HttpPost("{id:long}/approve")]
     [Authorize(Policy = Policies.CoordinatorOrAbove)]
     public async Task<IActionResult> Approve(long id, [FromBody] ApproveStudentImportRequest request, CancellationToken cancellationToken)
-        => Ok(await _sender.Send(new ApproveImportBatchCommand(id, request.ExpectedUpdatedAt), cancellationToken));
+        => Ok(await _sender.Send(new ApproveImportBatchCommand(id, request.ExpectedUpdatedAt, request.UpdateExistingProfiles), cancellationToken));
 
     [HttpPost("{id:long}/reject")]
     [Authorize(Policy = Policies.CoordinatorOrAbove)]
@@ -83,4 +85,9 @@ public class StudentImportsController : BaseApiController
     [Authorize(Roles = Roles.HopeSchoolRepresentative)]
     public async Task<IActionResult> Cancel(long id, [FromBody] CancelStudentImportRequest request, CancellationToken cancellationToken)
         => Ok(await _sender.Send(new CancelImportBatchCommand(id, request.ExpectedUpdatedAt), cancellationToken));
+
+    [HttpPost("{id:long}/enroll")]
+    [Authorize(Policy = Policies.CoordinatorOrAbove)]
+    public async Task<IActionResult> Enroll(long id, [FromBody] EnrollBatchStudentsRequest request, CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new EnrollBatchStudentsCommand(id, request.ClassId, request.StudentUserIds), cancellationToken));
 }

@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowRight,
   Award,
-  CheckCircle2,
   Clock,
   FileCheck,
   ListChecks,
@@ -22,7 +21,6 @@ import Pagination from "@/components/common/Pagination";
 import { EmptyState, ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import {
-  pageCount,
   pageItems,
   useApiResource,
 } from "@/shared/hooks/useApiResource";

@@ -1,16 +1,28 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useMemo } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { UserPlus } from "lucide-react";
 import {
-  Badge,
+  UserPlus,
+  ArrowLeft,
+  RefreshCw,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Ban,
+  Download,
+  Search,
+  Copy,
+  Check,
+  Users,
+  UserCheck,
+  UserX,
+} from "lucide-react";
+import {
   Button,
   DataTable,
   Field,
   InlineNotice,
   Modal,
-  PageHeader,
-  buttonClassName,
 } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import {
@@ -23,7 +35,8 @@ import ImportRequestError from "@/features/student-imports/components/ImportRequ
 import { BatchEnrollModal } from "@/features/student-imports/components/BatchEnrollModal";
 import type { ImportBatchRow } from "@/features/student-imports/types";
 import { normalizeApiError } from "@/shared/api/apiError";
-import { formatDateTime } from "@/shared/utils/date";
+import { formatDateTime, fromNow } from "@/shared/utils/date";
+import { cn } from "@/shared/utils/cn";
 
 export default function ImportBatchDetailView({
   basePath,
@@ -35,9 +48,11 @@ export default function ImportBatchDetailView({
   const { id: routeId } = useParams();
   const id = Number(routeId);
   const location = useLocation();
+
   const query = useImportBatch(id);
   const mutation = useReviewImportBatch(id);
   const cancelMutation = useCancelImportBatch(id);
+
   const [dialog, setDialog] = useState<"approve" | "reject" | "cancel" | null>(
     null,
   );
@@ -46,21 +61,81 @@ export default function ImportBatchDetailView({
   const [enrollModalOpen, setEnrollModalOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [conflict, setConflict] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
+
+  // Table filters
+  const [rowSearch, setRowSearch] = useState("");
+  const [accountFilter, setAccountFilter] = useState<"all" | "new" | "skipped">(
+    "all",
+  );
+
   const actionInFlight = useRef(false);
+
   const state = location.state as { importListSearch?: unknown } | null;
   const listSearch =
     typeof state?.importListSearch === "string" &&
     state.importListSearch.startsWith("?")
       ? state.importListSearch
       : "";
-  const back = (
+
+  const backLink = (
     <Link
       to={`${basePath}${listSearch}`}
-      className={buttonClassName({ variant: "secondary" })}
+      className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 transition-colors hover:text-brand-900"
     >
-      Back to imports
+      <ArrowLeft className="h-4 w-4" />
+      <span>Back to import list</span>
     </Link>
   );
+
+  function copyToClipboard(text: string) {
+    void navigator.clipboard.writeText(text);
+    setCopiedEmail(text);
+    toast.success("Email copied to clipboard");
+    setTimeout(() => setCopiedEmail(null), 2000);
+  }
+
+  function exportCsvReport() {
+    if (!query.data) return;
+    const batch = query.data;
+    const headers = [
+      "Excel Row",
+      "Full Name",
+      "Email",
+      "Phone",
+      "Account Status",
+      "User ID",
+    ];
+
+    const rows = batch.rows.map((row) => [
+      row.sourceRowNumber,
+      `"${(row.fullName || "").replace(/"/g, '""')}"`,
+      `"${(row.email || "").replace(/"/g, '""')}"`,
+      `"${(row.phone || "").replace(/"/g, '""')}"`,
+      row.createdUserId
+        ? "New Account Created"
+        : batch.status === "Approved"
+          ? "Existing Account (Skipped)"
+          : batch.status,
+      row.createdUserId || "",
+    ]);
+
+    const csvContent =
+      "data:text/csv;charset=utf-8,\uFEFF" +
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute(
+      "download",
+      `student_import_batch_${batch.id}_report.csv`,
+    );
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    toast.success("CSV report exported successfully.");
+  }
 
   async function decide(action: "approve" | "reject") {
     const batch = query.data;
@@ -71,8 +146,12 @@ export default function ImportBatchDetailView({
       conflict
     )
       return;
-    if (action === "reject" && (!reason.trim() || reason.trim().length > 500))
+
+    if (action === "reject" && (!reason.trim() || reason.trim().length > 500)) {
+      toast.error("Please provide a rejection reason (max 500 characters).");
       return;
+    }
+
     actionInFlight.current = true;
     setError(null);
     try {
@@ -86,8 +165,8 @@ export default function ImportBatchDetailView({
       setReason("");
       toast.success(
         action === "approve"
-          ? "Import approved. Accounts created and duplicate emails skipped."
-          : "Import rejected. The representative can view your reason.",
+          ? "Import approved! Accounts created and duplicate emails skipped."
+          : "Import rejected. The representative can view your feedback.",
       );
     } catch (cause) {
       setError(cause);
@@ -110,6 +189,7 @@ export default function ImportBatchDetailView({
       conflict
     )
       return;
+
     actionInFlight.current = true;
     setError(null);
     try {
@@ -135,177 +215,498 @@ export default function ImportBatchDetailView({
     if (!result.isError) {
       setConflict(false);
       setError(null);
+      toast.success("Batch details updated.");
     }
   }
 
-  if (!Number.isSafeInteger(id) || id < 1)
+  const batch = query.data;
+  const busy = mutation.isPending || cancelMutation.isPending;
+
+  const createdCount = useMemo(
+    () => batch?.rows.filter((row) => row.createdUserId != null).length ?? 0,
+    [batch?.rows],
+  );
+
+  const skippedCount = useMemo(
+    () => (batch?.rows.length ?? 0) - createdCount,
+    [batch?.rows, createdCount],
+  );
+
+  const enrollableCount = useMemo(
+    () => (createdCount > 0 ? createdCount : (batch?.totalRecords ?? 0)),
+    [createdCount, batch?.totalRecords],
+  );
+
+  const filteredRows = useMemo(() => {
+    if (!batch) return [];
+    return batch.rows.filter((row) => {
+      if (accountFilter === "new" && !row.createdUserId) return false;
+      if (accountFilter === "skipped" && row.createdUserId) return false;
+      if (!rowSearch.trim()) return true;
+
+      const term = rowSearch.toLowerCase().trim();
+      return (
+        row.fullName?.toLowerCase().includes(term) ||
+        row.email?.toLowerCase().includes(term) ||
+        row.phone?.toLowerCase().includes(term) ||
+        String(row.sourceRowNumber).includes(term) ||
+        (row.createdUserId && String(row.createdUserId).includes(term))
+      );
+    });
+  }, [batch, accountFilter, rowSearch]);
+
+  if (!Number.isSafeInteger(id) || id < 1) {
     return (
       <div className="space-y-4">
-        {back}
+        {backLink}
         <ErrorState error={{ message: "This import batch does not exist." }} />
       </div>
     );
+  }
+
   if (query.isPending) return <LoadingState label="Loading import details…" />;
-  if (query.isError)
+
+  if (query.isError) {
     return (
       <div className="space-y-4">
-        {back}
+        {backLink}
         <ErrorState
           error={normalizeApiError(query.error)}
           onRetry={() => void query.refetch()}
         />
       </div>
     );
-  const batch = query.data;
-  const busy = mutation.isPending || cancelMutation.isPending;
-  const createdCount =
-    batch?.rows.filter((row) => row.createdUserId != null).length ?? 0;
-  const skippedCount = (batch?.rows.length ?? 0) - createdCount;
-  const enrollableCount =
-    createdCount > 0 ? createdCount : (batch?.totalRecords ?? 0);
+  }
+
+  if (!batch) return null;
 
   return (
-    <div className="space-y-5">
-      {back}
-      <PageHeader
-        eyebrow={`IMPORT #${batch.id}`}
-        title={batch.fileName || `Student import #${batch.id}`}
-        badge={<ImportBatchStatusBadge status={batch.status} />}
-        description={`${batch.totalRecords} students · Submitted by ${batch.submittedByName} on ${formatDateTime(batch.createdAt)}`}
-      />
-      {error && !dialog ? <ImportRequestError error={error} /> : null}
-      {conflict && (
-        <InlineNotice tone="warning" title="Review could not be completed">
-          This batch or its student data changed. Read the latest details and
-          resolve the reported conflict before trying again.
-        </InlineNotice>
-      )}
-      <div className="flex flex-wrap gap-3">
-        <Button
-          variant="secondary"
-          disabled={query.isFetching || busy}
-          onClick={() => void reload()}
-        >
-          Reload latest details
-        </Button>
-        {review && batch.status === "Pending" && (
-          <>
-            <Button
-              disabled={busy || conflict || query.isFetching}
-              onClick={() => {
-                setError(null);
-                setDialog("approve");
-              }}
-            >
-              Approve import
-            </Button>
+    <div className="mx-auto max-w-5xl space-y-6 pb-12">
+      {/* Back button */}
+      <div>{backLink}</div>
+
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 px-1">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-[24px] font-extrabold text-brand-950">
+              {batch.fileName || `Student Import #${batch.id}`}
+            </h1>
+            <ImportBatchStatusBadge status={batch.status} />
+          </div>
+          <p className="mt-1 text-[14px] text-ink-muted">
+            Submitted by {batch.submittedByName} {fromNow(batch.createdAt)} ({formatDateTime(batch.createdAt)}) · Total {batch.totalRecords} students
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="secondary"
+            icon={RefreshCw}
+            disabled={query.isFetching || busy}
+            onClick={() => void reload()}
+          >
+            {query.isFetching ? "Reloading…" : "Reload"}
+          </Button>
+
+          <Button
+            variant="secondary"
+            icon={Download}
+            onClick={exportCsvReport}
+          >
+            Export report
+          </Button>
+
+          {review && batch.status === "Pending" && (
+            <>
+              <Button
+                variant="primary"
+                icon={CheckCircle2}
+                disabled={busy || conflict || query.isFetching}
+                onClick={() => {
+                  setError(null);
+                  setDialog("approve");
+                }}
+              >
+                Approve import
+              </Button>
+              <Button
+                variant="danger"
+                icon={XCircle}
+                disabled={busy || conflict || query.isFetching}
+                onClick={() => {
+                  setError(null);
+                  setDialog("reject");
+                }}
+              >
+                Reject import
+              </Button>
+            </>
+          )}
+
+          {!review && batch.status === "Pending" && (
             <Button
               variant="danger"
+              icon={Ban}
               disabled={busy || conflict || query.isFetching}
               onClick={() => {
                 setError(null);
-                setDialog("reject");
+                setDialog("cancel");
               }}
             >
-              Reject import
+              Cancel submission
             </Button>
-          </>
-        )}
-        {!review && batch.status === "Pending" && (
-          <Button
-            variant="danger"
-            disabled={busy || conflict || query.isFetching}
-            onClick={() => {
-              setError(null);
-              setDialog("cancel");
-            }}
-          >
-            Cancel submission
-          </Button>
-        )}
-        {review && batch.status === "Approved" && (
-          <Button
-            disabled={busy || query.isFetching}
-            onClick={() => setEnrollModalOpen(true)}
-          >
-            <UserPlus className="mr-1.5 h-4 w-4" />
-            Enroll into class
-          </Button>
-        )}
+          )}
+
+          {review && batch.status === "Approved" && (
+            <Button
+              variant="primary"
+              icon={UserPlus}
+              disabled={busy || query.isFetching}
+              onClick={() => setEnrollModalOpen(true)}
+            >
+              Enroll into class
+            </Button>
+          )}
+        </div>
       </div>
-      {batch.status === "Pending" && (
-        <InlineNotice title="Awaiting review">
-          No student accounts have been created from this batch. The submitted
-          list is read-only.
+
+      {/* Conflict notice */}
+      {conflict && (
+        <InlineNotice tone="warning" title="Concurrency Conflict Detected">
+          This batch was updated by another administrator or background job.
+          Please review the refreshed details before proceeding.
         </InlineNotice>
       )}
+
+      {/* Top Metric Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-line bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between text-ink-muted">
+            <span className="text-xs font-semibold">Total Students</span>
+            <Users className="h-4 w-4 text-brand-600" />
+          </div>
+          <div className="mt-2 text-3xl font-extrabold text-ink">
+            {batch.totalRecords}
+          </div>
+          <span className="mt-1 block text-[11px] text-ink-subtle">
+            Rows submitted in Excel
+          </span>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/30 p-5 shadow-xs">
+          <div className="flex items-center justify-between text-emerald-800">
+            <span className="text-xs font-semibold">Accounts Created</span>
+            <UserCheck className="h-4 w-4 text-emerald-600" />
+          </div>
+          <div className="mt-2 text-3xl font-extrabold text-emerald-700">
+            {batch.status === "Approved" ? createdCount : 0}
+          </div>
+          <span className="mt-1 block text-[11px] text-emerald-600">
+            {batch.status === "Approved"
+              ? "New accounts awaiting activation"
+              : "Pending review approval"}
+          </span>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-surface-2 p-5 shadow-xs">
+          <div className="flex items-center justify-between text-ink-muted">
+            <span className="text-xs font-semibold">Existing Accounts</span>
+            <UserX className="h-4 w-4 text-ink-subtle" />
+          </div>
+          <div className="mt-2 text-3xl font-extrabold text-ink-muted">
+            {batch.status === "Approved" ? skippedCount : 0}
+          </div>
+          <span className="mt-1 block text-[11px] text-ink-subtle">
+            {batch.status === "Approved"
+              ? "Preserved & skipped gracefully"
+              : "Calculated upon approval"}
+          </span>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between text-ink-muted">
+            <span className="text-xs font-semibold">Batch Status</span>
+            <Clock className="h-4 w-4 text-brand-600" />
+          </div>
+          <div className="mt-2.5">
+            <ImportBatchStatusBadge status={batch.status} />
+          </div>
+          <span className="mt-2 block text-[11px] text-ink-subtle">
+            {batch.reviewedAt
+              ? `Reviewed ${fromNow(batch.reviewedAt)}`
+              : "Awaiting Coordinator decision"}
+          </span>
+        </div>
+      </div>
+
+      {/* Contextual Status Banner Card */}
       {batch.status === "Approved" && (
-        <InlineNotice tone="success" title="Import approved">
-          {skippedCount > 0
-            ? createdCount > 0
-              ? `${createdCount} new student accounts were created awaiting activation. ${skippedCount} students already had existing accounts and were skipped.`
-              : `All ${skippedCount} students in this batch already have existing accounts in the system. No duplicate accounts were created.`
-            : `All ${createdCount} student accounts were created awaiting activation. Students must activate their accounts; enrollment and class placement are handled separately by the Coordinator.`}
-        </InlineNotice>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-xs">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-emerald-950">
+                  Import Approved &amp; Accounts Dispatched
+                </h3>
+                <p className="mt-0.5 text-xs leading-relaxed text-emerald-800">
+                  {skippedCount > 0
+                    ? createdCount > 0
+                      ? `${createdCount} new student accounts were created with activation emails queued in the outbox. ${skippedCount} students already had active accounts and were safely skipped.`
+                      : `All ${skippedCount} students in this batch already have existing accounts in HELIX. No duplicate credentials were generated.`
+                    : `All ${createdCount} student accounts were generated. Activation emails with secure 72-hour single-use links have been queued via Outbox.`}
+                </p>
+                {batch.reviewedAt && (
+                  <p className="mt-1 text-[11px] text-emerald-700">
+                    Reviewed by <strong>{batch.reviewedByName || "Coordinator"}</strong> on{" "}
+                    {formatDateTime(batch.reviewedAt)}.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {review && (
+              <Button
+                variant="primary"
+                icon={UserPlus}
+                onClick={() => setEnrollModalOpen(true)}
+                className="shrink-0 shadow-xs"
+              >
+                Enroll into class
+              </Button>
+            )}
+          </div>
+        </div>
       )}
-      {batch.reviewedAt && (
-        <p className="text-sm text-ink-muted">
-          Reviewed by {batch.reviewedByName || "a reviewer"} on{" "}
-          {formatDateTime(batch.reviewedAt)}.
-        </p>
+
+      {batch.status === "Pending" && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+              <Clock className="h-5 w-5 animate-pulse" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-amber-950">
+                Awaiting Coordinator Approval
+              </h3>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Email addresses in this roster are temporarily reserved.
+                Accounts and activation tokens are only generated once approved
+                by a Coordinator or Admin.
+              </p>
+            </div>
+          </div>
+        </div>
       )}
+
       {batch.status === "Rejected" && (
-        <InlineNotice tone="danger" title="Reason for rejection">
-          {batch.rejectionReason || "No reason was provided."}
-        </InlineNotice>
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+              <XCircle className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-rose-950">
+                Import Request Rejected
+              </h3>
+              <p className="mt-0.5 text-xs text-rose-800">
+                Reviewer feedback:
+              </p>
+              <div className="mt-2 rounded-xl border border-rose-200/80 bg-white p-3 text-xs italic text-rose-900 shadow-2xs">
+                &ldquo;{batch.rejectionReason || "No specific feedback provided."}&rdquo;
+              </div>
+              {batch.reviewedAt && (
+                <p className="mt-2 text-[11px] text-rose-700">
+                  Reviewed by {batch.reviewedByName || "Coordinator"} on{" "}
+                  {formatDateTime(batch.reviewedAt)}.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
       )}
+
       {batch.status === "Cancelled" && (
-        <InlineNotice title="Submission cancelled">
-          This submission was cancelled by the representative. All pending email
-          reservations were released and no student accounts were created.
-        </InlineNotice>
+        <div className="rounded-2xl border border-slate-200 bg-slate-100/70 p-5 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-700">
+              <Ban className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Submission Cancelled
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-600">
+                This batch was retracted by the submitter. All reserved email
+                slots were released immediately and no student profiles were
+                persisted.
+              </p>
+            </div>
+          </div>
+        </div>
       )}
-      {!review &&
-        (batch.status === "Rejected" || batch.status === "Cancelled") && (
-          <Link className={buttonClassName()} to="/hope-school/import">
-            Upload a new list
-          </Link>
-        )}
-      <section
-        className="max-h-[32rem] overflow-auto rounded-xl border border-line bg-white"
-        aria-label="Submitted students"
-      >
-        <DataTable
-          rows={batch.rows}
-          rowKey="id"
-          columns={[
-            { key: "sourceRowNumber", label: "Excel row" },
-            { key: "fullName", label: "Full name" },
-            { key: "email", label: "Email" },
-            { key: "phone", label: "Phone", render: (row) => row.phone || "—" },
-            ...(batch.status === "Approved"
-              ? [
-                  {
-                    key: "createdUserId",
-                    label: "Account status",
-                    render: (row: ImportBatchRow) =>
-                      row.createdUserId ? (
-                        <span className="font-mono text-xs">
-                          Account #{row.createdUserId}
-                        </span>
+
+      {/* Student List Section */}
+      <section className="space-y-4 rounded-2xl border border-line bg-white p-6 shadow-xs">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-bold text-ink">
+              Student Roster ({batch.rows.length})
+            </h2>
+            <p className="text-xs text-ink-muted">
+              List of student records parsed from {batch.fileName || "uploaded file"}.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {batch.status === "Approved" && (
+              <div className="flex items-center gap-1 rounded-xl border border-line bg-surface-2 p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setAccountFilter("all")}
+                  className={cn(
+                    "rounded-lg px-2.5 py-1 font-semibold transition-colors",
+                    accountFilter === "all"
+                      ? "bg-white text-ink shadow-xs"
+                      : "text-ink-muted hover:text-ink",
+                  )}
+                >
+                  All ({batch.rows.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountFilter("new")}
+                  className={cn(
+                    "rounded-lg px-2.5 py-1 font-semibold transition-colors",
+                    accountFilter === "new"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "text-emerald-700 hover:bg-emerald-50",
+                  )}
+                >
+                  Created ({createdCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountFilter("skipped")}
+                  className={cn(
+                    "rounded-lg px-2.5 py-1 font-semibold transition-colors",
+                    accountFilter === "skipped"
+                      ? "bg-brand-800 text-white shadow-xs"
+                      : "text-ink-muted hover:bg-surface-2",
+                  )}
+                >
+                  Skipped ({skippedCount})
+                </button>
+              </div>
+            )}
+
+            <div className="relative min-w-[220px]">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-subtle" />
+              <input
+                type="search"
+                value={rowSearch}
+                onChange={(e) => setRowSearch(e.target.value)}
+                placeholder="Search students…"
+                className="h-9 w-full rounded-xl border border-line bg-white pl-9 pr-3 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Data Table */}
+        <div className="max-h-[34rem] overflow-auto rounded-xl border border-line bg-white shadow-xs">
+          <DataTable<ImportBatchRow>
+            rows={filteredRows}
+            rowKey="id"
+            emptyTitle="No matching student rows"
+            emptyText="Try changing your search terms or filter selection."
+            columns={[
+              {
+                key: "sourceRowNumber",
+                label: "Excel Row",
+                render: (row) => (
+                  <span className="font-mono text-xs font-semibold text-ink-muted">
+                    #{row.sourceRowNumber}
+                  </span>
+                ),
+              },
+              {
+                key: "fullName",
+                label: "Student Name",
+                render: (row) => (
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-xs font-bold text-brand-800">
+                      {row.fullName ? row.fullName.trim()[0].toUpperCase() : "?"}
+                    </div>
+                    <span className="font-semibold text-ink">
+                      {row.fullName}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                key: "email",
+                label: "Email Address",
+                render: (row) => (
+                  <div className="flex items-center gap-1.5 text-xs text-ink">
+                    <span>{row.email}</span>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(row.email)}
+                      className="rounded p-1 text-ink-subtle hover:bg-surface-2 hover:text-ink"
+                      title="Copy email"
+                    >
+                      {copiedEmail === row.email ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
                       ) : (
-                        <Badge tone="neutral">Existing account (Skipped)</Badge>
-                      ),
-                  },
-                ]
-              : []),
-          ]}
-        />
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </button>
+                  </div>
+                ),
+              },
+              {
+                key: "phone",
+                label: "Phone",
+                render: (row) => (
+                  <span className="text-xs text-ink-muted">
+                    {row.phone || "—"}
+                  </span>
+                ),
+              },
+              ...(batch.status === "Approved"
+                ? [
+                    {
+                      key: "createdUserId",
+                      label: "Account Status",
+                      render: (row: ImportBatchRow) =>
+                        row.createdUserId ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
+                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                            <span>User #{row.createdUserId}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                            <Ban className="h-3 w-3 text-ink-subtle" />
+                            <span>Existing (Skipped)</span>
+                          </span>
+                        ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </div>
       </section>
+
+      {/* Approve Modal */}
       <Modal
         open={dialog === "approve"}
-        title="Approve this student import?"
-        description="New accounts will be created for students not yet registered. Any student whose email already exists in the system will be skipped gracefully."
+        title="Approve Student Import Batch"
+        description="Verify the batch configuration before provisioning student credentials."
         onClose={busy ? undefined : () => setDialog(null)}
         footer={
           <>
@@ -316,8 +717,12 @@ export default function ImportBatchDetailView({
             >
               Cancel
             </Button>
-            <Button disabled={busy} onClick={() => void decide("approve")}>
-              {busy ? "Approving…" : "Confirm approval"}
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => void decide("approve")}
+            >
+              {busy ? "Approving batch…" : "Confirm & dispatch accounts"}
             </Button>
           </>
         }
@@ -325,29 +730,55 @@ export default function ImportBatchDetailView({
         {error ? (
           <ImportRequestError error={error} />
         ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-ink-muted">
-              Approve the submitted list of {batch.totalRecords} students.
-              Duplicate emails will be automatically skipped without causing
-              conflicts.
-            </p>
-            <label className="flex items-center gap-2 cursor-pointer text-sm text-ink">
+          <div className="space-y-4">
+            <div className="rounded-xl border border-line bg-surface-2 p-4 text-xs leading-relaxed text-ink-muted">
+              <p>
+                You are approving batch <strong>#{batch.id}</strong> (
+                {batch.totalRecords} students).
+              </p>
+              <ul className="mt-2 list-disc pl-4 space-y-1">
+                <li>
+                  Students who do not yet have an account will be created with
+                  the <strong>Student</strong> role.
+                </li>
+                <li>
+                  Activation emails with single-use tokens will be queued into
+                  the reliable Transactional Outbox.
+                </li>
+                <li>
+                  Students whose email already exists in the system will be
+                  skipped automatically without causing conflict errors.
+                </li>
+              </ul>
+            </div>
+
+            <label className="flex items-start gap-2.5 cursor-pointer rounded-xl border border-line p-3 hover:bg-surface-2 transition-colors">
               <input
                 type="checkbox"
                 checked={updateExistingProfiles}
                 onChange={(e) => setUpdateExistingProfiles(e.target.checked)}
                 disabled={busy}
-                className="h-4 w-4 rounded border-line text-brand-primary focus:ring-brand-primary"
+                className="mt-0.5 h-4 w-4 rounded border-line text-brand-700 focus:ring-brand-600"
               />
-              <span>Update profile info (phone/name) for students with existing accounts</span>
+              <div className="text-xs">
+                <span className="font-semibold text-ink">
+                  Update profile information for existing students
+                </span>
+                <p className="mt-0.5 text-ink-muted">
+                  If an email matches an existing student, overwrite their full
+                  name and phone number with values from this spreadsheet.
+                </p>
+              </div>
             </label>
           </div>
         )}
       </Modal>
+
+      {/* Reject Modal */}
       <Modal
         open={dialog === "reject"}
-        title="Reject student import"
-        description="Explain what the representative needs to correct. The submitted batch will remain in history."
+        title="Reject Student Import Request"
+        description="Provide feedback to the Hope School representative detailing why this batch cannot be approved."
         onClose={busy ? undefined : () => setDialog(null)}
         footer={
           <>
@@ -369,24 +800,50 @@ export default function ImportBatchDetailView({
         }
       >
         {error ? <ImportRequestError error={error} /> : null}
-        <Field
-          label="Rejection reason"
-          required
-          hint={`${reason.length}/500 characters`}
-        >
-          <textarea
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            maxLength={500}
-            rows={5}
-            disabled={busy}
-            className="w-full rounded-md border border-line bg-white p-3 text-sm text-ink"
-          />
-        </Field>
+        <div className="space-y-3">
+          <Field label="Rejection reason / Feedback" required>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Several students have invalid phone numbers, please verify and re-upload…"
+              maxLength={500}
+              rows={4}
+              disabled={busy}
+              className="w-full rounded-xl border border-line bg-white p-3 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
+            />
+            <div className="mt-1 flex items-center justify-between text-[11px] text-ink-subtle">
+              <span>Quick tags:</span>
+              <span>{reason.length}/500</span>
+            </div>
+          </Field>
+
+          {/* Quick preset chips */}
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              "Incorrect class cohort",
+              "Invalid email addresses",
+              "Missing full names",
+              "Duplicate file submission",
+            ].map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() =>
+                  setReason((prev) => (prev ? `${prev}. ${tag}` : tag))
+                }
+                className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:bg-surface hover:text-ink transition-colors"
+              >
+                + {tag}
+              </button>
+            ))}
+          </div>
+        </div>
       </Modal>
+
+      {/* Cancel Modal */}
       <Modal
         open={dialog === "cancel"}
-        title="Cancel this student submission?"
+        title="Cancel Student Submission?"
         description="Cancelling will release all pending email reservations immediately so you can submit a corrected list. This action cannot be undone."
         onClose={busy ? undefined : () => setDialog(null)}
         footer={
@@ -409,11 +866,14 @@ export default function ImportBatchDetailView({
         }
       >
         {error ? <ImportRequestError error={error} /> : null}
-        <p className="text-sm text-ink-muted">
-          Are you sure you want to cancel import #{batch.id} ({batch.totalRecords}{" "}
-          students)?
+        <p className="text-xs text-ink-muted leading-relaxed">
+          Are you sure you want to cancel student import batch{" "}
+          <strong>#{batch.id}</strong> ({batch.totalRecords} students)? All
+          reserved emails will be freed for re-submission.
         </p>
       </Modal>
+
+      {/* Batch Enroll Modal */}
       <BatchEnrollModal
         open={enrollModalOpen}
         onClose={() => setEnrollModalOpen(false)}
@@ -421,7 +881,7 @@ export default function ImportBatchDetailView({
         studentCount={enrollableCount}
         onSuccess={(result) => {
           toast.success(
-            `Successfully enrolled ${result.enrolledCount} students into ${result.className}! (${result.totalActiveInClass}/${result.classCapacity} seats filled)`
+            `Enrolled ${result.enrolledCount} students into ${result.className}! (${result.totalActiveInClass}/${result.classCapacity} seats filled)`,
           );
           void reload();
         }}

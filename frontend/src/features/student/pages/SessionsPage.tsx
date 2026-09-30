@@ -338,11 +338,47 @@ export default function SessionsPage() {
         </div>
       ) : (
         <EmptyState
-          title="No sessions found"
+          title={
+            searchTerm
+              ? "No sessions found"
+              : activeTab !== "all"
+              ? `No ${activeTab.toLowerCase()} sessions found`
+              : "No learning sessions scheduled yet"
+          }
           description={
             searchTerm
               ? "No sessions matched your search criteria."
-              : "No sessions currently found in this filter."
+              : activeTab !== "all"
+              ? "There are no sessions in this status category right now."
+              : "Once you are assigned to an active class, your weekly live lessons, Zoom/Meet links, and course materials will appear here."
+          }
+          action={
+            searchTerm ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearchTerm("");
+                  setPageNumber(1);
+                }}
+              >
+                Clear search
+              </Button>
+            ) : sessions.length === 0 ? (
+              <div className="flex flex-wrap justify-center gap-3 mt-2">
+                <Button
+                  variant="primary"
+                  onClick={() => navigate("/student/courses")}
+                >
+                  View courses
+                </Button>
+                <Button
+                  variant="light"
+                  onClick={() => navigate("/student/learning-profile")}
+                >
+                  Set up learning profile
+                </Button>
+              </div>
+            ) : undefined
           }
         />
       )}

@@ -1,13 +1,17 @@
 import {
   ArrowRight,
   BookOpen,
+  Calendar,
   CalendarDays,
   CheckCircle2,
   Clock3,
   Flame,
+  GraduationCap,
   Headphones,
   ListChecks,
   Sparkles,
+  Target,
+  Trophy,
   Video,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -24,8 +28,8 @@ export default function StudentDashboardPage() {
 
   const dashboardResource = useApiResource(async (signal) => {
     const [sessionsPage, assignmentsPage] = await Promise.all([
-      sessionsApi.list({ pageSize: 20 }, { signal }).catch(() => null),
-      assignmentsApi.list({ pageSize: 20 }, { signal }).catch(() => null),
+      sessionsApi.list({ pageSize: 50 }, { signal }).catch(() => null),
+      assignmentsApi.list({ pageSize: 50 }, { signal }).catch(() => null),
     ]);
 
     const sessions = pageItems<Session>(sessionsPage);
@@ -76,6 +80,30 @@ export default function StudentDashboardPage() {
   const completedCount = submittedAssignments.length;
   const progressPercent = totalAssignments > 0 ? Math.round((completedCount / totalAssignments) * 100) : 0;
 
+  // Session & Class statistics
+  const completedSessions = sessions.filter((s) => s.status === "Done").length;
+  const totalSessions = sessions.length;
+  const attendanceRate = totalSessions > 0 ? Math.round((completedSessions / totalSessions) * 100) : null;
+  const enrolledClassIds = new Set(sessions.map((s) => s.classId));
+  const enrolledClassesCount = enrolledClassIds.size;
+
+  // Grade statistics
+  const gradedAssignments = assignments.filter(
+    (a) => a.currentSubmission?.status === "Returned" && a.currentSubmission?.currentGrade,
+  );
+  let averageScore: number | null = null;
+  if (gradedAssignments.length > 0) {
+    const totalScorePercent = gradedAssignments.reduce((acc, curr) => {
+      const grade = curr.currentSubmission?.currentGrade;
+      const max = curr.maxScore || 100;
+      const score = grade?.score ?? 0;
+      return acc + (score / max) * 100;
+    }, 0);
+    averageScore = Math.round(totalScorePercent / gradedAssignments.length);
+  }
+
+  const isNewStudent = sessions.length === 0 && assignments.length === 0;
+
   // Format date helper for next session
   const nextSessionDate = nextSession
     ? new Date(nextSession.sessionDate)
@@ -91,132 +119,284 @@ export default function StudentDashboardPage() {
           <span className="text-[10px] font-extrabold tracking-[0.14em] text-brand-700">
             YOUR LEARNING DAY · OVERVIEW
           </span>
-          <h1 className="mb-3 mt-2 text-[clamp(32px,4vw,52px)] font-extrabold leading-[1.02] tracking-[-0.045em] text-ink">
-            Ready for your next step?
+          <h1 className="mb-3 mt-2 text-[clamp(28px,4vw,48px)] font-extrabold leading-[1.05] tracking-[-0.04em] text-ink">
+            {isNewStudent ? "Welcome to your English journey!" : "Ready for your next step?"}
           </h1>
-          <p className="m-0 max-w-[680px] text-sm leading-6 text-ink-muted">
-            Keep today's work simple: prepare, join your lesson, and finish one
-            meaningful activity.
+          <p className="m-0 max-w-[680px] text-xs sm:text-sm leading-6 text-ink-muted">
+            {isNewStudent
+              ? "Your account is ready. Explore your learning profile and curriculum while our team organizes your class."
+              : "Keep today's work simple: prepare, join your lesson, and finish one meaningful activity."}
           </p>
         </div>
-        <div className="flex min-w-[220px] items-center gap-3 rounded-lg border border-[#f0dc9d] bg-[var(--yellow-100)] px-4 py-3 text-[var(--yellow-800)] max-md:min-w-0">
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-white/80">
-            <Flame size={20} aria-hidden="true" />
+        <div className="flex min-w-[200px] items-center gap-3 rounded-lg border border-[#f0dc9d] bg-[var(--yellow-100)] px-4 py-3 text-[var(--yellow-800)] max-md:min-w-0">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/80">
+            {isNewStudent ? <Sparkles size={20} aria-hidden="true" /> : <Flame size={20} aria-hidden="true" />}
           </span>
           <span className="grid gap-0.5">
-            <strong className="text-sm">Active learner</strong>
+            <strong className="text-sm">{isNewStudent ? "New learner" : "Active learner"}</strong>
             <small className="text-[11px]">
-              {completedCount} assignment{completedCount === 1 ? "" : "s"} submitted
+              {isNewStudent ? "Onboarding in progress" : `${completedCount} assignment${completedCount === 1 ? "" : "s"} submitted`}
             </small>
           </span>
         </div>
       </header>
 
-      {/* Hero Session Card */}
-      <section className="grid min-h-[390px] grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)] overflow-hidden rounded-[12px] bg-brand-900 text-white shadow-[0_22px_48px_rgba(7,59,102,0.16)] max-lg:grid-cols-1">
-        <div className="relative isolate grid content-center overflow-hidden bg-[linear-gradient(135deg,#073b66_0%,#0b5d96_68%,#0d66ad_100%)] p-[clamp(30px,5vw,64px)] after:absolute after:-bottom-40 after:-right-24 after:-z-[1] after:h-80 after:w-80 after:rounded-full after:border after:border-white/10 after:content-['']">
-          <span className="inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.14em] text-[#bfe5fb]">
-            <i className="h-2 w-2 rounded-full bg-accent-500 shadow-[0_0_0_6px_rgba(255,135,84,0.14)]" />
-            {nextSession ? `NEXT SESSION · ${nextSession.className?.toUpperCase()}` : "ACTIVE PROGRAM · HOPE ENGLISH"}
-          </span>
-          <h2 className="mb-4 mt-5 max-w-[650px] text-[clamp(30px,3.8vw,52px)] font-extrabold leading-[1.05] tracking-[-0.04em] text-white">
-            {nextSession ? (
-              <>
-                Stay on track with{" "}
-                <em className="not-italic text-[#ff9b6c]">{nextSession.className}</em>.
-              </>
-            ) : (
-              <>
-                You're all caught up on{" "}
-                <em className="not-italic text-[#ff9b6c]">scheduled live classes</em>.
-              </>
-            )}
-          </h2>
-          <p className="m-0 max-w-[590px] text-sm leading-6 text-white/75">
-            {nextSession
-              ? `Your upcoming lesson with mentor ${nextSession.mentorName}. Check your materials before joining.`
-              : "Review your completed lessons, practice vocabulary, or submit pending assignments."}
-          </p>
-
-          <div className="my-6 flex flex-wrap gap-2">
-            {nextSession ? (
-              <>
-                <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
-                  <Clock3 size={15} /> {nextSession.startTime}–{nextSession.endTime}
-                </span>
-                <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
-                  <Video size={15} /> Online meeting
-                </span>
-                <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
-                  <Sparkles size={15} /> Mentor: {nextSession.mentorName}
-                </span>
-              </>
-            ) : (
-              <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
-                <CheckCircle2 size={15} /> {sessions.length} sessions total recorded
-              </span>
-            )}
+      {/* Quick Academic KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs">
+          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+            <GraduationCap size={20} />
           </div>
+          <div className="min-w-0">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-ink-subtle block truncate">
+              My Classes
+            </span>
+            <p className="text-base sm:text-lg font-extrabold text-ink leading-tight">
+              {enrolledClassesCount} {enrolledClassesCount === 1 ? "Class" : "Classes"}
+            </p>
+          </div>
+        </div>
 
-          <div className="flex flex-wrap gap-2">
-            {nextSession?.meetingLink ? (
-              <Button
-                onClick={() =>
-                  window.open(nextSession.meetingLink || undefined, "_blank", "noopener,noreferrer")
-                }
-              >
-                Join meeting <Video size={16} />
-              </Button>
-            ) : (
-              <Button onClick={() => navigate("/student/sessions")}>
-                View sessions <ArrowRight size={16} />
-              </Button>
-            )}
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs">
+          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-[var(--yellow-100)] text-[var(--yellow-800)]">
+            <Calendar size={20} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-ink-subtle block truncate">
+              Attendance
+            </span>
+            <p className="text-base sm:text-lg font-extrabold text-ink leading-tight">
+              {attendanceRate !== null ? `${attendanceRate}%` : "No sessions"}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs">
+          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+            <ListChecks size={20} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-ink-subtle block truncate">
+              Assignments
+            </span>
+            <p className="text-base sm:text-lg font-extrabold text-ink leading-tight">
+              {completedCount}/{totalAssignments}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs">
+          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-700">
+            <Trophy size={20} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-ink-subtle block truncate">
+              Average Grade
+            </span>
+            <p className="text-base sm:text-lg font-extrabold text-ink leading-tight">
+              {averageScore !== null ? `${averageScore}%` : "No grades yet"}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Onboarding Welcome Card for New / Unassigned Learners */}
+      {isNewStudent && (
+        <section className="rounded-xl border border-brand-200 bg-gradient-to-br from-brand-50/70 via-white to-brand-50/40 p-5 sm:p-7 shadow-xs space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-brand-100 pb-5">
+            <div className="space-y-1.5 max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold tracking-widest uppercase text-brand-700">
+                <Sparkles size={14} /> Welcome to Helix · Hope English Initiative
+              </span>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-ink leading-tight">
+                Let's get your learning journey started!
+              </h2>
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                Your account is active. Academic coordinators are currently assigning your class based on your learning profile and schedule. Complete the steps below to make sure you're ready for your first lesson.
+              </p>
+            </div>
             <Button
-              variant="light"
-              icon={Headphones}
-              onClick={() => navigate("/student/courses")}
+              variant="primary"
+              icon={Target}
+              onClick={() => navigate("/student/learning-profile")}
+              className="shrink-0"
             >
-              My courses
+              Set up learning profile
             </Button>
           </div>
-        </div>
 
-        <div className="relative min-h-[330px] overflow-hidden">
-          <img
-            className="h-full w-full object-cover"
-            src="/assets/student/english-class-hero.jpg"
-            alt="Learners practising English together"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-brand-950/70 via-transparent to-brand-950/10" />
-          <div className="absolute left-5 top-5 grid min-w-[86px] place-items-center rounded-lg bg-white/95 px-4 py-3 text-brand-900 shadow-md">
-            <span className="text-[9px] font-extrabold tracking-widest text-accent-700">
-              {monthStr}
-            </span>
-            <strong className="text-4xl leading-none">{dayStr}</strong>
-            <small className="mt-1 text-[9px] font-bold">{weekdayStr}</small>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-lg border border-line bg-white p-4 space-y-2 flex flex-col justify-between">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-brand-700 font-bold text-xs uppercase tracking-wider">
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-100 text-brand-800 text-[11px]">1</span>
+                  Learning Profile
+                </div>
+                <h3 className="text-sm font-extrabold text-ink">Set your preferences</h3>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  Tell us your preferred learning days, device availability, and target skills so we can match you accurately.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="light"
+                icon={ArrowRight}
+                onClick={() => navigate("/student/learning-profile")}
+                className="w-full mt-2"
+              >
+                Open profile
+              </Button>
+            </div>
+
+            <div className="rounded-lg border border-line bg-white p-4 space-y-2 flex flex-col justify-between">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-accent-700 font-bold text-xs uppercase tracking-wider">
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-accent-100 text-accent-800 text-[11px]">2</span>
+                  Curriculum
+                </div>
+                <h3 className="text-sm font-extrabold text-ink">Explore course catalog</h3>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  Browse Hope School English curriculum modules, vocabulary, and communication skills you will master.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="light"
+                icon={BookOpen}
+                onClick={() => navigate("/student/courses")}
+                className="w-full mt-2"
+              >
+                Browse courses
+              </Button>
+            </div>
+
+            <div className="rounded-lg border border-line bg-white p-4 space-y-2 flex flex-col justify-between">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs uppercase tracking-wider">
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-emerald-800 text-[11px]">3</span>
+                  Class Assignment
+                </div>
+                <h3 className="text-sm font-extrabold text-ink">Live class placement</h3>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  Once assigned by the coordinator, your class schedule, assigned mentor, and live meeting links will appear right here.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-emerald-800 font-semibold bg-emerald-50 px-3 py-2 rounded-md border border-emerald-100 mt-2">
+                <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                <span>Pending coordinator matching</span>
+              </div>
+            </div>
           </div>
-          <div className="absolute inset-x-5 bottom-5 grid grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-white/20 bg-brand-950/90 p-3 text-white backdrop-blur-sm max-sm:grid-cols-[42px_minmax(0,1fr)]">
-            <span className="grid h-[42px] w-[42px] place-items-center rounded-full bg-brand-100 text-xs font-extrabold text-brand-900">
-              {nextSession?.mentorName ? nextSession.mentorName.slice(0, 2).toUpperCase() : "HP"}
+        </section>
+      )}
+
+      {/* Hero Session Card */}
+      {!isNewStudent && (
+        <section className="grid min-h-[360px] grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(320px,0.95fr)] overflow-hidden rounded-[12px] bg-brand-900 text-white shadow-[0_22px_48px_rgba(7,59,102,0.16)]">
+          <div className="relative isolate grid content-center overflow-hidden bg-[linear-gradient(135deg,#073b66_0%,#0b5d96_68%,#0d66ad_100%)] p-6 sm:p-8 lg:p-12 after:absolute after:-bottom-40 after:-right-24 after:-z-[1] after:h-80 after:w-80 after:rounded-full after:border after:border-white/10 after:content-['']">
+            <span className="inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.14em] text-[#bfe5fb]">
+              <i className="h-2 w-2 rounded-full bg-accent-500 shadow-[0_0_0_6px_rgba(255,135,84,0.14)]" />
+              {nextSession ? `NEXT SESSION · ${nextSession.className?.toUpperCase()}` : "ACTIVE PROGRAM · HOPE ENGLISH"}
             </span>
-            <span className="grid gap-0.5">
-              <strong className="text-xs">
-                {nextSession ? nextSession.mentorName : "Hope School Mentor"}
-              </strong>
-              <small className="text-[10px] text-white/60">
-                {nextSession ? nextSession.className : "English Mentorship"}
-              </small>
-            </span>
-            <b className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1.5 text-[9px] text-emerald-200 max-sm:col-start-2 max-sm:w-fit">
-              <i className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Ready
-            </b>
+            <h2 className="mb-4 mt-5 max-w-[650px] text-[clamp(26px,3.8vw,48px)] font-extrabold leading-[1.05] tracking-[-0.04em] text-white">
+              {nextSession ? (
+                <>
+                  Stay on track with{" "}
+                  <em className="not-italic text-[#ff9b6c]">{nextSession.className}</em>.
+                </>
+              ) : (
+                <>
+                  You're all caught up on{" "}
+                  <em className="not-italic text-[#ff9b6c]">scheduled live classes</em>.
+                </>
+              )}
+            </h2>
+            <p className="m-0 max-w-[590px] text-xs sm:text-sm leading-6 text-white/75">
+              {nextSession
+                ? `Your upcoming lesson with mentor ${nextSession.mentorName}. Check your materials before joining.`
+                : "Review your completed lessons, practice vocabulary, or submit pending assignments."}
+            </p>
+
+            <div className="my-6 flex flex-wrap gap-2">
+              {nextSession ? (
+                <>
+                  <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                    <Clock3 size={15} /> {nextSession.startTime}–{nextSession.endTime}
+                  </span>
+                  <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                    <Video size={15} /> Online meeting
+                  </span>
+                  <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                    <Sparkles size={15} /> Mentor: {nextSession.mentorName}
+                  </span>
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                  <CheckCircle2 size={15} /> {sessions.length} sessions total recorded
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {nextSession?.meetingLink ? (
+                <Button
+                  onClick={() =>
+                    window.open(nextSession.meetingLink || undefined, "_blank", "noopener,noreferrer")
+                  }
+                >
+                  Join meeting <Video size={16} />
+                </Button>
+              ) : (
+                <Button onClick={() => navigate("/student/sessions")}>
+                  View sessions <ArrowRight size={16} />
+                </Button>
+              )}
+              <Button
+                variant="light"
+                icon={Headphones}
+                onClick={() => navigate("/student/courses")}
+              >
+                My courses
+              </Button>
+            </div>
           </div>
-        </div>
-      </section>
+
+          <div className="relative min-h-[260px] sm:min-h-[320px] overflow-hidden">
+            <img
+              className="h-full w-full object-cover"
+              src="/assets/student/english-class-hero.jpg"
+              alt="Learners practising English together"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-brand-950/70 via-transparent to-brand-950/10" />
+            <div className="absolute left-4 top-4 sm:left-5 sm:top-5 grid min-w-[76px] sm:min-w-[86px] place-items-center rounded-lg bg-white/95 px-3 py-2 sm:px-4 sm:py-3 text-brand-900 shadow-md">
+              <span className="text-[9px] font-extrabold tracking-widest text-accent-700">
+                {monthStr}
+              </span>
+              <strong className="text-3xl sm:text-4xl leading-none">{dayStr}</strong>
+              <small className="mt-1 text-[9px] font-bold">{weekdayStr}</small>
+            </div>
+            <div className="absolute inset-x-4 bottom-4 sm:inset-x-5 sm:bottom-5 grid grid-cols-[40px_minmax(0,1fr)_auto] sm:grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-2.5 sm:gap-3 rounded-lg border border-white/20 bg-brand-950/90 p-2.5 sm:p-3 text-white backdrop-blur-sm max-sm:grid-cols-[40px_minmax(0,1fr)]">
+              <span className="grid h-10 w-10 sm:h-[42px] sm:w-[42px] place-items-center rounded-full bg-brand-100 text-xs font-extrabold text-brand-900">
+                {nextSession?.mentorName ? nextSession.mentorName.slice(0, 2).toUpperCase() : "HP"}
+              </span>
+              <span className="grid gap-0.5">
+                <strong className="text-xs truncate">
+                  {nextSession ? nextSession.mentorName : "Hope School Mentor"}
+                </strong>
+                <small className="text-[10px] text-white/60 truncate">
+                  {nextSession ? nextSession.className : "English Mentorship"}
+                </small>
+              </span>
+              <b className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[9px] text-emerald-200 max-sm:col-start-2 max-sm:w-fit">
+                <i className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Ready
+              </b>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Priorities and Schedule Split */}
-      <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] gap-5 max-lg:grid-cols-1">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] gap-5">
         {/* Today's Priorities */}
         <section
           className="rounded-lg border border-line bg-white p-5 shadow-sm"
@@ -346,9 +526,12 @@ export default function StudentDashboardPage() {
             ))}
 
             {sessions.length === 0 && (
-              <p className="text-xs text-ink-muted italic py-4">
-                No scheduled sessions found in your timetable.
-              </p>
+              <div className="py-6 px-3 text-center space-y-2">
+                <CalendarDays size={26} className="mx-auto text-ink-subtle" />
+                <p className="text-xs text-ink-muted">
+                  No scheduled sessions yet. Your timetable will appear here once your class is assigned.
+                </p>
+              </div>
             )}
           </div>
         </section>

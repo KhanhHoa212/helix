@@ -331,10 +331,18 @@ export default function StudentGradesPage() {
         <DataTable columns={columns} rows={filteredAssignments} />
       ) : (
         <EmptyState
-          title="No assignments found"
+          title={
+            searchTerm
+              ? "No assignments found"
+              : assignments.length === 0
+              ? "No grades recorded yet"
+              : "No assignments match this filter"
+          }
           description={
             searchTerm
               ? "No assignments matched your search criteria."
+              : assignments.length === 0
+              ? "Your scores and mentor evaluation feedback will appear here as you submit coursework and your mentor completes grading."
               : "No assignments match the selected filter category."
           }
           action={
@@ -345,6 +353,21 @@ export default function StudentGradesPage() {
               >
                 Clear search
               </Button>
+            ) : assignments.length === 0 ? (
+              <div className="flex flex-wrap justify-center gap-3 mt-2">
+                <Button
+                  variant="primary"
+                  onClick={() => navigate("/student/assignments")}
+                >
+                  View assignments
+                </Button>
+                <Button
+                  variant="light"
+                  onClick={() => navigate("/student/courses")}
+                >
+                  Browse classes & courses
+                </Button>
+              </div>
             ) : (
               <Button
                 variant="secondary"

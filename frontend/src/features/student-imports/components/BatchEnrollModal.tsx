@@ -1,11 +1,11 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { Button, Field, InlineNotice, Modal } from "@/components/ui";
-import { classesApi } from "@/features/coordinator/api/classesApi";
-import { studentImportsApi } from "@/features/student-imports/api/studentImportsApi";
+import { enrollmentsApi } from "@/features/enrollments/api/enrollmentsApi";
 import type { BatchEnrollmentResult } from "@/features/enrollments/types";
+import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import { normalizeApiError } from "@/shared/api/apiError";
-import { useApiResource } from "@/shared/hooks/useApiResource";
 
 interface BatchEnrollModalProps {
   open: boolean;
@@ -26,14 +26,11 @@ export function BatchEnrollModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const classesQuery = useApiResource(
-    (signal) => classesApi.list({ pageSize: 100 }, { signal }),
-    [],
-    {
-      enabled: open,
-      queryKey: ["batch-enroll-available-classes"],
-    },
-  );
+  const classesQuery = useQuery({
+    queryKey: ["batch-enroll-available-classes"],
+    queryFn: ({ signal }) => lookupsApi.classes({ pageSize: 100 }, { signal }),
+    enabled: open,
+  });
 
   const availableClasses = (classesQuery.data?.items ?? []).filter(
     (c) => c.status !== "Completed" && (c.status as string) !== "Archived",
@@ -58,7 +55,7 @@ export function BatchEnrollModal({
     setError(null);
 
     try {
-      const result = await studentImportsApi.enroll(batchId, {
+      const result = await enrollmentsApi.enrollBatchStudents(batchId, {
         classId: activeClassId,
       });
       onSuccess(result);
@@ -75,7 +72,7 @@ export function BatchEnrollModal({
     <Modal
       open={open}
       title="Enroll batch students into class"
-      description={`Enroll all ${studentCount} students from this import batch into an active class.`}
+      description={`Enroll ${studentCount} student${studentCount === 1 ? "" : "s"} from this import batch into an active class.`}
       onClose={submitting ? undefined : handleClose}
       footer={
         <>
@@ -85,7 +82,7 @@ export function BatchEnrollModal({
           <Button
             disabled={
               submitting ||
-              classesQuery.loading ||
+              classesQuery.isLoading ||
               !activeClassId ||
               isOverCapacity
             }
@@ -93,7 +90,7 @@ export function BatchEnrollModal({
           >
             {submitting
               ? "Enrolling…"
-              : `Confirm enrollment (${studentCount} students)`}
+              : `Confirm enrollment (${studentCount} student${studentCount === 1 ? "" : "s"})`}
           </Button>
         </>
       }
@@ -105,7 +102,7 @@ export function BatchEnrollModal({
           </InlineNotice>
         )}
 
-        {classesQuery.loading ? (
+        {classesQuery.isLoading ? (
           <p className="text-sm text-ink-muted">Loading available classes…</p>
         ) : availableClasses.length === 0 ? (
           <InlineNotice tone="warning" title="No active classes available">
@@ -169,9 +166,9 @@ export function BatchEnrollModal({
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                       Class capacity exceeded! Only {remainingSlots} seat(s)
-                      available, but this batch has {studentCount} students.
-                      Please select another class with sufficient capacity or
-                      increase this class&apos;s capacity.
+                      available, but this batch has {studentCount} student(s) to
+                      enroll. Please select another class with sufficient
+                      capacity or increase this class&apos;s capacity.
                     </span>
                   </div>
                 ) : (
@@ -179,7 +176,7 @@ export function BatchEnrollModal({
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
                     <span>
                       Capacity verified: Sufficient space available for all{" "}
-                      {studentCount} students.
+                      {studentCount} student(s).
                     </span>
                   </div>
                 )}
@@ -191,3 +188,4 @@ export function BatchEnrollModal({
     </Modal>
   );
 }
+

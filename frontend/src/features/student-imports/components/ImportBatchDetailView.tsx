@@ -161,6 +161,8 @@ export default function ImportBatchDetailView({
   const createdCount =
     batch?.rows.filter((row) => row.createdUserId != null).length ?? 0;
   const skippedCount = (batch?.rows.length ?? 0) - createdCount;
+  const enrollableCount =
+    createdCount > 0 ? createdCount : (batch?.totalRecords ?? 0);
 
   return (
     <div className="space-y-5">
@@ -416,7 +418,7 @@ export default function ImportBatchDetailView({
         open={enrollModalOpen}
         onClose={() => setEnrollModalOpen(false)}
         batchId={batch.id}
-        studentCount={batch.totalRecords}
+        studentCount={enrollableCount}
         onSuccess={(result) => {
           toast.success(
             `Successfully enrolled ${result.enrolledCount} students into ${result.className}! (${result.totalActiveInClass}/${result.classCapacity} seats filled)`

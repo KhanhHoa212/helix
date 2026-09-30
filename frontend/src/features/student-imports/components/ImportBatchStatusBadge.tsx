@@ -13,7 +13,9 @@ export default function ImportBatchStatusBadge({
           ? "success"
           : status === "Rejected"
             ? "danger"
-            : "warning"
+            : status === "Cancelled"
+              ? "neutral"
+              : "warning"
       }
     >
       {status}

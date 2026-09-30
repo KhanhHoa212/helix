@@ -61,4 +61,22 @@ public class StudentImportsControllerTests
 
         Assert.Same(preview, Assert.IsType<OkObjectResult>(result).Value);
     }
+
+    [Fact]
+    public async Task Cancel_SendsCancelCommandToMediator()
+    {
+        var sender = new Mock<ISender>();
+        var time = DateTimeOffset.UtcNow;
+        var controller = new StudentImportsController(sender.Object);
+        var responseDto = new Helix.Application.Features.StudentImports.DTOs.ImportBatchDetailDto(
+            1, null, Helix.Domain.Enums.ImportBatchStatus.Cancelled, 5, 42, "Rep", time, time, null, null, null, null, []);
+        sender.Setup(s => s.Send(It.Is<Helix.Application.Features.StudentImports.Commands.CancelImportBatch.CancelImportBatchCommand>(
+            c => c.BatchId == 1 && c.ExpectedUpdatedAt == time), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(responseDto);
+
+        var result = await controller.Cancel(1, new CancelStudentImportRequest(time), CancellationToken.None);
+
+        var okResult = Assert.IsType<OkObjectResult>(result);
+        Assert.Same(responseDto, okResult.Value);
+    }
 }

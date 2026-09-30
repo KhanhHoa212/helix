@@ -19,7 +19,12 @@ import {
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
 
-const statuses: ImportBatchStatus[] = ["Pending", "Approved", "Rejected"];
+const statuses: ImportBatchStatus[] = [
+  "Pending",
+  "Approved",
+  "Rejected",
+  "Cancelled",
+];
 const controlClass =
   "min-h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-ink";
 

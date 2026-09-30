@@ -69,4 +69,13 @@ export const studentImportsApi = {
         rejectionReason,
       })
     ).data,
+  cancel: async (
+    id: number,
+    expectedUpdatedAt: string,
+  ): Promise<ImportBatchDetail> =>
+    (
+      await client.post<ImportBatchDetail>(`${root}/${id}/cancel`, {
+        expectedUpdatedAt,
+      })
+    ).data,
 };

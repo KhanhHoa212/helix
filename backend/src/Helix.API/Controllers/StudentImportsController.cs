@@ -1,4 +1,5 @@
 using Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
+using Helix.Application.Features.StudentImports.Commands.CancelImportBatch;
 using Helix.Application.Features.StudentImports.Commands.RejectImportBatch;
 using Helix.Application.Features.StudentImports.Commands.SubmitImportBatch;
 using Helix.Application.Features.StudentImports.Queries.GenerateStudentImportTemplate;
@@ -16,6 +17,7 @@ namespace Helix.API.Controllers;
 
 public record ApproveStudentImportRequest(DateTimeOffset ExpectedUpdatedAt);
 public record RejectStudentImportRequest(DateTimeOffset ExpectedUpdatedAt, string RejectionReason);
+public record CancelStudentImportRequest(DateTimeOffset ExpectedUpdatedAt);
 
 [Route("api/student-imports")]
 [Authorize(Policy = Policies.StudentImportsRead)]
@@ -76,4 +78,9 @@ public class StudentImportsController : BaseApiController
     [Authorize(Policy = Policies.CoordinatorOrAbove)]
     public async Task<IActionResult> Reject(long id, [FromBody] RejectStudentImportRequest request, CancellationToken cancellationToken)
         => Ok(await _sender.Send(new RejectImportBatchCommand(id, request.ExpectedUpdatedAt, request.RejectionReason), cancellationToken));
+
+    [HttpPost("{id:long}/cancel")]
+    [Authorize(Roles = Roles.HopeSchoolRepresentative)]
+    public async Task<IActionResult> Cancel(long id, [FromBody] CancelStudentImportRequest request, CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new CancelImportBatchCommand(id, request.ExpectedUpdatedAt), cancellationToken));
 }

@@ -77,4 +77,28 @@ public class UpdateProgramCommandHandlerTests
         // Act & Assert
         await Assert.ThrowsAsync<NotFoundException>(() => handler.Handle(command, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Handle_WhenProgramIsArchived_ThrowsConflictException()
+    {
+        var program = new Program { Id = 5, Status = ProgramStatus.Archived };
+        _contextMock.SetupGet(item => item.Programs)
+            .Returns(new List<Program> { program }.BuildMockDbSet().Object);
+        var handler = new UpdateProgramCommandHandler(_contextMock.Object);
+        var command = new UpdateProgramCommand(
+            program.Id,
+            "Archived program",
+            null,
+            ProgramStatus.Draft,
+            null,
+            null,
+            null);
+
+        await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        _contextMock.Verify(
+            item => item.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
 }

@@ -70,5 +70,5 @@ export function useNotificationHub() {
       }
       connectionRef.current = null;
     };
-  }, [user, queryClient]);
+  }, [user, queryClient, navigate]);
 }

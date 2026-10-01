@@ -127,6 +127,40 @@ public class SetupPasswordCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WithValidToken_ForHopeSchoolRepresentative_CreatesWelcomeNotificationWithHopeSchoolLink()
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 3,
+            FullName = "Le Van Rep",
+            Email = "rep@helix.local",
+            Role = UserRole.HopeSchoolRepresentative,
+            Status = UserStatus.Pending,
+            ActivationToken = "rep_token",
+            ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+        };
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var command = new SetupPasswordCommand("rep_token", "MyNewPassword123!");
+
+        // Act
+        var result = await _handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Success);
+        var welcomeNotif = Assert.Single(notifications);
+        Assert.Equal("/hope-school", welcomeNotif.LinkUrl);
+    }
+
+    [Fact]
     public async Task Handle_WhenTokenNotFound_ReturnsFailure()
     {
         // Arrange

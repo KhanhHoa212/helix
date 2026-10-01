@@ -240,6 +240,6 @@ public class CreateUserCommandHandlerTests
         Assert.Single(notifications);
         var notif = notifications[0];
         Assert.Equal("Chào mừng bạn đến với HELIX!", notif.Title);
-        Assert.Equal("/hope-school", notif.LinkUrl);
+        Assert.Equal("/hope-school-rep", notif.LinkUrl);
     }
 }

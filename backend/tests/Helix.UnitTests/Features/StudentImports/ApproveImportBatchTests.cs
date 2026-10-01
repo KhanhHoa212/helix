@@ -255,7 +255,7 @@ public class ApproveImportBatchTests
         var outboxJob = Assert.Single(fixture.OutboxJobs);
         Assert.Equal("student10@example.com", outboxJob.ToEmail);
         Assert.Equal(OutboxEmailStatus.Pending, outboxJob.Status);
-        Assert.Contains("first-login?token=", outboxJob.Body);
+        Assert.Contains("auth/setup-password?token=", outboxJob.Body);
         Assert.Equal(0, outboxJob.RetryCount);
         fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Once);
     }

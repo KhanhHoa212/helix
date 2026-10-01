@@ -44,7 +44,7 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         var pendingJobs = await context.OutboxEmailJobs
             .Where(job => job.Status == OutboxEmailStatus.Pending && job.RetryCount < 3)
             .OrderBy(job => job.CreatedAt)
-            .Take(20)
+            .Take(100)
             .ToListAsync(cancellationToken);
 
         if (pendingJobs.Count == 0)
@@ -80,7 +80,7 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
             // Polite delay between outbound SMTP emails to avoid connection floods and SMTP throttling
             if (!cancellationToken.IsCancellationRequested)
             {
-                await Task.Delay(100, cancellationToken);
+                await Task.Delay(50, cancellationToken);
             }
         }
 

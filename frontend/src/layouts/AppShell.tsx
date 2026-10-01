@@ -27,6 +27,7 @@ import {
 import BrandLogo from "@/components/common/BrandLogo";
 import { useQuery } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
+import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UserRole } from "@/features/auth/types";
 import { cn } from "@/shared/utils/cn";
@@ -172,6 +173,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       ) || nav[0],
     [location.pathname, nav, role],
   );
+
+  useNotificationHub();
 
   const { data: unreadNotificationsCount = 0 } = useQuery({
     queryKey: ["notifications", "unread-count"],

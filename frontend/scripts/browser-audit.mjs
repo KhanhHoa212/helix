@@ -219,9 +219,9 @@ try {
     "/student/learning-profile",
     "/student/sessions",
     "/student/assignments",
-    "/hope-school",
-    "/hope-school/import",
-    "/hope-school/import/history",
+    "/hope-school-rep",
+    "/hope-school-rep/import",
+    "/hope-school-rep/import/history",
   ];
   const allViewports = [
     { width: 1440, height: 900 },

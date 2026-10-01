@@ -57,6 +57,17 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
         };
 
         _context.Users.Add(user);
+        var now = DateTimeOffset.UtcNow;
+        _context.Notifications?.Add(new Notification
+        {
+            User = user,
+            Type = NotificationType.System,
+            Title = "Chào mừng bạn đến với HELIX!",
+            Content = $"Xin chào {user.FullName}, tài khoản {user.Role} của bạn đã được tạo thành công trên hệ thống HELIX.",
+            LinkUrl = "/",
+            CreatedAt = now,
+            IsRead = false
+        });
         await _context.SaveChangesAsync(cancellationToken);
 
         // Identity key exists only AFTER the insert: backfill the pending audit row

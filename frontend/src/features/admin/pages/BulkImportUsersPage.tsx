@@ -27,17 +27,17 @@ export default function BulkImportUsersPage() {
   const handleFileSelected = async (file: File) => {
     setGeneralError(null);
     setUploadedFile(file);
-    toast.loading("Đang phân tích và kiểm tra file Excel...", { id: "validate-file" });
+    toast.loading("Analyzing and validating Excel file...", { id: "validate-file" });
 
     try {
       const result = await validateMutation.mutateAsync(file);
       setValidationResult(result);
       setCurrentStep(2);
-      toast.success("Kiểm tra file hoàn tất! Vui lòng xem trước dữ liệu.", { id: "validate-file" });
+      toast.success("File validation complete! Please preview the data.", { id: "validate-file" });
     } catch (err) {
       const errorMsg = getAdminApiErrorMessage(
         err,
-        "Không thể kiểm tra file. Vui lòng đảm bảo file đúng định dạng mẫu và thử lại.",
+        "Unable to validate file. Please ensure the file matches the template format and try again.",
       );
       setGeneralError(errorMsg);
       toast.error(errorMsg, { id: "validate-file" });
@@ -57,12 +57,12 @@ export default function BulkImportUsersPage() {
       }));
 
     if (validRows.length === 0) {
-      setGeneralError("Không có dòng hợp lệ nào để tiến hành import.");
-      toast.error("Không có dòng hợp lệ nào để tiến hành import.");
+      setGeneralError("No valid rows found to import.");
+      toast.error("No valid rows found to import.");
       return;
     }
 
-    toast.loading(`Đang tạo ${validRows.length} tài khoản học viên...`, { id: "confirm-import" });
+    toast.loading(`Creating ${validRows.length} student accounts...`, { id: "confirm-import" });
 
     try {
       const result = await confirmMutation.mutateAsync({
@@ -71,11 +71,11 @@ export default function BulkImportUsersPage() {
       });
       setImportResult(result);
       setCurrentStep(3);
-      toast.success(`Đã tạo thành công ${result.createdCount} tài khoản học viên!`, { id: "confirm-import" });
+      toast.success(`Successfully created ${result.createdCount} student accounts!`, { id: "confirm-import" });
     } catch (err) {
       const errorMsg = getAdminApiErrorMessage(
         err,
-        "Không thể tạo tài khoản học viên. Vui lòng thử lại sau.",
+        "Unable to create student accounts. Please try again later.",
       );
       setGeneralError(errorMsg);
       toast.error(errorMsg, { id: "confirm-import" });
@@ -98,9 +98,9 @@ export default function BulkImportUsersPage() {
   };
 
   const steps = [
-    { num: 1, label: "Tải file & Chọn mẫu", icon: FileUp },
-    { num: 2, label: "Xem trước & Kiểm tra", icon: ListChecks },
-    { num: 3, label: "Hoàn tất import", icon: PartyPopper },
+    { num: 1, label: "Upload & Template", icon: FileUp },
+    { num: 2, label: "Preview & Verify", icon: ListChecks },
+    { num: 3, label: "Complete Import", icon: PartyPopper },
   ];
 
   return (
@@ -112,12 +112,12 @@ export default function BulkImportUsersPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted transition-colors hover:text-ink mb-2"
         >
           <ArrowLeft size={14} />
-          <span>Quay lại Quản lý Người dùng</span>
+          <span>Back to User Management</span>
         </Link>
         <PageHeader
-          eyebrow="QUẢN TRỊ VIÊN"
-          title="Thêm danh sách học viên (Bulk Import)"
-          description="Nhập danh sách học viên nhanh chóng từ file Excel (.xlsx). Hệ thống tự động kiểm tra dữ liệu và gửi email kích hoạt tài khoản."
+          eyebrow="ADMINISTRATOR"
+          title="Bulk student import"
+          description="Quickly import students from an Excel (.xlsx) file. The system automatically validates data and dispatches account activation emails."
         />
       </div>
 
@@ -170,7 +170,7 @@ export default function BulkImportUsersPage() {
 
       {/* General Error Notice */}
       {generalError && (
-        <InlineNotice tone="danger" title="Lỗi xử lý">
+        <InlineNotice tone="danger" title="Processing error">
           {generalError}
         </InlineNotice>
       )}
@@ -186,7 +186,7 @@ export default function BulkImportUsersPage() {
       {currentStep === 2 && validationResult && (
         <ImportPreviewTable
           validationResult={validationResult}
-          fileName={uploadedFile?.name || "danh_sach_hoc_vien.xlsx"}
+          fileName={uploadedFile?.name || "student_list.xlsx"}
           onConfirm={handleConfirmImport}
           onBack={handleBackToStep1}
           isConfirming={confirmMutation.isPending}
@@ -213,17 +213,17 @@ export default function BulkImportUsersPage() {
             </div>
             <div className="space-y-1">
               <h3 className="text-lg font-bold text-ink">
-                Đang tiến hành import học viên...
+                Importing students in progress...
               </h3>
               <p className="text-xs text-ink-muted leading-relaxed">
-                Hệ thống đang khởi tạo tài khoản, sinh mã kích hoạt bảo mật và điều phối gửi email đến từng học viên. Quá trình này sẽ hoàn tất ngay, vui lòng không đóng trang.
+                The system is initializing accounts, generating secure activation tokens, and coordinating email dispatch to each student. Please do not close this page.
               </p>
             </div>
             <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
               <div className="h-full bg-brand-600 rounded-full animate-pulse w-full" />
             </div>
             <p className="text-[11px] font-semibold text-brand-700 uppercase tracking-wider">
-              Đang lưu vào cơ sở dữ liệu & gửi email kích hoạt
+              Saving to database & dispatching activation emails
             </p>
           </div>
         </div>

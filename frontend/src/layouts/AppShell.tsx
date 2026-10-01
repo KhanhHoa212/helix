@@ -27,6 +27,8 @@ import {
   Bot,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
+import { useQuery } from "@tanstack/react-query";
+import { notificationsApi } from "@/features/notifications/api/notificationsApi";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UserRole } from "@/features/auth/types";
 import { cn } from "@/shared/utils/cn";
@@ -69,6 +71,7 @@ const navByRole: Record<PortalKey, NavItem[]> = {
       ],
     },
     { to: "/admin/audit", label: "Audit trail", icon: ScrollText },
+    { to: "/admin/import-reviews", label: "Import reviews", icon: FileCheck2 },
     { to: "/admin/timetable", label: "System schedule", icon: CalendarDays },
     { to: "/admin/config", label: "System settings", icon: Settings },
   ],
@@ -77,6 +80,11 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     { to: "/coordinator/programs", label: "Programs", icon: Layers3 },
     { to: "/coordinator/courses", label: "Courses", icon: BookOpen },
     { to: "/coordinator/classes", label: "Classes", icon: School },
+    {
+      to: "/coordinator/import-reviews",
+      label: "Import reviews",
+      icon: FileCheck2,
+    },
     {
       to: "/coordinator/sessions",
       label: "Sessions",
@@ -106,6 +114,25 @@ const navByRole: Record<PortalKey, NavItem[]> = {
   ],
   "hope-school": [
     { to: "/hope-school", label: "Overview", icon: LayoutDashboard },
+    {
+      to: "/hope-school/import/history",
+      label: "Student imports",
+      icon: FileSpreadsheet,
+      children: [
+        {
+          to: "/hope-school/import",
+          label: "Import students",
+          icon: FileSpreadsheet,
+          description: "Submit a student list for review",
+        },
+        {
+          to: "/hope-school/import/history",
+          label: "Import history",
+          icon: ClipboardCheck,
+          description: "Track submitted lists and decisions",
+        },
+      ],
+    },
   ],
 };
 
@@ -161,6 +188,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
       ) || nav[0],
     [location.pathname, nav, role],
   );
+
+  const { data: unreadNotificationsCount = 0 } = useQuery({
+    queryKey: ["notifications", "unread-count"],
+    queryFn: () => notificationsApi.getUnreadCount(),
+    enabled: Boolean(user),
+    refetchInterval: 30000,
+  });
 
   const navigateShared = (path: string) => {
     setRoleMenu(false);
@@ -237,7 +271,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-label="Primary navigation"
           >
             {nav.map((item) => {
-              const hasChildren = Boolean(item.children && item.children.length > 0);
+              const hasChildren = Boolean(
+                item.children && item.children.length > 0,
+              );
               const isItemActive =
                 location.pathname === item.to ||
                 (item.to !== `/${role}` &&
@@ -255,7 +291,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
               if (hasChildren) {
                 return (
-                  <div key={item.to} className="group relative flex items-stretch">
+                  <div
+                    key={item.to}
+                    className="group relative flex items-stretch"
+                  >
                     <NavLink
                       to={item.to}
                       end={false}
@@ -287,6 +326,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                             <NavLink
                               key={child.to}
                               to={child.to}
+                              end={child.to === "/hope-school/import"}
                               className={cn(
                                 "group/item flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-xs no-underline transition-colors hover:bg-brand-50/80",
                                 isChildActive
@@ -366,11 +406,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
               </kbd>
             </button>
             <button
-              className="relative grid h-[39px] w-[39px] place-items-center rounded-[3px] border border-transparent bg-transparent text-ink-muted hover:bg-brand-50 hover:text-brand-800"
+              className="relative grid h-[39px] w-[39px] place-items-center rounded-[3px] border border-transparent bg-transparent text-ink-muted hover:bg-brand-50 hover:text-brand-800 cursor-pointer"
               onClick={() => navigateShared("/notifications")}
-              aria-label="Notifications"
+              aria-label={`Notifications${unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount} unread)` : ""}`}
             >
               <Bell size={19} />
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-xs">
+                  {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                </span>
+              )}
             </button>
             <div className="relative" ref={roleMenuRef}>
               <button
@@ -475,7 +520,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 (to !== `/${role}` && location.pathname.startsWith(to)) ||
                 (to === "/student/sessions" &&
                   location.pathname === "/student/timetable") ||
-                Boolean(hasChildren && children?.some((c) => location.pathname === c.to || location.pathname.startsWith(c.to)));
+                Boolean(
+                  hasChildren &&
+                    children?.some(
+                      (c) =>
+                        location.pathname === c.to ||
+                        location.pathname.startsWith(c.to),
+                    ),
+                );
 
               return (
                 <div key={to} className="border-b border-line">
@@ -500,6 +552,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                         <NavLink
                           key={child.to}
                           to={child.to}
+                          end={child.to === "/hope-school/import"}
                           onClick={() => setMobileOpen(false)}
                           className={({ isActive }) =>
                             cn(
@@ -523,8 +576,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
               to="/notifications"
               onClick={() => setMobileOpen(false)}
             >
-              <Bell size={19} />
+              <div className="relative">
+                <Bell size={19} />
+                {unreadNotificationsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-600 px-0.5 text-[9px] font-bold text-white">
+                    {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                  </span>
+                )}
+              </div>
               <span>Notifications</span>
+              {unreadNotificationsCount > 0 && (
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">
+                  {unreadNotificationsCount} unread
+                </span>
+              )}
             </NavLink>
             {accountRole === "Student" && (
               <NavLink

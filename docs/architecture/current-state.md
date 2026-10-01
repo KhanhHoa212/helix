@@ -4,6 +4,9 @@
 > **2026-09-17**. This document records what exists now; product requirements remain in
 > `AGENTS.md` and may intentionally be ahead of implementation.
 
+> Student import approval sections were updated on **2026-09-29**. See the
+> [workflow contract](../development/student-import-approval.md) for its exact scope.
+
 ## Repository map
 
 ```text
@@ -59,6 +62,7 @@ PostgreSQL and external services
 |---|---|
 | Auth | Credential login, Google login, refresh rotation, logout |
 | Users | Paged list/detail, create, edit, role and status changes |
+| Student imports | Representative `.xlsx` preview/submit/history; Coordinator/Admin approve or reject whole batches; approval creates pending Student accounts |
 | Audit | Admin-only paged audit-log query; writes through `AuditBehavior` |
 | Programs | Paged list/detail, create, update, archive |
 | Courses | Paged list/detail, create, update, archive |
@@ -75,13 +79,13 @@ PostgreSQL and external services
 | Enrollments | Placeholder `GET` returning a text message |
 | Notifications | Placeholder `GET` returning a text message |
 
-Not present in source: password reset/activation, failed-login lockout, CSV import and
-enrollment approval, placement tests, AI matching/grading, risk snapshots, class health,
-and reporting.
+Password reset/activation, failed-login lockout, and Admin direct `.xlsx` import are
+also implemented. CSV import, official enrollment approval, placement tests, AI
+matching/grading, risk snapshots, class health, and reporting remain separate work.
 
 ## Database model
 
-The current EF model contains 20 mapped tables:
+The current EF model contains 22 mapped tables:
 
 | Group | Tables |
 |---|---|
@@ -91,6 +95,7 @@ The current EF model contains 20 mapped tables:
 | Learning content | `skill_areas`, `materials`, `session_materials` |
 | Assessment | `assignments`, `assignment_attachments`, `submissions`, `submission_files`, `grades`, `grade_comments` |
 | Operations | `notifications`, `audit_logs` |
+| Student intake | `import_batches`, `import_batch_rows` |
 
 Important implemented constraints:
 
@@ -104,6 +109,9 @@ Important implemented constraints:
   the same class or mentor.
 - learning-profile schedule/skills/device values use JSONB. Class schedule slots are
   serialized into a text column.
+- import batches have submitter/request-key uniqueness and optimistic review
+  concurrency; pending email reservations are unique across batches. Approval saves
+  accounts, row links, reservation releases, and the decision atomically.
 
 Model exceptions that older documentation described incorrectly:
 
@@ -128,10 +136,10 @@ frontend/src/
 │   ├── coordinator/             # Role pages + program/course/class API
 │   ├── mentor/                  # Role pages consuming domain APIs
 │   ├── student/                 # Role pages + learning-profile API
-│   ├── hope-school/             # Dashboard shell
+│   ├── hope-school/             # Import, history, detail, and dashboard
 │   ├── auth/                    # Context, guard, login page, API, types
 │   └── {assignments,attendance,grades,lookups,materials,
-│        notifications,sessions,submissions}/  # Domain API/types
+│        notifications,sessions,student-imports,submissions}/  # Domain APIs/types
 ├── layouts/                     # AppShell and AuthLayout
 ├── pages/shared/                # Public/global pages not owned by one role
 ├── shared/
@@ -151,9 +159,9 @@ Frontend behavior and conventions:
 - The shared Axios singleton is `shared/api/client.ts`, not `axiosInstance.ts`.
 - Access tokens remain in memory; refresh tokens are cookie-managed. One refresh promise
   prevents parallel refresh storms and each failed request is retried once.
-- `useApiResource` is the common query wrapper. Current mutation flows use direct async
-  API calls and explicit query invalidation; there is no `useMutation` usage.
-- Current forms are controlled with `useState`. React Hook Form and Zod are not installed.
+- `useApiResource` is a common query wrapper. Both direct async calls with explicit
+  query invalidation and TanStack `useMutation` are used (including import workflows).
+- Forms include controlled state; React Hook Form, Zod, and resolvers are installed.
 - Tailwind classes are primary. `index.css` defines tokens/base rules; limited inline
   styles are used for runtime values.
 - Shared `Pagination` supports page sizes 10, 20, 50, and 100; the default is 20.
@@ -162,10 +170,11 @@ Frontend behavior and conventions:
 
 Live API-backed areas include authentication, admin users/audit, coordinator academic
 structure and sessions, mentor teaching workflows, and student learning-profile,
-session, assignment/submission, and grade workflows.
+session, assignment/submission, and grade workflows. Representative student import
+and Coordinator/Admin batch review are also backed by real API endpoints.
 
 The UI intentionally renders unavailable states for capabilities without server support,
-including enrollment management, notifications, profile editing, bulk import, system
+including enrollment management, notifications, profile editing, system
 configuration, student enrolled-course view, AI practice, assessments, payments, and
 meeting workspace. These states must not be replaced with mock success data.
 

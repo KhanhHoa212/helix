@@ -104,10 +104,10 @@ export default function ClassDetailPage() {
     { queryKey: coordinatorQueryKeys.classes.detail(id) },
   );
   const mentors = useApiResource(
-    (signal) => classesApi.availableMentors({ signal }),
+    (signal) => classesApi.availableMentors({}, { signal }),
     [],
     {
-      queryKey: coordinatorQueryKeys.classes.mentors,
+      queryKey: coordinatorQueryKeys.classes.mentors(),
       enabled: view === "mentor" || mentorDialogOpen,
     },
   );
@@ -364,10 +364,7 @@ export default function ClassDetailPage() {
         }
         actions={
           !archived ? (
-            <Button
-              icon={Pencil}
-              onClick={() => setEditingClass(true)}
-            >
+            <Button icon={Pencil} onClick={() => setEditingClass(true)}>
               Edit class
             </Button>
           ) : undefined

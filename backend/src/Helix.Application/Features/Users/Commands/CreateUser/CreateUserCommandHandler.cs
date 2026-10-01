@@ -64,7 +64,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
             UserRole.Mentor => "/mentor",
             UserRole.Coordinator => "/coordinator",
             UserRole.Admin => "/admin",
-            UserRole.HopeSchoolRepresentative => "/hope-school",
+            UserRole.HopeSchoolRepresentative => "/hope-school-rep",
             _ => "/"
         };
 

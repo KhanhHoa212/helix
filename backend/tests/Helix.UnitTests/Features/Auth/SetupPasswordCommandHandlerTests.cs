@@ -157,7 +157,7 @@ public class SetupPasswordCommandHandlerTests
         // Assert
         Assert.True(result.Success);
         var welcomeNotif = Assert.Single(notifications);
-        Assert.Equal("/hope-school", welcomeNotif.LinkUrl);
+        Assert.Equal("/hope-school-rep", welcomeNotif.LinkUrl);
     }
 
     [Fact]

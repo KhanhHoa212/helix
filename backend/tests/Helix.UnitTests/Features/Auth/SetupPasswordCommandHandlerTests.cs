@@ -62,6 +62,7 @@ public class SetupPasswordCommandHandlerTests
             Id = 1,
             FullName = "Nguyen Van Test",
             Email = "student@helix.local",
+            Role = UserRole.Student,
             Status = UserStatus.Pending,
             ActivationToken = "valid_token",
             ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
@@ -87,7 +88,42 @@ public class SetupPasswordCommandHandlerTests
         Assert.Equal(NotificationType.System, welcomeNotif.Type);
         Assert.Contains("Chào mừng", welcomeNotif.Title);
         Assert.Contains("kích hoạt thành công", welcomeNotif.Content);
+        Assert.Equal("/student", welcomeNotif.LinkUrl);
         Assert.False(welcomeNotif.IsRead);
+    }
+
+    [Fact]
+    public async Task Handle_WithValidToken_ForMentor_CreatesWelcomeNotificationWithMentorLink()
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 2,
+            FullName = "Tran Van Mentor",
+            Email = "mentor@helix.local",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Pending,
+            ActivationToken = "mentor_token",
+            ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+        };
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var command = new SetupPasswordCommand("mentor_token", "MyNewPassword123!");
+
+        // Act
+        var result = await _handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Success);
+        var welcomeNotif = Assert.Single(notifications);
+        Assert.Equal("/mentor", welcomeNotif.LinkUrl);
     }
 
     [Fact]

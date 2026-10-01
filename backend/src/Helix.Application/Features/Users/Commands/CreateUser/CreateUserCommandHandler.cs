@@ -58,13 +58,22 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
 
         _context.Users.Add(user);
         var now = DateTimeOffset.UtcNow;
+        var welcomeLink = user.Role switch
+        {
+            UserRole.Student => "/student",
+            UserRole.Mentor => "/mentor",
+            UserRole.Coordinator => "/coordinator",
+            UserRole.Admin => "/admin",
+            _ => "/"
+        };
+
         _context.Notifications?.Add(new Notification
         {
             User = user,
             Type = NotificationType.System,
             Title = "Chào mừng bạn đến với HELIX!",
             Content = $"Xin chào {user.FullName}, tài khoản {user.Role} của bạn đã được tạo thành công trên hệ thống HELIX.",
-            LinkUrl = "/",
+            LinkUrl = welcomeLink,
             CreatedAt = now,
             IsRead = false
         });

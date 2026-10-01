@@ -15,15 +15,18 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly INotificationRealtimeService? _realtimeService;
 
     public ChangeAssignmentStatusCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        INotificationRealtimeService? realtimeService = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
+        _realtimeService = realtimeService;
     }
 
     public async Task<AssignmentDto> Handle(ChangeAssignmentStatusCommand request, CancellationToken cancellationToken)
@@ -68,10 +71,11 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         }
 
         assignment.Status = request.Status;
+        var studentIds = new List<long>();
 
         if (request.Status == AssignmentStatus.Published)
         {
-            var studentIds = await _context.Enrollments
+            studentIds = await _context.Enrollments
                 .AsNoTracking()
                 .Where(item => item.ClassId == assignment.ClassId && item.Status == EnrollmentStatus.Active)
                 .Select(item => item.StudentId)
@@ -97,6 +101,19 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         catch (DbUpdateConcurrencyException exception)
         {
             throw new ConflictException("The assignment was changed by another request. Refresh and try again.", exception);
+        }
+
+        if (_realtimeService != null && studentIds.Count > 0)
+        {
+            await _realtimeService.PushNotificationsAsync(studentIds, new Helix.Application.Features.Notifications.DTOs.NotificationDto
+            {
+                Type = NotificationType.NewAssignment,
+                Title = "Bài tập mới",
+                Content = assignment.Title,
+                LinkUrl = $"/student/assignments/{assignment.Id}",
+                CreatedAt = now,
+                IsRead = false
+            }, cancellationToken);
         }
 
         return AssignmentMapping.ToDto(

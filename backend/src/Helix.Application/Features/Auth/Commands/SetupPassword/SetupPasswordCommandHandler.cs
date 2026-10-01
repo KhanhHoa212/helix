@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -58,6 +59,18 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
         user.Status = UserStatus.Active;
         user.ActivationToken = null;
         user.ActivationTokenExpiresAt = null;
+
+        var now = DateTimeOffset.UtcNow;
+        _context.Notifications?.Add(new Notification
+        {
+            UserId = user.Id,
+            Type = NotificationType.System,
+            Title = "Chào mừng bạn đến với HELIX!",
+            Content = $"Xin chào {user.FullName}, tài khoản của bạn đã được kích hoạt thành công. Hãy bắt đầu hành trình học tập ngay hôm nay!",
+            LinkUrl = user.Role == UserRole.Student ? "/student" : "/",
+            CreatedAt = now,
+            IsRead = false
+        });
 
         await _context.SaveChangesAsync(cancellationToken);
 

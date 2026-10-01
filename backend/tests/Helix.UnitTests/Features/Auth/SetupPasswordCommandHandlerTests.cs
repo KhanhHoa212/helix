@@ -54,6 +54,43 @@ public class SetupPasswordCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WithValidToken_CreatesWelcomeNotification()
+    {
+        // Arrange
+        var user = new User
+        {
+            Id = 1,
+            FullName = "Nguyen Van Test",
+            Email = "student@helix.local",
+            Status = UserStatus.Pending,
+            ActivationToken = "valid_token",
+            ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+        };
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var command = new SetupPasswordCommand("valid_token", "MyNewPassword123!");
+
+        // Act
+        var result = await _handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Success);
+        var welcomeNotif = Assert.Single(notifications);
+        Assert.Equal(user.Id, welcomeNotif.UserId);
+        Assert.Equal(NotificationType.System, welcomeNotif.Type);
+        Assert.Contains("Chào mừng", welcomeNotif.Title);
+        Assert.Contains("kích hoạt thành công", welcomeNotif.Content);
+        Assert.False(welcomeNotif.IsRead);
+    }
+
+    [Fact]
     public async Task Handle_WhenTokenNotFound_ReturnsFailure()
     {
         // Arrange

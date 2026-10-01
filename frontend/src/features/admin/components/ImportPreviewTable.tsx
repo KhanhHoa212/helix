@@ -61,25 +61,25 @@ export function ImportPreviewTable({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-semibold text-ink-muted uppercase tracking-wider">
-              File đã kiểm tra
+              Validated file
             </p>
             <h3 className="text-base font-bold text-ink mt-0.5">{fileName}</h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-2 rounded-lg border border-line bg-slate-50 px-3 py-1.5 text-xs font-semibold">
-              <span className="text-ink-muted">Tổng cộng:</span>
+              <span className="text-ink-muted">Total:</span>
               <span className="font-bold text-ink">{totalRows}</span>
             </div>
             <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
               <CheckCircle2 size={14} className="text-emerald-600" />
-              <span>Hợp lệ:</span>
+              <span>Valid:</span>
               <span className="font-bold">{validRowsCount}</span>
             </div>
             {errorRowsCount > 0 && (
               <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800">
                 <XCircle size={14} className="text-rose-600" />
-                <span>Có lỗi:</span>
+                <span>Errors:</span>
                 <span className="font-bold">{errorRowsCount}</span>
               </div>
             )}
@@ -91,8 +91,8 @@ export function ImportPreviewTable({
               className="ml-auto min-w-[190px]"
             >
               {isConfirming
-                ? "Đang tạo tài khoản..."
-                : `Tạo ${validRowsCount} tài khoản →`}
+                ? "Creating accounts..."
+                : `Create ${validRowsCount} accounts →`}
             </Button>
           </div>
         </div>
@@ -100,14 +100,14 @@ export function ImportPreviewTable({
         {/* Warning or Success Notice */}
         <div className="mt-4">
           {errorRowsCount > 0 ? (
-            <InlineNotice tone="warning" title="Phát hiện dòng có lỗi dữ liệu">
-              Có <strong>{errorRowsCount} dòng</strong> không hợp lệ sẽ bị bỏ qua.
-              Nếu tiếp tục, hệ thống sẽ chỉ tạo tài khoản cho{" "}
-              <strong>{validRowsCount} học viên hợp lệ</strong>. Bạn cũng có thể quay lại sửa file và tải lên lại.
+            <InlineNotice tone="warning" title="Rows with errors detected">
+              There are <strong>{errorRowsCount} invalid rows</strong> that will be skipped.
+              If you proceed, the system will only create accounts for{" "}
+              <strong>{validRowsCount} valid students</strong>. You can also go back to correct the file and upload again.
             </InlineNotice>
           ) : (
-            <InlineNotice tone="success" title="Dữ liệu hoàn toàn hợp lệ">
-              Tất cả <strong>{validRowsCount} học viên</strong> đều hợp lệ và sẵn sàng để tạo tài khoản.
+            <InlineNotice tone="success" title="All data is valid">
+              All <strong>{validRowsCount} students</strong> are valid and ready for account creation.
             </InlineNotice>
           )}
         </div>
@@ -128,7 +128,7 @@ export function ImportPreviewTable({
                   : "text-ink-muted hover:text-ink"
               }`}
             >
-              Tất cả ({totalRows})
+              All ({totalRows})
             </button>
             <button
               type="button"
@@ -139,7 +139,7 @@ export function ImportPreviewTable({
                   : "text-ink-muted hover:text-ink"
               }`}
             >
-              Hợp lệ ({validRowsCount})
+              Valid ({validRowsCount})
             </button>
             {errorRowsCount > 0 && (
               <button
@@ -151,7 +151,7 @@ export function ImportPreviewTable({
                     : "text-ink-muted hover:text-ink"
                 }`}
               >
-                Có lỗi ({errorRowsCount})
+                Errors ({errorRowsCount})
               </button>
             )}
           </div>
@@ -164,7 +164,7 @@ export function ImportPreviewTable({
             />
             <input
               type="text"
-              placeholder="Tìm theo tên, email..."
+              placeholder="Search by name, email..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full rounded-lg border border-line bg-surface py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
@@ -177,19 +177,19 @@ export function ImportPreviewTable({
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10 border-b border-line bg-slate-100/90 backdrop-blur font-bold text-ink-muted uppercase tracking-wider">
               <tr>
-                <th className="px-4 py-3 w-14">Dòng</th>
-                <th className="px-4 py-3">Họ và tên</th>
+                <th className="px-4 py-3 w-14">Row</th>
+                <th className="px-4 py-3">Full name</th>
                 <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">Số điện thoại</th>
-                <th className="px-4 py-3 w-28 text-center">Trạng thái</th>
-                <th className="px-4 py-3">Chi tiết lỗi / Ghi chú</th>
+                <th className="px-4 py-3">Phone number</th>
+                <th className="px-4 py-3 w-28 text-center">Status</th>
+                <th className="px-4 py-3">Error details / Notes</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line/60">
               {filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-ink-muted">
-                    Không có bản ghi nào phù hợp với bộ lọc hiện tại.
+                    No records match the current filter.
                   </td>
                 </tr>
               ) : (
@@ -205,12 +205,12 @@ export function ImportPreviewTable({
                     </td>
                     <td className="px-4 py-3 font-semibold text-ink">
                       {row.fullName || (
-                        <span className="italic text-rose-500">(Thiếu tên)</span>
+                        <span className="italic text-rose-500">(Missing name)</span>
                       )}
                     </td>
                     <td className="px-4 py-3 font-mono text-ink">
                       {row.email || (
-                        <span className="italic text-rose-500">(Thiếu email)</span>
+                        <span className="italic text-rose-500">(Missing email)</span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-ink-muted">
@@ -218,15 +218,15 @@ export function ImportPreviewTable({
                     </td>
                     <td className="px-4 py-3 text-center">
                       {row.isValid ? (
-                        <Badge tone="success">Hợp lệ</Badge>
+                        <Badge tone="success">Valid</Badge>
                       ) : (
-                        <Badge tone="danger">Lỗi</Badge>
+                        <Badge tone="danger">Error</Badge>
                       )}
                     </td>
                     <td className="px-4 py-3">
                       {row.isValid ? (
                         <span className="text-emerald-700 text-xs flex items-center gap-1">
-                          <CheckCircle2 size={13} /> Sẵn sàng tạo tài khoản
+                          <CheckCircle2 size={13} /> Ready to create account
                         </span>
                       ) : (
                         <div className="space-y-1">
@@ -258,7 +258,7 @@ export function ImportPreviewTable({
           onClick={onBack}
           disabled={isConfirming}
         >
-          Chọn file khác
+          Choose another file
         </Button>
 
         <div className="flex items-center gap-3">
@@ -270,8 +270,8 @@ export function ImportPreviewTable({
             className="min-w-[210px]"
           >
             {isConfirming
-              ? "Đang tạo tài khoản..."
-              : `Tạo ${validRowsCount} tài khoản học viên →`}
+              ? "Creating accounts..."
+              : `Create ${validRowsCount} student accounts →`}
           </Button>
         </div>
       </div>

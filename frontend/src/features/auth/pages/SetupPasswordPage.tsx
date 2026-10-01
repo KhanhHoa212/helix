@@ -24,17 +24,17 @@ export default function SetupPasswordPage() {
     setError(null);
 
     if (!token) {
-      setError("Không tìm thấy mã kích hoạt trong đường dẫn. Vui lòng bấm vào liên kết trong email được gửi cho bạn.");
+      setError("Activation token is missing. Please click the link sent to your email.");
       return;
     }
 
     if (password.length < 8) {
-      setError("Mật khẩu phải có ít nhất 8 ký tự.");
+      setError("Password must be at least 8 characters long.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Mật khẩu xác nhận không khớp.");
+      setError("Passwords do not match.");
       return;
     }
 
@@ -48,7 +48,7 @@ export default function SetupPasswordPage() {
     } catch (err) {
       const normalized = normalizeApiError(
         err,
-        "Không thể thiết lập mật khẩu. Liên kết có thể đã hết hạn hoặc không hợp lệ.",
+        "Unable to set up password. The link may have expired or is invalid.",
       );
       setError(normalized.message);
     } finally {
@@ -59,19 +59,19 @@ export default function SetupPasswordPage() {
   if (!token) {
     return (
       <AuthLayout
-        title="Kích hoạt tài khoản"
-        note="Thiết lập mật khẩu lần đầu để truy cập hệ thống HELIX"
+        title="Activate your account"
+        note="Set up your password to access HELIX"
       >
         <div className="space-y-4">
-          <InlineNotice tone="danger" title="Liên kết không hợp lệ">
-            Đường dẫn kích hoạt thiếu tham số xác thực. Vui lòng kiểm tra lại email hoặc liên hệ Quản trị viên để được hỗ trợ.
+          <InlineNotice tone="danger" title="Invalid activation link">
+            The activation link is missing required authentication parameters. Please check your email or contact an Administrator for support.
           </InlineNotice>
           <div className="text-center pt-2">
             <Link
               to="/login"
               className="text-sm font-bold text-accent-700 hover:underline"
             >
-              Quay lại trang Đăng nhập
+              Back to Sign in
             </Link>
           </div>
         </div>
@@ -82,8 +82,8 @@ export default function SetupPasswordPage() {
   if (success) {
     return (
       <AuthLayout
-        title="Kích hoạt thành công!"
-        note="Tài khoản học viên của bạn đã sẵn sàng"
+        title="Account activated!"
+        note="Your student account is ready"
       >
         <div className="space-y-6 text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
@@ -92,7 +92,7 @@ export default function SetupPasswordPage() {
 
           <div className="space-y-2">
             <p className="text-sm text-ink-muted">
-              Mật khẩu của bạn đã được thiết lập thành công. Bây giờ bạn có thể đăng nhập bằng email và mật khẩu mới để bắt đầu hành trình học tập.
+              Your password has been successfully set. You can now sign in with your email and new password to begin learning.
             </p>
           </div>
 
@@ -102,7 +102,7 @@ export default function SetupPasswordPage() {
             onClick={() => navigate("/login")}
             className="w-full"
           >
-            Đăng nhập ngay
+            Sign in now
           </Button>
         </div>
       </AuthLayout>
@@ -111,18 +111,18 @@ export default function SetupPasswordPage() {
 
   return (
     <AuthLayout
-      title="Thiết lập mật khẩu"
-      note="Nhập mật khẩu mới cho tài khoản học viên HELIX của bạn"
+      title="Set up password"
+      note="Enter a new password for your HELIX student account"
     >
       <div className="space-y-4">
         {error && (
-          <InlineNotice tone="danger" title="Lỗi thiết lập mật khẩu">
+          <InlineNotice tone="danger" title="Password setup failed">
             {error}
           </InlineNotice>
         )}
 
         <form onSubmit={handleSubmit} className="grid gap-[18px]">
-          <Field label="Mật khẩu mới" required>
+          <Field label="New password" required>
             <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
               <LockKeyhole size={18} aria-hidden="true" />
               <input
@@ -130,7 +130,7 @@ export default function SetupPasswordPage() {
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Tối thiểu 8 ký tự"
+                placeholder="Minimum 8 characters"
                 required
                 minLength={8}
                 autoComplete="new-password"
@@ -146,7 +146,7 @@ export default function SetupPasswordPage() {
             </div>
           </Field>
 
-          <Field label="Xác nhận mật khẩu" required>
+          <Field label="Confirm password" required>
             <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
               <LockKeyhole size={18} aria-hidden="true" />
               <input
@@ -154,7 +154,7 @@ export default function SetupPasswordPage() {
                 type={showConfirmPassword ? "text" : "password"}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Nhập lại mật khẩu"
+                placeholder="Re-enter password"
                 required
                 minLength={8}
                 autoComplete="new-password"
@@ -171,8 +171,8 @@ export default function SetupPasswordPage() {
           </Field>
 
           <p className="text-xs text-ink-muted">
-            • Mật khẩu tối thiểu 8 ký tự.<br />
-            • Liên kết kích hoạt này có hiệu lực trong 72 giờ và chỉ sử dụng một lần.
+            • Minimum 8 characters.<br />
+            • This activation link is valid for 72 hours and can only be used once.
           </p>
 
           <Button
@@ -181,7 +181,7 @@ export default function SetupPasswordPage() {
             disabled={loading}
             className="w-full mt-2"
           >
-            {loading ? "Đang xử lý..." : "Kích hoạt tài khoản"}
+            {loading ? "Processing..." : "Activate account"}
           </Button>
 
           <div className="text-center pt-2">
@@ -189,7 +189,7 @@ export default function SetupPasswordPage() {
               to="/login"
               className="text-xs font-semibold text-ink-muted hover:text-ink"
             >
-              Quay lại trang Đăng nhập
+              Back to Sign in
             </Link>
           </div>
         </form>

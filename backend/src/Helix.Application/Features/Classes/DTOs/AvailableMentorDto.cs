@@ -6,5 +6,7 @@ public record AvailableMentorDto(
     string Email,
     string? Phone,
     string? AvatarUrl,
-    int AssignedClassesCount
+    int AssignedClassesCount,
+    bool IsAvailable = true,
+    string? UnavailableReason = null
 );

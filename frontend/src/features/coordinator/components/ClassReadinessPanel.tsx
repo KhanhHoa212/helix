@@ -27,7 +27,7 @@ export default function ClassReadinessPanel({
   const hasSchedule = Boolean(
     classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length,
   );
-  const hasSessions = classDetail.sessionsCount > 0;
+  const hasSessions = classDetail.nonCancelledSessionsCount > 0;
   const completedSteps = [hasMentor, hasSchedule, hasSessions].filter(
     Boolean,
   ).length;

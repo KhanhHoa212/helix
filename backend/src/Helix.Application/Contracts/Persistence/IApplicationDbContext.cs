@@ -6,6 +6,8 @@ namespace Helix.Application.Contracts.Persistence;
 public interface IApplicationDbContext
 {
     DbSet<User> Users { get; }
+    DbSet<ImportBatch> ImportBatches { get; }
+    DbSet<ImportBatchRow> ImportBatchRows { get; }
     DbSet<LearningProfile> LearningProfiles { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<Domain.Entities.Program> Programs { get; }
@@ -32,9 +34,14 @@ public interface IApplicationDbContext
     DbSet<AssessmentAttempt> AssessmentAttempts { get; }
     DbSet<AttemptAnswer> AttemptAnswers { get; }
     DbSet<AssessmentResult> AssessmentResults { get; }
+    DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
 
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }
+
+    Task ExecuteInTransactionAsync(
+        Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

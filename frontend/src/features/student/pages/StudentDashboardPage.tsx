@@ -24,12 +24,12 @@ export default function StudentDashboardPage() {
 
   const dashboardResource = useApiResource(async (signal) => {
     const [sessionsPage, assignmentsPage] = await Promise.all([
-      sessionsApi.list({ pageSize: 20 }, { signal }).catch(() => ({ items: [], totalCount: 0 })),
-      assignmentsApi.list({ pageSize: 20 }, { signal }).catch(() => ({ items: [], totalCount: 0 })),
+      sessionsApi.list({ pageSize: 20 }, { signal }).catch(() => null),
+      assignmentsApi.list({ pageSize: 20 }, { signal }).catch(() => null),
     ]);
 
-    const sessions = pageItems<Session>(sessionsPage as any);
-    const assignments = pageItems<Assignment>(assignmentsPage as any);
+    const sessions = pageItems<Session>(sessionsPage);
+    const assignments = pageItems<Assignment>(assignmentsPage);
 
     // Find next upcoming session
     const upcomingSessions = sessions

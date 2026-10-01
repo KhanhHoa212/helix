@@ -73,9 +73,6 @@ const CoordinatorCourseDetailPage = lazy(
 const ClassesPage = lazy(
   () => import("@/features/coordinator/pages/ClassesPage"),
 );
-const CoordinatorClassDetailPage = lazy(
-  () => import("@/features/coordinator/pages/ClassDetailPage"),
-);
 const EnrollmentPage = lazy(
   () => import("@/features/coordinator/pages/EnrollmentPage"),
 );
@@ -106,6 +103,27 @@ const StudentDashboardPage = lazy(
 );
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
+);
+const StudentImportPage = lazy(
+  () => import("@/features/hope-school/pages/StudentImportPage"),
+);
+const ImportHistoryPage = lazy(
+  () => import("@/features/hope-school/pages/ImportHistoryPage"),
+);
+const ImportBatchDetailPage = lazy(
+  () => import("@/features/hope-school/pages/ImportBatchDetailPage"),
+);
+const CoordinatorImportReviewPage = lazy(
+  () => import("@/features/coordinator/pages/ImportReviewPage"),
+);
+const CoordinatorImportReviewDetailPage = lazy(
+  () => import("@/features/coordinator/pages/ImportReviewDetailPage"),
+);
+const AdminImportReviewPage = lazy(
+  () => import("@/features/admin/pages/ImportReviewPage"),
+);
+const AdminImportReviewDetailPage = lazy(
+  () => import("@/features/admin/pages/ImportReviewDetailPage"),
 );
 const MyCoursesPage = lazy(
   () => import("@/features/student/pages/MyCoursesPage"),
@@ -290,6 +308,22 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/admin/import-reviews"
+        element={
+          <Guarded allow={roles.admin} view="admin-import-reviews">
+            <AdminImportReviewPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/import-reviews/:id"
+        element={
+          <Guarded allow={roles.admin} view="admin-import-review-detail">
+            <AdminImportReviewDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/admin/timetable"
         element={
           <Guarded allow={roles.admin} view="admin-timetable">
@@ -372,29 +406,20 @@ function AppRoutes() {
           </Guarded>
         }
       />
-      <Route
-        path="/coordinator/classes"
-        element={
-          <Guarded allow={roles.coordinator} view="coordinator-classes">
-            <ClassesPage />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/coordinator/classes/:classId"
-        element={
-          <Guarded allow={roles.coordinator} view="coordinator-class-detail">
-            <CoordinatorClassDetailPage />
-          </Guarded>
-        }
-      />
-      {["sessions", "schedule", "mentor"].map((section) => (
+      {[
+        "/coordinator/classes",
+        "/coordinator/classes/:classId",
+        "/coordinator/classes/:classId/sessions",
+        "/coordinator/classes/:classId/schedule",
+        "/coordinator/classes/:classId/mentor",
+        "/coordinator/classes/:classId/students",
+      ].map((path) => (
         <Route
-          key={section}
-          path={`/coordinator/classes/:classId/${section}`}
+          key={path}
+          path={path}
           element={
-            <Guarded allow={roles.coordinator} view="coordinator-class-detail">
-              <CoordinatorClassDetailPage />
+            <Guarded allow={roles.coordinator} view="coordinator-classes">
+              <ClassesPage />
             </Guarded>
           }
         />
@@ -404,6 +429,25 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.coordinator} view="coordinator-enrollment">
             <EnrollmentPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/import-reviews"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-import-reviews">
+            <CoordinatorImportReviewPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/import-reviews/:id"
+        element={
+          <Guarded
+            allow={roles.coordinator}
+            view="coordinator-import-review-detail"
+          >
+            <CoordinatorImportReviewDetailPage />
           </Guarded>
         }
       />
@@ -654,6 +698,47 @@ function AppRoutes() {
             <HopeSchoolDashboardPage />
           </Guarded>
         }
+      />
+      <Route
+        path="/hope-school/import"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-import">
+            <StudentImportPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school/import/history"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-import-history">
+            <ImportHistoryPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school/import/history/:id"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-import-detail">
+            <ImportBatchDetailPage />
+          </Guarded>
+        }
+      />
+      {/* Aliases supporting /hope-school-representative path */}
+      <Route
+        path="/hope-school-representative"
+        element={<Navigate to="/hope-school" replace />}
+      />
+      <Route
+        path="/hope-school-representative/import"
+        element={<Navigate to="/hope-school/import" replace />}
+      />
+      <Route
+        path="/hope-school-representative/import/history"
+        element={<Navigate to="/hope-school/import/history" replace />}
+      />
+      <Route
+        path="/hope-school-representative/import/history/:id"
+        element={<Navigate to="/hope-school/import/history/:id" replace />}
       />
       <Route
         path="*"

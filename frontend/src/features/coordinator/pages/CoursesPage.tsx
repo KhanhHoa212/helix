@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  BookOpen,
   CalendarClock,
   CircleDashed,
   Pencil,
@@ -45,176 +46,22 @@ import { coordinatorRoutes } from "@/features/coordinator/routes";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { formatDate, formatTimeOnly } from "@/shared/utils/date";
 
-// ─── Course avatar helper ────────────────────────────────────────────────────
+// Course avatar
 const AVATAR_PALETTES = [
-  { bg: "bg-brand-100", text: "text-brand-800" },
+  { bg: "bg-brand-100", text: "text-brand-700" },
   { bg: "bg-[var(--orange-100)]", text: "text-[var(--orange-700)]" },
   { bg: "bg-[var(--green-100)]", text: "text-[var(--green-700)]" },
   { bg: "bg-[var(--yellow-100)]", text: "text-[var(--yellow-800)]" },
   { bg: "bg-[#f0eaff]", text: "text-[#5b21b6]" },
   { bg: "bg-[#fce7f3]", text: "text-[#9d174d]" },
 ];
-
 function getCourseInitials(name: string): string {
   const words = name.trim().split(/\s+/);
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();
 }
-
 function getCoursePalette(id: number) {
   return AVATAR_PALETTES[id % AVATAR_PALETTES.length];
-}
-
-// ─── Readiness indicator ──────────────────────────────────────────────────────
-function ReadinessIndicator({
-  classesCount,
-  missingMentor,
-  missingSchedule,
-}: {
-  classesCount: number;
-  missingMentor: number;
-  missingSchedule: number;
-}) {
-  const issues = missingMentor + missingSchedule;
-
-  if (classesCount === 0) {
-    return (
-      <div className="grid gap-0.5 text-right">
-        <span className="flex items-center justify-end gap-1.5 text-[13.5px] font-extrabold text-ink-muted">
-          <CircleDashed size={14} className="shrink-0 mb-0.5 text-ink-subtle" />
-          Not started
-        </span>
-        <span className="text-[12px] font-medium text-ink-subtle">
-          No classes
-        </span>
-      </div>
-    );
-  }
-
-  if (issues > 0) {
-    return (
-      <div className="grid gap-1.5 text-right">
-        <span className="flex items-center justify-end gap-1.5 text-[13.5px] font-extrabold text-[#d65518]">
-          <AlertTriangle size={14} className="shrink-0 mb-0.5 text-[#d65518]" />
-          {issues} {issues === 1 ? "issue" : "issues"}
-        </span>
-        <div className="flex flex-wrap justify-end gap-1.5">
-          {missingMentor > 0 && (
-            <span className="inline-flex items-center rounded-full bg-[#fff1eb] border border-[#f4c8b3]/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#a84414]">
-              {missingMentor} mentor
-            </span>
-          )}
-          {missingSchedule > 0 && (
-            <span className="inline-flex items-center rounded-full bg-[#fff1eb] border border-[#f4c8b3]/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#a84414]">
-              {missingSchedule} sched
-            </span>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  return null;
-}
-
-// ─── Enrollment meter ─────────────────────────────────────────────────────────
-function EnrollmentMeter({
-  enrolled,
-  capacity,
-}: {
-  enrolled: number;
-  capacity: number;
-}) {
-  const pct = capacity > 0 ? Math.round((enrolled / capacity) * 100) : 0;
-  const isFull = pct >= 90;
-  const isEmpty = enrolled === 0;
-
-  return (
-    <div className="grid gap-1.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <span
-          className={cn(
-            "text-[13px] font-bold",
-            isFull ? "text-[var(--orange-700)]" : "text-ink",
-          )}
-        >
-          {enrolled}
-          <span className="font-normal text-ink-subtle">/{capacity}</span>
-        </span>
-        {capacity > 0 && !isEmpty && (
-          <span
-            className={cn(
-              "text-[11px] font-semibold",
-              isFull ? "text-[var(--orange-700)]" : "text-ink-muted",
-            )}
-          >
-            {pct}%
-          </span>
-        )}
-      </div>
-      {capacity > 0 && !isEmpty ? (
-        <div
-          className="h-[5px] overflow-hidden rounded-full bg-[#e5eaed]"
-          role="progressbar"
-          aria-label={`${enrolled} of ${capacity} enrolled`}
-          aria-valuenow={pct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <span
-            className={cn(
-              "block h-full rounded-full transition-all",
-              isFull ? "bg-[var(--orange-600)]" : "bg-brand-600",
-            )}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      ) : capacity === 0 ? (
-        <span className="text-xs text-ink-subtle">No capacity set</span>
-      ) : null}
-    </div>
-  );
-}
-
-// ─── Sessions indicator ───────────────────────────────────────────────────────
-function SessionsIndicator({
-  upcoming,
-  nextDate,
-  nextTime,
-}: {
-  upcoming: number;
-  nextDate: string | null;
-  nextTime: string | null;
-}) {
-  const nextSession =
-    nextDate && nextTime
-      ? `${formatDate(nextDate, "DD MMM")} · ${formatTimeOnly(nextTime)}`
-      : null;
-
-  return (
-    <div className="grid gap-0.5 text-right">
-      <div className="flex items-center justify-end gap-1.5">
-        <CalendarClock
-          size={14}
-          className={cn(
-            "shrink-0 mb-0.5",
-            upcoming > 0 ? "text-brand-600" : "text-ink-subtle",
-          )}
-        />
-        <span
-          className={cn(
-            "text-[13.5px] font-extrabold",
-            upcoming > 0 ? "text-ink" : "text-ink-muted",
-          )}
-        >
-          {upcoming > 0 ? `${upcoming} upcoming` : "No upcoming"}
-        </span>
-      </div>
-      <span className="text-[12px] font-medium text-ink-subtle">
-        {nextSession || "No sessions scheduled"}
-      </span>
-    </div>
-  );
 }
 
 type CourseFormSource = Pick<
@@ -226,6 +73,42 @@ const courseStatuses = [
   { value: "Active", label: "Active" },
   { value: "Archived", label: "Archived" },
 ];
+
+function InlineEnrollmentBar({
+  enrolled,
+  capacity,
+}: {
+  enrolled: number;
+  capacity: number;
+}) {
+  const pct = capacity > 0 ? Math.round((enrolled / capacity) * 100) : 0;
+  const isFull = pct >= 90;
+  return (
+    <div className="flex items-center gap-2">
+      <span
+        className={cn(
+          "text-[13px] font-bold tabular-nums",
+          isFull ? "text-[var(--orange-700)]" : "text-brand-950",
+        )}
+      >
+        {enrolled}
+        <span className="font-normal text-ink-subtle">/{capacity}</span>
+      </span>
+      {capacity > 0 && (
+        <div className="h-1.5 w-14 overflow-hidden rounded-full bg-line">
+          <span
+            className={cn(
+              "block h-full rounded-full",
+              isFull ? "bg-[var(--orange-600)]" : "bg-brand-500",
+            )}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function CoursesPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -361,13 +244,13 @@ export default function CoursesPage() {
 
   return (
     <>
-      <div className="grid gap-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-2">
+      <div className="grid gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-1">
           <div>
-            <h1 className="text-[24px] font-extrabold text-brand-950">
+            <h1 className="text-[22px] font-extrabold text-brand-950">
               Courses
             </h1>
-            <p className="mt-1 text-[14px] text-ink-muted">
+            <p className="mt-0.5 text-[13px] text-ink-muted">
               Find courses across programs and monitor their delivery setup.
             </p>
           </div>
@@ -376,7 +259,7 @@ export default function CoursesPage() {
           </Button>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4 rounded-[24px] border border-black/[0.04] bg-white p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)] xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white px-4 py-3.5 shadow-sm xl:flex-row xl:items-center xl:justify-between">
           <StatusFilterTabs
             items={courseStatuses.map((item) => ({
               ...item,
@@ -395,54 +278,50 @@ export default function CoursesPage() {
               }))
             }
           />
-          <div className="flex min-w-0 w-full items-center gap-2 xl:max-w-[700px]">
+          <div className="flex min-w-0 w-full items-center gap-2 xl:max-w-[640px]">
             <select
-              className="h-10 rounded-xl border border-line bg-canvas px-3 text-[13px] font-semibold text-ink shadow-sm transition-colors focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              className="h-9 rounded-xl border border-line bg-canvas px-3 text-[13px] font-semibold text-ink shadow-sm transition-colors focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
               aria-label="Filter by program"
               value={filters.programId || ""}
-              onChange={(event) => {
-                const value = event.target.value;
-                setFilters((current) => ({
-                  ...current,
-                  programId: value ? Number(value) : undefined,
+              onChange={(e) => {
+                const v = e.target.value;
+                setFilters((c) => ({
+                  ...c,
+                  programId: v ? Number(v) : undefined,
                   pageNumber: 1,
                 }));
               }}
             >
               <option value="">All programs</option>
-              {pageItems(programResource.data).map((program) => (
-                <option key={program.id} value={program.id}>
-                  {program.name}
+              {pageItems(programResource.data).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
                 </option>
               ))}
             </select>
             <select
-              className="h-10 rounded-xl border border-line bg-canvas px-3 text-[13px] font-semibold text-ink shadow-sm transition-colors focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              className="h-9 rounded-xl border border-line bg-canvas px-3 text-[13px] font-semibold text-ink shadow-sm transition-colors focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
               aria-label="Filter by level"
               value={filters.level}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  level: event.target.value as CourseLevel | "",
+              onChange={(e) =>
+                setFilters((c) => ({
+                  ...c,
+                  level: e.target.value as CourseLevel | "",
                   pageNumber: 1,
                 }))
               }
             >
               <option value="">All levels</option>
-              {["Beginner", "Elementary", "Intermediate"].map((level) => (
-                <option key={level}>{level}</option>
+              {["Beginner", "Elementary", "Intermediate"].map((l) => (
+                <option key={l}>{l}</option>
               ))}
             </select>
             <SearchField
               value={filters.search}
               onChange={(search) =>
-                setFilters((current) => ({
-                  ...current,
-                  search,
-                  pageNumber: 1,
-                }))
+                setFilters((c) => ({ ...c, search, pageNumber: 1 }))
               }
-              placeholder="Search courses…"
+              placeholder="Search courses..."
             />
           </div>
         </div>
@@ -454,7 +333,7 @@ export default function CoursesPage() {
         ) : (
           <>
             {!courses.length ? (
-              <div className="overflow-hidden rounded-[24px] border border-black/[0.04] bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+              <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
                 <EmptyState
                   title={
                     hasActiveFilters
@@ -472,8 +351,8 @@ export default function CoursesPage() {
                         className="mt-3"
                         variant="secondary"
                         onClick={() =>
-                          setFilters((current) => ({
-                            ...current,
+                          setFilters((c) => ({
+                            ...c,
                             search: "",
                             status: "",
                             level: "",
@@ -490,124 +369,187 @@ export default function CoursesPage() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+                <div className="hidden grid-cols-[minmax(0,2.2fr)_minmax(0,0.9fr)_100px_120px_minmax(0,1fr)_40px] items-center gap-x-6 px-5 text-[11px] font-bold uppercase tracking-wider text-ink-subtle xl:grid">
+                  <span>Course</span>
+                  <span>Enrollment</span>
+                  <span>Classes</span>
+                  <span>Sessions</span>
+                  <span>Readiness</span>
+                  <span />
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm divide-y divide-line">
                   {courses.map((course) => {
                     const palette = getCoursePalette(course.id);
                     const initials = getCourseInitials(course.name);
+                    const totalIssues =
+                      course.classesMissingMentorCount +
+                      course.classesMissingScheduleCount;
+                    const nextSession =
+                      course.nextSessionDate && course.nextSessionStartTime
+                        ? `${formatDate(course.nextSessionDate, "DD MMM")} · ${formatTimeOnly(course.nextSessionStartTime)}`
+                        : null;
 
                     return (
-                      <article
+                      <div
                         key={course.id}
-                        className="group flex flex-col gap-5 overflow-hidden rounded-[24px] border border-black/[0.04] bg-white p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] transition-all hover:-translate-y-1 hover:shadow-[0_12px_40px_rgb(0,0,0,0.08)]"
+                        className="group grid grid-cols-1 gap-4 px-5 py-4 transition-colors hover:bg-brand-50/30 xl:grid-cols-[minmax(0,2.2fr)_minmax(0,0.9fr)_100px_120px_minmax(0,1fr)_40px] xl:items-center xl:gap-x-6"
                       >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="flex items-center gap-3.5">
-                            <div
-                              className={cn(
-                                "grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-[14px] font-black",
-                                palette.bg,
-                                palette.text,
-                              )}
-                              aria-hidden="true"
-                            >
-                              {initials}
-                            </div>
-                            <div className="grid min-w-0 gap-1">
-                              <AcademicEntityLink
-                                className="truncate text-[16.5px] font-extrabold text-brand-950 hover:text-brand-700 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-                                to={coordinatorRoutes.course(course.id)}
-                              >
-                                {course.name}
-                              </AcademicEntityLink>
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] font-semibold text-ink-muted">
-                                <StatusBadge status={course.status} />
-                                <span aria-hidden="true">·</span>
-                                <span>{course.level}</span>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="shrink-0 -mr-2 -mt-1">
-                            {course.status === "Archived" ? null : (
-                              <ActionMenu
-                                label={`Actions for ${course.name}`}
-                                items={[
-                                  {
-                                    label: "Edit course",
-                                    icon: Pencil,
-                                    onSelect: () => openForm(course),
-                                  },
-                                  {
-                                    label: "Archive course",
-                                    icon: Trash2,
-                                    tone: "danger",
-                                    onSelect: () => setRemoving(course),
-                                  },
-                                ]}
-                              />
+                        {/* Identity */}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={cn(
+                              "grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[13px] font-black",
+                              palette.bg,
+                              palette.text,
                             )}
+                            aria-hidden="true"
+                          >
+                            {initials}
                           </div>
-                        </div>
-
-                        <div className="grid gap-3 rounded-[16px] bg-[#f9fbfc] p-4">
-                          <div className="text-[12px] font-semibold text-ink-subtle">
-                            <Link
-                              to={coordinatorRoutes.program(course.programId)}
-                              className="hover:text-brand-700 hover:underline"
+                          <div className="min-w-0">
+                            <AcademicEntityLink
+                              className="block truncate text-[14px] font-bold text-brand-950 hover:text-brand-700 hover:underline"
+                              to={coordinatorRoutes.course(course.id)}
                             >
-                              {course.programName ||
-                                `Program ${course.programId}`}
-                            </Link>
+                              {course.name}
+                            </AcademicEntityLink>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-ink-muted">
+                              <StatusBadge status={course.status} />
+                              <span aria-hidden>·</span>
+                              <span>{course.level}</span>
+                              {course.programName && (
+                                <>
+                                  <span aria-hidden>·</span>
+                                  <Link
+                                    to={coordinatorRoutes.program(
+                                      course.programId,
+                                    )}
+                                    className="truncate max-w-[160px] hover:text-brand-700 hover:underline"
+                                    title={course.programName}
+                                  >
+                                    {course.programName}
+                                  </Link>
+                                </>
+                              )}
+                            </div>
                           </div>
-                          <EnrollmentMeter
-                            enrolled={course.activeEnrollmentsCount}
-                            capacity={course.totalCapacity}
+                        </div>
+
+                        {/* Enrollment */}
+                        <InlineEnrollmentBar
+                          enrolled={course.activeEnrollmentsCount}
+                          capacity={course.totalCapacity}
+                        />
+
+                        {/* Classes */}
+                        <div className="flex items-center gap-1.5 text-[13px]">
+                          <BookOpen
+                            size={13}
+                            className="text-ink-subtle shrink-0"
                           />
+                          <span className="font-semibold text-brand-950">
+                            {course.classesCount}
+                          </span>
+                          <span className="text-ink-muted">
+                            {course.classesCount === 1 ? "class" : "classes"}
+                          </span>
                         </div>
 
-                        <div className="mt-auto grid gap-3 pt-1">
-                          <div className="flex items-center justify-between gap-4 rounded-xl border border-black/[0.03] bg-brand-50/30 p-3.5 px-4 transition-colors group-hover:bg-brand-50/60">
-                            <span className="text-[11.5px] font-bold uppercase tracking-wider text-ink-subtle">
-                              Schedule
+                        {/* Sessions */}
+                        <div className="grid gap-0.5">
+                          {course.upcomingSessionsCount > 0 ? (
+                            <span className="flex items-center gap-1 text-[13px] font-semibold text-brand-700">
+                              <CalendarClock
+                                size={13}
+                                className="text-brand-500"
+                              />
+                              {course.upcomingSessionsCount} upcoming
                             </span>
-                            <SessionsIndicator
-                              upcoming={course.upcomingSessionsCount}
-                              nextDate={course.nextSessionDate ?? null}
-                              nextTime={course.nextSessionStartTime ?? null}
-                            />
-                          </div>
-
-                          <div className="flex items-center justify-between gap-4 rounded-xl border border-black/[0.03] bg-brand-50/30 p-3.5 px-4 transition-colors group-hover:bg-brand-50/60">
-                            <span className="text-[11.5px] font-bold uppercase tracking-wider text-ink-subtle">
-                              Readiness
+                          ) : (
+                            <span className="flex items-center gap-1 text-[13px] text-ink-muted">
+                              <CircleDashed
+                                size={13}
+                                className="text-ink-subtle/60"
+                              />
+                              None
                             </span>
-                            <ReadinessIndicator
-                              classesCount={course.classesCount}
-                              missingMentor={course.classesMissingMentorCount}
-                              missingSchedule={
-                                course.classesMissingScheduleCount
-                              }
-                            />
-                          </div>
+                          )}
+                          {nextSession && (
+                            <span className="text-[11px] text-ink-subtle">
+                              {nextSession}
+                            </span>
+                          )}
                         </div>
-                      </article>
+
+                        {/* Readiness */}
+                        <div>
+                          {course.classesCount === 0 ? (
+                            <span className="text-[12px] italic text-ink-subtle">
+                              No classes
+                            </span>
+                          ) : totalIssues === 0 ? (
+                            <span className="text-[12px] font-semibold text-emerald-600">
+                              All ready
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#f4c8b3]/50 bg-[#fff1eb] px-2.5 py-0.5 text-[11px] font-bold text-[#a84414]">
+                                <AlertTriangle size={11} />
+                                {totalIssues}{" "}
+                                {totalIssues === 1 ? "issue" : "issues"}
+                              </span>
+                              {course.classesMissingMentorCount > 0 && (
+                                <span className="text-[11px] text-ink-subtle">
+                                  {course.classesMissingMentorCount} mentor
+                                </span>
+                              )}
+                              {course.classesMissingScheduleCount > 0 && (
+                                <span className="text-[11px] text-ink-subtle">
+                                  {course.classesMissingScheduleCount} sched
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Actions */}
+                        <div className="flex justify-end">
+                          {course.status !== "Archived" && (
+                            <ActionMenu
+                              label={`Actions for ${course.name}`}
+                              items={[
+                                {
+                                  label: "Edit course",
+                                  icon: Pencil,
+                                  onSelect: () => openForm(course),
+                                },
+                                {
+                                  label: "Archive course",
+                                  icon: Trash2,
+                                  tone: "danger",
+                                  onSelect: () => setRemoving(course),
+                                },
+                              ]}
+                            />
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
-                <div className="mt-2">
+
+                <div className="mt-1">
                   <Pagination
                     page={filters.pageNumber}
                     totalPages={pageCount(resource.data)}
                     totalCount={resource.data?.totalCount}
                     pageSize={filters.pageSize}
                     onChange={(pageNumber) =>
-                      setFilters((current) => ({ ...current, pageNumber }))
+                      setFilters((c) => ({ ...c, pageNumber }))
                     }
                     onPageSizeChange={(pageSize) =>
-                      setFilters((current) => ({
-                        ...current,
-                        pageSize,
-                        pageNumber: 1,
-                      }))
+                      setFilters((c) => ({ ...c, pageSize, pageNumber: 1 }))
                     }
                   />
                 </div>
@@ -622,9 +564,9 @@ export default function CoursesPage() {
         initialProgramId={
           initialProgramId ? Number(initialProgramId) : undefined
         }
-        programOptions={pageItems(programResource.data).map((program) => ({
-          id: program.id,
-          name: program.name,
+        programOptions={pageItems(programResource.data).map((p) => ({
+          id: p.id,
+          name: p.name,
         }))}
         onClose={closeForm}
         onSaved={() =>

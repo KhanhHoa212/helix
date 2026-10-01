@@ -21,6 +21,7 @@ const routeRole: Record<string, UserRole> = {
   "/mentor": "Mentor",
   "/student": "Student",
   "/hope-school": "HopeSchoolRepresentative",
+  "/hope-school-rep": "HopeSchoolRepresentative",
 };
 
 function safeDestination(

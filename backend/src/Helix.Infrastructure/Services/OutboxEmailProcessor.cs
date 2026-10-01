@@ -75,9 +75,15 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
                     job.Id, job.ToEmail, job.RetryCount);
             }
             job.UpdatedAt = DateTimeOffset.UtcNow;
+            await context.SaveChangesAsync(cancellationToken);
+
+            // Polite delay between outbound SMTP emails to avoid connection floods and SMTP throttling
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(100, cancellationToken);
+            }
         }
 
-        await context.SaveChangesAsync(cancellationToken);
         return pendingJobs.Count;
     }
 

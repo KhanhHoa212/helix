@@ -162,4 +162,109 @@ public class CreateUserCommandHandlerTests
         // Assert — business result survives a failing audit backfill.
         Assert.Equal("resilient@helix.com", result.Email);
     }
+
+    [Fact]
+    public async Task Handle_WithoutPassword_CreatesPendingUserWithActivationTokenAndSendsActivationEmail()
+    {
+        // Arrange
+        User? createdUser = null;
+        var usersMock = new List<User>().BuildMockDbSet();
+        usersMock.Setup(u => u.Add(It.IsAny<User>())).Callback<User>(u => createdUser = u);
+
+        _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var urlMock = new Mock<IAppUrlService>();
+        urlMock.Setup(u => u.GetActivationUrl(It.IsAny<string>()))
+            .Returns<string>(token => $"https://app.helix.edu.vn/auth/setup-password?token={token}");
+
+        var handler = new CreateUserCommandHandler(
+            _contextMock.Object,
+            _identityMock.Object,
+            _emailMock.Object,
+            Mock.Of<IAuditScope>(),
+            Mock.Of<ILogger<CreateUserCommandHandler>>(),
+            urlMock.Object);
+
+        var command = new CreateUserCommand("Invite User", "invite@helix.com", null, UserRole.Coordinator);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(createdUser);
+        Assert.Equal(UserStatus.Pending, result.Status);
+        Assert.Equal(UserStatus.Pending, createdUser.Status);
+        Assert.False(string.IsNullOrWhiteSpace(createdUser.ActivationToken));
+        Assert.NotNull(createdUser.ActivationTokenExpiresAt);
+        Assert.True(createdUser.ActivationTokenExpiresAt > DateTimeOffset.UtcNow.AddHours(70));
+
+        _emailMock.Verify(e => e.SendEmailAsync(
+            "invite@helix.com",
+            It.Is<string>(s => s.Contains("Kích hoạt tài khoản")),
+            It.Is<string>(b => b.Contains("setup-password?token=") && b.Contains("Coordinator")),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WithOutboxProcessor_QueuesOutboxEmailJobAndTriggersProcessor()
+    {
+        // Arrange
+        var usersMock = new List<User>().BuildMockDbSet();
+        var outboxJobs = new List<OutboxEmailJob>();
+        var outboxJobsMock = outboxJobs.BuildMockDbSet();
+        outboxJobsMock.Setup(d => d.Add(It.IsAny<OutboxEmailJob>())).Callback<OutboxEmailJob>(j => outboxJobs.Add(j));
+
+        _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
+        _contextMock.Setup(c => c.OutboxEmailJobs).Returns(outboxJobsMock.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var outboxProcessorMock = new Mock<IOutboxEmailProcessor>();
+        var handler = new CreateUserCommandHandler(
+            _contextMock.Object,
+            _identityMock.Object,
+            _emailMock.Object,
+            Mock.Of<IAuditScope>(),
+            Mock.Of<ILogger<CreateUserCommandHandler>>(),
+            null,
+            outboxProcessorMock.Object);
+
+        var command = new CreateUserCommand("Outbox Target", "outbox@helix.com", "Password@123", UserRole.Student);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(UserStatus.Active, result.Status);
+        var job = Assert.Single(outboxJobs);
+        Assert.Equal("outbox@helix.com", job.ToEmail);
+        Assert.Equal(OutboxEmailStatus.Pending, job.Status);
+        outboxProcessorMock.Verify(p => p.Trigger(), Times.Once);
+        _emailMock.Verify(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenHopeSchoolRepresentativeCreatedDirectly_CreatesWelcomeNotificationWithHopeSchoolRepLink()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>())).Callback<Notification>(n => notifications.Add(n));
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+
+        // Act
+        var result = await _handler.Handle(
+            new CreateUserCommand("Rep Direct", "rep.direct@helix.com", "Secret@123", UserRole.HopeSchoolRepresentative),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Single(notifications);
+        var notif = notifications[0];
+        Assert.Equal("Chào mừng bạn đến với HELIX!", notif.Title);
+        Assert.Equal("/hope-school-rep", notif.LinkUrl);
+    }
 }

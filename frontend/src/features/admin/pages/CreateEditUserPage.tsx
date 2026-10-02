@@ -7,15 +7,9 @@ import { usersApi } from "@/features/admin/api/usersApi";
 import { isValidPhoneNumber } from "@/features/admin/utils/phoneValidation";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import type { UserRole, UserStatus } from "@/features/auth/types";
+import { RoleSelectDropdown } from "@/features/admin/components/RoleSelectDropdown";
+import { StatusSelectDropdown } from "@/features/admin/components/StatusSelectDropdown";
 
-const roles: UserRole[] = [
-  "Admin",
-  "Coordinator",
-  "Mentor",
-  "Student",
-  "HopeSchoolRepresentative",
-];
-const statuses: UserStatus[] = ["Active", "Inactive", "Pending"];
 interface UserForm {
   fullName: string;
   email: string;
@@ -166,14 +160,10 @@ export default function CreateEditUserPage() {
             </>
           ) : null}
           <Field label="Role" required>
-            <select
+            <RoleSelectDropdown
               value={form.role}
-              onChange={(event) => set("role", event.target.value as UserRole)}
-            >
-              {roles.map((role) => (
-                <option key={role}>{role}</option>
-              ))}
-            </select>
+              onChange={(role) => set("role", role)}
+            />
           </Field>
           <Field
             label="Phone"
@@ -187,16 +177,10 @@ export default function CreateEditUserPage() {
           </Field>
           {editing ? (
             <Field label="Status" required>
-              <select
+              <StatusSelectDropdown
                 value={form.status}
-                onChange={(event) =>
-                  set("status", event.target.value as UserStatus)
-                }
-              >
-                {statuses.map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </select>
+                onChange={(status) => set("status", status)}
+              />
             </Field>
           ) : null}
           <div className="col-span-full mt-5 flex items-center justify-end gap-[9px] max-md:col-auto">

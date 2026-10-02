@@ -88,19 +88,28 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     // with a fresh context, not with entities already marked Deleted.
     public async Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
     {
-        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        try
         {
-            await using var transaction = await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-            try
+            await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
             {
+                await using var transaction = await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
                 await operation(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-            }
-            catch (PostgresException exception) when (exception.SqlState is "40001" or "40P01")
-            {
-                throw new ConflictException("The assignment changed during deletion. Refresh and try again.", exception);
-            }
-        });
+            });
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        {
+            throw new ConflictException("The assignment received new work. Refresh before deleting it.", exception);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            throw new ConflictException("The assignment received new work. Refresh before deleting it.", exception);
+        }
+        catch (PostgresException exception) when (exception.SqlState is PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected)
+        {
+            throw new ConflictException("The assignment changed during deletion. Refresh and try again.", exception);
+        }
     }
 
     public async Task ExecuteSubmissionAsync(long assignmentId, long studentId,

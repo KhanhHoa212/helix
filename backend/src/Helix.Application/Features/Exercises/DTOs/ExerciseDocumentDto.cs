@@ -9,6 +9,7 @@ public record ExerciseQuestionDto(
     IReadOnlyList<ExerciseOptionDto> Options, IReadOnlyList<string> AcceptedAnswers,
     decimal Points, int SourcePage, bool Reviewed,
     SourceRegionDto? Image = null, string? Explanation = null, string? SourceAnswerEvidence = null);
+// Retained for existing saved JSON; these review fields no longer gate publication.
 public record ExerciseDraftDto(
     IReadOnlyList<ExerciseQuestionDto> Questions,
     IReadOnlyList<int> ReviewedPages,

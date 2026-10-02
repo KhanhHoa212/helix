@@ -73,6 +73,16 @@ public class DeleteAssignmentTests
     }
 
     [Fact]
+    public async Task Handle_UnrelatedDatabaseFailure_PreservesOriginalError()
+    {
+        var f = Fixture();
+        f.Context.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateException("database unavailable"));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => f.Handler.Handle(new(10, Version), default));
+    }
+
+    [Fact]
     public void Validate_InvalidIdOrMissingVersion_RejectsRequest()
     {
         Assert.False(new DeleteAssignmentCommandValidator().Validate(new DeleteAssignmentCommand(0, default)).IsValid);

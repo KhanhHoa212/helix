@@ -67,9 +67,9 @@ public class DeleteAssignmentCommandHandler(IApplicationDbContext context, ICurr
         foreach (var key in keys.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal))
             context.AssignmentFileDeletions.Add(new AssignmentFileDeletion { StorageKey = key, RetryAt = DateTimeOffset.UtcNow });
         try { await context.SaveChangesAsync(cancellationToken); }
-        catch (DbUpdateException exception)
+        catch (DbUpdateConcurrencyException exception)
         {
-            throw new ConflictException("The assignment changed or received new work. Refresh before deleting it.", exception);
+            throw new ConflictException("The assignment changed. Refresh before deleting it.", exception);
         }
     }
 }

@@ -52,6 +52,5 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
             await FileStorageCleanup.DeleteBestEffortAsync(storage, newImages.Values);
             throw;
         }
-        await FileStorageCleanup.DeleteBestEffortAsync(storage, oldImages);
     }
 }

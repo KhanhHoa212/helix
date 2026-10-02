@@ -24,15 +24,15 @@ export interface ExerciseQuestion {
   acceptedAnswers: string[];
   points: number;
   sourcePage: number;
-  reviewed: boolean;
+  reviewed?: boolean;
   image: SourceRegion | null;
   explanation: string | null;
   sourceAnswerEvidence?: string | null;
 }
 export interface ExerciseDraft {
   questions: ExerciseQuestion[];
-  reviewedPages: number[];
-  coverageNotes: string;
+  reviewedPages?: number[];
+  coverageNotes?: string;
 }
 export interface SourcePage {
   number: number;

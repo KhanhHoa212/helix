@@ -16,8 +16,7 @@ import {
 import { toast } from "sonner";
 import { Button, Field, PageHeader } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
-import AnswerQuestion from "@/components/common/AnswerQuestion";
-import SourceCropPreview from "@/components/common/SourceCropPreview";
+import ExercisePreview from "@/features/mentor/components/ExercisePreview";
 import ExerciseText from "@/components/common/ExerciseText";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
 import { cropRegion, editQuestion } from "@/features/exercises/model";
@@ -43,10 +42,13 @@ export default function ExerciseEditorPage() {
   const { assignmentId } = useParams();
   const id = Number(assignmentId);
   const cache = useQueryClient();
+  const [awaitingVersion, setAwaitingVersion] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ["exercise-review", id],
     queryFn: ({ signal }) => exercisesApi.review(id, signal),
     refetchInterval: (q) =>
+      (awaitingVersion !== null &&
+        (q.state.data?.updatedAt ?? "") === awaitingVersion) ||
       ["queued", "processing"].includes(q.state.data?.status ?? "")
         ? 3000
         : false,
@@ -73,9 +75,10 @@ export default function ExerciseEditorPage() {
     setBusy(true);
     try {
       await exercisesApi.import(id, file, setProgress, expectedUpdatedAt);
-      await query.refetch();
+      setAwaitingVersion(query.data?.updatedAt ?? "");
       setReplacement(null);
       toast.success("File received. Conversion is running in the background.");
+      await query.refetch();
     } catch (error) {
       toast.error(normalizeApiError(error).message);
     } finally {
@@ -91,6 +94,8 @@ export default function ExerciseEditorPage() {
       />
     );
   const data = query.data;
+  const waitingForUpload =
+    awaitingVersion !== null && (data.updatedAt ?? "") === awaitingVersion;
   return (
     <div className="space-y-6">
       <ConfirmDialog
@@ -113,11 +118,23 @@ export default function ExerciseEditorPage() {
         <ArrowLeft size={16} /> Assignments
       </Link>
       <PageHeader title={data.title} />
-      {query.error && (
+      {waitingForUpload ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm"
+        >
+          <span>File received. Checking conversion status…</span>
+          {query.error && (
+            <Button variant="secondary" onClick={() => void query.refetch()}>
+              Retry status check
+            </Button>
+          )}
+        </div>
+      ) : query.error ? (
         <p role="alert" className="rounded-xl bg-amber-50 p-4">
           Unable to refresh status. Your edits have been preserved.
         </p>
-      )}
+      ) : null}
       {!data.configured && data.status === "none" && (
         <p
           role="alert"
@@ -126,7 +143,7 @@ export default function ExerciseEditorPage() {
           Word import is available. PDF conversion is currently unavailable.
         </p>
       )}
-      {data.status === "none" && (
+      {data.status === "none" && !waitingForUpload && (
         <section className="grid min-w-0 grid-cols-1 justify-items-center gap-4 rounded-2xl border-2 border-dashed border-line bg-surface p-4 text-center sm:p-12">
           <Upload size={36} className="text-brand-700" />
           <h2 className="text-xl font-bold">Upload your exercise</h2>
@@ -174,7 +191,7 @@ export default function ExerciseEditorPage() {
           }
         />
       )}
-      {data.status === "failed" && (
+      {data.status === "failed" && !waitingForUpload && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-6">
           <p role="alert">{data.failure}</p>
           <Button
@@ -214,7 +231,7 @@ export default function ExerciseEditorPage() {
           )}
         </div>
       )}
-      {["review", "approved"].includes(data.status) && (
+      {["review", "approved"].includes(data.status) && !waitingForUpload && (
         <Editor
           key={id}
           data={data}
@@ -293,7 +310,6 @@ function Editor({
       acceptedAnswers: [],
       points: 1,
       sourcePage: pageNumber,
-      reviewed: false,
       image: null,
       explanation: null,
     };
@@ -494,114 +510,22 @@ function Editor({
         </p>
       )}
       {preview ? (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] lg:gap-8">
-          <aside
-            aria-label="Preview question controls"
-            className="min-w-0 space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-sm lg:sticky lg:top-24 lg:p-6"
-          >
-            <h2 className="text-lg font-bold">
-              {question
-                ? `Question ${selected + 1} / ${draft.questions.length}`
-                : "No questions yet"}
-            </h2>
-            <p className="text-sm text-ink-muted">
-              {question?.options.length
-                ? "Choose one answer"
-                : "Write your answer"}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={ArrowLeft}
-                disabled={selected === 0}
-                onClick={() => {
-                  setSelected(selected - 1);
-                  setPageNumber(draft.questions[selected - 1].sourcePage);
-                }}
-              >
-                Previous
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={ArrowRight}
-                disabled={selected >= draft.questions.length - 1}
-                onClick={() => {
-                  setSelected(selected + 1);
-                  setPageNumber(draft.questions[selected + 1].sourcePage);
-                }}
-              >
-                Next
-              </Button>
-            </div>
-            <p className="border-t border-line pt-4 text-sm font-semibold">
-              Question list
-            </p>
-            <nav
-              aria-label="Preview question navigation"
-              className="grid max-h-64 grid-cols-4 gap-2 overflow-auto p-1"
-            >
-              {draft.questions.map((q, i) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  aria-label={`Preview question ${i + 1}`}
-                  aria-current={i === selected ? "step" : undefined}
-                  onClick={() => {
-                    setSelected(i);
-                    setPageNumber(q.sourcePage);
-                  }}
-                  className={cn(
-                    "grid min-h-11 place-items-center rounded-lg border text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700",
-                    i === selected
-                      ? "border-brand-700 bg-brand-700 text-white"
-                      : previewValues[q.id]?.trim()
-                        ? "border-green-300 bg-green-50 text-green-800"
-                        : "border-line hover:bg-brand-50",
-                  )}
-                >
-                  {i + 1}
-                </button>
-              ))}
-            </nav>
-            <p className="text-xs text-ink-muted">
-              Preview only · Answers are not submitted.
-            </p>
-          </aside>
-          <section
-            aria-label="Preview current question"
-            className="min-w-0 space-y-4"
-          >
-            {question ? (
-              <div key={question.id}>
-                {question.image && (
-                  <SourceCropPreview
-                    src={
-                      data.pages.find((p) => p.number === question.image!.page)
-                        ?.imageUrl ?? ""
-                    }
-                    {...question.image}
-                  />
-                )}
-                <AnswerQuestion
-                  number={selected + 1}
-                  {...question}
-                  value={previewValues[question.id] ?? ""}
-                  onChange={(value) =>
-                    setPreviewValues((v) => ({ ...v, [question.id]: value }))
-                  }
-                  multiline={question.kind === "Essay"}
-                  fillBlank={question.kind === "FillBlank"}
-                />
-              </div>
-            ) : (
-              <p className="rounded-2xl border border-line bg-surface p-6">
-                Return to editing to add a question.
-              </p>
-            )}
-          </section>
-        </div>
+        <ExercisePreview
+          questions={draft.questions}
+          pages={data.pages}
+          selected={selected}
+          values={previewValues}
+          onSelect={(index) => {
+            setSelected(index);
+            setPageNumber(draft.questions[index].sourcePage);
+          }}
+          onAnswer={(questionId, value) =>
+            setPreviewValues((current) => ({
+              ...current,
+              [questionId]: value,
+            }))
+          }
+        />
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] lg:gap-8">
           <aside

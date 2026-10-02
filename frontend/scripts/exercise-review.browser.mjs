@@ -1571,6 +1571,58 @@ try {
     );
     await page.close();
   }
+  {
+    let uploads = 0;
+    let statusAvailable = false;
+    const { page, errors } = await setup("Mentor", 390, (route, req, url) => {
+      if (url.pathname.endsWith("/import")) {
+        uploads++;
+        return route.fulfill({ status: 204 });
+      }
+      if (url.pathname.endsWith("/review")) {
+        if (uploads && !statusAvailable)
+          return route.fulfill({
+            status: 503,
+            json: { message: "Status temporarily unavailable" },
+          });
+        return route.fulfill({
+          json: {
+            assignmentId: 1,
+            title: "Upload status regression",
+            maxScore: 10,
+            assignmentStatus: "Draft",
+            configured: false,
+            status: uploads ? "queued" : "none",
+            updatedAt: uploads ? "2026-10-02T10:00:00Z" : null,
+            pages: [],
+            draft: { questions: [], reviewedPages: [], coverageNotes: "" },
+          },
+        });
+      }
+      return empty(route);
+    });
+    await page.goto(`${origin}/mentor/assignments/1/exercise`);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "teacher.docx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      buffer: await readFile(
+        path.join(root, "public/templates/helix-exercise-template.docx"),
+      ),
+    });
+    await page.getByRole("button", { name: "Retry status check" }).waitFor();
+    assert.equal(await page.locator('input[type="file"]').count(), 0);
+    assert.equal(uploads, 1);
+    statusAvailable = true;
+    await page.getByRole("button", { name: "Retry status check" }).click();
+    await page.getByText("Queued for conversion…").waitFor();
+    assert.equal(uploads, 1);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS: accepted upload waits for status recovery without offering a duplicate upload",
+    );
+    await page.close();
+  }
   for (const state of ["loading", "error", "empty", "no-skills"]) {
     let ready = false,
       posts = 0;

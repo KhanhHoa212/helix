@@ -139,7 +139,7 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
-    public async Task Import_ReplaceReviewedFile_ResetsQuestionsAndDeletesOldFiles()
+    public async Task Import_ReplaceReviewedFile_ResetsQuestionsAndQueuesOldFiles()
     {
         var f = new Fixture();
         f.Exercise.SourceKey = "private/old.pdf";
@@ -151,9 +151,11 @@ public class ExerciseWorkflowTests
         Assert.Null(f.Exercise.PagesJson);
         Assert.Null(f.Exercise.QuestionImagesJson);
         Assert.Null(f.Exercise.ApprovedAt);
-        f.Storage.Verify(s => s.DeleteFileAsync("private/old.pdf", CancellationToken.None), Times.Once);
-        f.Storage.Verify(s => s.DeleteFileAsync("private/page.png", CancellationToken.None), Times.Once);
-        f.Storage.Verify(s => s.DeleteFileAsync("private/crop.png", CancellationToken.None), Times.Once);
+        f.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        var cleanup = f.CleanupJobs.Select(job => job.StorageKey).ToArray();
+        Assert.Contains("private/old.pdf", cleanup);
+        Assert.Contains("private/page.png", cleanup);
+        Assert.Contains("private/crop.png", cleanup);
     }
 
     [Fact]
@@ -166,7 +168,7 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
-    public async Task Import_ReplacementStorageCleanupFails_KeepsOldFilesInDurableQueue()
+    public async Task Import_Replacement_QueuesOldFilesWithoutSynchronousDeletion()
     {
         var f = new Fixture();
         f.Exercise.SourceKey = "private/old.pdf";
@@ -178,12 +180,11 @@ public class ExerciseWorkflowTests
             Assert.Equal(new[] { "private/old.pdf", "private/page.png" }, cleanup.Select(job => job.StorageKey));
             return 1;
         });
-        f.Storage.Setup(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
-
         await f.Import().Handle(f.Upload() with { ExpectedUpdatedAt = f.Version }, CancellationToken.None);
 
         Assert.DoesNotContain(cleanup, job => job.StorageKey == "private/source.pdf");
         Assert.Equal(2, cleanup.Count);
+        f.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -203,6 +204,7 @@ public class ExerciseWorkflowTests
         await f.Save().Handle(new(10, f.Version, f.Draft, false), CancellationToken.None);
 
         Assert.Single(cleanup);
+        f.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -253,6 +255,16 @@ public class ExerciseWorkflowTests
         var f = new Fixture(); var draft = f.Draft with { Questions = [f.Question with { Reviewed = false }] };
         await f.Save().Handle(new(10, f.Version, draft, true), CancellationToken.None);
         Assert.Equal("approved", f.Exercise.Status);
+    }
+
+    [Fact]
+    public void Save_MissingLegacyReviewFields_DoesNotRejectDraft()
+    {
+        var f = new Fixture();
+        var draft = f.Draft with { ReviewedPages = null!, CoverageNotes = null! };
+        var command = new SaveExerciseCommand(10, f.Version, draft, false);
+
+        Assert.True(new SaveExerciseCommandValidator().Validate(command).IsValid);
     }
 
     [Fact]
@@ -657,6 +669,7 @@ public class ExerciseWorkflowTests
         public Mock<IExercisePdfService> Pdf { get; } = new();
         public Mock<IDateTimeService> Clock { get; } = new();
         public List<AssignmentExercise> Exercises { get; } = [];
+        public List<AssignmentFileDeletion> CleanupJobs { get; } = [];
         public List<ExerciseResponseDraft> Responses { get; } = [];
         public List<Submission> Submissions { get; } = [];
         public List<Enrollment> Enrollments { get; } = [new() { ClassId = 20, StudentId = 2, Status = EnrollmentStatus.Active }];
@@ -672,7 +685,7 @@ public class ExerciseWorkflowTests
             Context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { new() { Id = 1, Role = UserRole.Mentor, Status = UserStatus.Active }, new() { Id = 2, Role = UserRole.Student, Status = UserStatus.Active } }).Object);
             Context.SetupGet(c => c.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { Assignment }).Object);
             Context.SetupGet(c => c.AssignmentExercises).Returns(MockDbSetFactory.Create(Exercises).Object);
-            Context.SetupGet(c => c.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(new List<AssignmentFileDeletion>()).Object);
+            Context.SetupGet(c => c.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(CleanupJobs).Object);
             Context.SetupGet(c => c.ExerciseResponseDrafts).Returns(MockDbSetFactory.Create(Responses).Object);
             Context.SetupGet(c => c.Submissions).Returns(MockDbSetFactory.Create(Submissions).Object);
             Context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(Enrollments).Object);

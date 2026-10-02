@@ -80,6 +80,5 @@ public class ImportExerciseCommandHandler(IApplicationDbContext context, ICurren
             await FileStorageCleanup.DeleteBestEffortAsync(storage, [key]);
             throw;
         }
-        await FileStorageCleanup.DeleteBestEffortAsync(storage, oldKeys.Where(k => k != key));
     }
 }

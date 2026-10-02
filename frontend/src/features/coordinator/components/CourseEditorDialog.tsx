@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Field, Modal, Toast } from "@/components/ui";
+import { Button, Field, Modal } from "@/components/ui";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import type {
@@ -132,6 +132,14 @@ function CourseEditorDialogContent({
           </>
         }
       >
+        {error && (
+          <p
+            role="alert"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {error}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Program" required>
             {programId ? (
@@ -212,11 +220,6 @@ function CourseEditorDialogContent({
           </Field>
         </div>
       </Modal>
-      {error ? (
-        <Toast tone="danger" onClose={() => setError(null)}>
-          {error}
-        </Toast>
-      ) : null}
     </>
   );
 }

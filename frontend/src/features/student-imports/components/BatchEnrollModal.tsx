@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   CheckCircle2,
@@ -9,6 +9,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { Button, Field, InlineNotice, Modal } from "@/components/ui";
+import { ErrorState } from "@/components/common/AsyncStates";
 import { enrollmentsApi } from "@/features/enrollments/api/enrollmentsApi";
 import type { BatchEnrollmentResult } from "@/features/enrollments/types";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
@@ -30,6 +31,7 @@ export function BatchEnrollModal({
   studentCount,
   onSuccess,
 }: BatchEnrollModalProps) {
+  const queryClient = useQueryClient();
   const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,12 +58,17 @@ export function BatchEnrollModal({
     ? selectedClass.activeEnrollmentsCount + studentCount
     : 0;
   const projectedPercentage = selectedClass
-    ? Math.min(100, Math.round((projectedOccupancy / selectedClass.capacity) * 100))
+    ? Math.min(
+        100,
+        Math.round((projectedOccupancy / selectedClass.capacity) * 100),
+      )
     : 0;
   const currentPercentage = selectedClass
     ? Math.min(
         100,
-        Math.round((selectedClass.activeEnrollmentsCount / selectedClass.capacity) * 100),
+        Math.round(
+          (selectedClass.activeEnrollmentsCount / selectedClass.capacity) * 100,
+        ),
       )
     : 0;
 
@@ -80,6 +87,13 @@ export function BatchEnrollModal({
       const result = await enrollmentsApi.enrollBatchStudents(batchId, {
         classId: activeClassId,
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["coordinator"] }),
+        queryClient.invalidateQueries({ queryKey: ["class-enrollments"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["batch-enroll-available-classes"],
+        }),
+      ]);
       onSuccess(result);
       handleClose();
     } catch (err) {
@@ -106,6 +120,7 @@ export function BatchEnrollModal({
             disabled={
               submitting ||
               classesQuery.isLoading ||
+              classesQuery.isError ||
               !activeClassId ||
               isOverCapacity
             }
@@ -135,10 +150,15 @@ export function BatchEnrollModal({
             <Loader2 className="mr-2 h-4 w-4 animate-spin text-brand-600" />
             <span>Loading active classes…</span>
           </div>
+        ) : classesQuery.isError ? (
+          <ErrorState
+            error={normalizeApiError(classesQuery.error)}
+            onRetry={() => void classesQuery.refetch()}
+          />
         ) : availableClasses.length === 0 ? (
           <InlineNotice tone="warning" title="No active classes found">
-            There are currently no active or upcoming classes available to enroll
-            students into. Please create or activate a class first.
+            There are currently no active or upcoming classes available to
+            enroll students into. Please create or activate a class first.
           </InlineNotice>
         ) : (
           <>
@@ -150,10 +170,14 @@ export function BatchEnrollModal({
                 className="w-full rounded-xl border border-line bg-white p-3 text-xs font-semibold text-ink focus:border-brand-600 focus:outline-none"
               >
                 {availableClasses.map((c) => {
-                  const rem = Math.max(0, c.capacity - c.activeEnrollmentsCount);
+                  const rem = Math.max(
+                    0,
+                    c.capacity - c.activeEnrollmentsCount,
+                  );
                   return (
                     <option key={c.id} value={c.id}>
-                      {c.name} — {c.courseName} ({rem} seats left of {c.capacity})
+                      {c.name} — {c.courseName} ({rem} seats left of{" "}
+                      {c.capacity})
                     </option>
                   );
                 })}
@@ -203,8 +227,7 @@ export function BatchEnrollModal({
                     </span>
                     <span className="font-bold text-ink">
                       {selectedClass.activeEnrollmentsCount} /{" "}
-                      {selectedClass.capacity} students (
-                      {currentPercentage}%)
+                      {selectedClass.capacity} students ({currentPercentage}%)
                     </span>
                   </div>
 
@@ -248,9 +271,10 @@ export function BatchEnrollModal({
                         Capacity Exceeded!
                       </strong>
                       <span>
-                        This class only has {remainingSlots} open seat(s), but you
-                        are trying to enroll {studentCount} student(s). Please choose
-                        another class or expand this class&apos;s capacity.
+                        This class only has {remainingSlots} open seat(s), but
+                        you are trying to enroll {studentCount} student(s).
+                        Please choose another class or expand this class&apos;s
+                        capacity.
                       </span>
                     </div>
                   </div>
@@ -262,9 +286,10 @@ export function BatchEnrollModal({
                         Capacity Verified
                       </strong>
                       <span>
-                        Sufficient capacity available. After enrolling {studentCount}{" "}
-                        student(s), {Math.max(0, remainingSlots - studentCount)}{" "}
-                        seat(s) will remain.
+                        Sufficient capacity available. After enrolling{" "}
+                        {studentCount} student(s),{" "}
+                        {Math.max(0, remainingSlots - studentCount)} seat(s)
+                        will remain.
                       </span>
                     </div>
                   </div>

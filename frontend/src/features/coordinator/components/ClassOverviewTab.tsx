@@ -41,9 +41,7 @@ function ReadinessStrip({
   const operational =
     classDetail.status === "Upcoming" || classDetail.status === "InProgress";
   const hasMentor = Boolean(classDetail.mentor);
-  const hasSchedule = Boolean(
-    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length,
-  );
+  const hasSchedule = Boolean(classDetail.scheduleSlots?.length);
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
   const hasSessions = classDetail.nonCancelledSessionsCount > 0;
 
@@ -79,7 +77,7 @@ function ReadinessStrip({
       label: "Sessions",
       done: hasSessions,
       value: hasSessions
-        ? `${classDetail.nonCancelledSessionsCount} active sessions`
+        ? `${classDetail.nonCancelledSessionsCount} non-cancelled sessions`
         : null,
       action:
         operational && !hasSessions && hasMentor && hasSchedule && hasBasicInfo
@@ -389,17 +387,17 @@ export default function ClassOverviewTab({
               <div className="mt-1 text-[12px] text-ink-muted">
                 {!Boolean(classDetail.mentor)
                   ? "Assign a mentor first, then generate sessions."
-                  : !Boolean(
-                        classDetail.schedulePattern?.trim() ||
-                          classDetail.scheduleSlots?.length,
-                      )
-                    ? "Configure a weekly schedule, then generate sessions."
-                    : "Ready to generate sessions."}
+                  : !Boolean(classDetail.startDate && classDetail.endDate)
+                    ? "Set the delivery period in Setup, then generate sessions."
+                    : !Boolean(classDetail.scheduleSlots?.length)
+                      ? "Configure a weekly schedule, then generate sessions."
+                      : "Ready to generate sessions."}
               </div>
               {operational &&
                 Boolean(classDetail.mentor) &&
                 Boolean(
-                  classDetail.schedulePattern?.trim() ||
+                  classDetail.startDate &&
+                    classDetail.endDate &&
                     classDetail.scheduleSlots?.length,
                 ) && (
                   <button

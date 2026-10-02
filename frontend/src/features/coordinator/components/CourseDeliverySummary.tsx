@@ -1,7 +1,7 @@
 import { CalendarClock, CircleAlert, RefreshCw } from "lucide-react";
-import { Link } from "react-router-dom";
 import { Button } from "@/components/ui";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
 import type { CourseDetail } from "@/features/coordinator/types";
 import type { Session } from "@/features/sessions/types";
 import { formatDate, formatTimeOnly } from "@/shared/utils/date";
@@ -29,7 +29,7 @@ export default function CourseDeliverySummary({
           {
             key: `${issue.classId}-mentor`,
             label: `${issue.className} has no mentor`,
-            to: coordinatorRoutes.classMentor(issue.classId),
+            to: `${coordinatorRoutes.classMentor(issue.classId)}?courseId=${course.id}`,
           },
         ]
       : []),
@@ -38,7 +38,7 @@ export default function CourseDeliverySummary({
           {
             key: `${issue.classId}-schedule`,
             label: `${issue.className} has no weekly schedule`,
-            to: coordinatorRoutes.classSchedule(issue.classId),
+            to: `${coordinatorRoutes.classSchedule(issue.classId)}?courseId=${course.id}`,
           },
         ]
       : []),
@@ -115,13 +115,13 @@ export default function CourseDeliverySummary({
                   </strong>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[13px]">
                     {setupIssues.slice(0, 3).map((issue) => (
-                      <Link
+                      <AcademicEntityLink
                         className="font-bold text-[#d65518] hover:underline"
                         key={issue.key}
                         to={issue.to}
                       >
                         {issue.label}
-                      </Link>
+                      </AcademicEntityLink>
                     ))}
                     {setupIssueCount > 3 ? (
                       <span className="font-semibold text-[#a84414]/70">
@@ -184,12 +184,12 @@ export default function CourseDeliverySummary({
                     {session.className} ·{" "}
                     {session.mentorName || "Mentor not assigned"}
                   </span>
-                  <Link
+                  <AcademicEntityLink
                     className="mt-1.5 inline-flex text-[12px] font-bold text-brand-700 hover:underline"
-                    to={coordinatorRoutes.classSessions(session.classId)}
+                    to={`${coordinatorRoutes.classSessions(session.classId)}?courseId=${course.id}`}
                   >
                     Open class sessions
-                  </Link>
+                  </AcademicEntityLink>
                 </li>
               ))}
             </ol>

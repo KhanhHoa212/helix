@@ -81,6 +81,7 @@ export default function CourseDetailPage() {
         {
           courseId: id,
           status: "Upcoming",
+          notStartedOnly: true,
           pageNumber: 1,
           pageSize: 3,
         },
@@ -309,9 +310,9 @@ export default function CourseDetailPage() {
                     <ClassOperationalCard
                       key={classItem.id}
                       classItem={classItem}
-                      to={coordinatorRoutes.class(classItem.id)}
-                      mentorTo={coordinatorRoutes.classMentor(classItem.id)}
-                      scheduleTo={coordinatorRoutes.classSchedule(classItem.id)}
+                      to={`${coordinatorRoutes.class(classItem.id)}?courseId=${course.id}`}
+                      mentorTo={`${coordinatorRoutes.classMentor(classItem.id)}?courseId=${course.id}`}
+                      scheduleTo={`${coordinatorRoutes.classSchedule(classItem.id)}?courseId=${course.id}`}
                     />
                   ))}
                 </div>
@@ -386,6 +387,14 @@ export default function CourseDetailPage() {
         courseId={course.id}
         courseName={course.name}
         onClose={() => setCreatingClass(false)}
+        onSaved={(saved) =>
+          navigate(
+            `${coordinatorRoutes.classSetup(saved.id)}?courseId=${course.id}`,
+            {
+              state: { backTo: coordinatorRoutes.course(course.id) },
+            },
+          )
+        }
       />
       {duplicatingCourse ? (
         <DuplicateCourseDialog

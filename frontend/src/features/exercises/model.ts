@@ -8,7 +8,7 @@ export function editQuestion(
   question: ExerciseQuestion,
   changes: Partial<ExerciseQuestion>,
 ): ExerciseQuestion {
-  return { ...question, ...changes, reviewed: false };
+  return { ...question, ...changes };
 }
 export function answerPayload(
   values: Record<string, string>,

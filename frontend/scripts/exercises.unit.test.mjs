@@ -27,11 +27,27 @@ import {
   pendingQuestionImages,
 } from "../src/features/exercises/model.ts";
 
-test("EditQuestion_ContentChanges_RevokesReview", () => {
-  const question = { id: "q1", reviewed: true, prompt: "Original" };
-  const changed = editQuestion(question, { prompt: "Changed", reviewed: true });
-  assert.equal(changed.reviewed, false);
+test("EditQuestion_ContentChanges_AppliesUpdatesWithoutInjectingReviewFlags", () => {
+  const question = { id: "q1", prompt: "Original", points: 1 };
+  const changed = editQuestion(question, { prompt: "Changed", points: 2 });
+  assert.equal(changed.prompt, "Changed");
+  assert.equal(changed.points, 2);
+  assert.equal(changed.id, "q1");
   assert.equal(question.prompt, "Original");
+});
+
+test("LegacyDraftJson_WithReviewFields_IsCompatible", () => {
+  // Verifies that legacy saved drafts containing reviewed, reviewedPages, coverageNotes parse and preserve data
+  const legacyDraft = {
+    questions: [{ id: "q1", prompt: "P1", points: 1, reviewed: true }],
+    reviewedPages: [1, 2],
+    coverageNotes: "Legacy notes",
+  };
+  const updatedQuestion = editQuestion(legacyDraft.questions[0], {
+    prompt: "Updated",
+  });
+  assert.equal(updatedQuestion.prompt, "Updated");
+  assert.equal(updatedQuestion.reviewed, true); // preserved from legacy object, not revoked
 });
 test("AnswerPayload_KeyOrder_IsDeterministicForRetry", () => {
   assert.deepEqual(

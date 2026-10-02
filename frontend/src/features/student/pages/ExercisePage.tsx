@@ -266,6 +266,16 @@ function ExerciseForm({
       setBusy(false);
     }
   }
+  async function refreshImages() {
+    setRefreshingImages(true);
+    try {
+      await onSubmitted();
+    } catch (failure) {
+      setError(normalizeApiError(failure).message);
+    } finally {
+      setRefreshingImages(false);
+    }
+  }
   return (
     <div className="space-y-6">
       <ConfirmDialog
@@ -405,18 +415,9 @@ function ExerciseForm({
               <Button
                 variant="secondary"
                 disabled={refreshingImages}
-                onClick={async () => {
-                  setRefreshingImages(true);
-                  try {
-                    await onSubmitted();
-                  } catch (failure) {
-                    setError(normalizeApiError(failure).message);
-                  } finally {
-                    setRefreshingImages(false);
-                  }
-                }}
+                onClick={() => void refreshImages()}
               >
-                Reload images
+                {refreshingImages ? "Reloading…" : "Reload images"}
               </Button>
             </div>
           )}
@@ -498,29 +499,68 @@ function ExerciseForm({
               aria-label="Question navigation"
               className="grid max-h-40 grid-cols-4 gap-2 overflow-auto p-1 lg:max-h-64"
             >
-              {data.questions.map((q, index) => (
-                <button
-                  type="button"
-                  key={q.id}
-                  aria-label={`Go to question ${index + 1}${values[q.id]?.trim() ? ", answered" : ", unanswered"}`}
-                  aria-current={selected === index ? "step" : undefined}
-                  onClick={() => selectQuestion(index)}
-                  className={cn(
-                    "grid min-h-11 place-items-center rounded-lg border text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700",
-                    selected === index
-                      ? "border-brand-700 bg-brand-700 text-white"
-                      : values[q.id]?.trim()
-                        ? "border-green-300 bg-green-50 text-green-800"
-                        : "border-line hover:bg-brand-50",
-                  )}
-                >
-                  {index + 1}
-                </button>
-              ))}
+              {data.questions.map((q, index) => {
+                const isAnswered = Boolean(values[q.id]?.trim());
+                const isCurrent = selected === index;
+                return (
+                  <button
+                    type="button"
+                    key={q.id}
+                    aria-label={`Go to question ${index + 1}${isAnswered ? ", answered" : ", unanswered"}`}
+                    aria-current={isCurrent ? "step" : undefined}
+                    onClick={() => selectQuestion(index)}
+                    className={cn(
+                      "relative flex min-h-11 items-center justify-center gap-1 rounded-lg border text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700",
+                      isCurrent
+                        ? "border-brand-700 bg-brand-700 text-white ring-2 ring-brand-700 ring-offset-1"
+                        : isAnswered
+                          ? "border-green-400 bg-green-50 text-green-900"
+                          : "border-line bg-surface hover:bg-brand-50",
+                    )}
+                  >
+                    <span>{index + 1}</span>
+                    {isAnswered && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold",
+                          isCurrent
+                            ? "bg-white text-brand-700"
+                            : "bg-green-600 text-white",
+                        )}
+                      >
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </nav>
-            <p className="text-xs text-ink-muted">
-              Blue: current · Green: answered
-            </p>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-3 w-3 rounded bg-brand-700"
+                  aria-hidden="true"
+                />{" "}
+                Current
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-green-600 text-[9px] font-bold text-white"
+                  aria-hidden="true"
+                >
+                  ✓
+                </span>{" "}
+                Answered
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-3 w-3 rounded border border-line bg-surface"
+                  aria-hidden="true"
+                />{" "}
+                Unanswered
+              </span>
+            </div>
             <p className="text-xs leading-5 text-ink-muted">
               Submit before the deadline. Saving is not submitting.
             </p>
@@ -548,6 +588,7 @@ function ExerciseForm({
               onImageError={() =>
                 setLoadedImages((images) => ({ ...images, [question.id]: "" }))
               }
+              onRetryImage={refreshImages}
               value={values[question.id] ?? ""}
               onChange={(value) => change(question.id, value)}
               disabled={closed || busy}

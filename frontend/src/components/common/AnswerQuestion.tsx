@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cn } from "@/shared/utils/cn";
 import ExerciseText from "@/components/common/ExerciseText";
 
@@ -16,6 +17,7 @@ interface AnswerQuestionProps {
   imageUrl?: string;
   onImageLoad?: () => void;
   onImageError?: () => void;
+  onRetryImage?: () => Promise<void> | void;
 }
 export default function AnswerQuestion({
   id,
@@ -32,7 +34,16 @@ export default function AnswerQuestion({
   imageUrl,
   onImageLoad,
   onImageError,
+  onRetryImage,
 }: AnswerQuestionProps) {
+  const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
+  const [imageError, setImageError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+
+  if (prevImageUrl !== imageUrl) {
+    setPrevImageUrl(imageUrl);
+    setImageError(false);
+  }
   const fragments = fillBlank
     ? prompt
         .replace(/<u>(_{4,}|…[.…]*)<\/u>/g, "$1")
@@ -96,11 +107,51 @@ export default function AnswerQuestion({
               <img
                 key={imageUrl}
                 src={imageUrl}
-                onLoad={onImageLoad}
-                onError={onImageError}
+                onLoad={() => {
+                  setImageError(false);
+                  onImageLoad?.();
+                }}
+                onError={() => {
+                  setImageError(true);
+                  onImageError?.();
+                }}
                 alt={`Source image/context for question ${number}`}
-                className="max-h-[650px] max-w-full object-contain"
+                className={cn(
+                  "max-h-[650px] max-w-full object-contain",
+                  imageError && "hidden",
+                )}
               />
+              {imageError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 space-y-2"
+                >
+                  <p className="font-semibold">
+                    Unable to load question image.
+                  </p>
+                  <p className="text-xs text-red-700">
+                    This question requires an image to answer accurately. Please
+                    check your connection and retry.
+                  </p>
+                  {onRetryImage && (
+                    <button
+                      type="button"
+                      disabled={retrying}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      onClick={async () => {
+                        setRetrying(true);
+                        try {
+                          await onRetryImage();
+                        } finally {
+                          setRetrying(false);
+                        }
+                      }}
+                    >
+                      {retrying ? "Retrying…" : "Retry loading image"}
+                    </button>
+                  )}
+                </div>
+              )}
               <a
                 href={imageUrl}
                 target="_blank"

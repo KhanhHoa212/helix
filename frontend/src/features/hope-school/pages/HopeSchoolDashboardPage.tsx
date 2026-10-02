@@ -34,7 +34,7 @@ export default function HopeSchoolDashboardPage() {
             Download the Excel template, upload up to 500 students, and correct
             every validation error before submitting for review.
           </p>
-          <Link className={buttonClassName()} to="/hope-school/import">
+          <Link className={buttonClassName()} to="/hope-school-rep/import">
             Import students
           </Link>
         </section>
@@ -49,7 +49,7 @@ export default function HopeSchoolDashboardPage() {
           </p>
           <Link
             className={buttonClassName({ variant: "secondary" })}
-            to="/hope-school/import/history"
+            to="/hope-school-rep/import/history"
           >
             View import history
           </Link>

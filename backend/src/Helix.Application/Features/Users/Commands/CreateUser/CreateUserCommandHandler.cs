@@ -83,58 +83,27 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
         };
 
         _context.Users.Add(user);
-
-        if (!isInvite)
+        var now = DateTimeOffset.UtcNow;
+        var welcomeLink = user.Role switch
         {
-            var welcomeLink = user.Role switch
-            {
-                UserRole.Student => "/student",
-                UserRole.Mentor => "/mentor",
-                UserRole.Coordinator => "/coordinator",
-                UserRole.Admin => "/admin",
-                UserRole.HopeSchoolRepresentative => "/hope-school-rep",
-                _ => "/"
-            };
+            UserRole.Student => "/student",
+            UserRole.Mentor => "/mentor",
+            UserRole.Coordinator => "/coordinator",
+            UserRole.Admin => "/admin",
+            UserRole.HopeSchoolRepresentative => "/hope-school-rep",
+            _ => "/"
+        };
 
-            _context.Notifications?.Add(new Notification
-            {
-                User = user,
-                Type = NotificationType.System,
-                Title = "Chào mừng bạn đến với HELIX!",
-                Content = $"Xin chào {user.FullName}, tài khoản {user.Role} của bạn đã được tạo thành công trên hệ thống HELIX.",
-                LinkUrl = welcomeLink,
-                CreatedAt = now,
-                IsRead = false
-            });
-        }
-
-        // Email preparation
-        string subject;
-        string body;
-        if (isInvite)
+        _context.Notifications?.Add(new Notification
         {
-            var activationUrl = _appUrlService?.GetActivationUrl(activationToken!)
-                ?? $"https://app.helix.edu.vn/auth/setup-password?token={activationToken}";
-            (subject, body) = EmailTemplates.AccountActivation(user.FullName, user.Email, activationUrl, user.Role.ToString());
-        }
-        else
-        {
-            (subject, body) = EmailTemplates.AccountCreated(user.FullName, user.Role.ToString());
-        }
-
-        if (_outboxProcessor != null && _context.OutboxEmailJobs != null)
-        {
-            _context.OutboxEmailJobs.Add(new OutboxEmailJob
-            {
-                ToEmail = user.Email,
-                Subject = subject,
-                Body = body,
-                Status = OutboxEmailStatus.Pending,
-                CreatedAt = now,
-                UpdatedAt = now
-            });
-        }
-
+            User = user,
+            Type = NotificationType.System,
+            Title = "Chào mừng bạn đến với HELIX!",
+            Content = $"Xin chào {user.FullName}, tài khoản {user.Role} của bạn đã được tạo thành công trên hệ thống HELIX.",
+            LinkUrl = welcomeLink,
+            CreatedAt = now,
+            IsRead = false
+        });
         await _context.SaveChangesAsync(cancellationToken);
 
         // Identity key exists only AFTER the insert: backfill the pending audit row

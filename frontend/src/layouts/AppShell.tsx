@@ -106,20 +106,20 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     { to: "/student/grades", label: "Grades", icon: ClipboardCheck },
   ],
   "hope-school": [
-    { to: "/hope-school", label: "Overview", icon: LayoutDashboard },
+    { to: "/hope-school-rep", label: "Overview", icon: LayoutDashboard },
     {
-      to: "/hope-school/import/history",
+      to: "/hope-school-rep/import/history",
       label: "Student imports",
       icon: FileSpreadsheet,
       children: [
         {
-          to: "/hope-school/import",
+          to: "/hope-school-rep/import",
           label: "Import students",
           icon: FileSpreadsheet,
           description: "Submit a student list for review",
         },
         {
-          to: "/hope-school/import/history",
+          to: "/hope-school-rep/import/history",
           label: "Import history",
           icon: ClipboardCheck,
           description: "Track submitted lists and decisions",
@@ -313,7 +313,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                             <NavLink
                               key={child.to}
                               to={child.to}
-                              end={child.to === "/hope-school/import"}
+                              end={child.to === "/hope-school-rep/import"}
                               className={cn(
                                 "group/item flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-xs no-underline transition-colors hover:bg-brand-50/80",
                                 isChildActive
@@ -539,7 +539,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                         <NavLink
                           key={child.to}
                           to={child.to}
-                          end={child.to === "/hope-school/import"}
+                          end={child.to === "/hope-school-rep/import"}
                           onClick={() => setMobileOpen(false)}
                           className={({ isActive }) =>
                             cn(

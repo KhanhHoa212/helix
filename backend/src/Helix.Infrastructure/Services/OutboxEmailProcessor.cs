@@ -44,7 +44,7 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         var pendingJobs = await context.OutboxEmailJobs
             .Where(job => job.Status == OutboxEmailStatus.Pending && job.RetryCount < 3)
             .OrderBy(job => job.CreatedAt)
-            .Take(20)
+            .Take(100)
             .ToListAsync(cancellationToken);
 
         if (pendingJobs.Count == 0)
@@ -75,9 +75,15 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
                     job.Id, job.ToEmail, job.RetryCount);
             }
             job.UpdatedAt = DateTimeOffset.UtcNow;
+            await context.SaveChangesAsync(cancellationToken);
+
+            // Polite delay between outbound SMTP emails to avoid connection floods and SMTP throttling
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(50, cancellationToken);
+            }
         }
 
-        await context.SaveChangesAsync(cancellationToken);
         return pendingJobs.Count;
     }
 

@@ -56,23 +56,26 @@ def source_tasks(path):
                     underlines[task].append(value)
     keys = {number: {} for number in range(1, 6)}
     task = 0
+    def add_key(task_number, item_number, answer):
+        assert item_number not in keys[task_number], (path.name, task_number, item_number, "duplicate key")
+        keys[task_number][item_number] = answer.upper()
+
     for line in key_lines:
         heading = re.fullmatch(r"Task\s+([1-5])\s*[.:]?\s*([A-D])?", line, re.I)
         if heading:
             task = int(heading.group(1))
             if heading.group(2):
-                keys[task][1] = heading.group(2).upper()
+                add_key(task, 1, heading.group(2))
             continue
         assert task, (path.name, "key before TASK")
         if task in (3, 4) and re.fullmatch(r"[A-D]", line, re.I):
-            keys[task][1] = line.upper()
+            add_key(task, 1, line)
             continue
         matches = list(re.finditer(r"(\d{1,2})\s*[.)]\s*([A-D])(?=\d|\s|$)", line, re.I))
         assert matches and not re.sub(r"(\d{1,2})\s*[.)]\s*([A-D])(?=\d|\s|$)", "", line, flags=re.I).strip(), (path.name, line)
         for match in matches:
             number = int(match.group(1))
-            assert number not in keys[task], (path.name, task, number)
-            keys[task][number] = match.group(2).upper()
+            add_key(task, number, match.group(2))
     return sections, keys, underlines
 
 

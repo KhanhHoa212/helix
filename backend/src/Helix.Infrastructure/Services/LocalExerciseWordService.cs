@@ -13,20 +13,9 @@ public class LocalExerciseWordService(IFileStorageService storage) : IExerciseWo
     {
         try
         {
-            var pages = ReadPages(source);
-            if (pages[0].Method != "docx-manual")
-            {
-                try
-                {
-                    _ = pages[0].Method == "docx-hope-task"
-                        ? HopeTaskWordParser.Suggest(pages) : pages[0].Method == "docx-verb-form"
-                            ? VerbFormWordParser.Suggest(pages) : WordExerciseParser.Suggest(pages);
-                }
-                catch (Exception e) when (e is WordExerciseFormatException or InvalidDataException)
-                {
-                    // A valid DOCX can still be imported for manual question authoring.
-                }
-            }
+            // Validate the package and source extraction once. The worker owns
+            // question detection; parser ambiguity is not an upload error.
+            _ = ReadPages(source);
         }
         catch (Exception e) when (e is InvalidDataException or XmlException or ArgumentException or OverflowException or FormatException)
         {
@@ -73,12 +62,36 @@ public class LocalExerciseWordService(IFileStorageService storage) : IExerciseWo
         }
         catch (Exception e) when (e is InvalidDataException or FormatException or OverflowException)
         {
-            // Keep the original private source. Never pretend unsupported visual or
-            // ambiguous Word structure was converted into student-visible questions.
+            // This is mentor-only source evidence, not student-visible questions.
+            // Keep a bounded text preview so manual authoring does not start from a
+            // blank screen. It never claims to preserve the original Word layout.
+            var body = package.Document.Root?.Element(W + "body");
             return [new(1,
-                "This Word layout could not be converted automatically. Download the original file and add questions manually.",
-                "docx-manual", ["No questions were extracted. Use the original Word file to add and check every question."], "")];
+                body is null ? "No readable text was found. Download the original Word file."
+                    : ManualTextPreview(body),
+                "docx-manual", ["Text-only preview: tables, images and Word layout may differ. No questions or answers were extracted; compare with the original file before adding them."], "")];
         }
+    }
+
+    private static string ManualTextPreview(XElement body)
+    {
+        const int limit = 30000;
+        var preview = new StringBuilder();
+        var truncated = false;
+        foreach (var paragraph in body.Descendants(W + "p"))
+        {
+            var line = Text(paragraph);
+            if (line.Length == 0) continue;
+            var available = limit - preview.Length;
+            if (available <= 0) { truncated = true; break; }
+            if (preview.Length > 0) preview.Append('\n');
+            available = limit - preview.Length;
+            preview.Append(line.AsSpan(0, Math.Min(line.Length, available)));
+            if (line.Length > available) { truncated = true; break; }
+        }
+        if (preview.Length == 0) return "No readable text was found. Download the original Word file.";
+        if (truncated) preview.Append("\n[Text preview truncated. Download the original Word file for the remaining content.]");
+        return preview.ToString();
     }
 
     private static string Text(XElement element) => string.Concat(element.Descendants().Where(e => e.Name == W + "t" || e.Name == W + "tab" || e.Name == W + "br")

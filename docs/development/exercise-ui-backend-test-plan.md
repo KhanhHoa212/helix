@@ -1,5 +1,13 @@
 # Exercise UI/backend review and acceptance plan
 
+> **Nghiệm thu live bổ sung (2026-10-02):** [kết quả và giới hạn](exercise-live-acceptance-2026-10-02.md):
+> 50 học sinh, hai tiến trình/bốn worker, 76 DOCX và 1.177 câu preview nối API thật.
+
+> **Kết quả mới nhất (2026-10-02):** xem [review trước PR](exercise-pre-pr-review.md):
+> 960 backend tests, frontend lint/typecheck/build và browser regression đạt;
+> đã kiểm lại R2/PostgreSQL/worker bằng fixture riêng và áp dụng migration phiên bản.
+> Các số liệu/lỗi môi trường ở phần lịch sử bên dưới không thay thế kết quả mới này.
+
 > **Cập nhật sau đợt sửa:** xem [kết quả sửa và nghiệm thu](exercise-review-implementation.md). Đã thử PostgreSQL/R2/worker thật bằng dữ liệu tổng hợp rồi rollback/xóa; sửa lỗi timestamp và trigger readback, 682 backend tests đạt. Các bảng “chưa sửa” bên dưới là ảnh chụp lịch sử, không phải trạng thái mới nhất. Chưa ký nghiệm thu toàn bộ deployment/multi-worker; lint/audit còn fail.
 
 Review date: 2026-09-30. Scope: assignment lists, Word/PDF import editor, student exercise, withdrawal/resubmission and supporting backend. This is **not a release sign-off**. Existing source changes from the earlier review remain uncommitted; this review does not claim to fix the findings below.

@@ -1006,13 +1006,21 @@ function Editor({
                 ) : (
                   <div className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line p-4 text-sm leading-7">
                     <p className="mb-3 text-xs text-ink-muted">
-                      Extracted text · Download original for layout
+                      {page.method === "docx-manual"
+                        ? "Text-only preview · Check the original Word layout"
+                        : page.method === "doc-manual"
+                          ? "No text extracted · Open the original Word file"
+                          : "Extracted text · Download original for layout"}
                     </p>
-                    <ExerciseText
-                      text={page.text
-                        .replaceAll("<answer-mark>", "【Answer marker: ")
-                        .replaceAll("</answer-mark>", "】")}
-                    />
+                    {page.method === "docx-manual" ? (
+                      <span>{page.text}</span>
+                    ) : (
+                      <ExerciseText
+                        text={page.text
+                          .replaceAll("<answer-mark>", "【Answer marker: ")
+                          .replaceAll("</answer-mark>", "】")}
+                      />
+                    )}
                   </div>
                 )}
                 <details className="text-sm">

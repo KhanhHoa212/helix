@@ -103,6 +103,9 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
         {
             submission.Status = SubmissionStatus.Graded;
         }
+        // Regrading an already graded/returned submission must also advance the
+        // version checked by the next mentor edit.
+        submission.UpdatedAt = now;
 
         try
         {

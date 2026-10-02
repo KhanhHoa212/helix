@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckCircle2, Save, Send } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Save,
+  Send,
+} from "lucide-react";
 import { Button, PageHeader } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -65,6 +72,7 @@ function ExerciseForm({
   );
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState(0);
+  const [showQuestionList, setShowQuestionList] = useState(false);
   const questionPanel = useRef<HTMLElement>(null);
   function selectQuestion(index: number) {
     setSelected(index);
@@ -288,36 +296,41 @@ function ExerciseForm({
       >
         <ArrowLeft size={16} /> My assignments
       </Link>
-      <PageHeader
-        title={data.title}
-        actions={
-          !data.submissionId && (
-            <>
-              <p className="text-xs leading-5 text-ink-muted" role="status">
-                {saveStatus}
-              </p>
-              <Button
-                variant="secondary"
-                icon={Save}
-                className="min-h-10"
-                disabled={closed || busy}
-                onClick={() => void save()}
-              >
-                Save draft
-              </Button>
-              <Button
-                icon={Send}
-                className="min-h-10"
-                disabled={closed || busy || pendingImages.length > 0}
-                onClick={() => setConfirm(true)}
-              >
-                {busy ? "Submitting…" : "Submit exercise"}
-              </Button>
-            </>
-          )
-        }
-        description={`Due ${formatDateTime(data.deadline)}`}
-      />
+      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
+          <PageHeader
+            title={data.title}
+            description={`Due ${formatDateTime(data.deadline)}`}
+          />
+        </div>
+        {!data.submissionId && (
+          <div
+            aria-label="Exercise actions"
+            className="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-sm lg:justify-end"
+          >
+            <p className="text-xs leading-5 text-ink-muted" role="status">
+              {saveStatus}
+            </p>
+            <Button
+              variant="secondary"
+              icon={Save}
+              className="min-h-10"
+              disabled={closed || busy}
+              onClick={() => void save()}
+            >
+              Save draft
+            </Button>
+            <Button
+              icon={Send}
+              className="min-h-10"
+              disabled={closed || busy || pendingImages.length > 0}
+              onClick={() => setConfirm(true)}
+            >
+              {busy ? "Submitting…" : "Submit exercise"}
+            </Button>
+          </div>
+        )}
+      </div>
       {data.submissionId && (
         <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-5">
           <CheckCircle2 className="text-green-700" />
@@ -435,56 +448,83 @@ function ExerciseForm({
               Next
             </Button>
           </div>
-          <p className="border-t border-line pt-4 text-sm font-semibold">
-            Question list
-          </p>
-          {data.instructions && (
-            <details className="whitespace-pre-wrap rounded-xl border border-line bg-surface p-4 leading-7">
-              <summary className="cursor-pointer font-semibold">
-                Instructions
-              </summary>
-              {data.instructions}
-            </details>
-          )}
-          <p className="text-sm">
-            Answered {answered}/{data.questions.length} questions
-          </p>
-          <progress
-            aria-label="Answer progress"
-            max={data.questions.length}
-            value={answered}
-            className="h-2 w-full accent-brand-700"
-          />
-          <nav
-            aria-label="Question navigation"
-            className="grid max-h-40 grid-cols-4 gap-2 overflow-auto p-1 lg:max-h-64"
+          <button
+            type="button"
+            aria-expanded={showQuestionList}
+            aria-controls="exercise-question-list"
+            onClick={() => setShowQuestionList((shown) => !shown)}
+            className="flex w-full items-center justify-between border-t border-line pt-3 text-sm font-semibold lg:hidden"
           >
-            {data.questions.map((q, index) => (
-              <button
-                type="button"
-                key={q.id}
-                aria-label={`Go to question ${index + 1}${values[q.id]?.trim() ? ", answered" : ", unanswered"}`}
-                aria-current={selected === index ? "step" : undefined}
-                onClick={() => selectQuestion(index)}
-                className={cn(
-                  "grid min-h-11 place-items-center rounded-lg border text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700",
-                  selected === index
-                    ? "border-brand-700 bg-brand-700 text-white"
-                    : values[q.id]?.trim()
-                      ? "border-green-300 bg-green-50 text-green-800"
-                      : "border-line hover:bg-brand-50",
-                )}
-              >
-                {index + 1}
-              </button>
-            ))}
-          </nav>
-          <p className="text-xs text-ink-muted">
-            Blue: current · Green: answered
-          </p>
-          <p className="text-xs leading-5 text-ink-muted">
-            Submit before the deadline. Saving is not submitting.
-          </p>
+            <span>
+              Question list · {answered}/{data.questions.length} answered
+            </span>
+            <ChevronDown
+              size={18}
+              className={cn(
+                "transition-transform",
+                showQuestionList && "rotate-180",
+              )}
+            />
+          </button>
+          <div
+            id="exercise-question-list"
+            className={cn(
+              "space-y-3",
+              showQuestionList ? "block" : "hidden",
+              "lg:block",
+            )}
+          >
+            <p className="hidden border-t border-line pt-4 text-sm font-semibold lg:block">
+              Question list
+            </p>
+            {data.instructions && (
+              <details className="whitespace-pre-wrap rounded-xl border border-line bg-surface p-4 leading-7">
+                <summary className="cursor-pointer font-semibold">
+                  Instructions
+                </summary>
+                {data.instructions}
+              </details>
+            )}
+            <p className="text-sm">
+              Answered {answered}/{data.questions.length} questions
+            </p>
+            <progress
+              aria-label="Answer progress"
+              max={data.questions.length}
+              value={answered}
+              className="h-2 w-full accent-brand-700"
+            />
+            <nav
+              aria-label="Question navigation"
+              className="grid max-h-40 grid-cols-4 gap-2 overflow-auto p-1 lg:max-h-64"
+            >
+              {data.questions.map((q, index) => (
+                <button
+                  type="button"
+                  key={q.id}
+                  aria-label={`Go to question ${index + 1}${values[q.id]?.trim() ? ", answered" : ", unanswered"}`}
+                  aria-current={selected === index ? "step" : undefined}
+                  onClick={() => selectQuestion(index)}
+                  className={cn(
+                    "grid min-h-11 place-items-center rounded-lg border text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700",
+                    selected === index
+                      ? "border-brand-700 bg-brand-700 text-white"
+                      : values[q.id]?.trim()
+                        ? "border-green-300 bg-green-50 text-green-800"
+                        : "border-line hover:bg-brand-50",
+                  )}
+                >
+                  {index + 1}
+                </button>
+              ))}
+            </nav>
+            <p className="text-xs text-ink-muted">
+              Blue: current · Green: answered
+            </p>
+            <p className="text-xs leading-5 text-ink-muted">
+              Submit before the deadline. Saving is not submitting.
+            </p>
+          </div>
         </aside>
         <section
           ref={questionPanel}

@@ -23,7 +23,10 @@ import Breadcrumbs from "@/components/common/Breadcrumbs";
 import ProgramCourseDirectory from "@/features/coordinator/components/ProgramCourseDirectory";
 import { useWorkspacePagination } from "@/features/coordinator/hooks/useWorkspacePagination";
 import { useWorkspaceSection } from "@/features/coordinator/hooks/useWorkspaceSection";
-import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
+import {
+  AcademicEntityLink,
+  WorkspaceBackLink,
+} from "@/features/coordinator/components/AcademicNavigation";
 import ProgramEditorDialog from "@/features/coordinator/components/ProgramEditorDialog";
 import DuplicateProgramDialog from "@/features/coordinator/components/DuplicateProgramDialog";
 import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
@@ -406,16 +409,10 @@ export default function ProgramDetailPage() {
                             .join(" + ");
 
                           return (
-                            <Link
+                            <AcademicEntityLink
                               key={issue.classId}
                               className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-[var(--red-200)] bg-white px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:border-[var(--red-300)] hover:bg-[var(--red-50)]"
-                              to={
-                                issue.missingMentor
-                                  ? coordinatorRoutes.classMentor(issue.classId)
-                                  : coordinatorRoutes.classSchedule(
-                                      issue.classId,
-                                    )
-                              }
+                              to={`${issue.missingMentor ? coordinatorRoutes.classMentor(issue.classId) : coordinatorRoutes.classSchedule(issue.classId)}?programId=${program.id}`}
                             >
                               <span className="truncate">
                                 {issue.className}
@@ -423,7 +420,7 @@ export default function ProgramDetailPage() {
                               <span className="shrink-0 rounded-full bg-[var(--red-100)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--red-700)]">
                                 {issueLabel}
                               </span>
-                            </Link>
+                            </AcademicEntityLink>
                           );
                         })}
                       </div>

@@ -166,9 +166,9 @@ const queryClient = new QueryClient({
   },
 });
 const Shell = ({ children, view }: { children: ReactNode; view: string }) => (
-  <AppShell>
+  <AppShell containedContent={view === "coordinator-classes"}>
     <div
-      className="relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
+      className={`relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px] ${view === "coordinator-classes" ? "h-full min-h-0" : ""}`}
       data-view={view}
     >
       {children}
@@ -380,6 +380,7 @@ function AppRoutes() {
         "/coordinator/classes",
         "/coordinator/classes/:classId",
         "/coordinator/classes/:classId/sessions",
+        "/coordinator/classes/:classId/setup",
         "/coordinator/classes/:classId/schedule",
         "/coordinator/classes/:classId/mentor",
         "/coordinator/classes/:classId/students",

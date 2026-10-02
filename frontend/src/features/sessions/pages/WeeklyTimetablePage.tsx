@@ -10,6 +10,7 @@ import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import type { Session, SessionOptions } from "@/features/sessions/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { useQueryClient } from "@tanstack/react-query";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 type PortalRole = "Admin" | "Coordinator" | "Mentor" | "Student";
@@ -294,6 +295,7 @@ function SessionCard({
 }
 
 export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const coordinator = role === "Coordinator";
   const [searchParams, setSearchParams] = useSearchParams();
@@ -366,6 +368,19 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         { signal },
       ),
     [classId, courseId, programId, mentorId, fromDate, toDate],
+    {
+      queryKey: [
+        "sessions",
+        "timetable",
+        role,
+        classId,
+        courseId,
+        programId,
+        mentorId,
+        fromDate,
+        toDate,
+      ],
+    },
   );
   const options = useApiResource(
     (signal: AbortSignal) =>
@@ -373,6 +388,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         ? sessionsApi.options({ signal })
         : Promise.resolve({ classes: [], mentors: [] }),
     [coordinator],
+    { queryKey: ["sessions", "options", role] },
   );
   const sessions = resource.data || [];
   const sessionOptions = (options.data || {
@@ -548,6 +564,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         text: editing ? "Session updated." : "Session created.",
       });
       resource.reload();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["coordinator"] }),
+      ]);
     } catch (error) {
       setFeedback({
         tone: "danger",
@@ -566,6 +586,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       setCancelling(null);
       setFeedback({ tone: "success", text: "Session cancelled." });
       resource.reload();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["coordinator"] }),
+      ]);
     } catch (error) {
       setFeedback({
         tone: "danger",
@@ -1144,6 +1168,14 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           </>
         }
       >
+        {feedback?.tone === "danger" && (
+          <p
+            role="alert"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {feedback.text}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Class" required>
             <select
@@ -1253,10 +1285,11 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         description="The session will remain in history with a cancelled status."
         confirmLabel="Cancel session"
         busy={busy}
+        error={feedback?.tone === "danger" ? feedback.text : null}
         onCancel={() => setCancelling(null)}
         onConfirm={cancelSession}
       />
-      {feedback ? (
+      {feedback && !open && !cancelling ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
           {feedback.text}
         </Toast>

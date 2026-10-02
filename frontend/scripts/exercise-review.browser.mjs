@@ -1104,6 +1104,7 @@ try {
       .getByText("Questions saved. Publish from Assignments when ready.", {
         exact: true,
       })
+      .first()
       .waitFor();
     await page
       .getByRole("radio", { name: "Correct answer: option 2", exact: true })
@@ -1115,6 +1116,7 @@ try {
       .getByText("Questions saved. Publish from Assignments when ready.", {
         exact: true,
       })
+      .first()
       .waitFor();
     assert.equal(writes.at(-1).approve, false);
     assert.equal(writes.at(-1).expectedUpdatedAt, "2026-09-30T00:01:00Z");

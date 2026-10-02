@@ -12,7 +12,7 @@ public class ExerciseDraftParserTests
         var draft = ExerciseDraftParser.Suggest([Page(1, "Question 1. Select a word.\nA. one B. two C. three D. four")]);
         var question = Assert.Single(draft.Questions);
         Assert.Equal(4, question.Options.Count); Assert.Equal("four", question.Options[3].Text);
-        Assert.Empty(question.AcceptedAnswers); Assert.False(question.Reviewed); Assert.Empty(draft.ReviewedPages);
+        Assert.Empty(question.AcceptedAnswers); Assert.False(question.Reviewed); Assert.Empty(draft.ReviewedPages!);
     }
     [Fact]
     public void Suggest_InlineChoices_PreservesPrompt()
@@ -36,7 +36,7 @@ public class ExerciseDraftParserTests
     public void Suggest_ImageOnlyExercise_DoesNotInventQuestionOrAnswer()
     {
         var draft = ExerciseDraftParser.Suggest([Page(1, "Exercise 1: Look and write.\nAM\nPM")]);
-        Assert.Empty(draft.Questions); Assert.Empty(draft.ReviewedPages);
+        Assert.Empty(draft.Questions); Assert.Empty(draft.ReviewedPages!);
     }
     [Fact]
     public void Suggest_RepeatedSourceNumber_GeneratesDistinctInternalIds()

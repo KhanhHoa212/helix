@@ -444,6 +444,25 @@ public class ExerciseWorkflowTests
         Assert.False(validator.Validate(new SaveExerciseCommand(10, f.Version, f.Draft with { Questions = [f.Question with { AcceptedAnswers = null! }] }, false)).IsValid);
     }
 
+    [Fact]
+    public async Task Save_LegacyDraftWithoutReviewMetadata_NormalizesAndSaves()
+    {
+        var f = new Fixture();
+        var legacy = f.Draft with { ReviewedPages = null, CoverageNotes = null };
+        var command = new SaveExerciseCommand(10, f.Version, legacy, false);
+
+        Assert.True(new SaveExerciseCommandValidator().Validate(command).IsValid);
+        await f.Save().Handle(command, CancellationToken.None);
+
+        var saved = ExerciseJson.Draft(f.Exercise.DraftJson);
+        Assert.Empty(saved.ReviewedPages!);
+        Assert.Equal("", saved.CoverageNotes);
+        Assert.Single(saved.Questions);
+        var restored = ExerciseJson.Draft(ExerciseJson.Write(new { Questions = saved.Questions }));
+        Assert.Empty(restored.ReviewedPages!);
+        Assert.Equal("", restored.CoverageNotes);
+    }
+
     [Theory]
     [InlineData(-1, true)]
     [InlineData(0, false)]

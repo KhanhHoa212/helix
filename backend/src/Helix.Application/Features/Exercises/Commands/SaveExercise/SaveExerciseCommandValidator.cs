@@ -12,8 +12,8 @@ public class SaveExerciseCommandValidator : AbstractValidator<SaveExerciseComman
         RuleFor(x => x.Draft).NotNull().Must(IsBoundedDraft).WithMessage("Invalid or oversized exercise draft.");
     }
 
-    private static bool IsBoundedDraft(ExerciseDraftDto? draft) => draft is not null && draft.CoverageNotes is not null &&
-        draft.CoverageNotes.Length <= 10000 && draft.ReviewedPages is not null && draft.ReviewedPages.Count <= ExerciseRules.MaxPages &&
+    private static bool IsBoundedDraft(ExerciseDraftDto? draft) => draft is not null &&
+        (draft.CoverageNotes?.Length ?? 0) <= 10000 && (draft.ReviewedPages?.Count ?? 0) <= ExerciseRules.MaxPages &&
         draft.Questions is not null && draft.Questions.Count <= ExerciseRules.MaxQuestions && draft.Questions.All(q => q is not null &&
             q.Id is not null && q.Id.Length <= 64 && q.Kind is not null && ExerciseRules.Kinds.Contains(q.Kind) &&
             q.Prompt is not null && q.Prompt.Length <= 10000 && q.Context is not null && q.Context.Length <= 30000 &&

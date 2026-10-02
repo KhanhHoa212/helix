@@ -1,5 +1,7 @@
 using Helix.Application.Common.Responses;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Sessions;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -10,14 +12,19 @@ namespace Helix.Application.Features.Classes.Queries.GetClasses;
 public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResponse<ClassDto>>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
 
-    public GetClassesQueryHandler(IApplicationDbContext context)
+    public GetClassesQueryHandler(IApplicationDbContext context, IDateTimeService clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<PagedResponse<ClassDto>> Handle(GetClassesQuery request, CancellationToken cancellationToken)
     {
+        var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
+        var today = DateOnly.FromDateTime(localNow);
+        var time = TimeOnly.FromDateTime(localNow);
         var query = _context.Classes
             .AsNoTracking()
             .AsQueryable();
@@ -47,6 +54,7 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
             var search = request.SearchTerm.Trim().ToLower();
             query = query.Where(c => c.Name.ToLower().Contains(search) ||
                                      c.Course.Name.ToLower().Contains(search) ||
+                                     c.Course.Program.Name.ToLower().Contains(search) ||
                                      (c.Mentor != null && c.Mentor.FullName.ToLower().Contains(search)));
         }
 
@@ -57,6 +65,7 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
 
         var rawItems = await query
             .OrderByDescending(c => c.CreatedAt)
+            .ThenByDescending(c => c.Id)
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
             .Select(c => new
@@ -79,13 +88,15 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
                 SessionsCount = c.Sessions.Count,
                 UpcomingSessionsCount = c.Sessions.Count(s => s.Status == SessionStatus.Upcoming),
                 NextSessionDate = c.Sessions
-                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .Where(s => s.Status == SessionStatus.Upcoming
+                        && (s.SessionDate > today || (s.SessionDate == today && s.StartTime >= time)))
                     .OrderBy(s => s.SessionDate)
                     .ThenBy(s => s.StartTime)
                     .Select(s => (DateOnly?)s.SessionDate)
                     .FirstOrDefault(),
                 NextSessionStartTime = c.Sessions
-                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .Where(s => s.Status == SessionStatus.Upcoming
+                        && (s.SessionDate > today || (s.SessionDate == today && s.StartTime >= time)))
                     .OrderBy(s => s.SessionDate)
                     .ThenBy(s => s.StartTime)
                     .Select(s => (TimeOnly?)s.StartTime)

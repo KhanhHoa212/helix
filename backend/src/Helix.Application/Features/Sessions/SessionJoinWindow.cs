@@ -4,6 +4,10 @@ internal static class SessionJoinWindow
 {
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
 
+    // Session date/time fields are Vietnam-local wall-clock values, not UTC timestamps.
+    public static DateTime LocalNow(DateTime utcNow) =>
+        DateTime.SpecifyKind(utcNow, DateTimeKind.Utc).Add(VietnamOffset);
+
     public static bool CanJoin(DateOnly date, TimeOnly start, DateTime utcNow)
     {
         var startLocal = date.ToDateTime(start, DateTimeKind.Unspecified);

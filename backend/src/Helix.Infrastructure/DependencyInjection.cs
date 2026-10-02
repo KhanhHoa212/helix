@@ -126,10 +126,8 @@ public static class DependencyInjection
         // SmtpEmailService throws a clear error at send-time when unconfigured.
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
         services.AddScoped<IEmailService, SmtpEmailService>();
-        services.AddSingleton<StudentImportEmailDispatcher>();
-        services.AddSingleton<IStudentImportEmailDispatcher>(provider => provider.GetRequiredService<StudentImportEmailDispatcher>());
-        services.AddHostedService(provider => provider.GetRequiredService<StudentImportEmailDispatcher>());
 
+        // Transactional Outbox processor for reliable, non-duplicated email delivery
         services.AddSingleton<OutboxEmailProcessor>();
         services.AddSingleton<IOutboxEmailProcessor>(provider => provider.GetRequiredService<OutboxEmailProcessor>());
         services.AddHostedService(provider => provider.GetRequiredService<OutboxEmailProcessor>());

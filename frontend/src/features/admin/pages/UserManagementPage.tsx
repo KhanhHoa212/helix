@@ -133,15 +133,21 @@ export default function UserManagementPage() {
 
   const handleCreate = async (data: CreateUserFormData) => {
     try {
+      const hasManualPassword = data.provisionMethod === "manual" && Boolean(data.password?.trim());
       await createUser.mutateAsync({
         fullName: data.fullName,
         email: data.email,
-        password: data.password,
+        password: hasManualPassword ? data.password : undefined,
         role: data.role,
         phone: data.phone || null,
       });
       closeCreate();
-      setNotice({ tone: "success", text: "User created." });
+      setNotice({
+        tone: "success",
+        text: hasManualPassword
+          ? "User created with active status."
+          : `User created. Activation email sent to ${data.email} with password setup link (valid for 72 hours).`,
+      });
     } catch (error) {
       setNotice({
         tone: "danger",

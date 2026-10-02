@@ -1,7 +1,9 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Classes.DTOs;
+using Helix.Application.Features.Notifications.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -12,10 +14,14 @@ namespace Helix.Application.Features.Classes.Commands.AssignMentor;
 public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToClassCommand, ClassDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly INotificationRealtimeService? _realtimeService;
 
-    public AssignMentorToClassCommandHandler(IApplicationDbContext context)
+    public AssignMentorToClassCommandHandler(
+        IApplicationDbContext context,
+        INotificationRealtimeService? realtimeService = null)
     {
         _context = context;
+        _realtimeService = realtimeService;
     }
 
     public async Task<ClassDto> Handle(AssignMentorToClassCommand request, CancellationToken cancellationToken)
@@ -138,7 +144,36 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
             s.MentorId = mentor.Id;
         }
 
+        var now = DateTimeOffset.UtcNow;
+        var notificationTitle = $"Phân công phụ trách lớp {targetClass.Name}";
+        var notificationContent = $"Bạn đã được phân công làm Giảng viên phụ trách lớp {targetClass.Name} thuộc khóa học {targetClass.Course.Name}.";
+        var notificationLink = $"/mentor/classes/{targetClass.Id}";
+
+        _context.Notifications?.Add(new Notification
+        {
+            UserId = mentor.Id,
+            Type = NotificationType.System,
+            Title = notificationTitle,
+            Content = notificationContent,
+            LinkUrl = notificationLink,
+            CreatedAt = now,
+            IsRead = false
+        });
+
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_realtimeService != null)
+        {
+            await _realtimeService.PushNotificationAsync(mentor.Id, new NotificationDto
+            {
+                Type = NotificationType.System,
+                Title = notificationTitle,
+                Content = notificationContent,
+                LinkUrl = notificationLink,
+                CreatedAt = now,
+                IsRead = false
+            }, cancellationToken);
+        }
 
         var activeCount = targetClass.Enrollments.Count(e => e.Status == EnrollmentStatus.Active);
 

@@ -15,6 +15,39 @@ public class WithdrawSubmissionTests
     private static readonly DateTimeOffset Version = new(2026, 9, 12, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task Handle_DatabaseFailure_PreservesFailureTypeAndDoesNotDeleteStorage()
+    {
+        var fixture = CreateFixture(Version.UtcDateTime);
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Microsoft.EntityFrameworkCore.DbUpdateException("storage unavailable"));
+
+        await Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(() =>
+            fixture.Handler.Handle(new(5, Version), CancellationToken.None));
+
+        fixture.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_StorageDeletionFails_CommitsRetryJobWithWithdrawal()
+    {
+        var fixture = CreateFixture(Version.UtcDateTime);
+        var cleanup = new List<AssignmentFileDeletion>();
+        fixture.Context.SetupGet(c => c.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(cleanup).Object);
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+        {
+            Assert.Equal(SubmissionStatus.NotSubmitted, fixture.Submission.Status);
+            Assert.Equal("submissions/answer.pdf", Assert.Single(cleanup).StorageKey);
+            return 1;
+        });
+        fixture.Storage.Setup(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        var result = await fixture.Handler.Handle(new(5, Version), CancellationToken.None);
+
+        Assert.Equal(SubmissionStatus.NotSubmitted, result.Status);
+        Assert.Equal("submissions/answer.pdf", Assert.Single(cleanup).StorageKey);
+    }
+
+    [Fact]
     public async Task Handle_BeforeDeadline_RemovesCurrentContentAndStorageObject()
     {
         var fixture = CreateFixture(new DateTime(2026, 9, 12, 0, 0, 0, DateTimeKind.Utc));
@@ -67,6 +100,7 @@ public class WithdrawSubmissionTests
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { student }).Object);
         context.SetupGet(item => item.Submissions).Returns(MockDbSetFactory.Create(new List<Submission> { submission }).Object);
         context.SetupGet(item => item.SubmissionFiles).Returns(MockDbSetFactory.Create(new List<SubmissionFile> { file }).Object);
+        context.SetupGet(item => item.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(new List<AssignmentFileDeletion>()).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
@@ -79,11 +113,79 @@ public class WithdrawSubmissionTests
         return new Fixture(
             submission,
             storage,
-            new WithdrawSubmissionCommandHandler(context.Object, currentUser.Object, clock.Object, storage.Object, logger.Object));
+            new WithdrawSubmissionCommandHandler(context.Object, currentUser.Object, clock.Object, storage.Object, logger.Object), context);
     }
 
     private sealed record Fixture(
         Submission Submission,
         Mock<IFileStorageService> Storage,
-        WithdrawSubmissionCommandHandler Handler);
+        WithdrawSubmissionCommandHandler Handler,
+        Mock<IApplicationDbContext> Context);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_InteractiveWithdrawal_RestoresLatestAnswersAndClearsOldScoreAtomically(bool existingDraft)
+    {
+        var f = Interactive();
+        var drafts = new List<ExerciseResponseDraft>();
+        if (existingDraft) drafts.Add(new() { AssignmentId = 1, StudentId = 3, AnswersJson = "[]", UpdatedAt = Version });
+        f.Context.SetupGet(c => c.ExerciseResponseDrafts).Returns(MockDbSetFactory.Create(drafts).Object);
+        var answers = f.Submission.ExerciseAnswersJson;
+        await f.Handler.Handle(new(5, Version), CancellationToken.None);
+        Assert.Equal(answers, Assert.Single(drafts).AnswersJson);
+        Assert.Null(f.Submission.ExerciseAnswersJson);
+        Assert.Null(f.Submission.ExerciseSuggestedScore);
+        Assert.Equal(SubmissionStatus.NotSubmitted, f.Submission.Status);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(false, 1, AssignmentStatus.Published)]
+    [InlineData(true, 0, AssignmentStatus.Published)]
+    [InlineData(true, 1, AssignmentStatus.Closed)]
+    public async Task Handle_InteractiveWithoutReplacementOpportunity_KeepsSubmittedWork(bool allowed, short count, AssignmentStatus status)
+    {
+        var f = Interactive();
+        f.Submission.Assignment.AllowResubmission = allowed;
+        f.Submission.Assignment.MaxResubmissionCount = count;
+        f.Submission.Assignment.Status = status;
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(5, Version), CancellationToken.None));
+        Assert.NotNull(f.Submission.ExerciseAnswersJson);
+        Assert.Equal(10, f.Submission.ExerciseSuggestedScore);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_InteractiveInactiveEnrollment_Rejects()
+    {
+        var f = Interactive();
+        f.Context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment>()).Object);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => f.Handler.Handle(new(5, Version), CancellationToken.None));
+        Assert.NotNull(f.Submission.ExerciseAnswersJson);
+    }
+
+    [Fact]
+    public async Task Handle_InteractiveConcurrentSave_ReturnsConflictWithoutStorageDeletion()
+    {
+        var f = Interactive();
+        f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException());
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(5, Version), CancellationToken.None));
+        f.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static Fixture Interactive()
+    {
+        var f = CreateFixture(Version.UtcDateTime);
+        f.Submission.ExerciseAnswersJson = "[{\"questionId\":\"q1\",\"value\":\"A\"}]";
+        f.Submission.ExerciseSuggestedScore = 10;
+        f.Submission.Assignment.Status = AssignmentStatus.Published;
+        f.Submission.Assignment.AllowResubmission = true;
+        f.Submission.Assignment.MaxResubmissionCount = 1;
+        f.Context.SetupGet(c => c.ExerciseResponseDrafts).Returns(MockDbSetFactory.Create(new List<ExerciseResponseDraft>()).Object);
+        f.Context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment> {
+            new() { ClassId = f.Submission.Assignment.ClassId, StudentId = 3, Status = EnrollmentStatus.Active }
+        }).Object);
+        return f;
+    }
 }

@@ -10,6 +10,8 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
+using Helix.Application.Features.Exercises;
+using Helix.Application.Features.Exercises.DTOs;
 
 namespace Helix.Application.Features.Submissions.Commands.CreateSubmission;
 
@@ -53,7 +55,8 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
                 item.AllowLateSubmission,
                 item.AllowResubmission,
                 item.MaxResubmissionCount,
-                item.MaxSubmissionFiles
+                item.MaxSubmissionFiles,
+                item.Exercise
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -74,6 +77,18 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
         }
 
         var fingerprintParts = new List<string> { request.TextResponse?.Trim() ?? string.Empty };
+        IReadOnlyList<ExerciseQuestionDto>? exerciseQuestions = null;
+        ExerciseEvaluationDto? evaluation = null;
+        if (assignment.Exercise is { } exercise)
+        {
+            if (exercise.Status != "approved" || request.ExerciseAnswers is null || request.Files.Count > 0 || !string.IsNullOrWhiteSpace(request.TextResponse))
+                throw new ConflictException("Use the approved interactive exercise form to submit this assignment.");
+            exerciseQuestions = ExerciseJson.Draft(exercise.DraftJson).Questions;
+            evaluation = ExerciseRules.Evaluate(exerciseQuestions, request.ExerciseAnswers);
+            fingerprintParts.Add(ExerciseJson.Write(request.ExerciseAnswers.OrderBy(a => a.QuestionId, StringComparer.Ordinal)));
+        }
+        else if (request.ExerciseAnswers is not null)
+            throw new ConflictException("This assignment has no interactive exercise.");
         foreach (var file in request.Files)
         {
             if (!file.Stream.CanSeek)
@@ -178,6 +193,8 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             IdempotencyKey = request.IdempotencyKey,
             RequestFingerprint = fingerprint,
             TextResponse = string.IsNullOrWhiteSpace(request.TextResponse) ? null : request.TextResponse.Trim(),
+            ExerciseAnswersJson = request.ExerciseAnswers is null ? null : ExerciseJson.Write(request.ExerciseAnswers),
+            ExerciseSuggestedScore = evaluation?.RequiresManualGrading == true ? null : evaluation?.EarnedPoints,
             SubmittedAt = now,
             Status = SubmissionStatus.Submitted,
             Files = uploaded.Select(item => new SubmissionFile
@@ -188,15 +205,63 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             }).ToList()
         };
 
-        _context.Submissions.Add(submission);
         try
         {
-            await _context.SaveChangesAsync(cancellationToken);
+            await _context.ExecuteSubmissionAsync(assignment.Id, actor.Id, async token =>
+            {
+                var current = await _context.Assignments.AsNoTracking()
+                    .Where(item => item.Id == assignment.Id)
+                    .Select(item => new
+                    {
+                        item.Status,
+                        item.Deadline,
+                        item.ClassId,
+                        item.AllowResubmission,
+                        item.MaxResubmissionCount,
+                        item.MaxSubmissionFiles,
+                        ExerciseId = item.Exercise == null ? (long?)null : item.Exercise.Id
+                    })
+                    .SingleOrDefaultAsync(token);
+                now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+                if (current is null || current.Status is AssignmentStatus.Draft or AssignmentStatus.Closed ||
+                    now >= current.Deadline || request.Files.Count > current.MaxSubmissionFiles ||
+                    nextAttempt > (current.AllowResubmission ? 1 + current.MaxResubmissionCount : 1) ||
+                    current.ExerciseId != assignment.Exercise?.Id)
+                    throw new ConflictException("The assignment changed or is no longer accepting this submission. Refresh and try again.");
+                if (!await _context.Enrollments.AsNoTracking().AnyAsync(enrollment =>
+                    enrollment.ClassId == current.ClassId && enrollment.StudentId == actor.Id &&
+                    enrollment.Status == EnrollmentStatus.Active, token))
+                    throw new ForbiddenAccessException("The student is not actively enrolled in the assignment's class.");
+                submission.SubmittedAt = now;
+                if (exerciseQuestions is not null)
+                {
+                    await ExerciseResponseState.StageAsync(_context, assignment.Id, actor.Id,
+                        submission.ExerciseAnswersJson!, token);
+                    var answers = request.ExerciseAnswers!.ToDictionary(a => a.QuestionId, a => a.Value, StringComparer.Ordinal);
+                    // Human-readable submission for the existing Mentor grading screen, without keys or suggested score.
+                    submission.TextResponse = string.Join("\n\n", exerciseQuestions.Select((q, index) =>
+                    {
+                        var value = answers.GetValueOrDefault(q.Id, "");
+                        var display = q.Kind == "FillBlank"
+                            ? string.Join("; ", value.Split('\n').Select((answer, blank) => $"Blank {blank + 1}: {answer}"))
+                            : q.Options.FirstOrDefault(o => o.Id == value)?.Text ?? value;
+                        return $"{index + 1}. {q.Prompt}\nAnswer: {display}";
+                    }));
+                }
+
+                _context.Submissions.Add(submission);
+                await _context.SaveChangesAsync(token);
+            }, cancellationToken);
         }
-        catch (DbUpdateException exception)
+        catch (DbUpdateConcurrencyException exception)
         {
             await FileStorageCleanup.DeleteBestEffortAsync(_storage, uploaded.Select(item => item.Key));
             throw new ConflictException("A competing submission used the same attempt. Refresh and try again.", exception);
+        }
+        catch
+        {
+            await FileStorageCleanup.DeleteBestEffortAsync(_storage, uploaded.Select(item => item.Key));
+            throw;
         }
 
         return new SubmissionDto(

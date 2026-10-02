@@ -15,12 +15,18 @@ public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, Gra
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly INotificationRealtimeService? _realtimeService;
 
-    public ReturnGradeCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock)
+    public ReturnGradeCommandHandler(
+        IApplicationDbContext context,
+        ICurrentUserService currentUser,
+        IDateTimeService clock,
+        INotificationRealtimeService? realtimeService = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
+        _realtimeService = realtimeService;
     }
 
     public async Task<GradeDto> Handle(ReturnGradeCommand request, CancellationToken cancellationToken)
@@ -72,6 +78,19 @@ public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, Gra
         catch (DbUpdateConcurrencyException exception)
         {
             throw new ConflictException("The submission was changed by another request. Refresh and try again.", exception);
+        }
+
+        if (_realtimeService != null)
+        {
+            await _realtimeService.PushNotificationAsync(submission.StudentId, new Helix.Application.Features.Notifications.DTOs.NotificationDto
+            {
+                Type = NotificationType.GradeReturned,
+                Title = "Đã có kết quả bài tập",
+                Content = submission.Assignment.Title,
+                LinkUrl = $"/student/assignments/{submission.AssignmentId}",
+                CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc)),
+                IsRead = false
+            }, cancellationToken);
         }
 
         return new GradeDto(

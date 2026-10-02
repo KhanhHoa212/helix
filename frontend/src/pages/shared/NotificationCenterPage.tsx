@@ -1,113 +1,362 @@
 import { useState } from "react";
 import {
+  Bell,
   BellOff,
+  BookOpen,
   Calendar,
+  Check,
   CheckCheck,
-  ArrowRight,
+  Clock,
+  ExternalLink,
+  FileText,
+  Award,
+  Loader2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Button, PageHeader } from "@/components/ui";
+import Pagination from "@/components/common/Pagination";
+import { notificationsApi } from "@/features/notifications/api/notificationsApi";
+import type {
+  NotificationCategory,
+  NotificationItem,
+  NotificationType,
+} from "@/features/notifications/types";
+import { formatDateTime, fromNow } from "@/shared/utils/date";
 
-type NotificationCategory = "all" | "classes" | "assignments" | "system";
+function getNotificationIcon(type: NotificationType) {
+  switch (type) {
+    case "Enrollment":
+      return <BookOpen className="text-emerald-600" size={18} />;
+    case "GradeReturned":
+      return <Award className="text-amber-600" size={18} />;
+    case "NewAssignment":
+      return <FileText className="text-brand-600" size={18} />;
+    case "DeadlineReminder":
+      return <Clock className="text-rose-600" size={18} />;
+    case "System":
+    default:
+      return <Bell className="text-blue-600" size={18} />;
+  }
+}
+
+function getNotificationBadgeStyle(type: NotificationType) {
+  switch (type) {
+    case "Enrollment":
+      return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    case "GradeReturned":
+      return "bg-amber-50 text-amber-700 border-amber-200";
+    case "NewAssignment":
+      return "bg-brand-50 text-brand-700 border-brand-200";
+    case "DeadlineReminder":
+      return "bg-rose-50 text-rose-700 border-rose-200";
+    case "System":
+    default:
+      return "bg-blue-50 text-blue-700 border-blue-200";
+  }
+}
+
+function getNotificationTypeLabel(type: NotificationType) {
+  switch (type) {
+    case "Enrollment":
+      return "Class Placement";
+    case "GradeReturned":
+      return "Grading Feedback";
+    case "NewAssignment":
+      return "Assignment";
+    case "DeadlineReminder":
+      return "Reminder";
+    case "System":
+    default:
+      return "System Notice";
+  }
+}
 
 export default function NotificationCenterPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [activeCategory, setActiveCategory] = useState<NotificationCategory>("all");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [markingId, setMarkingId] = useState<number | null>(null);
+  const [markingAll, setMarkingAll] = useState(false);
+
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["notifications", activeCategory, unreadOnly, pageNumber],
+    queryFn: () =>
+      notificationsApi.getNotifications({
+        category: activeCategory,
+        isRead: unreadOnly ? false : undefined,
+        pageNumber,
+        pageSize: 15,
+      }),
+  });
+
+  const handleMarkAsRead = async (item: NotificationItem, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (item.isRead) return;
+
+    try {
+      setMarkingId(item.id);
+      await notificationsApi.markAsRead(item.id);
+      await queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    } catch {
+      toast.error("Failed to mark notification as read.");
+    } finally {
+      setMarkingId(null);
+    }
+  };
+
+  const handleMarkAllAsRead = async () => {
+    try {
+      setMarkingAll(true);
+      const count = await notificationsApi.markAllAsRead();
+      await queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      toast.success(
+        count > 0
+          ? `Marked ${count} notification${count > 1 ? "s" : ""} as read.`
+          : "All notifications are already marked as read."
+      );
+    } catch {
+      toast.error("Failed to mark all as read.");
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const handleItemClick = async (item: NotificationItem) => {
+    if (!item.isRead) {
+      await handleMarkAsRead(item);
+    }
+    if (item.linkUrl) {
+      if (item.linkUrl.startsWith("http")) {
+        window.open(item.linkUrl, "_blank");
+      } else {
+        navigate(item.linkUrl);
+      }
+    }
+  };
+
+  const notifications = data?.items || [];
+  const totalCount = data?.totalCount || 0;
+  const totalPages = data?.totalPages || 1;
 
   return (
-    <main className="grid gap-6">
+    <main className="mx-auto max-w-5xl grid gap-6 p-4 sm:p-6">
       <PageHeader
         eyebrow="ACCOUNT · NOTIFICATION CENTER"
         title="Notifications"
         description="Stay updated with announcements, class schedule changes, and assignment grading feedback."
         actions={
-          <Button
-            variant="ghost"
-            icon={CheckCheck}
-            onClick={() => undefined}
-            className="text-xs"
-          >
-            Mark all as read
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              icon={markingAll ? Loader2 : CheckCheck}
+              onClick={handleMarkAllAsRead}
+              disabled={markingAll || totalCount === 0}
+              className="text-xs font-semibold"
+            >
+              {markingAll ? "Marking..." : "Mark all as read"}
+            </Button>
+          </div>
         }
       />
 
-      {/* Category Tabs */}
-      <div className="flex items-center gap-1.5 p-1 bg-[#f1f5f7] rounded-lg w-fit">
-        <button
-          type="button"
-          onClick={() => setActiveCategory("all")}
-          className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
-            activeCategory === "all"
-              ? "bg-white text-brand-900 shadow-xs"
-              : "text-ink-muted hover:text-ink"
-          }`}
-        >
-          All
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveCategory("classes")}
-          className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
-            activeCategory === "classes"
-              ? "bg-white text-brand-900 shadow-xs"
-              : "text-ink-muted hover:text-ink"
-          }`}
-        >
-          Classes & Sessions
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveCategory("assignments")}
-          className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
-            activeCategory === "assignments"
-              ? "bg-white text-brand-900 shadow-xs"
-              : "text-ink-muted hover:text-ink"
-          }`}
-        >
-          Assignments & Grades
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveCategory("system")}
-          className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
-            activeCategory === "system"
-              ? "bg-white text-brand-900 shadow-xs"
-              : "text-ink-muted hover:text-ink"
-          }`}
-        >
-          System announcements
-        </button>
+      {/* Filter and Category Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-line bg-white p-2.5 shadow-2xs">
+        {/* Category Tabs */}
+        <div className="flex flex-wrap items-center gap-1">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "classes", label: "Classes & Sessions" },
+              { id: "assignments", label: "Assignments & Grades" },
+              { id: "system", label: "System Announcements" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setActiveCategory(tab.id);
+                setPageNumber(1);
+              }}
+              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                activeCategory === tab.id
+                  ? "bg-brand-900 text-white shadow-xs"
+                  : "text-ink-muted hover:bg-slate-100 hover:text-ink"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Unread Toggle */}
+        <label className="flex items-center gap-2 px-3 py-1 cursor-pointer select-none text-xs font-semibold text-ink-muted hover:text-ink">
+          <input
+            type="checkbox"
+            checked={unreadOnly}
+            onChange={(e) => {
+              setUnreadOnly(e.target.checked);
+              setPageNumber(1);
+            }}
+            className="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
+          />
+          <span>Unread only</span>
+        </label>
       </div>
 
-      {/* Empty State Card */}
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white p-12 text-center shadow-xs">
-        <div className="grid h-16 w-16 place-items-center rounded-2xl bg-brand-50 text-brand-700 mb-4">
-          <BellOff size={28} />
+      {/* Notification List State */}
+      {isLoading ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white p-16 text-center shadow-xs">
+          <Loader2 className="animate-spin text-brand-600 mb-3" size={32} />
+          <p className="text-xs font-bold text-ink-muted">Loading notifications...</p>
         </div>
-        <h2 className="text-lg font-extrabold text-ink mb-1">
-          You're all caught up!
-        </h2>
-        <p className="max-w-md text-xs leading-relaxed text-ink-muted mb-6">
-          There are no new notifications in this category. Live session reminders, mentor evaluation notes, and system updates will be delivered here in real time.
-        </p>
+      ) : isError ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/50 p-12 text-center">
+          <p className="text-sm font-bold text-rose-800 mb-3">
+            Unable to load notifications at this time.
+          </p>
+          <Button variant="secondary" onClick={() => refetch()} className="text-xs">
+            Try again
+          </Button>
+        </div>
+      ) : notifications.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-[24px] border border-line bg-white p-12 text-center shadow-xs">
+          <div className="grid h-16 w-16 place-items-center rounded-2xl bg-brand-50 text-brand-700 mb-4 shadow-2xs">
+            <BellOff size={28} />
+          </div>
+          <h2 className="text-lg font-extrabold text-ink mb-1">
+            {unreadOnly ? "No unread notifications" : "You're all caught up!"}
+          </h2>
+          <p className="max-w-md text-xs leading-relaxed text-ink-muted mb-6">
+            {unreadOnly
+              ? "All notifications in this category have been marked as read."
+              : "There are no notifications in this category yet. Class placements, evaluations, and updates will appear here."}
+          </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Button
-            variant="primary"
-            onClick={() => navigate("/student")}
-          >
-            Go to learning dashboard <ArrowRight size={16} />
-          </Button>
-          <Button
-            variant="secondary"
-            icon={Calendar}
-            onClick={() => navigate("/student/sessions")}
-          >
-            View schedule
-          </Button>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Button variant="primary" onClick={() => navigate("/student")}>
+              Go to learning dashboard
+            </Button>
+            <Button
+              variant="secondary"
+              icon={Calendar}
+              onClick={() => navigate("/student/sessions")}
+            >
+              View schedule
+            </Button>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="grid gap-2.5">
+          {notifications.map((item) => (
+            <div
+              key={item.id}
+              onClick={() => handleItemClick(item)}
+              role="button"
+              tabIndex={0}
+              className={`group flex items-start justify-between gap-4 rounded-[20px] border p-4 transition-all text-left cursor-pointer ${
+                item.isRead
+                  ? "border-line bg-white hover:border-slate-300 hover:shadow-xs"
+                  : "border-brand-200 bg-brand-50/20 hover:border-brand-300 hover:bg-brand-50/30 hover:shadow-xs"
+              }`}
+            >
+              <div className="flex items-start gap-3.5 min-w-0">
+                {/* Type Icon Container */}
+                <div
+                  className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${
+                    item.isRead
+                      ? "border-slate-200 bg-slate-50"
+                      : "border-brand-200 bg-white shadow-2xs"
+                  }`}
+                >
+                  {getNotificationIcon(item.type)}
+                </div>
+
+                <div className="grid min-w-0 gap-1">
+                  {/* Category and Unread Tag */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold ${getNotificationBadgeStyle(
+                        item.type
+                      )}`}
+                    >
+                      {getNotificationTypeLabel(item.type)}
+                    </span>
+                    {!item.isRead && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-[9px] font-extrabold text-white">
+                        <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                        NEW
+                      </span>
+                    )}
+                    <span
+                      className="text-[11px] text-ink-muted"
+                      title={formatDateTime(item.createdAt)}
+                    >
+                      {fromNow(item.createdAt)}
+                    </span>
+                  </div>
+
+                  {/* Title & Content */}
+                  <h3
+                    className={`text-sm leading-snug font-bold ${
+                      item.isRead ? "text-ink" : "text-brand-950 font-extrabold"
+                    }`}
+                  >
+                    {item.title}
+                  </h3>
+                  {item.content && (
+                    <p className="text-xs leading-relaxed text-ink-muted line-clamp-2">
+                      {item.content}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Action buttons */}
+              <div className="flex items-center gap-1.5 shrink-0 self-center">
+                {!item.isRead && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleMarkAsRead(item, e)}
+                    disabled={markingId === item.id}
+                    title="Mark as read"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-ink-muted hover:border-brand-300 hover:text-brand-700 hover:shadow-2xs transition-colors"
+                  >
+                    {markingId === item.id ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Check size={14} />
+                    )}
+                  </button>
+                )}
+                {item.linkUrl && (
+                  <div
+                    title="View details"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-ink-muted group-hover:border-slate-200 group-hover:bg-white group-hover:text-brand-700 transition-colors"
+                  >
+                    <ExternalLink size={14} />
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="mt-4 flex justify-center">
+              <Pagination
+                page={pageNumber}
+                totalPages={totalPages}
+                onChange={(p: number) => setPageNumber(p)}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </main>
   );
 }

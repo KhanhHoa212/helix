@@ -48,11 +48,20 @@ public class SmtpEmailService : IEmailService
             ? _options.FromEmail
             : (!string.IsNullOrWhiteSpace(_options.Username) && _options.Username.Contains('@') ? _options.Username : _options.FromEmail);
 
+        var senderDomain = senderEmail.Contains('@') ? senderEmail.Split('@').Last() : "helix.edu.vn";
+
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(_options.FromName, senderEmail));
         message.To.Add(MailboxAddress.Parse(to.Trim()));
         message.Subject = subject ?? string.Empty;
         message.Body = new TextPart("html") { Text = body ?? string.Empty };
+
+        message.MessageId = $"{Guid.NewGuid():N}@{senderDomain}";
+        message.Headers.Add("Auto-Submitted", "auto-generated");
+        message.Headers.Add("X-Mailer", "HELIX Platform");
+        message.Headers.Add("X-Auto-Response-Suppress", "All");
+        message.Headers.Add("List-Unsubscribe", $"<mailto:support@{senderDomain}>");
+        message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
 
         try
         {

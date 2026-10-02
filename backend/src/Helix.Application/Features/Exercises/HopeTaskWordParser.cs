@@ -123,6 +123,11 @@ public static partial class HopeTaskWordParser
         var keys = Enumerable.Range(1, 5).ToDictionary(n => n, _ => new Dictionary<int, string>());
         var task = 0;
         var seen = new HashSet<int>();
+        void AddKey(int taskNumber, int questionNumber, string answer)
+        {
+            if (!keys[taskNumber].TryAdd(questionNumber, answer.ToUpperInvariant()))
+                throw new WordExerciseFormatException($"Task {taskNumber}: duplicate answer number.");
+        }
         foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()))
         {
             var heading = KeyTaskHeading().Match(line);
@@ -130,21 +135,20 @@ public static partial class HopeTaskWordParser
             {
                 task = int.Parse(heading.Groups[1].Value);
                 if (!seen.Add(task)) throw new WordExerciseFormatException("Duplicate TASK in answer key.");
-                if (heading.Groups[2].Success) keys[task][1] = heading.Groups[2].Value.ToUpperInvariant();
+                if (heading.Groups[2].Success) AddKey(task, 1, heading.Groups[2].Value);
                 continue;
             }
             if (task == 0) throw new WordExerciseFormatException("Answer key has no TASK heading.");
             if (task is 3 or 4 && Regex.IsMatch(line, "^[A-D]$", RegexOptions.IgnoreCase))
             {
-                keys[task][1] = line.ToUpperInvariant();
+                AddKey(task, 1, line);
                 continue;
             }
             var matches = NumberedKey().Matches(line);
             if (matches.Count == 0 || NumberedKey().Replace(line, "").Trim().Length != 0)
                 throw new WordExerciseFormatException($"Task {task}: malformed answer key.");
             foreach (Match match in matches)
-                if (!keys[task].TryAdd(int.Parse(match.Groups[1].Value), match.Groups[2].Value.ToUpperInvariant()))
-                    throw new WordExerciseFormatException($"Task {task}: duplicate answer number.");
+                AddKey(task, int.Parse(match.Groups[1].Value), match.Groups[2].Value);
         }
         if (seen.Count != 5 || keys.Values.Any(value => value.Count == 0))
             throw new WordExerciseFormatException("Answer key must cover all five TASK sections.");
@@ -184,7 +188,7 @@ public static partial class HopeTaskWordParser
             ? ReadNumberedOptions(choiceLines, 5) : ReadUnnumberedOptions(choiceLines, 5);
         var passageText = string.Join("\n", context);
         var blanks = NumberedBlank().Matches(passageText).Select(m => int.Parse(m.Groups[1].Value)).ToArray();
-        if (optionRows.Count != 5 || !blanks.Distinct().Order().SequenceEqual(Enumerable.Range(1, 5)))
+        if (optionRows.Count != 5 || !blanks.SequenceEqual(Enumerable.Range(1, 5)))
             throw new WordExerciseFormatException("Blank TASK needs five marked blanks and five option rows.");
         return optionRows.Select((row, i) => new Item($"Choose the answer for blank ({i + 1}).", passageText, row)).ToList();
     }
@@ -194,7 +198,7 @@ public static partial class HopeTaskWordParser
         if (blocks.Any(block => block is Table)) throw new WordExerciseFormatException("Unexpected table in ordering TASK.");
         var lines = blocks.Cast<Line>().Select(block => block.Value).Where(s => s.Length > 0).ToArray();
         if (lines.Length < 5) throw new WordExerciseFormatException("Ordering TASK has too few lines.");
-        var options = lines[^4..].Select(line => Regex.Replace(line, @"^[A-D]\.\s*", "", RegexOptions.IgnoreCase)).ToArray();
+        var options = StripOrderedLabels(lines[^4..]);
         if (options.Any(line => !Regex.IsMatch(line, @"^[a-zA-Z](?:\s*[-–]\s*[a-zA-Z]){2,}$")))
             throw new WordExerciseFormatException("Ordering TASK needs four clear sequence choices.");
         var statements = lines[..^4];
@@ -253,7 +257,7 @@ public static partial class HopeTaskWordParser
 
         void AddQuestion()
         {
-            var options = answerCells.Count == 4 ? answerCells.ToArray() : SplitChoices(answerCells);
+            var options = answerCells.Count == 4 ? StripOrderedLabels(answerCells) : SplitChoices(answerCells);
             if (options.Length != 4 || prompt.Count == 0)
                 throw new WordExerciseFormatException("Reading TASK has an incomplete question or choices.");
             items.Add(new Item(string.Join("\n", prompt), string.Join("\n", context), options));
@@ -309,5 +313,15 @@ public static partial class HopeTaskWordParser
         if (labels.Count != 4 || !labels.Select(match => match.Groups[1].Value.ToUpperInvariant()).SequenceEqual(["A", "B", "C", "D"]))
             return [];
         return labels.Select((match, i) => text[(match.Index + match.Length)..(i + 1 < labels.Count ? labels[i + 1].Index : text.Length)].Trim()).ToArray();
+    }
+
+    private static string[] StripOrderedLabels(IReadOnlyList<string> choices)
+    {
+        var labels = choices.Select(choice => Regex.Match(choice, @"^([A-D])[.)]\s*", RegexOptions.IgnoreCase)).ToArray();
+        if (labels.Any(label => label.Success) &&
+            !labels.Select(label => label.Success ? label.Groups[1].Value.ToUpperInvariant() : "")
+                .SequenceEqual(["A", "B", "C", "D"]))
+            throw new WordExerciseFormatException("Choice labels must be A-D in source order.");
+        return choices.Select((choice, index) => labels[index].Success ? choice[labels[index].Length..] : choice).ToArray();
     }
 }

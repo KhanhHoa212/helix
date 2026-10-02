@@ -1,6 +1,6 @@
 namespace Helix.Domain.Entities;
 
-// Durable storage cleanup after the assignment and its dependent rows are deleted.
+// Durable cleanup for files removed from assignments, exercises or submissions.
 public class AssignmentFileDeletion
 {
     public long Id { get; set; }

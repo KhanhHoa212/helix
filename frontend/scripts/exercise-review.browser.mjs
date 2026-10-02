@@ -428,6 +428,11 @@ try {
   }
   for (const width of [320, 390, 768, 1440]) {
     const answers = [];
+    const longPassage = Array.from(
+      { length: 24 },
+      (_, index) =>
+        `Paragraph ${index + 1}: Read the complete sentence before choosing an answer.`,
+    ).join("\n");
     const { page, errors } = await setup(
       "Student",
       width,
@@ -440,7 +445,9 @@ try {
         return route.fulfill({
           json: {
             assignmentId: 1,
-            title: "Unit 2 · Practice",
+            title:
+              "Unit 2 · Reading and grammar practice — " +
+              "LongUnbrokenAssignmentTitle".repeat(4),
             instructions: "Choose one answer for each question.",
             deadline: "2030-10-10T10:00:00Z",
             serverNow: new Date().toISOString(),
@@ -450,7 +457,7 @@ try {
               id: `q${index + 1}`,
               kind: "SingleChoice",
               prompt: `Practice question ${index + 1}`,
-              context: "",
+              context: index === 11 ? longPassage : "",
               options: [
                 { id: "A", text: "First answer" },
                 { id: "B", text: "Second answer" },
@@ -476,6 +483,27 @@ try {
     const navigation = page.getByRole("navigation", {
       name: "Question navigation",
     });
+    // Long titles must not overlap the save/submit controls on small screens.
+    const title = page.getByRole("heading", { level: 1 });
+    await title.waitFor();
+    const titleBounds = await title.boundingBox();
+    const saveBounds = await page
+      .getByRole("button", { name: "Save draft", exact: true })
+      .boundingBox();
+    assert.ok(titleBounds && saveBounds);
+    assert.ok(
+      titleBounds.x + titleBounds.width <= saveBounds.x ||
+        titleBounds.y + titleBounds.height <= saveBounds.y ||
+        saveBounds.x + saveBounds.width <= titleBounds.x ||
+        saveBounds.y + saveBounds.height <= titleBounds.y,
+      `Title overlaps exercise actions at ${width}px`,
+    );
+    if (width < 1024) {
+      const toggle = page.getByRole("button", { name: /Question list/ });
+      await toggle.waitFor();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      await toggle.click();
+    }
     await navigation.waitFor();
     assert.equal(
       await page
@@ -514,12 +542,47 @@ try {
       })
       .click();
     await page.getByText("Practice question 12", { exact: true }).waitFor();
+    const passage = page.locator("#question-q12 details");
+    await passage.getByText("Paragraph 24:", { exact: false }).waitFor();
+    assert.equal(await passage.evaluate((element) => element.open), true);
+    const passageText = passage.locator("div");
+    assert.equal(
+      await passageText.evaluate(
+        (element) => element.scrollHeight > element.clientHeight,
+      ),
+      true,
+    );
+    await passageText.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    assert.ok(await passageText.evaluate((element) => element.scrollTop > 0));
+    await passageText.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    const passageBox = await passage.boundingBox();
+    const promptBox = await page
+      .getByText("Practice question 12", { exact: true })
+      .boundingBox();
+    if (width === 1440) assert.ok(passageBox.x < promptBox.x);
+    else assert.ok(passageBox.y < promptBox.y);
+    await passage.locator("summary").click();
+    assert.equal(await passage.evaluate((element) => element.open), false);
+    await passage.locator("summary").click();
+    assert.equal(await passage.evaluate((element) => element.open), true);
     await page
       .getByRole("img", {
         name: "Source image/context for question 12",
         exact: true,
       })
       .waitFor();
+    assert.equal(
+      await page
+        .getByRole("link", { name: "Open full image" })
+        .getAttribute("target"),
+      "_blank",
+    );
+    await page.locator('input[value="B"]').check();
+    assert.equal(await passage.evaluate((element) => element.open), true);
     await page.waitForFunction(
       () =>
         !Array.from(document.querySelectorAll("button")).find(
@@ -537,6 +600,7 @@ try {
     assert.ok(answers.length > 0);
     assert.deepEqual(answers.at(-1).answers, [
       { questionId: "q1", value: "B" },
+      { questionId: "q12", value: "B" },
       { questionId: "q2", value: "A" },
     ]);
     const boxes = await navigation.getByRole("button").evaluateAll((buttons) =>
@@ -571,6 +635,119 @@ try {
       `PASS: 30/70 question workspace, four-column navigation, retained answers and save (${width}px, mocked API)`,
     );
     await page.close();
+  }
+  {
+    let deletes = 0,
+      posts = 0,
+      withdrawn = false,
+      failDelete = true;
+    const version = "2026-10-02T00:00:00Z";
+    const { page, errors } = await setup("Student", 390, (route, req, url) => {
+      if (url.pathname === "/api/submissions/42" && req.method() === "DELETE") {
+        deletes++;
+        assert.equal(req.postDataJSON().expectedUpdatedAt, version);
+        if (failDelete)
+          return route.fulfill({
+            status: 409,
+            json: { message: "Refresh before withdrawing." },
+          });
+        withdrawn = true;
+        return route.fulfill({ json: { id: 42, status: "NotSubmitted" } });
+      }
+      if (url.pathname.endsWith("/submit")) {
+        posts++;
+        assert.deepEqual(req.postDataJSON().answers, [
+          { questionId: "q1", value: "A" },
+        ]);
+        assert.ok(req.postDataJSON().idempotencyKey);
+        withdrawn = false;
+        return route.fulfill({ json: { id: 43 } });
+      }
+      if (url.pathname.endsWith("/response"))
+        return route.fulfill({ json: { updatedAt: version } });
+      if (!url.pathname.endsWith("/exercise")) return empty(route);
+      return route.fulfill({
+        json: {
+          assignmentId: 1,
+          title: "Withdrawal and resubmission",
+          instructions: null,
+          deadline: "2030-10-10T10:00:00Z",
+          serverNow: new Date().toISOString(),
+          acceptingAnswers: withdrawn,
+          canWithdraw: !withdrawn && posts === 0,
+          questions: [
+            {
+              id: "q1",
+              kind: "SingleChoice",
+              prompt: "Choose one",
+              context: "",
+              options: [
+                { id: "A", text: "One" },
+                { id: "B", text: "Two" },
+              ],
+              points: 10,
+              hasImage: false,
+            },
+          ],
+          imageUrls: {},
+          answers: [{ questionId: "q1", value: posts ? "A" : "B" }],
+          draftUpdatedAt: version,
+          submissionId: withdrawn ? null : posts ? 43 : 42,
+          submissionStatus: withdrawn ? null : "Submitted",
+          submissionUpdatedAt: withdrawn ? null : version,
+        },
+      });
+    });
+    await page.goto(`${origin}/student/assignments/1/exercise`);
+    const withdraw = page.getByRole("button", {
+      name: "Withdraw to edit",
+      exact: true,
+    });
+    await withdraw.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    assert.equal(deletes, 0);
+    await withdraw.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Withdraw to edit", exact: true })
+      .click();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "Refresh before withdrawing" })
+      .waitFor();
+    assert.equal(await page.locator('input[value="B"]').isChecked(), true);
+    assert.equal(await page.locator('input[value="B"]').isDisabled(), true);
+    failDelete = false;
+    await withdraw.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Withdraw to edit", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Submit exercise", exact: true })
+      .waitFor();
+    assert.equal(deletes, 2);
+    assert.equal(await page.locator('input[value="B"]').isChecked(), true);
+    await page.locator('input[value="A"]').check();
+    await page
+      .getByRole("button", { name: "Submit exercise", exact: true })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Confirm submission", exact: true })
+      .click();
+    await page.getByText("Submission received", { exact: true }).waitFor();
+    assert.equal(posts, 1);
+    assert.equal(await page.locator('input[value="A"]').isChecked(), true);
+    assert.equal(await page.locator('input[value="A"]').isDisabled(), true);
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(
+      "PASS: withdrawal cancel, conflict, retry, restored answers and edited resubmission (mocked API)",
+    );
   }
   {
     let posts = 0,

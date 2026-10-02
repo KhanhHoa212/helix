@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Submissions.DTOs;
 using Helix.Application.Features.Exercises;
+using Helix.Application.Features.Files;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -102,12 +103,15 @@ public class WithdrawSubmissionCommandHandler : IRequestHandler<WithdrawSubmissi
         submission.ExerciseAnswersJson = null;
         submission.ExerciseSuggestedScore = null;
         submission.Status = SubmissionStatus.NotSubmitted;
+        // Commit the retryable cleanup together with removing file references.
+        // A storage outage or process exit after the commit cannot lose the keys.
+        FileStorageCleanup.EnqueueAssignmentFiles(_context, storageKeys);
 
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception)
+        catch (DbUpdateConcurrencyException exception)
         {
             throw new ConflictException("The submission changed. Refresh and try again.", exception);
         }
@@ -116,7 +120,10 @@ public class WithdrawSubmissionCommandHandler : IRequestHandler<WithdrawSubmissi
         {
             try
             {
-                await _storage.DeleteFileAsync(storageKey, CancellationToken.None);
+                if (!await _storage.DeleteFileAsync(storageKey, CancellationToken.None))
+                {
+                    _logger.LogWarning("Storage cleanup remains queued for withdrawn submission {SubmissionId}.", submission.Id);
+                }
             }
             catch (Exception exception)
             {

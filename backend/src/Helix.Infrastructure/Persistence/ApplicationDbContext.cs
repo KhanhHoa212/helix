@@ -103,11 +103,44 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         });
     }
 
+    public async Task ExecuteSubmissionAsync(long assignmentId, long studentId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        async Task SaveWithPolicyLocks(CancellationToken token)
+        {
+            // Acquire locks only after uploads finish. They protect the final policy
+            // read and insert from concurrent closure, deadline and enrollment edits.
+            // Shared locks still allow different students to submit concurrently.
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM assignments WHERE assignment_id = {assignmentId} FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM enrollments WHERE student_id = {studentId} AND class_id = (SELECT class_id FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await operation(token);
+        }
+
+        // An enclosing unit of work owns its commit/rollback; do not begin a
+        // nested PostgreSQL transaction or commit somebody else's transaction.
+        if (Database.CurrentTransaction is not null)
+            await SaveWithPolicyLocks(cancellationToken);
+        else
+            await ExecuteInTransactionAsync(SaveWithPolicyLocks, cancellationToken);
+    }
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var now = PersistenceTimestamp.ToDatabasePrecision(DateTimeOffset.UtcNow);
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
+            // Assignment/submission versions are returned by a database trigger.
+            // A version-only touch would otherwise have no writable SQL column,
+            // so EF would skip both the UPDATE and its concurrency check.
+            if (entry.State == EntityState.Modified &&
+                entry.Entity is Assignment or Submission &&
+                entry.Property(nameof(BaseEntity.UpdatedAt)).IsModified)
+            {
+                entry.Property(nameof(Assignment.Status)).IsModified = true;
+            }
+
             switch (entry.State)
             {
                 case EntityState.Added:

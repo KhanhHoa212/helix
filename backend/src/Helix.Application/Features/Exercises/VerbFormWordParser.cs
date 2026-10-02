@@ -11,7 +11,7 @@ public static partial class VerbFormWordParser
     private static partial Regex Heading();
     [GeneratedRegex(@"^\s*\d{1,3}[.)]\s*")]
     private static partial Regex Numbered();
-    [GeneratedRegex(@"^(?:ANSWER\s*KEY|ANSWERS|ĐÁP\s*ÁN)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:ANSWER\s*KEY|ANSWERS|KEY|ĐÁP\s*ÁN)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AnswerKey();
 
     public static bool IsWorksheet(IReadOnlyList<string> paragraphs) =>
@@ -21,10 +21,22 @@ public static partial class VerbFormWordParser
     public static IReadOnlyList<ExtractedExercisePage> Sections(IReadOnlyList<string> paragraphs)
     {
         var sections = new List<List<string>>();
+        var preface = new List<string>();
         foreach (var paragraph in paragraphs)
         {
-            if (Heading().IsMatch(paragraph)) sections.Add([]);
-            if (sections.Count > 0) sections[^1].Add(paragraph);
+            if (Heading().IsMatch(paragraph))
+            {
+                if (sections.Count == 0)
+                {
+                    if (preface.Any(p => Numbered().IsMatch(p) || AnswerKey().IsMatch(p) ||
+                        p.Contains("____", StringComparison.Ordinal) || p.Contains('…')))
+                        throw new InvalidDataException("Unmapped questions or answers appear before the first exercise heading.");
+                    sections.Add([.. preface]);
+                }
+                else sections.Add([]);
+            }
+            if (sections.Count == 0) preface.Add(paragraph);
+            else sections[^1].Add(paragraph);
         }
         if (sections.Count is < 1 or > ExerciseRules.MaxPages)
             throw new InvalidDataException("Invalid verb-form worksheet sections.");
@@ -39,11 +51,14 @@ public static partial class VerbFormWordParser
         foreach (var section in sections)
         {
             var lines = section.Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if (lines.Length < 2 || !Heading().IsMatch(lines[0]))
+            var headingIndex = Array.FindIndex(lines, Heading().IsMatch);
+            if (headingIndex < 0 || headingIndex == lines.Length - 1)
                 throw new InvalidDataException("Verb-form section has no heading or questions.");
-            var numbered = Numbered().IsMatch(lines[1]);
+            var context = string.Join("\n", lines[..(headingIndex + 1)]);
+            if (context.Length > 30000) throw new InvalidDataException("Verb-form instructions exceed editor limits.");
+            var numbered = Numbered().IsMatch(lines[headingIndex + 1]);
             var items = new List<string>();
-            foreach (var line in lines.Skip(1))
+            foreach (var line in lines.Skip(headingIndex + 1))
             {
                 if (AnswerKey().IsMatch(line))
                     throw new InvalidDataException("Answer keys in verb-form worksheets need separate review before import.");
@@ -58,7 +73,7 @@ public static partial class VerbFormWordParser
             foreach (var item in items)
             {
                 if (item.Length > 10000) throw new InvalidDataException("Verb-form question exceeds editor limits.");
-                questions.Add(new($"q{questions.Count + 1}", "FillBlank", item, lines[0], [], [],
+                questions.Add(new($"q{questions.Count + 1}", "FillBlank", item, context, [], [],
                     1, section.Number, false));
             }
         }

@@ -185,14 +185,6 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             throw;
         }
 
-        // Upload/hash work can cross the deadline. Check the authoritative clock again before accepting.
-        now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        if (now >= assignment.Deadline)
-        {
-            await FileStorageCleanup.DeleteBestEffortAsync(_storage, uploaded.Select(item => item.Key));
-            throw new ConflictException("The assignment deadline has passed. Submissions are closed.");
-        }
-
         var submission = new Submission
         {
             AssignmentId = assignment.Id,
@@ -213,26 +205,53 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             }).ToList()
         };
 
-        if (exerciseQuestions is not null)
-        {
-            await ExerciseResponseState.StageAsync(_context, assignment.Id, actor.Id,
-                submission.ExerciseAnswersJson!, cancellationToken);
-            var answers = request.ExerciseAnswers!.ToDictionary(a => a.QuestionId, a => a.Value, StringComparer.Ordinal);
-            // Human-readable submission for the existing Mentor grading screen, without keys or suggested score.
-            submission.TextResponse = string.Join("\n\n", exerciseQuestions.Select((q, index) =>
-            {
-                var value = answers.GetValueOrDefault(q.Id, "");
-                var display = q.Kind == "FillBlank"
-                    ? string.Join("; ", value.Split('\n').Select((answer, blank) => $"Blank {blank + 1}: {answer}"))
-                    : q.Options.FirstOrDefault(o => o.Id == value)?.Text ?? value;
-                return $"{index + 1}. {q.Prompt}\nAnswer: {display}";
-            }));
-        }
-
-        _context.Submissions.Add(submission);
         try
         {
-            await _context.SaveChangesAsync(cancellationToken);
+            await _context.ExecuteSubmissionAsync(assignment.Id, actor.Id, async token =>
+            {
+                var current = await _context.Assignments.AsNoTracking()
+                    .Where(item => item.Id == assignment.Id)
+                    .Select(item => new
+                    {
+                        item.Status,
+                        item.Deadline,
+                        item.ClassId,
+                        item.AllowResubmission,
+                        item.MaxResubmissionCount,
+                        item.MaxSubmissionFiles,
+                        ExerciseId = item.Exercise == null ? (long?)null : item.Exercise.Id
+                    })
+                    .SingleOrDefaultAsync(token);
+                now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+                if (current is null || current.Status is AssignmentStatus.Draft or AssignmentStatus.Closed ||
+                    now >= current.Deadline || request.Files.Count > current.MaxSubmissionFiles ||
+                    nextAttempt > (current.AllowResubmission ? 1 + current.MaxResubmissionCount : 1) ||
+                    current.ExerciseId != assignment.Exercise?.Id)
+                    throw new ConflictException("The assignment changed or is no longer accepting this submission. Refresh and try again.");
+                if (!await _context.Enrollments.AsNoTracking().AnyAsync(enrollment =>
+                    enrollment.ClassId == current.ClassId && enrollment.StudentId == actor.Id &&
+                    enrollment.Status == EnrollmentStatus.Active, token))
+                    throw new ForbiddenAccessException("The student is not actively enrolled in the assignment's class.");
+                submission.SubmittedAt = now;
+                if (exerciseQuestions is not null)
+                {
+                    await ExerciseResponseState.StageAsync(_context, assignment.Id, actor.Id,
+                        submission.ExerciseAnswersJson!, token);
+                    var answers = request.ExerciseAnswers!.ToDictionary(a => a.QuestionId, a => a.Value, StringComparer.Ordinal);
+                    // Human-readable submission for the existing Mentor grading screen, without keys or suggested score.
+                    submission.TextResponse = string.Join("\n\n", exerciseQuestions.Select((q, index) =>
+                    {
+                        var value = answers.GetValueOrDefault(q.Id, "");
+                        var display = q.Kind == "FillBlank"
+                            ? string.Join("; ", value.Split('\n').Select((answer, blank) => $"Blank {blank + 1}: {answer}"))
+                            : q.Options.FirstOrDefault(o => o.Id == value)?.Text ?? value;
+                        return $"{index + 1}. {q.Prompt}\nAnswer: {display}";
+                    }));
+                }
+
+                _context.Submissions.Add(submission);
+                await _context.SaveChangesAsync(token);
+            }, cancellationToken);
         }
         catch (DbUpdateConcurrencyException exception)
         {

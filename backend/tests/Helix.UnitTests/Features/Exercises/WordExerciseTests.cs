@@ -42,6 +42,25 @@ public class WordExerciseTests
     private static string Cell(string value) => $"<w:tc>{P(value)}</w:tc>";
     private static string Row(params string[] values) => "<w:tr>" + string.Concat(values.Select(Cell)) + "</w:tr>";
     private static string Table(params string[] rows) => "<w:tbl>" + string.Concat(rows) + "</w:tbl>";
+    private static string HopeTaskBody(string? firstPassage = null, string? thirdChoices = null,
+        string? thirdKey = null, string? fifthChoices = null)
+    {
+        var blankTable = Table(Enumerable.Range(1, 5)
+            .Select(_ => Row("", "first", "second", "third", "fourth")).ToArray());
+        var passage = firstPassage ?? "A story (1) ____ (2) ____ (3) ____ (4) ____ (5) ____";
+        var statements = string.Concat(Enumerable.Range(1, 5).Select(i => P($"Sentence {i}")));
+        var choices = P("a-b-c-d-e") + P("b-a-c-d-e") + P("c-a-b-d-e") + P("d-a-b-c-e");
+        return P("TASK 1") + P(passage) + blankTable +
+            P("TASK 2") + P("A note (1) ____ (2) ____ (3) ____ (4) ____ (5) ____") + blankTable +
+            P("TASK 3") + statements + (thirdChoices ?? choices) +
+            P("TASK 4") + statements + choices +
+            P("TASK 5") + P("Reading passage") + Table(Row("Which word?"),
+                fifthChoices ?? Row("one", "two", "three", "four")) +
+            P("KEY") + P("TASK 1") + P("1. A2. B3. C4. D5. A") +
+            P("TASK 2") + P("1. B2. C3. D4. A5. B") +
+            (thirdKey ?? P("TASK 3") + P("A")) + P("TASK 4") + P("B") +
+            P("TASK 5") + P("1. C");
+    }
 
     [Fact]
     public void VerbForm_NumberedAndUnnumberedSections_PreserveMultiblankSentences()
@@ -64,6 +83,46 @@ public class WordExerciseTests
         Assert.Contains("not/wear", draft.Questions[1].Prompt);
         Assert.Equal(2, draft.Questions[2].SourcePage);
         Assert.All(draft.Questions, q => Assert.Empty(q.AcceptedAnswers));
+    }
+
+    [Fact]
+    public void VerbForm_PrefaceBeforeHeading_IsPreservedAsQuestionContext()
+    {
+        using var source = Doc(P("Past perfect practice") + P("Read each sentence carefully.") +
+            P("Exercise 1: Put the verbs into correct form") + P("1. She ____ (leave)."));
+
+        var pages = LocalExerciseWordService.ReadPages(source);
+        var question = Assert.Single(VerbFormWordParser.Suggest(pages).Questions);
+
+        Assert.Contains("Past perfect practice", question.Context);
+        Assert.Contains("Read each sentence carefully.", question.Context);
+        Assert.Contains("Exercise 1", question.Context);
+    }
+
+    [Fact]
+    public void VerbForm_QuestionBeforeFirstHeading_FallsBackToManualSource()
+    {
+        using var source = Doc(P("1. An earlier question ____ (go).") +
+            P("Exercise 1: Put the verbs into correct form") + P("2. She ____ (leave)."));
+
+        var page = Assert.Single(LocalExerciseWordService.ReadPages(source));
+
+        Assert.Equal("docx-manual", page.Method);
+        Assert.Contains("An earlier question", page.Text);
+        Assert.Contains("She", page.Text);
+    }
+
+    [Fact]
+    public void VerbForm_BareKeyHeading_RejectsAutomaticQuestions()
+    {
+        var pages = VerbFormWordParser.Sections([
+            "Exercise 1: Put the verbs into correct form",
+            "1. She ____ (leave).",
+            "KEY",
+            "1. had left"
+        ]);
+
+        Assert.Throws<InvalidDataException>(() => VerbFormWordParser.Suggest(pages));
     }
 
     [Fact]
@@ -145,6 +204,73 @@ public class WordExerciseTests
         // A single list continues beyond D, so source numbering is genuinely
         // inconsistent and import must reject rather than invent restart labels.
         Assert.Throws<WordExerciseFormatException>(() => HopeTaskWordParser.Suggest(pages));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HopeTask_DuplicateOrderingKey_RejectsInsteadOfOverwriting(bool keyInHeading)
+    {
+        var thirdKey = keyInHeading ? P("TASK 3 A") + P("B") : P("TASK 3") + P("A") + P("B");
+        using var source = Doc(HopeTaskBody(thirdKey: thirdKey));
+
+        Assert.Throws<WordExerciseFormatException>(() =>
+            HopeTaskWordParser.Suggest(LocalExerciseWordService.ReadPages(source)));
+    }
+
+    [Fact]
+    public void HopeTask_RepeatedNumberedBlank_RejectsInsteadOfDroppingSourceBlank()
+    {
+        using var source = Doc(HopeTaskBody(firstPassage:
+            "A story (1) ____ (1) ____ (2) ____ (3) ____ (4) ____ (5) ____"));
+
+        Assert.Throws<WordExerciseFormatException>(() =>
+            HopeTaskWordParser.Suggest(LocalExerciseWordService.ReadPages(source)));
+    }
+
+    [Fact]
+    public void HopeTask_OrderedChoiceLabels_MapKeysToTheMatchingOptions()
+    {
+        var choices = P("A. a-b-c-d-e") + P("B. b-a-c-d-e") + P("C. c-a-b-d-e") + P("D. d-a-b-c-e");
+        using var source = Doc(HopeTaskBody(thirdChoices: choices));
+
+        var question = HopeTaskWordParser.Suggest(LocalExerciseWordService.ReadPages(source))
+            .Questions.Single(q => q.Id == "t3q1");
+
+        Assert.Equal(["a-b-c-d-e", "b-a-c-d-e", "c-a-b-d-e", "d-a-b-c-e"],
+            question.Options.Select(option => option.Text));
+        Assert.Equal(["A"], question.AcceptedAnswers);
+    }
+
+    [Fact]
+    public void HopeTask_ReorderedChoiceLabels_RejectsInsteadOfMisgrading()
+    {
+        var choices = P("B. a-b-c-d-e") + P("A. b-a-c-d-e") + P("C. c-a-b-d-e") + P("D. d-a-b-c-e");
+        using var source = Doc(HopeTaskBody(thirdChoices: choices));
+
+        Assert.Throws<WordExerciseFormatException>(() =>
+            HopeTaskWordParser.Suggest(LocalExerciseWordService.ReadPages(source)));
+    }
+
+    [Fact]
+    public void HopeTask_ReadingTableChoiceLabels_AreNotIncludedInStudentOptionText()
+    {
+        using var source = Doc(HopeTaskBody(fifthChoices: Row("A. one", "B. two", "C. three", "D. four")));
+
+        var question = HopeTaskWordParser.Suggest(LocalExerciseWordService.ReadPages(source))
+            .Questions.Single(q => q.Id == "t5q1");
+
+        Assert.Equal(["one", "two", "three", "four"], question.Options.Select(option => option.Text));
+        Assert.Equal(["C"], question.AcceptedAnswers);
+    }
+
+    [Fact]
+    public void HopeTask_ReorderedReadingTableLabels_RejectsInsteadOfMisgrading()
+    {
+        using var source = Doc(HopeTaskBody(fifthChoices: Row("B. one", "A. two", "C. three", "D. four")));
+
+        Assert.Throws<WordExerciseFormatException>(() =>
+            HopeTaskWordParser.Suggest(LocalExerciseWordService.ReadPages(source)));
     }
 
     [Fact]
@@ -306,6 +432,16 @@ public class WordExerciseTests
         Assert.Equal("long\ncontinuation", q.Options[3].Text);
     }
 
+    [Fact]
+    public void Parse_BareKeyHeading_DoesNotLeakKeyIntoLastChoice()
+    {
+        var question = Assert.Single(Parse("Question 1: Choose.", "A. one B. two", "KEY", "1. B").Questions);
+
+        Assert.Equal(["B"], question.AcceptedAnswers);
+        Assert.Equal("two", question.Options[1].Text);
+        Assert.DoesNotContain("KEY", question.Prompt + question.Context + string.Join(" ", question.Options.Select(o => o.Text)));
+    }
+
     [Theory]
     [InlineData("Giải Thích: answer is B")]
     [InlineData("Tạm Dịch: translated answer")]
@@ -355,7 +491,37 @@ public class WordExerciseTests
         var page = Assert.Single(LocalExerciseWordService.ReadPages(source));
 
         Assert.Equal("docx-manual", page.Method);
-        Assert.Contains("Download the original", page.Text);
+        Assert.Contains("Question 1: Look at the picture", page.Text);
+        Assert.Contains("Text-only preview", page.Warnings.Single());
+    }
+
+    [Fact]
+    public void ReadPages_UnsupportedTable_KeepsTextInSourceOrderWithoutCreatingQuestions()
+    {
+        using var source = Doc(P("Instructions") + Table(Row("First cell", "Second cell")) + P("Answer key: B"));
+
+        var page = Assert.Single(LocalExerciseWordService.ReadPages(source));
+
+        Assert.Equal("docx-manual", page.Method);
+        Assert.True(page.Text.IndexOf("Instructions", StringComparison.Ordinal) <
+            page.Text.IndexOf("First cell", StringComparison.Ordinal));
+        Assert.True(page.Text.IndexOf("First cell", StringComparison.Ordinal) <
+            page.Text.IndexOf("Second cell", StringComparison.Ordinal));
+        Assert.True(page.Text.IndexOf("Second cell", StringComparison.Ordinal) <
+            page.Text.IndexOf("Answer key: B", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ReadPages_ManualPreview_IsBoundedAndReportsTruncation()
+    {
+        using var source = Doc(P(new string('x', 35000)) + Table(Row("Later content")));
+
+        var page = Assert.Single(LocalExerciseWordService.ReadPages(source));
+
+        Assert.Equal("docx-manual", page.Method);
+        Assert.True(page.Text.Length < 31000);
+        Assert.Contains("Text preview truncated", page.Text);
+        Assert.DoesNotContain("Later content", page.Text);
     }
 
     [Fact]

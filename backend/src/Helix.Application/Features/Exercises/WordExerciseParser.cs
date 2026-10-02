@@ -20,7 +20,7 @@ public static partial class WordExerciseParser
     private static partial Regex ExplicitAnswer();
     [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*(?:[:：]|\bis\b|\blà\b)", RegexOptions.IgnoreCase)]
     private static partial Regex AnswerLine();
-    [GeneratedRegex(@"^(?:ANSWER\s*KEY|ANSWERS|ĐÁP\s*ÁN)\s*[:：]?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:ANSWER\s*KEY|ANSWERS|KEY|ĐÁP\s*ÁN)\s*[:：]?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex KeyHeading();
     [GeneratedRegex(@"(\d{1,3})\s*[.):\-]\s*([A-H])\b", RegexOptions.IgnoreCase)]
     private static partial Regex KeyPair();

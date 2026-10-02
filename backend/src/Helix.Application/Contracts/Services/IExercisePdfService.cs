@@ -9,6 +9,11 @@ public interface IExercisePdfService
 {
     bool IsConfigured { get; }
     Task<IReadOnlyList<ExtractedExercisePage>> ExtractAsync(string sourceKey, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ExtractedExercisePage>> ExtractAsync(
+        string sourceKey,
+        Func<CancellationToken, Task>? onHeartbeat,
+        Func<CancellationToken, Task>? onGateAcquired,
+        CancellationToken cancellationToken);
     Task<string> CropAsync(string pageImageKey, SourceRegionDto region, CancellationToken cancellationToken);
 }
 

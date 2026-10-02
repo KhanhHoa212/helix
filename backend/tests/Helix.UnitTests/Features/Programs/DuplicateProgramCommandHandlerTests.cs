@@ -203,6 +203,85 @@ public class DuplicateProgramCommandHandlerTests
             Times.Never);
     }
 
+    [Theory]
+    [InlineData("review")]
+    [InlineData("approved")]
+    public async Task Handle_WhenInteractiveContentIsRequested_CopiesExerciseForNewReview(string status)
+    {
+        var source = CreateSourceProgram();
+        var sourceAssignment = source.Courses.First().Classes.Single().Assignments.Single();
+        sourceAssignment.Exercise = new AssignmentExercise
+        {
+            SourceKey = "private/source.docx",
+            SourceName = "source.docx",
+            Status = status,
+            ApprovedBy = 7,
+            ApprovedAt = DateTimeOffset.UtcNow,
+            QuestionImagesJson = "{\"q1\":\"original-crop.png\"}"
+        };
+        ConfigureContext([source], []);
+        ConfigureGeneratedIds();
+        var copied = new List<Assignment>();
+        _contextMock.Setup(context => context.Assignments.AddRange(It.IsAny<IEnumerable<Assignment>>()))
+            .Callback<IEnumerable<Assignment>>(items => copied.AddRange(items));
+        _storageMock.Setup(storage => storage.CopyFileAsync(
+                "private/source.docx", "source.docx", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("copies/source.docx");
+
+        var result = await CreateHandler().Handle(
+            new DuplicateProgramCommand(source.Id, "Interactive copy", true, true, false, true, false),
+            CancellationToken.None);
+
+        var assignment = Assert.Single(copied);
+        var exercise = Assert.IsType<AssignmentExercise>(assignment.Exercise);
+        Assert.Equal(1, result.AssignmentsCopiedCount);
+        Assert.Equal(1000, assignment.ClassId);
+        Assert.Equal(AssignmentStatus.Draft, assignment.Status);
+        Assert.Empty(assignment.Submissions);
+        Assert.Equal("copies/source.docx", exercise.SourceKey);
+        Assert.Equal("review", exercise.Status);
+        Assert.Null(exercise.ApprovedAt);
+        Assert.Null(exercise.ApprovedBy);
+        Assert.Equal("{}", exercise.QuestionImagesJson);
+        Assert.Equal(status, sourceAssignment.Exercise.Status);
+    }
+
+    [Theory]
+    [InlineData("queued")]
+    [InlineData("processing")]
+    [InlineData("failed")]
+    public async Task Handle_WhenExerciseIsUnfinished_RejectsBeforeTransaction(string status)
+    {
+        var source = CreateSourceProgram();
+        source.Courses.First().Classes.Single().Assignments.Single().Exercise = new AssignmentExercise { Status = status };
+        ConfigureContext([source], []);
+
+        await Assert.ThrowsAsync<ConflictException>(() => CreateHandler().Handle(
+            new DuplicateProgramCommand(source.Id, "Copy", true, true, false, true, false),
+            CancellationToken.None));
+
+        _contextMock.Verify(context => context.ExecuteInTransactionAsync(
+            It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAssignmentsAreNotRequested_DoesNotCopyOrBlockUnfinishedExercises()
+    {
+        var source = CreateSourceProgram();
+        source.Courses.First().Classes.Single().Assignments.Single().Exercise = new AssignmentExercise { Status = "processing" };
+        ConfigureContext([source], []);
+        ConfigureGeneratedIds();
+
+        var result = await CreateHandler().Handle(
+            new DuplicateProgramCommand(source.Id, "Configuration only", true, true, false, false, false),
+            CancellationToken.None);
+
+        Assert.Equal(0, result.AssignmentsCopiedCount);
+        _storageMock.Verify(storage => storage.CopyFileAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private void ConfigureContext(List<Program> programs, List<User> users)
     {
         _contextMock.Setup(context => context.Programs).Returns(programs.BuildMockDbSet().Object);

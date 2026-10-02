@@ -24,4 +24,8 @@ public record SubmissionDto(
     IReadOnlyList<SubmissionFileDto> Files,
     SubmissionGradeDto? CurrentGrade,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? ExerciseSuggestedScore { get; init; }
+}

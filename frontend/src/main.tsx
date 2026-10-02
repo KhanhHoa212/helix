@@ -1,7 +1,7 @@
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router-dom";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { Toaster } from "sonner";
 
 import App from "@/app/App";
@@ -19,13 +19,22 @@ function GoogleProvider({ children }: { children: ReactNode }) {
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Application root element was not found.");
 
+const router = createBrowserRouter([
+  {
+    path: "*",
+    element: (
+      <>
+        <App />
+        <Toaster position="top-right" richColors closeButton duration={5_000} />
+      </>
+    ),
+  },
+]);
+
 createRoot(rootElement).render(
   <GoogleProvider>
     <StrictMode>
-      <BrowserRouter>
-        <App />
-        <Toaster position="top-right" richColors closeButton duration={5_000} />
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </StrictMode>
   </GoogleProvider>,
 );

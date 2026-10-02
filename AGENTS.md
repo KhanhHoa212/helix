@@ -193,7 +193,7 @@ between role-page implementations, page-to-page coupling, and circular dependenc
 Current routing and state facts:
 
 - All application routes and lazy page imports currently live in `src/app/App.tsx`.
-- `BrowserRouter` and Google OAuth are composed in `src/main.tsx`.
+- `createBrowserRouter` / `RouterProvider` and Google OAuth are composed in `src/main.tsx`; the data-router root enables unsaved-change navigation blockers while `App.tsx` retains the route registry.
 - `ProtectedRoute` accepts an optional `roles` array and redirects unauthenticated users
   to `/login` and unauthorized users to `/unauthorized`.
 - `AuthContext.tsx` owns the authenticated user and session restoration.

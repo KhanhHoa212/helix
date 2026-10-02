@@ -33,6 +33,7 @@ export interface Submission {
   status: SubmissionStatus;
   files: SubmissionFile[];
   currentGrade?: SubmissionGrade | null;
+  exerciseSuggestedScore?: number | null;
   createdAt: string;
   updatedAt: string;
 }

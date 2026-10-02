@@ -1,5 +1,7 @@
+using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Exercises;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 
@@ -7,6 +9,15 @@ namespace Helix.Application.Features.Classes.Common;
 
 internal static class ClassTemplateContentCopier
 {
+    public static void ValidateAssignmentsCanBeCopied(IEnumerable<Class> sourceClasses)
+    {
+        if (sourceClasses.SelectMany(sourceClass => sourceClass.Assignments)
+            .Any(assignment => assignment.Exercise is { Status: not ("review" or "approved") }))
+        {
+            throw new ConflictException("Finish converting all interactive exercises before copying assignments.");
+        }
+    }
+
     public static async Task<ClassTemplateContentCopyResult> CopyAsync(
         IApplicationDbContext context,
         IFileStorageService storage,
@@ -57,6 +68,42 @@ internal static class ClassTemplateContentCopier
                         FileName = sourceAttachment.FileName,
                         FileUrl = copiedKey
                     });
+                }
+
+                if (sourceAssignment.Exercise is { } sourceExercise)
+                {
+                    var sourceKey = await storage.CopyFileAsync(
+                        sourceExercise.SourceKey, sourceExercise.SourceName, cancellationToken);
+                    copiedStorageKeys.Add(sourceKey);
+                    var pages = new List<ExtractedExercisePage>();
+                    foreach (var page in ExerciseJson.Pages(sourceExercise.PagesJson))
+                    {
+                        var imageKey = string.Empty;
+                        if (!string.IsNullOrEmpty(page.ImageKey))
+                        {
+                            imageKey = await storage.CopyFileAsync(
+                                page.ImageKey, $"exercise-page-{page.Number}.png", cancellationToken);
+                            copiedStorageKeys.Add(imageKey);
+                        }
+                        pages.Add(page with { ImageKey = imageKey });
+                    }
+
+                    var draft = ExerciseJson.Draft(sourceExercise.DraftJson);
+                    duplicateAssignment.Exercise = new AssignmentExercise
+                    {
+                        SourceKey = sourceKey,
+                        SourceName = sourceExercise.SourceName,
+                        SourceSha256 = sourceExercise.SourceSha256,
+                        Status = "review",
+                        PagesJson = ExerciseJson.Write(pages),
+                        DraftJson = ExerciseJson.Write(draft with
+                        {
+                            Questions = draft.Questions.Select(question => question with { Reviewed = false }).ToArray(),
+                            ReviewedPages = []
+                        }),
+                        // Recreate approved crops on review; never share mutable storage keys.
+                        QuestionImagesJson = "{}"
+                    };
                 }
 
                 assignments.Add(duplicateAssignment);

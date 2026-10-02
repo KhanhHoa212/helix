@@ -36,6 +36,9 @@ public class DuplicateCourseCommandHandler
                 .ThenInclude(classEntity => classEntity.Assignments)
                     .ThenInclude(assignment => assignment.Attachments)
             .Include(course => course.Classes)
+                .ThenInclude(classEntity => classEntity.Assignments)
+                    .ThenInclude(assignment => assignment.Exercise)
+            .Include(course => course.Classes)
                 .ThenInclude(classEntity => classEntity.Materials)
             .FirstOrDefaultAsync(course => course.Id == request.SourceCourseId, cancellationToken);
 
@@ -66,6 +69,11 @@ public class DuplicateCourseCommandHandler
             request.CopyClassTemplates,
             request.CopyWeeklySchedules);
         var duplicatedCourse = courseTemplate.Course;
+        if (request.CopyAssignments)
+        {
+            ClassTemplateContentCopier.ValidateAssignmentsCanBeCopied(
+                courseTemplate.ClassCopies.Select(classCopy => classCopy.Source));
+        }
         var copiedStorageKeys = new List<string>();
         var assignmentsCopiedCount = 0;
         var materialsCopiedCount = 0;

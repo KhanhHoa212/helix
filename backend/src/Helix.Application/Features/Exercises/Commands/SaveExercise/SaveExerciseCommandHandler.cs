@@ -1,0 +1,57 @@
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Files;
+using MediatR;
+
+namespace Helix.Application.Features.Exercises.Commands.SaveExercise;
+
+public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentUserService user,
+    IFileStorageService storage, IExercisePdfService pdf) : IRequestHandler<SaveExerciseCommand>
+{
+    public async Task Handle(SaveExerciseCommand request, CancellationToken cancellationToken)
+    {
+        var assignment = await ExerciseAccess.MentorAsync(context, user, request.AssignmentId, false, cancellationToken);
+        ExerciseAccess.RequireDraft(assignment);
+        var exercise = ExerciseAccess.Required(assignment);
+        ExerciseAccess.RequireVersion(exercise, request.ExpectedUpdatedAt);
+        if (exercise.Status is not ("review" or "approved")) throw new ConflictException("Wait for conversion to finish before editing.");
+        var pages = ExerciseJson.Pages(exercise.PagesJson);
+        // Keep teacher-entered weighting when it totals the assignment score; otherwise
+        // distribute the score automatically so a valid worksheet needs no points setup.
+        var draft = request.Approve ? ExerciseRules.BalancePoints(request.Draft, assignment.MaxScore) : request.Draft;
+        var oldImages = exercise.QuestionImagesJson is null ? [] : ExerciseJson.Read<Dictionary<string, string>>(exercise.QuestionImagesJson).Values.ToList();
+        var newImages = new Dictionary<string, string>();
+        if (request.Approve)
+        {
+            var errors = ExerciseRules.PublicationErrors(draft, pages.Count, assignment.MaxScore);
+            if (errors.Count > 0) throw new Common.Exceptions.ValidationException("Draft", string.Join("\n", errors));
+        }
+        try
+        {
+            if (request.Approve)
+                foreach (var question in draft.Questions.Where(q => q.Image is not null))
+                {
+                    var region = question.Image!;
+                    if (string.IsNullOrEmpty(pages.Single(p => p.Number == region.Page).ImageKey))
+                        throw new Common.Exceptions.ValidationException("Draft", "Cannot crop a Word text section. Import a PDF for visual questions.");
+                    newImages.Add(question.Id, await pdf.CropAsync(pages.Single(p => p.Number == region.Page).ImageKey, region, cancellationToken));
+                }
+            // Saving any edit revokes previous approval. Approval is never carried over implicitly.
+            exercise.DraftJson = ExerciseJson.Write(draft);
+            exercise.QuestionImagesJson = ExerciseJson.Write(newImages);
+            exercise.Status = request.Approve ? "approved" : "review";
+            exercise.ApprovedAt = request.Approve ? DateTimeOffset.UtcNow : null;
+            exercise.ApprovedBy = request.Approve ? assignment.Class.MentorId : null;
+            assignment.UpdatedAt = DateTimeOffset.UtcNow;
+            FileStorageCleanup.EnqueueAssignmentFiles(context, oldImages);
+            await ExerciseAccess.SaveAsync(context, cancellationToken);
+        }
+        catch
+        {
+            await FileStorageCleanup.DeleteBestEffortAsync(storage, newImages.Values);
+            throw;
+        }
+        await FileStorageCleanup.DeleteBestEffortAsync(storage, oldImages);
+    }
+}

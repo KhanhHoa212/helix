@@ -11,6 +11,8 @@ export default function ConfirmDialog({
   error,
   onCancel,
   onConfirm,
+  cancelLabel = "Cancel",
+  helpText = "Please review the consequence before continuing.",
 }: {
   open: boolean;
   title: string;
@@ -21,6 +23,8 @@ export default function ConfirmDialog({
   error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
+  cancelLabel?: string;
+  helpText?: string;
 }) {
   return (
     <Modal
@@ -31,7 +35,7 @@ export default function ConfirmDialog({
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={onCancel}>
-            Cancel
+            {cancelLabel}
           </Button>
           <Button variant={tone} disabled={busy} onClick={onConfirm}>
             {busy ? "Working…" : confirmLabel}
@@ -39,7 +43,7 @@ export default function ConfirmDialog({
         </>
       }
     >
-      <p>Please review the consequence before continuing.</p>
+      {helpText && <p>{helpText}</p>}
       {error && (
         <p
           role="alert"

@@ -1,0 +1,466 @@
+{
+  "date": "2026-10-02",
+  "files": 76,
+  "automatic": 33,
+  "manual": 43,
+  "questions": 1177,
+  "liveMobileViews": 1177,
+  "filesChecked": [
+    {
+      "file": "10s_ZDFSH-wJ8j9GSSmBbvwEnx9f01Ypp.docx",
+      "sha256": "B22AB4B36078E292C61F0F084ABCBE5F09287AA3771410F539D33105F259C732",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "13o0bpBHAw-Fb_ud_dmx2iC1nFNNSzFpN.docx",
+      "sha256": "AD53C1669F392B03A0E3781338B772E1208B7E87FF3BE17980A53C80E0B17CD2",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "14-1mp0dy4UxEf-biGL6U3ozGMzFnw6oq.docx",
+      "sha256": "220DD16BBFA052E7A355F6FD13871D677722A4482FB9CECDF580EEE0DEDFE93E",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1372qGAxnj_zSXuy5NI28Fbj5UcHwCr9Y.docx",
+      "sha256": "A54AECF12ACBAA3DF29F5024E60C5F0C06A9900248C4BBDBA0C881C722701D67",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "14igujmpfKlfPoCMM0OnMzLNlvcg2d3ev.docx",
+      "sha256": "66D31693EA63FCD89CD4AE0026B32AAF0CFDE0E6C3F84F5F7FD72481F84A2FC3",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "14JT8ln3rdPDu54KzjJDCB9vaWHqogudN.docx",
+      "sha256": "1822DE9A51468ED369E64655646DDD08355E751C6DD2ED33BE55191F08C52934",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "142SAgquOLWiidWS8vuKZOwcgWbYa7b97.docx",
+      "sha256": "67225EFC5C2768C74508FAE686AD03797982C05A4387B4700D0BCE94EE4C14DF",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "14PbzOkU8RDednXUciog2QbD9hkUt5O9A.docx",
+      "sha256": "9D37AA27CA31D90962D842B1C66EB67CC85399346FF1E9399DB55E92EE7716AA",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "14yv01nF6sfGHoVUV9mpLb0O-aLaLlGdv.docx",
+      "sha256": "41DFB6754C6D8CCB652E5090E93080333D22B8289D413F3B0D91ACDFB77378D5",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "154Y8aLNwRbThmf8K-_vzT-_J1Ifi9Duc.docx",
+      "sha256": "EE80EBE344F76B9C0C4844FFD12DD159BE69314D5FA61EAE168446C7ED12F4F7",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "16mk9O6yhVIjp1lzLgaMNgR-zBx5AmgER.docx",
+      "sha256": "DDE6C2ED8E6C3A40C6EC0AF2CED359B0982B6540015D34BF13FAC3BF06EBC664",
+      "method": "docx-hope-task",
+      "questions": 18
+    },
+    {
+      "file": "16LB8o_PpdtfkjrLVmsN7b-xvU_aKI_8z.docx",
+      "sha256": "668EA6FBE1DDA27DC844E6A9F6B2A1ACC63AA7B5AB324F810802E4FBC40EB6F9",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "170zPNeg_7Q5ZB-ilO67z8IyJsLhqyIUp.docx",
+      "sha256": "4ADDA99583198EC507C8A64E4EBC4CF1D7E872BCA89EB87A6494A1E0AE64C35E",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1AwHTd62_JsoeyxQDz_mOy8scaI0Dooao.docx",
+      "sha256": "59DD980353F93AB56604C4F29FFD3CB09F1A79F89E4D76806FBD891403872C9A",
+      "method": "docx-hope-task",
+      "questions": 18
+    },
+    {
+      "file": "19fJ2am8VtkfsJE_AX3K2xvkwzTzMvcnF.docx",
+      "sha256": "F16A74CD710BCA690EC6F0C3A82C500EF7DD2D5B03CD6F3A7FA20AAE103052BA",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "17Zi4GMaaoihY9H_L90agDxsHJbX0WOWA.docx",
+      "sha256": "8C0922A3BE799A37AC3B0A5DEDB5267B77210FFA0DCA059CB753D4805903F872",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1CNhSAQmJ7DKN8iEy34UKZ1DgavTX5U_J.docx",
+      "sha256": "8E994213B9528EADC489DEB7BD87893F1BACD36130930BD51F7A0DB90A01F2B3",
+      "method": "docx-native",
+      "questions": 0
+    },
+    {
+      "file": "1Bf9n3hy6i6ua1QXyB1nFgjy2OgUVf5Sf.docx",
+      "sha256": "596BFA89AA9C685D4440612D4B6816B61EE87E76B653AC6CE4464A97E63698A4",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1DdOJW1Sz-FWOLjkRyD9WPwHW19Y9Ht6y.docx",
+      "sha256": "06F8A10AF65F1039752ED216222D6BA8102450A8CBECDF66B533D85AE61E36FD",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1BYVO2B3oVjdpgGvGaQOr9HWnCr6Jn2Cw.docx",
+      "sha256": "353CAF51CF40263153BEDAA0F83D6EE986E104844C2A0063EF81B5E7863190AD",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1DuBHqXHh5B5_JJ286q5ll6iry80ScHVE.docx",
+      "sha256": "F14630CC3B0353EE1127BF5447901B072F07B04CFD691EE1FAAE66F9C3B56B70",
+      "method": "docx-native",
+      "questions": 0
+    },
+    {
+      "file": "1EtiJFBpF2pRoM7CtKp5svGtnqVnozo6Q.docx",
+      "sha256": "915665615136F968E8773A6DAD840D109B96E62BAF4E7EA6CC228E2D6A40CD05",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1EPFf2EJksYBl5YixApXl7mZxcEBz55GE.docx",
+      "sha256": "699B0D65F39FC64DCA5E229B11D0C3634BA2C4CBE4E6CE71DEF3C0AC7E3197A1",
+      "method": "docx-hope-task",
+      "questions": 18
+    },
+    {
+      "file": "1Dh0MShHBVOGpA6vZdPLXyRAx04l85u7H.docx",
+      "sha256": "3FA04E2BE5F34BB023BE279B60C4B96F14D0472132B784341E0AFB72E86FCFBF",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1GVF61L5377ygsKbkOx8N7vdRIlU6R2QW.docx",
+      "sha256": "BD16D91832CEA421958CAA56720BF4D42391266721C91C9D6252A07CF0B306B5",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1F3ZskR1yfWiiC3ZEaZQLdVeGW3yTDnnP.docx",
+      "sha256": "E13B9BF20DC4F57B22642416025C854A4B4A594EFD4D0B516FA0C08D6437D84F",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1F7iWTC12OjCHYhXxB3Y-jPKj9oPRe7rD.docx",
+      "sha256": "3A0A6FD9A31DC8FA461FA8151F6DC17F5C593C4BFA9BBB61966CDCF9C86F56AB",
+      "method": "docx-hope-task",
+      "questions": 0
+    },
+    {
+      "file": "1F9GCm7jGnydRQoQH5Y-x5w-zpJUWrSmU.docx",
+      "sha256": "C411D6354E65F347E9A7A794A2263D54882DC85A17BE13345FA8551999ECF544",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1GXMTBiwzbkZVv4ekLm1aJRScup3IC6Aa.docx",
+      "sha256": "9D159371C694C6FFCE3E31F8B12D7259F584F2A72652273B471C1AB8E295AFEB",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1HhXzDufaOcdR5IJV7knOvQ0muD8GbPYE.docx",
+      "sha256": "7A21A1DC6749536D2C13CBC631DB6EB7BF83700255E58CD24795C67D2BBACDFA",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1KEpL6KyMqbdSiygrzr0k_Eto_3gH2Bc2.docx",
+      "sha256": "2BCB97E70D7E4204D1DB4CA5CA1764DDD5753432A4EC0984DB85F8ABC33A493F",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1Gt85du-hu92lPsxL8agvMmBnIeUfEZqR.docx",
+      "sha256": "014ABAB178329B1728692BD6E8F58571108C3C72BC5F235AA244F9056A4EC8C3",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1LapKA2cnTUKafFnq3SXExyax58PsThaQ.docx",
+      "sha256": "1846B59EA22CD93547958F8D973755A29EAC6D2ABB5C7C37818B7DDBF293F2DB",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1Nt7bwMzMfTeuzZEd8bBgicL4L8kxvi1q.docx",
+      "sha256": "2CDFAC95641E8332B9CE70874B3845DD3C72A347D2B624734FEB668EC74C69B8",
+      "method": "docx-hope-task",
+      "questions": 18
+    },
+    {
+      "file": "1NS1qxF2XfAh4XbPiJ-_LorTmgJQbzXT2.docx",
+      "sha256": "C93504B3E3AA157DB003D9E3D044E2ECF86810EF3E06C9AEBC4829AF9575768F",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1NcHS1MUeEYx5fNi9pq9rDmqckKJ0_z9k.docx",
+      "sha256": "BF16966481DF18F6D099A2A110CB14AA47A5EC0099E3731BE4FB0AA4E4CEEB12",
+      "method": "docx-verb-form",
+      "questions": 75
+    },
+    {
+      "file": "1UuG60hAl2zkn7DYEPNRmj_-nJZayZ2tK.docx",
+      "sha256": "9573AE732FE3F83159CEB68C2E6E4E260345505FE67B47ECFC25F3963A3FB31F",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1W5jQQ2hExy1sAuEAeNrg3Gi4SjXRGjaF.docx",
+      "sha256": "78B85325095FA4853B140BEAFC90AC42F41324913AE60AC97BA89A5CA2A4B2B3",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1WGSIdhvCbnfbzC9R_5aS3MJDa4roPVKl.docx",
+      "sha256": "878F0E2C5BEEBD5D45DB8C112F8CFD25BCA72BAAEA0B1AC98849636A04D054E4",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1Vq8VaJpQi3N4XGecKLlXJWvtlqlxtPqG.docx",
+      "sha256": "89F33246D80B2AB5F6E2E2DE86D61506A9C5292521D0E9566C2E751B22FF89EC",
+      "method": "docx-hope-task",
+      "questions": 17
+    },
+    {
+      "file": "1YSF2mJG-JvIN604wrEFCS4Ut-As9qa1c.docx",
+      "sha256": "F92AC48BF61082FAA696C128F0E1807C7C7CDA848CD646F35A228E928DC77940",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1YRUZ8X94hAbvu0oVjWt9n4N9q5cypqxn.docx",
+      "sha256": "7363E71142ACAF7D56FD8ED4FBFBF242099102EC0D8795D373B4DFBF6B78C219",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1Yf5V7A9Tnxyjlr4y5rJ6VPEZblJsO_7-.docx",
+      "sha256": "C7C344AA9AA44BC1BF5C834C733D9FB06230DFCA7C9447138FB39E4D4BEAAFB1",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1WGcJcE94TPXkKy4DeMlr6idirKo07ljq.docx",
+      "sha256": "E9F7C861143C95E158325A68512F9726E344BF0C473D0B7AAC398C46DC56A6D5",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1ZeZaRy2xYHg7_EwAghUS-nM7Wxj1TodW.docx",
+      "sha256": "A1EDC43A9B5CABA5EA368ADD750BBDA1795585270C83688879D4A5CED4A93AF8",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1ck21ImahKWnwaIf_tetHXj1MNle6NZxq.docx",
+      "sha256": "AAFEACCF2312D5BC4560CE340F62CE451B622443175194115C8D051089269446",
+      "method": "docx-hope-task",
+      "questions": 18
+    },
+    {
+      "file": "1_5im0ZNGSy65TVp0pxnHG24PprUXZaFl.docx",
+      "sha256": "51AC9BA6B2AAC621BA76670E1CC7F2F428BC21CB6D784464D3800FD7A299A59C",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1ZQq8RGhF--jDXxcrz85sjd5enBytsg25.docx",
+      "sha256": "E87C8AA3BF455DD3F33BBCD92E3E920DC6EF6199C583830D8A6BB21F053FEE58",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1h6Ld2rB8RG4PCDXngYCcWLwt_EpY919l.docx",
+      "sha256": "16A7144EAE6BF8E149391FC429B2549F0AA173EEAC260EE13141DE439842AC6A",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1gFVpd5VZJb5lDAq5ENfvsgvhQxtUFVzR.docx",
+      "sha256": "0FBF8DFCBBBE6D5E790F79B9D72231B8B244E0D3AB4CFD46ECD2DF1B07204BBD",
+      "method": "docx-hope-task",
+      "questions": 17
+    },
+    {
+      "file": "1g7rQXqZCdbeBrNYxFgUJ969w0GIZcfVZ.docx",
+      "sha256": "1D0271EA790A21137096AE598B1B69AFC3DCF80012D93FB796E57113F29D5290",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1hCI32k1UdGU_M_kiScCAxD-tIEMwtv3i.docx",
+      "sha256": "9DA23002244A4B3A792C535E6A7FC4C530DE534AA4B76D92AA7B69A0361DF7D6",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1hZPf3tX31z9JWI7sIXQlU2ZzC8iFlJ2v.docx",
+      "sha256": "7BF421A795D1E91AA69750992BFBE0033986E3777D49EF9D88E18CCC8575A7CF",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1iql3P1Uvn_P6gK5xnJkOziaDRDqc6hlk.docx",
+      "sha256": "8E08BF9AA4039514F8EB8A95E99C505F3BAE94AF5131C096FA5A1AD66901E076",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1k86nrXym2U7fbgE06yOEBMSwUmyxcJlO.docx",
+      "sha256": "28B222BFAEA8DCA60FA3CEEC8CCB4AB640A4C0AE7B0B7FD89C8C2040162BC6DA",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1j80bEhMrHGVGSgGK1JbIHXcbeams3Twv.docx",
+      "sha256": "0D7B728A5F9ADD4A74CDEE5CC34F42F27FD220D9823415CF3EE2BD2B7B8DD813",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1n9RNKy88SAl5NLVs5yeMjT2k8vsjgQlY.docx",
+      "sha256": "52C7F1B6E9C6F3FDA1A3AA82A571F5473F063E977AD103633751A9445A62B355",
+      "method": "docx-hope-task",
+      "questions": 18
+    },
+    {
+      "file": "1natyJsRpoW9n8szRHCB8hQHU1KQc8LFq.docx",
+      "sha256": "BB1A4E4E49457B163991C7339E2980B764862D3D6211D93450543F2D68C76F0B",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1lZh-WqaSOtdaUjcJjlWhy3loIoLj_U9C.docx",
+      "sha256": "249EB61F9A5764137B5BC9009FDB5A74FAA6297E5E581EB427AEFF724A58CF34",
+      "method": "docx-native",
+      "questions": 0
+    },
+    {
+      "file": "1mlYyCsvJrnz2M90uS1BSjdT57oAOtzez.docx",
+      "sha256": "11747CA3000F310BF90DFA6E15663E6E6023ED811F29845F8BF1A051DEF5A101",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1r4JlSUs62a2bD3FuMYKPHibQxLNCIxLs.docx",
+      "sha256": "9219505C66A8C24CAB3917ED82550B41700B71AE908616DB1BEDAC1A530BACCC",
+      "method": "docx-hope-task",
+      "questions": 0
+    },
+    {
+      "file": "1pD8dMvGmzVOXUqybOkcacgynfyX2zXtB.docx",
+      "sha256": "2E6D8242336ACA9CFE282A943B8AE79550EDD7D8C646AC0ACE60F7BD2F405775",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1qHGAzORC5J2hilDex8M6R9KPljWDezzs.docx",
+      "sha256": "33AEDB00CACB2F930E5301EAA1305710C1B90F93B97B98580E25B8EE5BBF3CA5",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1rAl8rzJUNKQ1nuEBntICr7o5DhKpLTGg.docx",
+      "sha256": "AB9DE6087A83763639A5F9A73AB6E4E6C7FB9759DEBA33BDCB0ACDB5ECB12E24",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1uJi7dncofHKGQmg5J_KyuoJ4OWvX50q1.docx",
+      "sha256": "0421776BABB15F0B6A1F697453E526535E56ED2020148D8DBBE6DD9AC669866C",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1sVD4wTkWmGeGfpqjUBcRk6dxaIuTme6j.docx",
+      "sha256": "F05B88B69C55C93B08D6B055F032D1730380ECC15BA2BB5976EC326927072CB8",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1tmNx4cyTIay6HHWecFBsQ8pWeO0R0DWx.docx",
+      "sha256": "850925DCA99B79246E4A742859C095B8F6115636FF09F5A90D330C0F22B14D14",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1tmkZum5DQwfGZLxlQ3U3m1JROV-euVd5.docx",
+      "sha256": "B8A5B2683894030309817A1FFBEEE3E24164E0F5A4EA2EC09D2D289196ECEE35",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1vmZzOLtOWAZ-J7oBneHh3qwumf0WKOq-.docx",
+      "sha256": "389F74C49867512D0613FEB9FED77A1A6AB2C62BAE4EB6BE60DEE4600BBA1806",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1uPaevo2ZwwOgpjI-kkUdFsdohWJZNOaF.docx",
+      "sha256": "C1B0EBC8B1D661B7BEE21240000248D4FE6A7E939ACDDAA51A9776B3F4A93698",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1ukHL1666g5TzyAD2n8rd6MsdghHr4BLu.docx",
+      "sha256": "3A8A93B517F6984BF0AF77C223CFEC4063DA7D75B82A433B1E95F3B5128053A6",
+      "method": "docx-native",
+      "questions": 0
+    },
+    {
+      "file": "1y7Mbi7PF0HU6HUD2rQzxUH7tCgG3oLNn.docx",
+      "sha256": "F2C95DE30A589520C0F41C82215D8DE5B9DC2967E2CAF7AE8A7030814349EA5A",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1zdwXQ8TfrEy-xsiFelNYm1nOoCgg2tER.docx",
+      "sha256": "28B222BFAEA8DCA60FA3CEEC8CCB4AB640A4C0AE7B0B7FD89C8C2040162BC6DA",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1ziTC_DVVvv7B6ilHV7ef_y6pELbar2UC.docx",
+      "sha256": "06452B79AFF750B12DC7CA47767DA5C08669F653B234B6D8819A3956131CA77E",
+      "method": "docx-manual",
+      "questions": 0
+    },
+    {
+      "file": "1yIjB9blNzNiXU61dPhx-nrWbaOTL4m7G.docx",
+      "sha256": "5692CAF0AD33B51303816DBBC8B37DA1095F0C5A6C394DB650AF209F571A01AA",
+      "method": "docx-native",
+      "questions": 40
+    },
+    {
+      "file": "1zvMEXNPW-9BiBNWSQVfSM1yXF6toQX2W.docx",
+      "sha256": "83A48B8092193B571C8C3E92ECDC095B4A466B70F35ED36EB2F44D26C00BB63A",
+      "method": "docx-manual",
+      "questions": 0
+    }
+  ]
+}

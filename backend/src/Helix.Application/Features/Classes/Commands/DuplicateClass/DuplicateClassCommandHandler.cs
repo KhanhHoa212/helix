@@ -32,6 +32,8 @@ public class DuplicateClassCommandHandler : IRequestHandler<DuplicateClassComman
             .AsNoTracking()
             .Include(classEntity => classEntity.Assignments)
                 .ThenInclude(assignment => assignment.Attachments)
+            .Include(classEntity => classEntity.Assignments)
+                .ThenInclude(assignment => assignment.Exercise)
             .Include(classEntity => classEntity.Materials)
             .FirstOrDefaultAsync(c => c.Id == request.SourceClassId, cancellationToken);
 
@@ -92,6 +94,10 @@ public class DuplicateClassCommandHandler : IRequestHandler<DuplicateClassComman
         };
 
         var copiedStorageKeys = new List<string>();
+        if (request.CopyAssignments)
+        {
+            ClassTemplateContentCopier.ValidateAssignmentsCanBeCopied([sourceClass]);
+        }
         var copiedAssignmentsCount = 0;
         var copiedMaterialsCount = 0;
 

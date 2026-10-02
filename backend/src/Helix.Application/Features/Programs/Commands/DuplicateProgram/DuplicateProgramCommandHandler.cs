@@ -51,6 +51,9 @@ public class DuplicateProgramCommandHandler
                     .ThenInclude(classEntity => classEntity.Assignments)
                         .ThenInclude(assignment => assignment.Attachments)
                 .Include(course => course.Classes)
+                    .ThenInclude(classEntity => classEntity.Assignments)
+                        .ThenInclude(assignment => assignment.Exercise)
+                .Include(course => course.Classes)
                     .ThenInclude(classEntity => classEntity.Materials)
                 .OrderBy(course => course.Id)
                 .ToListAsync(cancellationToken)
@@ -92,6 +95,13 @@ public class DuplicateProgramCommandHandler
                 duplicatedProgram.Courses.Add(courseTemplate.Course);
                 courseTemplates.Add(courseTemplate);
             }
+        }
+
+        if (request.CopyAssignments)
+        {
+            ClassTemplateContentCopier.ValidateAssignmentsCanBeCopied(
+                courseTemplates.SelectMany(template => template.ClassCopies)
+                    .Select(classCopy => classCopy.Source));
         }
 
         var copiedStorageKeys = new List<string>();

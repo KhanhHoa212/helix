@@ -112,7 +112,14 @@ public static class DependencyInjection
             return new AmazonS3Client(credentials, s3Config);
         });
 
-        services.AddScoped<IFileStorageService, CloudflareR2StorageService>();
+        services.AddScoped<CloudflareR2StorageService>();
+        services.AddScoped<IFileStorageService>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
+        services.AddScoped<IExerciseSourceStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
+        services.Configure<LocalOcrOptions>(configuration.GetSection("LocalOcr"));
+        services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
+        services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
+        services.AddHostedService<ExerciseImportWorker>();
+        services.AddHostedService<AssignmentFileDeletionWorker>();
 
         // SMTP email. Bound but NOT validated on startup:
         // email is best-effort and must never prevent the API from booting.

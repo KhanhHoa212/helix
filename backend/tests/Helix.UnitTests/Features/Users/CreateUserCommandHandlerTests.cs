@@ -162,4 +162,84 @@ public class CreateUserCommandHandlerTests
         // Assert — business result survives a failing audit backfill.
         Assert.Equal("resilient@helix.com", result.Email);
     }
+
+    [Fact]
+    public async Task Handle_WhenUserCreated_CreatesWelcomeNotificationWithRoleLink()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+
+        // Act - Student
+        var studentResult = await _handler.Handle(
+            new CreateUserCommand("Student One", "student.one@helix.com", "Secret@123", UserRole.Student),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Single(notifications);
+        var notif = notifications[0];
+        Assert.Equal("Chào mừng bạn đến với HELIX!", notif.Title);
+        Assert.Equal("/student", notif.LinkUrl);
+        Assert.Equal(NotificationType.System, notif.Type);
+        Assert.False(notif.IsRead);
+    }
+
+    [Fact]
+    public async Task Handle_WhenMentorCreated_CreatesWelcomeNotificationWithMentorLink()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+
+        // Act - Mentor
+        var mentorResult = await _handler.Handle(
+            new CreateUserCommand("Mentor One", "mentor.one@helix.com", "Secret@123", UserRole.Mentor),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Single(notifications);
+        var notif = notifications[0];
+        Assert.Equal("Chào mừng bạn đến với HELIX!", notif.Title);
+        Assert.Equal("/mentor", notif.LinkUrl);
+    }
+
+    [Fact]
+    public async Task Handle_WhenHopeSchoolRepresentativeCreated_CreatesWelcomeNotificationWithHopeSchoolLink()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+
+        // Act - HopeSchoolRepresentative
+        var result = await _handler.Handle(
+            new CreateUserCommand("Rep One", "rep.one@helix.com", "Secret@123", UserRole.HopeSchoolRepresentative),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Single(notifications);
+        var notif = notifications[0];
+        Assert.Equal("Chào mừng bạn đến với HELIX!", notif.Title);
+        Assert.Equal("/hope-school-rep", notif.LinkUrl);
+    }
 }

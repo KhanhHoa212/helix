@@ -1,6 +1,8 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Commands.AssignMentor;
+using Helix.Application.Features.Notifications.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
@@ -264,6 +266,70 @@ public class AssignMentorToClassCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
         Assert.Contains("trùng với khung giờ", ex.Message);
         Assert.Contains("Class Existing", ex.Message);
+    }
+
+    [Fact]
+    public async Task Handle_WhenMentorAssigned_CreatesInAppNotificationAndPushesRealtimeAlert()
+    {
+        // Arrange
+        var course = new Course { Id = 1, Name = "Course 1", Program = new Program { Id = 1, Name = "Program" } };
+        var targetClass = new Class
+        {
+            Id = 10,
+            CourseId = 1,
+            Course = course,
+            Name = "Class 10",
+            MentorId = null,
+            Enrollments = new List<Enrollment>(),
+            Sessions = new List<Session>()
+        };
+
+        var mentorUser = new User
+        {
+            Id = 50,
+            FullName = "Nguyen Van Mentor",
+            Email = "mentor@helix.com",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active
+        };
+
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+
+        var classesMock = new List<Class> { targetClass }.BuildMockDbSet();
+        var usersMock = new List<User> { mentorUser }.BuildMockDbSet();
+
+        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
+        _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var realtimeMock = new Mock<INotificationRealtimeService>();
+        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object, realtimeMock.Object);
+        var command = new AssignMentorToClassCommand(10, 50);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result);
+        var notif = Assert.Single(notifications);
+        Assert.Equal(50, notif.UserId);
+        Assert.Contains("Class 10", notif.Title);
+        Assert.Contains("Course 1", notif.Content);
+        Assert.Equal("/mentor/classes/10", notif.LinkUrl);
+        Assert.False(notif.IsRead);
+
+        realtimeMock.Verify(r => r.PushNotificationAsync(
+            50,
+            It.Is<NotificationDto>(dto =>
+                dto != null
+                && dto.Title != null && dto.Title.Contains("Class 10")
+                && dto.Content != null && dto.Content.Contains("Course 1")
+                && dto.LinkUrl == "/mentor/classes/10"),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 }
 

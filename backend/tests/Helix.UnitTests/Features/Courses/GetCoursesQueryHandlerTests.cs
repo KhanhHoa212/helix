@@ -4,6 +4,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
 using Moq;
+using Helix.UnitTests.Common;
 
 namespace Helix.UnitTests.Features.Courses;
 
@@ -30,7 +31,7 @@ public class GetCoursesQueryHandlerTests
         var coursesMock = courseList.BuildMockDbSet();
         _contextMock.Setup(c => c.Courses).Returns(coursesMock.Object);
 
-        var handler = new GetCoursesQueryHandler(_contextMock.Object);
+        var handler = new GetCoursesQueryHandler(_contextMock.Object, new FrozenClock());
         var query = new GetCoursesQuery(ProgramId: 1, PageNumber: 1, PageSize: 10);
 
         // Act
@@ -57,7 +58,7 @@ public class GetCoursesQueryHandlerTests
         var coursesMock = courseList.BuildMockDbSet();
         _contextMock.Setup(c => c.Courses).Returns(coursesMock.Object);
 
-        var handler = new GetCoursesQueryHandler(_contextMock.Object);
+        var handler = new GetCoursesQueryHandler(_contextMock.Object, new FrozenClock());
         var query = new GetCoursesQuery(Level: CourseLevel.Intermediate, PageNumber: 1, PageSize: 10);
 
         // Act
@@ -129,7 +130,7 @@ public class GetCoursesQueryHandlerTests
         };
         var context = new Mock<IApplicationDbContext>();
         context.Setup(c => c.Courses).Returns(courseList.BuildMockDbSet().Object);
-        var handler = new GetCoursesQueryHandler(context.Object);
+        var handler = new GetCoursesQueryHandler(context.Object, new FrozenClock());
 
         // Act
         var result = await handler.Handle(

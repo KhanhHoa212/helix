@@ -4,6 +4,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
 using Moq;
+using Helix.UnitTests.Common;
 
 namespace Helix.UnitTests.Features.Programs;
 
@@ -61,7 +62,7 @@ public class GetProgramByIdQueryHandlerTests
             .Returns(new List<Program> { program }.BuildMockDbSet().Object);
         context.SetupGet(item => item.Courses)
             .Returns(new List<Course> { course }.BuildMockDbSet().Object);
-        var handler = new GetProgramByIdQueryHandler(context.Object);
+        var handler = new GetProgramByIdQueryHandler(context.Object, new FrozenClock());
 
         // Act
         var result = await handler.Handle(new GetProgramByIdQuery(program.Id), CancellationToken.None);

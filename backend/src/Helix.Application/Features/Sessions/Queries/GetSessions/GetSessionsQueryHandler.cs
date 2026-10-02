@@ -78,10 +78,20 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
             query = query.Where(session => session.Status == request.Status.Value);
         }
 
+        if (request.NotStartedOnly)
+        {
+            var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
+            var today = DateOnly.FromDateTime(localNow);
+            var time = TimeOnly.FromDateTime(localNow);
+            query = query.Where(session => session.SessionDate > today
+                || (session.SessionDate == today && session.StartTime >= time));
+        }
+
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
             .OrderBy(session => session.SessionDate)
             .ThenBy(session => session.StartTime)
+            .ThenBy(session => session.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
             .Select(session => new SessionDto(

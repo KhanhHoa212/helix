@@ -4,6 +4,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
 using Moq;
+using Helix.UnitTests.Common;
 
 namespace Helix.UnitTests.Features.Classes;
 
@@ -56,7 +57,7 @@ public class GetClassDetailQueryHandlerTests
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
         context.SetupGet(item => item.Enrollments)
             .Returns(new List<Enrollment>().BuildMockDbSet().Object);
-        var handler = new GetClassDetailQueryHandler(context.Object);
+        var handler = new GetClassDetailQueryHandler(context.Object, new FrozenClock());
 
         // Act
         var result = await handler.Handle(new GetClassDetailQuery(targetClass.Id), CancellationToken.None);
@@ -110,7 +111,7 @@ public class GetClassDetailQueryHandlerTests
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
         context.SetupGet(item => item.Enrollments)
             .Returns(new List<Enrollment>().BuildMockDbSet().Object);
-        var handler = new GetClassDetailQueryHandler(context.Object);
+        var handler = new GetClassDetailQueryHandler(context.Object, new FrozenClock());
 
         var result = await handler.Handle(new GetClassDetailQuery(targetClass.Id), CancellationToken.None);
 

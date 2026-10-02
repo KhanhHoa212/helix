@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { useNavigate, useParams, useLocation } from "react-router-dom";
+import {
+  useNavigate,
+  useParams,
+  useLocation,
+  useSearchParams,
+} from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import ClassNavigatorPane from "@/features/coordinator/components/ClassNavigatorPane";
@@ -16,9 +21,16 @@ import { coordinatorRoutes } from "@/features/coordinator/routes";
  * Active class ID is taken from :classId URL param.
  * Sub-routes (/sessions, /schedule, /mentor) are mapped to the correct workspace tab.
  */
-function getInitialTab(pathname: string): "overview" | "setup" | "sessions" | "students" {
+function getInitialTab(
+  pathname: string,
+): "overview" | "setup" | "sessions" | "students" {
   if (pathname.endsWith("/sessions")) return "sessions";
-  if (pathname.endsWith("/schedule") || pathname.endsWith("/mentor")) return "setup";
+  if (
+    pathname.endsWith("/setup") ||
+    pathname.endsWith("/schedule") ||
+    pathname.endsWith("/mentor")
+  )
+    return "setup";
   if (pathname.endsWith("/students")) return "students";
   return "overview";
 }
@@ -27,22 +39,27 @@ export default function ClassesPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { classId } = useParams<{ classId?: string }>();
   const selectedClassId = classId ? Number(classId) : null;
 
   const [creatingNew, setCreatingNew] = useState(false);
 
   const handleSelect = (id: number) => {
-    navigate(coordinatorRoutes.class(id), { replace: false });
+    navigate(`${coordinatorRoutes.class(id)}${location.search}`, {
+      state: location.state,
+    });
   };
 
   const handleMutated = () => {
-    void queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.classes.all });
+    void queryClient.invalidateQueries({
+      queryKey: coordinatorQueryKeys.classes.all,
+    });
   };
 
   return (
-    // Negative margin to break out of AppShell's padding, then fill viewport height below header (74px)
-    <div className="-mx-[clamp(22px,3.2vw,52px)] -mt-[38px] flex h-[calc(100vh-74px)] overflow-hidden">
+    // The shell contains scrolling; only the directory and tab body scroll.
+    <div className="flex h-full min-h-0 overflow-hidden">
       {/* ─── Left: Class Navigator ─── */}
       <div className="w-[280px] shrink-0 overflow-hidden">
         <ClassNavigatorPane
@@ -54,7 +71,9 @@ export default function ClassesPage() {
 
       {/* ─── Right: Class Workspace ─── */}
       <div className="flex-1 overflow-hidden">
-        {selectedClassId && Number.isInteger(selectedClassId) && selectedClassId > 0 ? (
+        {selectedClassId &&
+        Number.isInteger(selectedClassId) &&
+        selectedClassId > 0 ? (
           <ClassWorkspacePane
             key={selectedClassId}
             classId={selectedClassId}
@@ -67,9 +86,12 @@ export default function ClassesPage() {
               <Users size={32} strokeWidth={1.2} />
             </div>
             <div>
-              <h2 className="text-[18px] font-bold text-brand-950">Select a class</h2>
+              <h2 className="text-[18px] font-bold text-brand-950">
+                Select a class
+              </h2>
               <p className="mt-1 text-[13px] text-ink-muted">
-                Choose a class from the left panel to view and manage its workspace.
+                Choose a class from the left panel to view and manage its
+                workspace.
               </p>
             </div>
           </div>
@@ -79,11 +101,20 @@ export default function ClassesPage() {
       {/* Create new class dialog */}
       <ClassEditorDialog
         open={creatingNew}
+        initialCourseId={Number(searchParams.get("courseId")) || undefined}
+        programId={Number(searchParams.get("programId")) || undefined}
         onClose={() => setCreatingNew(false)}
         onSaved={(saved) => {
           setCreatingNew(false);
           handleMutated();
-          navigate(coordinatorRoutes.class(saved.id));
+          const nextScope = new URLSearchParams(location.search);
+          if (nextScope.has("courseId"))
+            nextScope.set("courseId", String(saved.courseId));
+          ["search", "status", "page"].forEach((key) => nextScope.delete(key));
+          const search = nextScope.size ? `?${nextScope}` : "";
+          navigate(`${coordinatorRoutes.classSetup(saved.id)}${search}`, {
+            state: location.state,
+          });
         }}
       />
     </div>

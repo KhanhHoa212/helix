@@ -2,7 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, UserPlus } from "lucide-react";
 import { Badge, Button, DataTable } from "@/components/ui";
-import { EmptyState, LoadingState } from "@/components/common/AsyncStates";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
 import { enrollmentsApi } from "@/features/enrollments/api/enrollmentsApi";
 import type { ClassEnrollment } from "@/features/enrollments/types";
@@ -14,7 +18,9 @@ interface ClassStudentsTabProps {
   classDetail: ClassDetail;
 }
 
-export default function ClassStudentsTab({ classDetail }: ClassStudentsTabProps) {
+export default function ClassStudentsTab({
+  classDetail,
+}: ClassStudentsTabProps) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
 
@@ -112,6 +118,8 @@ export default function ClassStudentsTab({ classDetail }: ClassStudentsTabProps)
       {/* ─── Enrolled Students Table ─── */}
       {resource.loading ? (
         <LoadingState label="Loading enrolled students…" />
+      ) : resource.error ? (
+        <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : items.length === 0 ? (
         <EmptyState
           title={

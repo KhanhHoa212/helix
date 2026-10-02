@@ -4,6 +4,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
 using Moq;
+using Helix.UnitTests.Common;
 
 namespace Helix.UnitTests.Features.Classes;
 
@@ -59,7 +60,7 @@ public class GetClassesQueryHandlerTests
         };
         var context = new Mock<IApplicationDbContext>();
         context.Setup(c => c.Classes).Returns(classes.BuildMockDbSet().Object);
-        var handler = new GetClassesQueryHandler(context.Object);
+        var handler = new GetClassesQueryHandler(context.Object, new FrozenClock());
 
         // Act
         var result = await handler.Handle(

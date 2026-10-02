@@ -1,5 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Sessions;
 using Helix.Application.Features.Programs.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -10,14 +12,19 @@ namespace Helix.Application.Features.Programs.Queries.GetProgramById;
 public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, ProgramDetailDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
 
-    public GetProgramByIdQueryHandler(IApplicationDbContext context)
+    public GetProgramByIdQueryHandler(IApplicationDbContext context, IDateTimeService clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<ProgramDetailDto> Handle(GetProgramByIdQuery request, CancellationToken cancellationToken)
     {
+        var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
+        var today = DateOnly.FromDateTime(localNow);
+        var time = TimeOnly.FromDateTime(localNow);
         var program = await _context.Programs
             .AsNoTracking()
             .Where(program => program.Id == request.Id)
@@ -69,7 +76,8 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
                     && c.ScheduleSlots == null),
                 NextSession = course.Classes
                     .SelectMany(c => c.Sessions)
-                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .Where(s => s.Status == SessionStatus.Upcoming
+                        && (s.SessionDate > today || (s.SessionDate == today && s.StartTime >= time)))
                     .OrderBy(s => s.SessionDate).ThenBy(s => s.StartTime)
                     .FirstOrDefault(),
                 ReadinessIssues = course.Classes

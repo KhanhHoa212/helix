@@ -33,6 +33,12 @@ public class UpdateProgramCommandHandler : IRequestHandler<UpdateProgramCommand,
             throw new NotFoundException(nameof(Domain.Entities.Program), request.Id);
         }
 
+        if (program.Status == ProgramStatus.Archived)
+        {
+            throw new ConflictException(
+                "An archived program must be restored before it can be edited.");
+        }
+
         program.Name = request.Name.Trim();
         program.Description = request.Description?.Trim();
         program.Status = request.Status;

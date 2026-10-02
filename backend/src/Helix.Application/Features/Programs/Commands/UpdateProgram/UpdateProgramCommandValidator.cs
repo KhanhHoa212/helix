@@ -1,4 +1,5 @@
 using FluentValidation;
+using Helix.Domain.Enums;
 
 namespace Helix.Application.Features.Programs.Commands.UpdateProgram;
 
@@ -7,24 +8,26 @@ public class UpdateProgramCommandValidator : AbstractValidator<UpdateProgramComm
     public UpdateProgramCommandValidator()
     {
         RuleFor(x => x.Id)
-            .GreaterThan(0).WithMessage("Id chương trình không hợp lệ.");
+            .GreaterThan(0).WithMessage("Program ID is invalid.");
 
         RuleFor(x => x.Name)
-            .NotEmpty().WithMessage("Tên chương trình không được để trống.")
-            .MaximumLength(200).WithMessage("Tên chương trình không được vượt quá 200 ký tự.");
+            .NotEmpty().WithMessage("Program name is required.")
+            .MaximumLength(200).WithMessage("Program name must not exceed 200 characters.");
 
         RuleFor(x => x.Description)
-            .MaximumLength(2000).WithMessage("Mô tả không được vượt quá 2000 ký tự.");
+            .MaximumLength(2000).WithMessage("Description must not exceed 2000 characters.");
 
         RuleFor(x => x.HopeSchoolLink)
-            .MaximumLength(500).WithMessage("Liên kết Hope School không được vượt quá 500 ký tự.");
+            .MaximumLength(500).WithMessage("Hope School reference must not exceed 500 characters.");
 
         RuleFor(x => x.Status)
-            .IsInEnum().WithMessage("Trạng thái chương trình không hợp lệ.");
+            .IsInEnum().WithMessage("Program status is invalid.")
+            .NotEqual(ProgramStatus.Archived)
+            .WithMessage("Use the archive action to archive a program.");
 
         RuleFor(x => x)
             .Must(x => !x.StartDate.HasValue || !x.EndDate.HasValue || x.EndDate >= x.StartDate)
-            .WithMessage("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.")
+            .WithMessage("End date must be on or after the start date.")
             .WithName("EndDate");
     }
 }

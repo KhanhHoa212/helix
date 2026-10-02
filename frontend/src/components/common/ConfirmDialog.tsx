@@ -8,6 +8,7 @@ export default function ConfirmDialog({
   confirmLabel = "Confirm",
   tone = "danger",
   busy = false,
+  error,
   onCancel,
   onConfirm,
   cancelLabel = "Cancel",
@@ -19,6 +20,7 @@ export default function ConfirmDialog({
   confirmLabel?: string;
   tone?: "danger" | "primary" | "secondary" | "ghost" | "light";
   busy?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
   cancelLabel?: string;
@@ -42,6 +44,14 @@ export default function ConfirmDialog({
       }
     >
       {helpText && <p>{helpText}</p>}
+      {error && (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
     </Modal>
   );
 }

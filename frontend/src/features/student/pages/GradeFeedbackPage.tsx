@@ -25,7 +25,7 @@ export default function GradeFeedbackPage() {
   const resource = useApiResource(
     async (signal) => {
       const page = await assignmentsApi.list(
-        { pageNumber: 1, pageSize: 100 },
+        { assignmentId: Number(assignmentId), pageNumber: 1, pageSize: 1 },
         { signal },
       );
       return (
@@ -53,7 +53,9 @@ export default function GradeFeedbackPage() {
       />
     );
 
-  const percentage = Math.round((grade.score / (assignment.maxScore || 100)) * 100);
+  const percentage = Math.round(
+    (grade.score / (assignment.maxScore || 100)) * 100,
+  );
 
   return (
     <main className="grid gap-6 max-w-4xl">
@@ -117,13 +119,18 @@ export default function GradeFeedbackPage() {
             {submission.submittedAt && (
               <div className="flex items-center gap-2">
                 <Clock size={14} className="text-ink-subtle shrink-0" />
-                <span>Submitted: {new Date(submission.submittedAt).toLocaleDateString()}</span>
+                <span>
+                  Submitted:{" "}
+                  {new Date(submission.submittedAt).toLocaleDateString()}
+                </span>
               </div>
             )}
             {grade.gradedAt && (
               <div className="flex items-center gap-2">
                 <Calendar size={14} className="text-ink-subtle shrink-0" />
-                <span>Graded: {new Date(grade.gradedAt).toLocaleDateString()}</span>
+                <span>
+                  Graded: {new Date(grade.gradedAt).toLocaleDateString()}
+                </span>
               </div>
             )}
           </div>
@@ -181,4 +188,3 @@ export default function GradeFeedbackPage() {
     </main>
   );
 }
-

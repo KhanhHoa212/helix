@@ -94,3 +94,21 @@ Manifest không chứa nội dung đề hoặc URL storage:
   Credential/token/cleanup manifest tạm đã được xóa sau khi kiểm tra cleanup thành công.
 - Không thay tài khoản hoặc nội dung lớp thật. Không đưa `.env`, JWT, mật khẩu hay file
   đề Hope School vào commit.
+
+## Đồng bộ develop trước PR
+
+- Commit chức năng: `9815b1c`; merge `origin/develop` tại `e059d56` bằng commit
+  `6f340f6`, không conflict. Giữ nguyên thay đổi notifications/realtime của nhóm.
+- Sau merge: backend **967/967**, frontend typecheck, lint và production build đạt.
+  Frontend unit exercises **11/11**, Prettier các file giao diện/script thay đổi và
+  toàn bộ exercise browser regression cũng đạt. Lượt browser đầu timeout 10 giây
+  khi tải trang ngay sau cài dependency; chạy lại đầy đủ thành công, không thay
+  assertion hoặc tăng timeout để che lỗi. Đây vẫn là một lần chạy chưa ổn định
+  cần theo dõi, không phải tất cả lượt thử đều thành công ngay lần đầu.
+  Đã cài lại dependency bằng lockfile sau merge; không sửa lockfile ngoài nội dung
+  lấy từ develop. File `.env` vẫn bị ignore và không nằm trong commit.
+- Migration `20261002054515_AdvanceExerciseAggregateVersions` phải có trên database
+  triển khai. Database thử đã áp dụng ở lượt review trước; không tự chạy migration
+  trên môi trường khác chỉ vì merge/push.
+- Kết quả tải/corpus/live browser bên trên được đo trước merge notifications.
+  Không coi kết quả đó là một lần benchmark lại toàn bộ ứng dụng sau merge.

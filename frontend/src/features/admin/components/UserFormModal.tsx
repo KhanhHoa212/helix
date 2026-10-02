@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Check, Copy, Eye, EyeOff, Sparkles, X } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, Info, KeyRound, Mail, ShieldAlert, Sparkles, X } from 'lucide-react'
 import { Button, Field, fieldControlClassName } from '@/components/ui'
 import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from '../types'
 import { phoneSchema } from '../utils/phoneValidation'
@@ -13,8 +13,15 @@ function formatRoleOption(role: UserRole): string {
   return label === role ? label : `${label} (${role})`
 }
 
-// Mirrors backend CreateUserCommandValidator: fullName ≤150, valid email ≤150,
-// password 8–100 chars, valid enum role, valid phone (BR-02 style credential hygiene).
+export interface CreateUserFormData {
+  fullName: string
+  email: string
+  provisionMethod: 'invite' | 'manual'
+  password?: string
+  role: UserRole
+  phone?: string | null
+}
+
 const createUserSchema = z.object({
   fullName: z
     .string()
@@ -27,17 +34,14 @@ const createUserSchema = z.object({
     .min(1, 'Please enter email address.')
     .email('Invalid email address format.')
     .max(150, 'Email cannot exceed 150 characters.'),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters.')
-    .max(100, 'Password cannot exceed 100 characters.'),
+  password: z.string().optional(),
   role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
     errorMap: () => ({ message: 'Invalid role selected.' }),
   }),
   phone: phoneSchema,
 })
 
-export type CreateUserFormData = z.infer<typeof createUserSchema>
+type FormValues = z.infer<typeof createUserSchema>
 
 interface UserFormModalProps {
   isOpen: boolean
@@ -47,6 +51,7 @@ interface UserFormModalProps {
 }
 
 export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserFormModalProps) {
+  const [provisionMethod, setProvisionMethod] = useState<'invite' | 'manual'>('invite')
   const [showPassword, setShowPassword] = useState(false)
   const [copied, setCopied] = useState(false)
   const [hasGeneratedPassword, setHasGeneratedPassword] = useState(false)
@@ -57,24 +62,59 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
     reset,
     setValue,
     getValues,
+    setError,
+    clearErrors,
     formState: { errors },
-  } = useForm<CreateUserFormData>({
+  } = useForm<FormValues>({
     resolver: zodResolver(createUserSchema),
-    defaultValues: { fullName: '', email: '', password: '', role: 'Student', phone: '' },
+    defaultValues: {
+      fullName: '',
+      email: '',
+      password: '',
+      role: 'Student',
+      phone: '',
+    },
   })
 
   if (!isOpen) return null
 
   const handleClose = () => {
     reset()
+    setProvisionMethod('invite')
     setShowPassword(false)
     setCopied(false)
     setHasGeneratedPassword(false)
     onClose()
   }
 
-  const submit = (data: CreateUserFormData) => {
-    onSubmit(data)
+  const switchProvisionMethod = (method: 'invite' | 'manual') => {
+    setProvisionMethod(method)
+    if (method === 'invite') {
+      clearErrors('password')
+    }
+  }
+
+  const submit = (data: FormValues) => {
+    if (provisionMethod === 'manual') {
+      const pwd = data.password?.trim()
+      if (!pwd) {
+        setError('password', { message: 'Please enter initial password.' })
+        return
+      }
+      if (pwd.length < 8) {
+        setError('password', { message: 'Password must be at least 8 characters.' })
+        return
+      }
+      if (pwd.length > 100) {
+        setError('password', { message: 'Password cannot exceed 100 characters.' })
+        return
+      }
+    }
+    onSubmit({
+      ...data,
+      provisionMethod,
+      password: provisionMethod === 'manual' ? data.password : undefined,
+    })
   }
 
   const generateRandomPassword = () => {
@@ -106,7 +146,6 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
   }
 
   // Portal to document.body so the backdrop covers the full viewport.
-  // An inline fixed overlay would be clipped by transformed ancestors.
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
       <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-5 max-h-[90vh] overflow-y-auto">
@@ -114,7 +153,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
           <div>
             <h2 className="text-base font-black text-slate-900">Create New Account</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Account will be created with Active status. Password is securely hashed with BCrypt server-side.
+              Configure user details and choose password activation or manual provisioning.
             </p>
           </div>
           <button
@@ -139,6 +178,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
               {...register('fullName')}
             />
           </Field>
+
           <Field
             label="Email Address"
             required
@@ -152,56 +192,122 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
               {...register('email')}
             />
           </Field>
-          <Field
-            label={
-              <div className="flex items-center justify-between w-full">
-                <span>Initial Password *</span>
-                <div className="flex items-center gap-1.5">
-                  {hasGeneratedPassword && (
-                    <button
-                      type="button"
-                      onClick={handleCopyPassword}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition px-1.5 py-0.5 rounded hover:bg-slate-100"
-                      title="Copy password to clipboard"
-                    >
-                      {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copied ? 'Copied!' : 'Copy'}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={generateRandomPassword}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-800 transition bg-sky-50 hover:bg-sky-100 px-2 py-0.5 rounded-md"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-                    <span>Generate</span>
-                  </button>
-                </div>
-              </div>
-            }
-            required
-            hint="Provide this initial password securely to the user for their first sign-in."
-            error={errors.password?.message}
-          >
-            <div className="relative">
-              <input
-                className={`${fieldControlClassName} pr-10`}
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Minimum 8 characters"
-                autoComplete="new-password"
-                {...register('password')}
-              />
+
+          {/* Provisioning Mode Toggle */}
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-slate-700 tracking-wide">
+              Account Activation Method *
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
-                title={showPassword ? 'Hide password' : 'Show password'}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => switchProvisionMethod('invite')}
+                className={`flex flex-col items-start p-3 rounded-2xl border text-left transition-all ${
+                  provisionMethod === 'invite'
+                    ? 'border-brand-500 bg-brand-50/50 ring-2 ring-brand-500/20 text-brand-950'
+                    : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
+                }`}
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                <div className="flex items-center gap-1.5 font-bold text-xs">
+                  <Mail className="w-3.5 h-3.5 text-brand-600" />
+                  <span>Email Activation</span>
+                  <span className="text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-1.5 py-0.2 rounded-full">
+                    Recommended
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1 leading-normal">
+                  Sends a 72-hour secure link for user to set their password.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchProvisionMethod('manual')}
+                className={`flex flex-col items-start p-3 rounded-2xl border text-left transition-all ${
+                  provisionMethod === 'manual'
+                    ? 'border-brand-500 bg-brand-50/50 ring-2 ring-brand-500/20 text-brand-950'
+                    : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-bold text-xs">
+                  <KeyRound className="w-3.5 h-3.5 text-slate-600" />
+                  <span>Manual Password</span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1 leading-normal">
+                  Set password now and hand over out-of-band.
+                </p>
               </button>
             </div>
-          </Field>
+          </div>
+
+          {/* Conditional UI based on Provisioning Method */}
+          {provisionMethod === 'invite' ? (
+            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-sky-50/80 border border-sky-100 text-sky-900 text-xs">
+              <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+              <p className="text-slate-600 text-[11px] leading-relaxed">
+                Account will be created in <strong className="font-semibold text-slate-800">Pending</strong> status. An invitation email with a secure password setup link (valid for 72 hours) will be delivered to the user.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <Field
+                label={
+                  <div className="flex items-center justify-between w-full">
+                    <span>Initial Password *</span>
+                    <div className="flex items-center gap-1.5">
+                      {hasGeneratedPassword && (
+                        <button
+                          type="button"
+                          onClick={handleCopyPassword}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition px-1.5 py-0.5 rounded hover:bg-slate-100"
+                          title="Copy password to clipboard"
+                        >
+                          {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copied ? 'Copied!' : 'Copy'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={generateRandomPassword}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-800 transition bg-sky-50 hover:bg-sky-100 px-2 py-0.5 rounded-md"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-sky-600" />
+                        <span>Generate</span>
+                      </button>
+                    </div>
+                  </div>
+                }
+                required
+                error={errors.password?.message}
+              >
+                <div className="relative">
+                  <input
+                    className={`${fieldControlClassName} pr-10`}
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Minimum 8 characters"
+                    autoComplete="new-password"
+                    {...register('password')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </Field>
+
+              <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200/60 text-amber-900 text-[11px]">
+                <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  For security (BR-04), passwords are not included in emails. Please copy and provide this password to the user securely.
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label htmlFor="admin-user-role" className="block text-xs font-bold text-slate-700 tracking-wide">
@@ -237,7 +343,11 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
               Cancel
             </Button>
             <Button type="submit" variant="primary" disabled={isSubmitting} className="text-xs font-bold">
-              {isSubmitting ? 'Creating…' : 'Create Account'}
+              {isSubmitting
+                ? 'Creating…'
+                : provisionMethod === 'invite'
+                  ? 'Create & Send Invitation'
+                  : 'Create Account'}
             </Button>
           </div>
         </form>

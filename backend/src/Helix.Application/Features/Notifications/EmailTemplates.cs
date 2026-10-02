@@ -45,15 +45,16 @@ public static class EmailTemplates
     /// link to set a password and activate the account (BR-03: 72 h expiry).
     /// </summary>
     public static (string Subject, string HtmlBody) AccountActivation(
-        string fullName, string email, string activationUrl)
+        string fullName, string email, string activationUrl, string? roleName = "Học viên")
     {
         var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(fullName) ? "bạn" : fullName.Trim());
         var safeEmail = WebUtility.HtmlEncode(email);
         var safeUrl = WebUtility.HtmlEncode(activationUrl);
+        var safeRole = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(roleName) ? "thành viên" : roleName.Trim());
 
         var subject = "Kích hoạt tài khoản HELIX của bạn";
         var content = $@"<p>Xin chào {safeName},</p>
-<p>Quản trị viên đã tạo cho bạn một tài khoản <strong>Học viên</strong> trên hệ thống HELIX với địa chỉ email <strong>{safeEmail}</strong>.</p>
+<p>Quản trị viên đã tạo cho bạn một tài khoản <strong>{safeRole}</strong> trên hệ thống HELIX với địa chỉ email <strong>{safeEmail}</strong>.</p>
 <p>Để bắt đầu sử dụng, vui lòng bấm nút bên dưới để thiết lập mật khẩu:</p>
 <p style=""text-align:center;margin:24px 0;"">
   <a href=""{safeUrl}""

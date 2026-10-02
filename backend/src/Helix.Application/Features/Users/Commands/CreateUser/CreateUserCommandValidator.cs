@@ -16,10 +16,12 @@ public class CreateUserCommandValidator : AbstractValidator<CreateUserCommand>
             .EmailAddress().WithMessage("Invalid email format.")
             .MaximumLength(150).WithMessage("Email must not exceed 150 characters.");
 
-        RuleFor(x => x.Password)
-            .NotEmpty().WithMessage("Password is required.")
-            .MinimumLength(8).WithMessage("Password must be at least 8 characters.")
-            .MaximumLength(100).WithMessage("Password must not exceed 100 characters.");
+        When(x => !string.IsNullOrWhiteSpace(x.Password), () =>
+        {
+            RuleFor(x => x.Password!)
+                .MinimumLength(8).WithMessage("Password must be at least 8 characters.")
+                .MaximumLength(100).WithMessage("Password must not exceed 100 characters.");
+        });
 
         RuleFor(x => x.Role)
             .IsInEnum().WithMessage("Invalid role.");

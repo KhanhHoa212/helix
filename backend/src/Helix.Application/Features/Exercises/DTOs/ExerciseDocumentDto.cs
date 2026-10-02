@@ -7,12 +7,13 @@ public record ExerciseOptionDto(string Id, string Text);
 public record ExerciseQuestionDto(
     string Id, string Kind, string Prompt, string Context,
     IReadOnlyList<ExerciseOptionDto> Options, IReadOnlyList<string> AcceptedAnswers,
-    decimal Points, int SourcePage, bool Reviewed,
+    decimal Points, int SourcePage, bool Reviewed = false,
     SourceRegionDto? Image = null, string? Explanation = null, string? SourceAnswerEvidence = null);
+// Retained for existing saved JSON compatibility; these review fields no longer gate publication.
 public record ExerciseDraftDto(
     IReadOnlyList<ExerciseQuestionDto> Questions,
-    IReadOnlyList<int> ReviewedPages,
-    string CoverageNotes);
+    IReadOnlyList<int>? ReviewedPages = null,
+    string? CoverageNotes = null);
 
 // Deliberately separate public contract: no answer keys, explanations or raw OCR/source URLs.
 public record StudentExerciseQuestionDto(

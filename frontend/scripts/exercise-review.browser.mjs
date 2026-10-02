@@ -1095,7 +1095,7 @@ try {
       .click();
     await page.getByText("Save unavailable", { exact: true }).waitFor();
     assert.equal(await field.inputValue(), "Edited prompt");
-    assert.equal(writes[0].draft.questions[0].reviewed, false);
+    assert.equal(writes[0].draft.questions[0].prompt, "Edited prompt");
     fail = false;
     await page
       .getByRole("button", { name: "Save questions", exact: true })
@@ -1119,7 +1119,6 @@ try {
     assert.equal(writes.at(-1).approve, false);
     assert.equal(writes.at(-1).expectedUpdatedAt, "2026-09-30T00:01:00Z");
     assert.deepEqual(writes.at(-1).draft.questions[0].acceptedAnswers, ["B"]);
-    assert.equal(writes.at(-1).draft.questions[0].reviewed, false);
     await field.fill("Unsaved reload test");
     await page
       .getByRole("button", { name: "Reload saved version", exact: true })
@@ -1275,6 +1274,283 @@ try {
     console.log(
       "PASS: teacher preview uses 30/70 single-question layout, retains trial answers and never saves them",
     );
+    await page.close();
+  }
+  {
+    let putCount = 0;
+    let failGetAfterPut = true;
+    let currentVersion = "2026-10-02T10:00:00Z";
+    let draft = {
+      questions: [
+        {
+          id: "q1",
+          kind: "SingleChoice",
+          prompt: "Initial prompt",
+          context: "",
+          options: [
+            { id: "A", text: "A" },
+            { id: "B", text: "B" },
+          ],
+          acceptedAnswers: ["A"],
+          points: 5,
+          sourcePage: 1,
+          image: null,
+          explanation: null,
+        },
+      ],
+      reviewedPages: [],
+      coverageNotes: "",
+    };
+
+    const { page, errors } = await setup("Mentor", 768, (route, req, url) => {
+      if (url.pathname.endsWith("/draft")) {
+        putCount++;
+        const body = req.postDataJSON();
+        draft = body.draft;
+        currentVersion = "2026-10-02T10:01:00Z";
+        return route.fulfill({ status: 204 });
+      }
+      if (url.pathname.endsWith("/review")) {
+        if (putCount > 0 && failGetAfterPut) {
+          return route.fulfill({
+            status: 503,
+            json: { message: "Refresh unavailable" },
+          });
+        }
+        return route.fulfill({
+          json: {
+            assignmentId: 1,
+            title: "Save recovery test",
+            maxScore: 5,
+            assignmentStatus: "Draft",
+            configured: false,
+            status: "review",
+            updatedAt: currentVersion,
+            pages: [],
+            draft,
+          },
+        });
+      }
+      return empty(route);
+    });
+
+    await page.goto(`${origin}/mentor/assignments/1/exercise`);
+    const field = page.locator("textarea").nth(0);
+    await field.waitFor();
+    await field.fill("Updated prompt to save");
+
+    const saveBtn = page.getByRole("button", {
+      name: "Save questions",
+      exact: true,
+    });
+    await saveBtn.click();
+
+    // PUT succeeded (putCount === 1), but GET failed
+    assert.equal(putCount, 1);
+    await page
+      .getByText("Saved to server, but status refresh failed.")
+      .waitFor();
+
+    // Verify Save button is disabled to prevent sending stale baseVersion PUT
+    assert.equal(await saveBtn.isDisabled(), true);
+
+    // Verify prompt is still visible on screen
+    assert.equal(
+      await page.locator("textarea").nth(0).inputValue(),
+      "Updated prompt to save",
+    );
+
+    // Teacher continues editing questions after sync error
+    await field.fill("Edited further after sync error");
+    assert.equal(await field.inputValue(), "Edited further after sync error");
+
+    // Click Reload to sync - must prompt confirmation because edits are dirty
+    const reloadBtn = page.getByRole("button", {
+      name: "Reload to sync",
+      exact: true,
+    });
+    await reloadBtn.click();
+
+    const reloadDialog = page.getByRole("dialog");
+    await reloadDialog.getByText("Reload saved version?").waitFor();
+
+    // Cancel / Keep editing preserves dirty edits
+    await reloadDialog
+      .getByRole("button", { name: "Keep editing", exact: true })
+      .click();
+    assert.equal(await field.inputValue(), "Edited further after sync error");
+    assert.equal(putCount, 1, "Must not trigger any duplicate PUT");
+
+    // Click Reload to sync again and confirm discard
+    failGetAfterPut = false;
+    await reloadBtn.click();
+    await reloadDialog
+      .getByRole("button", { name: "Discard edits and reload", exact: true })
+      .click();
+
+    // Reload succeeds and Save button is enabled with saved server version
+    await page
+      .getByText("Saved to server, but status refresh failed.")
+      .waitFor({ state: "hidden" });
+    assert.equal(await saveBtn.isDisabled(), false);
+    assert.equal(
+      await page.locator("textarea").nth(0).inputValue(),
+      "Updated prompt to save",
+    );
+    assert.equal(putCount, 1, "Must not trigger any duplicate PUT");
+
+    console.log(
+      "PASS: teacher save PUT success with GET failure preserves draft, blocks duplicate stale PUT, warns before discarding edits, and syncs on reload",
+    );
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  {
+    let studentReads = 0;
+    let submissions = 0;
+    const png1x1 = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+
+    const { page, errors } = await setup("Student", 768, (route, req, url) => {
+      if (url.pathname === "/api/mock-image-expired.png") {
+        return route.fulfill({
+          status: 403,
+          body: "Expired presigned URL",
+        });
+      }
+      if (url.pathname === "/api/mock-image-fresh.png") {
+        return route.fulfill({
+          status: 200,
+          contentType: "image/png",
+          body: png1x1,
+        });
+      }
+      if (url.pathname.endsWith("/submit")) {
+        submissions++;
+        return route.fulfill({ status: 204 });
+      }
+      if (url.pathname.endsWith("/exercise")) {
+        studentReads++;
+        if (studentReads === 2)
+          return route.fulfill({
+            status: 503,
+            json: { message: "Image refresh unavailable" },
+          });
+        const isFresh = studentReads > 2;
+        return route.fulfill({
+          json: {
+            assignmentId: 2,
+            title: "Question image retry regression",
+            instructions: null,
+            deadline: "2030-10-10T10:00:00Z",
+            serverNow: new Date().toISOString(),
+            acceptingAnswers: true,
+            canWithdraw: false,
+            submissionId: submissions > 0 ? 101 : null,
+            submissionStatus: submissions > 0 ? "Submitted" : null,
+            draftUpdatedAt: "2026-10-02T10:00:00Z",
+            imageUrls: {
+              q1: isFresh
+                ? `${origin}/api/mock-image-fresh.png`
+                : `${origin}/api/mock-image-expired.png`,
+            },
+            answers: [],
+            questions: [
+              {
+                id: "q1",
+                kind: "SingleChoice",
+                prompt: "Identify the object in the image",
+                context: "",
+                options: [
+                  { id: "A", text: "Option A" },
+                  { id: "B", text: "Option B" },
+                ],
+                points: 10,
+                hasImage: true,
+              },
+            ],
+          },
+        });
+      }
+      return empty(route);
+    });
+
+    await page.goto(`${origin}/student/assignments/2/exercise`);
+
+    // Image initially points to expired presigned URL -> error banner appears
+    await page.getByText("Unable to load question image.").waitFor();
+    const submitBtn = page.getByRole("button", {
+      name: "Submit exercise",
+      exact: true,
+    });
+
+    // Verification: Submit button is disabled while image fails to load
+    assert.equal(
+      await submitBtn.isDisabled(),
+      true,
+      "Submit button must be disabled when question image failed to load",
+    );
+
+    // Even if student answers the question, submission is blocked until image loads
+    await page.locator('input[value="A"]').check();
+    assert.equal(
+      await submitBtn.isDisabled(),
+      true,
+      "Submit button must remain disabled while question image is unverified",
+    );
+
+    // Student clicks Retry loading image -> calls refreshImages -> gets fresh presigned URL
+    const retryBtn = page.getByRole("button", {
+      name: "Retry loading image",
+      exact: true,
+    });
+    await retryBtn.click();
+    await page.getByText("Unable to load question image.").waitFor();
+    assert.equal(await submitBtn.isDisabled(), true);
+    await retryBtn.click();
+
+    // A failed refresh keeps the warning; a later successful refresh provides a new URL.
+    assert.ok(
+      studentReads >= 3,
+      "Retry loading image must fetch fresh exercise status",
+    );
+
+    // Fresh image loads successfully -> error banner disappears
+    await page
+      .getByText("Unable to load question image.")
+      .waitFor({ state: "hidden" });
+
+    // Wait until Submit button becomes enabled once image is loaded into state
+    await page.waitForFunction(() => {
+      const btn = Array.from(document.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Submit exercise"),
+      );
+      return btn && !btn.disabled;
+    });
+
+    // Verify Submit button is now enabled
+    assert.equal(
+      await submitBtn.isDisabled(),
+      false,
+      "Submit button must be enabled once question image loads successfully",
+    );
+
+    // Student submits the exercise
+    await submitBtn.click();
+    const submitDialog = page.getByRole("dialog");
+    await submitDialog
+      .getByRole("button", { name: "Confirm submission", exact: true })
+      .click();
+
+    await page.getByText("Submission received").waitFor();
+    assert.equal(submissions, 1, "Submission must succeed");
+
+    console.log(
+      "PASS: question image error on expired URL blocks submission; retry fetches fresh presigned URL, re-renders image, and enables submission",
+    );
+    assert.deepEqual(errors, []);
     await page.close();
   }
   {

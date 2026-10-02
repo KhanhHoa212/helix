@@ -13,9 +13,9 @@ public class LocalExerciseWordService(IFileStorageService storage) : IExerciseWo
     {
         try
         {
-            // Validate the package and source extraction once. The worker owns
-            // question detection; parser ambiguity is not an upload error.
-            _ = ReadPages(source);
+            // Validate package safety, size limits, ZIP integrity, and XML structure.
+            // Full content extraction and question parsing are deferred to the background worker.
+            _ = LoadPackage(source);
         }
         catch (Exception e) when (e is InvalidDataException or XmlException or ArgumentException or OverflowException or FormatException)
         {

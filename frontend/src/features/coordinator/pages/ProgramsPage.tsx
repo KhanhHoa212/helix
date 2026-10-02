@@ -440,17 +440,23 @@ export default function ProgramsPage() {
                               <Icon size={28} strokeWidth={1.5} />
                             </div>
                             <div className="grid min-w-0 gap-2 mt-1">
-                              <div className="flex items-center gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
                                 <AcademicEntityLink
-                                  className="truncate text-[18px] font-extrabold text-brand-950 hover:text-brand-700 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                                  className="truncate min-w-0 text-[18px] font-extrabold text-brand-950 hover:text-brand-700 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                                   to={coordinatorRoutes.program(program.id)}
+                                  title={program.name}
                                 >
                                   {program.name}
                                 </AcademicEntityLink>
-                                <ProgramStatusBadge status={program.status} />
+                                <div className="shrink-0">
+                                  <ProgramStatusBadge status={program.status} />
+                                </div>
                               </div>
                               {program.description ? (
-                                <p className="line-clamp-2 text-[14px] leading-relaxed text-ink-muted">
+                                <p 
+                                  className="line-clamp-2 text-[14px] leading-relaxed text-ink-muted"
+                                  title={program.description}
+                                >
                                   {program.description}
                                 </p>
                               ) : null}

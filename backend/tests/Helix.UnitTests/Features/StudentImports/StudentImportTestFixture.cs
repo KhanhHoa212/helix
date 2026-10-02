@@ -63,7 +63,7 @@ internal sealed class StudentImportTestFixture
         Context.SetupGet(context => context.ImportBatchRows).Returns(MockDbSetFactory.Create(Rows).Object);
         Context.SetupGet(context => context.OutboxEmailJobs).Returns(OutboxSet.Object);
         UrlService.Setup(service => service.GetActivationUrl(It.IsAny<string>()))
-            .Returns<string>(token => $"https://app.helix.edu.vn/first-login?token={token}");
+            .Returns<string>(token => $"https://app.helix.edu.vn/auth/setup-password?token={token}");
         Context.Setup(context => context.ExecuteInTransactionAsync(
                 It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns<Func<CancellationToken, Task>, CancellationToken>((action, token) => action(token));

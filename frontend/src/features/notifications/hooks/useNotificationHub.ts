@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   HubConnection,
   HubConnectionBuilder,
@@ -13,6 +14,7 @@ import type { NotificationItem } from "../types";
 
 export function useNotificationHub() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const connectionRef = useRef<HubConnection | null>(null);
 
@@ -49,7 +51,7 @@ export function useNotificationHub() {
                 if (notification.linkUrl?.startsWith("http")) {
                   window.open(notification.linkUrl, "_blank");
                 } else if (notification.linkUrl) {
-                  window.location.href = notification.linkUrl;
+                  navigate(notification.linkUrl);
                 }
               },
             }
@@ -68,5 +70,5 @@ export function useNotificationHub() {
       }
       connectionRef.current = null;
     };
-  }, [user, queryClient]);
+  }, [user, queryClient, navigate]);
 }

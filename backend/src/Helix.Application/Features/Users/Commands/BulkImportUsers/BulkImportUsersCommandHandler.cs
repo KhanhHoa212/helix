@@ -22,20 +22,20 @@ public class BulkImportUsersCommandHandler
     private const int ActivationTokenExpiryHours = 72;
 
     private readonly IApplicationDbContext _context;
-    private readonly IEmailService _emailService;
+    private readonly IOutboxEmailProcessor _outboxProcessor;
     private readonly IAuditScope _auditScope;
     private readonly ILogger<BulkImportUsersCommandHandler> _logger;
     private readonly IAppUrlService _appUrlService;
 
     public BulkImportUsersCommandHandler(
         IApplicationDbContext context,
-        IEmailService emailService,
+        IOutboxEmailProcessor outboxProcessor,
         IAuditScope auditScope,
         IAppUrlService appUrlService,
         ILogger<BulkImportUsersCommandHandler> logger)
     {
         _context = context;
-        _emailService = emailService;
+        _outboxProcessor = outboxProcessor;
         _auditScope = auditScope;
         _appUrlService = appUrlService;
         _logger = logger;
@@ -83,7 +83,24 @@ public class BulkImportUsersCommandHandler
             users.Add(user);
         }
 
+        var outboxJobs = users.Select(u =>
+        {
+            var (subject, body) = EmailTemplates.AccountActivation(
+                u.FullName, u.Email, _appUrlService.GetActivationUrl(u.ActivationToken!));
+
+            return new OutboxEmailJob
+            {
+                ToEmail = u.Email,
+                Subject = subject,
+                Body = body,
+                Status = OutboxEmailStatus.Pending,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+        }).ToList();
+
         _context.Users.AddRange(users);
+        _context.OutboxEmailJobs.AddRange(outboxJobs);
         await _context.SaveChangesAsync(cancellationToken);
 
         // ── Enrich audit log ──────────────────────────────────────────
@@ -111,49 +128,16 @@ public class BulkImportUsersCommandHandler
 
         _auditScope.Enrich(auditEntityId, details);
 
-        // ── Send activation emails (best-effort, non-blocking) ───────
-        // Dispatched asynchronously so the HTTP response returns immediately (<100ms)
-        // rather than blocking the admin for minutes over slow SMTP network roundtrips.
-        var emailJobs = users.Select(u => (
-            u.Id,
-            u.FullName,
-            u.Email,
-            ActivationUrl: _appUrlService.GetActivationUrl(u.ActivationToken!)
-        )).ToList();
-
-        _ = Task.Run(() => SendActivationEmailsAsync(emailJobs));
+        // ── Trigger durable outbox email processor ─────────────────────
+        if (outboxJobs.Count > 0)
+        {
+            _outboxProcessor.Trigger();
+        }
 
         return new BulkImportResultDto(
             CreatedCount: users.Count,
             SkippedCount: 0,
             CreatedUsers: users.Select(u => new BulkImportCreatedUserDto(u.Id, u.FullName, u.Email)).ToList());
-    }
-
-    /// <summary>
-    /// Sends activation emails in parallel batches (best-effort).
-    /// Internal so unit tests can invoke and assert directly without timing dependencies.
-    /// </summary>
-    internal async Task SendActivationEmailsAsync(
-        IReadOnlyList<(long Id, string FullName, string Email, string ActivationUrl)> emailJobs)
-    {
-        await Parallel.ForEachAsync(
-            emailJobs,
-            new ParallelOptions { MaxDegreeOfParallelism = 5 },
-            async (job, _) =>
-            {
-                try
-                {
-                    var (subject, body) = EmailTemplates.AccountActivation(
-                        job.FullName, job.Email, job.ActivationUrl);
-                    await _emailService.SendEmailAsync(job.Email, subject, body, CancellationToken.None);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex,
-                        "Activation email failed for bulk-imported user {UserId} ({Email}).",
-                        job.Id, job.Email);
-                }
-            });
     }
 
     /// <summary>

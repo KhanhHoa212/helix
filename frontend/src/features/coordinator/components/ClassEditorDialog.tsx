@@ -1,8 +1,14 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Field, Modal, Toast } from "@/components/ui";
+import { Button, Field, Modal } from "@/components/ui";
+import { ErrorState } from "@/components/common/AsyncStates";
+import Pagination from "@/components/common/Pagination";
+import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { classesApi } from "@/features/coordinator/api/classesApi";
-import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import {
+  coordinatorQueryKeys,
+  invalidateAcademicOperations,
+} from "@/features/coordinator/queryKeys";
 import type {
   ClassDetail,
   ClassInput,
@@ -21,6 +27,7 @@ interface ClassEditorDialogProps {
   courseId?: number;
   courseName?: string;
   initialCourseId?: number;
+  programId?: number;
   courseOptions?: Array<{ id: number; name: string }>;
   onClose: () => void;
   onSaved?: (classItem: ClassRecord) => void;
@@ -82,6 +89,7 @@ function ClassEditorDialogContent({
   courseId,
   courseName,
   initialCourseId,
+  programId,
   courseOptions = [],
   onClose,
   onSaved,
@@ -107,6 +115,39 @@ function ClassEditorDialogContent({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [courseSearch, setCourseSearch] = useState("");
+  const [coursePage, setCoursePage] = useState(1);
+  const [selectedCourseName, setSelectedCourseName] = useState("");
+  const loadCourses = !courseId && !classItem && courseOptions.length === 0;
+  const courses = useApiResource(
+    (signal) =>
+      coursesApi.list(
+        {
+          status: "Active",
+          programId,
+          search: courseSearch || undefined,
+          pageNumber: coursePage,
+          pageSize: 20,
+        },
+        { signal },
+      ),
+    [programId, courseSearch, coursePage],
+    {
+      queryKey: coordinatorQueryKeys.courses.list([
+        "class-editor",
+        programId,
+        courseSearch,
+        coursePage,
+      ]),
+      enabled: loadCourses,
+    },
+  );
+  const options = loadCourses
+    ? (courses.data?.items || []).map((course) => ({
+        id: course.id,
+        name: `${course.name} · ${course.programName}`,
+      }))
+    : courseOptions;
   const mentors = useApiResource(
     (signal) => classesApi.availableMentors({}, { signal }),
     [],
@@ -139,17 +180,7 @@ function ClassEditorDialogContent({
       const saved = classItem
         ? await classesApi.update(classItem.id, input)
         : await classesApi.create(input);
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.classes.all,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.courses.all,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.programs.all,
-        }),
-      ]);
+      await invalidateAcademicOperations(queryClient);
       onSaved?.(saved);
       onClose();
     } catch (submitError) {
@@ -173,7 +204,13 @@ function ClassEditorDialogContent({
             </Button>
             <Button
               disabled={
-                busy || !form.courseId || !form.name.trim() || !capacityValid
+                busy ||
+                !form.courseId ||
+                !form.name.trim() ||
+                !capacityValid ||
+                (!classItem &&
+                  Boolean(form.mentorId) &&
+                  (mentors.loading || Boolean(mentors.error)))
               }
               onClick={submit}
             >
@@ -182,6 +219,14 @@ function ClassEditorDialogContent({
           </>
         }
       >
+        {error && (
+          <p
+            role="alert"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {error}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
           <Field label="Course" required>
             {courseId ? (
@@ -191,23 +236,70 @@ function ClassEditorDialogContent({
                 readOnly
               />
             ) : (
-              <select
-                value={form.courseId}
-                disabled={Boolean(classItem)}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    courseId: event.target.value,
-                  }))
-                }
-              >
-                <option value="">Select a course</option>
-                {courseOptions.map((course) => (
-                  <option key={course.id} value={course.id}>
-                    {course.name}
-                  </option>
-                ))}
-              </select>
+              <>
+                {loadCourses && (
+                  <input
+                    aria-label="Search target courses"
+                    placeholder="Find a course…"
+                    value={courseSearch}
+                    onChange={(event) => {
+                      setCourseSearch(event.target.value);
+                      setCoursePage(1);
+                    }}
+                  />
+                )}
+                <select
+                  value={form.courseId}
+                  disabled={
+                    Boolean(classItem) || (loadCourses && courses.loading)
+                  }
+                  onChange={(event) => {
+                    setSelectedCourseName(
+                      event.target.selectedOptions[0]?.textContent || "",
+                    );
+                    setForm((current) => ({
+                      ...current,
+                      courseId: event.target.value,
+                    }));
+                  }}
+                >
+                  <option value="">Select a course</option>
+                  {form.courseId &&
+                    !options.some(
+                      (course) => String(course.id) === form.courseId,
+                    ) && (
+                      <option value={form.courseId}>
+                        {selectedCourseName || `Course ${form.courseId}`}
+                      </option>
+                    )}
+                  {options.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.name}
+                    </option>
+                  ))}
+                </select>
+                {loadCourses && courses.error && (
+                  <ErrorState error={courses.error} onRetry={courses.reload} />
+                )}
+                {loadCourses &&
+                  !courses.loading &&
+                  !courses.error &&
+                  options.length === 0 && (
+                    <p className="text-sm text-ink-muted">
+                      No active courses found. Create or restore a course first.
+                    </p>
+                  )}
+                {loadCourses && courses.data && (
+                  <Pagination
+                    page={coursePage}
+                    totalPages={courses.data.totalPages}
+                    pageSize={20}
+                    onChange={setCoursePage}
+                    hideOnSinglePage
+                    disabled={courses.refreshing}
+                  />
+                )}
+              </>
             )}
           </Field>
           <Field label="Class name" required>
@@ -224,7 +316,7 @@ function ClassEditorDialogContent({
           {classItem ? (
             <Field
               label="Mentor"
-              hint="Use the Mentor workspace to assign or reassign this relationship."
+              hint="Use Class Setup to assign or reassign the mentor."
             >
               <input
                 value={getMentorName(classItem) || "Not assigned"}
@@ -236,7 +328,7 @@ function ClassEditorDialogContent({
             <Field label="Mentor">
               <select
                 value={form.mentorId}
-                disabled={mentors.loading}
+                disabled={mentors.loading || Boolean(mentors.error)}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,
@@ -254,6 +346,9 @@ function ClassEditorDialogContent({
                   </option>
                 ))}
               </select>
+              {mentors.error && (
+                <ErrorState error={mentors.error} onRetry={mentors.reload} />
+              )}
             </Field>
           )}
           <Field
@@ -319,11 +414,6 @@ function ClassEditorDialogContent({
           ) : null}
         </div>
       </Modal>
-      {error ? (
-        <Toast tone="danger" onClose={() => setError(null)}>
-          {error}
-        </Toast>
-      ) : null}
     </>
   );
 }

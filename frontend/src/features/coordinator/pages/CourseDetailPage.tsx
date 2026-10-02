@@ -1,10 +1,19 @@
 import { useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Archive, Copy, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Button, EmptyState, Section, StatusBadge } from "@/components/ui";
+import {
+  Button,
+  EmptyState,
+  Section,
+  StatusBadge,
+  Toast,
+} from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import Breadcrumbs from "@/components/common/Breadcrumbs";
+import ActionMenu from "@/components/common/ActionMenu";
 import AcademicContextSwitcher from "@/features/coordinator/components/AcademicContextSwitcher";
 import ClassOperationalCard from "@/features/coordinator/components/ClassOperationalCard";
 import CourseDeliverySummary from "@/features/coordinator/components/CourseDeliverySummary";
@@ -13,6 +22,7 @@ import { useWorkspacePagination } from "@/features/coordinator/hooks/useWorkspac
 import { useWorkspaceSection } from "@/features/coordinator/hooks/useWorkspaceSection";
 import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
 import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
+import DuplicateCourseDialog from "@/features/coordinator/components/DuplicateCourseDialog";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { classesApi } from "@/features/coordinator/api/classesApi";
@@ -24,13 +34,22 @@ import {
   pageItems,
   useApiResource,
 } from "@/shared/hooks/useApiResource";
+import { normalizeApiError } from "@/shared/api/apiError";
+import type { FeedbackMessage } from "@/shared/types/api";
 
 export default function CourseDetailPage() {
+  const queryClient = useQueryClient();
   const { courseId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const [editingCourse, setEditingCourse] = useState(false);
   const [creatingClass, setCreatingClass] = useState(false);
+  const [duplicatingCourse, setDuplicatingCourse] = useState(false);
+  const [lifecycleAction, setLifecycleAction] = useState<
+    "archive" | "restore" | "delete" | null
+  >(null);
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const id = Number(courseId);
   const { pageNumber, pageSize, setPageNumber, setPageSize } =
     useWorkspacePagination();
@@ -62,6 +81,7 @@ export default function CourseDetailPage() {
         {
           courseId: id,
           status: "Upcoming",
+          notStartedOnly: true,
           pageNumber: 1,
           pageSize: 3,
         },
@@ -103,6 +123,49 @@ export default function CourseDetailPage() {
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   const course = resource.data;
   if (!course) return <ErrorState error={{ message: "Course not found." }} />;
+
+  const applyLifecycleAction = async () => {
+    if (!lifecycleAction || lifecycleBusy) return;
+    setLifecycleBusy(true);
+    setFeedback(null);
+    try {
+      if (lifecycleAction === "archive") {
+        await coursesApi.archive(course.id);
+      } else if (lifecycleAction === "restore") {
+        await coursesApi.restore(course.id);
+      } else {
+        await coursesApi.deletePermanently(course.id);
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: coordinatorQueryKeys.courses.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: coordinatorQueryKeys.programs.all,
+        }),
+      ]);
+
+      if (lifecycleAction === "delete") {
+        navigate(coordinatorRoutes.courses, { replace: true });
+        return;
+      }
+
+      const completedAction = lifecycleAction;
+      setLifecycleAction(null);
+      setFeedback({
+        tone: "success",
+        text:
+          completedAction === "archive"
+            ? "Course archived."
+            : "Course restored.",
+      });
+    } catch (error) {
+      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
 
   return (
     <>
@@ -165,23 +228,58 @@ export default function CourseDetailPage() {
             ) : null}
             <div className="h-4"></div>
           </div>
-          {course.status !== "Archived" ? (
-            <div className="mt-1 flex shrink-0 items-center gap-2">
-              <Button
-                variant="secondary"
-                icon={Pencil}
-                onClick={() => setEditingCourse(true)}
-              >
-                Edit course
-              </Button>
-              <Button
-                icon={Plus}
-                onClick={() => setCreatingClass(true)}
-              >
-                Create class
-              </Button>
-            </div>
-          ) : null}
+          <div className="mt-1 flex shrink-0 items-center gap-2">
+            {course.status !== "Archived" ? (
+              <>
+                <Button
+                  variant="secondary"
+                  icon={Pencil}
+                  onClick={() => setEditingCourse(true)}
+                >
+                  Edit course
+                </Button>
+                <Button icon={Plus} onClick={() => setCreatingClass(true)}>
+                  Create class
+                </Button>
+              </>
+            ) : null}
+            <ActionMenu
+              label={`Actions for ${course.name}`}
+              items={[
+                {
+                  label: "Duplicate course",
+                  icon: Copy,
+                  onSelect: () => setDuplicatingCourse(true),
+                },
+                ...(course.status !== "Archived"
+                  ? [
+                      {
+                        label: "Archive course",
+                        icon: Archive,
+                        tone: "danger" as const,
+                        onSelect: () => setLifecycleAction("archive"),
+                      },
+                    ]
+                  : [
+                      {
+                        label: "Restore course",
+                        icon: RotateCcw,
+                        onSelect: () => setLifecycleAction("restore"),
+                      },
+                    ]),
+                ...(course.classesCount === 0
+                  ? [
+                      {
+                        label: "Delete permanently",
+                        icon: Trash2,
+                        tone: "danger" as const,
+                        onSelect: () => setLifecycleAction("delete"),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
         </div>
       </div>
       <div>
@@ -212,9 +310,9 @@ export default function CourseDetailPage() {
                     <ClassOperationalCard
                       key={classItem.id}
                       classItem={classItem}
-                      to={coordinatorRoutes.class(classItem.id)}
-                      mentorTo={coordinatorRoutes.classMentor(classItem.id)}
-                      scheduleTo={coordinatorRoutes.classSchedule(classItem.id)}
+                      to={`${coordinatorRoutes.class(classItem.id)}?courseId=${course.id}`}
+                      mentorTo={`${coordinatorRoutes.classMentor(classItem.id)}?courseId=${course.id}`}
+                      scheduleTo={`${coordinatorRoutes.classSchedule(classItem.id)}?courseId=${course.id}`}
                     />
                   ))}
                 </div>
@@ -289,7 +387,58 @@ export default function CourseDetailPage() {
         courseId={course.id}
         courseName={course.name}
         onClose={() => setCreatingClass(false)}
+        onSaved={(saved) =>
+          navigate(
+            `${coordinatorRoutes.classSetup(saved.id)}?courseId=${course.id}`,
+            {
+              state: { backTo: coordinatorRoutes.course(course.id) },
+            },
+          )
+        }
       />
+      {duplicatingCourse ? (
+        <DuplicateCourseDialog
+          open
+          sourceCourse={course}
+          onClose={() => setDuplicatingCourse(false)}
+          onDuplicated={(result) =>
+            navigate(coordinatorRoutes.course(result.createdCourseId))
+          }
+        />
+      ) : null}
+      <ConfirmDialog
+        open={Boolean(lifecycleAction)}
+        title={
+          lifecycleAction === "archive"
+            ? "Archive course?"
+            : lifecycleAction === "restore"
+              ? "Restore course?"
+              : "Delete unused course permanently?"
+        }
+        description={
+          lifecycleAction === "archive"
+            ? "The course will become read-only in the workspace. Active enrollments and Upcoming or In Progress classes must be resolved first. Existing records are retained."
+            : lifecycleAction === "restore"
+              ? "The course will become active again. Its parent program must not be archived."
+              : "This permanently removes the course and cannot be undone. Only a course with no classes can be deleted."
+        }
+        confirmLabel={
+          lifecycleAction === "archive"
+            ? "Archive course"
+            : lifecycleAction === "restore"
+              ? "Restore course"
+              : "Delete permanently"
+        }
+        tone={lifecycleAction === "restore" ? "primary" : "danger"}
+        busy={lifecycleBusy}
+        onCancel={() => setLifecycleAction(null)}
+        onConfirm={applyLifecycleAction}
+      />
+      {feedback ? (
+        <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
+          {feedback.text}
+        </Toast>
+      ) : null}
     </>
   );
 }

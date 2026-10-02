@@ -95,7 +95,8 @@ public class ChangeAssignmentStatusTests
         clock.SetupGet(item => item.UtcNow).Returns(now);
 
         var realtimeMock = new Mock<INotificationRealtimeService>();
-        var handler = new ChangeAssignmentStatusCommandHandler(context.Object, currentUser.Object, clock.Object, realtimeMock.Object);
+        var handler = new ChangeAssignmentStatusCommandHandler(
+            context.Object, currentUser.Object, clock.Object, Mock.Of<IMediator>(), realtimeMock.Object);
 
         // Act
         var result = await handler.Handle(

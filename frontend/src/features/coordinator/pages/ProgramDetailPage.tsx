@@ -1,23 +1,34 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  Archive,
   CalendarClock,
   CheckCircle2,
   CircleDashed,
+  Copy,
   HelpCircle,
   Pencil,
   Plus,
+  RotateCcw,
+  Trash2,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
-import { Button, EmptyState, StatusBadge } from "@/components/ui";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Button, EmptyState, StatusBadge, Toast } from "@/components/ui";
+import ActionMenu from "@/components/common/ActionMenu";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import Breadcrumbs from "@/components/common/Breadcrumbs";
 import ProgramCourseDirectory from "@/features/coordinator/components/ProgramCourseDirectory";
 import { useWorkspacePagination } from "@/features/coordinator/hooks/useWorkspacePagination";
 import { useWorkspaceSection } from "@/features/coordinator/hooks/useWorkspaceSection";
-import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
+import {
+  AcademicEntityLink,
+  WorkspaceBackLink,
+} from "@/features/coordinator/components/AcademicNavigation";
 import ProgramEditorDialog from "@/features/coordinator/components/ProgramEditorDialog";
+import DuplicateProgramDialog from "@/features/coordinator/components/DuplicateProgramDialog";
 import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
@@ -30,11 +41,21 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
+import { normalizeApiError } from "@/shared/api/apiError";
+import type { FeedbackMessage } from "@/shared/types/api";
 
 export default function ProgramDetailPage() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { programId } = useParams();
   const [editingProgram, setEditingProgram] = useState(false);
   const [creatingCourse, setCreatingCourse] = useState(false);
+  const [duplicatingProgram, setDuplicatingProgram] = useState(false);
+  const [lifecycleAction, setLifecycleAction] = useState<
+    "archive" | "restore" | "delete" | null
+  >(null);
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const id = Number(programId);
   const { pageNumber, pageSize, setPageNumber, setPageSize } =
     useWorkspacePagination();
@@ -77,6 +98,43 @@ export default function ProgramDetailPage() {
   }
   const program = programResource.data;
   if (!program) return <ErrorState error={{ message: "Program not found." }} />;
+  const applyLifecycleAction = async () => {
+    if (!lifecycleAction || lifecycleBusy) return;
+    setLifecycleBusy(true);
+    setFeedback(null);
+    try {
+      if (lifecycleAction === "archive") {
+        await programsApi.archive(program.id);
+      } else if (lifecycleAction === "restore") {
+        await programsApi.restore(program.id);
+      } else {
+        await programsApi.deletePermanently(program.id);
+      }
+
+      await queryClient.invalidateQueries({
+        queryKey: coordinatorQueryKeys.programs.all,
+      });
+
+      if (lifecycleAction === "delete") {
+        navigate(coordinatorRoutes.programs, { replace: true });
+        return;
+      }
+
+      const completedAction = lifecycleAction;
+      setLifecycleAction(null);
+      setFeedback({
+        tone: "success",
+        text:
+          completedAction === "archive"
+            ? "Program archived."
+            : "Program restored as Draft.",
+      });
+    } catch (error) {
+      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
   const readinessIssues = program.readinessIssues ?? [];
   const visibleReadinessIssues = readinessIssues.slice(0, 3);
 
@@ -205,23 +263,58 @@ export default function ProgramDetailPage() {
               </div>
             </div>
           </div>
-          {program.status !== "Archived" ? (
-            <div className="flex shrink-0 items-center gap-2">
-              <Button
-                variant="secondary"
-                icon={Pencil}
-                onClick={() => setEditingProgram(true)}
-              >
-                Edit program
-              </Button>
-              <Button
-                icon={Plus}
-                onClick={() => setCreatingCourse(true)}
-              >
-                Create course
-              </Button>
-            </div>
-          ) : null}
+          <div className="flex shrink-0 items-center gap-2">
+            {program.status !== "Archived" ? (
+              <>
+                <Button
+                  variant="secondary"
+                  icon={Pencil}
+                  onClick={() => setEditingProgram(true)}
+                >
+                  Edit program
+                </Button>
+                <Button icon={Plus} onClick={() => setCreatingCourse(true)}>
+                  Create course
+                </Button>
+              </>
+            ) : null}
+            <ActionMenu
+              label={`Actions for ${program.name}`}
+              items={[
+                {
+                  label: "Duplicate program",
+                  icon: Copy,
+                  onSelect: () => setDuplicatingProgram(true),
+                },
+                ...(program.status !== "Archived"
+                  ? [
+                      {
+                        label: "Archive program",
+                        icon: Archive,
+                        tone: "danger" as const,
+                        onSelect: () => setLifecycleAction("archive"),
+                      },
+                    ]
+                  : [
+                      {
+                        label: "Restore as Draft",
+                        icon: RotateCcw,
+                        onSelect: () => setLifecycleAction("restore"),
+                      },
+                    ]),
+                ...(program.courses.length === 0
+                  ? [
+                      {
+                        label: "Delete permanently",
+                        icon: Trash2,
+                        tone: "danger" as const,
+                        onSelect: () => setLifecycleAction("delete"),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
         </div>
         <div className="h-6" />
       </div>
@@ -316,16 +409,10 @@ export default function ProgramDetailPage() {
                             .join(" + ");
 
                           return (
-                            <Link
+                            <AcademicEntityLink
                               key={issue.classId}
                               className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-[var(--red-200)] bg-white px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:border-[var(--red-300)] hover:bg-[var(--red-50)]"
-                              to={
-                                issue.missingMentor
-                                  ? coordinatorRoutes.classMentor(issue.classId)
-                                  : coordinatorRoutes.classSchedule(
-                                      issue.classId,
-                                    )
-                              }
+                              to={`${issue.missingMentor ? coordinatorRoutes.classMentor(issue.classId) : coordinatorRoutes.classSchedule(issue.classId)}?programId=${program.id}`}
                             >
                               <span className="truncate">
                                 {issue.className}
@@ -333,7 +420,7 @@ export default function ProgramDetailPage() {
                               <span className="shrink-0 rounded-full bg-[var(--red-100)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--red-700)]">
                                 {issueLabel}
                               </span>
-                            </Link>
+                            </AcademicEntityLink>
                           );
                         })}
                       </div>
@@ -524,12 +611,55 @@ export default function ProgramDetailPage() {
         program={program}
         onClose={() => setEditingProgram(false)}
       />
+      {duplicatingProgram ? (
+        <DuplicateProgramDialog
+          open
+          sourceProgram={program}
+          onClose={() => setDuplicatingProgram(false)}
+          onDuplicated={(result) =>
+            navigate(coordinatorRoutes.program(result.createdProgramId))
+          }
+        />
+      ) : null}
       <CourseEditorDialog
         open={creatingCourse}
         programId={program.id}
         programName={program.name}
         onClose={() => setCreatingCourse(false)}
       />
+      <ConfirmDialog
+        open={Boolean(lifecycleAction)}
+        title={
+          lifecycleAction === "archive"
+            ? "Archive program?"
+            : lifecycleAction === "restore"
+              ? "Restore program as Draft?"
+              : "Delete unused program permanently?"
+        }
+        description={
+          lifecycleAction === "archive"
+            ? "The program will become read-only. Active courses, operational classes, and active enrollments must be resolved first. Existing records are retained."
+            : lifecycleAction === "restore"
+              ? "The program will return as Draft so its structure can be reviewed before activation. Child courses remain archived."
+              : "This permanently removes the program and cannot be undone. Only a program with no courses can be deleted."
+        }
+        confirmLabel={
+          lifecycleAction === "archive"
+            ? "Archive program"
+            : lifecycleAction === "restore"
+              ? "Restore as Draft"
+              : "Delete permanently"
+        }
+        tone={lifecycleAction === "restore" ? "primary" : "danger"}
+        busy={lifecycleBusy}
+        onCancel={() => setLifecycleAction(null)}
+        onConfirm={applyLifecycleAction}
+      />
+      {feedback ? (
+        <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
+          {feedback.text}
+        </Toast>
+      ) : null}
     </>
   );
 }

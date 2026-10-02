@@ -24,7 +24,7 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IMediator mediator)
+        IMediator mediator,
         INotificationRealtimeService? realtimeService = null)
     {
         _context = context;

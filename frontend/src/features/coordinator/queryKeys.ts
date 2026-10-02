@@ -1,7 +1,10 @@
+import type { QueryClient } from "@tanstack/react-query";
+
 export const coordinatorQueryKeys = {
   all: ["coordinator"] as const,
   programs: {
     all: ["coordinator", "programs"] as const,
+    overview: ["coordinator", "programs", "operations-overview"] as const,
     list: (filters: readonly unknown[]) =>
       ["coordinator", "programs", "list", ...filters] as const,
     detail: (id: number) => ["coordinator", "programs", "detail", id] as const,
@@ -30,3 +33,11 @@ export const coordinatorQueryKeys = {
       ] as const,
   },
 } as const;
+
+/** Class/session changes affect the directory, parent summaries and timetable. */
+export async function invalidateAcademicOperations(queryClient: QueryClient) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: coordinatorQueryKeys.all }),
+    queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+  ]);
+}

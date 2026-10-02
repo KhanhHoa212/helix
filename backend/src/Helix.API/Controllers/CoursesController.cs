@@ -1,5 +1,8 @@
+using Helix.Application.Features.Courses.Commands.ArchiveCourse;
 using Helix.Application.Features.Courses.Commands.CreateCourse;
 using Helix.Application.Features.Courses.Commands.DeleteCourse;
+using Helix.Application.Features.Courses.Commands.DuplicateCourse;
+using Helix.Application.Features.Courses.Commands.RestoreCourse;
 using Helix.Application.Features.Courses.Commands.UpdateCourse;
 using Helix.Application.Features.Courses.Queries.GetCourseById;
 using Helix.Application.Features.Courses.Queries.GetCourses;
@@ -54,6 +57,25 @@ public class CoursesController : BaseApiController
         return CreatedAtAction(nameof(GetCourseById), new { id = result.Id }, result);
     }
 
+    [HttpPost("{id:long}/duplicate")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> DuplicateCourse(
+        long id,
+        [FromBody] DuplicateCourseRequest request,
+        CancellationToken cancellationToken)
+    {
+        var command = new DuplicateCourseCommand(
+            id,
+            request.TargetProgramId,
+            request.NewName,
+            request.CopyClassTemplates,
+            request.CopyWeeklySchedules,
+            request.CopyAssignments,
+            request.CopyMaterials);
+        var result = await _mediator.Send(command, cancellationToken);
+        return CreatedAtAction(nameof(GetCourseById), new { id = result.CreatedCourseId }, result);
+    }
+
     [HttpPut("{id:long}")]
     [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
     public async Task<IActionResult> UpdateCourse(
@@ -76,6 +98,31 @@ public class CoursesController : BaseApiController
     {
         var command = new DeleteCourseCommand(id);
         var result = await _mediator.Send(command, cancellationToken);
+        return Ok(new { success = result, message = "Khóa học chưa sử dụng đã được xóa vĩnh viễn." });
+    }
+
+    [HttpPost("{id:long}/archive")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> ArchiveCourse(long id, CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(new ArchiveCourseCommand(id), cancellationToken);
         return Ok(new { success = result, message = "Khóa học đã được lưu trữ (Archived)." });
     }
+
+    [HttpPost("{id:long}/restore")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator}")]
+    public async Task<IActionResult> RestoreCourse(long id, CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(new RestoreCourseCommand(id), cancellationToken);
+        return Ok(new { success = result, message = "Khóa học đã được khôi phục." });
+    }
 }
+
+public record DuplicateCourseRequest(
+    long TargetProgramId,
+    string NewName,
+    bool CopyClassTemplates,
+    bool CopyWeeklySchedules,
+    bool CopyAssignments,
+    bool CopyMaterials
+);

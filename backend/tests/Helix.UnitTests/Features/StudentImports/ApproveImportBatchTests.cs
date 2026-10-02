@@ -18,12 +18,8 @@ public class ApproveImportBatchTests
         var fixture = new StudentImportTestFixture(role);
         var batch = fixture.AddBatch(ownerId: 42);
         var row = Assert.Single(batch.Rows);
-        var dispatcher = new Mock<IStudentImportEmailDispatcher>();
-        IReadOnlyList<StudentImportActivationEmail>? emails = null;
-        dispatcher.Setup(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()))
-            .Callback<IReadOnlyList<StudentImportActivationEmail>>(jobs => emails = jobs);
 
-        await Handler(fixture, dispatcher).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
 
         var student = Assert.Single(fixture.Users, user => user.Id != fixture.Actor.Id);
         Assert.Equal(row.FullName, student.FullName);
@@ -43,10 +39,10 @@ public class ApproveImportBatchTests
         Assert.Null(row.PendingEmail);
         Assert.Same(student, row.CreatedUser);
         Assert.Equal(2, row.SourceRowNumber);
-        var email = Assert.Single(emails!);
-        Assert.Equal(student.Id, email.UserId);
-        Assert.Equal(student.Email, email.Email);
-        Assert.Equal(student.ActivationToken, email.ActivationToken);
+        var outboxJob = Assert.Single(fixture.OutboxJobs);
+        Assert.Equal(student.Email, outboxJob.ToEmail);
+        Assert.Contains(student.ActivationToken, outboxJob.Body);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Once);
         fixture.Context.VerifyGet(context => context.Enrollments, Times.Never);
     }
 
@@ -162,12 +158,8 @@ public class ApproveImportBatchTests
             FullName = "Available", Email = "available@example.com", PendingEmail = "available@example.com"
         };
         batch.Rows.Add(availableRow);
-        var dispatcher = new Mock<IStudentImportEmailDispatcher>();
-        IReadOnlyList<StudentImportActivationEmail>? emails = null;
-        dispatcher.Setup(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()))
-            .Callback<IReadOnlyList<StudentImportActivationEmail>>(jobs => emails = jobs);
 
-        await Handler(fixture, dispatcher).Handle(
+        await Handler(fixture).Handle(
             new(batch.Id, batch.UpdatedAt), CancellationToken.None);
 
         Assert.Equal(ImportBatchStatus.Approved, batch.Status);
@@ -178,8 +170,9 @@ public class ApproveImportBatchTests
         Assert.NotNull(availableRow.CreatedUser);
         Assert.Equal("available@example.com", availableRow.CreatedUser.Email);
         Assert.Equal(3, fixture.Users.Count);
-        var email = Assert.Single(emails!);
-        Assert.Equal("available@example.com", email.Email);
+        var outboxJob = Assert.Single(fixture.OutboxJobs);
+        Assert.Equal("available@example.com", outboxJob.ToEmail);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Once);
     }
 
     [Fact]
@@ -189,16 +182,16 @@ public class ApproveImportBatchTests
         var batch = fixture.AddBatch(ownerId: 42);
         var duplicateRow = batch.Rows.Single();
         fixture.Users.Add(new User { Id = 90, Email = duplicateRow.Email.ToLowerInvariant(), Status = UserStatus.Active, Role = UserRole.Student });
-        var dispatcher = new Mock<IStudentImportEmailDispatcher>();
 
-        await Handler(fixture, dispatcher).Handle(
+        await Handler(fixture).Handle(
             new(batch.Id, batch.UpdatedAt), CancellationToken.None);
 
         Assert.Equal(ImportBatchStatus.Approved, batch.Status);
         Assert.Null(duplicateRow.CreatedUserId);
         Assert.Null(duplicateRow.PendingEmail);
         Assert.Equal(2, fixture.Users.Count);
-        dispatcher.Verify(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()), Times.Never);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
     }
 
     [Fact]
@@ -206,14 +199,13 @@ public class ApproveImportBatchTests
     {
         var fixture = new StudentImportTestFixture(UserRole.Coordinator);
         var batch = fixture.AddBatch(ownerId: 42);
-        var dispatcher = new Mock<IStudentImportEmailDispatcher>();
         fixture.Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DbUpdateConcurrencyException("Another reviewer won."));
 
-        await Assert.ThrowsAnyAsync<ConflictException>(() => Handler(fixture, dispatcher).Handle(
+        await Assert.ThrowsAnyAsync<ConflictException>(() => Handler(fixture).Handle(
             new(batch.Id, batch.UpdatedAt), CancellationToken.None));
 
-        dispatcher.Verify(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()), Times.Never);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
     }
 
     [Fact]
@@ -221,14 +213,13 @@ public class ApproveImportBatchTests
     {
         var fixture = new StudentImportTestFixture(UserRole.Coordinator);
         var batch = fixture.AddBatch(ownerId: 42);
-        var dispatcher = new Mock<IStudentImportEmailDispatcher>();
         fixture.Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DbUpdateException("Database unavailable."));
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => Handler(fixture, dispatcher).Handle(
+        await Assert.ThrowsAsync<DbUpdateException>(() => Handler(fixture).Handle(
             new(batch.Id, batch.UpdatedAt), CancellationToken.None));
 
-        dispatcher.Verify(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()), Times.Never);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
     }
 
     [Fact]
@@ -236,7 +227,6 @@ public class ApproveImportBatchTests
     {
         var fixture = new StudentImportTestFixture(UserRole.Coordinator);
         var batch = fixture.AddBatch(ownerId: 42);
-        var dispatcher = new Mock<IStudentImportEmailDispatcher>();
         var committed = false;
         fixture.Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .Callback(() =>
@@ -245,12 +235,13 @@ public class ApproveImportBatchTests
                 Assert.False(string.IsNullOrWhiteSpace(fixture.AuditScope.Current.Details));
                 committed = true;
             }).ReturnsAsync(1);
-        dispatcher.Setup(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()))
+        fixture.OutboxProcessor.Setup(processor => processor.Trigger())
             .Callback(() => Assert.True(committed));
 
-        await Handler(fixture, dispatcher).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
 
-        dispatcher.Verify(service => service.Queue(It.IsAny<IReadOnlyList<StudentImportActivationEmail>>()), Times.Once);
+        Assert.Single(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Once);
     }
 
     [Fact]
@@ -264,15 +255,12 @@ public class ApproveImportBatchTests
         var outboxJob = Assert.Single(fixture.OutboxJobs);
         Assert.Equal("student10@example.com", outboxJob.ToEmail);
         Assert.Equal(OutboxEmailStatus.Pending, outboxJob.Status);
-        Assert.Contains("first-login?token=", outboxJob.Body);
+        Assert.Contains("auth/setup-password?token=", outboxJob.Body);
         Assert.Equal(0, outboxJob.RetryCount);
         fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Once);
     }
 
-    private static ApproveImportBatchCommandHandler Handler(
-        StudentImportTestFixture fixture,
-        Mock<IStudentImportEmailDispatcher>? dispatcher = null) => new(
-            fixture.Context.Object, fixture.CurrentUser.Object, fixture.Clock.Object, fixture.AuditScope,
-            (dispatcher ?? new Mock<IStudentImportEmailDispatcher>()).Object,
-            fixture.UrlService.Object, fixture.OutboxProcessor.Object);
+    private static ApproveImportBatchCommandHandler Handler(StudentImportTestFixture fixture) => new(
+        fixture.Context.Object, fixture.CurrentUser.Object, fixture.Clock.Object, fixture.AuditScope,
+        fixture.UrlService.Object, fixture.OutboxProcessor.Object);
 }

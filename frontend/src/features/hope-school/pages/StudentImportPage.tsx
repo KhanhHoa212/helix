@@ -180,7 +180,7 @@ export default function StudentImportPage() {
     try {
       const batch = await submit.mutateAsync(payload.current);
       toast.success("Student list successfully submitted for review!");
-      navigate(`/hope-school/import/history/${batch.id}`, { replace: true });
+      navigate(`/hope-school-rep/import/history/${batch.id}`, { replace: true });
     } catch (cause) {
       setError(cause);
     } finally {
@@ -227,7 +227,7 @@ export default function StudentImportPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
-            to="/hope-school/import/history"
+            to="/hope-school-rep/import/history"
             className={buttonClassName({ variant: "secondary" })}
           >
             <History size={16} />

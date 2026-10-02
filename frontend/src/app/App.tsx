@@ -615,7 +615,7 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/hope-school"
+        path="/hope-school-rep"
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school">
             <HopeSchoolDashboardPage />
@@ -623,7 +623,7 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/hope-school/import"
+        path="/hope-school-rep/import"
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school-import">
             <StudentImportPage />
@@ -631,7 +631,7 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/hope-school/import/history"
+        path="/hope-school-rep/import/history"
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school-import-history">
             <ImportHistoryPage />
@@ -639,29 +639,45 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/hope-school/import/history/:id"
+        path="/hope-school-rep/import/history/:id"
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school-import-detail">
             <ImportBatchDetailPage />
           </Guarded>
         }
       />
-      {/* Aliases supporting /hope-school-representative path */}
+      {/* Aliases supporting legacy /hope-school and /hope-school-representative paths */}
+      <Route
+        path="/hope-school"
+        element={<Navigate to="/hope-school-rep" replace />}
+      />
+      <Route
+        path="/hope-school/import"
+        element={<Navigate to="/hope-school-rep/import" replace />}
+      />
+      <Route
+        path="/hope-school/import/history"
+        element={<Navigate to="/hope-school-rep/import/history" replace />}
+      />
+      <Route
+        path="/hope-school/import/history/:id"
+        element={<Navigate to="/hope-school-rep/import/history/:id" replace />}
+      />
       <Route
         path="/hope-school-representative"
-        element={<Navigate to="/hope-school" replace />}
+        element={<Navigate to="/hope-school-rep" replace />}
       />
       <Route
         path="/hope-school-representative/import"
-        element={<Navigate to="/hope-school/import" replace />}
+        element={<Navigate to="/hope-school-rep/import" replace />}
       />
       <Route
         path="/hope-school-representative/import/history"
-        element={<Navigate to="/hope-school/import/history" replace />}
+        element={<Navigate to="/hope-school-rep/import/history" replace />}
       />
       <Route
         path="/hope-school-representative/import/history/:id"
-        element={<Navigate to="/hope-school/import/history/:id" replace />}
+        element={<Navigate to="/hope-school-rep/import/history/:id" replace />}
       />
       <Route
         path="*"

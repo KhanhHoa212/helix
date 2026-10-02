@@ -99,7 +99,7 @@ export default function ImportBatchListView({
         <div className="flex flex-wrap items-center gap-2.5">
           {!review && (
             <Link
-              to="/hope-school/import"
+              to="/hope-school-rep/import"
               className={buttonClassName({ variant: "primary" })}
             >
               <Plus size={16} />
@@ -174,7 +174,7 @@ export default function ImportBatchListView({
                     Reset filters
                   </Button>
                 ) : !review ? (
-                  <Link to="/hope-school/import" className={buttonClassName()}>
+                  <Link to="/hope-school-rep/import" className={buttonClassName()}>
                     Upload student roster
                   </Link>
                 ) : undefined

@@ -44,15 +44,29 @@ public class SmtpEmailService : IEmailService
                 "SMTP email is not configured. Fill Smtp__* in backend/.env (see backend/.env.example).");
         }
 
+        var senderEmail = !string.IsNullOrWhiteSpace(_options.FromEmail) && !_options.FromEmail.EndsWith("@helix.local", StringComparison.OrdinalIgnoreCase)
+            ? _options.FromEmail
+            : (!string.IsNullOrWhiteSpace(_options.Username) && _options.Username.Contains('@') ? _options.Username : _options.FromEmail);
+
+        var senderDomain = senderEmail.Contains('@') ? senderEmail.Split('@').Last() : "helix.edu.vn";
+
         var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(_options.FromName, _options.FromEmail));
+        message.From.Add(new MailboxAddress(_options.FromName, senderEmail));
         message.To.Add(MailboxAddress.Parse(to.Trim()));
         message.Subject = subject ?? string.Empty;
         message.Body = new TextPart("html") { Text = body ?? string.Empty };
 
+        message.MessageId = $"{Guid.NewGuid():N}@{senderDomain}";
+        message.Headers.Add("Auto-Submitted", "auto-generated");
+        message.Headers.Add("X-Mailer", "HELIX Platform");
+        message.Headers.Add("X-Auto-Response-Suppress", "All");
+        message.Headers.Add("List-Unsubscribe", $"<mailto:support@{senderDomain}>");
+        message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+
         try
         {
             using var client = new SmtpClient { Timeout = _options.TimeoutSeconds * 1000 };
+            client.CheckCertificateRevocation = _options.CheckCertificateRevocation;
             await client.ConnectAsync(
                 _options.Host,
                 _options.Port,

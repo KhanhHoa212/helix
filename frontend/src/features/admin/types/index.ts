@@ -38,7 +38,7 @@ export interface UserSummary {
 export interface CreateUserInput {
   fullName: string;
   email: string;
-  password: string;
+  password?: string | null;
   role: UserRole;
   phone?: string | null;
 }
@@ -111,7 +111,7 @@ export interface GetUsersParams extends PaginationParams {
 export interface CreateUserRequest {
   fullName: string;
   email: string;
-  password: string;
+  password?: string | null;
   role: UserRole;
   phone?: string | null;
 }

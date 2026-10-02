@@ -88,6 +88,9 @@ builder.Services.AddForwardedHeadersPolicy(builder.Configuration);
 builder.Services.AddRateLimitingPolicy(builder.Configuration);
 builder.Services.AddSwaggerConfiguration();
 
+builder.Services.AddSignalR();
+builder.Services.AddScoped<Helix.Application.Contracts.Services.INotificationRealtimeService, Helix.API.Services.NotificationRealtimeService>();
+
 var app = builder.Build();
 
 // Must be FIRST: resolves the real client IP before any middleware/handler reads it.
@@ -134,6 +137,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications");
 
 app.Run();
 

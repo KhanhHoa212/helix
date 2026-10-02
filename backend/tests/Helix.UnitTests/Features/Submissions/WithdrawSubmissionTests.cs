@@ -5,7 +5,6 @@ using Helix.Application.Features.Submissions.Commands.WithdrawSubmission;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
-using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace Helix.UnitTests.Features.Submissions;
@@ -51,13 +50,16 @@ public class WithdrawSubmissionTests
     public async Task Handle_BeforeDeadline_RemovesCurrentContentAndStorageObject()
     {
         var fixture = CreateFixture(new DateTime(2026, 9, 12, 0, 0, 0, DateTimeKind.Utc));
+        var cleanup = new List<AssignmentFileDeletion>();
+        fixture.Context.SetupGet(c => c.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(cleanup).Object);
 
         var result = await fixture.Handler.Handle(new WithdrawSubmissionCommand(5, Version), CancellationToken.None);
 
         Assert.Equal(SubmissionStatus.NotSubmitted, result.Status);
         Assert.Null(fixture.Submission.TextResponse);
         Assert.Empty(fixture.Submission.Files);
-        fixture.Storage.Verify(service => service.DeleteFileAsync("submissions/answer.pdf", CancellationToken.None), Times.Once);
+        Assert.Equal("submissions/answer.pdf", Assert.Single(cleanup).StorageKey);
+        fixture.Storage.Verify(service => service.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -109,11 +111,10 @@ public class WithdrawSubmissionTests
         clock.SetupGet(item => item.UtcNow).Returns(now);
         var storage = new Mock<IFileStorageService>();
         storage.Setup(service => service.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        var logger = new Mock<ILogger<WithdrawSubmissionCommandHandler>>();
         return new Fixture(
             submission,
             storage,
-            new WithdrawSubmissionCommandHandler(context.Object, currentUser.Object, clock.Object, storage.Object, logger.Object), context);
+            new WithdrawSubmissionCommandHandler(context.Object, currentUser.Object, clock.Object), context);
     }
 
     private sealed record Fixture(

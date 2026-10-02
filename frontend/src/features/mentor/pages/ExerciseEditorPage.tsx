@@ -249,6 +249,7 @@ function Editor({
   const [showSource, setShowSource] = useState(false);
   const [confirmReload, setConfirmReload] = useState(false);
   const [message, setMessage] = useState("");
+  const [syncError, setSyncError] = useState(false);
   const [previewValues, setPreviewValues] = useState<Record<string, string>>(
     {},
   );
@@ -266,7 +267,9 @@ function Editor({
   function change(next: ExerciseDraft) {
     setDraft(next);
     setDirty(true);
-    setMessage("");
+    if (!syncError) {
+      setMessage("");
+    }
   }
   function update(changes: Partial<ExerciseQuestion>) {
     change({
@@ -301,16 +304,12 @@ function Editor({
     setSelected(draft.questions.length);
   }
   async function save() {
-    if (busy || readOnly) return;
+    if (busy || readOnly || syncError) return;
     setBusy(true);
     setMessage("");
     try {
       await exercisesApi.save(data.assignmentId, baseVersion!, draft, false);
-      const refreshed = await onSaved();
-      setBaseVersion(refreshed.updatedAt);
-      setDraft(refreshed.draft);
       setDirty(false);
-      toast.success("Questions saved. Publish from Assignments when ready.");
     } catch (error) {
       const normalized = normalizeApiError(error);
       setMessage(
@@ -326,6 +325,24 @@ function Editor({
           ),
         ].join("\n"),
       );
+      setBusy(false);
+      return;
+    }
+
+    try {
+      const refreshed = await onSaved();
+      setBaseVersion(refreshed.updatedAt);
+      setDraft(refreshed.draft);
+      setSyncError(false);
+      toast.success("Questions saved. Publish from Assignments when ready.");
+    } catch {
+      setSyncError(true);
+      setMessage(
+        "Questions saved to server, but refreshing the latest status failed. Your current questions are preserved. Click 'Reload saved version' to sync before making further edits.",
+      );
+      toast.warning(
+        "Questions saved to server, but refreshing status failed. Please reload to sync.",
+      );
     } finally {
       setBusy(false);
     }
@@ -339,8 +356,10 @@ function Editor({
       setBaseVersion(refreshed.updatedAt);
       setSelected(0);
       setDirty(false);
+      setSyncError(false);
       setMessage("");
       setConfirmReload(false);
+      toast.success("Editor synchronized with latest saved version.");
     } catch (error) {
       setMessage(normalizeApiError(error).message);
       setConfirmReload(false);
@@ -428,13 +447,36 @@ function Editor({
           <Button
             icon={Save}
             variant="secondary"
-            disabled={busy || readOnly}
+            disabled={busy || readOnly || syncError}
             onClick={() => void save()}
           >
             Save questions
           </Button>
         </div>
       </div>
+      {syncError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <div>
+            <strong>Saved to server, but status refresh failed.</strong>
+            <p className="mt-0.5">
+              Your edits were stored on the server. Please reload before saving
+              again to ensure you have the latest version.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              dirty ? setConfirmReload(true) : void reloadDraft()
+            }
+            disabled={busy}
+          >
+            Reload to sync
+          </Button>
+        </div>
+      )}
       {needsManualQuestions && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <strong>

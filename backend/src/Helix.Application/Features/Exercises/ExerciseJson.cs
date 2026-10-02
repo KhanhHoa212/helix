@@ -12,6 +12,9 @@ public static class ExerciseJson
         ?? throw new InvalidOperationException("Stored exercise data is empty.");
     public static IReadOnlyList<ExtractedExercisePage> Pages(string? json) =>
         json is null ? [] : Read<List<ExtractedExercisePage>>(json);
-    public static ExerciseDraftDto Draft(string? json) =>
-        json is null ? new([], [], "") : Read<ExerciseDraftDto>(json);
+    public static ExerciseDraftDto Draft(string? json)
+    {
+        var draft = json is null ? new ExerciseDraftDto([], [], "") : Read<ExerciseDraftDto>(json);
+        return draft with { ReviewedPages = draft.ReviewedPages ?? [], CoverageNotes = draft.CoverageNotes ?? "" };
+    }
 }

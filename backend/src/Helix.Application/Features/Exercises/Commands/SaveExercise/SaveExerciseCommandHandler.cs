@@ -19,7 +19,12 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
         var pages = ExerciseJson.Pages(exercise.PagesJson);
         // Keep teacher-entered weighting when it totals the assignment score; otherwise
         // distribute the score automatically so a valid worksheet needs no points setup.
-        var draft = request.Approve ? ExerciseRules.BalancePoints(request.Draft, assignment.MaxScore) : request.Draft;
+        var inputDraft = request.Draft with
+        {
+            ReviewedPages = request.Draft.ReviewedPages ?? [],
+            CoverageNotes = request.Draft.CoverageNotes ?? ""
+        };
+        var draft = request.Approve ? ExerciseRules.BalancePoints(inputDraft, assignment.MaxScore) : inputDraft;
         var oldImages = exercise.QuestionImagesJson is null ? [] : ExerciseJson.Read<Dictionary<string, string>>(exercise.QuestionImagesJson).Values.ToList();
         var newImages = new Dictionary<string, string>();
         if (request.Approve)

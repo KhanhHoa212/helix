@@ -32,6 +32,11 @@ public class GetAssessmentsQueryHandler : IRequestHandler<GetAssessmentsQuery, P
             query = query.Where(a => a.Status == request.Status.Value);
         }
 
+        if (request.ProgramId.HasValue)
+        {
+            query = query.Where(a => a.ProgramId == request.ProgramId.Value);
+        }
+
         var total = await query.CountAsync(cancellationToken);
 
         var items = await query
@@ -43,7 +48,10 @@ public class GetAssessmentsQueryHandler : IRequestHandler<GetAssessmentsQuery, P
                 a.TimeLimitMinutes, a.MaxAttempts,
                 a.AssessmentQuestions.Count,
                 a.Purpose != AssessmentPurpose.Placement && a.IsStaged,
-                a.CreatedAt, a.UpdatedAt))
+                a.CreatedAt, a.UpdatedAt,
+                null, null,
+                a.ProgramId,
+                a.Program != null ? a.Program.Name : null))
             .ToListAsync(cancellationToken);
 
         return new PagedResponse<AssessmentDto> { Items = items, PageNumber = page, PageSize = size, TotalCount = total };

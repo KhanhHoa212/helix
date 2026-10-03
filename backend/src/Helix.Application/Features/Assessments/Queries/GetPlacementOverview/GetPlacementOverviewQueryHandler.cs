@@ -33,6 +33,14 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
                 u.FullName.ToLower().Contains(term) || u.Email.ToLower().Contains(term));
         }
 
+        if (request.ProgramId.HasValue)
+        {
+            var pid = request.ProgramId.Value;
+            studentsQuery = studentsQuery.Where(u =>
+                _context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active && e.Class.Course.ProgramId == pid)
+                || _context.AssessmentAttempts.Any(t => t.StudentId == u.Id && t.Assessment.ProgramId == pid));
+        }
+
         var students = await studentsQuery
             .Select(u => new { u.Id, u.FullName, u.Email })
             .OrderBy(u => u.FullName)
@@ -44,9 +52,16 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         }
 
         var studentIds = students.Select(s => s.Id).ToList();
-        var attempts = await _context.AssessmentAttempts.AsNoTracking()
+        var attemptsQuery = _context.AssessmentAttempts.AsNoTracking()
             .Where(t => studentIds.Contains(t.StudentId)
-                && t.Assessment.Purpose == AssessmentPurpose.Placement)
+                && t.Assessment.Purpose == AssessmentPurpose.Placement);
+
+        if (request.ProgramId.HasValue)
+        {
+            attemptsQuery = attemptsQuery.Where(t => t.Assessment.ProgramId == request.ProgramId.Value);
+        }
+
+        var attempts = await attemptsQuery
             .Select(t => new
             {
                 t.Id,

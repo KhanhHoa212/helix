@@ -48,4 +48,5 @@ public record GetPlacementOverviewQuery(
     string? Search = null,
     PlacementProgressStatus? Status = null,
     int PageNumber = 1,
-    int PageSize = 20) : IRequest<PlacementOverviewResponse>;
+    int PageSize = 20,
+    long? ProgramId = null) : IRequest<PlacementOverviewResponse>;

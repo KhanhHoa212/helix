@@ -9,4 +9,5 @@ public record GetAssessmentsQuery(
     AssessmentPurpose? Purpose,
     AssessmentStatus? Status,
     int PageNumber = 1,
-    int PageSize = 20) : IRequest<PagedResponse<AssessmentDto>>;
+    int PageSize = 20,
+    long? ProgramId = null) : IRequest<PagedResponse<AssessmentDto>>;

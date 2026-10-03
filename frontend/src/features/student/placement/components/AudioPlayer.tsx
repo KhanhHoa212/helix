@@ -29,7 +29,7 @@ export function AudioPlayer({ questionId, attemptId, allowedPlays }: AudioPlayer
       requestAnimationFrame(() => audioRef.current?.play().catch(() => undefined))
     },
     onError: (error: unknown) => {
-      toast.error(getApiErrorMessage(error, 'Không tải được file nghe.'))
+      toast.error(getApiErrorMessage(error, 'Failed to load audio.'))
     },
   })
 
@@ -63,7 +63,7 @@ export function AudioPlayer({ questionId, attemptId, allowedPlays }: AudioPlayer
             ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
             : 'bg-sky-600 hover:bg-sky-700 text-white'
         )}
-        title={limitReached ? 'Đã hết lượt nghe' : 'Nghe đoạn audio'}
+        title={limitReached ? 'Play limit reached' : 'Listen to audio clip'}
       >
         {urlMutation.isPending ? (
           <Loader2 className="w-5 h-5 animate-spin" />
@@ -73,14 +73,14 @@ export function AudioPlayer({ questionId, attemptId, allowedPlays }: AudioPlayer
       </button>
       <div className="flex-1 min-w-0 text-xs text-slate-600">
         {limitReached ? (
-          <span>Đã hết {allowedPlays} lượt nghe cho câu này.</span>
+          <span>Reached {allowedPlays} play limit for this question.</span>
         ) : allowedPlays > 0 ? (
           <span>
-            Bấm để nghe (còn <strong>{allowedPlays - plays}</strong>/{allowedPlays} lượt).
-            Nghe kỹ trước khi chọn đáp án.
+            Click to listen (<strong>{allowedPlays - plays}</strong>/{allowedPlays} plays remaining).
+            Listen carefully before choosing your answer.
           </span>
         ) : (
-          <span>Bấm để nghe đoạn audio, có thể nghe lại nhiều lần.</span>
+          <span>Click to listen to audio clip (unlimited plays).</span>
         )}
       </div>
       {url && (

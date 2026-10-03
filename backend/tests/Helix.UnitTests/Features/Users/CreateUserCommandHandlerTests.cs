@@ -18,17 +18,29 @@ public class CreateUserCommandHandlerTests
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<IIdentityService> _identityMock = new();
     private readonly Mock<IEmailService> _emailMock = new();
+    private readonly Mock<IAppUrlService> _appUrlMock = new();
+    private readonly Mock<IOutboxEmailProcessor> _outboxMock = new();
+    private readonly Mock<IDateTimeService> _clockMock = new();
     private readonly CreateUserCommandHandler _handler;
 
     public CreateUserCommandHandlerTests()
     {
-        _handler = new CreateUserCommandHandler(
+        _clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
+        _appUrlMock.Setup(u => u.GetActivationUrl(It.IsAny<string>()))
+            .Returns<string>(token => $"https://app.helix.edu.vn/auth/setup-password?token={token}");
+        _handler = CreateHandler();
+    }
+
+    private CreateUserCommandHandler CreateHandler(IAuditScope? auditScope = null) =>
+        new(
             _contextMock.Object,
             _identityMock.Object,
             _emailMock.Object,
-            Mock.Of<IAuditScope>(),
-            Mock.Of<ILogger<CreateUserCommandHandler>>());
-    }
+            auditScope ?? Mock.Of<IAuditScope>(),
+            Mock.Of<ILogger<CreateUserCommandHandler>>(),
+            _appUrlMock.Object,
+            _outboxMock.Object,
+            _clockMock.Object);
 
     [Fact]
     public async Task Handle_WithValidCommand_CreatesActiveUserWithHashedPassword()
@@ -79,8 +91,7 @@ public class CreateUserCommandHandlerTests
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
         var scope = new AuditScope { Current = new AuditLog() };
-        var handler = new CreateUserCommandHandler(
-            _contextMock.Object, _identityMock.Object, _emailMock.Object, scope, Mock.Of<ILogger<CreateUserCommandHandler>>());
+        var handler = CreateHandler(scope);
 
         // Act
         var result = await handler.Handle(
@@ -147,12 +158,7 @@ public class CreateUserCommandHandlerTests
             .ReturnsAsync(1)
             .ThrowsAsync(new InvalidOperationException("audit store down"));
         _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
-        var handler = new CreateUserCommandHandler(
-            _contextMock.Object,
-            _identityMock.Object,
-            _emailMock.Object,
-            new AuditScope { Current = new AuditLog() },
-            Mock.Of<ILogger<CreateUserCommandHandler>>());
+        var handler = CreateHandler(new AuditScope { Current = new AuditLog() });
 
         // Act
         var result = await handler.Handle(

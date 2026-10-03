@@ -95,12 +95,34 @@ async function mockApi(page, role, authenticated = true) {
       });
     if (url.pathname === "/api/auth/logout")
       return route.fulfill({ json: { message: "Signed out." } });
+    if (url.pathname === "/api/coordinatordashboard")
+      return route.fulfill({
+        json: {
+          asOfUtc: "2026-10-02T08:00:00Z",
+          weekStart: "2026-09-28",
+          weekEnd: "2026-10-04",
+          activeProgramsCount: 0,
+          draftProgramsCount: 0,
+          operationalClassesCount: 0,
+          assignedClassesCount: 0,
+          classesNeedingSetupCount: 0,
+          sessionsThisWeek: 0,
+          sessionsToday: 0,
+          activeEnrollmentSeats: 0,
+          weeklyActivity: Array.from({ length: 7 }, (_, day) => ({
+            date: day < 3 ? `2026-09-${28 + day}` : `2026-10-0${day - 2}`,
+            sessions: 0,
+          })),
+          enrollmentByProgram: [],
+          programs: [],
+          attention: [],
+        },
+      });
     if (url.pathname === "/api/learningprofiles/me")
       return route.fulfill({
         json: {
           id: 1,
           studentId: 1,
-          preferredSchedule: '["Evening"]',
           learningGoals: "",
           selfAssessedLevel: "Beginner",
           targetSkills: "[1]",
@@ -203,6 +225,7 @@ try {
     "/coordinator/courses/1/classes",
     "/coordinator/classes",
     "/coordinator/classes/1",
+    "/coordinator/classes/1/setup",
     "/coordinator/classes/1/sessions",
     "/coordinator/classes/1/schedule",
     "/coordinator/classes/1/mentor",

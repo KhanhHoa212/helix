@@ -5,6 +5,7 @@ using Helix.Application.Features.Assignments.Commands.ChangeAssignmentStatus;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
+using MediatR;
 using Moq;
 
 namespace Helix.UnitTests.Features.Assignments;
@@ -41,7 +42,8 @@ public class ChangeAssignmentStatusTests
         var clock = new Mock<IDateTimeService>();
         clock.SetupGet(item => item.UtcNow).Returns(now);
         var handler = new ChangeAssignmentStatusCommandHandler(
-            context.Object, currentUser.Object, clock.Object, Mock.Of<INotificationRealtimeService>());
+            context.Object, currentUser.Object, clock.Object,
+            Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>());
 
         var exception = await Record.ExceptionAsync(() => handler.Handle(
             new ChangeAssignmentStatusCommand(assignment.Id, AssignmentStatus.Published, version),
@@ -95,7 +97,8 @@ public class ChangeAssignmentStatusTests
         clock.SetupGet(item => item.UtcNow).Returns(now);
 
         var realtimeMock = new Mock<INotificationRealtimeService>();
-        var handler = new ChangeAssignmentStatusCommandHandler(context.Object, currentUser.Object, clock.Object, realtimeMock.Object);
+        var handler = new ChangeAssignmentStatusCommandHandler(
+            context.Object, currentUser.Object, clock.Object, Mock.Of<IMediator>(), realtimeMock.Object);
 
         // Act
         var result = await handler.Handle(

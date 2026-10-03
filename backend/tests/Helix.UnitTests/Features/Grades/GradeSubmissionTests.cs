@@ -7,11 +7,50 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
 using Moq;
+using Microsoft.EntityFrameworkCore;
 
 namespace Helix.UnitTests.Features.Grades;
 
 public class GradeSubmissionTests
 {
+    [Theory]
+    [InlineData(SubmissionStatus.Graded)]
+    [InlineData(SubmissionStatus.Returned)]
+    public async Task Regrade_UnchangedSubmissionStatus_AdvancesConcurrencyVersion(SubmissionStatus status)
+    {
+        var fixture = CreateFixture(withCurrentGrade: true, status: status);
+        var originalVersion = fixture.Submission.UpdatedAt;
+
+        await fixture.CreateGradeHandler().Handle(new GradeSubmissionCommand(
+            1, 90, "Corrected score", "Marking correction", originalVersion), CancellationToken.None);
+
+        Assert.Equal(status, fixture.Submission.Status);
+        Assert.NotEqual(originalVersion, fixture.Submission.UpdatedAt);
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateGradeHandler().Handle(
+            new GradeSubmissionCommand(1, 70, "Stale edit", "Another correction", originalVersion), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Grade_DatabaseFailure_IsNotMisreportedAsConflict()
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateException("database failure"));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => fixture.CreateGradeHandler().Handle(
+            new GradeSubmissionCommand(1, 80, "Reviewed", null, fixture.Submission.UpdatedAt), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Grade_ConcurrentSave_IsReportedAsConflict()
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException());
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateGradeHandler().Handle(
+            new GradeSubmissionCommand(1, 80, "Reviewed", null, fixture.Submission.UpdatedAt), CancellationToken.None));
+    }
     [Fact]
     public void Validate_WhenFeedbackIsEmpty_IsInvalid()
     {

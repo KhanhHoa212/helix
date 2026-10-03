@@ -8,7 +8,9 @@ export function AcademicEntityLink(props: ComponentProps<typeof Link>) {
   return (
     <Link
       {...props}
-      state={{ backTo: `${location.pathname}${location.search}` }}
+      state={{
+        backTo: `${location.pathname}${location.search}${location.hash}`,
+      }}
     />
   );
 }
@@ -22,12 +24,12 @@ export function WorkspaceBackLink() {
       : null;
   if (
     typeof backTo !== "string" ||
-    !/^\/coordinator\/(programs|courses|classes)(\/\d+)?(\?[^#]*)?$/.test(
+    !/^\/coordinator\/(programs|courses|classes)(\/\d+(\/(setup|sessions|schedule|mentor|students))?)?(\?[^#]*)?(#[a-z-]+)?$/.test(
       backTo,
     )
   )
     return null;
-  const pathname = backTo.split("?")[0];
+  const pathname = backTo.split(/[?#]/)[0];
   if (pathname === location.pathname) return null;
   const label = /^\/coordinator\/programs\/\d+$/.test(pathname)
     ? "Back to program"

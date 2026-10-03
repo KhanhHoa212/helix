@@ -2,7 +2,6 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Programs.Commands.DeleteProgram;
 using Helix.Domain.Entities;
-using Helix.Domain.Enums;
 using MockQueryable.Moq;
 using Moq;
 
@@ -12,126 +11,54 @@ using Program = Helix.Domain.Entities.Program;
 
 public class DeleteProgramCommandHandlerTests
 {
-    private readonly Mock<IApplicationDbContext> _contextMock = new();
+    private readonly Mock<IApplicationDbContext> _context = new();
 
     [Fact]
-    public async Task Handle_WhenProgramExistsAndNoConflicts_SetsStatusArchivedAndReturnsTrue()
+    public async Task Handle_WhenProgramHasNoCourses_RemovesProgram()
     {
-        // Arrange
-        var program = new Program
-        {
-            Id = 12,
-            Name = "Program To Archive",
-            Status = ProgramStatus.Active
-        };
+        var program = new Program { Id = 12, Name = "Unused program" };
+        ConfigureContext(program);
+        var handler = new DeleteProgramCommandHandler(_context.Object);
 
-        var programsMock = new List<Program> { program }.BuildMockDbSet();
-        var enrollmentsMock = new List<Enrollment>().BuildMockDbSet();
-        var classesMock = new List<Class>().BuildMockDbSet();
-        var coursesMock = new List<Course>().BuildMockDbSet();
+        var result = await handler.Handle(new DeleteProgramCommand(program.Id), CancellationToken.None);
 
-        _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollmentsMock.Object);
-        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
-        _contextMock.Setup(c => c.Courses).Returns(coursesMock.Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(1);
-
-        var handler = new DeleteProgramCommandHandler(_contextMock.Object);
-        var command = new DeleteProgramCommand(12);
-
-        // Act
-        var result = await handler.Handle(command, CancellationToken.None);
-
-        // Assert
         Assert.True(result);
-        Assert.Equal(ProgramStatus.Archived, program.Status);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _context.Verify(item => item.Programs.Remove(program), Times.Once);
+        _context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenProgramHasAnyCourse_ThrowsConflictException()
+    {
+        var program = new Program { Id = 12, Name = "Used program" };
+        ConfigureContext(program, [new Course { Id = 25, ProgramId = program.Id }]);
+        var handler = new DeleteProgramCommandHandler(_context.Object);
+
+        await Assert.ThrowsAsync<ConflictException>(
+            () => handler.Handle(new DeleteProgramCommand(program.Id), CancellationToken.None));
+
+        _context.Verify(item => item.Programs.Remove(It.IsAny<Program>()), Times.Never);
+        _context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task Handle_WhenProgramDoesNotExist_ThrowsNotFoundException()
     {
-        // Arrange
-        var programsMock = new List<Program>().BuildMockDbSet();
-        _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
+        ConfigureContext();
+        var handler = new DeleteProgramCommandHandler(_context.Object);
 
-        var handler = new DeleteProgramCommandHandler(_contextMock.Object);
-        var command = new DeleteProgramCommand(999);
-
-        // Act & Assert
-        await Assert.ThrowsAsync<NotFoundException>(() => handler.Handle(command, CancellationToken.None));
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => handler.Handle(new DeleteProgramCommand(999), CancellationToken.None));
     }
 
-    [Fact]
-    public async Task Handle_WhenActiveStudentsExist_ThrowsConflictException()
+    private void ConfigureContext(
+        Program? program = null,
+        IReadOnlyCollection<Course>? courses = null)
     {
-        // Arrange
-        var program = new Program { Id = 1, Status = ProgramStatus.Active };
-        var course = new Course { Id = 10, ProgramId = 1, Status = CourseStatus.Archived };
-        var targetClass = new Class { Id = 100, CourseId = 10, Course = course, Status = ClassStatus.Completed };
-        var enrollment = new Enrollment { Id = 1000, ClassId = 100, Class = targetClass, Status = EnrollmentStatus.Active };
-
-        var programsMock = new List<Program> { program }.BuildMockDbSet();
-        var enrollmentsMock = new List<Enrollment> { enrollment }.BuildMockDbSet();
-
-        _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollmentsMock.Object);
-
-        var handler = new DeleteProgramCommandHandler(_contextMock.Object);
-        var command = new DeleteProgramCommand(1);
-
-        // Act & Assert
-        var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
-        Assert.Contains("học viên đang theo học", ex.Message);
-    }
-
-    [Fact]
-    public async Task Handle_WhenActiveClassesExist_ThrowsConflictException()
-    {
-        // Arrange
-        var program = new Program { Id = 1, Status = ProgramStatus.Active };
-        var course = new Course { Id = 10, ProgramId = 1 };
-        var activeClass = new Class { Id = 100, CourseId = 10, Course = course, Status = ClassStatus.InProgress };
-
-        var programsMock = new List<Program> { program }.BuildMockDbSet();
-        var enrollmentsMock = new List<Enrollment>().BuildMockDbSet();
-        var classesMock = new List<Class> { activeClass }.BuildMockDbSet();
-
-        _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollmentsMock.Object);
-        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
-
-        var handler = new DeleteProgramCommandHandler(_contextMock.Object);
-        var command = new DeleteProgramCommand(1);
-
-        // Act & Assert
-        var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
-        Assert.Contains("vẫn còn lớp học đang mở hoặc đang trong quá trình giảng dạy", ex.Message);
-    }
-
-    [Fact]
-    public async Task Handle_WhenActiveCoursesExist_ThrowsConflictException()
-    {
-        // Arrange
-        var program = new Program { Id = 1, Status = ProgramStatus.Active };
-        var activeCourse = new Course { Id = 10, ProgramId = 1, Status = CourseStatus.Active };
-
-        var programsMock = new List<Program> { program }.BuildMockDbSet();
-        var enrollmentsMock = new List<Enrollment>().BuildMockDbSet();
-        var classesMock = new List<Class>().BuildMockDbSet();
-        var coursesMock = new List<Course> { activeCourse }.BuildMockDbSet();
-
-        _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
-        _contextMock.Setup(c => c.Enrollments).Returns(enrollmentsMock.Object);
-        _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
-        _contextMock.Setup(c => c.Courses).Returns(coursesMock.Object);
-
-        var handler = new DeleteProgramCommandHandler(_contextMock.Object);
-        var command = new DeleteProgramCommand(1);
-
-        // Act & Assert
-        var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
-        Assert.Contains("vẫn còn khóa học trực thuộc đang hoạt động", ex.Message);
+        var programs = program == null ? new List<Program>() : [program];
+        _context.SetupGet(item => item.Programs).Returns(programs.BuildMockDbSet().Object);
+        _context.SetupGet(item => item.Courses)
+            .Returns((courses ?? []).AsQueryable().BuildMockDbSet().Object);
+        _context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
     }
 }

@@ -35,6 +35,8 @@ public class Assignment : BaseEntity
 
     public long CreatedBy { get; set; }
 
+    public virtual AssignmentExercise? Exercise { get; set; }
+
     // Navigation properties
     public virtual Class Class { get; set; } = null!;
 

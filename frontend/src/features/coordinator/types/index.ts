@@ -1,4 +1,5 @@
 import type { PaginationParams } from "@/shared/types/api";
+export type { CoordinatorOverview } from "./dashboard";
 
 export type ProgramStatus = "Draft" | "Active" | "Completed" | "Archived";
 export type CourseStatus = "Active" | "Archived";
@@ -26,6 +27,25 @@ export interface Program {
   updatedAt: string;
 }
 
+export interface DuplicateProgramInput {
+  newName: string;
+  copyCourses: boolean;
+  copyClassTemplates: boolean;
+  copyWeeklySchedules: boolean;
+  copyAssignments: boolean;
+  copyMaterials: boolean;
+}
+
+export interface DuplicateProgramResult {
+  createdProgramId: number;
+  createdName: string;
+  coursesCreatedCount: number;
+  classesCreatedCount: number;
+  weeklySchedulesCopiedCount: number;
+  assignmentsCopiedCount: number;
+  materialsCopiedCount: number;
+}
+
 export interface Course {
   id: number;
   programId: number;
@@ -47,6 +67,25 @@ export interface Course {
   operationalClassesCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface DuplicateCourseInput {
+  targetProgramId: number;
+  newName: string;
+  copyClassTemplates: boolean;
+  copyWeeklySchedules: boolean;
+  copyAssignments: boolean;
+  copyMaterials: boolean;
+}
+
+export interface DuplicateCourseResult {
+  createdCourseId: number;
+  createdName: string;
+  targetProgramId: number;
+  classesCreatedCount: number;
+  weeklySchedulesCopiedCount: number;
+  assignmentsCopiedCount: number;
+  materialsCopiedCount: number;
 }
 
 export interface ClassScheduleSlot {
@@ -301,6 +340,7 @@ export type ProgramInput = Omit<
 export type CourseInput = Omit<
   Course,
   | "id"
+  | "status"
   | "programName"
   | "classesCount"
   | "totalCapacity"

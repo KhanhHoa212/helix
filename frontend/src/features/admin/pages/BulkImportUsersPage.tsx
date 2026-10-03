@@ -203,7 +203,7 @@ export default function BulkImportUsersPage() {
 
       {/* Active Processing Modal Overlay */}
       {confirmMutation.isPending && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in duration-200">
           <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl space-y-4 text-center">
             <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
               <div className="absolute inset-0 rounded-full border-4 border-brand-200 animate-ping opacity-25" />

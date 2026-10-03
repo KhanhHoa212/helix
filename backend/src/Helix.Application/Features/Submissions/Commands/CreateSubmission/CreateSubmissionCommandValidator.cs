@@ -10,8 +10,12 @@ public class CreateSubmissionCommandValidator : AbstractValidator<CreateSubmissi
         RuleFor(command => command.AssignmentId).GreaterThan(0);
         RuleFor(command => command.IdempotencyKey).NotEmpty();
         RuleFor(command => command)
-            .Must(command => !string.IsNullOrWhiteSpace(command.TextResponse) || command.Files.Count > 0)
+            .Must(command => command.ExerciseAnswers is not null || !string.IsNullOrWhiteSpace(command.TextResponse) || command.Files.Count > 0)
             .WithMessage("A text response or at least one file is required.");
+        RuleFor(command => command.ExerciseAnswers)
+            .Must(answers => answers is null || answers.Count <= 200 && answers.All(a =>
+                a is not null && a.QuestionId is not null && a.QuestionId.Length <= 64 && a.Value is not null && a.Value.Length <= 20000))
+            .WithMessage("Invalid or excessive exercise answers.");
         RuleForEach(command => command.Files).ChildRules(file =>
         {
             file.RuleFor(item => item.FileName).NotEmpty().MaximumLength(255);

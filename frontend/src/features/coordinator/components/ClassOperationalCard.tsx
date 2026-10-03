@@ -1,5 +1,4 @@
 import { ArrowRight, CalendarClock } from "lucide-react";
-import { Link } from "react-router-dom";
 import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
 import { StatusBadge } from "@/components/ui";
 import {
@@ -68,12 +67,12 @@ export default function ClassOperationalCard({
         <div className="mb-2 text-xs font-semibold text-ink-subtle">Mentor</div>
         <MentorIdentity name={classItem.mentorName} />
         {!classItem.mentorId && mentorTo ? (
-          <Link
+          <AcademicEntityLink
             className="mt-2 inline-flex text-xs font-bold text-amber-800 hover:underline"
             to={mentorTo}
           >
             Assign mentor
-          </Link>
+          </AcademicEntityLink>
         ) : null}
       </div>
 
@@ -96,12 +95,12 @@ export default function ClassOperationalCard({
           slots={scheduleSlots}
         />
         {!hasSchedule && scheduleTo ? (
-          <Link
+          <AcademicEntityLink
             className="mt-2 inline-flex text-xs font-bold text-amber-800 hover:underline"
             to={scheduleTo}
           >
             Configure schedule
-          </Link>
+          </AcademicEntityLink>
         ) : null}
         <div className="mt-3 flex items-start gap-2 text-sm">
           <CalendarClock

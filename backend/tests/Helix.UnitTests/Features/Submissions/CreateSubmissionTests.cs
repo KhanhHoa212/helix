@@ -13,6 +13,54 @@ namespace Helix.UnitTests.Features.Submissions;
 public class CreateSubmissionTests
 {
     private static readonly Guid RequestKey = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    [Theory]
+    [InlineData("closed")]
+    [InlineData("deadline")]
+    [InlineData("file-limit")]
+    public async Task Handle_AssignmentPolicyChangesDuringUpload_RejectsAndCleansNewFiles(string change)
+    {
+        var fixture = CreateFixture();
+        var assignment = fixture.Context.Object.Assignments.Single();
+        fixture.Storage.Setup(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                if (change == "closed") assignment.Status = AssignmentStatus.Closed;
+                if (change == "deadline") assignment.Deadline = new DateTimeOffset(fixture.Clock.Object.UtcNow);
+                if (change == "file-limit") assignment.MaxSubmissionFiles = 1;
+                return "submissions/new-file.pdf";
+            });
+        var files = new List<SubmissionUpload> { new(new MemoryStream([1]), "one.pdf", "application/pdf", 1) };
+        if (change == "file-limit") files.Add(new(new MemoryStream([2]), "two.pdf", "application/pdf", 1));
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(
+            new(1, null, files, RequestKey), CancellationToken.None));
+
+        Assert.Empty(fixture.Submissions);
+        fixture.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        fixture.Storage.Verify(s => s.DeleteFileAsync("submissions/new-file.pdf", CancellationToken.None), Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public async Task Handle_EnrollmentEndsDuringUpload_RejectsAndCleansNewFile()
+    {
+        var fixture = CreateFixture();
+        fixture.Storage.Setup(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                fixture.Context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment>()).Object);
+                return "submissions/new-file.pdf";
+            });
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => fixture.CreateHandler().Handle(
+            new(1, null, [new(new MemoryStream([1]), "one.pdf", "application/pdf", 1)], RequestKey), CancellationToken.None));
+
+        Assert.Empty(fixture.Submissions);
+        fixture.Storage.Verify(s => s.DeleteFileAsync("submissions/new-file.pdf", CancellationToken.None), Times.Once);
+    }
+
     [Fact]
     public void Validate_WhenNoTextOrFile_IsInvalid()
     {
@@ -184,7 +232,7 @@ public class CreateSubmissionTests
         var exception = await Record.ExceptionAsync(() =>
             fixture.CreateHandler().Handle(command, CancellationToken.None));
 
-        Assert.IsType<ConflictException>(exception);
+        Assert.IsType<DbUpdateException>(exception);
         fixture.Storage.Verify(service => service.DeleteFileAsync(
             "submissions/file.pdf", CancellationToken.None), Times.Once);
     }
@@ -224,6 +272,9 @@ public class CreateSubmissionTests
         context.SetupGet(item => item.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment> { enrollment }).Object);
         context.SetupGet(item => item.Submissions).Returns(MockDbSetFactory.Create(submissions).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        context.Setup(c => c.ExecuteSubmissionAsync(It.IsAny<long>(), It.IsAny<long>(),
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((long _, long _, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
 
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);

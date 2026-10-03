@@ -23,6 +23,8 @@ import {
   ChevronRight,
   ScrollText,
   type LucideIcon,
+  ClipboardList,
+  Bot,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import { useQuery } from "@tanstack/react-query";
@@ -30,6 +32,7 @@ import { notificationsApi } from "@/features/notifications/api/notificationsApi"
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UserRole } from "@/features/auth/types";
+import { StudentLearningProfileGate } from "@/features/student/components/LearningProfileDialog";
 import { cn } from "@/shared/utils/cn";
 
 type PortalKey = "admin" | "coordinator" | "mentor" | "student" | "hope-school";
@@ -89,6 +92,25 @@ const navByRole: Record<PortalKey, NavItem[]> = {
       label: "Sessions",
       icon: CalendarDays,
     },
+    {
+      to: "/coordinator/assessments",
+      label: "Placement test",
+      icon: ClipboardList,
+      children: [
+        {
+          to: "/coordinator/assessments",
+          label: "Manage tests",
+          icon: ClipboardList,
+          description: "Create tests, configure question bank, and publish",
+        },
+        {
+          to: "/coordinator/assessments/results",
+          label: "Placement results",
+          icon: ClipboardCheck,
+          description: "View student scores and CEFR level placements",
+        },
+      ],
+    },
   ],
   mentor: [
     { to: "/mentor", label: "Overview", icon: LayoutDashboard },
@@ -137,12 +159,26 @@ const roleKeys: Record<UserRole, PortalKey> = {
   HopeSchoolRepresentative: "hope-school",
 };
 
-export default function AppShell({ children }: { children: ReactNode }) {
+export default function AppShell({
+  children,
+  containedContent = false,
+}: {
+  children: ReactNode;
+  containedContent?: boolean;
+}) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, role: accountRole, logout, getDefaultRouteForRole } = useAuth();
   const role: PortalKey = accountRole ? roleKeys[accountRole] : "student";
-  const nav = useMemo(() => navByRole[role], [role]);
+  const nav = useMemo(
+    () => [
+      ...navByRole[role],
+      ...(role === "student"
+        ? [{ to: "/student/ai", label: "AI Practice", icon: Bot }]
+        : []),
+    ],
+    [role],
+  );
   const initials = (user?.fullName || user?.email || "User")
     .split(/\s+/)
     .map((part) => part[0])
@@ -220,10 +256,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [roleMenu, role]);
 
   return (
-    <div className="min-h-screen bg-canvas">
-      <header className="sticky top-0 z-[60] border-b border-line bg-white/[0.98]">
+    <div
+      className={cn(
+        "bg-canvas",
+        containedContent
+          ? "flex h-dvh flex-col overflow-hidden"
+          : "min-h-screen",
+      )}
+    >
+      <header className="sticky top-0 z-[60] shrink-0 border-b border-line bg-white/[0.98]">
         <div className="relative h-1 bg-brand-600 after:block after:h-1 after:w-[94px] after:bg-accent-600 after:content-['']" />
-        <div className="mx-auto flex h-[74px] w-full max-w-[min(1530px,100vw)] items-center gap-6 px-[clamp(20px,3vw,48px)] max-xl:gap-[15px] max-xl:px-[22px] max-[1080px]:h-[66px]">
+        <div className="mx-auto flex h-[74px] w-full max-w-[min(1530px,100vw)] items-center gap-6 px-[clamp(20px,3vw,48px)] max-xl:gap-[15px] max-xl:px-[22px] max-[1080px]:h-[66px] max-[400px]:gap-2 max-[400px]:px-3">
           <button
             className="hidden h-[38px] w-[38px] place-items-center border-0 bg-transparent text-brand-900 max-[1080px]:grid"
             onClick={() => setMobileOpen((v) => !v)}
@@ -313,7 +356,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
                             <NavLink
                               key={child.to}
                               to={child.to}
-                              end={child.to === "/hope-school-rep/import"}
+                              end={
+                                child.to === "/hope-school-rep/import" ||
+                                child.to === "/coordinator/assessments"
+                              }
                               className={cn(
                                 "group/item flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-xs no-underline transition-colors hover:bg-brand-50/80",
                                 isChildActive
@@ -369,29 +415,25 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="ml-auto flex min-w-0 items-center gap-[7px]">
-            <button
-              className={cn(
-                "flex min-h-[38px] min-w-32 items-center gap-2 rounded-[3px] border border-line bg-surface-muted px-[9px] pl-[11px] text-xs text-ink-muted hover:border-brand-500 hover:bg-brand-50 hover:text-brand-900 max-xl:w-[39px] max-xl:min-w-[39px] max-xl:justify-center max-xl:p-0 max-xl:[&>kbd]:hidden max-xl:[&>span]:hidden",
-                searchOpen && "border-brand-500 bg-brand-50 text-brand-900",
-              )}
-              type="button"
-              onClick={() => setSearchOpen((v) => !v)}
-              aria-label="Search"
-              disabled={role === "coordinator"}
-              title={
-                role === "coordinator"
-                  ? "Use search in Programs, Courses or Classes. Global search is not available yet."
-                  : undefined
-              }
-              aria-expanded={searchOpen}
-              aria-controls="global-search"
-            >
-              <Search size={18} />
-              <span>Search</span>
-              <kbd className="ml-auto rounded-sm border border-line-dark bg-white px-[5px] py-0.5 font-sans text-[10px] leading-[1.2] text-ink-subtle">
-                Ctrl K
-              </kbd>
-            </button>
+            {role !== "coordinator" && (
+              <button
+                className={cn(
+                  "flex min-h-[38px] min-w-32 items-center gap-2 rounded-[3px] border border-line bg-surface-muted px-[9px] pl-[11px] text-xs text-ink-muted hover:border-brand-500 hover:bg-brand-50 hover:text-brand-900 max-xl:w-[39px] max-xl:min-w-[39px] max-xl:justify-center max-xl:p-0 max-xl:[&>kbd]:hidden max-xl:[&>span]:hidden",
+                  searchOpen && "border-brand-500 bg-brand-50 text-brand-900",
+                )}
+                type="button"
+                onClick={() => setSearchOpen((v) => !v)}
+                aria-label="Search"
+                aria-expanded={searchOpen}
+                aria-controls="global-search"
+              >
+                <Search size={18} />
+                <span>Search</span>
+                <kbd className="ml-auto rounded-sm border border-line-dark bg-white px-[5px] py-0.5 font-sans text-[10px] leading-[1.2] text-ink-subtle">
+                  Ctrl K
+                </kbd>
+              </button>
+            )}
             <button
               className="relative grid h-[39px] w-[39px] place-items-center rounded-[3px] border border-transparent bg-transparent text-ink-muted hover:bg-brand-50 hover:text-brand-800 cursor-pointer"
               onClick={() => navigateShared("/notifications")}
@@ -539,7 +581,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
                         <NavLink
                           key={child.to}
                           to={child.to}
-                          end={child.to === "/hope-school-rep/import"}
+                          end={
+                            child.to === "/hope-school-rep/import" ||
+                            child.to === "/coordinator/assessments"
+                          }
                           onClick={() => setMobileOpen(false)}
                           className={({ isActive }) =>
                             cn(
@@ -624,8 +669,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      <div className="min-h-screen">
-        <main className="w-full px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[38px] max-[1080px]:pt-7 max-md:px-4 max-md:pb-[90px]">
+      <div className={containedContent ? "min-h-0 flex-1" : "min-h-screen"}>
+        <main
+          className={
+            containedContent
+              ? "h-full min-h-0 w-full"
+              : "w-full px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[38px] max-[1080px]:pt-7 max-md:px-4 max-md:pb-[90px]"
+          }
+        >
           {children}
         </main>
       </div>
@@ -654,6 +705,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
       ) : null}
+
+      {accountRole === "Student" ? <StudentLearningProfileGate /> : null}
     </div>
   );
 }

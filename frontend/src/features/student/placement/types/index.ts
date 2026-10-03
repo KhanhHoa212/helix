@@ -6,21 +6,21 @@ export type CourseLevel = 'Beginner' | 'Elementary' | 'Intermediate'
 export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'
 
 export const CEFR_LABEL: Record<CefrLevel, string> = {
-  A1: 'A1 · Mới bắt đầu',
-  A2: 'A2 · Sơ cấp',
-  B1: 'B1 · Trung cấp',
-  B2: 'B2 · Trung cao cấp',
-  C1: 'C1 · Cao cấp',
-  C2: 'C2 · Thành thạo',
+  A1: 'A1 · Beginner',
+  A2: 'A2 · Elementary',
+  B1: 'B1 · Intermediate',
+  B2: 'B2 · Upper-Intermediate',
+  C1: 'C1 · Advanced',
+  C2: 'C2 · Proficient',
 }
 
 export const CEFR_DESCRIPTION: Record<CefrLevel, string> = {
-  A1: 'Hiểu và dùng được các mẫu câu đơn giản hằng ngày.',
-  A2: 'Giao tiếp được trong các tình huống quen thuộc, đơn giản.',
-  B1: 'Xử lý được hầu hết tình huống thường gặp, trình bày ý kiến cơ bản.',
-  B2: 'Giao tiếp trôi chảy, hiểu ý chính của văn bản phức tạp.',
-  C1: 'Dùng tiếng Anh linh hoạt trong học tập và công việc.',
-  C2: 'Gần như thành thạo như người bản ngữ.',
+  A1: 'Can understand and use familiar everyday expressions and very basic phrases.',
+  A2: 'Can communicate in simple and routine tasks on familiar topics.',
+  B1: 'Can deal with most situations likely to arise and express opinions.',
+  B2: 'Can interact with a degree of fluency and understand complex text.',
+  C1: 'Can use language flexibly and effectively for social, academic and professional purposes.',
+  C2: 'Can understand virtually everything heard or read with native-like ease.',
 }
 
 export interface ActiveAssessment {

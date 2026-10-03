@@ -68,7 +68,9 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
         foreach (var refreshToken in activeTokens)
         {
             refreshToken.IsRevoked = true;
-            refreshToken.RevokedReason = "Password reset";
+            // Phải nằm trong ck_refresh_tokens_revoked_reason
+            // ('logout','rotated','compromised','expired') và MaxLength(20).
+            refreshToken.RevokedReason = "compromised";
             refreshToken.RevokedAt = DateTimeOffset.UtcNow;
         }
 

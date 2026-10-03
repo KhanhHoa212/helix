@@ -76,6 +76,58 @@ public class RefreshSessionCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenTokenAlreadyRevoked_RevokesAllActiveTokensForUser()
+    {
+        // Arrange - attacker tries to use an already revoked token, while user has an active token
+        var revokedToken = new RefreshToken
+        {
+            Id = 1,
+            UserId = 10,
+            Token = "compromised-token",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
+            IsRevoked = true,
+            RevokedReason = "rotated"
+        };
+        var activeToken = new RefreshToken
+        {
+            Id = 2,
+            UserId = 10,
+            Token = "legitimate-active-token",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(7),
+            IsRevoked = false
+        };
+        var otherUserToken = new RefreshToken
+        {
+            Id = 3,
+            UserId = 99,
+            Token = "other-user-token",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(7),
+            IsRevoked = false
+        };
+
+        var tokens = new List<RefreshToken> { revokedToken, activeToken, otherUserToken }.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var handler = CreateHandler();
+        var command = new RefreshSessionCommand("compromised-token", "127.0.0.1", "AttackerAgent");
+
+        // Act & Assert
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        // Legitimate active token of user 10 must be revoked.
+        // Reason must stay inside ck_refresh_tokens_revoked_reason + MaxLength(20).
+        Assert.True(activeToken.IsRevoked);
+        Assert.Equal("compromised", activeToken.RevokedReason);
+        Assert.NotNull(activeToken.RevokedAt);
+
+        // Other user's token must remain untouched
+        Assert.False(otherUserToken.IsRevoked);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_WhenTokenExpired_RevokesWithExpiredReasonAndThrowsUnauthorizedAccessException()
     {
         // Arrange - token expired 10 minutes ago

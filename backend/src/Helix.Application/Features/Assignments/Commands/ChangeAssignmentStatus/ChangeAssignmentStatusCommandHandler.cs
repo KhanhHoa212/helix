@@ -18,14 +18,14 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IMediator _mediator;
-    private readonly INotificationRealtimeService? _realtimeService;
+    private readonly INotificationRealtimeService _realtimeService;
 
     public ChangeAssignmentStatusCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
         IMediator mediator,
-        INotificationRealtimeService? realtimeService = null)
+        INotificationRealtimeService realtimeService)
     {
         _context = context;
         _currentUser = currentUser;
@@ -121,7 +121,7 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
             throw new ConflictException("The assignment was changed by another request. Refresh and try again.", exception);
         }
 
-        if (_realtimeService != null && studentIds.Count > 0)
+        if (studentIds.Count > 0)
         {
             await _realtimeService.PushNotificationsAsync(studentIds, new Helix.Application.Features.Notifications.DTOs.NotificationDto
             {

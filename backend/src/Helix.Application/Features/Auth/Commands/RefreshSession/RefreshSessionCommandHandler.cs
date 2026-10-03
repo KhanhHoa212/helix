@@ -37,9 +37,29 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             throw new UnauthorizedAccessException("Phiên đăng nhập không tồn tại hoặc không hợp lệ.");
         }
 
-        // Detect reuse attack
+        // Detect reuse attack (RFC 6819 §5.2.2.3: if an already revoked token is used,
+        // it indicates a replay/compromise attack. Revoke entire token family for this user.)
         if (storedToken.IsRevoked)
         {
+            var activeTokens = await _context.RefreshTokens
+                .Where(rt => rt.UserId == storedToken.UserId && !rt.IsRevoked)
+                .ToListAsync(cancellationToken);
+
+            if (activeTokens.Count > 0)
+            {
+                var now = DateTimeOffset.UtcNow;
+                foreach (var token in activeTokens)
+                {
+                    token.IsRevoked = true;
+                    token.RevokedAt = now;
+                    // Phải nằm trong ck_refresh_tokens_revoked_reason
+                    // ('logout','rotated','compromised','expired') và MaxLength(20).
+                    token.RevokedReason = "compromised";
+                }
+
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
             throw new UnauthorizedAccessException("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.");
         }
 

@@ -61,9 +61,11 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
                 user.FullName, user.Email, resetUrl);
 
             await _emailService.SendEmailAsync(user.Email, subject, body, cancellationToken);
+            // Security: never log the reset URL/token — whoever reads the logs
+            // could take over the account within the 15-minute window (BR-02).
             _logger.LogInformation(
-                "Password reset link generated for user {UserId} ({Email}): {ResetUrl}",
-                user.Id, user.Email, resetUrl);
+                "Password reset link generated for user {UserId} ({Email}). Expires at {ExpiresAt}.",
+                user.Id, user.Email, expiresAt);
         }
         catch (Exception ex)
         {

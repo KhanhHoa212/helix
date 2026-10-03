@@ -15,6 +15,15 @@ using Program = Helix.Domain.Entities.Program;
 public class AssignMentorToClassCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
+    private readonly Mock<INotificationRealtimeService> _realtimeMock = new();
+
+    public AssignMentorToClassCommandHandlerTests()
+    {
+        _contextMock.Setup(c => c.Notifications).Returns(new List<Notification>().BuildMockDbSet().Object);
+    }
+
+    private AssignMentorToClassCommandHandler CreateHandler(INotificationRealtimeService? realtime = null) =>
+        new(_contextMock.Object, realtime ?? _realtimeMock.Object);
 
     [Fact]
     public async Task Handle_WithValidActiveMentor_AssignsMentorAndReturnsDto()
@@ -49,7 +58,7 @@ public class AssignMentorToClassCommandHandlerTests
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
 
-        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object);
+        var handler = CreateHandler();
         var command = new AssignMentorToClassCommand(10, 50);
 
         // Act
@@ -83,7 +92,7 @@ public class AssignMentorToClassCommandHandlerTests
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
         _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
 
-        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object);
+        var handler = CreateHandler();
         var command = new AssignMentorToClassCommand(10, 60);
 
         // Act & Assert
@@ -109,7 +118,7 @@ public class AssignMentorToClassCommandHandlerTests
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
         _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
 
-        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object);
+        var handler = CreateHandler();
         var command = new AssignMentorToClassCommand(10, 70);
 
         // Act & Assert
@@ -130,7 +139,7 @@ public class AssignMentorToClassCommandHandlerTests
         var classesMock = new List<Class> { targetClass }.BuildMockDbSet();
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
 
-        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object);
+        var handler = CreateHandler();
         var command = new AssignMentorToClassCommand(10, 50);
 
         // Act & Assert
@@ -193,7 +202,7 @@ public class AssignMentorToClassCommandHandlerTests
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
 
-        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object);
+        var handler = CreateHandler();
         var command = new AssignMentorToClassCommand(10, 50);
 
         // Act
@@ -259,7 +268,7 @@ public class AssignMentorToClassCommandHandlerTests
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
         _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
 
-        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object);
+        var handler = CreateHandler();
         var command = new AssignMentorToClassCommand(10, 50);
 
         // Act & Assert
@@ -307,7 +316,7 @@ public class AssignMentorToClassCommandHandlerTests
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var realtimeMock = new Mock<INotificationRealtimeService>();
-        var handler = new AssignMentorToClassCommandHandler(_contextMock.Object, realtimeMock.Object);
+        var handler = CreateHandler(realtimeMock.Object);
         var command = new AssignMentorToClassCommand(10, 50);
 
         // Act

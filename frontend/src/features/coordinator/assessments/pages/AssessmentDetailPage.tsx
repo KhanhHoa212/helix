@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowLeft, ArrowUp, Pencil, Plus, Send, AlertCircle, RotateCcw, CheckCircle2, Headphones, Upload, XCircle } from 'lucide-react'
-import { Button, Card, ConfirmDialog, Input } from '@/components/ui'
+import { ArrowDown, ArrowLeft, ArrowUp, Pencil, Plus, Send, AlertCircle, RotateCcw, CheckCircle2, Headphones, XCircle, Trash2 } from 'lucide-react'
+import { Button, Card, ConfirmDialog, Input, Modal } from '@/components/ui'
 import { assessmentAdminApi } from '../api/assessmentAdminApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import { cn } from '@/shared/utils/cn'
@@ -17,6 +17,7 @@ interface OptionDraft {
 }
 
 export function AssessmentDetailPage() {
+  const navigate = useNavigate()
   const { assessmentId } = useParams<{ assessmentId: string }>()
   const id = Number(assessmentId)
   const queryClient = useQueryClient()
@@ -24,6 +25,7 @@ export function AssessmentDetailPage() {
   const [showSettings, setShowSettings] = useState(false)
   const [editingQuestionId, setEditingQuestionId] = useState<number | null>(null)
   const [confirmPublish, setConfirmPublish] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [deactivateTarget, setDeactivateTarget] = useState<AdminQuestionDto | null>(null)
   const [settingsTitle, setSettingsTitle] = useState('')
   const [settingsDescription, setSettingsDescription] = useState('')
@@ -60,7 +62,7 @@ export function AssessmentDetailPage() {
   })
 
   const skillName = (skillId: number) =>
-    skillAreas?.find((s) => s.id === skillId)?.name ?? `Kỹ năng ${skillId}`
+    skillAreas?.find((s) => s.id === skillId)?.name ?? `Skill ${skillId}`
 
   const skillsQuery = useQuery({
     queryKey: ['skill-areas'],
@@ -90,7 +92,7 @@ export function AssessmentDetailPage() {
         options: options.map((o) => ({ content: o.content, isCorrect: o.isCorrect })),
       }),
     onSuccess: () => {
-      toast.success('Đã thêm câu hỏi.')
+      toast.success('Question added successfully.')
       setShowAdd(false)
       setContent('')
       setAudioKey('')
@@ -102,7 +104,7 @@ export function AssessmentDetailPage() {
       ])
       invalidate()
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Thêm câu hỏi thất bại.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Failed to add question.')),
   })
 
   const updateMutation = useMutation({
@@ -128,25 +130,25 @@ export function AssessmentDetailPage() {
       })
     },
     onSuccess: () => {
-      toast.success('Đã cập nhật câu hỏi.')
+      toast.success('Question updated successfully.')
       setShowAdd(false)
       setEditingQuestionId(null)
       invalidate()
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Cập nhật câu hỏi thất bại.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Failed to update question.')),
   })
 
   const deactivateMutation = useMutation({
     mutationFn: (question: AdminQuestionDto) =>
       assessmentAdminApi.deactivateQuestion(question.questionId, detailQuery.data!.updatedAt),
     onSuccess: () => {
-      toast.success('Đã ngừng sử dụng câu hỏi.')
+      toast.success('Question deactivated.')
       setDeactivateTarget(null)
       invalidate()
     },
     onError: (e: unknown) => {
       setDeactivateTarget(null)
-      toast.error(getApiErrorMessage(e, 'Không thể ngừng sử dụng câu hỏi.'))
+      toast.error(getApiErrorMessage(e, 'Unable to deactivate question.'))
     },
   })
 
@@ -154,10 +156,10 @@ export function AssessmentDetailPage() {
     mutationFn: (questionIds: number[]) =>
       assessmentAdminApi.reorderQuestions(id, questionIds, detailQuery.data!.updatedAt),
     onSuccess: () => {
-      toast.success('Đã cập nhật thứ tự câu hỏi.')
+      toast.success('Question order updated.')
       invalidate()
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Không thể đổi thứ tự câu hỏi.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Unable to reorder questions.')),
   })
 
   const handleAudioFile = async (file: File | undefined) => {
@@ -166,9 +168,9 @@ export function AssessmentDetailPage() {
     try {
       const res = await assessmentAdminApi.uploadAudio(file)
       setAudioKey(res.storageKey)
-      toast.success('Đã tải file nghe lên.')
+      toast.success('Audio file uploaded.')
     } catch (e: unknown) {
-      toast.error(getApiErrorMessage(e, 'Tải file nghe thất bại (mp3/wav/m4a/ogg, tối đa 10MB).'))
+      toast.error(getApiErrorMessage(e, 'Failed to upload audio (mp3/wav/m4a/ogg, max 10MB).'))
     } finally {
       setUploading(false)
     }
@@ -177,13 +179,13 @@ export function AssessmentDetailPage() {
   const publishMutation = useMutation({
     mutationFn: (expectedUpdatedAt: string) => assessmentAdminApi.publish(id, expectedUpdatedAt),
     onSuccess: () => {
-      toast.success('Đã xuất bản đề thi.')
+      toast.success('Assessment published successfully.')
       setConfirmPublish(false)
       invalidate()
     },
     onError: (e: unknown) => {
       setConfirmPublish(false)
-      toast.error(getApiErrorMessage(e, 'Xuất bản thất bại.'))
+      toast.error(getApiErrorMessage(e, 'Publish failed.'))
     },
   })
 
@@ -200,11 +202,24 @@ export function AssessmentDetailPage() {
       expectedUpdatedAt: detailQuery.data!.updatedAt,
     }),
     onSuccess: () => {
-      toast.success('Đã cập nhật cấu hình đề.')
+      toast.success('Assessment settings updated.')
       setShowSettings(false)
       invalidate()
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Cập nhật cấu hình thất bại.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Failed to update settings.')),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: () => assessmentAdminApi.delete(id),
+    onSuccess: () => {
+      toast.success('Assessment deleted.')
+      queryClient.invalidateQueries({ queryKey: ['coord-assessments'] })
+      navigate(assessmentRoutes.list)
+    },
+    onError: (e: unknown) => {
+      setConfirmDelete(false)
+      toast.error(getApiErrorMessage(e, 'Failed to delete assessment.'))
+    },
   })
 
   const setOption = (index: number, patch: Partial<OptionDraft>) =>
@@ -287,9 +302,9 @@ export function AssessmentDetailPage() {
 
   const publishChecks = detailQuery.data
     ? [
-        { label: 'Có ít nhất một câu hỏi', valid: detailQuery.data.questions.length > 0 },
+        { label: 'Has at least one question', valid: detailQuery.data.questions.length > 0 },
         {
-          label: 'Mỗi câu có ít nhất hai lựa chọn và đáp án hợp lệ',
+          label: 'Each question has at least two options and a valid answer',
           valid: detailQuery.data.questions.every((question) =>
             question.options.length >= 2
               && question.options.every((option) => option.content.trim().length > 0)
@@ -298,7 +313,7 @@ export function AssessmentDetailPage() {
                 || question.options.filter((option) => option.isCorrect === true).length === 1)),
         },
         {
-          label: 'Mỗi câu đã được gắn kỹ năng',
+          label: 'Each question is assigned to a skill area',
           valid: detailQuery.data.questions.every((question) => question.skillAreaId > 0),
         },
       ]
@@ -313,9 +328,9 @@ export function AssessmentDetailPage() {
     return (
       <div className="rounded-3xl bg-white border border-red-200 p-8 text-center space-y-4">
         <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
-        <p className="font-semibold text-slate-900">Không tải được chi tiết đề</p>
+        <p className="font-semibold text-slate-900">Failed to load assessment details</p>
         <Button variant="outline" onClick={() => detailQuery.refetch()}>
-          <RotateCcw className="w-4 h-4" /> Thử lại
+          <RotateCcw className="w-4 h-4" /> Try again
         </Button>
       </div>
     )
@@ -328,54 +343,73 @@ export function AssessmentDetailPage() {
     <div className="space-y-6 animate-in fade-in duration-200 text-left">
       <Link to={assessmentRoutes.list}>
         <Button variant="ghost" size="sm" leadingIcon={<ArrowLeft className="w-4 h-4" />}>
-          Về danh sách đề
+          Back to assessments
         </Button>
       </Link>
 
       <div className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600">
-            {detail.purpose} · {detail.status}
-          </span>
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600">
+              {detail.purpose} · {detail.status}
+            </span>
+            {detail.programName ? (
+              <span className="inline-flex items-center font-medium text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full text-[11px] border border-sky-200">
+                Program: {detail.programName}
+              </span>
+            ) : (
+              <span className="inline-flex items-center font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full text-[11px]">
+                General (All Programs)
+              </span>
+            )}
+          </div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight break-words">{detail.title}</h1>
           <p className="text-sm text-slate-500 mt-1">
-            {detail.questions.length} câu · {detail.timeLimitMinutes} phút · ngưỡng {detail.elementaryThreshold}% / {detail.intermediateThreshold}%
-            {detail.isStaged && ` · phân chặng (rẽ nhánh ${detail.branchThreshold}%)`}
+            {detail.questions.length} questions · {detail.timeLimitMinutes} mins
+            {detail.isStaged && ` · staged (branching ${detail.branchThreshold}%)`}
           </p>
           {detail.description && (
             <p className="text-sm text-slate-600 mt-3 max-w-2xl whitespace-pre-wrap">{detail.description}</p>
           )}
           {detail.deadline && (
-            <p className="text-xs text-amber-700 mt-2">Hạn làm bài: {new Date(detail.deadline).toLocaleString('vi-VN')}</p>
+            <p className="text-xs text-amber-700 mt-2">Deadline: {new Date(detail.deadline).toLocaleString()}</p>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {isDraft && (
             <>
                <Button variant="ghost" onClick={openSettings}>
-                 Cấu hình đề
+                 Settings
                </Button>
                <Button variant="outline" leadingIcon={<Plus className="w-4 h-4" />} onClick={openAddQuestion}>
-                 Thêm câu hỏi
+                 Add question
                </Button>
                <Button
                  leadingIcon={<Send className="w-4 h-4" />}
                  onClick={() => setConfirmPublish(true)}
                  disabled={!canPublish}
-                 title={!canPublish ? 'Cần hoàn tất kiểm tra đề trước khi xuất bản' : 'Xuất bản'}
+                 title={!canPublish ? 'Must satisfy all readiness checks before publishing' : 'Publish'}
                >
-                 Xuất bản
+                 Publish
                </Button>
             </>
           )}
+          <Button
+            variant="ghost"
+            leadingIcon={<Trash2 className="w-4 h-4 text-rose-500" />}
+            onClick={() => setConfirmDelete(true)}
+            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+          >
+            Delete
+          </Button>
         </div>
       </div>
 
       {isDraft && (
         <Card className="p-5 border-slate-200 bg-slate-50/70 space-y-3">
           <div>
-            <h2 className="font-bold text-slate-900">Kiểm tra trước khi xuất bản</h2>
-            <p className="text-xs text-slate-500 mt-1">Hệ thống vẫn kiểm tra lại ở backend khi bạn publish.</p>
+            <h2 className="font-bold text-slate-900">Pre-publish Readiness Checklist</h2>
+            <p className="text-xs text-slate-500 mt-1">The server will also validate these requirements before publishing.</p>
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
             {publishChecks.map((check) => (
@@ -393,8 +427,8 @@ export function AssessmentDetailPage() {
 
       {detail.questions.length === 0 ? (
         <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center">
-          <p className="font-semibold text-slate-900">Đề chưa có câu hỏi nào</p>
-          <p className="text-sm text-slate-500 mt-1">Cần ít nhất 1 câu hỏi mới xuất bản được.</p>
+          <p className="font-semibold text-slate-900">No questions in this assessment</p>
+          <p className="text-sm text-slate-500 mt-1">At least 1 question is required before publishing.</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -408,7 +442,7 @@ export function AssessmentDetailPage() {
                   <p className="font-semibold text-slate-900 break-words">{q.content}</p>
                   <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                      {q.type === 'SingleChoice' ? '1 đáp án đúng' : 'Nhiều đáp án đúng'}
+                      {q.type === 'SingleChoice' ? 'Single choice' : 'Multiple choices'}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                       {skillName(q.skillAreaId)}
@@ -417,16 +451,16 @@ export function AssessmentDetailPage() {
                       {q.level}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                      {q.points} điểm
+                      {q.points} {q.points === 1 ? 'point' : 'points'}
                     </span>
                     {detail.isStaged && (
                       <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        Chặng {q.stage}
+                        Stage {q.stage}
                       </span>
                     )}
                     {q.hasAudio && (
                       <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 inline-flex items-center gap-1">
-                        <Headphones className="w-3 h-3" /> Nghe{q.allowedPlays > 0 ? ` ×${q.allowedPlays}` : ''}
+                        <Headphones className="w-3 h-3" /> Listening{q.allowedPlays > 0 ? ` ×${q.allowedPlays}` : ''}
                       </span>
                     )}
                   </div>
@@ -444,22 +478,22 @@ export function AssessmentDetailPage() {
                     ))}
                   </ol>
                   <p className="text-[11px] text-slate-400">
-                    Đáp án đúng được ẩn ở chế độ xem này để chống lộ đề.
+                    Correct answers are hidden in this view to prevent answer leaks.
                   </p>
                 </div>
                 {isDraft && (
                   <div className="flex flex-wrap justify-end gap-1.5 pt-3 mt-3 border-t border-slate-100">
-                    <Button size="sm" variant="ghost" onClick={() => moveQuestion(index, -1)} disabled={index === 0 || reorderMutation.isPending} title="Đưa lên">
+                    <Button size="sm" variant="ghost" onClick={() => moveQuestion(index, -1)} disabled={index === 0 || reorderMutation.isPending} title="Move up">
                       <ArrowUp className="w-4 h-4" />
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => moveQuestion(index, 1)} disabled={index === detail.questions.length - 1 || reorderMutation.isPending} title="Đưa xuống">
+                    <Button size="sm" variant="ghost" onClick={() => moveQuestion(index, 1)} disabled={index === detail.questions.length - 1 || reorderMutation.isPending} title="Move down">
                       <ArrowDown className="w-4 h-4" />
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => openEditQuestion(q)}>
-                      <Pencil className="w-4 h-4" /> Sửa
+                      <Pencil className="w-4 h-4" /> Edit
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setDeactivateTarget(q)} className="text-red-600 hover:text-red-700">
-                      <XCircle className="w-4 h-4" /> Ngừng dùng
+                      <XCircle className="w-4 h-4" /> Remove
                     </Button>
                   </div>
                 )}
@@ -469,177 +503,179 @@ export function AssessmentDetailPage() {
         </div>
       )}
 
-      {showSettings && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 p-4 overflow-y-auto" onClick={() => setShowSettings(false)}>
-          <div
-            className="w-full max-w-xl rounded-2xl bg-white p-6 space-y-4 shadow-xl my-8"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <h2 className="text-lg font-bold text-slate-900">Cấu hình đề Placement</h2>
-            <Input label="Tiêu đề" value={settingsTitle} onChange={(e) => setSettingsTitle(e.target.value)} />
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 tracking-wide" htmlFor="assessment-description">
-                Hướng dẫn / mô tả
-              </label>
-              <textarea
-                id="assessment-description"
-                value={settingsDescription}
-                onChange={(e) => setSettingsDescription(e.target.value)}
-                rows={3}
-                className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-3 focus:ring-sky-500/15"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Input label="Phút" type="number" min={1} value={String(settingsTimeLimit)} onChange={(e) => setSettingsTimeLimit(Number(e.target.value))} />
-              <Input label="Ngưỡng Elementary %" type="number" min={0} max={100} value={String(settingsElementary)} onChange={(e) => setSettingsElementary(Number(e.target.value))} />
-              <Input label="Ngưỡng Intermediate %" type="number" min={0} max={100} value={String(settingsIntermediate)} onChange={(e) => setSettingsIntermediate(Number(e.target.value))} />
-            </div>
+      <Modal
+        open={showSettings}
+        onClose={() => setShowSettings(false)}
+        title="Placement Test Settings"
+        size="md"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setShowSettings(false)}>
+              Cancel
+            </Button>
+            <Button
+              isLoading={updateSettingsMutation.isPending}
+              disabled={!settingsTitle.trim() || settingsTimeLimit <= 0}
+              onClick={() => updateSettingsMutation.mutate()}
+            >
+              Save Settings
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input label="Title" value={settingsTitle} onChange={(e) => setSettingsTitle(e.target.value)} />
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700 tracking-wide" htmlFor="assessment-description">
+              Instructions / Description
+            </label>
+            <textarea
+              id="assessment-description"
+              value={settingsDescription}
+              onChange={(e) => setSettingsDescription(e.target.value)}
+              rows={3}
+              className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-3 focus:ring-sky-500/15"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input label="Time limit (minutes)" type="number" min={1} value={String(settingsTimeLimit)} onChange={(e) => setSettingsTimeLimit(Number(e.target.value))} />
             <Input
-              label="Hạn làm bài (tuỳ chọn)"
+              label="Deadline (optional)"
               type="datetime-local"
               value={settingsDeadline}
               onChange={(e) => setSettingsDeadline(e.target.value)}
             />
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setShowSettings(false)}>Hủy</Button>
-              <Button
-                isLoading={updateSettingsMutation.isPending}
-                disabled={!settingsTitle.trim() || settingsTimeLimit <= 0 || settingsIntermediate <= settingsElementary}
-                onClick={() => updateSettingsMutation.mutate()}
-              >
-                Lưu cấu hình
-              </Button>
-            </div>
           </div>
         </div>
-      )}
+      </Modal>
 
-      {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 p-4 overflow-y-auto" onClick={() => setShowAdd(false)}>
-          <div
-            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 space-y-4 shadow-xl my-8"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-lg font-bold text-slate-900">
-              {editingQuestionId === null ? 'Thêm câu hỏi trắc nghiệm' : 'Sửa câu hỏi trắc nghiệm'}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-700">Kỹ năng</label>
-                <select
-                  value={skillAreaId}
-                  disabled={editingQuestionId !== null}
-                  onChange={(e) => setSkillAreaId(e.target.value === '' ? '' : Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
-                >
-                  <option value="">— Chọn —</option>
-                  {(skillsQuery.data ?? []).map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-700">Trình độ</label>
-                <select disabled={editingQuestionId !== null} value={level} onChange={(e) => setLevel(e.target.value as CourseLevel)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm disabled:bg-slate-50 disabled:text-slate-400">
-                  <option value="Beginner">Beginner</option>
-                  <option value="Elementary">Elementary</option>
-                  <option value="Intermediate">Intermediate</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-700">Loại câu</label>
-                <select value={type} onChange={(e) => setType(e.target.value as QuestionType)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-                  <option value="SingleChoice">1 đáp án đúng</option>
-                  <option value="MultipleChoice">Nhiều đáp án đúng</option>
-                </select>
-              </div>
-              <Input label="Điểm" type="number" value={String(points)} onChange={(e) => setPoints(Number(e.target.value))} />
-            </div>
-            <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4 space-y-3">
-              <p className="text-sm font-semibold text-teal-800 inline-flex items-center gap-1.5">
-                <Headphones className="w-4 h-4" /> File nghe (Listening — tùy chọn)
-              </p>
-              {audioKey ? (
-                <p className="text-xs text-teal-700 break-all">
-                  Đã đính kèm: <code>{audioKey}</code>{' '}
-                  <button type="button" className="underline" onClick={() => setAudioKey('')}>gỡ</button>
-                </p>
-              ) : (
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="file"
-                    accept=".mp3,.wav,.m4a,.ogg,audio/*"
-                    disabled={uploading}
-                    onChange={(e) => handleAudioFile(e.target.files?.[0])}
-                    className="text-xs text-slate-600 file:mr-2 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold hover:file:bg-slate-50"
-                  />
-                  {uploading && <span className="text-xs text-slate-500">Đang tải…</span>}
-                </label>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Input label="Transcript (chỉ Mentor thấy)" value={audioTranscript} onChange={(e) => setAudioTranscript(e.target.value)} placeholder="Nội dung đoạn nghe…" />
-                <Input label="Số lượt nghe (0 = không giới hạn)" type="number" value={String(allowedPlays)} onChange={(e) => setAllowedPlays(Number(e.target.value))} />
-              </div>
-            </div>
-            <Input label="Nội dung câu hỏi" value={content} onChange={(e) => setContent(e.target.value)} placeholder="She ___ a student." />
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-slate-700">Các lựa chọn (tick đáp án đúng)</span>
-                <Button size="sm" variant="outline" onClick={() => setOptions((p) => [...p, { content: '', isCorrect: false }])}>
-                  <Plus className="w-3.5 h-3.5" /> Thêm lựa chọn
-                </Button>
-              </div>
-              {options.map((o, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleCorrect(i)}
-                    title="Đánh dấu đúng"
-                    className={cn(
-                      'shrink-0 w-6 h-6 border-2 flex items-center justify-center',
-                      type === 'SingleChoice' ? 'rounded-full' : 'rounded-md',
-                      o.isCorrect ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300'
-                    )}
-                  >
-                    {o.isCorrect && <CheckCircle2 className="w-4 h-4" />}
-                  </button>
-                  <Input
-                    value={o.content}
-                    onChange={(e) => setOption(i, { content: e.target.value })}
-                    placeholder={`Lựa chọn ${i + 1}`}
-                  />
-                  {options.length > 2 && (
-                    <Button size="sm" variant="ghost" onClick={() => setOptions((p) => p.filter((_, x) => x !== i))}>
-                      ×
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => { setShowAdd(false); setEditingQuestionId(null) }}>Hủy</Button>
-              <Button
-                isLoading={addMutation.isPending || updateMutation.isPending}
-                disabled={!formValid}
-                onClick={() => editingQuestionId === null ? addMutation.mutate() : updateMutation.mutate()}
+      <Modal
+        open={showAdd}
+        onClose={() => { setShowAdd(false); setEditingQuestionId(null); }}
+        title={editingQuestionId === null ? 'Add Multiple Choice Question' : 'Edit Multiple Choice Question'}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => { setShowAdd(false); setEditingQuestionId(null) }}>
+              Cancel
+            </Button>
+            <Button
+              isLoading={addMutation.isPending || updateMutation.isPending}
+              disabled={!formValid}
+              onClick={() => editingQuestionId === null ? addMutation.mutate() : updateMutation.mutate()}
+            >
+              {editingQuestionId === null ? 'Add Question' : 'Save Changes'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-slate-700">Skill</label>
+              <select
+                value={skillAreaId}
+                disabled={editingQuestionId !== null}
+                onChange={(e) => setSkillAreaId(e.target.value === '' ? '' : Number(e.target.value))}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
               >
-                {editingQuestionId === null ? 'Thêm câu hỏi' : 'Lưu thay đổi'}
-              </Button>
+                <option value="">— Select —</option>
+                {(skillsQuery.data ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-slate-700">Level</label>
+              <select disabled={editingQuestionId !== null} value={level} onChange={(e) => setLevel(e.target.value as CourseLevel)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm disabled:bg-slate-50 disabled:text-slate-400">
+                <option value="Beginner">Beginner</option>
+                <option value="Elementary">Elementary</option>
+                <option value="Intermediate">Intermediate</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-slate-700">Question Type</label>
+              <select value={type} onChange={(e) => setType(e.target.value as QuestionType)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                <option value="SingleChoice">Single Choice</option>
+                <option value="MultipleChoice">Multiple Choice</option>
+              </select>
+            </div>
+            <Input label="Points" type="number" value={String(points)} onChange={(e) => setPoints(Number(e.target.value))} />
+          </div>
+          <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4 space-y-3">
+            <p className="text-sm font-semibold text-teal-800 inline-flex items-center gap-1.5">
+              <Headphones className="w-4 h-4" /> Audio File (Listening — optional)
+            </p>
+            {audioKey ? (
+              <p className="text-xs text-teal-700 break-all">
+                Attached: <code>{audioKey}</code>{' '}
+                <button type="button" className="underline" onClick={() => setAudioKey('')}>remove</button>
+              </p>
+            ) : (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="file"
+                  accept=".mp3,.wav,.m4a,.ogg,audio/*"
+                  disabled={uploading}
+                  onChange={(e) => handleAudioFile(e.target.files?.[0])}
+                  className="text-xs text-slate-600 file:mr-2 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold hover:file:bg-slate-50"
+                />
+                {uploading && <span className="text-xs text-slate-500">Uploading…</span>}
+              </label>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input label="Transcript (visible to Mentor only)" value={audioTranscript} onChange={(e) => setAudioTranscript(e.target.value)} placeholder="Audio script..." />
+              <Input label="Allowed plays (0 = unlimited)" type="number" value={String(allowedPlays)} onChange={(e) => setAllowedPlays(Number(e.target.value))} />
             </div>
           </div>
+          <Input label="Question content" value={content} onChange={(e) => setContent(e.target.value)} placeholder="She ___ a student." />
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-slate-700">Options (check correct answer)</span>
+              <Button size="sm" variant="outline" onClick={() => setOptions((p) => [...p, { content: '', isCorrect: false }])}>
+                <Plus className="w-3.5 h-3.5" /> Add option
+              </Button>
+            </div>
+            {options.map((o, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleCorrect(i)}
+                  title="Mark correct"
+                  className={cn(
+                    'shrink-0 w-6 h-6 border-2 flex items-center justify-center',
+                    type === 'SingleChoice' ? 'rounded-full' : 'rounded-md',
+                    o.isCorrect ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300'
+                  )}
+                >
+                  {o.isCorrect && <CheckCircle2 className="w-4 h-4" />}
+                </button>
+                <Input
+                  value={o.content}
+                  onChange={(e) => setOption(i, { content: e.target.value })}
+                  placeholder={`Option ${i + 1}`}
+                />
+                {options.length > 2 && (
+                  <Button size="sm" variant="ghost" onClick={() => setOptions((p) => p.filter((_, x) => x !== i))}>
+                    ×
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
-      )}
+      </Modal>
 
       <ConfirmDialog
         isOpen={confirmPublish}
-        title="Xuất bản đề thi?"
+        title="Publish Assessment?"
         description={
           <span>
-            Sau khi xuất bản, học viên sẽ thấy và có thể làm đề này. Bạn vẫn có thể xem đề,
-            nhưng không thể sửa các câu hỏi đã được sử dụng.
+            Once published, students will be able to see and take this test. You can still view the test,
+            but cannot edit questions that are already in use.
           </span>
         }
-        confirmLabel="Xuất bản"
+        confirmLabel="Publish"
         tone="primary"
         isPending={publishMutation.isPending}
         onConfirm={() => publishMutation.mutate(detail.updatedAt)}
@@ -648,18 +684,34 @@ export function AssessmentDetailPage() {
 
       <ConfirmDialog
         isOpen={deactivateTarget !== null}
-        title="Ngừng sử dụng câu hỏi?"
+        title="Remove Question from Test?"
         description={
           <span>
-            Câu hỏi này sẽ không còn được tính vào đề nháp và không thể dùng để publish cho đến khi bạn thay thế hoặc thêm câu hỏi phù hợp.
+            This question will no longer be included in the draft test and cannot be used to publish until you replace or add a suitable question.
           </span>
         }
-        confirmLabel="Ngừng sử dụng"
-        cancelLabel="Giữ lại"
+        confirmLabel="Remove"
+        cancelLabel="Keep"
         tone="warning"
         isPending={deactivateMutation.isPending}
         onConfirm={() => deactivateTarget && deactivateMutation.mutate(deactivateTarget)}
         onClose={() => setDeactivateTarget(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmDelete}
+        title="Delete Assessment?"
+        description={
+          <span>
+            Are you sure you want to delete <strong>{detail.title}</strong>?
+            This action will permanently delete the assessment and all associated attempts and questions.
+          </span>
+        }
+        confirmLabel="Delete Assessment"
+        tone="danger"
+        isPending={deleteMutation.isPending}
+        onConfirm={() => deleteMutation.mutate()}
+        onClose={() => setConfirmDelete(false)}
       />
     </div>
   )

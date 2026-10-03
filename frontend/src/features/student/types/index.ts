@@ -1,7 +1,6 @@
 export interface LearningProfile {
   id: number;
   studentId: number;
-  preferredSchedule: string;
   learningGoals?: string | null;
   selfAssessedLevel?: string | null;
   targetSkills?: string | null;

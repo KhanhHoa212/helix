@@ -152,6 +152,36 @@ const StudentGradesPage = lazy(
 const LearningProfilePage = lazy(
   () => import("@/features/student/pages/LearningProfilePage"),
 );
+const PlacementIntroPage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementIntroPage").then(
+    ({ PlacementIntroPage: page }) => ({ default: page }),
+  ),
+);
+const PlacementTakePage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementTakePage").then(
+    ({ PlacementTakePage: page }) => ({ default: page }),
+  ),
+);
+const PlacementResultPage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementResultPage").then(
+    ({ PlacementResultPage: page }) => ({ default: page }),
+  ),
+);
+const AssessmentsManagementPage = lazy(() =>
+  import(
+    "@/features/coordinator/assessments/pages/AssessmentsManagementPage"
+  ).then(({ AssessmentsManagementPage: page }) => ({ default: page })),
+);
+const AssessmentDetailPage = lazy(() =>
+  import("@/features/coordinator/assessments/pages/AssessmentDetailPage").then(
+    ({ AssessmentDetailPage: page }) => ({ default: page }),
+  ),
+);
+const PlacementResultsPage = lazy(() =>
+  import("@/features/coordinator/assessments/pages/PlacementResultsPage").then(
+    ({ PlacementResultsPage: page }) => ({ default: page }),
+  ),
+);
 
 const roles: Record<string, UserRole[]> = {
   admin: ["Admin"],
@@ -437,6 +467,30 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/coordinator/assessments"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-assessments">
+            <AssessmentsManagementPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/assessments/results"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-placement-results">
+            <PlacementResultsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/assessments/:assessmentId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-assessment-detail">
+            <AssessmentDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/coordinator/timetable"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-sessions">
@@ -561,6 +615,30 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-profile">
             <LearningProfilePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement"
+        element={
+          <Guarded allow={roles.student} view="student-placement">
+            <PlacementIntroPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement/take/:attemptId"
+        element={
+          <Guarded allow={roles.student} view="student-placement-take">
+            <PlacementTakePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement/attempt/:attemptId/result"
+        element={
+          <Guarded allow={roles.student} view="student-placement-result">
+            <PlacementResultPage />
           </Guarded>
         }
       />

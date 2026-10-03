@@ -7,14 +7,12 @@ public class UpdateProfileCommandValidatorTests
     private readonly UpdateProfileCommandValidator _validator = new();
 
     private static UpdateProfileCommand CreateCommand(
-        string preferredSchedule = "[\"Tối 2-4-6\"]",
         string? learningGoals = "Mục tiêu học tập dài hơn mười ký tự để đạt yêu cầu.",
         string? selfAssessedLevel = "A1",
         string? targetSkills = "[1,2]",
         string? deviceAvailability = "[\"Laptop\"]")
     {
         return new UpdateProfileCommand(
-            preferredSchedule,
             learningGoals,
             selfAssessedLevel,
             targetSkills,
@@ -49,20 +47,6 @@ public class UpdateProfileCommandValidatorTests
     }
 
     [Fact]
-    public void Validate_WhenScheduleUnknown_Fails()
-    {
-        // Arrange
-        var command = CreateCommand(preferredSchedule: "[\"Lịch không tồn tại\"]");
-
-        // Act
-        var result = _validator.Validate(command);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(UpdateProfileCommand.PreferredSchedule));
-    }
-
-    [Fact]
     public void Validate_WhenLevelUnknown_Fails()
     {
         // Arrange
@@ -81,6 +65,19 @@ public class UpdateProfileCommandValidatorTests
     {
         // Arrange — partial save keeps IsCompleted=false; level may be filled later.
         var command = CreateCommand(selfAssessedLevel: null);
+
+        // Act
+        var result = _validator.Validate(command);
+
+        // Assert
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_WhenDeviceNull_Succeeds()
+    {
+        // Arrange — device availability is optional.
+        var command = CreateCommand(deviceAvailability: null);
 
         // Act
         var result = _validator.Validate(command);

@@ -57,6 +57,7 @@ AddOverride("Smtp:Password", "Smtp__Password", "SMTP_PASSWORD");
 AddOverride("Smtp:FromEmail", "Smtp__FromEmail", "SMTP_FROM_EMAIL");
 AddOverride("Smtp:FromName", "Smtp__FromName", "SMTP_FROM_NAME");
 AddOverride("Smtp:EnableSsl", "Smtp__EnableSsl", "SMTP_ENABLE_SSL");
+AddOverride("Smtp:CheckCertificateRevocation", "Smtp__CheckCertificateRevocation", "SMTP_CHECK_CERTIFICATE_REVOCATION");
 AddOverride("Smtp:TimeoutSeconds", "Smtp__TimeoutSeconds", "SMTP_TIMEOUT_SECONDS");
 
 if (inMemoryOverrides.Count > 0)
@@ -86,6 +87,9 @@ builder.Services.AddCorsPolicy(builder.Configuration);
 builder.Services.AddForwardedHeadersPolicy(builder.Configuration);
 builder.Services.AddRateLimitingPolicy(builder.Configuration);
 builder.Services.AddSwaggerConfiguration();
+
+builder.Services.AddSignalR();
+builder.Services.AddScoped<Helix.Application.Contracts.Services.INotificationRealtimeService, Helix.API.Services.NotificationRealtimeService>();
 
 var app = builder.Build();
 
@@ -133,6 +137,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications");
 
 app.Run();
 

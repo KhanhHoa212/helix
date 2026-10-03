@@ -29,6 +29,13 @@ export default defineConfig(({ mode }) => {
           ),
           changeOrigin: true,
         },
+        "/hubs": {
+          target: normalizeProxyTarget(
+            env.VITE_API_URL || env.VITE_API_BASE_URL,
+          ),
+          changeOrigin: true,
+          ws: true,
+        },
       },
     },
     build: {

@@ -37,7 +37,6 @@ public class GetProfileQueryHandler : IRequestHandler<GetProfileQuery, LearningP
         return new LearningProfileDto(
             profile.Id,
             profile.StudentId,
-            profile.PreferredSchedule,
             profile.LearningGoals,
             profile.SelfAssessedLevel,
             profile.TargetSkills,

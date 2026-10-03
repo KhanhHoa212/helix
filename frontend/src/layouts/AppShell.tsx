@@ -23,6 +23,8 @@ import {
   ChevronRight,
   ScrollText,
   type LucideIcon,
+  ClipboardList,
+  Bot,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import { useQuery } from "@tanstack/react-query";
@@ -30,6 +32,7 @@ import { notificationsApi } from "@/features/notifications/api/notificationsApi"
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UserRole } from "@/features/auth/types";
+import { StudentLearningProfileGate } from "@/features/student/components/LearningProfileDialog";
 import { cn } from "@/shared/utils/cn";
 
 type PortalKey = "admin" | "coordinator" | "mentor" | "student" | "hope-school";
@@ -88,6 +91,25 @@ const navByRole: Record<PortalKey, NavItem[]> = {
       to: "/coordinator/sessions",
       label: "Sessions",
       icon: CalendarDays,
+    },
+    {
+      to: "/coordinator/assessments",
+      label: "Placement test",
+      icon: ClipboardList,
+      children: [
+        {
+          to: "/coordinator/assessments",
+          label: "Manage tests",
+          icon: ClipboardList,
+          description: "Create tests, configure question bank, and publish",
+        },
+        {
+          to: "/coordinator/assessments/results",
+          label: "Placement results",
+          icon: ClipboardCheck,
+          description: "View student scores and CEFR level placements",
+        },
+      ],
     },
   ],
   mentor: [
@@ -148,7 +170,15 @@ export default function AppShell({
   const navigate = useNavigate();
   const { user, role: accountRole, logout, getDefaultRouteForRole } = useAuth();
   const role: PortalKey = accountRole ? roleKeys[accountRole] : "student";
-  const nav = useMemo(() => navByRole[role], [role]);
+  const nav = useMemo(
+    () => [
+      ...navByRole[role],
+      ...(role === "student"
+        ? [{ to: "/student/ai", label: "AI Practice", icon: Bot }]
+        : []),
+    ],
+    [role],
+  );
   const initials = (user?.fullName || user?.email || "User")
     .split(/\s+/)
     .map((part) => part[0])
@@ -326,7 +356,10 @@ export default function AppShell({
                             <NavLink
                               key={child.to}
                               to={child.to}
-                              end={child.to === "/hope-school-rep/import"}
+                              end={
+                                child.to === "/hope-school-rep/import" ||
+                                child.to === "/coordinator/assessments"
+                              }
                               className={cn(
                                 "group/item flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-xs no-underline transition-colors hover:bg-brand-50/80",
                                 isChildActive
@@ -548,7 +581,10 @@ export default function AppShell({
                         <NavLink
                           key={child.to}
                           to={child.to}
-                          end={child.to === "/hope-school-rep/import"}
+                          end={
+                            child.to === "/hope-school-rep/import" ||
+                            child.to === "/coordinator/assessments"
+                          }
                           onClick={() => setMobileOpen(false)}
                           className={({ isActive }) =>
                             cn(
@@ -669,6 +705,8 @@ export default function AppShell({
           ))}
         </nav>
       ) : null}
+
+      {accountRole === "Student" ? <StudentLearningProfileGate /> : null}
     </div>
   );
 }

@@ -79,6 +79,7 @@ export function PlacementTakePage() {
     }, {})
 
     answersRef.current = restored
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setAnswers(restored)
   }, [questionsQuery.data])
 
@@ -98,7 +99,7 @@ export function PlacementTakePage() {
     mutationFn: (payload: Array<{ questionId: number; selectedOptionIds: number[] }>) =>
       placementApi.saveAnswers(attemptNumericId, payload),
     onError: (error: unknown) => {
-      toast.error(getApiErrorMessage(error, 'Lưu đáp án thất bại.'))
+      toast.error(getApiErrorMessage(error, 'Failed to save answers.'))
     },
   })
 
@@ -127,7 +128,7 @@ export function PlacementTakePage() {
     },
     onSuccess: (result) => {
       sessionStorage.removeItem(`placement-expires-${attemptId}`)
-      toast.success('Đã nộp bài và chấm điểm xong!')
+      toast.success('Assessment submitted and graded successfully!')
       navigate(`/student/placement/attempt/${result.attemptId}/result`, { replace: true })
     },
     onError: (error: unknown) => {
@@ -135,7 +136,7 @@ export function PlacementTakePage() {
       if (autoSubmitTriggered.current) {
         setAutoSubmitFailed(true)
       }
-      toast.error(getApiErrorMessage(error, 'Nộp bài thất bại. Bạn có thể thử lại.'))
+      toast.error(getApiErrorMessage(error, 'Submission failed. Please try again.'))
     },
   })
 
@@ -150,10 +151,10 @@ export function PlacementTakePage() {
     ) {
       autoSubmitTriggered.current = true
       setAutoSubmitFailed(false)
-      toast.warning('Hết giờ — hệ thống tự nộp bài của bạn.')
+      toast.warning('Time is up — auto-submitting your assessment.')
       submitMutation.mutate()
     }
-  }, [remainingMs, questions.length, submitMutation.isPending, saveMutation.isPending])
+  }, [remainingMs, questions.length, submitMutation, saveMutation.isPending])
 
   useEffect(
     () => () => {
@@ -203,7 +204,7 @@ export function PlacementTakePage() {
   if (!Number.isFinite(attemptNumericId)) {
     return (
       <div className="rounded-3xl bg-white border border-red-200 p-8 text-center">
-        <p className="font-semibold text-slate-900">Lượt làm bài không hợp lệ.</p>
+        <p className="font-semibold text-slate-900">Invalid test attempt.</p>
       </div>
     )
   }
@@ -213,15 +214,15 @@ export function PlacementTakePage() {
       <div className="rounded-3xl bg-white border border-red-200 p-8 text-center space-y-4">
         <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
         <p className="font-semibold text-slate-900">
-          {attemptAlreadyFinished ? 'Lượt làm bài đã kết thúc' : 'Không tải được đề thi'}
+          {attemptAlreadyFinished ? 'Test attempt already completed' : 'Failed to load test questions'}
         </p>
         {attemptAlreadyFinished ? (
           <Link to={`/student/placement/attempt/${attemptNumericId}/result`}>
-            <Button>Xem kết quả</Button>
+            <Button>View results</Button>
           </Link>
         ) : (
           <Button variant="outline" onClick={() => questionsQuery.refetch()}>
-            <RotateCcw className="w-4 h-4" /> Thử lại
+            <RotateCcw className="w-4 h-4" /> Try again
           </Button>
         )}
       </div>
@@ -242,8 +243,8 @@ export function PlacementTakePage() {
     return (
       <div className="rounded-3xl bg-white border border-amber-200 p-8 text-center space-y-3">
         <AlertCircle className="w-10 h-10 text-amber-500 mx-auto" />
-        <p className="font-semibold text-slate-900">Đề thi chưa có câu hỏi hợp lệ.</p>
-        <p className="text-sm text-slate-500">Vui lòng liên hệ Coordinator để được hỗ trợ.</p>
+        <p className="font-semibold text-slate-900">No valid questions found for this assessment.</p>
+        <p className="text-sm text-slate-500">Please contact your coordinator for support.</p>
       </div>
     )
   }
@@ -254,8 +255,8 @@ export function PlacementTakePage() {
         <div className="flex items-center justify-between gap-3">
           <span className="text-sm text-slate-600 inline-flex items-center gap-2">
             <ListChecks className="w-4 h-4 text-sky-600" />
-            Đã chọn <strong className="text-slate-900">{answeredCount}/{questions.length}</strong> câu
-            {saveMutation.isPending && <span className="text-slate-400"> · đang lưu…</span>}
+            Answered <strong className="text-slate-900">{answeredCount}/{questions.length}</strong> questions
+            {saveMutation.isPending && <span className="text-slate-400"> · saving…</span>}
           </span>
           {remainingMs !== null && (
             <span
@@ -273,7 +274,7 @@ export function PlacementTakePage() {
 
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-500">
-            Trang {currentPage + 1}/{totalPages} · {QUESTIONS_PER_PAGE} câu/trang
+            Page {currentPage + 1}/{totalPages} · {QUESTIONS_PER_PAGE} questions/page
           </span>
           <div className="flex items-center gap-1.5 overflow-x-auto max-w-[75%] pb-1">
             {Array.from({ length: totalPages }, (_, page) => (
@@ -281,7 +282,7 @@ export function PlacementTakePage() {
                 key={page}
                 type="button"
                 onClick={() => goToPage(page)}
-                aria-label={`Đến trang ${page + 1}`}
+                aria-label={`Go to page ${page + 1}`}
                 aria-current={page === currentPage ? 'page' : undefined}
                 className={cn(
                   'shrink-0 h-7 min-w-7 px-2 rounded-lg text-xs font-bold border transition-colors',
@@ -299,7 +300,7 @@ export function PlacementTakePage() {
 
       {autoSubmitFailed && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
-          <p className="text-sm text-amber-800">Không thể tự nộp bài. Hãy thử lại để hoàn tất.</p>
+          <p className="text-sm text-amber-800">Unable to auto-submit. Please click retry to complete.</p>
           <Button
             size="sm"
             onClick={() => {
@@ -308,7 +309,7 @@ export function PlacementTakePage() {
             }}
             isLoading={submitMutation.isPending}
           >
-            Thử lại
+            Retry
           </Button>
         </div>
       )}
@@ -334,7 +335,7 @@ export function PlacementTakePage() {
                 )}
                 <p className="font-semibold text-slate-900 break-words">{question.content}</p>
                 <p className="text-xs text-slate-400">
-                  {multiple ? 'Chọn nhiều đáp án' : 'Chọn 1 đáp án'} · {question.points} điểm
+                  {multiple ? 'Multiple choices' : 'Single choice'} · {question.points} {question.points === 1 ? 'point' : 'points'}
                 </p>
                 <div className="space-y-2">
                   {question.options.map((option) => {
@@ -379,7 +380,7 @@ export function PlacementTakePage() {
           onClick={() => goToPage(currentPage - 1)}
           disabled={currentPage === 0 || isBusy}
         >
-          Trang trước
+          Previous
         </Button>
 
         {isLastPage ? (
@@ -390,7 +391,7 @@ export function PlacementTakePage() {
             isLoading={isBusy}
             disabled={isBusy}
           >
-            Nộp bài
+            Submit test
           </Button>
         ) : (
           <Button
@@ -399,21 +400,21 @@ export function PlacementTakePage() {
             onClick={() => goToPage(currentPage + 1)}
             disabled={isBusy}
           >
-            Trang tiếp theo
+            Next
           </Button>
         )}
       </div>
 
       <ConfirmDialog
         isOpen={confirmOpen}
-        title="Nộp bài kiểm tra?"
+        title="Submit Assessment?"
         description={
           <span>
-            Bạn đã chọn {answeredCount}/{questions.length} câu. Bài placement <strong>chỉ làm 1 lần</strong> — nộp xong không sửa được.
+            You have answered {answeredCount}/{questions.length} questions. Placement tests can <strong>only be taken once</strong> — answers cannot be edited after submission.
           </span>
         }
-        confirmLabel="Nộp bài"
-        cancelLabel="Xem lại"
+        confirmLabel="Submit test"
+        cancelLabel="Review"
         tone="primary"
         isPending={submitMutation.isPending}
         onConfirm={() => submitMutation.mutate()}

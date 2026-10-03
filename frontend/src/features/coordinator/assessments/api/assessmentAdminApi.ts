@@ -31,6 +31,7 @@ export interface CreateAssessmentPayload {
   isStaged: boolean
   branchThreshold: number
   deadline?: string | null
+  questionCount?: number | null
 }
 
 export interface UpdateAssessmentPayload {
@@ -76,6 +77,7 @@ export const assessmentAdminApi = {
   getAssessments: async (params?: {
     purpose?: AssessmentPurpose
     status?: AssessmentStatus
+    programId?: number
     pageNumber?: number
     pageSize?: number
   }) => {
@@ -107,6 +109,10 @@ export const assessmentAdminApi = {
       expectedUpdatedAt,
     })
     return res.data
+  },
+
+  delete: async (id: number) => {
+    await client.delete(`/assessments/${id}`)
   },
 
   addQuestion: async (assessmentId: number, payload: AddQuestionPayload) => {
@@ -178,6 +184,7 @@ export const assessmentAdminApi = {
     level?: CourseLevel
     search?: string
     status?: PlacementProgressStatus
+    programId?: number
     pageNumber?: number
     pageSize?: number
   }) => {

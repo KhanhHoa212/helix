@@ -21,8 +21,9 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
     private readonly IEmailService _emailService;
     private readonly IAuditScope _auditScope;
     private readonly ILogger<CreateUserCommandHandler> _logger;
-    private readonly IAppUrlService? _appUrlService;
-    private readonly IOutboxEmailProcessor? _outboxProcessor;
+    private readonly IAppUrlService _appUrlService;
+    private readonly IOutboxEmailProcessor _outboxProcessor;
+    private readonly IDateTimeService _clock;
 
     public CreateUserCommandHandler(
         IApplicationDbContext context,
@@ -30,8 +31,9 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
         IEmailService emailService,
         IAuditScope auditScope,
         ILogger<CreateUserCommandHandler> logger,
-        IAppUrlService? appUrlService = null,
-        IOutboxEmailProcessor? outboxProcessor = null)
+        IAppUrlService appUrlService,
+        IOutboxEmailProcessor outboxProcessor,
+        IDateTimeService clock)
     {
         _context = context;
         _identityService = identityService;
@@ -40,6 +42,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
         _logger = logger;
         _appUrlService = appUrlService;
         _outboxProcessor = outboxProcessor;
+        _clock = clock;
     }
 
     public async Task<UserDto> Handle(CreateUserCommand request, CancellationToken cancellationToken)
@@ -53,7 +56,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
             throw new ConflictException($"Email '{email}' is already registered.");
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
         var isInvite = string.IsNullOrWhiteSpace(request.Password);
         string? activationToken = null;
         DateTimeOffset? activationTokenExpiresAt = null;
@@ -83,27 +86,61 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
         };
 
         _context.Users.Add(user);
-        var now = DateTimeOffset.UtcNow;
-        var welcomeLink = user.Role switch
-        {
-            UserRole.Student => "/student",
-            UserRole.Mentor => "/mentor",
-            UserRole.Coordinator => "/coordinator",
-            UserRole.Admin => "/admin",
-            UserRole.HopeSchoolRepresentative => "/hope-school-rep",
-            _ => "/"
-        };
 
-        _context.Notifications?.Add(new Notification
+        // Invite (Pending) chưa welcome ở đây — chờ SetupPassword kích hoạt
+        // mới welcome để tránh spam notification (thống nhất với Bulk/Approve).
+        if (!isInvite)
         {
-            User = user,
-            Type = NotificationType.System,
-            Title = "Chào mừng bạn đến với HELIX!",
-            Content = $"Xin chào {user.FullName}, tài khoản {user.Role} của bạn đã được tạo thành công trên hệ thống HELIX.",
-            LinkUrl = welcomeLink,
-            CreatedAt = now,
-            IsRead = false
-        });
+            var welcomeLink = user.Role switch
+            {
+                UserRole.Student => "/student",
+                UserRole.Mentor => "/mentor",
+                UserRole.Coordinator => "/coordinator",
+                UserRole.Admin => "/admin",
+                UserRole.HopeSchoolRepresentative => "/hope-school-rep",
+                _ => "/"
+            };
+
+            _context.Notifications?.Add(new Notification
+            {
+                User = user,
+                Type = NotificationType.System,
+                Title = "Chào mừng bạn đến với HELIX!",
+                Content = $"Xin chào {user.FullName}, tài khoản {user.Role} của bạn đã được tạo thành công trên hệ thống HELIX.",
+                LinkUrl = welcomeLink,
+                CreatedAt = now,
+                IsRead = false
+            });
+        }
+
+        // Chuẩn bị mail + outbox job TRƯỚC SaveChanges để Users + Outbox
+        // commit nguyên tử trong 1 transaction (transactional outbox).
+        string subject;
+        string body;
+        if (isInvite)
+        {
+            var activationUrl = _appUrlService.GetActivationUrl(activationToken!);
+            (subject, body) = EmailTemplates.AccountActivation(
+                user.FullName, user.Email, activationUrl, user.Role.ToString());
+        }
+        else
+        {
+            (subject, body) = EmailTemplates.AccountCreated(user.FullName, user.Role.ToString());
+        }
+
+        if (_context.OutboxEmailJobs != null)
+        {
+            _context.OutboxEmailJobs.Add(new OutboxEmailJob
+            {
+                ToEmail = user.Email,
+                Subject = subject,
+                Body = body,
+                Status = OutboxEmailStatus.Pending,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
 
         // Identity key exists only AFTER the insert: backfill the pending audit row
@@ -122,7 +159,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
             _logger.LogWarning(ex, "Audit enrichment failed for created user {UserId}.", user.Id);
         }
 
-        if (_outboxProcessor != null && _context.OutboxEmailJobs != null)
+        if (_context.OutboxEmailJobs != null)
         {
             _outboxProcessor.Trigger();
         }

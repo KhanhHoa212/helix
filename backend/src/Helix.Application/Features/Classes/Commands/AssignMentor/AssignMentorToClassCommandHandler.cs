@@ -14,11 +14,11 @@ namespace Helix.Application.Features.Classes.Commands.AssignMentor;
 public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToClassCommand, ClassDto>
 {
     private readonly IApplicationDbContext _context;
-    private readonly INotificationRealtimeService? _realtimeService;
+    private readonly INotificationRealtimeService _realtimeService;
 
     public AssignMentorToClassCommandHandler(
         IApplicationDbContext context,
-        INotificationRealtimeService? realtimeService = null)
+        INotificationRealtimeService realtimeService)
     {
         _context = context;
         _realtimeService = realtimeService;
@@ -149,7 +149,7 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
         var notificationContent = $"Bạn đã được phân công làm Giảng viên phụ trách lớp {targetClass.Name} thuộc khóa học {targetClass.Course.Name}.";
         var notificationLink = $"/mentor/classes/{targetClass.Id}";
 
-        _context.Notifications?.Add(new Notification
+        _context.Notifications.Add(new Notification
         {
             UserId = mentor.Id,
             Type = NotificationType.System,
@@ -162,18 +162,15 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        if (_realtimeService != null)
+        await _realtimeService.PushNotificationAsync(mentor.Id, new NotificationDto
         {
-            await _realtimeService.PushNotificationAsync(mentor.Id, new NotificationDto
-            {
-                Type = NotificationType.System,
-                Title = notificationTitle,
-                Content = notificationContent,
-                LinkUrl = notificationLink,
-                CreatedAt = now,
-                IsRead = false
-            }, cancellationToken);
-        }
+            Type = NotificationType.System,
+            Title = notificationTitle,
+            Content = notificationContent,
+            LinkUrl = notificationLink,
+            CreatedAt = now,
+            IsRead = false
+        }, cancellationToken);
 
         var activeCount = targetClass.Enrollments.Count(e => e.Status == EnrollmentStatus.Active);
 

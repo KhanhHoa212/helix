@@ -15,13 +15,13 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
-    private readonly INotificationRealtimeService? _realtimeService;
+    private readonly INotificationRealtimeService _realtimeService;
 
     public ReopenAssignmentCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        INotificationRealtimeService? realtimeService = null)
+        INotificationRealtimeService realtimeService)
     {
         _context = context;
         _currentUser = currentUser;
@@ -87,7 +87,7 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
             throw new ConflictException("The assignment changed. Refresh and try again.", exception);
         }
 
-        if (_realtimeService != null && studentIds.Count > 0)
+        if (studentIds.Count > 0)
         {
             await _realtimeService.PushNotificationsAsync(studentIds, new Helix.Application.Features.Notifications.DTOs.NotificationDto
             {

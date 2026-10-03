@@ -41,8 +41,7 @@ public class UpdateCourseCommandHandlerTests
             "Updated Course Name",
             CourseLevel.Elementary,
             "Updated Goal",
-            "Updated Description",
-            CourseStatus.Active
+            "Updated Description"
         );
 
         // Act
@@ -67,9 +66,37 @@ public class UpdateCourseCommandHandlerTests
         _contextMock.Setup(c => c.Courses).Returns(coursesMock.Object);
 
         var handler = new UpdateCourseCommandHandler(_contextMock.Object);
-        var command = new UpdateCourseCommand(999, "Course", CourseLevel.Beginner, null, null, CourseStatus.Active);
+        var command = new UpdateCourseCommand(999, "Course", CourseLevel.Beginner, null, null);
 
         // Act & Assert
         await Assert.ThrowsAsync<NotFoundException>(() => handler.Handle(command, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_WhenUpdatingMetadata_PreservesLifecycleStatus()
+    {
+        var program = new Program { Id = 1, Name = "Main Program" };
+        var course = new Course
+        {
+            Id = 10,
+            ProgramId = program.Id,
+            Program = program,
+            Name = "Archived Course",
+            Level = CourseLevel.Beginner,
+            Status = CourseStatus.Archived,
+            Classes = []
+        };
+        _contextMock.Setup(item => item.Courses)
+            .Returns(new List<Course> { course }.BuildMockDbSet().Object);
+        _contextMock.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+        var handler = new UpdateCourseCommandHandler(_contextMock.Object);
+
+        var result = await handler.Handle(
+            new UpdateCourseCommand(10, "Updated name", CourseLevel.Elementary, null, null),
+            CancellationToken.None);
+
+        Assert.Equal(CourseStatus.Archived, course.Status);
+        Assert.Equal(CourseStatus.Archived, result.Status);
     }
 }

@@ -27,68 +27,20 @@ import {
   YAxis,
 } from "recharts";
 
-import { Button, StatusBadge } from "@/components/ui";
+import { Badge, Button } from "@/components/ui";
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonState,
+} from "@/components/common/AsyncStates";
+import { dashboardApi } from "@/features/coordinator/api/dashboardApi";
+import type { CoordinatorOverview } from "@/features/coordinator/types";
+import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import { coordinatorRoutes } from "@/features/coordinator/routes";
+import { useApiResource } from "@/shared/hooks/useApiResource";
+import { formatDate } from "@/shared/utils/date";
 
-const programPulse = [
-  {
-    name: "English Foundations",
-    detail: "8 classes · 184 learners",
-    progress: "w-[72%]",
-    value: "72%",
-    color: "from-[#4bc9b4] to-[#25a58f]",
-    bgColor: "bg-[#eaf7f5]",
-    iconColor: "text-[#25a58f]",
-  },
-  {
-    name: "Communication Pathway",
-    detail: "4 classes · 102 learners",
-    progress: "w-[48%]",
-    value: "48%",
-    color: "from-[#80c6ff] to-[#3699e6]",
-    bgColor: "bg-[#f0f8ff]",
-    iconColor: "text-[#3699e6]",
-  },
-  {
-    name: "Mentor Practice Track",
-    detail: "2 classes · 36 learners",
-    progress: "w-[31%]",
-    value: "31%",
-    color: "from-[#ffb47a] to-[#f47c20]",
-    bgColor: "bg-[#fff6ef]",
-    iconColor: "text-[#f47c20]",
-  },
-];
-
-const attentionItems = [
-  {
-    icon: Users,
-    title: "Two classes need a mentor",
-    detail: "Review mentor availability before scheduling sessions.",
-    action: "Open classes",
-    path: "/coordinator/classes",
-    tone: "warning",
-  },
-  {
-    icon: CalendarDays,
-    title: "Three schedules need review",
-    detail: "Confirm recurring patterns before generating sessions.",
-    action: "Review schedule",
-    path: "/coordinator/classes",
-    tone: "warning",
-  },
-  {
-    icon: AlertTriangle,
-    title: "One class is near capacity",
-    detail: "Check enrollment before placing additional students.",
-    action: "View enrollment",
-    path: "/coordinator/enrollment",
-    tone: "danger",
-  },
-];
-
-type DashboardIcon = ComponentType<
-  SVGProps<SVGSVGElement> & { size?: number }
->;
+type DashboardIcon = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
 
 function DashboardCard({
   title,
@@ -105,9 +57,7 @@ function DashboardCard({
     <div className="flex flex-col overflow-hidden rounded-[24px] border border-black/[0.04] bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
       <div className="flex flex-wrap items-center justify-between gap-4 p-6 pb-4">
         <div>
-          <h2 className="text-[19px] font-extrabold text-brand-950">
-            {title}
-          </h2>
+          <h2 className="text-[19px] font-extrabold text-brand-950">{title}</h2>
           <p className="mt-1 text-[13px] text-ink-muted">{description}</p>
         </div>
         {actions ? <div className="shrink-0">{actions}</div> : null}
@@ -177,6 +127,7 @@ function MetricCard({
 }
 
 function MiniCalendar() {
+  const navigate = useNavigate();
   const [viewDate, setViewDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
   const month = viewDate.toLocaleString("en-US", { month: "long" });
@@ -194,6 +145,9 @@ function MiniCalendar() {
   };
   const selectDay = (day: number) => {
     setSelectedDate(new Date(year, viewDate.getMonth(), day));
+    navigate(
+      `${coordinatorRoutes.sessions}?week=${formatDate(new Date(year, viewDate.getMonth(), day), "YYYY-MM-DD")}`,
+    );
   };
   const isSelected = (day: number) =>
     selectedDate.getFullYear() === year &&
@@ -204,17 +158,13 @@ function MiniCalendar() {
     <div className="flex flex-col overflow-hidden rounded-[24px] border border-black/[0.04] bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
       <div className="mb-5 flex items-center justify-between">
         <h2 className="text-[19px] font-extrabold text-brand-950">Calendar</h2>
-        <button
-          type="button"
-          className="text-[13px] font-bold text-ink-muted hover:text-brand-600"
-        >
-          {year} ▾
-        </button>
+        <span className="text-[13px] font-bold text-ink-muted">{year}</span>
       </div>
       <div className="mb-5 flex items-center justify-between px-1 text-[14px] font-bold text-brand-900">
         <button
           type="button"
           onClick={previousMonth}
+          aria-label="Previous month"
           className="text-ink-subtle transition hover:text-brand-600"
         >
           &lt;
@@ -225,6 +175,7 @@ function MiniCalendar() {
         <button
           type="button"
           onClick={nextMonth}
+          aria-label="Next month"
           className="text-ink-subtle transition hover:text-brand-600"
         >
           &gt;
@@ -245,6 +196,7 @@ function MiniCalendar() {
             <button
               type="button"
               onClick={() => selectDay(day)}
+              aria-label={`View sessions for ${formatDate(new Date(year, viewDate.getMonth(), day), "DD MMM YYYY")}`}
               className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
                 isSelected(day)
                   ? "bg-brand-600 text-white shadow-sm"
@@ -263,21 +215,20 @@ function MiniCalendar() {
   );
 }
 
-const weeklySessionData = [
-  { name: "Mon", sessions: 4 },
-  { name: "Tue", sessions: 6 },
-  { name: "Wed", sessions: 8, peak: true },
-  { name: "Thu", sessions: 5 },
-  { name: "Fri", sessions: 3 },
-  { name: "Sat", sessions: 2 },
-  { name: "Sun", sessions: 0 },
-];
-
-function WeeklySessionChart() {
+function WeeklySessionChart({ overview }: { overview: CoordinatorOverview }) {
+  const peak = Math.max(
+    ...overview.weeklyActivity.map((day) => day.sessions),
+    0,
+  );
+  const weeklySessionData = overview.weeklyActivity.map((day) => ({
+    name: formatDate(day.date, "ddd"),
+    sessions: day.sessions,
+    peak: day.sessions > 0 && day.sessions === peak,
+  }));
   return (
     <DashboardCard
       title="Weekly session activity"
-      description="Total 28 sessions this week"
+      description={`${overview.sessionsThisWeek} non-cancelled sessions · ${formatDate(overview.weekStart)} – ${formatDate(overview.weekEnd)} (Vietnam time)`}
     >
       <div className="h-[220px] w-full pt-6">
         <ResponsiveContainer width="100%" height="100%">
@@ -327,62 +278,129 @@ function WeeklySessionChart() {
   );
 }
 
-const enrollmentData = [
-  { name: "Foundations", value: 184, color: "#0ea5e9" },
-  { name: "Communication", value: 102, color: "#f59e0b" },
-  { name: "Practice", value: 36, color: "#8b5cf6" },
-];
-
-function EnrollmentMixChart() {
+function EnrollmentMixChart({ overview }: { overview: CoordinatorOverview }) {
+  const colors = ["#0ea5e9", "#f59e0b", "#8b5cf6", "#64748b"];
+  const enrollmentData = overview.enrollmentByProgram.map((group, index) => ({
+    name: group.name,
+    value: group.seats,
+    color: colors[index % colors.length],
+  }));
   return (
     <DashboardCard
       title="Enrollment mix"
-      description="Distribution of 322 learners"
+      description="Active enrollment seats by program, not unique students."
     >
-      <div className="relative h-[220px] w-full pt-2">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={enrollmentData}
-              cx="50%"
-              cy="50%"
-              innerRadius={65}
-              outerRadius={85}
-              paddingAngle={4}
-              dataKey="value"
-              stroke="none"
-            >
-              {enrollmentData.map((entry, index) => (
-                <Cell
-                  fill={entry.color}
-                  className="outline-none transition-all hover:opacity-80"
-                  key={`cell-${index}`}
+      {overview.activeEnrollmentSeats === 0 ? (
+        <EmptyState
+          title="No active enrollments"
+          description="Enrollment distribution will appear once students are enrolled."
+        />
+      ) : (
+        <>
+          <div className="relative h-[220px] w-full pt-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={enrollmentData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={65}
+                  outerRadius={85}
+                  paddingAngle={4}
+                  dataKey="value"
+                  stroke="none"
+                >
+                  {enrollmentData.map((entry, index) => (
+                    <Cell
+                      fill={entry.color}
+                      className="outline-none transition-all hover:opacity-80"
+                      key={`cell-${index}`}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={{
+                    borderRadius: "16px",
+                    border: "none",
+                    boxShadow: "0 10px 25px rgba(0,0,0,0.06)",
+                    fontWeight: "bold",
+                  }}
                 />
-              ))}
-            </Pie>
-            <Tooltip
-              contentStyle={{
-                borderRadius: "16px",
-                border: "none",
-                boxShadow: "0 10px 25px rgba(0,0,0,0.06)",
-                fontWeight: "bold",
-              }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-2">
-          <span className="text-[22px] font-black text-brand-950">322</span>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-            Learners
-          </span>
-        </div>
-      </div>
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-2">
+              <span className="text-[22px] font-black text-brand-950">
+                {overview.activeEnrollmentSeats}
+              </span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                Seats
+              </span>
+            </div>
+          </div>
+          <ul className="mt-3 space-y-2 text-xs text-ink-muted">
+            {enrollmentData.map((group, index) => (
+              <li
+                key={index}
+                className="flex items-center justify-between gap-2"
+              >
+                <span className="min-w-0 truncate" title={group.name}>
+                  <span
+                    className="mr-2 inline-block h-2 w-2 rounded-full"
+                    style={{ backgroundColor: group.color }}
+                  />
+                  {group.name}
+                </span>
+                <strong>{group.value}</strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </DashboardCard>
   );
 }
 
 export default function CoordinatorDashboardPage() {
   const navigate = useNavigate();
+  const resource = useApiResource(
+    (signal) => dashboardApi.overview({ signal }),
+    [],
+    { queryKey: coordinatorQueryKeys.programs.overview },
+  );
+  if (resource.loading) return <SkeletonState rows={6} />;
+  if (resource.error)
+    return <ErrorState error={resource.error} onRetry={resource.reload} />;
+  const overview = resource.data;
+  if (!overview)
+    return (
+      <ErrorState
+        error={{ message: "Overview is unavailable." }}
+        onRetry={resource.reload}
+      />
+    );
+  const programPulse = overview.programs.map((program) => ({
+    ...program,
+    detail: `${program.classes} classes · ${program.enrolled}/${program.capacity} enrollment seats`,
+    utilization:
+      program.capacity > 0
+        ? Math.round((program.enrolled / program.capacity) * 100)
+        : 0,
+    bgColor: "bg-[#eaf7f5]",
+    iconColor: "text-[#25a58f]",
+  }));
+  const attentionItems = overview.attention.map((issue) => ({
+    id: issue.classId,
+    icon: issue.missingMentor ? Users : CalendarDays,
+    title: issue.className,
+    detail: `${issue.courseName} · ${[issue.missingMentor && "Mentor not assigned", issue.missingPeriod && "Delivery period not set", issue.missingSchedule && "Weekly schedule not configured"].filter(Boolean).join(" · ")}`,
+    action: issue.missingMentor
+      ? "Assign mentor"
+      : issue.missingPeriod
+        ? "Set delivery period"
+        : "Configure schedule",
+    path: `${coordinatorRoutes.classSetup(issue.classId)}#${issue.missingMentor ? "mentor" : issue.missingPeriod ? "period" : "schedule"}`,
+    tone: "warning",
+  }));
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,3.5fr)] xl:grid-cols-[minmax(0,8fr)_minmax(0,3fr)]">
@@ -391,42 +409,42 @@ export default function CoordinatorDashboardPage() {
           <MetricCard
             icon={Layers3}
             label="Active programs"
-            value="3"
-            note="One in planning phase"
+            value={String(overview.activeProgramsCount)}
+            note={`${overview.draftProgramsCount} draft programs`}
           />
           <MetricCard
             icon={School}
             label="Managed classes"
-            value="14"
-            note="12 fully assigned"
+            value={String(overview.operationalClassesCount)}
+            note={`${overview.assignedClassesCount} with mentors · Upcoming / In progress`}
           />
           <MetricCard
             icon={CalendarDays}
             label="Sessions this week"
-            value="28"
-            note="Six scheduled for today"
+            value={String(overview.sessionsThisWeek)}
+            note={`${overview.sessionsToday} today · excludes cancelled sessions`}
           />
           <MetricCard
             icon={AlertTriangle}
             label="Needs attention"
-            value="3"
-            note="Capacity or mentor issues"
+            value={String(overview.classesNeedingSetupCount)}
+            note="Classes missing mentor, period or schedule"
             tone="warning"
           />
         </div>
 
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
           <div className="xl:col-span-2">
-            <WeeklySessionChart />
+            <WeeklySessionChart overview={overview} />
           </div>
           <div>
-            <EnrollmentMixChart />
+            <EnrollmentMixChart overview={overview} />
           </div>
         </div>
 
         <DashboardCard
           title="Program pulse"
-          description="A simple progress view across active learning tracks."
+          description="Enrollment utilization across active programs. Not learning progress."
           actions={
             <Button
               variant="ghost"
@@ -441,8 +459,8 @@ export default function CoordinatorDashboardPage() {
             {programPulse.map((program) => (
               <button
                 type="button"
-                key={program.name}
-                onClick={() => navigate("/coordinator/programs")}
+                key={program.id}
+                onClick={() => navigate(coordinatorRoutes.program(program.id))}
                 className="group flex flex-col gap-3 rounded-[20px] border border-transparent bg-[#f9fbfc] p-4 text-left transition-all hover:border-brand-600/20 hover:bg-white hover:shadow-[0_8px_20px_rgba(0,0,0,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
               >
                 <div className="flex items-start justify-between gap-3">
@@ -463,16 +481,25 @@ export default function CoordinatorDashboardPage() {
                     </div>
                   </div>
                   <strong className="text-[16px] font-black text-brand-900">
-                    {program.value}
+                    {program.capacity > 0
+                      ? `${program.utilization}%`
+                      : "No capacity"}
                   </strong>
                 </div>
                 <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-[#e8ecef]">
                   <span
-                    className={`block h-full rounded-full bg-gradient-to-r ${program.color} transition-all duration-500 ${program.progress}`}
+                    className="block h-full rounded-full bg-[#25a58f] transition-all duration-500"
+                    style={{ width: `${Math.min(100, program.utilization)}%` }}
                   />
                 </div>
               </button>
             ))}
+            {programPulse.length === 0 && (
+              <EmptyState
+                title="No active programs"
+                description="Open Programs to create or activate a program."
+              />
+            )}
           </div>
         </DashboardCard>
       </div>
@@ -492,7 +519,7 @@ export default function CoordinatorDashboardPage() {
               return (
                 <button
                   type="button"
-                  key={item.title}
+                  key={item.id}
                   onClick={() => navigate(item.path)}
                   className={`group flex items-start gap-3.5 rounded-[18px] border border-transparent bg-white p-3.5 text-left transition-all hover:shadow-[0_4px_16px_rgba(0,0,0,0.03)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
                     warning ? "hover:bg-[#fff7ed]" : "hover:bg-[#fef2f2]"
@@ -509,7 +536,7 @@ export default function CoordinatorDashboardPage() {
                         {item.title}
                       </strong>
                       <div className="shrink-0 pt-0.5">
-                        <StatusBadge status="Upcoming" />
+                        <Badge tone="warning">Setup</Badge>
                       </div>
                     </div>
                     <span className="text-[13px] leading-snug text-ink-muted pr-2">
@@ -524,6 +551,21 @@ export default function CoordinatorDashboardPage() {
                 </button>
               );
             })}
+            {attentionItems.length === 0 && (
+              <p className="py-4 text-sm text-ink-muted">
+                No missing mentor, delivery period or schedule found in
+                operational classes. This is a setup check, not a
+                delivery-quality score.
+              </p>
+            )}
+            {overview.classesNeedingSetupCount > attentionItems.length && (
+              <Button
+                variant="ghost"
+                onClick={() => navigate(coordinatorRoutes.classes)}
+              >
+                View all classes <ArrowRight size={14} />
+              </Button>
+            )}
           </div>
         </DashboardCard>
       </div>

@@ -20,6 +20,7 @@ import {
   Info,
   ChevronRight,
   UploadCloud,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 
@@ -29,6 +30,7 @@ const buttonVariantClasses: Record<string, string> = {
   primary:
     "border-accent-600 bg-accent-600 text-white shadow-[0_2px_0_rgba(157,67,17,0.14)] hover:enabled:border-accent-700 hover:enabled:bg-accent-700",
   secondary: "border-brand-700 bg-white text-brand-800 hover:bg-brand-50",
+  outline: "border-line-dark bg-white text-brand-800 hover:bg-brand-50",
   ghost:
     "border-transparent bg-transparent px-2 text-brand-800 hover:bg-brand-50",
   light: "border-[rgba(255,255,255,0.55)] bg-white text-brand-900",
@@ -99,7 +101,13 @@ type IconComponent = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
 type Tone = "success" | "warning" | "danger" | "info" | "neutral";
 
 interface ButtonClassNameOptions {
-  variant?: "primary" | "secondary" | "ghost" | "light" | "danger";
+  variant?:
+    | "primary"
+    | "secondary"
+    | "outline"
+    | "ghost"
+    | "light"
+    | "danger";
   size?: "sm" | "md" | "lg";
   className?: string;
 }
@@ -119,9 +127,18 @@ export function buttonClassName({
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
-  variant?: "primary" | "secondary" | "ghost" | "light" | "danger";
+  variant?:
+    | "primary"
+    | "secondary"
+    | "outline"
+    | "ghost"
+    | "light"
+    | "danger";
   size?: "sm" | "md" | "lg";
   icon?: IconComponent | null;
+  isLoading?: boolean;
+  leadingIcon?: ReactNode;
+  trailingIcon?: ReactNode;
 }
 
 export function Button({
@@ -129,18 +146,26 @@ export function Button({
   variant = "primary",
   size = "md",
   icon: Icon = null,
+  isLoading = false,
+  leadingIcon,
+  trailingIcon,
   className = "",
   type = "button",
   ...props
 }: ButtonProps) {
+  const variantClass = variant === "outline" ? "outline" : variant;
   return (
     <button
       type={type}
-      className={buttonClassName({ variant, size, className })}
+      className={buttonClassName({ variant: variantClass, size, className })}
       {...props}
+      disabled={isLoading || props.disabled}
     >
-      {Icon ? <Icon size={17} aria-hidden="true" /> : null}
+      {isLoading ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : null}
+      {!isLoading && Icon ? <Icon size={17} aria-hidden="true" /> : null}
+      {!isLoading && leadingIcon ? leadingIcon : null}
       <span>{children}</span>
+      {!isLoading && trailingIcon ? trailingIcon : null}
     </button>
   );
 }
@@ -1072,5 +1097,104 @@ export function ListLink({
         <ChevronRight size={18} />
       </span>
     </button>
+  );
+}
+
+// Compatibility primitives for feature modules that predate the shared UI redesign.
+// They reuse the current design tokens and can be removed once those feature pages
+// are migrated to Section/Modal/Field.
+export function Card({
+  children,
+  className = "",
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn("rounded-xl border border-line bg-white p-6 shadow-sm", className)}
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
+
+export const Input = React.forwardRef<
+  HTMLInputElement,
+  React.InputHTMLAttributes<HTMLInputElement> & { label?: string; error?: string }
+>(function Input({ label, error, id, className = "", ...props }, ref) {
+  return (
+    <label className="grid w-full gap-1.5 text-left">
+      {label ? <span className="text-[13px] font-semibold text-ink">{label}</span> : null}
+      <input
+        ref={ref}
+        id={id}
+        className={cn(fieldControlClassName, error && "border-[var(--red-700)]", className)}
+        aria-invalid={error ? true : undefined}
+        {...props}
+      />
+      {error ? <span className="text-xs text-[var(--red-700)]">{error}</span> : null}
+    </label>
+  );
+});
+
+export function ConfirmDialog({
+  isOpen,
+  title,
+  description,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  isPending = false,
+  onConfirm,
+  onClose,
+}: {
+  isOpen: boolean;
+  title: string;
+  description: ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: "danger" | "warning" | "primary";
+  isPending?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      open={isOpen}
+      title={title}
+      description={description}
+      onClose={isPending ? undefined : onClose}
+      footer={
+        <>
+          <Button variant="outline" disabled={isPending} onClick={onClose}>
+            {cancelLabel}
+          </Button>
+          <Button variant="danger" isLoading={isPending} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <span className="sr-only">Confirmation required</span>
+    </Modal>
+  );
+}
+
+export function SlidePanel({
+  isOpen,
+  onClose,
+  title,
+  children,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  children: ReactNode;
+  className?: string;
+  width?: string;
+}) {
+  return (
+    <Modal open={isOpen} title={title} onClose={onClose} size="lg">
+      {children}
+    </Modal>
   );
 }

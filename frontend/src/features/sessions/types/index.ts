@@ -27,6 +27,7 @@ export interface SessionListParams extends PaginationParams {
   fromDate?: string;
   toDate?: string;
   status?: SessionStatus | "";
+  notStartedOnly?: boolean;
 }
 
 export interface SessionInput {

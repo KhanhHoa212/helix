@@ -15,9 +15,10 @@ namespace Helix.UnitTests.Features.Users;
 public class BulkImportUsersCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
-    private readonly Mock<IEmailService> _emailMock = new();
+    private readonly Mock<IOutboxEmailProcessor> _outboxProcessorMock = new();
     private readonly Mock<IAppUrlService> _urlMock = new();
     private readonly Mock<IAuditScope> _auditScopeMock = new();
+    private readonly List<OutboxEmailJob> _outboxJobs = new();
     private readonly BulkImportUsersCommandHandler _handler;
 
     public BulkImportUsersCommandHandlerTests()
@@ -26,16 +27,21 @@ public class BulkImportUsersCommandHandlerTests
             .Setup(u => u.GetActivationUrl(It.IsAny<string>()))
             .Returns<string>(token => $"http://localhost:5173/auth/setup-password?token={token}");
 
+        var outboxDbSetMock = _outboxJobs.BuildMockDbSet();
+        outboxDbSetMock.Setup(d => d.AddRange(It.IsAny<IEnumerable<OutboxEmailJob>>()))
+            .Callback<IEnumerable<OutboxEmailJob>>(jobs => _outboxJobs.AddRange(jobs));
+        _contextMock.Setup(c => c.OutboxEmailJobs).Returns(outboxDbSetMock.Object);
+
         _handler = new BulkImportUsersCommandHandler(
             _contextMock.Object,
-            _emailMock.Object,
+            _outboxProcessorMock.Object,
             _auditScopeMock.Object,
             _urlMock.Object,
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
     }
 
     [Fact]
-    public async Task Handle_WithValidRows_CreatesUsersInPendingStatus()
+    public async Task Handle_WithValidRows_CreatesUsersInPendingStatusAndQueuesOutboxJobs()
     {
         // Arrange
         _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
@@ -56,28 +62,14 @@ public class BulkImportUsersCommandHandlerTests
         Assert.Equal(0, result.SkippedCount);
         Assert.Equal(2, result.CreatedUsers.Count);
         _contextMock.Verify(c => c.Users.AddRange(It.Is<IEnumerable<User>>(u => u.Count() == 2)), Times.Once);
+        Assert.Equal(2, _outboxJobs.Count);
+        Assert.Contains(_outboxJobs, j => j.ToEmail == "a@helix.local" && j.Body.Contains("/auth/setup-password?token="));
+        Assert.Contains(_outboxJobs, j => j.ToEmail == "b@helix.local" && j.Body.Contains("/auth/setup-password?token="));
+        _outboxProcessorMock.Verify(p => p.Trigger(), Times.Once);
     }
 
     [Fact]
-    public async Task SendActivationEmailsAsync_DispatchesEmailsInParallel()
-    {
-        // Arrange
-        var jobs = new List<(long Id, string FullName, string Email, string ActivationUrl)>
-        {
-            (1, "Nguyen Van A", "a@helix.local", "http://test/activate?token=1"),
-            (2, "Tran Thi B", "b@helix.local", "http://test/activate?token=2")
-        };
-
-        // Act
-        await _handler.SendActivationEmailsAsync(jobs);
-
-        // Assert
-        _emailMock.Verify(e => e.SendEmailAsync("a@helix.local", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-        _emailMock.Verify(e => e.SendEmailAsync("b@helix.local", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Handle_WhenEmailAlreadyInDatabase_ThrowsConflictException()
+    public async Task Handle_WhenEmailAlreadyInDatabase_ThrowsConflictExceptionAndDoesNotQueueOutbox()
     {
         // Arrange
         var existingUsers = new List<User>
@@ -94,29 +86,8 @@ public class BulkImportUsersCommandHandlerTests
 
         // Act & Assert
         await Assert.ThrowsAsync<ConflictException>(() => _handler.Handle(command, CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task Handle_WhenEmailFailsToSend_DoesNotFailImport()
-    {
-        // Arrange
-        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-        _emailMock
-            .Setup(e => e.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("SMTP down"));
-
-        var rows = new List<BulkImportUserRow>
-        {
-            new("Nguyen Van A", "a@helix.local", null)
-        };
-        var command = new BulkImportUsersCommand(rows);
-
-        // Act
-        var result = await _handler.Handle(command, CancellationToken.None);
-
-        // Assert
-        Assert.Equal(1, result.CreatedCount);
+        Assert.Empty(_outboxJobs);
+        _outboxProcessorMock.Verify(p => p.Trigger(), Times.Never);
     }
 
     [Fact]
@@ -127,7 +98,7 @@ public class BulkImportUsersCommandHandlerTests
         var auditScope = new AuditScope { Current = auditLog };
         var handler = new BulkImportUsersCommandHandler(
             _contextMock.Object,
-            _emailMock.Object,
+            _outboxProcessorMock.Object,
             auditScope,
             _urlMock.Object,
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
@@ -152,5 +123,6 @@ public class BulkImportUsersCommandHandlerTests
         Assert.Contains("Accounts: 2 student accounts added", auditLog.Details);
         Assert.Contains("File: students_k18.xlsx", auditLog.Details);
         Assert.Contains("Status: Pending", auditLog.Details);
+        _outboxProcessorMock.Verify(p => p.Trigger(), Times.Once);
     }
 }

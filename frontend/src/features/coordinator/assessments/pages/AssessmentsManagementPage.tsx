@@ -7,46 +7,53 @@ import {
   Plus,
   Eye,
   Send,
-  Archive,
   AlertCircle,
   RotateCcw,
+  Trash2,
 } from 'lucide-react'
-import { Button, Card, ConfirmDialog, Input } from '@/components/ui'
+import { Button, Card, ConfirmDialog, Input, Modal } from '@/components/ui'
 import { assessmentAdminApi } from '../api/assessmentAdminApi'
+import { programsApi } from '@/features/coordinator/api/programsApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import { formatDate } from '@/shared/utils/date'
 import { cn } from '@/shared/utils/cn'
 import { assessmentRoutes } from '../paths'
-import type { AdminAssessmentDto, AssessmentPurpose, AssessmentStatus } from '../types'
+import type { AdminAssessmentDto, AssessmentStatus } from '../types'
 
 const STATUS_STYLE: Record<string, string> = {
   Draft: 'bg-slate-100 text-slate-700 border-slate-200',
   Published: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  Archived: 'bg-amber-50 text-amber-700 border-amber-200',
 }
 
 export function AssessmentsManagementPage() {
   const queryClient = useQueryClient()
-  const [purpose, setPurpose] = useState<AssessmentPurpose | 'All'>('Placement')
   const [status, setStatus] = useState<AssessmentStatus | 'All'>('All')
+  const [selectedProgramId, setSelectedProgramId] = useState<number | 'All'>('All')
   const [showCreate, setShowCreate] = useState(false)
-  const [confirm, setConfirm] = useState<{ action: 'publish' | 'archive'; item: AdminAssessmentDto } | null>(null)
+  const [confirm, setConfirm] = useState<{ action: 'publish' | 'delete'; item: AdminAssessmentDto } | null>(null)
 
   // Create form state
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [bankId, setBankId] = useState<number | ''>('')
+  const [programId, setProgramId] = useState<number | ''>('')
+  const [questionCount, setQuestionCount] = useState<number | ''>(20)
   const [timeLimit, setTimeLimit] = useState(30)
-  const [elementary, setElementary] = useState(40)
-  const [intermediate, setIntermediate] = useState(70)
   const [deadline, setDeadline] = useState('')
 
+  const programsQuery = useQuery({
+    queryKey: ['coordinator-programs-list'],
+    queryFn: () => programsApi.list({ pageNumber: 1, pageSize: 100 }),
+    staleTime: 5 * 60 * 1000,
+  })
+
   const listQuery = useQuery({
-    queryKey: ['coord-assessments', purpose, status],
+    queryKey: ['coord-assessments', 'Placement', status, selectedProgramId],
     queryFn: () =>
       assessmentAdminApi.getAssessments({
-        purpose: purpose === 'All' ? undefined : purpose,
+        purpose: 'Placement',
         status: status === 'All' ? undefined : status,
+        programId: selectedProgramId === 'All' ? undefined : selectedProgramId,
         pageNumber: 1,
         pageSize: 50,
       }),
@@ -61,6 +68,18 @@ export function AssessmentsManagementPage() {
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['coord-assessments'] })
 
+  const selectedBank = banksQuery.data?.find((b) => b.id === bankId)
+
+  const handleBankChange = (newBankId: number | '') => {
+    setBankId(newBankId)
+    if (newBankId !== '') {
+      const bank = banksQuery.data?.find((b) => b.id === newBankId)
+      if (bank?.questionCount && bank.questionCount > 0) {
+        setQuestionCount(Math.min(20, bank.questionCount))
+      }
+    }
+  }
+
   const createMutation = useMutation({
     mutationFn: () =>
       assessmentAdminApi.create({
@@ -68,39 +87,58 @@ export function AssessmentsManagementPage() {
         description: description.trim() || null,
         purpose: 'Placement',
         bankId: Number(bankId),
+        programId: programId !== '' ? Number(programId) : null,
         timeLimitMinutes: timeLimit,
         maxAttempts: 1,
-        elementaryThreshold: elementary,
-        intermediateThreshold: intermediate,
+        elementaryThreshold: 40,
+        intermediateThreshold: 70,
         isStaged: false,
         branchThreshold: 50,
         deadline: deadline ? new Date(deadline).toISOString() : null,
+        questionCount: questionCount ? Number(questionCount) : null,
       }),
-    onSuccess: () => {
-      toast.success('Đã tạo đề thi mới.')
+    onSuccess: (data) => {
+      toast.success(
+        data.questionCount > 0
+          ? `Created assessment with ${data.questionCount} randomized questions from bank.`
+          : 'Assessment created successfully.'
+      )
       setShowCreate(false)
       setTitle('')
       setDescription('')
       setBankId('')
+      setProgramId('')
+      setQuestionCount(20)
       setDeadline('')
       invalidate()
     },
-    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Tạo đề thất bại.')),
+    onError: (e: unknown) => toast.error(getApiErrorMessage(e, 'Failed to create assessment.')),
   })
 
-  const statusMutation = useMutation({
-    mutationFn: (c: { action: 'publish' | 'archive'; item: AdminAssessmentDto }) =>
-      c.action === 'publish'
-        ? assessmentAdminApi.publish(c.item.id, c.item.updatedAt)
-        : assessmentAdminApi.archive(c.item.id, c.item.updatedAt),
-    onSuccess: (_, c) => {
-      toast.success(c.action === 'publish' ? 'Đã xuất bản đề thi.' : 'Đã lưu trữ đề thi.')
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => assessmentAdminApi.delete(id),
+    onSuccess: () => {
+      toast.success('Assessment deleted successfully.')
       setConfirm(null)
       invalidate()
     },
     onError: (e: unknown) => {
       setConfirm(null)
-      toast.error(getApiErrorMessage(e, 'Đổi trạng thái thất bại.'))
+      toast.error(getApiErrorMessage(e, 'Failed to delete assessment.'))
+    },
+  })
+
+  const publishMutation = useMutation({
+    mutationFn: (item: AdminAssessmentDto) =>
+      assessmentAdminApi.publish(item.id, item.updatedAt),
+    onSuccess: () => {
+      toast.success('Assessment published successfully.')
+      setConfirm(null)
+      invalidate()
+    },
+    onError: (e: unknown) => {
+      setConfirm(null)
+      toast.error(getApiErrorMessage(e, 'Failed to publish assessment.'))
     },
   })
 
@@ -111,50 +149,53 @@ export function AssessmentsManagementPage() {
       <div className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600 block">
-            Đánh giá năng lực
+            Proficiency Assessment
           </span>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-            <ClipboardList className="w-7 h-7 text-sky-600" /> Ngân hàng đề thi
+            <ClipboardList className="w-7 h-7 text-sky-600" /> Placement Tests
           </h1>
           <p className="text-sm text-slate-500">
-            Quản lý đề Placement, xuất bản để học viên làm bài.
+            Manage placement tests and publish them for students to take their initial evaluation.
           </p>
         </div>
         <Button leadingIcon={<Plus className="w-4 h-4" />} onClick={() => setShowCreate(true)}>
-          Tạo đề mới
+          Create assessment
         </Button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {(['Placement', 'ClassTest', 'All'] as const).map((p) => (
-          <button
-            key={p}
-            onClick={() => setPurpose(p)}
-            className={cn(
-              'px-3 py-1.5 rounded-full text-xs font-semibold border',
-              purpose === p
-                ? 'bg-sky-600 text-white border-sky-600'
-                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-            )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {(['All', 'Draft', 'Published'] as const).map((s) => (
+            <button
+              key={s}
+              onClick={() => setStatus(s)}
+              className={cn(
+                'px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+                status === s
+                  ? 'bg-slate-800 text-white border-slate-800'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+              )}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <label className="text-xs font-semibold text-slate-500 whitespace-nowrap">Program:</label>
+          <select
+            value={selectedProgramId}
+            onChange={(e) => setSelectedProgramId(e.target.value === 'All' ? 'All' : Number(e.target.value))}
+            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
           >
-            {p === 'All' ? 'Tất cả' : p}
-          </button>
-        ))}
-        <span className="w-px bg-slate-200 mx-1" />
-        {(['All', 'Draft', 'Published', 'Archived'] as const).map((s) => (
-          <button
-            key={s}
-            onClick={() => setStatus(s)}
-            className={cn(
-              'px-3 py-1.5 rounded-full text-xs font-semibold border',
-              status === s
-                ? 'bg-slate-800 text-white border-slate-800'
-                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-            )}
-          >
-            {s === 'All' ? 'Mọi trạng thái' : s}
-          </button>
-        ))}
+            <option value="All">All Programs</option>
+            {(programsQuery.data?.items ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {listQuery.isLoading ? (
@@ -162,15 +203,15 @@ export function AssessmentsManagementPage() {
       ) : listQuery.isError ? (
         <div className="rounded-3xl bg-white border border-red-200 p-8 text-center space-y-4">
           <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
-          <p className="font-semibold text-slate-900">Không tải được danh sách đề</p>
+          <p className="font-semibold text-slate-900">Failed to load assessments</p>
           <Button variant="outline" onClick={() => listQuery.refetch()}>
-            <RotateCcw className="w-4 h-4" /> Thử lại
+            <RotateCcw className="w-4 h-4" /> Try again
           </Button>
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center">
-          <p className="font-semibold text-slate-900">Chưa có đề thi nào</p>
-          <p className="text-sm text-slate-500 mt-1">Bấm “Tạo đề mới” để bắt đầu.</p>
+          <p className="font-semibold text-slate-900">No assessments found</p>
+          <p className="text-sm text-slate-500 mt-1">Click “Create assessment” to get started.</p>
         </div>
       ) : (
         <Card className="overflow-hidden">
@@ -178,11 +219,11 @@ export function AssessmentsManagementPage() {
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-slate-400 border-b border-slate-100">
-                <th className="px-4 py-3 font-semibold">Đề thi</th>
-                <th className="px-4 py-3 font-semibold">Trạng thái</th>
-                <th className="px-4 py-3 font-semibold">Số câu</th>
-                <th className="px-4 py-3 font-semibold">Cập nhật</th>
-                <th className="px-4 py-3 font-semibold text-right">Thao tác</th>
+                <th className="px-4 py-3 font-semibold">Assessment</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Questions</th>
+                <th className="px-4 py-3 font-semibold">Updated</th>
+                <th className="px-4 py-3 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -195,10 +236,22 @@ export function AssessmentsManagementPage() {
                     >
                       {a.title}
                     </Link>
-                    <p className="text-xs text-slate-400">
-                      {a.purpose} · {a.timeLimitMinutes} phút · {a.maxAttempts} lượt
-                      {a.isStaged ? ' · Phân chặng' : ''}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-slate-400">
+                      {a.programName ? (
+                        <span className="inline-flex items-center font-medium text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full text-[11px] border border-sky-200">
+                          {a.programName}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full text-[11px]">
+                          General
+                        </span>
+                      )}
+                      <span>·</span>
+                      <span>{a.timeLimitMinutes} mins</span>
+                      <span>·</span>
+                      <span>{a.maxAttempts} {a.maxAttempts === 1 ? 'attempt' : 'attempts'}</span>
+                      {a.isStaged && <span>· Staged</span>}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <span className={cn('text-[11px] font-bold px-2.5 py-0.5 rounded-full border', STATUS_STYLE[a.status])}>
@@ -210,7 +263,7 @@ export function AssessmentsManagementPage() {
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1.5">
                       <Link to={assessmentRoutes.detail(a.id)}>
-                        <Button size="sm" variant="ghost" title="Xem chi tiết">
+                        <Button size="sm" variant="ghost" title="View details">
                           <Eye className="w-4 h-4" />
                         </Button>
                       </Link>
@@ -218,22 +271,21 @@ export function AssessmentsManagementPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          title="Xuất bản"
+                          title="Publish"
                           onClick={() => setConfirm({ action: 'publish', item: a })}
                         >
                           <Send className="w-4 h-4" />
                         </Button>
                       )}
-                      {a.status !== 'Archived' && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          title="Lưu trữ"
-                          onClick={() => setConfirm({ action: 'archive', item: a })}
-                        >
-                          <Archive className="w-4 h-4" />
-                        </Button>
-                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title="Delete assessment"
+                        className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                        onClick={() => setConfirm({ action: 'delete', item: a })}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
                     </div>
                   </td>
                 </tr>
@@ -244,88 +296,154 @@ export function AssessmentsManagementPage() {
         </Card>
       )}
 
-      {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={() => setShowCreate(false)}>
-          <div
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 space-y-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-lg font-bold text-slate-900">Tạo đề Placement mới</h2>
-            <Input
-              label="Tiêu đề đề thi"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Placement Test - Oct 2026"
+      <Modal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        title="Create New Placement Test"
+        description="Configure parameters and randomized question distribution for the placement test."
+        size="md"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setShowCreate(false)}>
+              Cancel
+            </Button>
+            <Button
+              isLoading={createMutation.isPending}
+              disabled={!title.trim() || bankId === ''}
+              onClick={() => createMutation.mutate()}
+            >
+              Create
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input
+            label="Assessment title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Placement Test - Oct 2026"
+          />
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700 tracking-wide" htmlFor="placement-description">
+              Instructions / Description
+            </label>
+            <textarea
+              id="placement-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              placeholder="Purpose, target audience and student guidelines…"
+              className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none focus:ring-3 focus:ring-sky-500/15"
             />
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 tracking-wide" htmlFor="placement-description">
-                Hướng dẫn / mô tả
-              </label>
-              <textarea
-                id="placement-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-                placeholder="Mục đích, đối tượng và lưu ý cho học viên…"
-                className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none focus:ring-3 focus:ring-sky-500/15"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-slate-700">Ngân hàng câu hỏi</label>
-              <select
-                value={bankId}
-                onChange={(e) => setBankId(e.target.value === '' ? '' : Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30"
-              >
-                <option value="">— Chọn bank —</option>
-                {(banksQuery.data ?? []).map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} {b.isLocked ? '(đã khóa)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <Input label="Phút" type="number" value={String(timeLimit)} onChange={(e) => setTimeLimit(Number(e.target.value))} />
-              <Input label="Ngưỡng Elementary %" type="number" value={String(elementary)} onChange={(e) => setElementary(Number(e.target.value))} />
-              <Input label="Ngưỡng Intermediate %" type="number" value={String(intermediate)} onChange={(e) => setIntermediate(Number(e.target.value))} />
-            </div>
-            <Input
-              label="Hạn làm bài (tuỳ chọn)"
-              type="datetime-local"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              hint="Để trống nếu bài không có hạn đóng."
-            />
-            <p className="text-xs text-slate-400">
-              Placement gồm một bộ câu hỏi cố định, mặc định 1 lượt duy nhất. Thêm câu hỏi ở màn chi tiết sau khi tạo.
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-semibold text-slate-700">Academic Program / Cohort (Khóa học sinh)</label>
+            <select
+              value={programId}
+              onChange={(e) => setProgramId(e.target.value === '' ? '' : Number(e.target.value))}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+            >
+              <option value="">— All Programs / General (Chung cho tất cả khóa) —</option>
+              {(programsQuery.data?.items ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-500">
+              Assign to a specific student cohort, or leave general for all incoming students.
             </p>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setShowCreate(false)}>Hủy</Button>
-              <Button
-                isLoading={createMutation.isPending}
-                disabled={!title.trim() || bankId === ''}
-                onClick={() => createMutation.mutate()}
-              >
-                Tạo đề
-              </Button>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-sm font-semibold text-slate-700">Question bank</label>
+            <select
+              value={bankId}
+              onChange={(e) => handleBankChange(e.target.value === '' ? '' : Number(e.target.value))}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+            >
+              <option value="">— Select question bank —</option>
+              {(banksQuery.data ?? []).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} ({b.questionCount ?? 0} available questions){b.isLocked ? ' [locked]' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {selectedBank && (
+            <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-sky-900">
+                  Question bank: {selectedBank.name}
+                </span>
+                <span className="font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-full">
+                  {selectedBank.questionCount ?? 0} questions available
+                </span>
+              </div>
+              <div>
+                <Input
+                  label="Number of randomized questions to draw"
+                  type="number"
+                  min={1}
+                  max={selectedBank.questionCount ?? 500}
+                  value={String(questionCount)}
+                  onChange={(e) => setQuestionCount(e.target.value === '' ? '' : Number(e.target.value))}
+                />
+                <p className="text-xs text-sky-800/80 mt-1">
+                  HELIX will automatically select {questionCount || 0} random questions from this bank into the test.
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Input
+                label="Time limit (mins)"
+                type="number"
+                min={5}
+                value={String(timeLimit)}
+                onChange={(e) => setTimeLimit(Number(e.target.value))}
+              />
+              <p className="text-xs text-slate-500 mt-1">Recommended 20–45 mins</p>
+            </div>
+            <div>
+              <Input
+                label="Deadline (optional)"
+                type="datetime-local"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+              />
+              <p className="text-xs text-slate-500 mt-1">Leave empty for open test</p>
             </div>
           </div>
+          <p className="text-xs text-slate-400">
+            Placement tests default to a single attempt. Selected questions will be randomly drawn from the chosen bank.
+          </p>
         </div>
-      )}
+      </Modal>
 
       <ConfirmDialog
         isOpen={confirm !== null}
-        title={confirm?.action === 'publish' ? 'Xuất bản đề thi?' : 'Lưu trữ đề thi?'}
+        title={confirm?.action === 'delete' ? 'Delete assessment?' : 'Publish assessment?'}
         description={
-          confirm?.action === 'publish'
-            ? 'Đề phải có ít nhất 1 câu hỏi. Sau khi xuất bản, học viên sẽ thấy đề này.'
-            : 'Đề lưu trữ sẽ không còn hiển thị cho học viên.'
+          confirm?.action === 'delete'
+            ? `Assessment "${confirm?.item.title}" will be permanently removed along with all linked questions and attempts. Are you sure you want to proceed?`
+            : 'The assessment must contain at least 1 question. Once published, students will be able to take it.'
         }
-        confirmLabel={confirm?.action === 'publish' ? 'Xuất bản' : 'Lưu trữ'}
-        tone={confirm?.action === 'publish' ? 'primary' : 'warning'}
-        isPending={statusMutation.isPending}
-        onConfirm={() => confirm && statusMutation.mutate(confirm)}
+        confirmLabel={confirm?.action === 'delete' ? 'Delete' : 'Publish'}
+        tone={confirm?.action === 'delete' ? 'danger' : 'primary'}
+        isPending={publishMutation.isPending || deleteMutation.isPending}
+        onConfirm={() => {
+          if (!confirm) return
+          if (confirm.action === 'delete') {
+            deleteMutation.mutate(confirm.item.id)
+          } else {
+            publishMutation.mutate(confirm.item)
+          }
+        }}
         onClose={() => setConfirm(null)}
       />
     </div>

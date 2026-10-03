@@ -31,6 +31,7 @@ import { useQuery } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UserRole } from "@/features/auth/types";
+import { StudentLearningProfileGate } from "@/features/student/components/LearningProfileDialog";
 import { cn } from "@/shared/utils/cn";
 
 type PortalKey = "admin" | "coordinator" | "mentor" | "student" | "hope-school";
@@ -92,8 +93,22 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     },
     {
       to: "/coordinator/assessments",
-      label: "Placement assessments",
+      label: "Placement test",
       icon: ClipboardList,
+      children: [
+        {
+          to: "/coordinator/assessments",
+          label: "Manage tests",
+          icon: ClipboardList,
+          description: "Create tests, configure question bank, and publish",
+        },
+        {
+          to: "/coordinator/assessments/results",
+          label: "Placement results",
+          icon: ClipboardCheck,
+          description: "View student scores and CEFR level placements",
+        },
+      ],
     },
   ],
   mentor: [
@@ -109,7 +124,6 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     { to: "/student/courses", label: "Courses", icon: BookOpen },
     { to: "/student/sessions", label: "Schedule", icon: CalendarDays },
     { to: "/student/assignments", label: "Assignments", icon: ListChecks },
-    { to: "/student/placement", label: "Placement test", icon: ClipboardList },
     { to: "/student/grades", label: "Grades", icon: ClipboardCheck },
   ],
   "hope-school": [
@@ -326,7 +340,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
                             <NavLink
                               key={child.to}
                               to={child.to}
-                              end={child.to === "/hope-school/import"}
+                              end={
+                                child.to === "/hope-school/import" ||
+                                child.to === "/coordinator/assessments"
+                              }
                               className={cn(
                                 "group/item flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-xs no-underline transition-colors hover:bg-brand-50/80",
                                 isChildActive
@@ -552,7 +569,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
                         <NavLink
                           key={child.to}
                           to={child.to}
-                          end={child.to === "/hope-school/import"}
+                          end={
+                            child.to === "/hope-school/import" ||
+                            child.to === "/coordinator/assessments"
+                          }
                           onClick={() => setMobileOpen(false)}
                           className={({ isActive }) =>
                             cn(
@@ -667,6 +687,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
       ) : null}
+
+      {accountRole === "Student" ? <StudentLearningProfileGate /> : null}
     </div>
   );
 }

@@ -29,12 +29,21 @@ public class GetActiveAssessmentsQueryHandler : IRequestHandler<GetActiveAssessm
 
         if (actor.Role == UserRole.Student)
         {
+            var studentProgramIds = await _context.Enrollments.AsNoTracking()
+                .Where(e => e.StudentId == actor.Id && e.Status == EnrollmentStatus.Active)
+                .Select(e => e.Class.Course.ProgramId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
             // This endpoint feeds the Placement entry point. Keep a student's
             // own in-progress/final attempt visible after the deadline so the
             // UI can resume it or open its result. Other students must still
             // see only currently open placement assessments.
             query = query.Where(a => a.Purpose == AssessmentPurpose.Placement
                 && (a.Deadline == null || a.Deadline > now
+                    || a.Attempts.Any(t => t.StudentId == actor.Id))
+                && (a.ProgramId == null
+                    || studentProgramIds.Contains(a.ProgramId.Value)
                     || a.Attempts.Any(t => t.StudentId == actor.Id)));
         }
         else
@@ -49,7 +58,10 @@ public class GetActiveAssessmentsQueryHandler : IRequestHandler<GetActiveAssessm
                 a.TimeLimitMinutes, a.MaxAttempts,
                 a.AssessmentQuestions.Count,
                 a.Purpose != AssessmentPurpose.Placement && a.IsStaged,
-                a.CreatedAt, a.UpdatedAt))
+                a.CreatedAt, a.UpdatedAt,
+                null, null,
+                a.ProgramId,
+                a.Program != null ? a.Program.Name : null))
             .ToListAsync(cancellationToken);
 
         if (actor.Role != UserRole.Student || items.Count == 0)

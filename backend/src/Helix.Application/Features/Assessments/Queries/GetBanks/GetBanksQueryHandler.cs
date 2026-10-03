@@ -41,7 +41,14 @@ public class GetBanksQueryHandler : IRequestHandler<GetBanksQuery, IReadOnlyList
 
         return await query
             .OrderBy(b => b.Name)
-            .Select(b => new BankDto(b.Id, b.Name, b.Type, b.ClassId, b.ProgramId, b.IsLocked))
+            .Select(b => new BankDto(
+                b.Id,
+                b.Name,
+                b.Type,
+                b.ClassId,
+                b.ProgramId,
+                b.IsLocked,
+                b.Questions.Count(q => q.IsActive)))
             .ToListAsync(cancellationToken);
     }
 }

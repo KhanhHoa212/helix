@@ -16,7 +16,9 @@ public record AssessmentDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     long? StudentAttemptId = null,
-    AttemptStatus? StudentAttemptStatus = null);
+    AttemptStatus? StudentAttemptStatus = null,
+    long? ProgramId = null,
+    string? ProgramName = null);
 
 public record AssessmentDetailDto(
     long Id,
@@ -34,7 +36,9 @@ public record AssessmentDetailDto(
     decimal BranchThreshold,
     DateTimeOffset? Deadline,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<AssessmentQuestionDto> Questions);
+    IReadOnlyList<AssessmentQuestionDto> Questions,
+    long? ProgramId = null,
+    string? ProgramName = null);
 
 public record AssessmentQuestionDto(
     long QuestionId,

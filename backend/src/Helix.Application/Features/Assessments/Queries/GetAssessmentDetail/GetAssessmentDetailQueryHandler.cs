@@ -35,6 +35,7 @@ public class GetAssessmentDetailQueryHandler : IRequestHandler<GetAssessmentDeta
             .Select(a => new
             {
                 a.Id, a.Title, a.Description, a.Purpose, a.Status, a.BankId, a.ClassId,
+                a.ProgramId, ProgramName = a.Program != null ? a.Program.Name : null,
                 a.TimeLimitMinutes, a.MaxAttempts, a.ElementaryThreshold, a.IntermediateThreshold,
                 a.IsStaged, a.BranchThreshold, a.Deadline, a.UpdatedAt
             })
@@ -83,6 +84,7 @@ public class GetAssessmentDetailQueryHandler : IRequestHandler<GetAssessmentDeta
             assessment.Status, assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
             assessment.MaxAttempts, assessment.ElementaryThreshold, assessment.IntermediateThreshold,
             assessment.IsStaged, assessment.BranchThreshold,
-            assessment.Deadline, assessment.UpdatedAt, dtos);
+            assessment.Deadline, assessment.UpdatedAt, dtos,
+            assessment.ProgramId, assessment.ProgramName);
     }
 }

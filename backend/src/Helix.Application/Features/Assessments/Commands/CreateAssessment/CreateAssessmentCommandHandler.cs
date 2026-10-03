@@ -123,9 +123,59 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
         _context.Assessments.Add(assessment);
         await _context.SaveChangesAsync(cancellationToken);
 
+        var pickedCount = 0;
+        if (request.QuestionCount.HasValue && request.QuestionCount.Value > 0)
+        {
+            var eligibleQuestionIds = await _context.Questions
+                .AsNoTracking()
+                .Where(q => q.BankId == request.BankId && q.IsActive)
+                .Select(q => q.Id)
+                .ToListAsync(cancellationToken);
+
+            if (eligibleQuestionIds.Count == 0)
+            {
+                throw new ValidationException("QuestionCount", "The selected question bank does not have any active questions.");
+            }
+
+            if (request.QuestionCount.Value > eligibleQuestionIds.Count)
+            {
+                throw new ValidationException("QuestionCount", $"The selected bank only has {eligibleQuestionIds.Count} active question(s), which is fewer than the requested {request.QuestionCount.Value}.");
+            }
+
+            var pickedIds = eligibleQuestionIds
+                .OrderBy(_ => Guid.NewGuid())
+                .Take(request.QuestionCount.Value)
+                .ToList();
+
+            var order = 0;
+            foreach (var qid in pickedIds)
+            {
+                _context.AssessmentQuestions.Add(new AssessmentQuestion
+                {
+                    AssessmentId = assessment.Id,
+                    QuestionId = qid,
+                    Order = order++,
+                    Stage = 1
+                });
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            pickedCount = pickedIds.Count;
+        }
+
+        string? programName = null;
+        if (assessment.ProgramId.HasValue)
+        {
+            programName = await _context.Programs.AsNoTracking()
+                .Where(p => p.Id == assessment.ProgramId.Value)
+                .Select(p => p.Name)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
         return new AssessmentDto(
             assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,
             assessment.BankId, assessment.ClassId, assessment.TimeLimitMinutes,
-            assessment.MaxAttempts, 0, assessment.IsStaged, assessment.CreatedAt, assessment.UpdatedAt);
+            assessment.MaxAttempts, pickedCount, assessment.IsStaged, assessment.CreatedAt, assessment.UpdatedAt,
+            null, null, assessment.ProgramId, programName);
     }
 }

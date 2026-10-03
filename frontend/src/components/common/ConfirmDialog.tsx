@@ -8,8 +8,11 @@ export default function ConfirmDialog({
   confirmLabel = "Confirm",
   tone = "danger",
   busy = false,
+  error,
   onCancel,
   onConfirm,
+  cancelLabel = "Cancel",
+  helpText = "Please review the consequence before continuing.",
 }: {
   open: boolean;
   title: string;
@@ -17,8 +20,11 @@ export default function ConfirmDialog({
   confirmLabel?: string;
   tone?: "danger" | "primary" | "secondary" | "ghost" | "light";
   busy?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
+  cancelLabel?: string;
+  helpText?: string;
 }) {
   return (
     <Modal
@@ -29,7 +35,7 @@ export default function ConfirmDialog({
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={onCancel}>
-            Cancel
+            {cancelLabel}
           </Button>
           <Button variant={tone} disabled={busy} onClick={onConfirm}>
             {busy ? "Working…" : confirmLabel}
@@ -37,7 +43,15 @@ export default function ConfirmDialog({
         </>
       }
     >
-      <p>Please review the consequence before continuing.</p>
+      {helpText && <p>{helpText}</p>}
+      {error && (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
     </Modal>
   );
 }

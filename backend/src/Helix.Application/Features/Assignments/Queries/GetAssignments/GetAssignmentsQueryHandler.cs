@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Assignments.Queries.GetAssignments;
 
-public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, PagedResponse<AssignmentDto>>
+public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, AssignmentPageDto>
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
@@ -24,7 +24,7 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
         _clock = clock;
     }
 
-    public async Task<PagedResponse<AssignmentDto>> Handle(GetAssignmentsQuery request, CancellationToken cancellationToken)
+    public async Task<AssignmentPageDto> Handle(GetAssignmentsQuery request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var query = _context.Assignments.AsNoTracking();
@@ -44,6 +44,10 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
         {
             query = query.Where(item => item.ClassId == request.ClassId.Value);
         }
+        if (request.AssignmentId.HasValue)
+        {
+            query = query.Where(item => item.Id == request.AssignmentId.Value);
+        }
 
         if (request.Status.HasValue)
         {
@@ -57,15 +61,47 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
             };
         }
 
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var search = request.Search.Trim().ToLowerInvariant();
+            query = query.Where(item => item.Title.ToLower().Contains(search) ||
+                item.Class.Name.ToLower().Contains(search) || item.SkillArea.Name.ToLower().Contains(search));
+        }
+        AssignmentCountsDto? counts = null;
+        if (actor.Role == UserRole.Student)
+        {
+            var categorized = query.Select(item => new
+            {
+                Assignment = item,
+                LatestStatus = _context.Submissions.Where(s => s.AssignmentId == item.Id && s.StudentId == actor.Id)
+                    .OrderByDescending(s => s.AttemptNumber).Select(s => (SubmissionStatus?)s.Status).FirstOrDefault()
+            });
+            var all = await categorized.CountAsync(cancellationToken);
+            var pending = await categorized.CountAsync(x => x.LatestStatus == null || x.LatestStatus == SubmissionStatus.NotSubmitted, cancellationToken);
+            var graded = await categorized.CountAsync(x => x.LatestStatus == SubmissionStatus.Returned, cancellationToken);
+            counts = new(all, pending, all - pending - graded, graded);
+            categorized = request.SubmissionState switch
+            {
+                "pending" => categorized.Where(x => x.LatestStatus == null || x.LatestStatus == SubmissionStatus.NotSubmitted),
+                "graded" => categorized.Where(x => x.LatestStatus == SubmissionStatus.Returned),
+                "submitted" => categorized.Where(x => x.LatestStatus != null && x.LatestStatus != SubmissionStatus.NotSubmitted && x.LatestStatus != SubmissionStatus.Returned),
+                _ => categorized
+            };
+            query = categorized.Select(x => x.Assignment);
+        }
+        else if (request.SubmissionState is not (null or "" or "all"))
+            throw new ForbiddenAccessException("Submission-state filtering is available only for students.");
+
         var totalCount = await query.CountAsync(cancellationToken);
         var rows = await query
             .OrderBy(item => item.Deadline)
+            .ThenBy(item => item.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(item => new { Assignment = item, ClassName = item.Class.Name, SkillName = item.SkillArea.Name })
+            .Select(item => new { Assignment = item, ClassName = item.Class.Name, SkillName = item.SkillArea.Name, HasExercise = item.Exercise != null })
             .ToListAsync(cancellationToken);
         var items = rows
-            .Select(row => AssignmentMapping.ToDto(row.Assignment, row.ClassName, row.SkillName, now))
+            .Select(row => AssignmentMapping.ToDto(row.Assignment, row.ClassName, row.SkillName, now) with { HasInteractiveExercise = row.HasExercise })
             .ToList();
 
         if (actor.Role == UserRole.Student && items.Count > 0)
@@ -104,8 +140,9 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, P
             }).ToList();
         }
 
-        return new PagedResponse<AssignmentDto>
+        return new AssignmentPageDto
         {
+            Counts = counts,
             Items = items,
             PageNumber = request.PageNumber,
             PageSize = request.PageSize,

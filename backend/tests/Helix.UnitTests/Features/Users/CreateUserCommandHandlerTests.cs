@@ -52,6 +52,76 @@ public class CreateUserCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenInvited_QueuesActivationEmailBeforeSavingWithoutWelcomeNotification()
+    {
+        var users = new List<User>().BuildMockDbSet();
+        User? addedUser = null;
+        users.Setup(set => set.Add(It.IsAny<User>())).Callback<User>(user => addedUser = user);
+        _contextMock.SetupGet(context => context.Users).Returns(users.Object);
+        var jobs = new List<OutboxEmailJob>();
+        var jobsSet = jobs.BuildMockDbSet();
+        jobsSet.Setup(set => set.Add(It.IsAny<OutboxEmailJob>()))
+            .Callback<OutboxEmailJob>(job => jobs.Add(job));
+        _contextMock.SetupGet(context => context.OutboxEmailJobs).Returns(jobsSet.Object);
+        var notifications = new List<Notification>().BuildMockDbSet();
+        _contextMock.SetupGet(context => context.Notifications).Returns(notifications.Object);
+        _contextMock.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => Assert.Single(jobs)).ReturnsAsync(1);
+        var urls = new Mock<IAppUrlService>();
+        urls.Setup(service => service.GetActivationUrl(It.IsAny<string>()))
+            .Returns((string token) => $"https://example.test/first-login?token={token}");
+        var processor = new Mock<IOutboxEmailProcessor>();
+        var handler = new CreateUserCommandHandler(
+            _contextMock.Object, _identityMock.Object, _emailMock.Object,
+            Mock.Of<IAuditScope>(), Mock.Of<ILogger<CreateUserCommandHandler>>(),
+            urls.Object, processor.Object);
+        var before = DateTimeOffset.UtcNow;
+
+        var result = await handler.Handle(
+            new CreateUserCommand("Invited Mentor", "invite@example.test", null, UserRole.Mentor),
+            CancellationToken.None);
+
+        Assert.Equal(UserStatus.Pending, result.Status);
+        Assert.NotNull(addedUser);
+        Assert.Null(addedUser.PasswordHash);
+        Assert.False(string.IsNullOrWhiteSpace(addedUser.ActivationToken));
+        Assert.InRange(addedUser.ActivationTokenExpiresAt!.Value,
+            before.AddHours(72), DateTimeOffset.UtcNow.AddHours(72));
+        var job = Assert.Single(jobs);
+        Assert.Equal("invite@example.test", job.ToEmail);
+        Assert.Equal(OutboxEmailStatus.Pending, job.Status);
+        Assert.Contains(addedUser.ActivationToken!, job.Body);
+        notifications.Verify(set => set.Add(It.IsAny<Notification>()), Times.Never);
+        processor.Verify(service => service.Trigger(), Times.Once);
+        _emailMock.Verify(service => service.SendEmailAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenInvitedWithoutOutbox_SendsActivationEmailUsingConfiguredUrl()
+    {
+        _contextMock.SetupGet(context => context.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var urls = new Mock<IAppUrlService>();
+        urls.Setup(service => service.GetActivationUrl(It.IsAny<string>()))
+            .Returns("https://example.test/first-login?token=sample");
+        var handler = new CreateUserCommandHandler(
+            _contextMock.Object, _identityMock.Object, _emailMock.Object,
+            Mock.Of<IAuditScope>(), Mock.Of<ILogger<CreateUserCommandHandler>>(), urls.Object);
+
+        var result = await handler.Handle(
+            new CreateUserCommand("Invited Mentor", "invite@example.test", null, UserRole.Mentor),
+            CancellationToken.None);
+
+        Assert.Equal(UserStatus.Pending, result.Status);
+        _emailMock.Verify(service => service.SendEmailAsync(
+            "invite@example.test", It.IsAny<string>(),
+            It.Is<string>(body => body.Contains("https://example.test/first-login?token=sample")),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _identityMock.Verify(service => service.HashPassword(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_WhenEmailAlreadyRegistered_ThrowsConflictException()
     {
         // Arrange
@@ -161,5 +231,85 @@ public class CreateUserCommandHandlerTests
 
         // Assert — business result survives a failing audit backfill.
         Assert.Equal("resilient@helix.com", result.Email);
+    }
+
+    [Fact]
+    public async Task Handle_WhenUserCreated_CreatesWelcomeNotificationWithRoleLink()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+
+        // Act - Student
+        var studentResult = await _handler.Handle(
+            new CreateUserCommand("Student One", "student.one@helix.com", "Secret@123", UserRole.Student),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Single(notifications);
+        var notif = notifications[0];
+        Assert.Equal("Chào mừng bạn đến với HELIX!", notif.Title);
+        Assert.Equal("/student", notif.LinkUrl);
+        Assert.Equal(NotificationType.System, notif.Type);
+        Assert.False(notif.IsRead);
+    }
+
+    [Fact]
+    public async Task Handle_WhenMentorCreated_CreatesWelcomeNotificationWithMentorLink()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+
+        // Act - Mentor
+        var mentorResult = await _handler.Handle(
+            new CreateUserCommand("Mentor One", "mentor.one@helix.com", "Secret@123", UserRole.Mentor),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Single(notifications);
+        var notif = notifications[0];
+        Assert.Equal("Chào mừng bạn đến với HELIX!", notif.Title);
+        Assert.Equal("/mentor", notif.LinkUrl);
+    }
+
+    [Fact]
+    public async Task Handle_WhenHopeSchoolRepresentativeCreated_CreatesWelcomeNotificationWithHopeSchoolLink()
+    {
+        // Arrange
+        _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED");
+
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+
+        // Act - HopeSchoolRepresentative
+        var result = await _handler.Handle(
+            new CreateUserCommand("Rep One", "rep.one@helix.com", "Secret@123", UserRole.HopeSchoolRepresentative),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Single(notifications);
+        var notif = notifications[0];
+        Assert.Equal("Chào mừng bạn đến với HELIX!", notif.Title);
+        Assert.Equal("/hope-school-rep", notif.LinkUrl);
     }
 }

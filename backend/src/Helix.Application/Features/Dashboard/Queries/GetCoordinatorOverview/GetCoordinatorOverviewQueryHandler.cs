@@ -1,0 +1,87 @@
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Dashboard.DTOs;
+using Helix.Application.Features.Sessions;
+using Helix.Domain.Enums;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.Dashboard.Queries.GetCoordinatorOverview;
+
+public class GetCoordinatorOverviewQueryHandler(
+    IApplicationDbContext context,
+    ICurrentUserService currentUser,
+    IDateTimeService clock) : IRequestHandler<GetCoordinatorOverviewQuery, CoordinatorOverviewDto>
+{
+    public async Task<CoordinatorOverviewDto> Handle(GetCoordinatorOverviewQuery request, CancellationToken cancellationToken)
+    {
+        var actor = await CurrentActorResolver.GetRequiredAsync(context, currentUser, cancellationToken);
+        if (actor.Role != UserRole.Coordinator)
+            throw new ForbiddenAccessException("Only coordinators can view this overview.");
+
+        var asOf = clock.UtcNow;
+        var today = DateOnly.FromDateTime(SessionJoinWindow.LocalNow(asOf));
+        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var weekEnd = weekStart.AddDays(6);
+        var programs = context.Programs.AsNoTracking();
+        var operationalClasses = context.Classes.AsNoTracking()
+            .Where(c => c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress);
+        // Match parent summaries: structured slots or legacy schedule text is configured.
+        // Collection Count is not SQL-translatable because ScheduleSlots is text-converted.
+        var needsSetup = operationalClasses.Where(c => c.MentorId == null
+            || (c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern))
+            || c.StartDate == null || c.EndDate == null);
+        var weeklySessions = context.Sessions.AsNoTracking()
+            .Where(s => s.Status != SessionStatus.Cancelled
+                && s.SessionDate >= weekStart && s.SessionDate <= weekEnd);
+
+        var activePrograms = await programs.CountAsync(p => p.Status == ProgramStatus.Active, cancellationToken);
+        var draftPrograms = await programs.CountAsync(p => p.Status == ProgramStatus.Draft, cancellationToken);
+        var classCount = await operationalClasses.CountAsync(cancellationToken);
+        var assignedClasses = await operationalClasses.CountAsync(c => c.MentorId != null, cancellationToken);
+        // Count distinct classes needing setup, not the sum of potentially overlapping issues.
+        var issueCount = await needsSetup.CountAsync(cancellationToken);
+        var dailyCounts = await weeklySessions.GroupBy(s => s.SessionDate)
+            .Select(group => new DailySessionCountDto(group.Key, group.Count()))
+            .ToListAsync(cancellationToken);
+        var weeklyActivity = Enumerable.Range(0, 7).Select(offset =>
+        {
+            var date = weekStart.AddDays(offset);
+            return new DailySessionCountDto(date, dailyCounts.FirstOrDefault(day => day.Date == date)?.Sessions ?? 0);
+        }).ToList();
+
+        var enrollmentGroups = context.Enrollments.AsNoTracking()
+            .Where(e => e.Status == EnrollmentStatus.Active)
+            .GroupBy(e => new { e.Class.Course.ProgramId, e.Class.Course.Program.Name });
+        var enrollmentSeats = await context.Enrollments.AsNoTracking()
+            .CountAsync(e => e.Status == EnrollmentStatus.Active, cancellationToken);
+        var enrollmentByProgram = await enrollmentGroups
+            .Select(group => new { group.Key.ProgramId, group.Key.Name, Seats = group.Count() })
+            .OrderByDescending(group => group.Seats).ThenBy(group => group.ProgramId)
+            .Take(3).ToListAsync(cancellationToken);
+        var enrollmentMix = enrollmentByProgram.Select(group => new ProgramEnrollmentDto(group.Name, group.Seats)).ToList();
+        var otherSeats = enrollmentSeats - enrollmentMix.Sum(group => group.Seats);
+        if (otherSeats > 0) enrollmentMix.Add(new ProgramEnrollmentDto("Other programs", otherSeats));
+
+        var pulse = await programs.Where(p => p.Status == ProgramStatus.Active)
+            .OrderBy(p => p.Name).ThenBy(p => p.Id).Take(3)
+            .Select(p => new ProgramPulseDto(p.Id, p.Name,
+                p.Courses.SelectMany(course => course.Classes).Count(),
+                p.Courses.SelectMany(course => course.Classes).Sum(c => c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)),
+                p.Courses.SelectMany(course => course.Classes).Sum(c => (int)c.Capacity)))
+            .ToListAsync(cancellationToken);
+        var attention = await needsSetup.OrderBy(c => c.Status == ClassStatus.InProgress ? 0 : 1)
+            .ThenBy(c => c.Name).ThenBy(c => c.Id).Take(5)
+            .Select(c => new ClassSetupIssueDto(c.Id, c.Name, c.Course.Name,
+                c.MentorId == null, c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern),
+                c.StartDate == null || c.EndDate == null))
+            .ToListAsync(cancellationToken);
+
+        return new CoordinatorOverviewDto(asOf, weekStart, weekEnd, activePrograms, draftPrograms,
+            classCount, assignedClasses, issueCount, weeklyActivity.Sum(day => day.Sessions),
+            weeklyActivity.Single(day => day.Date == today).Sessions, enrollmentSeats,
+            weeklyActivity, enrollmentMix, pulse, attention);
+    }
+}

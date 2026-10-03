@@ -8,7 +8,6 @@ import {
   SearchField,
   Section,
   Toast,
-  filterControlClassName,
   type DataTableColumn,
 } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -26,6 +25,8 @@ import {
   UserRoleBadge,
   UserStatusBadge,
 } from "@/features/admin/components/UserBadges";
+import { RoleFilterDropdown } from "@/features/admin/components/RoleFilterDropdown";
+import { StatusFilterDropdown } from "@/features/admin/components/StatusFilterDropdown";
 import {
   getAdminApiErrorMessage,
   useCreateUser,
@@ -35,8 +36,6 @@ import {
   useUsers,
 } from "@/features/admin/hooks/useUsers";
 import {
-  USER_ROLES,
-  USER_STATUSES,
   type UserDto,
   type UserListParams,
   type UserRole,
@@ -133,15 +132,21 @@ export default function UserManagementPage() {
 
   const handleCreate = async (data: CreateUserFormData) => {
     try {
+      const hasManualPassword = data.provisionMethod === "manual" && Boolean(data.password?.trim());
       await createUser.mutateAsync({
         fullName: data.fullName,
         email: data.email,
-        password: data.password,
+        password: hasManualPassword ? data.password : undefined,
         role: data.role,
         phone: data.phone || null,
       });
       closeCreate();
-      setNotice({ tone: "success", text: "User created." });
+      setNotice({
+        tone: "success",
+        text: hasManualPassword
+          ? "User created with active status."
+          : `User created. Activation email sent to ${data.email} with password setup link (valid for 72 hours).`,
+      });
     } catch (error) {
       setNotice({
         tone: "danger",
@@ -361,32 +366,14 @@ export default function UserManagementPage() {
             onChange={(value) => changeFilter("searchTerm", value)}
             placeholder="Search by name or email…"
           />
-          <select
-            className={filterControlClassName}
-            aria-label="Filter by role"
+          <RoleFilterDropdown
             value={filters.role}
-            onChange={(event) =>
-              changeFilter("role", event.target.value as UserRole | "")
-            }
-          >
-            <option value="">All roles</option>
-            {USER_ROLES.map((role) => (
-              <option key={role}>{role}</option>
-            ))}
-          </select>
-          <select
-            className={filterControlClassName}
-            aria-label="Filter by status"
+            onChange={(role) => changeFilter("role", role)}
+          />
+          <StatusFilterDropdown
             value={filters.status}
-            onChange={(event) =>
-              changeFilter("status", event.target.value as UserStatus | "")
-            }
-          >
-            <option value="">All statuses</option>
-            {USER_STATUSES.map((status) => (
-              <option key={status}>{status}</option>
-            ))}
-          </select>
+            onChange={(status) => changeFilter("status", status)}
+          />
 
           <div className="flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 h-[38px] text-xs shadow-2xs">
             <Calendar size={14} className="text-ink-subtle shrink-0" />

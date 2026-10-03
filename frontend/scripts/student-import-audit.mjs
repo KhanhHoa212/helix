@@ -36,6 +36,8 @@ const pageErrors = [];
 const batches = new Map();
 const submissions = [];
 const listRequests = [];
+let classOptionReads = 0;
+let enrolledCount = 0;
 let validPreview = false;
 let loseSubmitResponse = true;
 let reviewConflict = false;
@@ -112,6 +114,43 @@ async function openPage(role, routePath, width = 1440) {
           },
         },
       });
+    if (endpoint === "/api/classes") {
+      classOptionReads += 1;
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: 9,
+              name: "Test Class",
+              courseName: "Foundation",
+              programName: "Hope English",
+              capacity: 30,
+              activeEnrollmentsCount: enrolledCount,
+              status: "Upcoming",
+            },
+          ],
+          totalCount: 1,
+          totalPages: 1,
+          pageNumber: 1,
+          pageSize: 100,
+        },
+      });
+    }
+    if (endpoint === "/api/student-imports/1/enroll") {
+      assert.equal(request.postDataJSON().classId, 9);
+      enrolledCount = 2;
+      return route.fulfill({
+        json: {
+          batchId: 1,
+          classId: 9,
+          className: "Test Class",
+          enrolledCount: 2,
+          alreadyEnrolledCount: 0,
+          totalActiveInClass: 2,
+          classCapacity: 30,
+        },
+      });
+    }
     if (endpoint === "/api/student-imports/validate")
       return route.fulfill({
         json: {
@@ -348,7 +387,7 @@ try {
     .click();
   await coordinator.page
     .getByRole("dialog")
-    .getByRole("button", { name: "Confirm approval", exact: true })
+    .getByRole("button", { name: "Confirm & dispatch accounts", exact: true })
     .click();
   await coordinator.page
     .getByText("Approved", { exact: true })
@@ -358,6 +397,30 @@ try {
   await screenshot(coordinator.page, "approved-desktop");
   checks.push(
     "Coordinator approval sends the version and shows committed account creation",
+  );
+  await coordinator.page
+    .getByRole("button", { name: "Enroll into class", exact: true })
+    .first()
+    .click();
+  await coordinator.page
+    .getByRole("dialog")
+    .getByRole("combobox", { name: /^Choose Destination Class/ })
+    .selectOption("9");
+  await coordinator.page
+    .getByRole("dialog")
+    .getByRole("button", {
+      name: "Confirm Enrollment (2 students)",
+      exact: true,
+    })
+    .click();
+  await coordinator.page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.equal(enrolledCount, 2);
+  assert.ok(
+    classOptionReads >= 2,
+    "Enrollment invalidates Class options so capacity does not remain stale.",
+  );
+  checks.push(
+    "Approved batch enrollment updates Class capacity options instead of leaving the cached count stale",
   );
   await coordinator.context.close();
 
@@ -395,7 +458,7 @@ try {
     .click();
   await stale.page
     .getByRole("dialog")
-    .getByRole("button", { name: "Confirm approval", exact: true })
+    .getByRole("button", { name: "Confirm & dispatch accounts", exact: true })
     .click();
   await stale.page
     .getByText("Already reviewed by another coordinator.")
@@ -489,7 +552,7 @@ try {
       2,
     ),
   );
-  console.error(JSON.stringify({ pageErrors, serverOutput }, null, 2));
+  console.error(JSON.stringify({ checks, pageErrors, serverOutput }, null, 2));
   throw error;
 } finally {
   await browser?.close();

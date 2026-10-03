@@ -22,4 +22,5 @@ public record AssignmentDto(
     short MaxSubmissionFiles,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    SubmissionDto? CurrentSubmission = null);
+    SubmissionDto? CurrentSubmission = null,
+    bool HasInteractiveExercise = false);

@@ -32,7 +32,6 @@ public class UpdateCourseCommandHandler : IRequestHandler<UpdateCourseCommand, C
         course.Level = request.Level;
         course.Goal = request.Goal?.Trim();
         course.Description = request.Description?.Trim();
-        course.Status = request.Status;
 
         await _context.SaveChangesAsync(cancellationToken);
 

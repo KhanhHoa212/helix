@@ -10,6 +10,10 @@ export const coordinatorRoutes = {
     `/coordinator/courses/${courseId}#classes`,
   classes: "/coordinator/classes",
   class: (classId: number | string) => `/coordinator/classes/${classId}`,
+  classSetup: (classId: number | string) =>
+    `/coordinator/classes/${classId}/setup`,
+  classStudents: (classId: number | string) =>
+    `/coordinator/classes/${classId}/students`,
   classSessions: (classId: number | string) =>
     `/coordinator/classes/${classId}/sessions`,
   classSchedule: (classId: number | string) =>

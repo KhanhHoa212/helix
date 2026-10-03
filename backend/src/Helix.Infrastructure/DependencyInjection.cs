@@ -57,6 +57,19 @@ public static class DependencyInjection
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.Zero
             };
+            options.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var accessToken = context.Request.Query["access_token"];
+                    var path = context.HttpContext.Request.Path;
+                    if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                    {
+                        context.Token = accessToken;
+                    }
+                    return Task.CompletedTask;
+                }
+            };
         });
 
         // Authorization policies.
@@ -99,17 +112,22 @@ public static class DependencyInjection
             return new AmazonS3Client(credentials, s3Config);
         });
 
-        services.AddScoped<IFileStorageService, CloudflareR2StorageService>();
+        services.AddScoped<CloudflareR2StorageService>();
+        services.AddScoped<IFileStorageService>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
+        services.AddScoped<IExerciseSourceStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
+        services.Configure<LocalOcrOptions>(configuration.GetSection("LocalOcr"));
+        services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
+        services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
+        services.AddHostedService<ExerciseImportWorker>();
+        services.AddHostedService<AssignmentFileDeletionWorker>();
 
         // SMTP email. Bound but NOT validated on startup:
         // email is best-effort and must never prevent the API from booting.
         // SmtpEmailService throws a clear error at send-time when unconfigured.
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
         services.AddScoped<IEmailService, SmtpEmailService>();
-        services.AddSingleton<StudentImportEmailDispatcher>();
-        services.AddSingleton<IStudentImportEmailDispatcher>(provider => provider.GetRequiredService<StudentImportEmailDispatcher>());
-        services.AddHostedService(provider => provider.GetRequiredService<StudentImportEmailDispatcher>());
 
+        // Transactional Outbox processor for reliable, non-duplicated email delivery
         services.AddSingleton<OutboxEmailProcessor>();
         services.AddSingleton<IOutboxEmailProcessor>(provider => provider.GetRequiredService<OutboxEmailProcessor>());
         services.AddHostedService(provider => provider.GetRequiredService<OutboxEmailProcessor>());

@@ -29,7 +29,7 @@ const roleRoutes: Record<UserRole, string> = {
   Coordinator: "/coordinator",
   Mentor: "/mentor",
   Student: "/student",
-  HopeSchoolRepresentative: "/hope-school",
+  HopeSchoolRepresentative: "/hope-school-rep",
 };
 
 export function getDefaultRouteForRole(role?: UserRole | null): string {

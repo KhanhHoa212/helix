@@ -3,6 +3,7 @@ import {
   BookOpen,
   Calendar,
   Clock,
+  FileText,
   GraduationCap,
   Layers,
   Search,
@@ -273,19 +274,19 @@ export default function MyCoursesPage() {
                 <div className="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-line">
                   <Button
                     size="sm"
-                    variant="ghost"
-                    icon={Calendar}
-                    onClick={() => navigate("/student/timetable")}
+                    variant="primary"
+                    icon={FileText}
+                    onClick={() => navigate(`/student/assignments?classId=${item.classId}`)}
                   >
-                    Timetable
+                    Assignments
                   </Button>
                   <Button
                     size="sm"
                     variant="secondary"
-                    icon={BookOpen}
-                    onClick={() => navigate("/student/sessions")}
+                    icon={Calendar}
+                    onClick={() => navigate("/student/timetable")}
                   >
-                    View sessions
+                    View timetable
                   </Button>
                 </div>
               </div>

@@ -1,19 +1,52 @@
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Award, AlertCircle, RotateCcw, ArrowLeft, BarChart3 } from 'lucide-react'
+import {
+  AlertCircle,
+  RotateCcw,
+  ArrowLeft,
+  BarChart3,
+  CheckCircle2,
+  AlertTriangle,
+  Sparkles,
+  BookOpen,
+  Headphones,
+  FileText,
+  Target,
+} from 'lucide-react'
 import { Button, Card } from '@/components/ui'
 import { placementApi } from '../api/placementApi'
 import { cn } from '@/shared/utils/cn'
 import { placementRoutes } from '../paths'
-import { CEFR_DESCRIPTION, CEFR_LABEL } from '../types'
 
-const CEFR_STYLE: Record<string, string> = {
-  A1: 'bg-slate-100 text-slate-700 border-slate-300',
-  A2: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  B1: 'bg-sky-50 text-sky-700 border-sky-200',
-  B2: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  C1: 'bg-violet-50 text-violet-700 border-violet-200',
-  C2: 'bg-amber-50 text-amber-700 border-amber-200',
+function getSkillIcon(name: string) {
+  const lower = name.toLowerCase()
+  if (lower.includes('listen')) return <Headphones className="w-4 h-4 text-indigo-600" />
+  if (lower.includes('read')) return <BookOpen className="w-4 h-4 text-emerald-600" />
+  if (lower.includes('gramm')) return <FileText className="w-4 h-4 text-sky-600" />
+  if (lower.includes('vocab')) return <Sparkles className="w-4 h-4 text-amber-600" />
+  return <BarChart3 className="w-4 h-4 text-slate-600" />
+}
+
+function getSkillBadge(percent: number) {
+  if (percent >= 75) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200">
+        <CheckCircle2 className="w-3 h-3" /> Solid Area
+      </span>
+    )
+  }
+  if (percent >= 50) {
+    return (
+      <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700 border border-sky-200">
+        Developing
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700 border border-amber-200">
+      <AlertTriangle className="w-3 h-3" /> Needs Practice
+    </span>
+  )
 }
 
 export function PlacementResultPage() {
@@ -34,103 +67,181 @@ export function PlacementResultPage() {
   })
 
   const skillName = (id: string) =>
-    skillAreas?.find((s) => String(s.id) === String(id))?.name ?? `Kỹ năng ${id}`
+    skillAreas?.find((s) => String(s.id) === String(id))?.name ?? `Skill ${id}`
 
   if (isLoading) {
     return (
-      <div className="space-y-4 animate-in fade-in duration-200">
-        <div className="h-48 bg-slate-200 rounded-3xl animate-pulse" />
-        <div className="h-32 bg-slate-200 rounded-3xl animate-pulse" />
+      <div className="space-y-4 animate-in fade-in duration-200 max-w-4xl mx-auto">
+        <div className="h-44 bg-slate-200 rounded-3xl animate-pulse" />
+        <div className="h-64 bg-slate-200 rounded-3xl animate-pulse" />
       </div>
     )
   }
 
   if (isError || !data) {
     return (
-      <div className="rounded-3xl bg-white border border-red-200 p-8 text-center space-y-4">
+      <div className="rounded-3xl bg-white border border-red-200 p-8 text-center space-y-4 max-w-md mx-auto">
         <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
-        <p className="font-semibold text-slate-900">Không tải được kết quả</p>
+        <p className="font-semibold text-slate-900">Unable to load test results</p>
         <Button variant="outline" onClick={() => refetch()}>
-          <RotateCcw className="w-4 h-4" /> Thử lại
+          <RotateCcw className="w-4 h-4" /> Try again
         </Button>
       </div>
     )
   }
 
   const entries = Object.entries(data.skillScores)
+  const sortedSkills = [...entries].sort((a, b) => b[1].percent - a[1].percent)
+  const topSkill = sortedSkills.length > 0 && sortedSkills[0][1].percent >= 60 ? sortedSkills[0] : null
+  const weakSkill =
+    sortedSkills.length > 0 && sortedSkills[sortedSkills.length - 1][1].percent < 60
+      ? sortedSkills[sortedSkills.length - 1]
+      : null
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200 text-left">
-      <Card className="p-6 sm:p-8 text-center space-y-4 overflow-hidden">
-        <div className="mx-auto w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center">
-          <Award className="w-8 h-8 text-amber-600" />
+    <div className="space-y-6 animate-in fade-in duration-200 text-left max-w-4xl mx-auto">
+      {/* Top Header Card */}
+      <div className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 shadow-2xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+          <div className="space-y-1">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600 block">
+              Skill Evaluation
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+              <Target className="w-7 h-7 text-sky-600" /> Placement Skill Breakdown
+            </h1>
+            <p className="text-sm text-slate-500">
+              Detailed breakdown across individual skill areas to guide your learning and mentor support.
+            </p>
+          </div>
+          <div className="shrink-0 bg-sky-50 border border-sky-100 rounded-2xl p-4 text-center min-w-[160px]">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 block">
+              Total Score
+            </span>
+            <p className="text-3xl font-black text-slate-900 tabular-nums mt-0.5">
+              {data.totalScore}
+              <span className="text-base font-semibold text-slate-400">/{data.maxScore}</span>
+            </p>
+            <span className="text-xs font-semibold text-sky-800 mt-0.5 inline-block">
+              {data.percent}% achieved
+            </span>
+          </div>
         </div>
-        <div>
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-            Kết quả bài kiểm tra
-          </p>
-          <p className="text-4xl font-black text-slate-900 tabular-nums mt-1">
-            {data.totalScore}
-            <span className="text-lg font-semibold text-slate-400">/{data.maxScore}</span>
-          </p>
-          <p className="text-sm text-slate-500 mt-1">Đạt {data.percent}% tổng số điểm</p>
-        </div>
-        <div>
-          <span
-            className={cn(
-              'inline-block font-black text-lg px-5 py-2 rounded-full border',
-              CEFR_STYLE[data.cefrLevel] ?? 'bg-slate-50 text-slate-700 border-slate-200',
-            )}
-          >
-            {CEFR_LABEL[data.cefrLevel] ?? data.cefrLevel}
-          </span>
-          <p className="text-sm text-slate-500 mt-2 max-w-md mx-auto">
-            {CEFR_DESCRIPTION[data.cefrLevel] ?? ''}
-          </p>
-        </div>
-        <p className="text-xs text-slate-400 max-w-md mx-auto">
-          Kết quả này được dùng để gợi ý lớp học phù hợp. Coordinator sẽ xác nhận xếp lớp cho bạn.
-        </p>
-      </Card>
 
-      <Card className="overflow-hidden">
-        <div className="p-6">
-          <h2 className="font-bold text-slate-900">Kết quả theo kỹ năng</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Điểm chi tiết từng nhóm kỹ năng trong bài làm.</p>
-        </div>
-        <div className="px-6 pb-6">
-        {entries.length === 0 ? (
-          <p className="text-sm text-slate-500">Chưa có dữ liệu theo kỹ năng.</p>
-        ) : (
-          <div className="space-y-4">
-              {entries.map(([skillId, score]) => (
-                <div key={skillId} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-                      <BarChart3 className="w-4 h-4 text-sky-600" />
-                      {skillName(skillId)}
-                    </span>
-                  <span className="tabular-nums text-slate-600">
-                    {score.earned}/{score.max} · {score.percent}%
-                  </span>
+        {/* Quick Highlights */}
+        {(topSkill || weakSkill) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            {topSkill && (
+              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 flex items-start gap-3">
+                <div className="w-8 h-8 rounded-xl bg-emerald-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <Sparkles className="w-4 h-4 text-emerald-700" />
                 </div>
-                <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 transition-all"
-                    style={{ width: `${Math.min(100, score.percent)}%` }}
-                  />
+                <div>
+                  <span className="text-xs font-bold text-emerald-800 uppercase tracking-wide block">
+                    Strongest Skill
+                  </span>
+                  <p className="font-bold text-slate-900 mt-0.5">
+                    {skillName(topSkill[0])} · {topSkill[1].percent}%
+                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Great foundation demonstrated in this area.
+                  </p>
                 </div>
               </div>
-            ))}
+            )}
+            {weakSkill && (
+              <div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-4 flex items-start gap-3">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-700" />
+                </div>
+                <div>
+                  <span className="text-xs font-bold text-amber-800 uppercase tracking-wide block">
+                    Recommended Practice Area
+                  </span>
+                  <p className="font-bold text-slate-900 mt-0.5">
+                    {skillName(weakSkill[0])} · {weakSkill[1].percent}%
+                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Your mentor will provide extra exercises to strengthen this area.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         )}
+      </div>
+
+      {/* Detailed Skill Breakdown Card */}
+      <Card className="p-6 sm:p-8 space-y-6 overflow-hidden">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-sky-600" /> Evaluated Skill Areas
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Results are based on your answers in each individual section of the placement test.
+          </p>
+        </div>
+
+        {entries.length === 0 ? (
+          <p className="text-sm text-slate-500 py-4 text-center">No skill breakdown data available.</p>
+        ) : (
+          <div className="space-y-4">
+            {entries.map(([skillId, score]) => {
+              const name = skillName(skillId)
+              return (
+                <div
+                  key={skillId}
+                  className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 sm:p-5 space-y-2.5 transition-all hover:border-slate-300"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span className="font-bold text-slate-800 text-sm sm:text-base inline-flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center shadow-2xs">
+                        {getSkillIcon(name)}
+                      </div>
+                      {name}
+                    </span>
+                    <div className="flex items-center gap-2.5">
+                      {getSkillBadge(score.percent)}
+                      <span className="tabular-nums font-bold text-slate-900 text-sm">
+                        {score.earned}/{score.max} pts
+                      </span>
+                      <span className="tabular-nums text-xs font-semibold text-slate-500">
+                        ({score.percent}%)
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="h-3 rounded-full bg-slate-200/70 overflow-hidden">
+                    <div
+                      className={cn(
+                        'h-full rounded-full transition-all duration-500',
+                        score.percent >= 75
+                          ? 'bg-emerald-500'
+                          : score.percent >= 50
+                            ? 'bg-sky-500'
+                            : 'bg-amber-500',
+                      )}
+                      style={{ width: `${Math.min(100, Math.max(4, score.percent))}%` }}
+                    />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-4 text-xs text-sky-900 flex items-start gap-2.5">
+          <Sparkles className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+          <p>
+            <strong>Mentor Guidance Note:</strong> This placement breakdown is designed to help your mentor understand your starting competence. It will be used in class to recommend appropriate practice exercises and personalized assistance.
+          </p>
         </div>
       </Card>
 
       <div>
         <Link to={placementRoutes.intro}>
           <Button variant="outline" leadingIcon={<ArrowLeft className="w-4 h-4" />}>
-            Về danh sách bài kiểm tra
+            Back to Learning Profile
           </Button>
         </Link>
       </div>

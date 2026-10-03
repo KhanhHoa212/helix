@@ -25,6 +25,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
+import { useQuery } from "@tanstack/react-query";
+import { notificationsApi } from "@/features/notifications/api/notificationsApi";
+import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UserRole } from "@/features/auth/types";
 import { cn } from "@/shared/utils/cn";
@@ -170,6 +173,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
       ) || nav[0],
     [location.pathname, nav, role],
   );
+
+  useNotificationHub();
+
+  const { data: unreadNotificationsCount = 0 } = useQuery({
+    queryKey: ["notifications", "unread-count"],
+    queryFn: () => notificationsApi.getUnreadCount(),
+    enabled: Boolean(user),
+    refetchInterval: 30000,
+  });
 
   const navigateShared = (path: string) => {
     setRoleMenu(false);
@@ -381,11 +393,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
               </kbd>
             </button>
             <button
-              className="relative grid h-[39px] w-[39px] place-items-center rounded-[3px] border border-transparent bg-transparent text-ink-muted hover:bg-brand-50 hover:text-brand-800"
+              className="relative grid h-[39px] w-[39px] place-items-center rounded-[3px] border border-transparent bg-transparent text-ink-muted hover:bg-brand-50 hover:text-brand-800 cursor-pointer"
               onClick={() => navigateShared("/notifications")}
-              aria-label="Notifications"
+              aria-label={`Notifications${unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount} unread)` : ""}`}
             >
               <Bell size={19} />
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-xs">
+                  {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                </span>
+              )}
             </button>
             <div className="relative" ref={roleMenuRef}>
               <button
@@ -546,8 +563,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
               to="/notifications"
               onClick={() => setMobileOpen(false)}
             >
-              <Bell size={19} />
+              <div className="relative">
+                <Bell size={19} />
+                {unreadNotificationsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-600 px-0.5 text-[9px] font-bold text-white">
+                    {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                  </span>
+                )}
+              </div>
               <span>Notifications</span>
+              {unreadNotificationsCount > 0 && (
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">
+                  {unreadNotificationsCount} unread
+                </span>
+              )}
             </NavLink>
             {accountRole === "Student" && (
               <NavLink

@@ -1,13 +1,9 @@
-import { useState } from "react";
-import {
-  AlertTriangle,
-  BookOpen,
-  Plus,
-  Search,
-  Users,
-} from "lucide-react";
+import { useLocation, useSearchParams } from "react-router-dom";
+import { AlertTriangle, BookOpen, Plus, Search, Users } from "lucide-react";
 import { EmptyState, Button } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
+import Pagination from "@/components/common/Pagination";
+import { useWorkspacePagination } from "@/features/coordinator/hooks/useWorkspacePagination";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
@@ -46,7 +42,9 @@ function ClassNavItem({
   onSelect: (id: number) => void;
 }) {
   const hasMentor = Boolean(item.mentorId);
-  const hasSchedule = Boolean(item.schedulePattern || item.scheduleSlots?.length);
+  const hasSchedule = Boolean(
+    item.schedulePattern || item.scheduleSlots?.length,
+  );
   const operational =
     item.status === "Upcoming" || item.status === "InProgress";
   const showWarning = operational && (!hasMentor || !hasSchedule);
@@ -60,11 +58,12 @@ function ClassNavItem({
     <button
       type="button"
       onClick={() => onSelect(item.id)}
+      aria-pressed={isSelected}
       className={cn(
         "relative w-full rounded-xl px-3 py-3 text-left transition-colors",
         isSelected
           ? "bg-brand-50 ring-1 ring-brand-200"
-          : "hover:bg-surface-muted"
+          : "hover:bg-surface-muted",
       )}
     >
       {/* Selected indicator bar */}
@@ -78,7 +77,7 @@ function ClassNavItem({
           <div
             className={cn(
               "flex h-9 w-9 items-center justify-center rounded-lg text-brand-600 transition-colors",
-              isSelected ? "bg-brand-100" : "bg-surface-muted"
+              isSelected ? "bg-brand-100" : "bg-surface-muted",
             )}
           >
             <Users size={17} strokeWidth={1.5} />
@@ -86,7 +85,7 @@ function ClassNavItem({
           <span
             className={cn(
               "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white",
-              STATUS_DOT[item.status] || "bg-slate-300"
+              STATUS_DOT[item.status] || "bg-slate-300",
             )}
           />
         </div>
@@ -99,7 +98,7 @@ function ClassNavItem({
               title={item.name}
               className={cn(
                 "truncate text-[13px] font-bold leading-tight",
-                isSelected ? "text-brand-700" : "text-brand-950"
+                isSelected ? "text-brand-700" : "text-brand-950",
               )}
             >
               {item.name}
@@ -107,7 +106,7 @@ function ClassNavItem({
             <span
               className={cn(
                 "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                STATUS_PILL[item.status]
+                STATUS_PILL[item.status],
               )}
             >
               {STATUS_LABEL[item.status] || item.status}
@@ -117,7 +116,9 @@ function ClassNavItem({
           {/* Row 2: course */}
           <div className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-muted">
             <BookOpen size={10} className="shrink-0" />
-            <span title={item.courseName} className="truncate">{item.courseName}</span>
+            <span title={item.courseName} className="truncate">
+              {item.courseName}
+            </span>
           </div>
 
           {/* Row 3: mentor + enrollment */}
@@ -126,7 +127,7 @@ function ClassNavItem({
               title={item.mentorName || "No mentor"}
               className={cn(
                 "truncate text-[11px]",
-                hasMentor ? "text-ink-subtle" : "italic text-ink-muted/70"
+                hasMentor ? "text-ink-subtle" : "italic text-ink-muted/70",
               )}
             >
               {item.mentorName || "No mentor"}
@@ -154,8 +155,8 @@ function ClassNavItem({
                   enrollPct >= 90
                     ? "bg-red-400"
                     : enrollPct >= 60
-                    ? "bg-amber-400"
-                    : "bg-brand-400"
+                      ? "bg-amber-400"
+                      : "bg-brand-400",
                 )}
                 style={{ width: `${enrollPct}%` }}
               />
@@ -178,9 +179,30 @@ export default function ClassNavigatorPane({
   onSelect,
   onCreateNew,
 }: ClassNavigatorPaneProps) {
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<ClassStatus | "">("");
-  const [courseFilter, setCourseFilter] = useState("");
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const { pageNumber, pageSize, setPageNumber } = useWorkspacePagination();
+  const search = params.get("search") || "";
+  const requestedStatus = params.get("status") || "";
+  const statusFilter = (
+    ["Upcoming", "InProgress", "Completed", "Archived"] as string[]
+  ).includes(requestedStatus)
+    ? (requestedStatus as ClassStatus)
+    : "";
+  const courseFilter = params.get("courseId") || "";
+  const programId = Number(params.get("programId")) || undefined;
+  const updateFilter = (key: string, value: string) => {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        next.delete("page");
+        return next;
+      },
+      { replace: true, state: location.state },
+    );
+  };
 
   const { data, loading, error, reload } = useApiResource(
     (signal) =>
@@ -189,26 +211,36 @@ export default function ClassNavigatorPane({
           search: search || undefined,
           status: statusFilter || undefined,
           courseId: courseFilter ? Number(courseFilter) : undefined,
-          pageNumber: 1,
-          pageSize: 100,
+          programId,
+          pageNumber,
+          pageSize,
         },
-        { signal }
+        { signal },
       ),
-    [search, statusFilter, courseFilter],
+    [search, statusFilter, courseFilter, programId, pageNumber, pageSize],
     {
       queryKey: coordinatorQueryKeys.classes.list([
         "navigator",
         search,
         statusFilter,
         courseFilter,
+        programId,
+        pageNumber,
+        pageSize,
       ]),
-    }
+    },
   );
 
   const coursesQuery = useApiResource(
-    (signal) => coursesApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
-    [],
-    { queryKey: coordinatorQueryKeys.courses.list(["navigator-filter"]) }
+    (signal) =>
+      coursesApi.list({ programId, pageNumber: 1, pageSize: 100 }, { signal }),
+    [programId],
+    {
+      queryKey: coordinatorQueryKeys.courses.list([
+        "navigator-filter",
+        programId,
+      ]),
+    },
   );
 
   const classes = data ? pageItems(data) : [];
@@ -236,6 +268,31 @@ export default function ClassNavigatorPane({
 
       {/* ── Filters ── */}
       <div className="space-y-2 border-b border-line px-3 py-2.5">
+        {programId && (
+          <div className="flex items-center justify-between gap-2 text-xs text-brand-700">
+            <span className="truncate" title={classes[0]?.programName}>
+              Program: {classes[0]?.programName || `#${programId}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setParams(
+                  (current) => {
+                    const next = new URLSearchParams(current);
+                    next.delete("programId");
+                    next.delete("courseId");
+                    next.delete("page");
+                    return next;
+                  },
+                  { replace: true, state: location.state },
+                );
+              }}
+              className="shrink-0 hover:underline"
+            >
+              Clear scope
+            </button>
+          </div>
+        )}
         <div className="relative">
           <Search
             size={13}
@@ -244,7 +301,8 @@ export default function ClassNavigatorPane({
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => updateFilter("search", e.target.value)}
+            aria-label="Search classes"
             placeholder="Search classes..."
             className="h-8 w-full rounded-lg border border-line bg-white pl-8 pr-3 text-[12px] placeholder:text-ink-muted/50 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 transition-all"
           />
@@ -252,10 +310,15 @@ export default function ClassNavigatorPane({
         <div className="flex gap-2">
           <select
             value={courseFilter}
-            onChange={(e) => setCourseFilter(e.target.value)}
+            onChange={(e) => updateFilter("courseId", e.target.value)}
+            aria-label="Filter classes by course"
             className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2 text-[11px] text-ink-dark focus:border-brand-500 focus:outline-none"
           >
             <option value="">All courses</option>
+            {courseFilter &&
+              !pageItems(coursesQuery.data).some(
+                (course) => String(course.id) === courseFilter,
+              ) && <option value={courseFilter}>Course #{courseFilter}</option>}
             {pageItems(coursesQuery.data).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -264,9 +327,8 @@ export default function ClassNavigatorPane({
           </select>
           <select
             value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as ClassStatus | "")
-            }
+            onChange={(e) => updateFilter("status", e.target.value)}
+            aria-label="Filter classes by status"
             className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2 text-[11px] text-ink-dark focus:border-brand-500 focus:outline-none"
           >
             <option value="">All status</option>
@@ -276,6 +338,18 @@ export default function ClassNavigatorPane({
             <option value="Archived">Archived</option>
           </select>
         </div>
+        {coursesQuery.error && (
+          <ErrorState
+            error={coursesQuery.error}
+            onRetry={coursesQuery.reload}
+          />
+        )}
+        {(coursesQuery.data?.totalCount || 0) > 100 && (
+          <p className="text-[11px] text-ink-muted">
+            First 100 courses shown. Search classes by course name to find
+            others.
+          </p>
+        )}
       </div>
 
       {/* ── Class list ── */}
@@ -309,6 +383,17 @@ export default function ClassNavigatorPane({
           </ul>
         )}
       </div>
+      {data && (
+        <Pagination
+          page={pageNumber}
+          pageSize={pageSize}
+          totalPages={data.totalPages}
+          totalCount={data.totalCount}
+          onChange={setPageNumber}
+          disabled={loading || Boolean(error)}
+          hideOnSinglePage
+        />
+      )}
     </div>
   );
 }

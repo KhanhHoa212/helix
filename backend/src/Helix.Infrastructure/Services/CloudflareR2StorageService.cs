@@ -12,7 +12,7 @@ namespace Helix.Infrastructure.Services;
 /// Cloudflare R2 implementation of <see cref="IFileStorageService"/> (S3-compatible API).
 /// Buckets stay PRIVATE — every read goes through a short-lived presigned URL (BR-40/41, NFR Security).
 /// </summary>
-public class CloudflareR2StorageService : IFileStorageService
+public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceStorage
 {
     private const int MaxSafeFileNameLength = 100;
 
@@ -43,11 +43,27 @@ public class CloudflareR2StorageService : IFileStorageService
         }
     }
 
-    public async Task<string> UploadFileAsync(
+    public Task<string> UploadFileAsync(
         Stream fileStream,
         string fileName,
         string contentType,
         CancellationToken cancellationToken = default)
+        => UploadCoreAsync(fileStream, fileName, contentType, _options.MaxFileSizeBytes, cancellationToken);
+
+    public Task<string> UploadPdfAsync(Stream stream, CancellationToken cancellationToken)
+        => UploadCoreAsync(stream, "exercise-source.pdf", "application/pdf",
+            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
+
+    public Task<string> UploadWordAsync(Stream stream, CancellationToken cancellationToken)
+        => UploadCoreAsync(stream, "exercise-source.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
+
+    public Task<string> UploadLegacyWordAsync(Stream stream, CancellationToken cancellationToken)
+        => UploadCoreAsync(stream, "exercise-source.doc", "application/msword",
+            Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
+
+    private async Task<string> UploadCoreAsync(Stream fileStream, string fileName, string contentType,
+        long maxBytes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fileStream);
         if (string.IsNullOrWhiteSpace(fileName))
@@ -57,11 +73,11 @@ public class CloudflareR2StorageService : IFileStorageService
 
         // Defense-in-depth size guard (BR-41). The Application-layer validator
         // rejects oversized files first with a friendly 400; this stops anything that slips through.
-        if (fileStream.CanSeek && fileStream.Length > _options.MaxFileSizeBytes)
+        if (!fileStream.CanSeek || fileStream.Length > maxBytes)
         {
             throw new ValidationException(
                 "File",
-                $"File size exceeds the maximum allowed size of {_options.MaxFileSizeBytes / (1024 * 1024)} MB (BR-41).");
+                $"File must be seekable and at most {maxBytes / (1024 * 1024)} MB (BR-41).");
         }
 
         var key = BuildStorageKey(fileName);

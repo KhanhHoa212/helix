@@ -20,6 +20,7 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import DuplicateClassDialog from "@/features/coordinator/components/DuplicateClassDialog";
+import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
 import ClassOverviewTab from "@/features/coordinator/components/ClassOverviewTab";
 import ClassSetupTab from "@/features/coordinator/components/ClassSetupTab";
 import ClassSessionsTab from "@/features/coordinator/components/ClassSessionsTab";
@@ -32,7 +33,7 @@ import { useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { formatDate } from "@/shared/utils/date";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 type WorkspaceTab = "overview" | "setup" | "sessions" | "students";
 
@@ -55,17 +56,17 @@ export default function ClassWorkspacePane({
   onMutated,
 }: ClassWorkspacePaneProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
+  const activeTab = initialTab;
   const [editingClass, setEditingClass] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
-  // Trigger to auto-open the schedule dialog from Overview → Generate
-  const [autoOpenSchedule, setAutoOpenSchedule] = useState(false);
   const [duplicatingClass, setDuplicatingClass] = useState(false);
   const [removalAction, setRemovalAction] = useState<
     "archive" | "delete" | null
   >(null);
   const [removalBusy, setRemovalBusy] = useState(false);
+  const [removalError, setRemovalError] = useState<string | null>(null);
 
   const resource = useApiResource(
     (signal) => classesApi.get(classId, { signal }),
@@ -103,16 +104,27 @@ export default function ClassWorkspacePane({
     onMutated?.();
   };
 
-  // Navigate to Setup tab; optionally open schedule dialog immediately
-  const goToSetup = (openSchedule = false) => {
-    setAutoOpenSchedule(openSchedule);
-    setActiveTab("setup");
+  // URL is the single source of truth for tabs and targeted Setup actions.
+  const openTab = (tab: WorkspaceTab, section = "") => {
+    const path =
+      tab === "setup"
+        ? coordinatorRoutes.classSetup(classId)
+        : tab === "sessions"
+          ? coordinatorRoutes.classSessions(classId)
+          : tab === "students"
+            ? coordinatorRoutes.classStudents(classId)
+            : coordinatorRoutes.class(classId);
+    navigate(`${path}${location.search}${section ? `#${section}` : ""}`, {
+      state: location.state,
+    });
   };
+  const goToSetup = (section = "") => openTab("setup", section);
 
   const removeClass = async () => {
     if (!removalAction) return;
 
     setRemovalBusy(true);
+    setRemovalError(null);
     try {
       if (removalAction === "delete") {
         await classesApi.delete(classDetail.id);
@@ -137,11 +149,12 @@ export default function ClassWorkspacePane({
           ? `Class "${classDetail.name}" was permanently deleted.`
           : `Class "${classDetail.name}" was archived.`,
       );
-      navigate(coordinatorRoutes.classes);
+      navigate(`${coordinatorRoutes.classes}${location.search}`, {
+        state: location.state,
+      });
     } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setRemovalError(normalizeApiError(error).message);
       setRemovalBusy(false);
-      setRemovalAction(null);
     }
   };
 
@@ -150,6 +163,7 @@ export default function ClassWorkspacePane({
       {/* ─── Sticky header ─── */}
       <div className="shrink-0 border-b border-line bg-white pt-4">
         <div className="px-6">
+          <WorkspaceBackLink />
           {/* 1. Subtle breadcrumbs */}
           <nav
             className="mb-3 flex items-center gap-1.5 text-[11px] font-medium text-ink-subtle"
@@ -231,7 +245,10 @@ export default function ClassWorkspacePane({
                           label: "Delete permanently",
                           icon: Trash2,
                           tone: "danger" as const,
-                          onSelect: () => setRemovalAction("delete"),
+                          onSelect: () => {
+                            setRemovalError(null);
+                            setRemovalAction("delete");
+                          },
                         },
                       ]
                     : !archived
@@ -243,7 +260,10 @@ export default function ClassWorkspacePane({
                                 : "Archive class",
                             icon: Archive,
                             disabled: classDetail.activeEnrollmentsCount > 0,
-                            onSelect: () => setRemovalAction("archive"),
+                            onSelect: () => {
+                              setRemovalError(null);
+                              setRemovalAction("archive");
+                            },
                           },
                         ]
                       : [
@@ -318,9 +338,9 @@ export default function ClassWorkspacePane({
                 key={tab.key}
                 type="button"
                 onClick={() => {
-                  setAutoOpenSchedule(false);
-                  setActiveTab(tab.key);
+                  openTab(tab.key);
                 }}
+                aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "relative flex items-center gap-2 px-3 py-3 text-[13px] font-semibold transition-colors",
                   "after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full",
@@ -343,18 +363,19 @@ export default function ClassWorkspacePane({
                     {classDetail.sessionsCount}
                   </span>
                 )}
-                {tab.key === "students" && classDetail.activeEnrollmentsCount > 0 && (
-                  <span
-                    className={cn(
-                      "ml-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
-                      isActive
-                        ? "bg-brand-100 text-brand-700"
-                        : "bg-surface-muted text-ink-muted",
-                    )}
-                  >
-                    {classDetail.activeEnrollmentsCount}
-                  </span>
-                )}
+                {tab.key === "students" &&
+                  classDetail.activeEnrollmentsCount > 0 && (
+                    <span
+                      className={cn(
+                        "ml-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
+                        isActive
+                          ? "bg-brand-100 text-brand-700"
+                          : "bg-surface-muted text-ink-muted",
+                      )}
+                    >
+                      {classDetail.activeEnrollmentsCount}
+                    </span>
+                  )}
               </button>
             );
           })}
@@ -366,17 +387,17 @@ export default function ClassWorkspacePane({
         {activeTab === "overview" && (
           <ClassOverviewTab
             classDetail={classDetail}
-            onAssignMentor={() => goToSetup()}
-            onConfigureSchedule={() => goToSetup()}
-            onGenerateSessions={() => goToSetup(true)}
+            onAssignMentor={() => goToSetup("mentor")}
+            onConfigureSchedule={() => goToSetup("schedule")}
+            onGenerateSessions={() => goToSetup("generate")}
             onEditClass={() => setEditingClass(true)}
             onSwitchToSetup={() => goToSetup()}
-            onSwitchToSessions={() => setActiveTab("sessions")}
+            onSwitchToSessions={() => openTab("sessions")}
           />
         )}
         {activeTab === "setup" && (
           <ClassSetupTab
-            key={`setup-${classDetail.updatedAt}`}
+            key={`setup-${location.pathname}-${location.hash}`}
             classDetail={classDetail}
             onFeedback={handleFeedback}
             onSessionsGenerated={() => {
@@ -385,8 +406,14 @@ export default function ClassWorkspacePane({
               });
             }}
             onEditClass={() => setEditingClass(true)}
-            onOpenSessions={() => setActiveTab("sessions")}
-            autoOpenSchedule={autoOpenSchedule}
+            onOpenSessions={() => openTab("sessions")}
+            initialSection={
+              location.pathname.endsWith("/mentor")
+                ? "mentor"
+                : location.pathname.endsWith("/schedule")
+                  ? "schedule"
+                  : location.hash.slice(1)
+            }
           />
         )}
         {activeTab === "sessions" && (
@@ -394,7 +421,7 @@ export default function ClassWorkspacePane({
             classDetail={classDetail}
             onFeedback={handleFeedback}
             onGoToSetup={() => goToSetup()}
-            onGenerateSessions={() => goToSetup(true)}
+            onGenerateSessions={() => goToSetup("generate")}
           />
         )}
         {activeTab === "students" && (
@@ -422,7 +449,15 @@ export default function ClassWorkspacePane({
         onClose={() => setDuplicatingClass(false)}
         onDuplicated={(result) => {
           setDuplicatingClass(false);
-          navigate(coordinatorRoutes.classSchedule(result.createdClassId));
+          const nextScope = new URLSearchParams(location.search);
+          if (result.targetCourseId !== classDetail.courseId)
+            nextScope.delete("programId");
+          nextScope.set("courseId", String(result.targetCourseId));
+          ["search", "status", "page"].forEach((key) => nextScope.delete(key));
+          navigate(
+            `${coordinatorRoutes.classSetup(result.createdClassId)}?${nextScope}`,
+            { state: location.state },
+          );
         }}
       />
 
@@ -443,6 +478,7 @@ export default function ClassWorkspacePane({
         }
         tone={removalAction === "delete" ? "danger" : "secondary"}
         busy={removalBusy}
+        error={removalError}
         onCancel={() => setRemovalAction(null)}
         onConfirm={() => void removeClass()}
       />

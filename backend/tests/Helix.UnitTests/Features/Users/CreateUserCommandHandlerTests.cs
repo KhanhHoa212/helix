@@ -64,6 +64,82 @@ public class CreateUserCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenInvited_QueuesActivationEmailBeforeSavingWithoutWelcomeNotification()
+    {
+        var users = new List<User>().BuildMockDbSet();
+        User? addedUser = null;
+        users.Setup(set => set.Add(It.IsAny<User>())).Callback<User>(user => addedUser = user);
+        _contextMock.SetupGet(context => context.Users).Returns(users.Object);
+        var jobs = new List<OutboxEmailJob>();
+        var jobsSet = jobs.BuildMockDbSet();
+        jobsSet.Setup(set => set.Add(It.IsAny<OutboxEmailJob>()))
+            .Callback<OutboxEmailJob>(job => jobs.Add(job));
+        _contextMock.SetupGet(context => context.OutboxEmailJobs).Returns(jobsSet.Object);
+        var notifications = new List<Notification>().BuildMockDbSet();
+        _contextMock.SetupGet(context => context.Notifications).Returns(notifications.Object);
+        _contextMock.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => Assert.Single(jobs)).ReturnsAsync(1);
+        var urls = new Mock<IAppUrlService>();
+        urls.Setup(service => service.GetActivationUrl(It.IsAny<string>()))
+            .Returns((string token) => $"https://example.test/first-login?token={token}");
+        var processor = new Mock<IOutboxEmailProcessor>();
+        var before = DateTime.UtcNow;
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(c => c.UtcNow).Returns(before);
+        var handler = new CreateUserCommandHandler(
+            _contextMock.Object, _identityMock.Object, _emailMock.Object,
+            Mock.Of<IAuditScope>(), Mock.Of<ILogger<CreateUserCommandHandler>>(),
+            urls.Object, processor.Object, clock.Object);
+        var rangeStart = before;
+
+        var result = await handler.Handle(
+            new CreateUserCommand("Invited Mentor", "invite@example.test", null, UserRole.Mentor),
+            CancellationToken.None);
+
+        Assert.Equal(UserStatus.Pending, result.Status);
+        Assert.NotNull(addedUser);
+        Assert.Null(addedUser.PasswordHash);
+        Assert.False(string.IsNullOrWhiteSpace(addedUser.ActivationToken));
+        Assert.InRange(addedUser.ActivationTokenExpiresAt!.Value,
+            new DateTimeOffset(rangeStart).AddHours(72), DateTimeOffset.UtcNow.AddHours(72));
+        var job = Assert.Single(jobs);
+        Assert.Equal("invite@example.test", job.ToEmail);
+        Assert.Equal(OutboxEmailStatus.Pending, job.Status);
+        Assert.Contains(addedUser.ActivationToken!, job.Body);
+        notifications.Verify(set => set.Add(It.IsAny<Notification>()), Times.Never);
+        processor.Verify(service => service.Trigger(), Times.Once);
+        _emailMock.Verify(service => service.SendEmailAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenInvitedWithoutOutbox_SendsActivationEmailUsingConfiguredUrl()
+    {
+        _contextMock.SetupGet(context => context.Users).Returns(new List<User>().BuildMockDbSet().Object);
+        _contextMock.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var urls = new Mock<IAppUrlService>();
+        urls.Setup(service => service.GetActivationUrl(It.IsAny<string>()))
+            .Returns("https://example.test/first-login?token=sample");
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(c => c.UtcNow).Returns(DateTime.UtcNow);
+        var handler = new CreateUserCommandHandler(
+            _contextMock.Object, _identityMock.Object, _emailMock.Object,
+            Mock.Of<IAuditScope>(), Mock.Of<ILogger<CreateUserCommandHandler>>(), urls.Object,
+            Mock.Of<IOutboxEmailProcessor>(), clock.Object);
+
+        var result = await handler.Handle(
+            new CreateUserCommand("Invited Mentor", "invite@example.test", null, UserRole.Mentor),
+            CancellationToken.None);
+
+        Assert.Equal(UserStatus.Pending, result.Status);
+        _emailMock.Verify(service => service.SendEmailAsync(
+            "invite@example.test", It.IsAny<string>(),
+            It.Is<string>(body => body.Contains("https://example.test/first-login?token=sample")),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _identityMock.Verify(service => service.HashPassword(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_WhenEmailAlreadyRegistered_ThrowsConflictException()
     {
         // Arrange

@@ -57,6 +57,9 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
         builder.Property(a => a.UpdatedAt)
             .HasColumnName("updated_at")
             .HasDefaultValueSql("CURRENT_TIMESTAMP")
+            // The existing BEFORE UPDATE trigger owns the persisted version.
+            // RETURNING must refresh the token before a handler returns its DTO.
+            .ValueGeneratedOnAddOrUpdate()
             .IsConcurrencyToken();
 
         builder.HasIndex(a => new { a.ClassId, a.Status }).HasDatabaseName("idx_assignments_class_status");

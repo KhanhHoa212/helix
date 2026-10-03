@@ -1,20 +1,37 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Check, Copy, Eye, EyeOff, Sparkles, X } from 'lucide-react'
-import { Button, Field, fieldControlClassName } from '@/components/ui'
-import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from '../types'
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  Phone,
+  ShieldAlert,
+  Sparkles,
+  User,
+  UserPlus,
+  X,
+} from 'lucide-react'
+import { Button } from '@/components/ui'
+import { USER_ROLES, type UserRole } from '../types'
 import { phoneSchema } from '../utils/phoneValidation'
+import { RoleSelectDropdown } from './RoleSelectDropdown'
 
-function formatRoleOption(role: UserRole): string {
-  const label = USER_ROLE_LABELS[role]
-  return label === role ? label : `${label} (${role})`
+export interface CreateUserFormData {
+  fullName: string
+  email: string
+  provisionMethod: 'invite' | 'manual'
+  password?: string
+  role: UserRole
+  phone?: string | null
 }
 
-// Mirrors backend CreateUserCommandValidator: fullName ≤150, valid email ≤150,
-// password 8–100 chars, valid enum role, valid phone (BR-02 style credential hygiene).
 const createUserSchema = z.object({
   fullName: z
     .string()
@@ -27,17 +44,14 @@ const createUserSchema = z.object({
     .min(1, 'Please enter email address.')
     .email('Invalid email address format.')
     .max(150, 'Email cannot exceed 150 characters.'),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters.')
-    .max(100, 'Password cannot exceed 100 characters.'),
+  password: z.string().optional(),
   role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
     errorMap: () => ({ message: 'Invalid role selected.' }),
   }),
   phone: phoneSchema,
 })
 
-export type CreateUserFormData = z.infer<typeof createUserSchema>
+type FormValues = z.infer<typeof createUserSchema>
 
 interface UserFormModalProps {
   isOpen: boolean
@@ -47,6 +61,7 @@ interface UserFormModalProps {
 }
 
 export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserFormModalProps) {
+  const [provisionMethod, setProvisionMethod] = useState<'invite' | 'manual'>('invite')
   const [showPassword, setShowPassword] = useState(false)
   const [copied, setCopied] = useState(false)
   const [hasGeneratedPassword, setHasGeneratedPassword] = useState(false)
@@ -57,24 +72,62 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
     reset,
     setValue,
     getValues,
+    control,
+    setError,
+    clearErrors,
     formState: { errors },
-  } = useForm<CreateUserFormData>({
+  } = useForm<FormValues>({
     resolver: zodResolver(createUserSchema),
-    defaultValues: { fullName: '', email: '', password: '', role: 'Student', phone: '' },
+    defaultValues: {
+      fullName: '',
+      email: '',
+      password: '',
+      role: 'Student',
+      phone: '',
+    },
   })
+
+  const currentRole = useWatch({ control, name: 'role' }) || 'Student'
 
   if (!isOpen) return null
 
   const handleClose = () => {
     reset()
+    setProvisionMethod('invite')
     setShowPassword(false)
     setCopied(false)
     setHasGeneratedPassword(false)
     onClose()
   }
 
-  const submit = (data: CreateUserFormData) => {
-    onSubmit(data)
+  const switchProvisionMethod = (method: 'invite' | 'manual') => {
+    setProvisionMethod(method)
+    if (method === 'invite') {
+      clearErrors('password')
+    }
+  }
+
+  const submit = (data: FormValues) => {
+    if (provisionMethod === 'manual') {
+      const pwd = data.password?.trim()
+      if (!pwd) {
+        setError('password', { message: 'Please enter initial password.' })
+        return
+      }
+      if (pwd.length < 8) {
+        setError('password', { message: 'Password must be at least 8 characters.' })
+        return
+      }
+      if (pwd.length > 100) {
+        setError('password', { message: 'Password cannot exceed 100 characters.' })
+        return
+      }
+    }
+    onSubmit({
+      ...data,
+      provisionMethod,
+      password: provisionMethod === 'manual' ? data.password : undefined,
+    })
   }
 
   const generateRandomPassword = () => {
@@ -105,145 +158,254 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
     setTimeout(() => setCopied(false), 2000)
   }
 
-  // Portal to document.body so the backdrop covers the full viewport.
-  // An inline fixed overlay would be clipped by transformed ancestors.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-5 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div>
-            <h2 className="text-base font-black text-slate-900">Create New Account</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Account will be created with Active status. Password is securely hashed with BCrypt server-side.
-            </p>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-150">
+      <div className="relative bg-white rounded-2xl sm:rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 flex flex-col max-h-[min(94vh,740px)] overflow-hidden my-auto animate-in zoom-in-95 duration-150">
+        
+        {/* Modal Header */}
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center border border-brand-100 shrink-0">
+              <UserPlus className="w-4.5 h-4.5" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
+                Create New User
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Configure user account details and credentials.
+              </p>
+            </div>
           </div>
+
           <button
+            type="button"
             onClick={handleClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
-          <Field
-            label="Full Name"
-            required
-            error={errors.fullName?.message}
-          >
-            <input
-              className={fieldControlClassName}
-              placeholder="e.g. John Doe"
-              autoFocus
-              {...register('fullName')}
-            />
-          </Field>
-          <Field
-            label="Email Address"
-            required
-            error={errors.email?.message}
-          >
-            <input
-              className={fieldControlClassName}
-              type="email"
-              placeholder="user@example.com"
-              autoComplete="off"
-              {...register('email')}
-            />
-          </Field>
-          <Field
-            label={
-              <div className="flex items-center justify-between w-full">
-                <span>Initial Password *</span>
-                <div className="flex items-center gap-1.5">
-                  {hasGeneratedPassword && (
-                    <button
-                      type="button"
-                      onClick={handleCopyPassword}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition px-1.5 py-0.5 rounded hover:bg-slate-100"
-                      title="Copy password to clipboard"
-                    >
-                      {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copied ? 'Copied!' : 'Copy'}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={generateRandomPassword}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-800 transition bg-sky-50 hover:bg-sky-100 px-2 py-0.5 rounded-md"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-                    <span>Generate</span>
-                  </button>
-                </div>
-              </div>
-            }
-            required
-            hint="Provide this initial password securely to the user for their first sign-in."
-            error={errors.password?.message}
-          >
-            <div className="relative">
-              <input
-                className={`${fieldControlClassName} pr-10`}
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Minimum 8 characters"
-                autoComplete="new-password"
-                {...register('password')}
-              />
+        {/* Form Body - Vertical Layout */}
+        <form
+          id="create-user-form"
+          onSubmit={handleSubmit(submit)}
+          className="flex-1 overflow-y-auto no-scrollbar px-5 sm:px-6 py-4 space-y-3.5 overscroll-contain"
+          noValidate
+        >
+          {/* Activation Method (Horizontal 2-choice toggle) */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
+              Activation Method <span className="text-red-500">*</span>
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
-                title={showPassword ? 'Hide password' : 'Show password'}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => switchProvisionMethod('invite')}
+                className={`flex items-center justify-center gap-2 h-11 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                  provisionMethod === 'invite'
+                    ? 'border-brand-600 bg-brand-50/70 text-brand-800 shadow-2xs'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50/50'
+                }`}
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                <Mail className={`w-4 h-4 ${provisionMethod === 'invite' ? 'text-brand-600' : 'text-slate-400'}`} />
+                <span>Email Invitation</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchProvisionMethod('manual')}
+                className={`flex items-center justify-center gap-2 h-11 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                  provisionMethod === 'manual'
+                    ? 'border-brand-600 bg-brand-50/70 text-brand-800 shadow-2xs'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50/50'
+                }`}
+              >
+                <KeyRound className={`w-4 h-4 ${provisionMethod === 'manual' ? 'text-brand-600' : 'text-slate-400'}`} />
+                <span>Manual Password</span>
               </button>
             </div>
-          </Field>
+          </div>
 
+          {/* Full Name (Vertical, Full-Width) */}
           <div className="space-y-1.5">
-            <label htmlFor="admin-user-role" className="block text-xs font-bold text-slate-700 tracking-wide">
-              Role *
+            <label className="block text-xs font-semibold text-slate-700">
+              Full Name <span className="text-red-500">*</span>
             </label>
-            <select
-              id="admin-user-role"
-              {...register('role')}
-              className="block w-full h-11 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-3 focus:ring-sky-500/15"
-            >
-              {USER_ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {formatRoleOption(role)}
-                </option>
-              ))}
-            </select>
-            {errors.role?.message && (
-              <p className="text-xs text-red-600 font-medium mt-1">{errors.role.message}</p>
+            <div className="relative">
+              <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input
+                className="w-full pl-10 pr-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
+                placeholder="e.g. John Doe"
+                autoFocus
+                {...register('fullName')}
+              />
+            </div>
+            {errors.fullName?.message && (
+              <p className="text-xs text-red-600 font-medium">{errors.fullName.message}</p>
             )}
           </div>
 
-          <Field label="Phone Number" error={errors.phone?.message}>
-            <input
-              className={fieldControlClassName}
-              placeholder="+84 90xxxxxxx (optional)"
-              autoComplete="off"
-              {...register('phone')}
-            />
-          </Field>
+          {/* Email Address (Vertical, Full-Width) */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-700">
+              Email Address <span className="text-red-500">*</span>
+            </label>
+            <div className="relative">
+              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input
+                className="w-full pl-10 pr-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
+                type="email"
+                placeholder="user@example.com"
+                autoComplete="off"
+                {...register('email')}
+              />
+            </div>
+            {errors.email?.message && (
+              <p className="text-xs text-red-600 font-medium">{errors.email.message}</p>
+            )}
+          </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={handleClose} className="text-xs">
+          {/* Role (Vertical, Full-Width) */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-700">
+              Role <span className="text-red-500">*</span>
+            </label>
+            <RoleSelectDropdown
+              value={currentRole}
+              onChange={(role) => setValue('role', role, { shouldValidate: true })}
+              error={errors.role?.message}
+            />
+            {errors.role?.message && (
+              <p className="text-xs text-red-600 font-medium">{errors.role.message}</p>
+            )}
+          </div>
+
+          {/* Phone Number (Vertical, Full-Width) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700">Phone Number</label>
+              <span className="text-[11px] text-slate-400">Optional</span>
+            </div>
+            <div className="relative">
+              <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input
+                className="w-full pl-10 pr-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
+                placeholder="+84 90xxxxxxx"
+                autoComplete="off"
+                {...register('phone')}
+              />
+            </div>
+            {errors.phone?.message && (
+              <p className="text-xs text-red-600 font-medium">{errors.phone.message}</p>
+            )}
+          </div>
+
+          {/* Manual Password Field (Vertical, only when manual chosen) */}
+          {provisionMethod === 'manual' && (
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between flex-wrap gap-1">
+                  <label className="text-xs font-bold text-slate-800">
+                    Initial Password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    {hasGeneratedPassword && (
+                      <button
+                        type="button"
+                        onClick={handleCopyPassword}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 hover:border-slate-300 px-2 py-1 rounded-lg shadow-2xs transition"
+                        title="Copy password to clipboard"
+                      >
+                        {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+                        <span>{copied ? 'Copied!' : 'Copy'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={generateRandomPassword}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-800 bg-brand-50 hover:bg-brand-100 border border-brand-200/80 px-2.5 py-1 rounded-lg shadow-2xs transition"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-brand-600" />
+                      <span>Auto Generate</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <input
+                    className="w-full pl-10 pr-10 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition font-mono shadow-2xs"
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Minimum 8 characters"
+                    autoComplete="new-password"
+                    {...register('password')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {errors.password?.message && (
+                  <p className="text-xs text-red-600 font-medium">{errors.password.message}</p>
+                )}
+              </div>
+
+              <div className="flex items-start gap-2 text-slate-600 bg-white border border-slate-200 p-2.5 rounded-xl text-[11px] leading-relaxed">
+                <ShieldAlert className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                <span>
+                  Provide this password securely to the user directly.
+                </span>
+              </div>
+            </div>
+          )}
+        </form>
+
+        {/* Modal Footer */}
+        <div className="px-5 sm:px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span className={`w-2 h-2 rounded-full ${provisionMethod === 'invite' ? 'bg-sky-500' : 'bg-emerald-500'}`} />
+            <span>
+              {provisionMethod === 'invite'
+                ? 'Invited user receives activation email'
+                : 'Account active immediately'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="h-9 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs"
+            >
               Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={isSubmitting} className="text-xs font-bold">
-              {isSubmitting ? 'Creating…' : 'Create Account'}
+            </button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={handleSubmit(submit)}
+              disabled={isSubmitting}
+              className="h-9 px-4 text-xs font-bold shadow-sm"
+            >
+              {isSubmitting
+                ? 'Creating…'
+                : provisionMethod === 'invite'
+                  ? 'Create & Send Invitation'
+                  : 'Create Account'}
             </Button>
           </div>
-        </form>
+        </div>
+
       </div>
     </div>,
     document.body,
   )
 }
-

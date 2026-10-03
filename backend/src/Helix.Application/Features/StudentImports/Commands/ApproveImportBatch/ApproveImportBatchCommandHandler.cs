@@ -20,22 +20,19 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IAuditScope _auditScope;
-    private readonly IStudentImportEmailDispatcher _emailDispatcher;
     private readonly IAppUrlService _urlService;
     private readonly IOutboxEmailProcessor _outboxProcessor;
     private readonly ILogger<ApproveImportBatchCommandHandler> _logger;
 
     public ApproveImportBatchCommandHandler(
         IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock,
-        IAuditScope auditScope, IStudentImportEmailDispatcher emailDispatcher,
-        IAppUrlService urlService, IOutboxEmailProcessor outboxProcessor,
+        IAuditScope auditScope, IAppUrlService urlService, IOutboxEmailProcessor outboxProcessor,
         ILogger<ApproveImportBatchCommandHandler>? logger = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _auditScope = auditScope;
-        _emailDispatcher = emailDispatcher;
         _urlService = urlService;
         _outboxProcessor = outboxProcessor;
         _logger = logger ?? NullLogger<ApproveImportBatchCommandHandler>.Instance;
@@ -136,15 +133,6 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
         if (outboxJobs.Count > 0)
         {
             _outboxProcessor.Trigger();
-            try
-            {
-                _emailDispatcher.Queue(users.Select(user => new StudentImportActivationEmail(
-                    user.Id, user.FullName, user.Email, user.ActivationToken!)).ToList());
-            }
-            catch (Exception exception)
-            {
-                _logger.LogWarning(exception, "Activation delivery could not be queued for import batch {BatchId}. Admin resend is available.", batch.Id);
-            }
         }
 
         return await _context.ImportBatches.AsNoTracking().Where(item => item.Id == batch.Id)

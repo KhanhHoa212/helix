@@ -1,11 +1,8 @@
 import client from "@/shared/api/client";
-import type {
-  ApiRequestConfig,
-  PagedResponse,
-  UploadProgressEvent,
-} from "@/shared/types/api";
+import type { ApiRequestConfig, UploadProgressEvent } from "@/shared/types/api";
 import type {
   Assignment,
+  AssignmentPage,
   AssignmentAttachment,
   AssignmentInput,
   AssignmentListParams,
@@ -13,12 +10,15 @@ import type {
 } from "@/features/assignments/types";
 
 export const assignmentsApi = {
+  delete: async (id: number, expectedUpdatedAt: string): Promise<void> => {
+    await client.delete(`/assignments/${id}`, { data: { expectedUpdatedAt } });
+  },
   list: async (
     params: AssignmentListParams = {},
     config: ApiRequestConfig = {},
-  ): Promise<PagedResponse<Assignment>> =>
+  ): Promise<AssignmentPage> =>
     (
-      await client.get<PagedResponse<Assignment>>("/assignments", {
+      await client.get<AssignmentPage>("/assignments", {
         ...config,
         params,
       })

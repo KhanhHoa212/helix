@@ -305,6 +305,62 @@ public class DuplicateClassCommandHandlerTests
     private DuplicateClassCommandHandler CreateHandler() =>
         new(_contextMock.Object, _storageMock.Object);
 
+    [Fact]
+    public async Task Handle_InteractiveAssignment_CopiesPrivateSourceAndRequiresNewReview()
+    {
+        var source = CreateSourceClass();
+        source.Assignments.First().Exercise = new AssignmentExercise {
+            SourceKey = "private/source.docx", SourceName = "source.docx", SourceSha256 = "hash",
+            Status = "approved", ApprovedAt = DateTimeOffset.UtcNow, ApprovedBy = 7,
+            PagesJson = "[{\"number\":1,\"text\":\"source\",\"method\":\"docx-native\",\"warnings\":[],\"imageKey\":\"\"}]",
+            DraftJson = Helix.Application.Features.Exercises.ExerciseJson.Write(new Helix.Application.Features.Exercises.DTOs.ExerciseDraftDto(
+                [new("q1", "SingleChoice", "Edited prompt", "", [new("A", "One"), new("B", "Two")], ["B"], 1, 1, true)], [1], "teacher edits"))
+        };
+        ConfigureContext([source], [new Course { Id = 20, Status = CourseStatus.Active }]);
+        List<Assignment> copied = [];
+        _contextMock.Setup(c => c.Assignments.AddRange(It.IsAny<IEnumerable<Assignment>>()))
+            .Callback<IEnumerable<Assignment>>(items => copied.AddRange(items));
+        _storageMock.Setup(s => s.CopyFileAsync("private/source.docx", "source.docx", It.IsAny<CancellationToken>())).ReturnsAsync("private/copy.docx");
+        await CreateHandler().Handle(new(10, 20, "Copy", false, true, false), CancellationToken.None);
+        var exercise = Assert.Single(copied).Exercise!;
+        Assert.Equal("private/copy.docx", exercise.SourceKey);
+        Assert.Equal("review", exercise.Status);
+        Assert.Null(exercise.ApprovedAt); Assert.Null(exercise.ApprovedBy);
+        Assert.Contains("teacher edits", exercise.DraftJson);
+        Assert.Empty(Helix.Application.Features.Exercises.ExerciseJson.Draft(exercise.DraftJson).ReviewedPages);
+        var question = Assert.Single(Helix.Application.Features.Exercises.ExerciseJson.Draft(exercise.DraftJson).Questions);
+        Assert.False(question.Reviewed); Assert.Equal(["B"], question.AcceptedAnswers);
+        Assert.Equal("approved", source.Assignments.First().Exercise!.Status);
+    }
+
+    [Theory]
+    [InlineData("queued")]
+    [InlineData("processing")]
+    [InlineData("failed")]
+    public async Task Handle_UnfinishedExercise_RejectsBeforeTransaction(string status)
+    {
+        var source = CreateSourceClass(); source.Assignments.First().Exercise = new() { Status = status };
+        ConfigureContext([source], [new Course { Id = 20, Status = CourseStatus.Active }]);
+        await Assert.ThrowsAsync<ConflictException>(() => CreateHandler().Handle(new(10, 20, "Copy", false, true, false), CancellationToken.None));
+        _contextMock.Verify(c => c.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ExercisePageCopyFails_CleansCopiedSourceOnly()
+    {
+        var source = CreateSourceClass();
+        source.Assignments.First().Exercise = new() {
+            Status = "review", SourceKey = "original.pdf", SourceName = "original.pdf",
+            PagesJson = "[{\"number\":1,\"text\":\"\",\"method\":\"ocr\",\"warnings\":[],\"imageKey\":\"original-page.png\"}]"
+        };
+        ConfigureContext([source], [new Course { Id = 20, Status = CourseStatus.Active }]);
+        _storageMock.SetupSequence(s => s.CopyFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("copy.pdf").ThrowsAsync(new IOException("Storage unavailable"));
+        await Assert.ThrowsAsync<IOException>(() => CreateHandler().Handle(new(10, 20, "Copy", false, true, false), CancellationToken.None));
+        _storageMock.Verify(s => s.DeleteFileAsync("copy.pdf", It.IsAny<CancellationToken>()), Times.Once);
+        _storageMock.Verify(s => s.DeleteFileAsync("original.pdf", It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private static Class CreateSourceClass() => new()
     {
         Id = 10,

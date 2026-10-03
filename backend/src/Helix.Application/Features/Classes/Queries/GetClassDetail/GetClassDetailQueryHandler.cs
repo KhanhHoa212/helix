@@ -1,5 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Sessions;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -11,14 +13,19 @@ namespace Helix.Application.Features.Classes.Queries.GetClassDetail;
 public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, ClassDetailDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
 
-    public GetClassDetailQueryHandler(IApplicationDbContext context)
+    public GetClassDetailQueryHandler(IApplicationDbContext context, IDateTimeService clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<ClassDetailDto> Handle(GetClassDetailQuery request, CancellationToken cancellationToken)
     {
+        var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
+        var today = DateOnly.FromDateTime(localNow);
+        var time = TimeOnly.FromDateTime(localNow);
         var targetClass = await _context.Classes
             .AsNoTracking()
             .Where(c => c.Id == request.Id)
@@ -57,9 +64,11 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
                 c.CreatedAt,
                 c.UpdatedAt,
                 UpcomingSessions = c.Sessions
-                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .Where(s => s.Status == SessionStatus.Upcoming
+                        && (s.SessionDate > today || (s.SessionDate == today && s.StartTime >= time)))
                     .OrderBy(s => s.SessionDate)
                     .ThenBy(s => s.StartTime)
+                    .ThenBy(s => s.Id)
                     .Take(3)
                     .Select(s => new SessionSummaryDto(
                         s.Id,

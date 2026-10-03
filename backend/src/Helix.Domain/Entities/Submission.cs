@@ -20,6 +20,8 @@ public class Submission : BaseEntity
     public string? RequestFingerprint { get; set; }
 
     public string? TextResponse { get; set; }
+    public string? ExerciseAnswersJson { get; set; }
+    public decimal? ExerciseSuggestedScore { get; set; }
 
     public DateTimeOffset? SubmittedAt { get; set; }
 

@@ -29,7 +29,7 @@ const roleRoutes: Record<UserRole, string> = {
   Coordinator: "/coordinator",
   Mentor: "/mentor",
   Student: "/student",
-  HopeSchoolRepresentative: "/hope-school",
+  HopeSchoolRepresentative: "/hope-school-rep",
 };
 
 export function getDefaultRouteForRole(role?: UserRole | null): string {
@@ -82,6 +82,12 @@ export function AuthProvider({
   const establish = useCallback(
     async (operation: () => Promise<AuthSession>) => {
       const result = await operation();
+      try {
+        sessionStorage.removeItem("helix_learning_profile_dismissed");
+        sessionStorage.removeItem("helix_placement_remind_dismissed");
+      } catch {
+        // Ignore storage errors
+      }
       setUser(result.user);
       return result.user;
     },
@@ -101,6 +107,12 @@ export function AuthProvider({
     try {
       await authApi.logout();
     } finally {
+      try {
+        sessionStorage.removeItem("helix_learning_profile_dismissed");
+        sessionStorage.removeItem("helix_placement_remind_dismissed");
+      } catch {
+        // Ignore storage errors
+      }
       setUser(null);
     }
   }, []);

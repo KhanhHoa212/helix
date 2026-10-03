@@ -1,5 +1,7 @@
+import { useState } from "react";
 import {
   ArrowRight,
+  Award,
   BookOpen,
   Calendar,
   CalendarDays,
@@ -15,21 +17,43 @@ import {
   Video,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Button, Progress } from "@/components/ui";
 import { SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { learningProfilesApi } from "@/features/student/api/learningProfilesApi";
+import { lookupsApi } from "@/features/lookups/api/lookupsApi";
+import { placementApi } from "@/features/student/placement/api/placementApi";
+import { TakePlacementDialog } from "@/features/student/components/TakePlacementDialog";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import type { Session } from "@/features/sessions/types";
 import type { Assignment } from "@/features/assignments/types";
 
 export default function StudentDashboardPage() {
   const navigate = useNavigate();
+  const [showPlacementModal, setShowPlacementModal] = useState(false);
+
+  const { data: placementAssessments } = useQuery({
+    queryKey: ["placement", "active"],
+    queryFn: placementApi.getActive,
+    staleTime: 60 * 1000,
+  });
+
+  const placementTest =
+    placementAssessments?.find((a) => a.purpose === "Placement") ?? null;
+  const isPlacementDone = placementTest?.studentAttemptStatus
+    ? ["Graded", "Submitted", "Expired"].includes(
+        placementTest.studentAttemptStatus,
+      )
+    : false;
 
   const dashboardResource = useApiResource(async (signal) => {
-    const [sessionsPage, assignmentsPage] = await Promise.all([
+    const [sessionsPage, assignmentsPage, profileData, skillAreas] = await Promise.all([
       sessionsApi.list({ pageSize: 50 }, { signal }).catch(() => null),
       assignmentsApi.list({ pageSize: 50 }, { signal }).catch(() => null),
+      learningProfilesApi.getMine({ signal }).catch(() => null),
+      lookupsApi.skillAreas({ signal }).catch(() => []),
     ]);
 
     const sessions = pageItems<Session>(sessionsPage);
@@ -49,12 +73,29 @@ export default function StudentDashboardPage() {
       (a) => a.currentSubmission && a.currentSubmission.status !== "NotSubmitted",
     );
 
+    const targetSkillIds = profileData?.targetSkills
+      ? (() => {
+          try {
+            const parsed = JSON.parse(profileData.targetSkills);
+            return Array.isArray(parsed) ? parsed.map(String) : [String(profileData.targetSkills)];
+          } catch {
+            return [String(profileData.targetSkills)];
+          }
+        })()
+      : [];
+
+    const targetSkills = targetSkillIds
+      .map((id) => skillAreas.find((s) => String(s.id) === id)?.name)
+      .filter(Boolean) as string[];
+
     return {
       sessions,
       nextSession,
       assignments,
       pendingAssignments,
       submittedAssignments,
+      profileData,
+      targetSkills,
     };
   }, []);
 
@@ -68,12 +109,16 @@ export default function StudentDashboardPage() {
     assignments,
     pendingAssignments,
     submittedAssignments,
+    profileData,
+    targetSkills,
   } = dashboardResource.data || {
     sessions: [],
     nextSession: null,
     assignments: [],
     pendingAssignments: [],
     submittedAssignments: [],
+    profileData: null,
+    targetSkills: [],
   };
 
   const totalAssignments = assignments.length;
@@ -140,6 +185,30 @@ export default function StudentDashboardPage() {
           </span>
         </div>
       </header>
+
+      {/* Placement Test Pending Banner */}
+      {placementTest && !isPlacementDone && (
+        <section className="rounded-2xl border border-sky-200 bg-sky-50/90 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+          <div className="flex items-center gap-3.5">
+            <div className="h-10 w-10 rounded-xl bg-sky-600 text-white grid place-items-center shrink-0">
+              <GraduationCap size={20} />
+            </div>
+            <div>
+              <h4 className="font-bold text-slate-900 text-sm m-0">Initial Placement Test Pending</h4>
+              <p className="text-xs text-slate-600 m-0 mt-0.5">
+                Take the assessment so mentors can understand your starting English proficiency level.
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            className="bg-sky-600 hover:bg-sky-700 text-white shrink-0 self-start sm:self-auto"
+            onClick={() => setShowPlacementModal(true)}
+          >
+            {placementTest.studentAttemptStatus === "InProgress" ? "Continue test" : "Take test now"} <ArrowRight size={14} />
+          </Button>
+        </section>
+      )}
 
       {/* Quick Academic KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -454,25 +523,6 @@ export default function StudentDashboardPage() {
                 <span>You're all caught up! No urgent assignments pending submission right now.</span>
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => navigate("/student/learning-profile")}
-              className="group grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-line bg-white p-4 text-left transition hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 max-sm:grid-cols-[40px_minmax(0,1fr)] cursor-pointer"
-            >
-              <span className="grid h-11 w-11 place-items-center rounded-md bg-brand-50 text-brand-700 max-sm:h-10 max-sm:w-10">
-                <BookOpen size={20} />
-              </span>
-              <span className="grid min-w-0 gap-1">
-                <strong className="text-sm text-ink group-hover:text-brand-700">
-                  Review your learning profile
-                </strong>
-                <small className="text-xs leading-5 text-ink-muted">
-                  Keep your goals and schedule preferences current.
-                </small>
-              </span>
-              <ArrowRight className="text-ink-subtle max-sm:hidden" size={17} />
-            </button>
           </div>
         </section>
 
@@ -537,6 +587,91 @@ export default function StudentDashboardPage() {
         </section>
       </div>
 
+      {/* My Learning Journey & Goals */}
+      <section className="rounded-xl border border-line bg-gradient-to-r from-brand-50/70 via-white to-sky-50/50 p-5 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-line/60">
+          <div className="flex items-center gap-3">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-xs">
+              <Sparkles size={20} />
+            </div>
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-700 block">
+                Personalized Track
+              </span>
+              <h2 className="text-base font-extrabold text-ink m-0">
+                My Learning Journey & Goals
+              </h2>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => navigate("/student/learning-profile")}
+          >
+            Update goals <ArrowRight size={14} />
+          </Button>
+        </div>
+
+        <div className="pt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Target Skills */}
+          <div className="rounded-xl border border-line bg-white/90 p-4 shadow-2xs space-y-2">
+            <div className="flex items-center justify-between text-brand-700 text-xs font-bold">
+              <span className="flex items-center gap-1.5"><Target size={15} /> Target Skills</span>
+              {targetSkills.length > 0 && (
+                <span className="text-[10px] bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded-md font-bold">{targetSkills.length}</span>
+              )}
+            </div>
+            {targetSkills.length > 0 ? (
+              <div className="flex flex-wrap gap-1">
+                {targetSkills.map((name) => (
+                  <span
+                    key={name}
+                    className="px-2 py-0.5 rounded-md text-xs font-bold bg-brand-50 text-brand-900 border border-brand-200"
+                  >
+                    {name}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm font-black text-ink m-0">Not selected yet</p>
+            )}
+            <p className="text-[11px] text-ink-muted m-0">
+              Your focus skill priorities for live mentoring
+            </p>
+          </div>
+
+          {/* Current Level */}
+          <div className="rounded-xl border border-line bg-white/90 p-4 shadow-2xs space-y-1">
+            <div className="flex items-center gap-2 text-emerald-700 text-xs font-bold">
+              <Award size={15} /> Proficiency Level
+            </div>
+            <p className="text-sm font-black text-ink m-0">
+              {profileData?.selfAssessedLevel || "Not evaluated"}
+            </p>
+            <p className="text-[11px] text-ink-muted m-0">
+              Self-assessed foundation
+            </p>
+          </div>
+        </div>
+
+        {profileData?.learningGoals && (
+          <div className="mt-4 pt-3 border-t border-line/60 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-ink-muted">Aspirations:</span>
+            {profileData.learningGoals
+              .split("\n")
+              .filter(Boolean)
+              .map((goal, idx) => (
+                <span
+                  key={idx}
+                  className="px-2.5 py-1 rounded-md text-xs font-medium bg-white border border-brand-200 text-brand-900 shadow-2xs"
+                >
+                  {goal}
+                </span>
+              ))}
+          </div>
+        )}
+      </section>
+
       {/* Progress Footer */}
       <section className="grid grid-cols-[180px_minmax(0,1fr)_auto] items-center gap-6 rounded-lg border border-line bg-white p-5 shadow-sm max-md:grid-cols-[140px_minmax(0,1fr)] max-sm:grid-cols-1">
         <div className="grid place-items-center rounded-lg bg-brand-50 p-5 text-center">
@@ -585,6 +720,12 @@ export default function StudentDashboardPage() {
           </Button>
         </div>
       </section>
+
+      <TakePlacementDialog
+        open={showPlacementModal}
+        onClose={() => setShowPlacementModal(false)}
+        assessment={placementTest}
+      />
     </main>
   );
 }

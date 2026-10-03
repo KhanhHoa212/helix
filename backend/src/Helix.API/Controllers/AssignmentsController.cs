@@ -2,6 +2,7 @@ using Helix.Application.Features.Assignments.Commands.AddAssignmentAttachment;
 using Helix.Application.Features.Assignments.Commands.ChangeAssignmentStatus;
 using Helix.Application.Features.Assignments.Commands.CreateAssignment;
 using Helix.Application.Features.Assignments.Commands.DeleteAssignmentAttachment;
+using Helix.Application.Features.Assignments.Commands.DeleteAssignment;
 using Helix.Application.Features.Assignments.Commands.ReopenAssignment;
 using Helix.Application.Features.Assignments.Commands.UpdateAssignment;
 using Helix.Application.Features.Assignments.Queries.GetAssignmentOptions;
@@ -64,6 +65,14 @@ public class AssignmentsController : BaseApiController
             request.MaxResubmissionCount,
             request.MaxSubmissionFiles,
             request.ExpectedUpdatedAt), cancellationToken));
+
+    [HttpDelete("{assignmentId:long}")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> Delete(long assignmentId, [FromBody] AssignmentStatusRequest request, CancellationToken cancellationToken)
+    {
+        await _mediator.Send(new DeleteAssignmentCommand(assignmentId, request.ExpectedUpdatedAt), cancellationToken);
+        return NoContent();
+    }
 
     [HttpPost("{assignmentId:long}/attachments")]
     [Authorize(Roles = Roles.Mentor)]

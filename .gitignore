@@ -107,6 +107,9 @@ vite.config.ts.timestamp-*
 ## Testing
 coverage/
 *.lcov
+.venv/
+__pycache__/
+.ocr-models/
 
 # ────────────────────────────────────────────────────────────
 # IDEs & Editors

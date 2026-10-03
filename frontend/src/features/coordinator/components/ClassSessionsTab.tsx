@@ -19,7 +19,10 @@ import Pagination from "@/components/common/Pagination";
 import ActionMenu from "@/components/common/ActionMenu";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { classesApi } from "@/features/coordinator/api/classesApi";
-import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import {
+  coordinatorQueryKeys,
+  invalidateAcademicOperations,
+} from "@/features/coordinator/queryKeys";
 import {
   pageCount,
   pageItems,
@@ -61,9 +64,7 @@ function NoSessionsState({
   onAddSession: () => void;
 }) {
   const hasMentor = Boolean(classDetail.mentor);
-  const hasSchedule = Boolean(
-    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length,
-  );
+  const hasSchedule = Boolean(classDetail.scheduleSlots?.length);
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
   const operational =
     classDetail.status === "Upcoming" || classDetail.status === "InProgress";
@@ -364,6 +365,7 @@ export default function ClassSessionsTab({
     notes: "",
   });
   const [busy, setBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
 
   const sessions = useApiResource(
     (signal) =>
@@ -387,19 +389,12 @@ export default function ClassSessionsTab({
   );
 
   const refreshSessions = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: coordinatorQueryKeys.classes.detail(classDetail.id),
-      }),
-      queryClient.invalidateQueries({
-        queryKey: coordinatorQueryKeys.classes.sessions(classDetail.id, []),
-        exact: false,
-      }),
-    ]);
+    await invalidateAcademicOperations(queryClient);
   };
 
   const openEditor = (session: Session) => {
     if (session.status !== "Upcoming") return;
+    setDialogError(null);
     setSessionForm({
       sessionDate: session.sessionDate,
       startTime: session.startTime.slice(0, 5),
@@ -411,6 +406,7 @@ export default function ClassSessionsTab({
   };
 
   const openCreator = () => {
+    setDialogError(null);
     const firstSlot = classDetail.scheduleSlots?.[0];
     setSessionForm({
       sessionDate: classDetail.startDate || "",
@@ -430,13 +426,11 @@ export default function ClassSessionsTab({
   const saveSession = async () => {
     if ((!editingSession && !creatingSession) || busy) return;
     if (!classDetail.mentor) {
-      onFeedback({
-        tone: "danger",
-        text: "Assign a mentor before adding a session.",
-      });
+      setDialogError("Assign a mentor before adding a session.");
       return;
     }
     setBusy(true);
+    setDialogError(null);
     try {
       if (editingSession) {
         await sessionsApi.updateSchedule(editingSession.id, {
@@ -463,7 +457,7 @@ export default function ClassSessionsTab({
       closeSessionEditor();
       await refreshSessions();
     } catch (error) {
-      onFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setDialogError(normalizeApiError(error).message);
     } finally {
       setBusy(false);
     }
@@ -472,6 +466,7 @@ export default function ClassSessionsTab({
   const rebuildSchedule = async () => {
     if (busy) return;
     setBusy(true);
+    setDialogError(null);
     try {
       const result = await classesApi.rebuildSessions(classDetail.id, {
         expectedClassUpdatedAt: classDetail.updatedAt,
@@ -489,7 +484,7 @@ export default function ClassSessionsTab({
       });
       await refreshSessions();
     } catch (error) {
-      onFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setDialogError(normalizeApiError(error).message);
     } finally {
       setBusy(false);
     }
@@ -498,6 +493,7 @@ export default function ClassSessionsTab({
   const doCancel = async () => {
     if (!cancellingSession || busy) return;
     setBusy(true);
+    setDialogError(null);
     try {
       await sessionsApi.cancel(
         cancellingSession.id,
@@ -507,7 +503,7 @@ export default function ClassSessionsTab({
       onFeedback({ tone: "success", text: "Session cancelled." });
       await refreshSessions();
     } catch (error) {
-      onFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setDialogError(normalizeApiError(error).message);
     } finally {
       setBusy(false);
     }
@@ -530,7 +526,7 @@ export default function ClassSessionsTab({
     );
 
   // ── No sessions at all — show contextual state ─────────────────────────────
-  if (!hasAnySessions && !sessions.loading) {
+  if (!hasAnySessions && !sessions.loading && !sessions.error) {
     return (
       <div className="p-6">
         <div className="rounded-2xl border border-line bg-white shadow-sm">
@@ -570,6 +566,14 @@ export default function ClassSessionsTab({
             </>
           }
         >
+          {dialogError && (
+            <p
+              role="alert"
+              className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            >
+              {dialogError}
+            </p>
+          )}
           <SessionEditorFields
             form={sessionForm}
             startDate={classDetail.startDate}
@@ -625,9 +629,12 @@ export default function ClassSessionsTab({
               <Button
                 variant="secondary"
                 icon={RefreshCw}
-                onClick={() => setRebuildingSessions(true)}
+                onClick={() => {
+                  setDialogError(null);
+                  setRebuildingSessions(true);
+                }}
               >
-                Rebuild schedule
+                Rebuild sessions
               </Button>
             )}
             {canAddSession && (
@@ -689,7 +696,10 @@ export default function ClassSessionsTab({
                   key={session.id}
                   session={session}
                   onEdit={openEditor}
-                  onCancel={setCancellingSession}
+                  onCancel={(session) => {
+                    setDialogError(null);
+                    setCancellingSession(session);
+                  }}
                 />
               ))}
             </div>
@@ -751,6 +761,14 @@ export default function ClassSessionsTab({
           </>
         }
       >
+        {dialogError && (
+          <p
+            role="alert"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {dialogError}
+          </p>
+        )}
         <SessionEditorFields
           form={sessionForm}
           startDate={classDetail.startDate}
@@ -780,6 +798,14 @@ export default function ClassSessionsTab({
           </>
         }
       >
+        {dialogError && (
+          <p
+            role="alert"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {dialogError}
+          </p>
+        )}
         <div className="space-y-4">
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] text-amber-900">
             {classDetail.upcomingSessionsCount} upcoming session(s) will be
@@ -811,6 +837,7 @@ export default function ClassSessionsTab({
         description="The session will remain in class history with a cancelled status."
         confirmLabel="Cancel session"
         busy={busy}
+        error={dialogError}
         onCancel={() => setCancellingSession(null)}
         onConfirm={doCancel}
       />

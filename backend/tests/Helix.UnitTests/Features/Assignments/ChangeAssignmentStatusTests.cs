@@ -40,7 +40,8 @@ public class ChangeAssignmentStatusTests
         currentUser.SetupGet(item => item.UserId).Returns(mentor.Id.ToString());
         var clock = new Mock<IDateTimeService>();
         clock.SetupGet(item => item.UtcNow).Returns(now);
-        var handler = new ChangeAssignmentStatusCommandHandler(context.Object, currentUser.Object, clock.Object);
+        var handler = new ChangeAssignmentStatusCommandHandler(
+            context.Object, currentUser.Object, clock.Object, Mock.Of<INotificationRealtimeService>());
 
         var exception = await Record.ExceptionAsync(() => handler.Handle(
             new ChangeAssignmentStatusCommand(assignment.Id, AssignmentStatus.Published, version),

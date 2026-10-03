@@ -262,5 +262,6 @@ public class ApproveImportBatchTests
 
     private static ApproveImportBatchCommandHandler Handler(StudentImportTestFixture fixture) => new(
         fixture.Context.Object, fixture.CurrentUser.Object, fixture.Clock.Object, fixture.AuditScope,
-        fixture.UrlService.Object, fixture.OutboxProcessor.Object);
+        fixture.UrlService.Object, fixture.OutboxProcessor.Object,
+        Mock.Of<Microsoft.Extensions.Logging.ILogger<ApproveImportBatchCommandHandler>>());
 }

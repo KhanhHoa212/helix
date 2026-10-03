@@ -1,26 +1,21 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Calendar, Clock, Mail, ShieldAlert, X } from 'lucide-react'
-import { Button, Field, fieldControlClassName } from '@/components/ui'
+import { Calendar, Mail, ShieldAlert, X } from 'lucide-react'
+import { Button } from '@/components/ui'
 import { formatDate } from '@/shared/utils/date'
 import {
   USER_ROLES,
-  USER_ROLE_LABELS,
   USER_STATUSES,
-  USER_STATUS_LABELS,
   type UserDto,
   type UserRole,
   type UserStatus,
 } from '../types'
 import { phoneSchema } from '../utils/phoneValidation'
-
-function formatRoleOption(role: UserRole): string {
-  const label = USER_ROLE_LABELS[role]
-  return label === role ? label : `${label} (${role})`
-}
+import { RoleSelectDropdown } from './RoleSelectDropdown'
+import { StatusSelectDropdown } from './StatusSelectDropdown'
 
 const updateUserSchema = z.object({
   fullName: z
@@ -60,10 +55,15 @@ export function EditUserModal({
     register,
     handleSubmit,
     reset,
+    setValue,
+    control,
     formState: { errors },
   } = useForm<UpdateUserFormData>({
     resolver: zodResolver(updateUserSchema),
   })
+
+  const currentRole = useWatch({ control, name: 'role' }) || (user?.role ?? 'Student')
+  const currentStatus = useWatch({ control, name: 'status' }) || (user?.status ?? 'Active')
 
   useEffect(() => {
     if (user) {
@@ -87,43 +87,51 @@ export function EditUserModal({
     onSubmit(data)
   }
 
-  // Portal to document.body so the backdrop covers the full viewport.
-  // An inline fixed overlay would be clipped by transformed ancestors.
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-5 max-h-[90vh] overflow-y-auto">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-150">
+      <div className="relative bg-white rounded-2xl sm:rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 flex flex-col max-h-[min(94vh,720px)] overflow-hidden my-auto animate-in zoom-in-95 duration-150">
+        
+        {/* Fixed Modal Header */}
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
           <div>
-            <h2 className="text-base font-black text-slate-900">Edit User Account</h2>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
+              Edit User Account
+            </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Update account details, role permissions, and active status for #{user.id}.
             </p>
           </div>
           <button
+            type="button"
             onClick={handleClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Self Account Alert Notice */}
-        {isSelf && (
-          <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <p>
-              <strong>You are editing your own account.</strong> Security policies prevent self-demoting
-              your role or deactivating your own account (BR-06, BR-42).
-            </p>
-          </div>
-        )}
+        {/* Scrollable Form Body without the gray scrollbar */}
+        <form
+          id="edit-user-form"
+          onSubmit={handleSubmit(submit)}
+          className="flex-1 overflow-y-auto no-scrollbar px-5 sm:px-6 py-4 space-y-3.5 overscroll-contain"
+          noValidate
+        >
+          {/* Self Account Alert Notice */}
+          {isSelf && (
+            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <p>
+                <strong>You are editing your own account.</strong> Security policies prevent self-demoting
+                your role or deactivating your own account.
+              </p>
+            </div>
+          )}
 
-        <form onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
           {/* Readonly Email Indicator */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700 tracking-wide">
+            <label className="block text-xs font-semibold text-slate-700">
               Email Address
             </label>
             <div className="flex items-center gap-2 px-3.5 h-11 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-600">
@@ -133,50 +141,52 @@ export function EditUserModal({
                 Verified
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Email is linked to authentication credentials and Google SSO.
-            </p>
           </div>
 
-          <Field
-            label="Full Name"
-            required
-            error={errors.fullName?.message}
-          >
+          {/* Full Name */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-700">
+              Full Name <span className="text-red-500">*</span>
+            </label>
             <input
-              className={fieldControlClassName}
+              className="w-full px-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
               placeholder="e.g. John Doe"
               autoFocus
               {...register('fullName')}
             />
-          </Field>
+            {errors.fullName?.message && (
+              <p className="text-xs text-red-600 font-medium">{errors.fullName.message}</p>
+            )}
+          </div>
 
-          <Field label="Phone Number" error={errors.phone?.message}>
+          {/* Phone Number */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700">Phone Number</label>
+              <span className="text-[11px] text-slate-400">Optional</span>
+            </div>
             <input
-              className={fieldControlClassName}
+              className="w-full px-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
               placeholder="+84 90xxxxxxx (optional)"
               autoComplete="off"
               {...register('phone')}
             />
-          </Field>
+            {errors.phone?.message && (
+              <p className="text-xs text-red-600 font-medium">{errors.phone.message}</p>
+            )}
+          </div>
 
           {/* Role Select */}
           <div className="space-y-1.5">
-            <label htmlFor="edit-user-role" className="block text-xs font-bold text-slate-700 tracking-wide">
-              Role *
+            <label className="block text-xs font-semibold text-slate-700">
+              Role <span className="text-red-500">*</span>
             </label>
-            <select
-              id="edit-user-role"
+            <RoleSelectDropdown
+              value={currentRole}
+              onChange={(role) => setValue('role', role, { shouldValidate: true })}
               disabled={isSelf}
-              {...register('role')}
-              className="block w-full h-11 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-purple-600 focus:outline-none focus:ring-3 focus:ring-purple-500/15 disabled:opacity-50 disabled:bg-slate-100 disabled:cursor-not-allowed"
-            >
-              {USER_ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {formatRoleOption(role)}
-                </option>
-              ))}
-            </select>
+              error={errors.role?.message}
+            />
             {errors.role?.message && (
               <p className="text-xs text-red-600 font-medium mt-1">{errors.role.message}</p>
             )}
@@ -184,52 +194,48 @@ export function EditUserModal({
 
           {/* Status Select */}
           <div className="space-y-1.5">
-            <label htmlFor="edit-user-status" className="block text-xs font-bold text-slate-700 tracking-wide">
-              Status *
+            <label className="block text-xs font-semibold text-slate-700">
+              Status <span className="text-red-500">*</span>
             </label>
-            <select
-              id="edit-user-status"
+            <StatusSelectDropdown
+              value={currentStatus}
+              onChange={(status) => setValue('status', status, { shouldValidate: true })}
               disabled={isSelf}
-              {...register('status')}
-              className="block w-full h-11 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-purple-600 focus:outline-none focus:ring-3 focus:ring-purple-500/15 disabled:opacity-50 disabled:bg-slate-100 disabled:cursor-not-allowed"
-            >
-              {USER_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {USER_STATUS_LABELS[status]}
-                </option>
-              ))}
-            </select>
+              error={errors.status?.message}
+            />
             {errors.status?.message && (
               <p className="text-xs text-red-600 font-medium mt-1">{errors.status.message}</p>
             )}
           </div>
+        </form>
 
-          {/* Metadata info */}
-          <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-[11px] text-slate-400">
-            <div className="flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Created: {formatDate(user.createdAt)}</span>
-            </div>
-            <div className="flex items-center gap-1.5 justify-end">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Updated: {formatDate(user.updatedAt)}</span>
-            </div>
+        {/* Fixed Modal Footer - Always visible, never cut off! */}
+        <div className="px-5 sm:px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Joined: {formatDate(user.createdAt)}</span>
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={handleClose} className="text-xs">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="h-9 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs"
+            >
               Cancel
-            </Button>
+            </button>
             <Button
               type="submit"
+              form="edit-user-form"
               variant="primary"
               disabled={isSubmitting}
-              className="text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white border-purple-500"
+              className="h-9 px-4 text-xs font-bold shadow-sm"
             >
               {isSubmitting ? 'Saving…' : 'Save Changes'}
             </Button>
           </div>
-        </form>
+        </div>
+
       </div>
     </div>,
     document.body,

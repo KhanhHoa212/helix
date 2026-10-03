@@ -1,5 +1,7 @@
 using Helix.Application.Common.Responses;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Sessions;
 using Helix.Application.Features.Courses.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -10,14 +12,19 @@ namespace Helix.Application.Features.Courses.Queries.GetCourses;
 public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResponse<CourseDto>>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
 
-    public GetCoursesQueryHandler(IApplicationDbContext context)
+    public GetCoursesQueryHandler(IApplicationDbContext context, IDateTimeService clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<PagedResponse<CourseDto>> Handle(GetCoursesQuery request, CancellationToken cancellationToken)
     {
+        var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
+        var today = DateOnly.FromDateTime(localNow);
+        var time = TimeOnly.FromDateTime(localNow);
         var query = _context.Courses
             .AsNoTracking()
             .AsQueryable();
@@ -52,6 +59,7 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
 
         var items = await query
             .OrderByDescending(c => c.CreatedAt)
+            .ThenByDescending(c => c.Id)
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
             .Select(c => new CourseDto(
@@ -79,14 +87,16 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
                     && classItem.ScheduleSlots == null),
                 c.Classes
                     .SelectMany(classItem => classItem.Sessions)
-                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .Where(s => s.Status == SessionStatus.Upcoming
+                        && (s.SessionDate > today || (s.SessionDate == today && s.StartTime >= time)))
                     .OrderBy(s => s.SessionDate)
                     .ThenBy(s => s.StartTime)
                     .Select(s => (DateOnly?)s.SessionDate)
                     .FirstOrDefault(),
                 c.Classes
                     .SelectMany(classItem => classItem.Sessions)
-                    .Where(s => s.Status == SessionStatus.Upcoming)
+                    .Where(s => s.Status == SessionStatus.Upcoming
+                        && (s.SessionDate > today || (s.SessionDate == today && s.StartTime >= time)))
                     .OrderBy(s => s.SessionDate)
                     .ThenBy(s => s.StartTime)
                     .Select(s => (TimeOnly?)s.StartTime)

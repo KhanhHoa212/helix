@@ -103,6 +103,9 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
         {
             submission.Status = SubmissionStatus.Graded;
         }
+        // Regrading an already graded/returned submission must also advance the
+        // version checked by the next mentor edit.
+        submission.UpdatedAt = now;
 
         try
         {
@@ -111,10 +114,6 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
         catch (DbUpdateConcurrencyException exception)
         {
             throw new ConflictException("The submission was graded by another request. Refresh and try again.", exception);
-        }
-        catch (DbUpdateException exception)
-        {
-            throw new ConflictException("Another current grade already exists for this submission.", exception);
         }
 
         return new GradeDto(

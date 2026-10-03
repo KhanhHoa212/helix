@@ -15,12 +15,18 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly INotificationRealtimeService? _realtimeService;
 
-    public ReopenAssignmentCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock)
+    public ReopenAssignmentCommandHandler(
+        IApplicationDbContext context,
+        ICurrentUserService currentUser,
+        IDateTimeService clock,
+        INotificationRealtimeService? realtimeService = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
+        _realtimeService = realtimeService;
     }
 
     public async Task<AssignmentDto> Handle(ReopenAssignmentCommand request, CancellationToken cancellationToken)
@@ -79,6 +85,19 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
         catch (DbUpdateConcurrencyException exception)
         {
             throw new ConflictException("The assignment changed. Refresh and try again.", exception);
+        }
+
+        if (_realtimeService != null && studentIds.Count > 0)
+        {
+            await _realtimeService.PushNotificationsAsync(studentIds, new Helix.Application.Features.Notifications.DTOs.NotificationDto
+            {
+                Type = NotificationType.DeadlineReminder,
+                Title = "Bài tập đã được mở lại",
+                Content = assignment.Title,
+                LinkUrl = $"/student/assignments/{assignment.Id}",
+                CreatedAt = now,
+                IsRead = false
+            }, cancellationToken);
         }
 
         return AssignmentMapping.ToDto(assignment, assignment.Class.Name, assignment.SkillArea.Name, now);

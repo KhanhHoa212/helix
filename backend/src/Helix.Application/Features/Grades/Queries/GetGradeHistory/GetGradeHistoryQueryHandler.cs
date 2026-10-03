@@ -44,6 +44,7 @@ public class GetGradeHistoryQueryHandler : IRequestHandler<GetGradeHistoryQuery,
             .AsNoTracking()
             .Where(item => item.SubmissionId == request.SubmissionId)
             .OrderByDescending(item => item.GradedAt)
+            .ThenByDescending(item => item.Id)
             .Select(item => new GradeDto(
                 item.Id, item.SubmissionId, item.Score, item.Feedback, item.IsCurrent,
                 item.ChangeReason, item.GradedBy, item.GradedAt))

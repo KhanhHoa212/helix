@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
@@ -16,7 +16,11 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
 import { ScheduleSummary } from "@/features/coordinator/components/ClassDirectoryCells";
 import { classesApi } from "@/features/coordinator/api/classesApi";
-import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import {
+  coordinatorQueryKeys,
+  invalidateAcademicOperations,
+} from "@/features/coordinator/queryKeys";
+import { ErrorState } from "@/components/common/AsyncStates";
 import type {
   ClassDetail,
   ClassScheduleSlot,
@@ -33,7 +37,7 @@ interface ClassSetupTabProps {
   onSessionsGenerated: (count: number) => void;
   onEditClass: () => void;
   onOpenSessions: () => void;
-  autoOpenSchedule?: boolean;
+  initialSection?: string;
 }
 
 type StepState = "done" | "current" | "blocked";
@@ -68,17 +72,44 @@ export default function ClassSetupTab({
   onSessionsGenerated,
   onEditClass,
   onOpenSessions,
-  autoOpenSchedule,
+  initialSection = "",
 }: ClassSetupTabProps) {
   const queryClient = useQueryClient();
-  const [mentorDialogOpen, setMentorDialogOpen] = useState(false);
+  const [mentorDialogOpen, setMentorDialogOpen] = useState(
+    initialSection === "mentor" && classDetail.status !== "Archived",
+  );
   const [removingMentor, setRemovingMentor] = useState(false);
   const [scheduleDialogMode, setScheduleDialogMode] =
-    useState<ScheduleDialogMode | null>(autoOpenSchedule ? "generate" : null);
+    useState<ScheduleDialogMode | null>(() => {
+      const operational =
+        classDetail.status === "Upcoming" ||
+        classDetail.status === "InProgress";
+      if (!operational || !classDetail.startDate || !classDetail.endDate)
+        return null;
+      if (initialSection === "schedule") return "schedule";
+      if (
+        initialSection === "generate" &&
+        classDetail.mentor &&
+        classDetail.scheduleSlots?.length
+      )
+        return "generate";
+      return null;
+    });
   const [mentorId, setMentorId] = useState(
     classDetail.mentor ? String(classDetail.mentor.id) : "",
   );
   const [busy, setBusy] = useState(false);
+  const [mentorError, setMentorError] = useState<string | null>(null);
+  const sectionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const section = initialSection === "generate" ? "sessions" : initialSection;
+    if (section)
+      sectionRef.current
+        ?.querySelector<HTMLElement>(
+          `[data-setup-section="${["mentor", "schedule", "sessions"].includes(section) ? section : "period"}"]`,
+        )
+        ?.scrollIntoView({ block: "start" });
+  }, [initialSection]);
 
   const archived = classDetail.status === "Archived";
   const operational =
@@ -87,17 +118,11 @@ export default function ClassSetupTab({
   // ─── Setup state evaluation ───────────────────────────────────────────────
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
   const hasMentor = Boolean(classDetail.mentor);
-  const hasSchedule = Boolean(
-    classDetail.schedulePattern?.trim() || classDetail.scheduleSlots?.length,
-  );
+  const hasSchedule = Boolean(classDetail.scheduleSlots?.length);
   const hasSessions = classDetail.nonCancelledSessionsCount > 0;
 
   const step1State: StepState = hasBasicInfo ? "done" : "current";
-  const step2State: StepState = hasMentor
-    ? "done"
-    : step1State === "done"
-      ? "current"
-      : "blocked";
+  const step2State: StepState = hasMentor ? "done" : "current";
   const step3State: StepState = hasSchedule
     ? "done"
     : hasBasicInfo
@@ -105,11 +130,12 @@ export default function ClassSetupTab({
       : "blocked";
   const step4State: StepState = hasSessions
     ? "done"
-    : step3State === "done"
+    : hasBasicInfo && hasMentor && hasSchedule
       ? "current"
       : "blocked";
 
-  const allReadyForGeneration = hasBasicInfo && hasMentor && hasSchedule;
+  const allReadyForGeneration =
+    operational && hasBasicInfo && hasMentor && hasSchedule;
 
   const mentors = useApiResource(
     (signal) =>
@@ -137,17 +163,24 @@ export default function ClassSetupTab({
         : undefined;
 
   const saveMentor = async () => {
-    if (!mentorId || busy) return;
+    if (
+      !mentorId ||
+      busy ||
+      mentors.loading ||
+      mentors.error ||
+      !selectedMentor ||
+      !selectedMentor.isAvailable
+    )
+      return;
     setBusy(true);
+    setMentorError(null);
     try {
       await classesApi.assignMentor(classDetail.id, Number(mentorId));
       setMentorDialogOpen(false);
       onFeedback({ tone: "success", text: "Mentor assignment updated." });
-      await queryClient.invalidateQueries({
-        queryKey: coordinatorQueryKeys.classes.all,
-      });
+      await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      onFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setMentorError(normalizeApiError(error).message);
     } finally {
       setBusy(false);
     }
@@ -156,15 +189,14 @@ export default function ClassSetupTab({
   const removeMentor = async () => {
     if (!classDetail.mentor || busy) return;
     setBusy(true);
+    setMentorError(null);
     try {
       await classesApi.removeMentor(classDetail.id);
       setRemovingMentor(false);
       onFeedback({ tone: "success", text: "Mentor removed from the class." });
-      await queryClient.invalidateQueries({
-        queryKey: coordinatorQueryKeys.classes.all,
-      });
+      await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      onFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setMentorError(normalizeApiError(error).message);
     } finally {
       setBusy(false);
     }
@@ -176,9 +208,7 @@ export default function ClassSetupTab({
       tone: "success",
       text: `${count} session${count === 1 ? "" : "s"} generated.`,
     });
-    await queryClient.invalidateQueries({
-      queryKey: coordinatorQueryKeys.classes.all,
-    });
+    await invalidateAcademicOperations(queryClient);
     onSessionsGenerated(count);
   };
 
@@ -199,10 +229,11 @@ export default function ClassSetupTab({
       scheduleSlots: input.slots,
     });
     setScheduleDialogMode(null);
-    onFeedback({ tone: "success", text: "Recurring schedule saved." });
-    await queryClient.invalidateQueries({
-      queryKey: coordinatorQueryKeys.classes.all,
+    onFeedback({
+      tone: "success",
+      text: "Weekly schedule saved. Existing dated sessions are unchanged; manage or rebuild them in Sessions.",
     });
+    await invalidateAcademicOperations(queryClient);
   };
 
   const initials = classDetail.mentor?.fullName
@@ -214,13 +245,22 @@ export default function ClassSetupTab({
     .toUpperCase();
 
   return (
-    <div className="p-6 pb-20">
+    <div ref={sectionRef} className="p-6 pb-20">
+      {!operational && (
+        <p className="mb-4 text-sm text-ink-muted">
+          This class is {classDetail.status.toLowerCase()}. Setup information is
+          retained for reference, not scored as delivery readiness.
+        </p>
+      )}
       <div className="relative">
         {/* Continuous connector line */}
         <div className="absolute left-[13px] top-4 bottom-4 w-px bg-line" />
 
         {/* ── Step 1: Basic information ─────────────────────────────────── */}
-        <div className="relative mb-8 flex gap-5">
+        <div
+          data-setup-section="period"
+          className="relative mb-8 flex gap-5 scroll-mt-4"
+        >
           <StepIndicator num={1} state={step1State} />
           <div
             className={cn(
@@ -236,7 +276,7 @@ export default function ClassSetupTab({
               <h3 className="text-[15px] font-bold text-brand-950">
                 Basic information
               </h3>
-              {step1State === "current" && (
+              {operational && step1State === "current" && (
                 <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
                   Action required
                 </span>
@@ -304,7 +344,10 @@ export default function ClassSetupTab({
         </div>
 
         {/* ── Step 2: Mentor ─────────────────────────────────────────────── */}
-        <div className="relative mb-8 flex gap-5">
+        <div
+          data-setup-section="mentor"
+          className="relative mb-8 flex gap-5 scroll-mt-4"
+        >
           <StepIndicator num={2} state={step2State} />
           <div
             className={cn(
@@ -318,7 +361,7 @@ export default function ClassSetupTab({
           >
             <div className="mb-4 flex items-center justify-between gap-3">
               <h3 className="text-[15px] font-bold text-brand-950">Mentor</h3>
-              {step2State === "current" && (
+              {operational && step2State === "current" && (
                 <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
                   Action required
                 </span>
@@ -359,6 +402,7 @@ export default function ClassSetupTab({
                       variant="secondary"
                       onClick={() => {
                         setMentorId(String(classDetail.mentor!.id));
+                        setMentorError(null);
                         setMentorDialogOpen(true);
                       }}
                     >
@@ -368,7 +412,11 @@ export default function ClassSetupTab({
                       <button
                         type="button"
                         disabled={!canRemoveMentor}
-                        onClick={() => setRemovingMentor(true)}
+                        onClick={() => {
+                          setMentorError(null);
+                          setRemovingMentor(true);
+                        }}
+                        aria-label="Remove mentor"
                         className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-subtle disabled:cursor-not-allowed"
                       >
                         <Trash2 size={15} />
@@ -391,9 +439,8 @@ export default function ClassSetupTab({
                     No mentor assigned
                   </div>
                   <div className="mt-0.5 text-[12px] text-ink-muted">
-                    {step2State === "blocked"
-                      ? "Complete basic information first."
-                      : "A mentor is required before sessions can be generated."}
+                    A mentor is required before sessions can be generated. You
+                    can assign one before setting the delivery period.
                   </div>
                 </div>
                 {!archived && step2State === "current" && (
@@ -402,6 +449,7 @@ export default function ClassSetupTab({
                       icon={UserRound}
                       onClick={() => {
                         setMentorId("");
+                        setMentorError(null);
                         setMentorDialogOpen(true);
                       }}
                     >
@@ -415,7 +463,10 @@ export default function ClassSetupTab({
         </div>
 
         {/* ── Step 3: Weekly schedule ─────────────────────────────────────── */}
-        <div className="relative mb-8 flex gap-5">
+        <div
+          data-setup-section="schedule"
+          className="relative mb-8 flex gap-5 scroll-mt-4"
+        >
           <StepIndicator num={3} state={step3State} />
           <div
             className={cn(
@@ -431,7 +482,7 @@ export default function ClassSetupTab({
               <h3 className="text-[15px] font-bold text-brand-950">
                 Weekly schedule
               </h3>
-              {step3State === "current" && (
+              {operational && step3State === "current" && (
                 <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
                   Action required
                 </span>
@@ -467,11 +518,20 @@ export default function ClassSetupTab({
                 </Button>
               </div>
             )}
+            {!hasSchedule && classDetail.schedulePattern?.trim() && (
+              <p className="mt-3 text-xs text-ink-muted">
+                A legacy text schedule exists. Review and save structured weekly
+                slots before generating sessions.
+              </p>
+            )}
           </div>
         </div>
 
         {/* ── Step 4: Generate sessions ─────────────────────────────────── */}
-        <div className="relative flex gap-5">
+        <div
+          data-setup-section="sessions"
+          className="relative flex gap-5 scroll-mt-4"
+        >
           <StepIndicator num={4} state={step4State} />
           <div
             className={cn(
@@ -485,9 +545,9 @@ export default function ClassSetupTab({
           >
             <div className="mb-4 flex items-center justify-between gap-3">
               <h3 className="text-[15px] font-bold text-brand-950">
-                Generate sessions
+                Dated sessions
               </h3>
-              {step4State === "current" && (
+              {operational && step4State === "current" && (
                 <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
                   Ready to generate
                 </span>
@@ -497,7 +557,7 @@ export default function ClassSetupTab({
             {hasSessions ? (
               <div className="rounded-xl bg-surface-muted p-4">
                 <div className="text-[13px] font-semibold text-ink-dark">
-                  {classDetail.nonCancelledSessionsCount} active sessions
+                  {classDetail.nonCancelledSessionsCount} non-cancelled sessions
                 </div>
                 <div className="mt-1 text-[12px] text-ink-muted">
                   {classDetail.completedSessionsCount} completed ·{" "}
@@ -583,7 +643,9 @@ export default function ClassSetupTab({
                         <Lock size={16} />
                       </div>
                       <div className="text-[12px] text-ink-muted">
-                        Complete prerequisites before generating sessions.
+                        {operational
+                          ? "Complete prerequisites before generating sessions."
+                          : "Session generation is unavailable for completed or archived classes."}
                       </div>
                       <div className="mt-3">
                         <Button disabled icon={CalendarPlus} className="w-full">
@@ -636,7 +698,11 @@ export default function ClassSetupTab({
             </Button>
             <Button
               disabled={
-                busy || !mentorId || selectedMentor?.isAvailable === false
+                busy ||
+                mentors.loading ||
+                Boolean(mentors.error) ||
+                !selectedMentor ||
+                !selectedMentor.isAvailable
               }
               onClick={saveMentor}
             >
@@ -645,9 +711,31 @@ export default function ClassSetupTab({
           </>
         }
       >
+        {mentorError && (
+          <p
+            role="alert"
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            {mentorError}
+          </p>
+        )}
+        {mentors.loading && (
+          <p role="status" className="mb-3 text-sm text-ink-muted">
+            Checking mentor availability…
+          </p>
+        )}
+        {mentors.error && (
+          <ErrorState error={mentors.error} onRetry={mentors.reload} />
+        )}
+        {!mentors.loading && !mentors.error && mentors.data?.length === 0 && (
+          <p className="mb-3 text-sm text-ink-muted">
+            No active mentors found.
+          </p>
+        )}
         <Field label="Mentor" required>
           <select
             value={mentorId}
+            disabled={mentors.loading || Boolean(mentors.error) || busy}
             onChange={(e) => setMentorId(e.target.value)}
           >
             <option value="">Select a mentor</option>
@@ -672,7 +760,8 @@ export default function ClassSetupTab({
       <ConfirmDialog
         open={removingMentor}
         title="Remove mentor from class?"
-        description="Upcoming sessions will follow the backend mentor-removal rule. You can assign another mentor afterward."
+        description="The mentor will be unassigned. You can assign another mentor in Setup before generating sessions."
+        error={mentorError}
         confirmLabel="Remove mentor"
         busy={busy}
         onCancel={() => setRemovingMentor(false)}

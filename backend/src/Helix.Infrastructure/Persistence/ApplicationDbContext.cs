@@ -38,6 +38,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     // Module 5: Assignments & Grading
     public DbSet<Assignment> Assignments => Set<Assignment>();
+    public DbSet<AssignmentFileDeletion> AssignmentFileDeletions => Set<AssignmentFileDeletion>();
+    public DbSet<AssignmentExercise> AssignmentExercises => Set<AssignmentExercise>();
+    public DbSet<ExerciseResponseDraft> ExerciseResponseDrafts => Set<ExerciseResponseDraft>();
     public DbSet<AssignmentAttachment> AssignmentAttachments => Set<AssignmentAttachment>();
     public DbSet<Submission> Submissions => Set<Submission>();
     public DbSet<SubmissionFile> SubmissionFiles => Set<SubmissionFile>();
@@ -89,15 +92,69 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         });
     }
 
+    // Serializable protects the file-key snapshot from concurrent attachment /
+    // submission uploads. A serialization conflict must be retried by the caller
+    // with a fresh context, not with entities already marked Deleted.
+    public async Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        await Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+            try
+            {
+                await operation(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (PostgresException exception) when (exception.SqlState is "40001" or "40P01")
+            {
+                throw new ConflictException("The assignment changed during deletion. Refresh and try again.", exception);
+            }
+        });
+    }
+
+    public async Task ExecuteSubmissionAsync(long assignmentId, long studentId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        async Task SaveWithPolicyLocks(CancellationToken token)
+        {
+            // Acquire locks only after uploads finish. They protect the final policy
+            // read and insert from concurrent closure, deadline and enrollment edits.
+            // Shared locks still allow different students to submit concurrently.
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM assignments WHERE assignment_id = {assignmentId} FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM enrollments WHERE student_id = {studentId} AND class_id = (SELECT class_id FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await operation(token);
+        }
+
+        // An enclosing unit of work owns its commit/rollback; do not begin a
+        // nested PostgreSQL transaction or commit somebody else's transaction.
+        if (Database.CurrentTransaction is not null)
+            await SaveWithPolicyLocks(cancellationToken);
+        else
+            await ExecuteInTransactionAsync(SaveWithPolicyLocks, cancellationToken);
+    }
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        var now = PersistenceTimestamp.ToDatabasePrecision(DateTimeOffset.UtcNow);
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
+            // Assignment/submission versions are returned by a database trigger.
+            // A version-only touch would otherwise have no writable SQL column,
+            // so EF would skip both the UPDATE and its concurrency check.
+            if (entry.State == EntityState.Modified &&
+                entry.Entity is Assignment or Submission &&
+                entry.Property(nameof(BaseEntity.UpdatedAt)).IsModified)
+            {
+                entry.Property(nameof(Assignment.Status)).IsModified = true;
+            }
+
             switch (entry.State)
             {
                 case EntityState.Added:
-                    entry.Entity.CreatedAt = DateTimeOffset.UtcNow;
-                    entry.Entity.UpdatedAt = DateTimeOffset.UtcNow;
+                    entry.Entity.CreatedAt = now;
+                    entry.Entity.UpdatedAt = now;
                     break;
             }
         }
@@ -105,7 +162,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         foreach (var entry in ChangeTracker.Entries<IHasUpdatedAt>()
                      .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
         {
-            entry.Entity.UpdatedAt = DateTimeOffset.UtcNow;
+            entry.Entity.UpdatedAt = now;
         }
 
         try
@@ -145,6 +202,18 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         {
             throw new StudentImportConflictException(
                 "A student email was registered while this batch was being reviewed. No accounts were created by this approval.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } duplicate &&
+            duplicate.ConstraintName is "uq_exercise_response_draft_student" or "uq_assignment_exercises_assignment")
+        {
+            throw new ConflictException("The exercise changed. Refresh and try again.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } conflict &&
+            conflict.ConstraintName is "uq_submission_attempt" or "uq_submission_idempotency" or "uq_grades_one_current")
+        {
+            throw new ConflictException("A competing submission or grade changed this record. Refresh and try again.", exception);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException

@@ -9,4 +9,5 @@ public record CreateSubmissionCommand(
     long AssignmentId,
     string? TextResponse,
     IReadOnlyList<SubmissionUpload> Files,
-    Guid IdempotencyKey) : IRequest<SubmissionDto>;
+    Guid IdempotencyKey,
+    IReadOnlyList<Helix.Application.Features.Exercises.DTOs.ExerciseAnswerDto>? ExerciseAnswers = null) : IRequest<SubmissionDto>;

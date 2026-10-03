@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Identity;
@@ -20,19 +21,25 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
     private readonly IEmailService _emailService;
     private readonly IAuditScope _auditScope;
     private readonly ILogger<CreateUserCommandHandler> _logger;
+    private readonly IAppUrlService? _appUrlService;
+    private readonly IOutboxEmailProcessor? _outboxProcessor;
 
     public CreateUserCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
         IEmailService emailService,
         IAuditScope auditScope,
-        ILogger<CreateUserCommandHandler> logger)
+        ILogger<CreateUserCommandHandler> logger,
+        IAppUrlService? appUrlService = null,
+        IOutboxEmailProcessor? outboxProcessor = null)
     {
         _context = context;
         _identityService = identityService;
         _emailService = emailService;
         _auditScope = auditScope;
         _logger = logger;
+        _appUrlService = appUrlService;
+        _outboxProcessor = outboxProcessor;
     }
 
     public async Task<UserDto> Handle(CreateUserCommand request, CancellationToken cancellationToken)
@@ -46,17 +53,88 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
             throw new ConflictException($"Email '{email}' is already registered.");
         }
 
+        var now = DateTimeOffset.UtcNow;
+        var isInvite = string.IsNullOrWhiteSpace(request.Password);
+        string? activationToken = null;
+        DateTimeOffset? activationTokenExpiresAt = null;
+        string? passwordHash = null;
+
+        if (isInvite)
+        {
+            activationToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48))
+                .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+            activationTokenExpiresAt = now.AddHours(72);
+        }
+        else
+        {
+            passwordHash = _identityService.HashPassword(request.Password!);
+        }
+
         var user = new User
         {
             FullName = request.FullName.Trim(),
             Email = email,
-            PasswordHash = _identityService.HashPassword(request.Password),
+            PasswordHash = passwordHash,
             Role = request.Role,
             Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
-            Status = UserStatus.Active
+            Status = isInvite ? UserStatus.Pending : UserStatus.Active,
+            ActivationToken = activationToken,
+            ActivationTokenExpiresAt = activationTokenExpiresAt
         };
 
         _context.Users.Add(user);
+
+        if (!isInvite)
+        {
+            var welcomeLink = user.Role switch
+            {
+                UserRole.Student => "/student",
+                UserRole.Mentor => "/mentor",
+                UserRole.Coordinator => "/coordinator",
+                UserRole.Admin => "/admin",
+                UserRole.HopeSchoolRepresentative => "/hope-school-rep",
+                _ => "/"
+            };
+
+            _context.Notifications?.Add(new Notification
+            {
+                User = user,
+                Type = NotificationType.System,
+                Title = "Chào mừng bạn đến với HELIX!",
+                Content = $"Xin chào {user.FullName}, tài khoản {user.Role} của bạn đã được tạo thành công trên hệ thống HELIX.",
+                LinkUrl = welcomeLink,
+                CreatedAt = now,
+                IsRead = false
+            });
+        }
+
+        // Email preparation
+        string subject;
+        string body;
+        if (isInvite)
+        {
+            var activationUrl = _appUrlService?.GetActivationUrl(activationToken!)
+                ?? $"https://app.helix.edu.vn/auth/setup-password?token={activationToken}";
+            (subject, body) = EmailTemplates.AccountActivation(user.FullName, user.Email, activationUrl, user.Role.ToString());
+        }
+        else
+        {
+            (subject, body) = EmailTemplates.AccountCreated(user.FullName, user.Role.ToString());
+        }
+
+        if (_outboxProcessor != null && _context.OutboxEmailJobs != null)
+        {
+            _context.OutboxEmailJobs.Add(new OutboxEmailJob
+            {
+                ToEmail = user.Email,
+                Subject = subject,
+                Body = body,
+                Status = OutboxEmailStatus.Pending,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+        }
+
         await _context.SaveChangesAsync(cancellationToken);
 
         // Identity key exists only AFTER the insert: backfill the pending audit row
@@ -75,16 +153,21 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
             _logger.LogWarning(ex, "Audit enrichment failed for created user {UserId}.", user.Id);
         }
 
-        // Best-effort account email: a failing mail server must never fail
-        // account creation. No password is ever sent (BR-04).
-        try
+        if (_outboxProcessor != null && _context.OutboxEmailJobs != null)
         {
-            var (subject, body) = EmailTemplates.AccountCreated(user.FullName, user.Role.ToString());
-            await _emailService.SendEmailAsync(user.Email, subject, body, cancellationToken);
+            _outboxProcessor.Trigger();
         }
-        catch (Exception ex)
+        else
         {
-            _logger.LogWarning(ex, "Welcome email failed for created user {UserId}.", user.Id);
+            // Best-effort direct account email for tests or configurations without Outbox
+            try
+            {
+                await _emailService.SendEmailAsync(user.Email, subject, body, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Welcome email failed for created user {UserId}.", user.Id);
+            }
         }
 
         return new UserDto(

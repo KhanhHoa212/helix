@@ -1,7 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Entities;
-using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,26 +25,16 @@ public class DeleteCourseCommandHandler : IRequestHandler<DeleteCourseCommand, b
             throw new NotFoundException(nameof(Course), request.Id);
         }
 
-        // 1. Chặn xóa nếu có học sinh đang theo học trong các lớp của khóa học này
-        var hasActiveStudents = await _context.Enrollments
-            .AnyAsync(e => e.Class.CourseId == request.Id && e.Status == EnrollmentStatus.Active, cancellationToken);
+        var hasClasses = await _context.Classes
+            .AnyAsync(c => c.CourseId == request.Id, cancellationToken);
 
-        if (hasActiveStudents)
+        if (hasClasses)
         {
-            throw new ConflictException("Không thể lưu trữ (xóa) khóa học vì đang có học viên đang theo học trong các lớp thuộc khóa học này.");
+            throw new ConflictException(
+                "Không thể xóa vĩnh viễn khóa học đã có lớp học. Hãy xóa các lớp chưa sử dụng hoặc lưu trữ khóa học thay vì xóa.");
         }
 
-        // 2. Chặn xóa nếu có lớp học đang diễn ra (InProgress) hoặc sắp mở (Upcoming)
-        var hasActiveClasses = await _context.Classes
-            .AnyAsync(c => c.CourseId == request.Id &&
-                          (c.Status == ClassStatus.InProgress || c.Status == ClassStatus.Upcoming), cancellationToken);
-
-        if (hasActiveClasses)
-        {
-            throw new ConflictException("Không thể lưu trữ (xóa) khóa học vì vẫn còn lớp học đang mở hoặc đang trong quá trình giảng dạy.");
-        }
-
-        course.Status = CourseStatus.Archived;
+        _context.Courses.Remove(course);
         await _context.SaveChangesAsync(cancellationToken);
 
         return true;

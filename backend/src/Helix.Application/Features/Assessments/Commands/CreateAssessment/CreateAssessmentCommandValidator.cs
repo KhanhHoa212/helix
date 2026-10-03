@@ -22,5 +22,6 @@ public class CreateAssessmentCommandValidator : AbstractValidator<CreateAssessme
         RuleFor(x => x.IsStaged).Equal(false).When(x => x.Purpose == AssessmentPurpose.Placement)
             .WithMessage("Placement assessments use a fixed question set and cannot be staged.");
         RuleFor(x => x.BranchThreshold).InclusiveBetween(0, 100);
+        RuleFor(x => x.QuestionCount).GreaterThan(0).LessThanOrEqualTo(500).When(x => x.QuestionCount.HasValue);
     }
 }

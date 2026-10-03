@@ -17,4 +17,5 @@ public record CreateAssessmentCommand(
     decimal IntermediateThreshold,
     bool IsStaged,
     decimal BranchThreshold,
-    DateTimeOffset? Deadline) : IRequest<AssessmentDto>;
+    DateTimeOffset? Deadline,
+    int? QuestionCount = null) : IRequest<AssessmentDto>;

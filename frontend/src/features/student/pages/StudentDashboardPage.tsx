@@ -416,8 +416,8 @@ export default function StudentDashboardPage() {
                   Join meeting <Video size={16} />
                 </Button>
               ) : (
-                <Button onClick={() => navigate("/student/sessions")}>
-                  View sessions <ArrowRight size={16} />
+                <Button onClick={() => navigate("/student/timetable")}>
+                  View timetable <ArrowRight size={16} />
                 </Button>
               )}
               <Button

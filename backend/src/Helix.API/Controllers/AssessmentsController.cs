@@ -3,6 +3,7 @@ using Helix.Application.Features.Assessments.Commands.ArchiveAssessment;
 using Helix.Application.Features.Assessments.Commands.CreateAssessment;
 using Helix.Application.Features.Assessments.Commands.CreateBank;
 using Helix.Application.Features.Assessments.Commands.DeactivateQuestion;
+using Helix.Application.Features.Assessments.Commands.DeleteAssessment;
 using Helix.Application.Features.Assessments.Commands.GeneratePractice;
 using Helix.Application.Features.Assessments.Commands.PublishAssessment;
 using Helix.Application.Features.Assessments.Commands.ReorderAssessmentQuestions;
@@ -87,6 +88,14 @@ public class AssessmentsController : BaseApiController
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
     public async Task<IActionResult> Archive(long assessmentId, [FromBody] AssessmentStatusRequest request, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new ArchiveAssessmentCommand(assessmentId, request.ExpectedUpdatedAt), cancellationToken));
+
+    [HttpDelete("{assessmentId:long}")]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Admin)]
+    public async Task<IActionResult> Delete(long assessmentId, CancellationToken cancellationToken)
+    {
+        await _mediator.Send(new DeleteAssessmentCommand(assessmentId), cancellationToken);
+        return NoContent();
+    }
 
     [HttpPost("{assessmentId:long}/questions")]
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
@@ -173,15 +182,16 @@ public class AssessmentsController : BaseApiController
         Ok(await _mediator.Send(new GetStudentLatestResultQuery(studentId, attemptId), cancellationToken));
 
     [HttpGet("placement-overview")]
-    [Authorize(Roles = Roles.Coordinator)]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
     public async Task<IActionResult> GetPlacementOverview(
         [FromQuery] CourseLevel? level,
         [FromQuery] string? search,
         [FromQuery] PlacementProgressStatus? status,
+        [FromQuery] long? programId,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default) =>
-        Ok(await _mediator.Send(new GetPlacementOverviewQuery(level, search, status, pageNumber, pageSize), cancellationToken));
+        Ok(await _mediator.Send(new GetPlacementOverviewQuery(level, search, status, pageNumber, pageSize, programId), cancellationToken));
 
     [HttpGet("students/{studentId:long}/placement-history")]
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]

@@ -704,3 +704,70 @@ intermittent database DNS failures, the measured 16.4-second submission p95 at a
 cross-tab races and sustained/fault-recovery testing. No automatic retry of cloud
 transactions, audit suppression, or Tailwind major upgrade was introduced to hide
 these limitations. Production dependency audit had zero findings in this review.
+
+### Remaining-risk investigation — 2026-10-04
+
+- Fixed a concrete template-deletion fault: malformed stored page/image references
+  previously produced a warning but still allowed the template to be deleted,
+  losing the metadata needed for cloud cleanup. Deletion now returns a conflict
+  before mutation; the template is preserved for repair. Null page entries are
+  handled explicitly rather than causing an unclassified null-reference failure.
+- Cancellation after the durable deletion queue is saved is now propagated;
+  immediate cloud deletion stops and the queued work remains available for retry.
+  Eight regression cases cover malformed metadata, false storage acknowledgements,
+  successful cleanup and cancellation. Full backend suite: 1,214 passed, none skipped.
+- An independent ten-call system DNS check reproduced one lookup failure for the
+  configured database hostname before any API/database command was executed. Nine
+  subsequent lookups succeeded. This establishes a local resolver/network issue
+  remains; it does not establish a safe application-level retry or justify pinning
+  a managed database to an IP address.
+- The existing local Python environment and three OCR models were found and the
+  real model warmup succeeded. All ten PDF-helper unit tests passed. LocalOcr
+  configuration was added only to the ignored local backend/.env, using absolute
+  paths to those existing files. Restart the local API to use it. No model binaries,
+  secrets, machine-specific configuration or dependency files were committed.
+  This does not enable OCR on teammates' machines or certify arbitrary PDF content.
+- Registry/advisory recheck still reports braces 3.0.3 as the latest version and no
+  patched release for GHSA-vfj7-8cjw-p6xm. Keeping Tailwind 3 while claiming the full
+  dependency audit is clean would be inaccurate. A major toolchain migration needs
+  explicit agreement to change the previously retained Tailwind-3 baseline and
+  regression verification across the application.
+
+No new 50-student latency improvement or full-file PDF fidelity result is claimed
+by this checkpoint. The production gates above remain open until measured again.
+
+### Tailwind 3 retained — dependency reduction
+
+At the user's explicit request, Tailwind stays at 3.4.19. The unused installed
+`shadcn` generator CLI was removed from devDependencies and the lockfile. No source
+component, components.json, design token or Tailwind configuration was removed.
+Repository searches found no source/script invocation of this CLI. Developers who
+use it manually must treat future generator installation as a separate tooling
+decision; it is no longer installed by npm ci.
+
+The lockfile dropped 229 package entries without changing the versions of retained
+packages. Full npm audit decreased from eight to five high findings; production-only
+audit still reports zero. The remaining braces/chokidar/fast-glob/micromatch/Tailwind
+chain is **not patched**. Do not hide its advisory or replace transitive major versions
+without compatibility evidence. Advisory: https://github.com/advisories/GHSA-vfj7-8cjw-p6xm.
+
+Until a compatible patch is available, keep these tools build-time-only: deploy
+the built frontend assets, not a public Vite development server; build trusted source
+and configuration, and never feed uploaded document contents into glob patterns or
+Tailwind content/safelist configuration. These are operating requirements, not a
+claim that production hosting or CI policies were changed in this patch.
+
+After removal, frontend typecheck, full ESLint, all 12 exercise unit checks and the
+production build passed. No browser regression run was added for this dependency-only
+change; the live-browser evidence above predates it.
+
+### Repository-maintained dependency patch
+
+The previous statement that the retained dependency was unpatched is superseded
+for normal installations of this revision: a hash-pinned local patch now bounds
+braces parser and AST-walker nesting while retaining Tailwind 3. See
+[dependency security](frontend/dependency-security.md) for the exact advisory,
+reproduction, 22 regression checks, lifecycle enforcement and maintenance policy.
+Full audit remains version-based and still reports five findings; no suppression
+or fictitious package version is used. This patch does not close the independent
+database/DNS, performance or full PDF fidelity gates.

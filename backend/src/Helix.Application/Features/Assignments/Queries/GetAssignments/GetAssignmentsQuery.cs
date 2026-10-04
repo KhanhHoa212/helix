@@ -12,7 +12,9 @@ public record GetAssignmentsQuery(
     int PageSize = 20,
     long? AssignmentId = null,
     string? Search = null,
-    string? SubmissionState = null) : IRequest<AssignmentPageDto>;
+    string? SubmissionState = null,
+    long? SessionId = null,
+    bool UnassignedOnly = false) : IRequest<AssignmentPageDto>;
 
 public class AssignmentPageDto : PagedResponse<AssignmentDto>
 {

@@ -6,12 +6,24 @@ import type {
   LearningProfileUpdateResult,
 } from "@/features/student/types";
 
+import { normalizeApiError } from "@/shared/api/apiError";
+
 export const learningProfilesApi = {
   getMine: async (
     config: ApiRequestConfig = {},
-  ): Promise<LearningProfile | null> =>
-    (await client.get<LearningProfile | null>("/learningprofiles/me", config))
-      .data,
+  ): Promise<LearningProfile | null> => {
+    try {
+      return (
+        await client.get<LearningProfile | null>("/learningprofiles/me", config)
+      ).data;
+    } catch (error: unknown) {
+      const apiError = normalizeApiError(error);
+      if (apiError.status === 404) {
+        return null;
+      }
+      throw apiError;
+    }
+  },
   updateMine: async (
     input: LearningProfileInput,
     config: ApiRequestConfig = {},

@@ -9,31 +9,17 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Submissions.Commands.WithdrawSubmission;
 
-public class WithdrawSubmissionCommandHandler : IRequestHandler<WithdrawSubmissionCommand, SubmissionDto>
+public class WithdrawSubmissionCommandHandler(
+    IApplicationDbContext context,
+    ICurrentUserService currentUser,
+    IDateTimeService clock) : IRequestHandler<WithdrawSubmissionCommand, SubmissionDto>
 {
-    private readonly IApplicationDbContext _context;
-    private readonly ICurrentUserService _currentUser;
-    private readonly IDateTimeService _clock;
-    private readonly IFileStorageService _storage;
-    private readonly ILogger<WithdrawSubmissionCommandHandler> _logger;
-
-    public WithdrawSubmissionCommandHandler(
-        IApplicationDbContext context,
-        ICurrentUserService currentUser,
-        IDateTimeService clock,
-        IFileStorageService storage,
-        ILogger<WithdrawSubmissionCommandHandler> logger)
-    {
-        _context = context;
-        _currentUser = currentUser;
-        _clock = clock;
-        _storage = storage;
-        _logger = logger;
-    }
+    private readonly IApplicationDbContext _context = context;
+    private readonly ICurrentUserService _currentUser = currentUser;
+    private readonly IDateTimeService _clock = clock;
 
     public async Task<SubmissionDto> Handle(WithdrawSubmissionCommand request, CancellationToken cancellationToken)
     {
@@ -114,21 +100,6 @@ public class WithdrawSubmissionCommandHandler : IRequestHandler<WithdrawSubmissi
         catch (DbUpdateConcurrencyException exception)
         {
             throw new ConflictException("The submission changed. Refresh and try again.", exception);
-        }
-
-        foreach (var storageKey in storageKeys)
-        {
-            try
-            {
-                if (!await _storage.DeleteFileAsync(storageKey, CancellationToken.None))
-                {
-                    _logger.LogWarning("Storage cleanup remains queued for withdrawn submission {SubmissionId}.", submission.Id);
-                }
-            }
-            catch (Exception exception)
-            {
-                _logger.LogError(exception, "Failed to delete withdrawn submission object for submission {SubmissionId}.", submission.Id);
-            }
         }
 
         return new SubmissionDto(

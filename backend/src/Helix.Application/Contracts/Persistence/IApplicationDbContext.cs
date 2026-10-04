@@ -19,9 +19,15 @@ public interface IApplicationDbContext
     DbSet<AttendanceRecord> AttendanceRecords { get; }
     DbSet<SkillArea> SkillAreas { get; }
     DbSet<Material> Materials { get; }
+    DbSet<MaterialFolder> MaterialFolders { get; }
+    DbSet<ClassMaterial> ClassMaterials { get; }
+    Task ExecuteMaterialLibraryAsync(long ownerId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
     DbSet<Assignment> Assignments { get; }
     DbSet<AssignmentFileDeletion> AssignmentFileDeletions { get; }
     DbSet<AssignmentExercise> AssignmentExercises { get; }
+    DbSet<ExerciseTemplate> ExerciseTemplates { get; }
+    DbSet<AssetOperationLog> AssetOperationLogs { get; }
     DbSet<ExerciseResponseDraft> ExerciseResponseDrafts { get; }
     DbSet<AssignmentAttachment> AssignmentAttachments { get; }
     DbSet<Submission> Submissions { get; }
@@ -29,6 +35,14 @@ public interface IApplicationDbContext
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<QuestionBank> QuestionBanks { get; }
+    DbSet<Question> Questions { get; }
+    DbSet<QuestionOption> QuestionOptions { get; }
+    DbSet<Assessment> Assessments { get; }
+    DbSet<AssessmentQuestion> AssessmentQuestions { get; }
+    DbSet<AssessmentAttempt> AssessmentAttempts { get; }
+    DbSet<AttemptAnswer> AttemptAnswers { get; }
+    DbSet<AssessmentResult> AssessmentResults { get; }
     DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
 
     // Module 7: Audit

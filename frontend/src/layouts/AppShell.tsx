@@ -24,6 +24,8 @@ import {
   ScrollText,
   ChartNoAxesCombined,
   type LucideIcon,
+  ClipboardList,
+  Bot,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import { useQuery } from "@tanstack/react-query";
@@ -31,6 +33,7 @@ import { notificationsApi } from "@/features/notifications/api/notificationsApi"
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { UserRole } from "@/features/auth/types";
+import { StudentLearningProfileGate } from "@/features/student/components/LearningProfileDialog";
 import { cn } from "@/shared/utils/cn";
 
 type PortalKey = "admin" | "coordinator" | "mentor" | "student" | "hope-school";
@@ -80,6 +83,7 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     { to: "/coordinator/programs", label: "Programs", icon: Layers3 },
     { to: "/coordinator/courses", label: "Courses", icon: BookOpen },
     { to: "/coordinator/classes", label: "Classes", icon: School },
+    { to: "/coordinator/materials", label: "Materials", icon: FolderOpen },
     {
       to: "/coordinator/import-reviews",
       label: "Import reviews",
@@ -95,10 +99,34 @@ const navByRole: Record<PortalKey, NavItem[]> = {
       label: "Monitoring",
       icon: ChartNoAxesCombined,
     },
+    {
+      to: "/coordinator/assessments",
+      label: "Placement test",
+      icon: ClipboardList,
+      children: [
+        {
+          to: "/coordinator/assessments",
+          label: "Manage tests",
+          icon: ClipboardList,
+          description: "Create tests, configure question bank, and publish",
+        },
+        {
+          to: "/coordinator/assessments/results",
+          label: "Placement results",
+          icon: ClipboardCheck,
+          description: "View student scores and CEFR level placements",
+        },
+      ],
+    },
   ],
   mentor: [
     { to: "/mentor", label: "Overview", icon: LayoutDashboard },
     { to: "/mentor/classes", label: "My classes", icon: School },
+    {
+      to: "/mentor/exercise-library",
+      label: "Exercise library",
+      icon: BookOpen,
+    },
     { to: "/mentor/timetable", label: "Teaching schedule", icon: CalendarDays },
     { to: "/mentor/materials", label: "Materials", icon: FolderOpen },
     { to: "/mentor/assignments", label: "Assignments", icon: ClipboardCheck },
@@ -154,7 +182,15 @@ export default function AppShell({
   const navigate = useNavigate();
   const { user, role: accountRole, logout, getDefaultRouteForRole } = useAuth();
   const role: PortalKey = accountRole ? roleKeys[accountRole] : "student";
-  const nav = useMemo(() => navByRole[role], [role]);
+  const nav = useMemo(
+    () => [
+      ...navByRole[role],
+      ...(role === "student"
+        ? [{ to: "/student/ai", label: "AI Practice", icon: Bot }]
+        : []),
+    ],
+    [role],
+  );
   const initials = (user?.fullName || user?.email || "User")
     .split(/\s+/)
     .map((part) => part[0])
@@ -174,16 +210,24 @@ export default function AppShell({
   const [roleMenu, setRoleMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const roleMenuRef = useRef<HTMLDivElement>(null);
+  const rootPath = nav[0]?.to;
   const activeItem = useMemo(
     () =>
       nav.find(
         (item) =>
           location.pathname === item.to ||
-          (item.to !== `/${role}` && location.pathname.startsWith(item.to)) ||
+          (item.to !== rootPath && location.pathname.startsWith(item.to)) ||
           (item.to === "/student/sessions" &&
-            location.pathname === "/student/timetable"),
+            location.pathname === "/student/timetable") ||
+          Boolean(
+            item.children?.some(
+              (child) =>
+                location.pathname === child.to ||
+                location.pathname.startsWith(child.to),
+            ),
+          ),
       ) || nav[0],
-    [location.pathname, nav, role],
+    [location.pathname, nav, rootPath],
   );
 
   useNotificationHub();
@@ -280,12 +324,12 @@ export default function AppShell({
               const hasChildren = Boolean(
                 item.children && item.children.length > 0,
               );
+              const isRoot = item.to === rootPath;
               const isItemActive =
                 location.pathname === item.to ||
                 (item.to === "/coordinator" &&
                   location.pathname === "/coordinator/dashboard-preview") ||
-                (item.to !== `/${role}` &&
-                  location.pathname.startsWith(item.to)) ||
+                (!isRoot && location.pathname.startsWith(item.to)) ||
                 (item.to === "/student/sessions" &&
                   location.pathname === "/student/timetable") ||
                 Boolean(
@@ -328,13 +372,18 @@ export default function AppShell({
                       </div>
                       <div className="mt-1 space-y-0.5">
                         {item.children?.map((child) => {
-                          const isChildActive = location.pathname === child.to;
+                          const isChildActive =
+                            location.pathname === child.to ||
+                            location.pathname.startsWith(`${child.to}/`);
                           const ChildIcon = child.icon || item.icon;
                           return (
                             <NavLink
                               key={child.to}
                               to={child.to}
-                              end={child.to === "/hope-school-rep/import"}
+                              end={
+                                child.to === "/hope-school-rep/import" ||
+                                child.to === "/coordinator/assessments"
+                              }
                               className={cn(
                                 "group/item flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-xs no-underline transition-colors hover:bg-brand-50/80",
                                 isChildActive
@@ -374,7 +423,7 @@ export default function AppShell({
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  end={item.to === `/${role}`}
+                  end={isRoot}
                   className={({ isActive }) =>
                     cn(
                       "relative flex min-w-[86px] items-center justify-center whitespace-nowrap px-3.5 text-[13px] font-semibold text-ink-muted no-underline hover:bg-brand-50 hover:text-brand-800 max-xl:min-w-[72px] max-xl:px-2.5",
@@ -521,9 +570,10 @@ export default function AppShell({
           >
             {nav.map(({ to, label, icon: Icon, children }) => {
               const hasChildren = Boolean(children && children.length > 0);
+              const isRoot = to === rootPath;
               const isItemActive =
                 location.pathname === to ||
-                (to !== `/${role}` && location.pathname.startsWith(to)) ||
+                (!isRoot && location.pathname.startsWith(to)) ||
                 (to === "/student/sessions" &&
                   location.pathname === "/student/timetable") ||
                 Boolean(
@@ -539,7 +589,7 @@ export default function AppShell({
                 <div key={to} className="border-b border-line">
                   <NavLink
                     to={to}
-                    end={to === `/${role}`}
+                    end={isRoot}
                     onClick={() => setMobileOpen(false)}
                     className={({ isActive }) =>
                       cn(
@@ -558,12 +608,17 @@ export default function AppShell({
                         <NavLink
                           key={child.to}
                           to={child.to}
-                          end={child.to === "/hope-school-rep/import"}
+                          end={
+                            child.to === "/hope-school-rep/import" ||
+                            child.to === "/coordinator/assessments"
+                          }
                           onClick={() => setMobileOpen(false)}
                           className={({ isActive }) =>
                             cn(
                               "flex items-center gap-2.5 py-2 pl-9 pr-3 text-xs font-semibold text-ink-muted no-underline hover:text-brand-800",
-                              (isActive || location.pathname === child.to) &&
+                              (isActive ||
+                                location.pathname === child.to ||
+                                location.pathname.startsWith(`${child.to}/`)) &&
                                 "bg-brand-100/50 font-bold text-brand-900",
                             )
                           }
@@ -681,6 +736,8 @@ export default function AppShell({
           ))}
         </nav>
       ) : null}
+
+      {accountRole === "Student" ? <StudentLearningProfileGate /> : null}
     </div>
   );
 }

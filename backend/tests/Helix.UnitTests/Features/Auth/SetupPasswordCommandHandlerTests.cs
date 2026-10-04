@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Auth.Commands.SetupPassword;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -14,14 +15,18 @@ public class SetupPasswordCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<IIdentityService> _identityMock = new();
+    private readonly Mock<IDateTimeService> _clockMock = new();
     private readonly SetupPasswordCommandHandler _handler;
 
     public SetupPasswordCommandHandlerTests()
     {
+        _clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
         _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED_PW");
+        _contextMock.Setup(c => c.Notifications).Returns(new List<Notification>().BuildMockDbSet().Object);
         _handler = new SetupPasswordCommandHandler(
             _contextMock.Object,
             _identityMock.Object,
+            _clockMock.Object,
             Mock.Of<ILogger<SetupPasswordCommandHandler>>());
     }
 

@@ -34,6 +34,7 @@ public class SessionConfiguration : IEntityTypeConfiguration<Session>
                 v => v.ToString().ToLowerInvariant(),
                 v => Enum.Parse<SessionStatus>(v, true));
 
+        builder.Property(s => s.Title).HasColumnName("title").HasMaxLength(255).IsRequired(false);
         builder.Property(s => s.MeetingLink).HasColumnName("meeting_link").HasMaxLength(500);
         builder.Property(s => s.RecordingLink).HasColumnName("recording_link").HasMaxLength(500);
         builder.Property(s => s.Notes).HasColumnName("notes");

@@ -54,7 +54,12 @@ public class SmtpEmailService : IEmailService
         message.From.Add(new MailboxAddress(_options.FromName, senderEmail));
         message.To.Add(MailboxAddress.Parse(to.Trim()));
         message.Subject = subject ?? string.Empty;
-        message.Body = new TextPart("html") { Text = body ?? string.Empty };
+        // Gmail/Outlook cộng điểm khi mail có cả bản text thuần, không chỉ HTML.
+        message.Body = new MultipartAlternative
+        {
+            new TextPart("plain") { Text = ToPlainText(body) },
+            new TextPart("html") { Text = body ?? string.Empty }
+        };
 
         message.MessageId = $"{Guid.NewGuid():N}@{senderDomain}";
         message.Headers.Add("Auto-Submitted", "auto-generated");
@@ -88,5 +93,24 @@ public class SmtpEmailService : IEmailService
             _logger.LogError(ex, "Failed to send email to {To} with subject {Subject}", to, subject);
             throw;
         }
+    }
+
+    internal static string ToPlainText(string? html)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return string.Empty;
+        }
+
+        // Giữ lại URL của nút CTA để bản text vẫn dùng được link kích hoạt.
+        var text = System.Text.RegularExpressions.Regex.Replace(
+            html, @"<a\s+[^>]*href\s*=\s*""([^""]+)""[^>]*>(.*?)</a>",
+            "$2: $1",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+        text = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]+>", " ");
+        text = System.Net.WebUtility.HtmlDecode(text);
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"[ \t]+", " ");
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"\n\s*\n+", "\n\n");
+        return text.Trim();
     }
 }

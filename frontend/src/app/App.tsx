@@ -88,8 +88,11 @@ const MentorDashboardPage = lazy(
 const MyClassesPage = lazy(
   () => import("@/features/mentor/pages/MyClassesPage"),
 );
-const ClassDetailPage = lazy(
-  () => import("@/features/mentor/pages/ClassDetailPage"),
+const TeachingWorkspacePage = lazy(
+  () => import("@/features/mentor/pages/TeachingWorkspacePage"),
+);
+const ExerciseLibraryPage = lazy(
+  () => import("@/features/mentor/pages/ExerciseLibraryPage"),
 );
 const SessionDetailPage = lazy(
   () => import("@/features/mentor/pages/SessionDetailPage"),
@@ -97,9 +100,7 @@ const SessionDetailPage = lazy(
 const AttendancePage = lazy(
   () => import("@/features/mentor/pages/AttendancePage"),
 );
-const MaterialsPage = lazy(
-  () => import("@/features/mentor/pages/MaterialsPage"),
-);
+const MaterialsPage = lazy(() => import("@/pages/shared/MaterialLibraryPage"));
 const AssignmentsPage = lazy(
   () => import("@/features/mentor/pages/AssignmentsPage"),
 );
@@ -157,6 +158,36 @@ const StudentGradesPage = lazy(
 );
 const LearningProfilePage = lazy(
   () => import("@/features/student/pages/LearningProfilePage"),
+);
+const PlacementIntroPage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementIntroPage").then(
+    ({ PlacementIntroPage: page }) => ({ default: page }),
+  ),
+);
+const PlacementTakePage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementTakePage").then(
+    ({ PlacementTakePage: page }) => ({ default: page }),
+  ),
+);
+const PlacementResultPage = lazy(() =>
+  import("@/features/student/placement/pages/PlacementResultPage").then(
+    ({ PlacementResultPage: page }) => ({ default: page }),
+  ),
+);
+const AssessmentsManagementPage = lazy(() =>
+  import(
+    "@/features/coordinator/assessments/pages/AssessmentsManagementPage"
+  ).then(({ AssessmentsManagementPage: page }) => ({ default: page })),
+);
+const AssessmentDetailPage = lazy(() =>
+  import("@/features/coordinator/assessments/pages/AssessmentDetailPage").then(
+    ({ AssessmentDetailPage: page }) => ({ default: page }),
+  ),
+);
+const PlacementResultsPage = lazy(() =>
+  import("@/features/coordinator/assessments/pages/PlacementResultsPage").then(
+    ({ PlacementResultsPage: page }) => ({ default: page }),
+  ),
 );
 
 const roles: Record<string, UserRole[]> = {
@@ -360,6 +391,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/coordinator/materials"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-materials">
+            <MaterialsPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/coordinator/structure"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-structure">
@@ -462,6 +501,30 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/coordinator/assessments"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-assessments">
+            <AssessmentsManagementPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/assessments/results"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-placement-results">
+            <PlacementResultsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/assessments/:assessmentId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-assessment-detail">
+            <AssessmentDetailPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/coordinator/timetable"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-sessions">
@@ -486,10 +549,26 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/mentor/classes/:classId/sessions/:sessionId?"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-teaching-workspace">
+            <TeachingWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/mentor/classes/:classId"
         element={
-          <Guarded allow={roles.mentor} view="mentor-class-detail">
-            <ClassDetailPage />
+          <Guarded allow={roles.mentor} view="mentor-teaching-workspace">
+            <TeachingWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/exercise-library"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-exercise-library">
+            <ExerciseLibraryPage />
           </Guarded>
         }
       />
@@ -586,6 +665,30 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-profile">
             <LearningProfilePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement"
+        element={
+          <Guarded allow={roles.student} view="student-placement">
+            <PlacementIntroPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement/take/:attemptId"
+        element={
+          <Guarded allow={roles.student} view="student-placement-take">
+            <PlacementTakePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement/attempt/:attemptId/result"
+        element={
+          <Guarded allow={roles.student} view="student-placement-result">
+            <PlacementResultPage />
           </Guarded>
         }
       />

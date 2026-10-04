@@ -73,6 +73,19 @@ export const assignmentsApi = {
         config,
       )
     ).data,
+  updateDeadline: async (
+    id: number,
+    newDeadline: string,
+    expectedUpdatedAt: string,
+    config: ApiRequestConfig = {},
+  ): Promise<Assignment> =>
+    (
+      await client.patch<Assignment>(
+        `/assignments/${id}/deadline`,
+        { newDeadline, expectedUpdatedAt },
+        config,
+      )
+    ).data,
   attachments: async (
     id: number,
     config: ApiRequestConfig = {},

@@ -58,12 +58,21 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
         => UploadCoreAsync(stream, "exercise-source.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
 
+    public Task<string> UploadFileAtKeyAsync(Stream fileStream, string fileName, string contentType,
+        string storageKey, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(storageKey) || !storageKey.StartsWith("uploads/", StringComparison.Ordinal)
+            || storageKey.Split('/').Any(segment => segment is "." or "..") || storageKey.Contains('\\'))
+            throw new ArgumentException("Use a generated upload storage key.", nameof(storageKey));
+        return UploadCoreAsync(fileStream, fileName, contentType, _options.MaxFileSizeBytes, cancellationToken, storageKey);
+    }
+
     public Task<string> UploadLegacyWordAsync(Stream stream, CancellationToken cancellationToken)
         => UploadCoreAsync(stream, "exercise-source.doc", "application/msword",
             Helix.Application.Features.Exercises.ExerciseRules.MaxPdfBytes, cancellationToken);
 
     private async Task<string> UploadCoreAsync(Stream fileStream, string fileName, string contentType,
-        long maxBytes, CancellationToken cancellationToken)
+        long maxBytes, CancellationToken cancellationToken, string? storageKey = null)
     {
         ArgumentNullException.ThrowIfNull(fileStream);
         if (string.IsNullOrWhiteSpace(fileName))
@@ -80,7 +89,7 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
                 $"File must be seekable and at most {maxBytes / (1024 * 1024)} MB (BR-41).");
         }
 
-        var key = BuildStorageKey(fileName);
+        var key = storageKey ?? BuildStorageKey(fileName);
 
         var request = new PutObjectRequest
         {
@@ -152,7 +161,7 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
             throw new ArgumentException("Destination file name cannot be empty.", nameof(destinationFileName));
         }
 
-        var destinationKey = BuildStorageKey(destinationFileName);
+        var destinationKey = destinationFileName.StartsWith("uploads/") ? destinationFileName : BuildStorageKey(destinationFileName);
         var request = new CopyObjectRequest
         {
             SourceBucket = _options.BucketName,
@@ -221,6 +230,8 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
         var url = _s3Client.GetPreSignedURL(request);
         return Task.FromResult(url);
     }
+
+    public string GenerateStorageKey(string fileName) => BuildStorageKey(fileName);
 
     private static string BuildStorageKey(string fileName)
     {

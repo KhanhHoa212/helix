@@ -5,6 +5,7 @@ using Helix.Application.Features.Assignments.Commands.DeleteAssignmentAttachment
 using Helix.Application.Features.Assignments.Commands.DeleteAssignment;
 using Helix.Application.Features.Assignments.Commands.ReopenAssignment;
 using Helix.Application.Features.Assignments.Commands.UpdateAssignment;
+using Helix.Application.Features.Assignments.Commands.UpdateAssignmentDeadline;
 using Helix.Application.Features.Assignments.Queries.GetAssignmentOptions;
 using Helix.Application.Features.Assignments.Queries.GetAssignmentAttachmentAccess;
 using Helix.Application.Features.Assignments.Queries.GetAssignmentAttachments;
@@ -64,7 +65,9 @@ public class AssignmentsController : BaseApiController
             request.AllowResubmission,
             request.MaxResubmissionCount,
             request.MaxSubmissionFiles,
-            request.ExpectedUpdatedAt), cancellationToken));
+            request.ExpectedUpdatedAt,
+            request.SessionId,
+            request.ClearSession), cancellationToken));
 
     [HttpDelete("{assignmentId:long}")]
     [Authorize(Roles = Roles.Mentor)]
@@ -75,16 +78,17 @@ public class AssignmentsController : BaseApiController
     }
 
     [HttpPost("{assignmentId:long}/attachments")]
+    [Consumes("multipart/form-data")]
     [Authorize(Roles = Roles.Mentor)]
     [RequestSizeLimit(12_582_912)]
     public async Task<IActionResult> AddAttachment(
         long assignmentId,
-        [FromForm] IFormFile file,
+        [FromForm] AddAssignmentAttachmentRequest request,
         CancellationToken cancellationToken)
     {
-        await using var stream = file.OpenReadStream();
+        await using var stream = request.File.OpenReadStream();
         var result = await _mediator.Send(new AddAssignmentAttachmentCommand(
-            assignmentId, file.FileName, file.ContentType, file.Length, stream), cancellationToken);
+            assignmentId, request.File.FileName, request.File.ContentType, request.File.Length, stream), cancellationToken);
         return Ok(result);
     }
 
@@ -142,6 +146,15 @@ public class AssignmentsController : BaseApiController
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new ReopenAssignmentCommand(
             assignmentId, request.NewDeadline, request.ExpectedUpdatedAt), cancellationToken));
+
+    [HttpPatch("{assignmentId:long}/deadline")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> UpdateDeadline(
+        long assignmentId,
+        [FromBody] UpdateAssignmentDeadlineRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new UpdateAssignmentDeadlineCommand(
+            assignmentId, request.NewDeadline, request.ExpectedUpdatedAt), cancellationToken));
 }
 
 public record AssignmentStatusRequest(DateTimeOffset ExpectedUpdatedAt);
@@ -158,4 +171,13 @@ public record UpdateAssignmentRequest(
     bool AllowResubmission,
     short MaxResubmissionCount,
     short MaxSubmissionFiles,
-    DateTimeOffset ExpectedUpdatedAt);
+    DateTimeOffset ExpectedUpdatedAt,
+    long? SessionId = null,
+    bool ClearSession = false);
+
+public record UpdateAssignmentDeadlineRequest(DateTimeOffset NewDeadline, DateTimeOffset ExpectedUpdatedAt);
+
+public class AddAssignmentAttachmentRequest
+{
+    public IFormFile File { get; set; } = null!;
+}

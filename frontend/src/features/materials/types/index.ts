@@ -12,7 +12,10 @@ export interface Material {
   skillAreaId: number;
   skillAreaName: string;
   level: MaterialLevel;
-  classId: number;
+  classId: number | null;
+  folderId?: number | null;
+  isShared?: boolean;
+  isAttachedToClass?: boolean;
   uploadedBy: number;
   createdAt: string;
 }
@@ -23,10 +26,15 @@ export interface SessionMaterial {
   attachedAt: string;
 }
 
-export type MaterialListParams = PaginationParams;
+export interface MaterialListParams extends PaginationParams {
+  search?: string;
+  skillAreaId?: number;
+}
 
 export interface MaterialUploadInput {
-  classId: number;
+  classId?: number | null;
+  shared?: boolean;
+  folderId?: number | null;
   title: string;
   description?: string;
   fileType: FileType;
@@ -34,4 +42,18 @@ export interface MaterialUploadInput {
   level: MaterialLevel;
   file?: File | null;
   externalUrl?: string;
+}
+
+export interface MaterialFolder {
+  id: number;
+  name: string;
+  parentId: number | null;
+}
+
+export interface MaterialLibraryParams {
+  shared: boolean;
+  folderId?: number | null;
+  folderPage?: number;
+  filePage?: number;
+  pageSize?: number;
 }

@@ -108,7 +108,8 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
                 session.RecordingLink,
                 session.Notes,
                 session.CreatedAt,
-                session.UpdatedAt))
+                session.UpdatedAt,
+                session.Title))
             .ToListAsync(cancellationToken);
 
         if (actor.Role == UserRole.Student)

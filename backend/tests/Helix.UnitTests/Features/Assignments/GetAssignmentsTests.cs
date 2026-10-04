@@ -180,6 +180,76 @@ public class GetAssignmentsTests
         };
 
         context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Submissions).Returns(MockDbSetFactory.Create(new List<Submission>()).Object);
+        context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
+        context.SetupGet(item => item.Assignments).Returns(MockDbSetFactory.Create(assignments).Object);
+
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
+        currentUser.SetupGet(item => item.UserId).Returns(mentor.Id.ToString());
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(item => item.UtcNow).Returns(Now);
+
+        return new GetAssignmentsQueryHandler(context.Object, currentUser.Object, clock.Object);
+    }
+
+    [Fact]
+    public void Validate_WhenBothSessionIdAndUnassignedOnlySpecified_IsInvalid()
+    {
+        var validator = new GetAssignmentsQueryValidator();
+        var result = validator.Validate(new GetAssignmentsQuery(SessionId: 5, UnassignedOnly: true));
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_WhenSessionIdIsZeroOrNegative_IsInvalid()
+    {
+        var validator = new GetAssignmentsQueryValidator();
+        var result = validator.Validate(new GetAssignmentsQuery(SessionId: 0));
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public async Task Handle_FilterBySessionId_ReturnsOnlyMatchingAssignments()
+    {
+        var handler = CreateHandlerWithSessions(out _);
+
+        var result = await handler.Handle(new(SessionId: 100), CancellationToken.None);
+
+        Assert.Single(result.Items);
+        Assert.Equal(1, result.Items[0].Id);
+        Assert.Equal(100, result.Items[0].SessionId);
+        Assert.Equal("Session 100", result.Items[0].SessionTitle);
+    }
+
+    [Fact]
+    public async Task Handle_FilterByUnassignedOnly_ReturnsOnlyAssignmentsWithoutSession()
+    {
+        var handler = CreateHandlerWithSessions(out _);
+
+        var result = await handler.Handle(new(UnassignedOnly: true), CancellationToken.None);
+
+        Assert.Equal(2, result.Items.Count);
+        Assert.All(result.Items, item => Assert.Null(item.SessionId));
+    }
+
+    private static GetAssignmentsQueryHandler CreateHandlerWithSessions(out Mock<IApplicationDbContext> context)
+    {
+        var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
+        var classEntity = new Class { Id = 10, Name = "Class A", MentorId = mentor.Id };
+        var skill = new SkillArea { Id = 1, Name = "Writing" };
+        var session = new Session { Id = 100, ClassId = classEntity.Id, Title = "Session 100" };
+        var assignments = new List<Assignment>
+        {
+            CreateAssignment(1, AssignmentStatus.Published, Now.AddDays(1), classEntity, skill, 100, session),
+            CreateAssignment(2, AssignmentStatus.Published, Now.AddDays(2), classEntity, skill, null, null),
+            CreateAssignment(3, AssignmentStatus.Draft, Now.AddDays(3), classEntity, skill, null, null)
+        };
+
+        context = new Mock<IApplicationDbContext>();
+        context.SetupGet(item => item.Submissions).Returns(MockDbSetFactory.Create(new List<Submission>()).Object);
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
         context.SetupGet(item => item.Assignments).Returns(MockDbSetFactory.Create(assignments).Object);
 
@@ -197,13 +267,17 @@ public class GetAssignmentsTests
         AssignmentStatus status,
         DateTime deadline,
         Class classEntity,
-        SkillArea skill) => new()
+        SkillArea skill,
+        long? sessionId = null,
+        Session? session = null) => new()
     {
         Id = id,
         ClassId = classEntity.Id,
         Class = classEntity,
         SkillAreaId = skill.Id,
         SkillArea = skill,
+        SessionId = sessionId,
+        Session = session,
         Title = $"Assignment {id}",
         Deadline = new DateTimeOffset(deadline),
         MaxScore = 100,

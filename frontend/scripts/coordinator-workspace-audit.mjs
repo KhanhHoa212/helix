@@ -94,6 +94,8 @@ const overview = {
   operationalClassesCount: 21,
   assignedClassesCount: 0,
   classesNeedingSetupCount: 21,
+  preparationClassesCount: 0,
+  preparation: [],
   sessionsThisWeek: 0,
   sessionsToday: 0,
   activeEnrollmentSeats: 0,
@@ -110,6 +112,8 @@ const overview = {
       classId: 1,
       className: "Class 1",
       courseName: "Foundation",
+      programName: "Hope English",
+      programStatus: "Active",
       missingMentor: true,
       missingSchedule: true,
       missingPeriod: false,
@@ -535,11 +539,9 @@ try {
   );
 
   const dashboard = await open("/coordinator");
-  await dashboard.getByRole("heading", { name: "Program pulse" }).waitFor();
+  await dashboard.getByRole("heading", { name: "Needs attention" }).waitFor();
   assert.equal(await dashboard.getByText("322", { exact: true }).count(), 0);
-  await dashboard
-    .getByRole("button", { name: /Class 1.*Assign mentor/ })
-    .click();
+  await dashboard.getByRole("link", { name: /Class 1.*Review setup/ }).click();
   await dashboard.waitForURL("**/classes/1/setup#mentor");
   checks.push(
     "Dashboard uses API counts and its attention action opens the specific Class setup section",
@@ -547,7 +549,8 @@ try {
   failDashboard = true;
   const failedDashboard = await open("/coordinator");
   await failedDashboard
-    .getByText("Overview unavailable", { exact: true })
+    .getByRole("region", { name: "Executive overview", exact: true })
+    .getByRole("alert")
     .waitFor();
   checks.push(
     "Dashboard failures are visible instead of fallback fake statistics",

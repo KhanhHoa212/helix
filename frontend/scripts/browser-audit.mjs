@@ -106,6 +106,8 @@ async function mockApi(page, role, authenticated = true) {
           operationalClassesCount: 0,
           assignedClassesCount: 0,
           classesNeedingSetupCount: 0,
+          preparationClassesCount: 0,
+          preparation: [],
           sessionsThisWeek: 0,
           sessionsToday: 0,
           activeEnrollmentSeats: 0,

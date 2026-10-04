@@ -118,7 +118,9 @@ public static class DependencyInjection
         services.Configure<LocalOcrOptions>(configuration.GetSection("LocalOcr"));
         services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
         services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
+        services.AddScoped<IAssetReconciliationService, AssetReconciliationService>();
         services.AddHostedService<ExerciseImportWorker>();
+        services.AddHostedService<ExerciseTemplateImportWorker>();
         services.AddHostedService<AssignmentFileDeletionWorker>();
 
         // SMTP email. Bound but NOT validated on startup:

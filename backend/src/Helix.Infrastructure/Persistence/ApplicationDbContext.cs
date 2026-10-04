@@ -35,11 +35,28 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     // Module 4: Materials
     public DbSet<SkillArea> SkillAreas => Set<SkillArea>();
     public DbSet<Material> Materials => Set<Material>();
+    public DbSet<MaterialFolder> MaterialFolders => Set<MaterialFolder>();
+    public DbSet<ClassMaterial> ClassMaterials => Set<ClassMaterial>();
+
+    public async Task ExecuteMaterialLibraryAsync(long ownerId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        // All library mutations use the same transaction-scoped lock, including
+        // folder moves and attachment snapshots. Do not automatically replay cloud uploads.
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        var lockKey = FormattableString.Invariant($"material-library:{ownerId}");
+        await Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
+        await operation(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
 
     // Module 5: Assignments & Grading
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<AssignmentFileDeletion> AssignmentFileDeletions => Set<AssignmentFileDeletion>();
     public DbSet<AssignmentExercise> AssignmentExercises => Set<AssignmentExercise>();
+    public DbSet<ExerciseTemplate> ExerciseTemplates => Set<ExerciseTemplate>();
+    public DbSet<AssetOperationLog> AssetOperationLogs => Set<AssetOperationLog>();
     public DbSet<ExerciseResponseDraft> ExerciseResponseDrafts => Set<ExerciseResponseDraft>();
     public DbSet<AssignmentAttachment> AssignmentAttachments => Set<AssignmentAttachment>();
     public DbSet<Submission> Submissions => Set<Submission>();

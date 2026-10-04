@@ -82,8 +82,11 @@ const MentorDashboardPage = lazy(
 const MyClassesPage = lazy(
   () => import("@/features/mentor/pages/MyClassesPage"),
 );
-const ClassDetailPage = lazy(
-  () => import("@/features/mentor/pages/ClassDetailPage"),
+const TeachingWorkspacePage = lazy(
+  () => import("@/features/mentor/pages/TeachingWorkspacePage"),
+);
+const ExerciseLibraryPage = lazy(
+  () => import("@/features/mentor/pages/ExerciseLibraryPage"),
 );
 const SessionDetailPage = lazy(
   () => import("@/features/mentor/pages/SessionDetailPage"),
@@ -91,9 +94,7 @@ const SessionDetailPage = lazy(
 const AttendancePage = lazy(
   () => import("@/features/mentor/pages/AttendancePage"),
 );
-const MaterialsPage = lazy(
-  () => import("@/features/mentor/pages/MaterialsPage"),
-);
+const MaterialsPage = lazy(() => import("@/pages/shared/MaterialLibraryPage"));
 const AssignmentsPage = lazy(
   () => import("@/features/mentor/pages/AssignmentsPage"),
 );
@@ -335,6 +336,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/coordinator/materials"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-materials">
+            <MaterialsPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/coordinator/structure"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-structure">
@@ -461,10 +470,26 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/mentor/classes/:classId/sessions/:sessionId?"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-teaching-workspace">
+            <TeachingWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/mentor/classes/:classId"
         element={
-          <Guarded allow={roles.mentor} view="mentor-class-detail">
-            <ClassDetailPage />
+          <Guarded allow={roles.mentor} view="mentor-teaching-workspace">
+            <TeachingWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/exercise-library"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-exercise-library">
+            <ExerciseLibraryPage />
           </Guarded>
         }
       />

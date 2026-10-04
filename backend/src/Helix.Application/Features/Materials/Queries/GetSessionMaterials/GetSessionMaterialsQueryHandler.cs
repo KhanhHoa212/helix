@@ -51,7 +51,7 @@ public class GetSessionMaterialsQueryHandler : IRequestHandler<GetSessionMateria
                 new MaterialDto(
                     item.Material.Id, item.Material.Title, item.Material.Description, item.Material.FileType,
                     item.Material.FileSize, item.Material.SkillAreaId, item.Material.SkillArea.Name,
-                    item.Material.Level, item.Material.ClassId!.Value, item.Material.UploadedBy, item.Material.CreatedAt),
+                    item.Material.Level, item.Material.ClassId, item.Material.UploadedBy, item.Material.CreatedAt),
                 item.DisplayOrder,
                 item.AttachedAt))
             .ToListAsync(cancellationToken);

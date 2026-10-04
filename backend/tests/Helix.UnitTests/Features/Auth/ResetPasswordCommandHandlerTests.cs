@@ -77,9 +77,10 @@ public class ResetPasswordCommandHandlerTests
         Assert.Equal(0, user.FailedLoginAttempts);
         Assert.Null(user.LockoutEnd);
 
-        // Session revocation check
+        // Session revocation check (reason must stay inside
+        // ck_refresh_tokens_revoked_reason + MaxLength(20)).
         Assert.True(refreshToken1.IsRevoked);
-        Assert.Equal("Password reset", refreshToken1.RevokedReason);
+        Assert.Equal("compromised", refreshToken1.RevokedReason);
         Assert.NotNull(refreshToken1.RevokedAt);
 
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);

@@ -35,6 +35,14 @@ public interface IApplicationDbContext
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<QuestionBank> QuestionBanks { get; }
+    DbSet<Question> Questions { get; }
+    DbSet<QuestionOption> QuestionOptions { get; }
+    DbSet<Assessment> Assessments { get; }
+    DbSet<AssessmentQuestion> AssessmentQuestions { get; }
+    DbSet<AssessmentAttempt> AssessmentAttempts { get; }
+    DbSet<AttemptAnswer> AttemptAnswers { get; }
+    DbSet<AssessmentResult> AssessmentResults { get; }
     DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
 
     // Module 7: Audit

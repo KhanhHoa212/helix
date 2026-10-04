@@ -70,6 +70,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     // Module 7: Audit
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    // Module 7: Assessments (Placement / ClassTest / Practice, 3 logical banks, 1 schema)
+    public DbSet<QuestionBank> QuestionBanks => Set<QuestionBank>();
+    public DbSet<Question> Questions => Set<Question>();
+    public DbSet<QuestionOption> QuestionOptions => Set<QuestionOption>();
+    public DbSet<Assessment> Assessments => Set<Assessment>();
+    public DbSet<AssessmentQuestion> AssessmentQuestions => Set<AssessmentQuestion>();
+    public DbSet<AssessmentAttempt> AssessmentAttempts => Set<AssessmentAttempt>();
+    public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
+    public DbSet<AssessmentResult> AssessmentResults => Set<AssessmentResult>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

@@ -22,6 +22,7 @@ import {
   Search,
   ChevronRight,
   ScrollText,
+  ChartNoAxesCombined,
   type LucideIcon,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
@@ -88,6 +89,11 @@ const navByRole: Record<PortalKey, NavItem[]> = {
       to: "/coordinator/sessions",
       label: "Sessions",
       icon: CalendarDays,
+    },
+    {
+      to: "/coordinator/monitoring",
+      label: "Monitoring",
+      icon: ChartNoAxesCombined,
     },
   ],
   mentor: [
@@ -276,6 +282,8 @@ export default function AppShell({
               );
               const isItemActive =
                 location.pathname === item.to ||
+                (item.to === "/coordinator" &&
+                  location.pathname === "/coordinator/dashboard-preview") ||
                 (item.to !== `/${role}` &&
                   location.pathname.startsWith(item.to)) ||
                 (item.to === "/student/sessions" &&
@@ -409,7 +417,9 @@ export default function AppShell({
               <Bell size={19} />
               {unreadNotificationsCount > 0 && (
                 <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-xs">
-                  {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                  {unreadNotificationsCount > 99
+                    ? "99+"
+                    : unreadNotificationsCount}
                 </span>
               )}
             </button>
@@ -576,7 +586,9 @@ export default function AppShell({
                 <Bell size={19} />
                 {unreadNotificationsCount > 0 && (
                   <span className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-600 px-0.5 text-[9px] font-bold text-white">
-                    {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                    {unreadNotificationsCount > 99
+                      ? "99+"
+                      : unreadNotificationsCount}
                   </span>
                 )}
               </div>

@@ -38,10 +38,12 @@ public class StudentImportsController : BaseApiController
     }
 
     [HttpPost("validate")]
+    [Consumes("multipart/form-data")]
     [Authorize(Roles = Roles.HopeSchoolRepresentative)]
     [RequestSizeLimit(6 * 1024 * 1024)] // Allow multipart overhead around a file capped at 5 MB.
-    public async Task<IActionResult> ValidateFile([FromForm] IFormFile? file, CancellationToken cancellationToken)
+    public async Task<IActionResult> ValidateFile([FromForm] ValidateStudentImportFileRequest? request, CancellationToken cancellationToken)
     {
+        var file = request?.File;
         if (file is null || file.Length == 0)
             throw new ValidationException("file", "Upload an Excel file containing student rows.");
         if (file.Length > 5 * 1024 * 1024)
@@ -90,4 +92,9 @@ public class StudentImportsController : BaseApiController
     [Authorize(Policy = Policies.CoordinatorOrAbove)]
     public async Task<IActionResult> Enroll(long id, [FromBody] EnrollBatchStudentsRequest request, CancellationToken cancellationToken)
         => Ok(await _sender.Send(new EnrollBatchStudentsCommand(id, request.ClassId, request.StudentUserIds), cancellationToken));
+}
+
+public class ValidateStudentImportFileRequest
+{
+    public IFormFile? File { get; set; }
 }

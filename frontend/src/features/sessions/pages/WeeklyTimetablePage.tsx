@@ -1034,6 +1034,18 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 Go to sessions list
               </Button>
             )}
+            {role === "Mentor" && selectedSession && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const s = selectedSession;
+                  setSelectedSession(null);
+                  navigate(`/mentor/classes/${s.classId}/sessions/${s.id}`);
+                }}
+              >
+                Open Teaching Workspace
+              </Button>
+            )}
             <Button variant="light" onClick={() => setSelectedSession(null)}>
               Close
             </Button>

@@ -25,7 +25,14 @@ public class LocalExercisePdfService(IFileStorageService storage, IOptions<Local
     public bool IsConfigured => _options.Enabled && File.Exists(_options.PythonPath) &&
         File.Exists(_options.ScriptPath) && Directory.Exists(_options.ModelDirectory);
 
-    public async Task<IReadOnlyList<ExtractedExercisePage>> ExtractAsync(string sourceKey, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ExtractedExercisePage>> ExtractAsync(string sourceKey, CancellationToken cancellationToken) =>
+        ExtractAsync(sourceKey, null, null, cancellationToken);
+
+    public async Task<IReadOnlyList<ExtractedExercisePage>> ExtractAsync(
+        string sourceKey,
+        Func<CancellationToken, Task>? onHeartbeat,
+        Func<CancellationToken, Task>? onGateAcquired,
+        CancellationToken cancellationToken)
     {
         var directory = Directory.CreateTempSubdirectory("helix-ocr-").FullName;
         var uploaded = new List<string>();
@@ -34,7 +41,7 @@ public class LocalExercisePdfService(IFileStorageService storage, IOptions<Local
             var input = Path.Combine(directory, "source.pdf");
             await DownloadAsync(sourceKey, input, ExerciseRules.MaxPdfBytes, cancellationToken);
             var output = Path.Combine(directory, "output");
-            await RunAsync([input, output, "--model-dir", _options.ModelDirectory], cancellationToken);
+            await RunAsync([input, output, "--model-dir", _options.ModelDirectory], onHeartbeat, onGateAcquired, cancellationToken);
             var manifestPath = Path.Combine(output, "manifest.json");
             if (!File.Exists(manifestPath) || new FileInfo(manifestPath).Length > 10 * 1024 * 1024)
                 throw new InvalidOperationException("OCR returned an invalid manifest.");
@@ -76,7 +83,7 @@ public class LocalExercisePdfService(IFileStorageService storage, IOptions<Local
             await DownloadAsync(pageImageKey, input, 10 * 1024 * 1024, cancellationToken);
             await RunAsync([input, output, "--crop",
                 region.X.ToString(CultureInfo.InvariantCulture), region.Y.ToString(CultureInfo.InvariantCulture),
-                region.Width.ToString(CultureInfo.InvariantCulture), region.Height.ToString(CultureInfo.InvariantCulture)], cancellationToken);
+                region.Width.ToString(CultureInfo.InvariantCulture), region.Height.ToString(CultureInfo.InvariantCulture)], null, null, cancellationToken);
             await using var crop = File.OpenRead(output);
             return await storage.UploadFileAsync(crop, "exercise-question.png", "image/png", cancellationToken);
         }
@@ -99,12 +106,30 @@ public class LocalExercisePdfService(IFileStorageService storage, IOptions<Local
         }
     }
 
-    private async Task RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    private async Task RunAsync(
+        IReadOnlyList<string> arguments,
+        Func<CancellationToken, Task>? onHeartbeat,
+        Func<CancellationToken, Task>? onGateAcquired,
+        CancellationToken cancellationToken)
     {
         if (!IsConfigured) throw new InvalidOperationException("Local OCR is not configured. See the deployment guide.");
-        await ProcessGate.WaitAsync(cancellationToken);
+        if (onHeartbeat is null)
+        {
+            await ProcessGate.WaitAsync(cancellationToken);
+        }
+        else
+        {
+            while (!await ProcessGate.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken))
+            {
+                await onHeartbeat(cancellationToken);
+            }
+        }
         try
         {
+            if (onGateAcquired is not null)
+            {
+                await onGateAcquired(cancellationToken);
+            }
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_options.TimeoutSeconds, 30, 600)));
             using var process = new Process { StartInfo = new ProcessStartInfo(_options.PythonPath)
@@ -116,17 +141,35 @@ public class LocalExercisePdfService(IFileStorageService storage, IOptions<Local
             foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
             process.StartInfo.Environment["PYTHONUTF8"] = "1";
             process.Start();
+            using var procHeartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+            var heartbeatTask = onHeartbeat != null ? HeartbeatAsync() : Task.CompletedTask;
+
+            async Task HeartbeatAsync()
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+                while (await timer.WaitForNextTickAsync(procHeartbeatCts.Token))
+                    await onHeartbeat!(procHeartbeatCts.Token);
+            }
+
             // Drain both pipes without keeping private document text in logs/memory.
             var stdout = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
             var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
             try
             {
-                await process.WaitForExitAsync(timeout.Token);
+                var exitTask = process.WaitForExitAsync(timeout.Token);
+                if (await Task.WhenAny(exitTask, heartbeatTask) == heartbeatTask)
+                    await heartbeatTask; // A lost claim must stop OCR, not be swallowed.
+                await exitTask;
+                procHeartbeatCts.Cancel();
+                try { await heartbeatTask; }
+                catch (OperationCanceledException) when (procHeartbeatCts.IsCancellationRequested && !timeout.IsCancellationRequested) { }
                 await Task.WhenAll(stdout, stderr);
                 if (process.ExitCode != 0) throw new InvalidOperationException("Local PDF conversion failed. Check the PDF and local OCR installation.");
             }
             catch
             {
+                procHeartbeatCts.Cancel();
+                try { await heartbeatTask; } catch { /* preserve the process or claim failure */ }
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
                 await process.WaitForExitAsync(CancellationToken.None);
                 try { await Task.WhenAll(stdout, stderr); } catch { /* preserve failure */ }

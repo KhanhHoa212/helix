@@ -87,6 +87,42 @@ public class MaterialOwnershipTests
         Assert.Equal(requestedMaterial.Id, material.Id);
     }
 
+    [Fact]
+    public async Task GetMaterials_SearchAndSkill_AreAppliedBeforeCountingAndPaging()
+    {
+        var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
+        var skill = new SkillArea { Id = 1, Name = "Reading" };
+        var materials = Enumerable.Range(1, 25).Select(id => CreateMaterial(id, 2, 10, skill)).ToList();
+        // The match is outside the unfiltered first page, and is matched by description.
+        materials[0].Description = "Hope School practice";
+        materials.Add(CreateMaterial(99, 2, 11, skill));
+        materials[^1].Description = "Hope School practice";
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(x => x.Users).Returns(MockDbSetFactory.Create<User>([mentor]).Object);
+        context.SetupGet(x => x.Classes).Returns(MockDbSetFactory.Create<Class>([new() { Id = 10, MentorId = 2 }]).Object);
+        context.SetupGet(x => x.Materials).Returns(MockDbSetFactory.Create(materials).Object);
+        var current = new Mock<ICurrentUserService>();
+        current.SetupGet(x => x.IsAuthenticated).Returns(true);
+        current.SetupGet(x => x.UserId).Returns("2");
+        var handler = new GetMaterialsQueryHandler(context.Object, current.Object);
+
+        var result = await handler.Handle(new(10, 1, 20, " HOPE SCHOOL ", 1), default);
+        var wrongSkill = await handler.Handle(new(10, 1, 20, "hope", 2), default);
+
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal(1, Assert.Single(result.Items).Id);
+        Assert.Equal(0, wrongSkill.TotalCount);
+        Assert.Empty(wrongSkill.Items);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void GetMaterials_InvalidSkill_Rejects(int skillId)
+    {
+        Assert.False(new GetMaterialsQueryValidator().Validate(new GetMaterialsQuery(10, SkillAreaId: skillId)).IsValid);
+    }
+
     private static void AttachToClass(Material material, Class classEntity)
     {
         var session = new Session { Id = classEntity.Id, ClassId = classEntity.Id, Class = classEntity };

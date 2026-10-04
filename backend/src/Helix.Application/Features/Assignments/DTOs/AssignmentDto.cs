@@ -23,4 +23,8 @@ public record AssignmentDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     SubmissionDto? CurrentSubmission = null,
-    bool HasInteractiveExercise = false);
+    bool HasInteractiveExercise = false,
+    long? SessionId = null,
+    string? SessionTitle = null,
+    int? SubmissionCount = null,
+    int? PendingGradingCount = null);

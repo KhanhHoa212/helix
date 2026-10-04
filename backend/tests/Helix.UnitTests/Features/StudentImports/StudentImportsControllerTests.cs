@@ -25,7 +25,7 @@ public class StudentImportsControllerTests
         file.SetupGet(upload => upload.Length).Returns(size);
 
         await Assert.ThrowsAsync<ValidationException>(() => new StudentImportsController(sender.Object)
-            .ValidateFile(file.Object, CancellationToken.None));
+            .ValidateFile(new ValidateStudentImportFileRequest { File = file.Object }, CancellationToken.None));
 
         sender.VerifyNoOtherCalls();
         file.Verify(upload => upload.OpenReadStream(), Times.Never);
@@ -57,9 +57,19 @@ public class StudentImportsControllerTests
         file.SetupGet(upload => upload.Length).Returns(size);
         file.Setup(upload => upload.OpenReadStream()).Returns(new MemoryStream([1]));
 
-        var result = await new StudentImportsController(sender.Object).ValidateFile(file.Object, CancellationToken.None);
+        var result = await new StudentImportsController(sender.Object).ValidateFile(
+            new ValidateStudentImportFileRequest { File = file.Object }, CancellationToken.None);
 
         Assert.Same(preview, Assert.IsType<OkObjectResult>(result).Value);
+    }
+
+    [Fact]
+    public async Task ValidateFile_EmptyForm_ReturnsValidationError()
+    {
+        var sender = new Mock<ISender>(MockBehavior.Strict);
+        await Assert.ThrowsAsync<ValidationException>(() => new StudentImportsController(sender.Object)
+            .ValidateFile(new ValidateStudentImportFileRequest(), CancellationToken.None));
+        sender.VerifyNoOtherCalls();
     }
 
     [Fact]

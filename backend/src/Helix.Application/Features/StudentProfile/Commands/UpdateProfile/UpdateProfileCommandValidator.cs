@@ -8,11 +8,6 @@ public class UpdateProfileCommandValidator : AbstractValidator<UpdateProfileComm
 {
     public UpdateProfileCommandValidator()
     {
-        RuleFor(x => x.PreferredSchedule)
-            .NotEmpty().WithMessage("Preferred schedule is required.")
-            .Must(BeValidScheduleSelection)
-            .WithMessage("Preferred schedule contains unknown schedule values. Fetch valid options from GET /api/lookups/schedule-options.");
-
         RuleFor(x => x.LearningGoals)
             .MaximumLength(1000).WithMessage("Learning goals must not exceed 1000 characters.");
 
@@ -27,16 +22,9 @@ public class UpdateProfileCommandValidator : AbstractValidator<UpdateProfileComm
             .WithMessage("Target skills must be a JSON array of skill IDs (e.g. [1,2]) or skill names with 1-10 items. Skill existence is verified against skill_areas.");
 
         RuleFor(x => x.DeviceAvailability)
-            .NotEmpty().WithMessage("Device availability is required.")
             .Must(BeValidDeviceSelection)
+            .When(x => !string.IsNullOrWhiteSpace(x.DeviceAvailability))
             .WithMessage("Device availability contains unknown values. Fetch valid options from GET /api/lookups/device-options.");
-    }
-
-    private static bool BeValidScheduleSelection(string? raw)
-    {
-        return TryParseStringArray(raw, out var items)
-            && items.Count is >= 1 and <= 10
-            && items.All(x => LearningProfileLookups.ScheduleValues.Contains(x));
     }
 
     private static bool BeValidDeviceSelection(string? raw)

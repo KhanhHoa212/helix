@@ -8,6 +8,10 @@
     "npm": ">=9"
   },
   "scripts": {
+    "postinstall": "node scripts/braces-security-patch.mjs",
+    "predev": "node scripts/braces-security-patch.mjs --check",
+    "prebuild": "node scripts/braces-security-patch.mjs --check",
+    "test:security": "node scripts/braces-security-patch.mjs --check && node --test scripts/braces-security.test.mjs",
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
@@ -27,7 +31,7 @@
     "test:visual:capture": "node scripts/browser-audit.mjs --visual-capture",
     "test:visual": "node scripts/browser-audit.mjs --visual-compare",
     "test:header": "node scripts/header-regression.mjs compare",
-    "test": "npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e"
+    "test": "npm run test:security && npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
@@ -64,7 +68,6 @@
     "pngjs": "7.0.0",
     "postcss": "8.5.28",
     "prettier": "3.6.2",
-    "shadcn": "^4.21.0",
     "tailwindcss": "3.4.19",
     "tailwindcss-animate": "^1.0.7",
     "typescript": "^6.0.3",

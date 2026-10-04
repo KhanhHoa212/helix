@@ -19,13 +19,13 @@ public class ExercisesController(IMediator mediator) : BaseApiController
         Ok(await mediator.Send(new GetExerciseReviewQuery(assignmentId), cancellationToken));
 
     [HttpPost("import")]
+    [Consumes("multipart/form-data")]
     [RequestSizeLimit(54 * 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = 54 * 1024 * 1024)]
-    public async Task<IActionResult> Import(long assignmentId, [FromForm] IFormFile file,
-        [FromForm] DateTimeOffset? expectedUpdatedAt, CancellationToken cancellationToken)
+    public async Task<IActionResult> Import(long assignmentId, [FromForm] ImportExerciseFileRequest request, CancellationToken cancellationToken)
     {
-        await using var stream = file.OpenReadStream();
-        await mediator.Send(new ImportExerciseCommand(assignmentId, file.FileName, file.Length, stream, expectedUpdatedAt), cancellationToken);
+        await using var stream = request.File.OpenReadStream();
+        await mediator.Send(new ImportExerciseCommand(assignmentId, request.File.FileName, request.File.Length, stream, request.ExpectedUpdatedAt), cancellationToken);
         return Accepted();
     }
 
@@ -45,3 +45,9 @@ public class ExercisesController(IMediator mediator) : BaseApiController
     }
 }
 public record SaveExerciseRequest(DateTimeOffset ExpectedUpdatedAt, ExerciseDraftDto Draft, bool Approve);
+
+public class ImportExerciseFileRequest
+{
+    public IFormFile File { get; set; } = null!;
+    public DateTimeOffset? ExpectedUpdatedAt { get; set; }
+}

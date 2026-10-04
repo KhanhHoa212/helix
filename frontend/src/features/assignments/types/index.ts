@@ -30,8 +30,12 @@ export interface Assignment {
   maxSubmissionFiles: number;
   createdAt: string;
   updatedAt: string;
+  sessionId?: number | null;
+  sessionTitle?: string | null;
   currentSubmission?: AssignmentSubmission | null;
   hasInteractiveExercise?: boolean;
+  submissionCount?: number;
+  pendingGradingCount?: number;
 }
 
 export interface AssignmentSubmission {
@@ -60,6 +64,8 @@ export interface AssignmentListParams extends PaginationParams {
   assignmentId?: number;
   classId?: number;
   status?: AssignmentStatus | "";
+  sessionId?: number;
+  unassignedOnly?: boolean;
 }
 
 export interface AssignmentOption {
@@ -92,4 +98,6 @@ export interface AssignmentInput {
   maxResubmissionCount: number;
   maxSubmissionFiles: number;
   expectedUpdatedAt?: string;
+  sessionId?: number | null;
+  clearSession?: boolean;
 }

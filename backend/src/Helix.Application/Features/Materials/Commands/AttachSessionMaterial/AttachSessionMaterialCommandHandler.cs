@@ -46,42 +46,46 @@ public class AttachSessionMaterialCommandHandler : IRequestHandler<AttachSession
         var material = await _context.Materials.AsNoTracking()
             .Include(item => item.SkillArea)
             .SingleOrDefaultAsync(
-                item => item.Id == request.MaterialId && item.UploadedBy == actor.Id,
+                item => item.Id == request.MaterialId && (item.UploadedBy == actor.Id || item.LibraryOwnerId == 0),
                 cancellationToken);
         if (material is null)
         {
             throw new NotFoundException(nameof(Material), request.MaterialId);
         }
 
-        var exists = await _context.SessionMaterials.AsNoTracking().AnyAsync(
-            item => item.SessionId == request.SessionId && item.MaterialId == request.MaterialId,
-            cancellationToken);
-        if (exists)
+        SessionMaterialDto? result = null;
+        async Task AttachAsync(CancellationToken token)
         {
-            throw new ConflictException("The material is already attached to this session.");
-        }
+            if (!await _context.Materials.AsNoTracking().AnyAsync(x => x.Id == material.Id, token))
+                throw new NotFoundException(nameof(Material), request.MaterialId);
+            var exists = await _context.SessionMaterials.AsNoTracking().AnyAsync(
+                item => item.SessionId == request.SessionId && item.MaterialId == request.MaterialId,
+                token);
+            if (exists)
+            {
+                throw new ConflictException("The material is already attached to this session.");
+            }
 
-        var link = new SessionMaterial
-        {
-            SessionId = request.SessionId,
-            MaterialId = request.MaterialId,
-            DisplayOrder = request.DisplayOrder,
-            AttachedBy = actor.Id
-        };
-        _context.SessionMaterials.Add(link);
-        try
-        {
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception)
-        {
-            throw new ConflictException("The material was already attached by another request.", exception);
-        }
+            var link = new SessionMaterial
+            {
+                SessionId = request.SessionId,
+                MaterialId = request.MaterialId,
+                DisplayOrder = request.DisplayOrder,
+                AttachedBy = actor.Id
+            };
+            _context.SessionMaterials.Add(link);
+            await _context.SaveChangesAsync(token);
 
-        var dto = new MaterialDto(
-            material.Id, material.Title, material.Description, material.FileType, material.FileSize,
-            material.SkillAreaId, material.SkillArea.Name, material.Level, material.ClassId!.Value,
-            material.UploadedBy, material.CreatedAt);
-        return new SessionMaterialDto(dto, link.DisplayOrder, link.AttachedAt);
+            var dto = new MaterialDto(
+                material.Id, material.Title, material.Description, material.FileType, material.FileSize,
+                material.SkillAreaId, material.SkillArea.Name, material.Level, material.ClassId,
+                material.UploadedBy, material.CreatedAt);
+            result = new SessionMaterialDto(dto, link.DisplayOrder, link.AttachedAt);
+        }
+        if (material.LibraryOwnerId.HasValue)
+            await _context.ExecuteMaterialLibraryAsync(material.LibraryOwnerId.Value, AttachAsync, cancellationToken);
+        else
+            await AttachAsync(cancellationToken);
+        return result!;
     }
 }

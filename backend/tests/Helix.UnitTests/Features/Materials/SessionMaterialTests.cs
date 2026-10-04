@@ -47,6 +47,18 @@ public class SessionMaterialTests
         Assert.Empty(fixture.Links);
     }
 
+    [Fact]
+    public async Task Attach_DatabaseFailure_IsNotMisreportedAsDuplicate()
+    {
+        var fixture = CreateFixture(materialClassId: 10);
+        var failure = new Microsoft.EntityFrameworkCore.DbUpdateException("Database unavailable");
+        fixture.Context.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(failure);
+
+        var error = await Record.ExceptionAsync(() => fixture.Handler.Handle(new(1, 7, 0), default));
+
+        Assert.Same(failure, error);
+    }
+
     private static Fixture CreateFixture(long materialClassId, long materialOwnerId = 2)
     {
         var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
@@ -76,9 +88,10 @@ public class SessionMaterialTests
         currentUser.SetupGet(item => item.UserId).Returns(mentor.Id.ToString());
 
         return new Fixture(
+            context,
             links,
             new AttachSessionMaterialCommandHandler(context.Object, currentUser.Object));
     }
 
-    private sealed record Fixture(IList<SessionMaterial> Links, AttachSessionMaterialCommandHandler Handler);
+    private sealed record Fixture(Mock<IApplicationDbContext> Context, IList<SessionMaterial> Links, AttachSessionMaterialCommandHandler Handler);
 }

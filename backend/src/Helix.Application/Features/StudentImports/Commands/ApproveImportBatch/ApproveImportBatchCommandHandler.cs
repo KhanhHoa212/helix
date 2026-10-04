@@ -27,7 +27,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
     public ApproveImportBatchCommandHandler(
         IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock,
         IAuditScope auditScope, IAppUrlService urlService, IOutboxEmailProcessor outboxProcessor,
-        ILogger<ApproveImportBatchCommandHandler>? logger = null)
+        ILogger<ApproveImportBatchCommandHandler> logger)
     {
         _context = context;
         _currentUser = currentUser;
@@ -35,7 +35,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
         _auditScope = auditScope;
         _urlService = urlService;
         _outboxProcessor = outboxProcessor;
-        _logger = logger ?? NullLogger<ApproveImportBatchCommandHandler>.Instance;
+        _logger = logger;
     }
 
     public async Task<ImportBatchDetailDto> Handle(ApproveImportBatchCommand request, CancellationToken cancellationToken)

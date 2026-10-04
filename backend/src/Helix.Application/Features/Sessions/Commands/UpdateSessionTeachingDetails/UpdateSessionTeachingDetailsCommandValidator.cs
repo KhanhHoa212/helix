@@ -12,6 +12,7 @@ public class UpdateSessionTeachingDetailsCommandValidator : AbstractValidator<Up
             .WithMessage("Meeting link must be a valid HTTPS URL.");
         RuleFor(command => command.RecordingLink).MaximumLength(500).Must(BeOptionalHttpsUrl)
             .WithMessage("Recording link must be a valid HTTPS URL.");
+        RuleFor(command => command.Title).MaximumLength(255);
     }
 
     private static bool BeOptionalHttpsUrl(string? value) =>

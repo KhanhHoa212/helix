@@ -125,7 +125,6 @@ async function mockApi(page, role, authenticated = true) {
         json: {
           id: 1,
           studentId: 1,
-          preferredSchedule: '["Evening"]',
           learningGoals: "",
           selfAssessedLevel: "Beginner",
           targetSkills: "[1]",

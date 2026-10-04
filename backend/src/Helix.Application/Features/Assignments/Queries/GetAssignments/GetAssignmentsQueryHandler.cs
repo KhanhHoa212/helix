@@ -49,6 +49,15 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
             query = query.Where(item => item.Id == request.AssignmentId.Value);
         }
 
+        if (request.SessionId.HasValue)
+        {
+            query = query.Where(item => item.SessionId == request.SessionId.Value);
+        }
+        else if (request.UnassignedOnly)
+        {
+            query = query.Where(item => item.SessionId == null);
+        }
+
         if (request.Status.HasValue)
         {
             query = request.Status.Value switch
@@ -90,7 +99,24 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
             query = categorized.Select(x => x.Assignment);
         }
         else if (request.SubmissionState is not (null or "" or "all"))
+        {
             throw new ForbiddenAccessException("Submission-state filtering is available only for students.");
+        }
+        else if (actor.Role != UserRole.Student)
+        {
+            var all = await query.CountAsync(cancellationToken);
+            var assignmentIdQuery = query.Select(a => a.Id);
+            var pendingGrading = await _context.Submissions
+                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status == SubmissionStatus.Submitted)
+                .CountAsync(cancellationToken);
+            var graded = await _context.Submissions
+                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status == SubmissionStatus.Returned)
+                .CountAsync(cancellationToken);
+            var submitted = await _context.Submissions
+                .Where(s => assignmentIdQuery.Contains(s.AssignmentId))
+                .CountAsync(cancellationToken);
+            counts = new(all, pendingGrading, submitted, graded);
+        }
 
         var totalCount = await query.CountAsync(cancellationToken);
         var rows = await query
@@ -98,10 +124,10 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
             .ThenBy(item => item.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(item => new { Assignment = item, ClassName = item.Class.Name, SkillName = item.SkillArea.Name, HasExercise = item.Exercise != null })
+            .Select(item => new { Assignment = item, ClassName = item.Class.Name, SkillName = item.SkillArea.Name, HasExercise = item.Exercise != null, SessionTitle = item.Session != null ? item.Session.Title : null })
             .ToListAsync(cancellationToken);
         var items = rows
-            .Select(row => AssignmentMapping.ToDto(row.Assignment, row.ClassName, row.SkillName, now) with { HasInteractiveExercise = row.HasExercise })
+            .Select(row => AssignmentMapping.ToDto(row.Assignment, row.ClassName, row.SkillName, now, row.SessionTitle) with { HasInteractiveExercise = row.HasExercise })
             .ToList();
 
         if (actor.Role == UserRole.Student && items.Count > 0)
@@ -137,6 +163,34 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
             items = items.Select(item => item with
             {
                 CurrentSubmission = latestByAssignment.GetValueOrDefault(item.Id)
+            }).ToList();
+        }
+        else if (actor.Role != UserRole.Student && items.Count > 0)
+        {
+            var assignmentIds = items.Select(item => item.Id).ToList();
+            var submissionStats = await _context.Submissions.AsNoTracking()
+                .Where(item => assignmentIds.Contains(item.AssignmentId))
+                .GroupBy(item => item.AssignmentId)
+                .Select(group => new
+                {
+                    AssignmentId = group.Key,
+                    TotalCount = group.Count(),
+                    PendingGrading = group.Count(s => s.Status == SubmissionStatus.Submitted)
+                })
+                .ToListAsync(cancellationToken);
+
+            var statsMap = submissionStats.ToDictionary(s => s.AssignmentId);
+            items = items.Select(item =>
+            {
+                if (statsMap.TryGetValue(item.Id, out var stat))
+                {
+                    return item with
+                    {
+                        SubmissionCount = stat.TotalCount,
+                        PendingGradingCount = stat.PendingGrading
+                    };
+                }
+                return item with { SubmissionCount = 0, PendingGradingCount = 0 };
             }).ToList();
         }
 

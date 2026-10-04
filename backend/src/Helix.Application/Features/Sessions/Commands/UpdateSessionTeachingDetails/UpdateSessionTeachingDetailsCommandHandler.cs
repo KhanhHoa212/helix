@@ -49,6 +49,7 @@ public class UpdateSessionTeachingDetailsCommandHandler : IRequestHandler<Update
         session.MeetingLink = Normalize(request.MeetingLink);
         session.RecordingLink = Normalize(request.RecordingLink);
         session.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+        session.Title = Normalize(request.Title);
 
         try
         {
@@ -62,7 +63,8 @@ public class UpdateSessionTeachingDetailsCommandHandler : IRequestHandler<Update
         return new SessionDto(
             session.Id, session.ClassId, session.Class.Name, session.MentorId, session.Mentor.FullName,
             session.SessionDate, session.StartTime, session.EndTime, session.Status,
-            session.MeetingLink, session.RecordingLink, session.Notes, session.CreatedAt, session.UpdatedAt);
+            session.MeetingLink, session.RecordingLink, session.Notes, session.CreatedAt, session.UpdatedAt,
+            session.Title);
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

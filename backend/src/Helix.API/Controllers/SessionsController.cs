@@ -82,7 +82,7 @@ public class SessionsController : BaseApiController
         CancellationToken cancellationToken)
     {
         var command = new UpdateSessionTeachingDetailsCommand(
-            sessionId, request.MeetingLink, request.RecordingLink, request.Notes, request.ExpectedUpdatedAt);
+            sessionId, request.MeetingLink, request.RecordingLink, request.Notes, request.ExpectedUpdatedAt, request.Title);
         return Ok(await _mediator.Send(command, cancellationToken));
     }
 
@@ -145,7 +145,8 @@ public record UpdateSessionTeachingDetailsRequest(
     string? MeetingLink,
     string? RecordingLink,
     string? Notes,
-    DateTimeOffset ExpectedUpdatedAt);
+    DateTimeOffset ExpectedUpdatedAt,
+    string? Title = null);
 
 public record ChangeSessionStatusRequest(DateTimeOffset ExpectedUpdatedAt);
 public record AttachSessionMaterialRequest(short DisplayOrder = 0);

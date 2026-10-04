@@ -15,4 +15,6 @@ public record UpdateAssignmentCommand(
     bool AllowResubmission,
     short MaxResubmissionCount,
     short MaxSubmissionFiles,
-    DateTimeOffset ExpectedUpdatedAt) : IRequest<AssignmentDto>;
+    DateTimeOffset ExpectedUpdatedAt,
+    long? SessionId = null,
+    bool ClearSession = false) : IRequest<AssignmentDto>;

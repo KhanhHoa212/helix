@@ -1,0 +1,433 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  FileText,
+  Folder,
+  FolderPlus,
+  Pencil,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button, Field, Modal } from "@/components/ui";
+import Pagination from "@/components/common/Pagination";
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonState,
+} from "@/components/common/AsyncStates";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { materialsApi } from "@/features/materials/api/materialsApi";
+import type { Material, MaterialFolder } from "@/features/materials/types";
+import { useApiResource } from "@/shared/hooks/useApiResource";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { cn } from "@/shared/utils/cn";
+import { MaterialLibraryUploadDialog } from "@/features/materials/components/MaterialLibraryUploadDialog";
+
+export interface LibrarySelection {
+  materialIds: number[];
+  folderIds: number[];
+}
+
+interface MaterialLibraryBrowserProps {
+  shared: boolean;
+  ownerId: number;
+  canManage?: boolean;
+  selection?: LibrarySelection;
+  onSelectionChange?: (selection: LibrarySelection) => void;
+}
+
+export function MaterialLibraryBrowser({
+  shared,
+  ownerId,
+  canManage = false,
+  selection,
+  onSelectionChange,
+}: MaterialLibraryBrowserProps) {
+  const queryClient = useQueryClient();
+  const [folderId, setFolderId] = useState<number | null>(null);
+  const [folderPage, setFolderPage] = useState(1);
+  const [filePage, setFilePage] = useState(1);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [editing, setEditing] = useState<MaterialFolder | "new" | null>(null);
+  const [name, setName] = useState("");
+  const [removing, setRemoving] = useState<{
+    kind: "folder" | "file";
+    id: number;
+    name: string;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const resource = useApiResource(
+    (signal) =>
+      materialsApi.library(
+        { shared, folderId, folderPage, filePage, pageSize: 20 },
+        { signal },
+      ),
+    [],
+    {
+      queryKey: [
+        "material-library",
+        ownerId,
+        shared,
+        folderId,
+        folderPage,
+        filePage,
+      ],
+    },
+  );
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: ["material-library", ownerId] });
+  const navigate = (id: number | null) => {
+    setFolderId(id);
+    setFolderPage(1);
+    setFilePage(1);
+  };
+  const toggle = (kind: keyof LibrarySelection, id: number) => {
+    if (!selection || !onSelectionChange) return;
+    const current = selection[kind];
+    onSelectionChange({
+      ...selection,
+      [kind]: current.includes(id)
+        ? current.filter((value) => value !== id)
+        : [...current, id],
+    });
+  };
+  const startEdit = (folder: MaterialFolder | "new") => {
+    setEditing(folder);
+    setName(folder === "new" ? "" : folder.name);
+    setError(null);
+  };
+  const saveFolder = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editing || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await materialsApi.saveFolder({
+        name: name.trim(),
+        shared,
+        parentId: editing === "new" ? folderId : editing.parentId,
+        id: editing === "new" ? undefined : editing.id,
+      });
+      setEditing(null);
+      await refresh();
+      toast.success("Folder saved.");
+    } catch (cause) {
+      setError(normalizeApiError(cause).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!removing || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (removing.kind === "folder")
+        await materialsApi.deleteFolder(removing.id, shared);
+      else await materialsApi.delete(removing.id);
+      setRemoving(null);
+      await refresh();
+      toast.success("Deleted.");
+    } catch (cause) {
+      setError(normalizeApiError(cause).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openFile = async (file: Material) => {
+    // Open synchronously so browsers do not block a tab after the API response.
+    const tab = window.open("about:blank", "_blank");
+    if (tab) tab.opener = null;
+    try {
+      const { url } = await materialsApi.access(file.id);
+      if (tab) tab.location.replace(url);
+      else toast.error("Allow pop-ups to open this file.");
+    } catch (cause) {
+      tab?.close();
+      toast.error(normalizeApiError(cause).message);
+    }
+  };
+  const data = resource.data;
+  const currentFolder = data?.breadcrumbs.at(-1);
+  const selectButton = (
+    kind: keyof LibrarySelection,
+    id: number,
+    label: string,
+  ) =>
+    selection && (
+      <button
+        type="button"
+        aria-label={`Select ${label}`}
+        aria-pressed={selection[kind].includes(id)}
+        onClick={() => toggle(kind, id)}
+        className={cn(
+          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line transition-colors",
+          selection[kind].includes(id)
+            ? "bg-brand-700 text-white"
+            : "bg-surface text-ink-muted hover:bg-surface-muted",
+        )}
+      >
+        <Check
+          className={cn(
+            "h-4 w-4",
+            !selection[kind].includes(id) && "opacity-20",
+          )}
+          aria-hidden
+        />
+      </button>
+    );
+  return (
+    <div className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {folderId !== null && (
+            <Button
+              variant="secondary"
+              icon={ArrowLeft}
+              onClick={() => navigate(currentFolder?.parentId ?? null)}
+            >
+              Back
+            </Button>
+          )}
+          <h2 className="min-w-0 break-words text-base font-semibold text-ink">
+            {currentFolder?.name ?? (shared ? "Shared library" : "My library")}
+          </h2>
+        </div>
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              icon={FolderPlus}
+              onClick={() => startEdit("new")}
+            >
+              New folder
+            </Button>
+            <Button icon={Upload} onClick={() => setUploadOpen(true)}>
+              Upload file
+            </Button>
+          </div>
+        )}
+      </div>
+      {folderId !== null && (
+        <Button variant="ghost" onClick={() => navigate(null)}>
+          All folders
+        </Button>
+      )}
+      {resource.error ? (
+        <ErrorState error={resource.error} onRetry={resource.reload} />
+      ) : resource.loading ? (
+        <SkeletonState rows={3} />
+      ) : (
+        data && (
+          <div
+            className="overflow-hidden rounded-xl border border-line bg-surface"
+            aria-busy={resource.refreshing}
+          >
+            {!data.folders.totalCount && !data.files.totalCount && (
+              <EmptyState
+                title="This folder is empty"
+                description={
+                  canManage
+                    ? "Upload a file or create a folder to get started."
+                    : "No materials have been added here yet."
+                }
+              />
+            )}
+            {data.folders.totalCount > 0 && (
+              <section aria-label="Folders">
+                <ul className="divide-y divide-line">
+                  {data.folders.items.map((folder) => (
+                    <li
+                      key={folder.id}
+                      className="flex flex-wrap items-center gap-2 p-3 sm:px-4"
+                    >
+                      {selectButton(
+                        "folderIds",
+                        folder.id,
+                        `folder ${folder.name}`,
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => navigate(folder.id)}
+                        className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 text-left hover:bg-surface-muted"
+                      >
+                        <Folder
+                          className="h-5 w-5 shrink-0 text-brand-700"
+                          aria-hidden
+                        />
+                        <span className="min-w-0 flex-1 break-words text-sm font-medium">
+                          {folder.name}
+                        </span>
+                        <ChevronRight
+                          className="h-4 w-4 shrink-0 text-ink-muted"
+                          aria-hidden
+                        />
+                      </button>
+                      {canManage && (
+                        <div className="ml-auto flex w-full justify-end gap-1 sm:w-auto">
+                          <Button
+                            variant="ghost"
+                            icon={Pencil}
+                            aria-label={`Rename ${folder.name}`}
+                            onClick={() => startEdit(folder)}
+                          >
+                            Rename
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            icon={Trash2}
+                            aria-label={`Delete folder ${folder.name}`}
+                            className="bg-rose-50 text-rose-700 hover:bg-rose-100"
+                            onClick={() => {
+                              setError(null);
+                              setRemoving({
+                                kind: "folder",
+                                id: folder.id,
+                                name: folder.name,
+                              });
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <Pagination
+                  page={folderPage}
+                  totalPages={data.folders.totalPages}
+                  totalCount={data.folders.totalCount}
+                  pageSize={20}
+                  onChange={setFolderPage}
+                  hideOnSinglePage
+                />
+              </section>
+            )}
+            {data.files.totalCount > 0 && (
+              <section
+                aria-label="Files"
+                className="border-t border-line first:border-t-0"
+              >
+                <ul className="divide-y divide-line">
+                  {data.files.items.map((file) => (
+                    <li
+                      key={file.id}
+                      className="flex flex-wrap items-center gap-3 p-4"
+                    >
+                      {selectButton(
+                        "materialIds",
+                        file.id,
+                        `file ${file.title}`,
+                      )}
+                      <FileText
+                        className="h-5 w-5 shrink-0 text-ink-muted"
+                        aria-hidden
+                      />
+                      <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => void openFile(file)}
+                          className="min-h-10 break-words text-left text-sm font-medium text-brand-700 hover:underline"
+                        >
+                          {file.title}
+                        </button>
+                        <p className="text-xs text-ink-muted">
+                          {file.fileType} · {file.skillAreaName}
+                        </p>
+                      </div>
+                      {canManage && (
+                        <Button
+                          variant="ghost"
+                          icon={Trash2}
+                          aria-label={`Delete file ${file.title}`}
+                          className="bg-rose-50 text-rose-700 hover:bg-rose-100"
+                          onClick={() => {
+                            setError(null);
+                            setRemoving({
+                              kind: "file",
+                              id: file.id,
+                              name: file.title,
+                            });
+                          }}
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <Pagination
+                  page={filePage}
+                  totalPages={data.files.totalPages}
+                  totalCount={data.files.totalCount}
+                  pageSize={20}
+                  onChange={setFilePage}
+                  hideOnSinglePage
+                />
+              </section>
+            )}
+          </div>
+        )
+      )}
+      <Modal
+        open={editing !== null}
+        title={editing === "new" ? "New folder" : "Rename folder"}
+        onClose={busy ? undefined : () => setEditing(null)}
+        size="sm"
+      >
+        <form onSubmit={saveFolder} className="space-y-4">
+          <Field label="Folder name" required error={error ?? ""}>
+            <input
+              autoFocus
+              required
+              maxLength={255}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-base md:h-10 md:text-sm"
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setEditing(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy || !name.trim()}>
+              {busy ? "Saving…" : "Save folder"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+      {uploadOpen && (
+        <MaterialLibraryUploadDialog
+          shared={shared}
+          folderId={folderId}
+          onClose={() => setUploadOpen(false)}
+          onUploaded={() => {
+            setUploadOpen(false);
+            void refresh();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={removing !== null}
+        title={`Delete ${removing?.kind ?? "item"}?`}
+        description={removing?.name}
+        helpText="This cannot be undone. Files used by a class or session must be detached first."
+        confirmLabel="Delete"
+        error={error}
+        busy={busy}
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => void remove()}
+      />
+    </div>
+  );
+}

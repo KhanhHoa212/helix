@@ -32,7 +32,12 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
                 item.FileType,
                 item.FileUrl,
                 item.UploadedBy,
-                StudentCanAccess = item.SessionMaterials.Any(link =>
+                item.LibraryOwnerId,
+                MentorCanAccess = item.Class != null && item.Class.MentorId == actor.Id
+                    || item.ClassMaterials.Any(link => link.Class.MentorId == actor.Id)
+                    || item.SessionMaterials.Any(link => link.Session.MentorId == actor.Id),
+                StudentCanAccess = item.ClassMaterials.Any(link => link.Class.Enrollments.Any(enrollment =>
+                    enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)) || item.SessionMaterials.Any(link =>
                     link.Session.Class.Enrollments.Any(enrollment =>
                         enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active))
             })
@@ -43,7 +48,9 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
             throw new NotFoundException(nameof(Material), request.MaterialId);
         }
 
-        var authorized = actor.Role == UserRole.Mentor && material.UploadedBy == actor.Id
+        var authorized = actor.Role == UserRole.Mentor
+                && (material.UploadedBy == actor.Id || material.LibraryOwnerId == 0 || material.MentorCanAccess)
+            || actor.Role == UserRole.Coordinator && material.LibraryOwnerId == 0
             || actor.Role == UserRole.Student && material.StudentCanAccess;
 
         if (!authorized)

@@ -43,7 +43,20 @@ public class MaterialAccessTests
             It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    private static Fixture CreateFixture(long ownerId)
+    [Theory]
+    [InlineData("legacy")]
+    [InlineData("class")]
+    [InlineData("session")]
+    public async Task Handle_AssignedMentorDidNotUploadMaterial_CanReadLinkedFile(string scope)
+    {
+        var fixture = CreateFixture(ownerId: 8, assignedScope: scope);
+
+        var result = await fixture.Handler.Handle(new GetMaterialAccessUrlQuery(7), default);
+
+        Assert.Equal("https://signed.example/lesson", result);
+    }
+
+    private static Fixture CreateFixture(long ownerId, string? assignedScope = null)
     {
         var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
         var material = new Material
@@ -55,6 +68,13 @@ public class MaterialAccessTests
             UploadedBy = ownerId,
             SessionMaterials = []
         };
+        if (assignedScope == "legacy")
+            material.Class = new Class { Id = 10, MentorId = 2 };
+        if (assignedScope == "class")
+            material.ClassMaterials.Add(new ClassMaterial { Class = new Class { Id = 10, MentorId = 2 } });
+        if (assignedScope == "session")
+            material.SessionMaterials.Add(new SessionMaterial
+                { Session = new Session { MentorId = 2, Class = new Class() } });
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(item => item.Users)
             .Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);

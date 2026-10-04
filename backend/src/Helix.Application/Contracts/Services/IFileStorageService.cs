@@ -39,6 +39,18 @@ public interface IFileStorageService
     Task<bool> DeleteFileAsync(string fileUrl, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Generates a unique target storage key for an intended upload or copy.
+    /// </summary>
+    string GenerateStorageKey(string fileName);
+
+    /// <summary>
+    /// Uploads to a previously generated, durably journaled key. Used by material
+    /// uploads so a lost storage response can still be reconciled safely.
+    /// </summary>
+    Task<string> UploadFileAtKeyAsync(Stream fileStream, string fileName, string contentType,
+        string storageKey, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Mints a short-lived read URL for a private object.
     /// Default expiry is 15 minutes. The caller MUST authorize first.
     /// </summary>

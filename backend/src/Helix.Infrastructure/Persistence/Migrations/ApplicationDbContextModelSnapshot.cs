@@ -22,6 +22,76 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Helix.Domain.Entities.AssetOperationLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("EntityId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("entity_type");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("text")
+                        .HasColumnName("error_message");
+
+                    b.Property<string>("OperationType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("operation_type");
+
+                    b.Property<int>("RetryCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("retry_count");
+
+                    b.Property<string>("SourceKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("source_key");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TargetKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("target_key");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("idx_asset_operation_logs_status");
+
+                    b.ToTable("asset_operation_logs", (string)null);
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Assessment", b =>
                 {
                     b.Property<long>("Id")
@@ -422,6 +492,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deadline");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("idempotency_key");
+
                     b.Property<string>("Instructions")
                         .HasColumnType("text")
                         .HasColumnName("instructions");
@@ -451,6 +526,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("smallint")
                         .HasDefaultValue((short)1)
                         .HasColumnName("max_submission_files");
+
+                    b.Property<long?>("SessionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("session_id");
 
                     b.Property<int>("SkillAreaId")
                         .HasColumnType("integer")
@@ -484,7 +563,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("Deadline")
                         .HasDatabaseName("idx_assignments_deadline");
 
+                    b.HasIndex("SessionId");
+
                     b.HasIndex("SkillAreaId");
+
+                    b.HasIndex("ClassId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("idx_assignments_class_idempotency")
+                        .HasFilter("idempotency_key IS NOT NULL");
+
+                    b.HasIndex("ClassId", "SessionId")
+                        .HasDatabaseName("idx_assignments_class_session");
 
                     b.HasIndex("ClassId", "Status")
                         .HasDatabaseName("idx_assignments_class_status");
@@ -947,6 +1036,33 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ClassMaterial", b =>
+                {
+                    b.Property<long>("ClassId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("class_id");
+
+                    b.Property<long>("MaterialId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("material_id");
+
+                    b.Property<DateTimeOffset>("AttachedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("attached_at");
+
+                    b.Property<long>("AttachedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("attached_by");
+
+                    b.HasKey("ClassId", "MaterialId");
+
+                    b.HasIndex("AttachedBy");
+
+                    b.HasIndex("MaterialId");
+
+                    b.ToTable("class_materials", (string)null);
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Course", b =>
                 {
                     b.Property<long>("Id")
@@ -1109,6 +1225,97 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("uq_exercise_response_draft_student");
 
                     b.ToTable("exercise_response_drafts", (string)null);
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.ExerciseTemplate", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DraftJson")
+                        .HasColumnType("text")
+                        .HasColumnName("draft_json");
+
+                    b.Property<string>("Failure")
+                        .HasColumnType("text")
+                        .HasColumnName("failure");
+
+                    b.Property<long>("OwnerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("PagesJson")
+                        .HasColumnType("text")
+                        .HasColumnName("pages_json");
+
+                    b.Property<DateTimeOffset?>("ProcessingStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processing_started_at");
+
+                    b.Property<string>("QuestionImagesJson")
+                        .HasColumnType("text")
+                        .HasColumnName("question_images_json");
+
+                    b.Property<int>("SchemaVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("schema_version");
+
+                    b.Property<int>("SkillAreaId")
+                        .HasColumnType("integer")
+                        .HasColumnName("skill_area_id");
+
+                    b.Property<string>("SourceKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("source_key");
+
+                    b.Property<string>("SourceName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("source_name");
+
+                    b.Property<string>("SourceSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_sha256");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("draft")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("idx_exercise_templates_owner");
+
+                    b.HasIndex("SkillAreaId");
+
+                    b.ToTable("exercise_templates", (string)null);
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Grade", b =>
@@ -1442,6 +1649,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("class_id");
 
+                    b.Property<string>("ContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -1468,6 +1680,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("file_url");
 
+                    b.Property<long?>("FolderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("folder_id");
+
                     b.Property<string>("Level")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1475,6 +1691,15 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("all")
                         .HasColumnName("level");
+
+                    b.Property<long?>("LibraryOwnerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("library_owner_id");
+
+                    b.Property<string>("NormalizedName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("normalized_name");
 
                     b.Property<int>("SkillAreaId")
                         .HasColumnType("integer")
@@ -1495,10 +1720,24 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClassId")
                         .HasDatabaseName("idx_materials_class");
 
+                    b.HasIndex("FolderId");
+
                     b.HasIndex("UploadedBy");
+
+                    b.HasIndex("LibraryOwnerId", "ContentHash")
+                        .IsUnique()
+                        .HasDatabaseName("uq_materials_library_hash")
+                        .HasFilter("content_hash IS NOT NULL AND library_owner_id IS NOT NULL");
 
                     b.HasIndex("SkillAreaId", "Level")
                         .HasDatabaseName("idx_materials_skill_level");
+
+                    b.HasIndex("LibraryOwnerId", "FolderId", "NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("uq_materials_library_name")
+                        .HasFilter("library_owner_id IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("LibraryOwnerId", "FolderId", "NormalizedName"), false);
 
                     b.ToTable("materials", null, t =>
                         {
@@ -1507,6 +1746,61 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_materials_file_type", "file_type IN ('pdf', 'docx', 'video', 'link')");
 
                             t.HasCheckConstraint("ck_materials_level", "level IN ('beginner', 'elementary', 'intermediate', 'all')");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.MaterialFolder", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("folder_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("CreatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_by");
+
+                    b.Property<long>("LibraryOwnerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("library_owner_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<long?>("ParentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("parent_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("LibraryOwnerId", "ParentId", "NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("uq_material_folders_name");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("LibraryOwnerId", "ParentId", "NormalizedName"), false);
+
+                    b.ToTable("material_folders", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_material_folders_owner", "library_owner_id >= 0");
                         });
                 });
 
@@ -2080,6 +2374,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("upcoming")
                         .HasColumnName("status");
 
+                    b.Property<string>("Title")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("title");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -2542,6 +2841,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Helix.Domain.Entities.Session", "Session")
+                        .WithMany("Assignments")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Helix.Domain.Entities.SkillArea", "SkillArea")
                         .WithMany("Assignments")
                         .HasForeignKey("SkillAreaId")
@@ -2551,6 +2855,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Class");
 
                     b.Navigation("Creator");
+
+                    b.Navigation("Session");
 
                     b.Navigation("SkillArea");
                 });
@@ -2655,6 +2961,31 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Mentor");
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ClassMaterial", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("AttachedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.Class", "Class")
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.Material", "Material")
+                        .WithMany("ClassMaterials")
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Class");
+
+                    b.Navigation("Material");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Course", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.Program", "Program")
@@ -2705,6 +3036,25 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.ExerciseTemplate", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.SkillArea", "SkillArea")
+                        .WithMany()
+                        .HasForeignKey("SkillAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Owner");
+
+                    b.Navigation("SkillArea");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Grade", b =>
@@ -2799,6 +3149,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ClassId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Helix.Domain.Entities.MaterialFolder", "Folder")
+                        .WithMany()
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Helix.Domain.Entities.SkillArea", "SkillArea")
                         .WithMany("Materials")
                         .HasForeignKey("SkillAreaId")
@@ -2813,9 +3168,27 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.Navigation("Class");
 
+                    b.Navigation("Folder");
+
                     b.Navigation("SkillArea");
 
                     b.Navigation("Uploader");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.MaterialFolder", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.MaterialFolder", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Parent");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Notification", b =>
@@ -3035,6 +3408,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Helix.Domain.Entities.Material", b =>
                 {
+                    b.Navigation("ClassMaterials");
+
                     b.Navigation("SessionMaterials");
                 });
 
@@ -3059,6 +3434,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Helix.Domain.Entities.Session", b =>
                 {
+                    b.Navigation("Assignments");
+
                     b.Navigation("AttendanceRecords");
 
                     b.Navigation("SessionMaterials");

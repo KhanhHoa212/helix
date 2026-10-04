@@ -26,6 +26,13 @@ public class Material
 
     public long? ClassId { get; set; }
 
+    public long? FolderId { get; set; }
+    public long? LibraryOwnerId { get; set; }
+    public string? ContentHash { get; set; }
+    public string? NormalizedName { get; set; }
+    public virtual MaterialFolder? Folder { get; set; }
+    public virtual ICollection<ClassMaterial> ClassMaterials { get; set; } = new List<ClassMaterial>();
+
     public long UploadedBy { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

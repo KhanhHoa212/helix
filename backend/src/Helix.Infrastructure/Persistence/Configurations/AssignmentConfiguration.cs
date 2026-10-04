@@ -25,6 +25,7 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
             .UseIdentityAlwaysColumn();
 
         builder.Property(a => a.ClassId).HasColumnName("class_id").IsRequired();
+        builder.Property(a => a.SessionId).HasColumnName("session_id").IsRequired(false);
         builder.Property(a => a.Title).HasColumnName("title").IsRequired().HasMaxLength(255);
         builder.Property(a => a.Instructions).HasColumnName("instructions");
         builder.Property(a => a.SkillAreaId).HasColumnName("skill_area_id").IsRequired();
@@ -53,6 +54,9 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
         builder.Property(a => a.MaxResubmissionCount).HasColumnName("max_resubmission_count").HasDefaultValue((short)0);
         builder.Property(a => a.MaxSubmissionFiles).HasColumnName("max_submission_files").HasDefaultValue((short)1);
         builder.Property(a => a.CreatedBy).HasColumnName("created_by").IsRequired();
+        builder.Property(a => a.IdempotencyKey)
+            .HasColumnName("idempotency_key")
+            .HasMaxLength(128);
         builder.Property(a => a.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
         builder.Property(a => a.UpdatedAt)
             .HasColumnName("updated_at")
@@ -63,11 +67,21 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
             .IsConcurrencyToken();
 
         builder.HasIndex(a => new { a.ClassId, a.Status }).HasDatabaseName("idx_assignments_class_status");
+        builder.HasIndex(a => new { a.ClassId, a.SessionId }).HasDatabaseName("idx_assignments_class_session");
+        builder.HasIndex(a => new { a.ClassId, a.IdempotencyKey })
+            .HasDatabaseName("idx_assignments_class_idempotency")
+            .IsUnique()
+            .HasFilter("idempotency_key IS NOT NULL");
         builder.HasIndex(a => a.Deadline).HasDatabaseName("idx_assignments_deadline");
 
         builder.HasOne(a => a.Class)
             .WithMany(c => c.Assignments)
             .HasForeignKey(a => a.ClassId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(a => a.Session)
+            .WithMany(s => s.Assignments)
+            .HasForeignKey(a => a.SessionId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(a => a.SkillArea)

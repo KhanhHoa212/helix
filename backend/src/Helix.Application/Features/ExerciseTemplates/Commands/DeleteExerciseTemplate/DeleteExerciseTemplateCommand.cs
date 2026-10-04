@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -66,15 +67,18 @@ public class DeleteExerciseTemplateCommandHandler : IRequestHandler<DeleteExerci
                 var pages = ExerciseJson.Pages(template.PagesJson);
                 foreach (var page in pages)
                 {
+                    if (page is null)
+                        throw new JsonException("Stored page reference is null.");
                     if (!string.IsNullOrWhiteSpace(page.ImageKey))
                     {
                         keysToDelete.Add(page.ImageKey);
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
                 _logger.LogWarning(ex, "Failed to parse pages JSON for template {TemplateId} during deletion", template.Id);
+                throw new ConflictException("The template's stored file references are invalid. Repair them before deleting the template.", ex);
             }
         }
 
@@ -91,9 +95,10 @@ public class DeleteExerciseTemplateCommandHandler : IRequestHandler<DeleteExerci
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
                 _logger.LogWarning(ex, "Failed to parse question images JSON for template {TemplateId} during deletion", template.Id);
+                throw new ConflictException("The template's stored file references are invalid. Repair them before deleting the template.", ex);
             }
         }
 
@@ -127,6 +132,12 @@ public class DeleteExerciseTemplateCommandHandler : IRequestHandler<DeleteExerci
                         await _context.SaveChangesAsync(cancellationToken);
                     }
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The transaction already persisted the deletion queue. Leave it
+                // for the worker and stop cloud calls after cancellation.
+                throw;
             }
             catch (Exception ex)
             {

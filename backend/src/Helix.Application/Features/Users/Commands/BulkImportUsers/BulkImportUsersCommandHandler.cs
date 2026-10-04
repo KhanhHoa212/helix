@@ -24,20 +24,23 @@ public class BulkImportUsersCommandHandler
     private readonly IApplicationDbContext _context;
     private readonly IOutboxEmailProcessor _outboxProcessor;
     private readonly IAuditScope _auditScope;
-    private readonly ILogger<BulkImportUsersCommandHandler> _logger;
     private readonly IAppUrlService _appUrlService;
+    private readonly IDateTimeService _clock;
+    private readonly ILogger<BulkImportUsersCommandHandler> _logger;
 
     public BulkImportUsersCommandHandler(
         IApplicationDbContext context,
         IOutboxEmailProcessor outboxProcessor,
         IAuditScope auditScope,
         IAppUrlService appUrlService,
+        IDateTimeService clock,
         ILogger<BulkImportUsersCommandHandler> logger)
     {
         _context = context;
         _outboxProcessor = outboxProcessor;
         _auditScope = auditScope;
         _appUrlService = appUrlService;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -62,7 +65,7 @@ public class BulkImportUsersCommandHandler
 
         // ── Create user entities ──────────────────────────────────────
         var users = new List<User>(request.Rows.Count);
-        var now = DateTimeOffset.UtcNow;
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
 
         foreach (var row in request.Rows)
         {
@@ -101,9 +104,10 @@ public class BulkImportUsersCommandHandler
 
         _context.Users.AddRange(users);
         _context.OutboxEmailJobs.AddRange(outboxJobs);
-        await _context.SaveChangesAsync(cancellationToken);
 
-        // ── Enrich audit log ──────────────────────────────────────────
+        // ── Enrich audit log BEFORE SaveChanges ─────────────────────────
+        // AuditBehavior creates the audit row pre-handler; enrichment must happen
+        // before the single atomic SaveChanges so details are persisted.
         var auditEntityId = !string.IsNullOrWhiteSpace(request.FileName)
             ? request.FileName.Trim()
             : (users.Count > 0 ? $"Batch ({users.Count} students)" : "Import");
@@ -127,6 +131,8 @@ public class BulkImportUsersCommandHandler
         }
 
         _auditScope.Enrich(auditEntityId, details);
+
+        await _context.SaveChangesAsync(cancellationToken);
 
         // ── Trigger durable outbox email processor ─────────────────────
         if (outboxJobs.Count > 0)

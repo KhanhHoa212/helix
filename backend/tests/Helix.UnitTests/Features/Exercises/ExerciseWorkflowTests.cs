@@ -573,7 +573,7 @@ public class ExerciseWorkflowTests
         if (approved) f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with { Questions = [f.Question with { AcceptedAnswers = [] }] });
         var notifications = new List<Notification>();
         f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(notifications).Object);
-        await Assert.ThrowsAsync<ConflictException>(() => new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, Mock.Of<IMediator>())
+        await Assert.ThrowsAsync<ConflictException>(() => new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>())
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None));
         Assert.Equal(AssignmentStatus.Draft, f.Assignment.Status);
         Assert.Empty(notifications);
@@ -588,7 +588,7 @@ public class ExerciseWorkflowTests
         f.Assignment.SkillArea = new() { Name = "Reading" };
         var notifications = new List<Notification>();
         f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(notifications).Object);
-        await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, Mock.Of<IMediator>())
+        await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>())
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
         Assert.Equal(AssignmentStatus.Published, f.Assignment.Status);
         Assert.Equal(2, Assert.Single(notifications).UserId);
@@ -605,7 +605,7 @@ public class ExerciseWorkflowTests
         mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
             .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
 
-        await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object)
+        await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object, Mock.Of<INotificationRealtimeService>())
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
 
         Assert.Equal("approved", f.Exercise.Status);
@@ -628,7 +628,7 @@ public class ExerciseWorkflowTests
             .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
 
         await Assert.ThrowsAsync<ValidationException>(() =>
-            new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object)
+            new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object, Mock.Of<INotificationRealtimeService>())
                 .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None));
 
         Assert.Equal(AssignmentStatus.Draft, f.Assignment.Status);

@@ -51,7 +51,8 @@ public class GetSessionByIdQueryHandler : IRequestHandler<GetSessionByIdQuery, S
                     item.RecordingLink,
                     item.Notes,
                     item.CreatedAt,
-                    item.UpdatedAt),
+                    item.UpdatedAt,
+                    item.Title),
                 item.MentorId
             })
             .SingleOrDefaultAsync(cancellationToken);

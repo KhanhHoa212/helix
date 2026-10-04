@@ -24,5 +24,9 @@ public class UpdateAssignmentCommandValidator : AbstractValidator<UpdateAssignme
         RuleFor(command => command.AllowLateSubmission)
             .Equal(false)
             .WithMessage("Late submission is not supported. A mentor may reopen with a new deadline instead.");
+        RuleFor(command => command.SessionId).GreaterThan(0).When(command => command.SessionId.HasValue);
+        RuleFor(command => command)
+            .Must(command => !command.SessionId.HasValue || !command.ClearSession)
+            .WithMessage("Cannot specify both SessionId and ClearSession.");
     }
 }

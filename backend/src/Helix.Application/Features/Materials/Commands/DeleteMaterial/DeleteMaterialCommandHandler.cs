@@ -13,24 +13,21 @@ public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialComman
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
-    private readonly IFileStorageService _storage;
 
     public DeleteMaterialCommandHandler(
         IApplicationDbContext context,
-        ICurrentUserService currentUser,
-        IFileStorageService storage)
+        ICurrentUserService currentUser)
     {
         _context = context;
         _currentUser = currentUser;
-        _storage = storage;
     }
 
     public async Task Handle(DeleteMaterialCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
-        if (actor.Role != UserRole.Mentor)
+        if (actor.Role is not (UserRole.Mentor or UserRole.Coordinator))
         {
-            throw new ForbiddenAccessException("Only mentors may delete learning materials.");
+            throw new ForbiddenAccessException("Only mentors or coordinators may delete learning materials.");
         }
 
         var material = await _context.Materials
@@ -38,22 +35,38 @@ public class DeleteMaterialCommandHandler : IRequestHandler<DeleteMaterialComman
             .SingleOrDefaultAsync(
                 item => item.Id == request.MaterialId,
                 cancellationToken);
-        if (material is null
+        if (material is not null && material.LibraryOwnerId.HasValue)
+        {
+            var owner = MaterialLibraryAccess.Owner(actor, material.LibraryOwnerId == 0, write: true);
+            if (owner != material.LibraryOwnerId)
+                throw new NotFoundException(nameof(Material), request.MaterialId);
+            // Preserve any resource already used by a class/session. Detach is a separate operation.
+            await _context.ExecuteMaterialLibraryAsync(owner, async token =>
+            {
+                if (await _context.SessionMaterials.AnyAsync(x => x.MaterialId == material.Id, token)
+                    || await _context.ClassMaterials.AnyAsync(x => x.MaterialId == material.Id, token))
+                    throw new ConflictException("This file is used by a class or session. Remove its links before deleting it.");
+                if (material.FileType != FileType.Link)
+                    _context.AssignmentFileDeletions.Add(new AssignmentFileDeletion
+                        { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
+                _context.Materials.Remove(material);
+                await _context.SaveChangesAsync(token);
+            }, cancellationToken);
+            return;
+        }
+        if (actor.Role != UserRole.Mentor || material is null
             || material.UploadedBy != actor.Id
                 && material.Class?.MentorId != actor.Id)
         {
             throw new NotFoundException(nameof(Material), request.MaterialId);
         }
 
-        var storageKey = material.FileType == FileType.Link ? null : material.FileUrl;
-        if (storageKey is not null)
+        // Persist cleanup and metadata deletion atomically. Never delete the object
+        // before the database confirms the material removal.
+        if (material.FileType != FileType.Link)
         {
-            var deleted = await _storage.DeleteFileAsync(storageKey, cancellationToken);
-            if (!deleted)
-            {
-                throw new ConflictException(
-                    "The stored file could not be deleted. The material was kept so the operation can be retried.");
-            }
+            _context.AssignmentFileDeletions.Add(new AssignmentFileDeletion
+                { StorageKey = material.FileUrl, RetryAt = DateTimeOffset.UtcNow });
         }
 
         _context.Materials.Remove(material);

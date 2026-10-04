@@ -14,4 +14,5 @@ public record CreateAssignmentCommand(
     decimal LatePenaltyPercent,
     bool AllowResubmission,
     short MaxResubmissionCount,
-    short MaxSubmissionFiles) : IRequest<AssignmentDto>;
+    short MaxSubmissionFiles,
+    long? SessionId = null) : IRequest<AssignmentDto>;

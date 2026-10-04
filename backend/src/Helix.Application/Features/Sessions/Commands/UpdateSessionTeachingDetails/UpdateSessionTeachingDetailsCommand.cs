@@ -8,4 +8,5 @@ public record UpdateSessionTeachingDetailsCommand(
     string? MeetingLink,
     string? RecordingLink,
     string? Notes,
-    DateTimeOffset ExpectedUpdatedAt) : IRequest<SessionDto>;
+    DateTimeOffset ExpectedUpdatedAt,
+    string? Title = null) : IRequest<SessionDto>;

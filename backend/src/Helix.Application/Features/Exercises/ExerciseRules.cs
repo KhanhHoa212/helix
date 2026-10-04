@@ -7,6 +7,16 @@ namespace Helix.Application.Features.Exercises;
 /// <summary>Pure publication and evaluation rules; OCR never decides the approved answer key.</summary>
 public static class ExerciseRules
 {
+    public static bool IsBoundedDraft(ExerciseDraftDto? draft) => draft is not null &&
+        (draft.CoverageNotes?.Length ?? 0) <= 10000 && (draft.ReviewedPages?.Count ?? 0) <= MaxPages &&
+        draft.Questions is not null && draft.Questions.Count <= MaxQuestions && draft.Questions.All(q => q is not null &&
+            q.Id is not null && q.Id.Length <= 64 && q.Kind is not null && Kinds.Contains(q.Kind) &&
+            q.Prompt is not null && q.Prompt.Length <= 10000 && q.Context is not null && q.Context.Length <= 30000 &&
+            (q.Explanation is null || q.Explanation.Length <= 10000) && q.Points is >= 0 and <= 10000 &&
+            (q.SourceAnswerEvidence is null || q.SourceAnswerEvidence.Length <= 5000) &&
+            q.Options is not null && q.Options.Count <= 8 && q.Options.All(o => o is not null && o.Id is not null && o.Id.Length <= 64 && o.Text is not null && o.Text.Length <= 5000) &&
+            q.AcceptedAnswers is not null && q.AcceptedAnswers.Count <= 20 && q.AcceptedAnswers.All(a => a is not null && a.Length <= 2000));
+
     public const int MaxQuestions = 200;
     public const int MaxPages = 60;
     public const long MaxPdfBytes = 50 * 1024 * 1024;

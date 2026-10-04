@@ -596,3 +596,111 @@ typecheck, scoped lint, production build and 12 exercise unit checks. EF's
 `migrations has-pending-model-changes` reported no model changes. Existing warnings
 remain for the older local EF CLI, Class.ScheduleSlots value comparer, and one
 nullable assertion in DuplicateClass tests; they were not hidden or silenced.
+
+### Live acceptance follow-up — 2026-10-04
+
+Status: functional evidence improved; production acceptance and the requested
+conditional commit/push are not approved yet. No UI redesign or Tailwind major
+upgrade was performed. The following results supersede the earlier statement that
+no live database/storage or multi-worker checks had been run for this checkpoint.
+
+Verified against the configured PostgreSQL and R2 using isolated test accounts:
+
+- Full backend unit suite: 1,206 passed, zero failed/skipped. Student import multipart
+  binding uses a form DTO; tests cover both a missing request and a missing file.
+- Fifty distinct enrolled students completed 250 reads, 150 answer saves, 50
+  submissions and 50 verification reads: 500/500 requests succeeded in that run.
+  A separate read-only database check confirmed one submission per student,
+  attempt 1, four preserved answers and suggested score 10.
+- Latency remains material: read p95 5,834 ms, save 8,338 ms, submit 16,380 ms,
+  verification 5,443 ms. Correctness at 50 concurrent requests is not an acceptable
+  latency guarantee or proof of sustained deployment capacity.
+- Two independent API processes with two assignment-import workers each and
+  connection pools of 4 + 4 processed 12 Word imports in 24,982 ms. Each process
+  completed six; per-key conversion counts were one, all drafts had four questions,
+  and the final run had no failed review reads. This is assignment-worker evidence,
+  not a template-worker or worker-crash recovery test.
+- Eight concurrent material uploads across both processes returned the same
+  material ID. Downloaded bytes matched the uploaded bytes. Conflicting content
+  under an existing name returned 409; mentor shared-library writes returned 403.
+  An enrolled student could read the attached material and was denied after detach.
+  Deletion while attached was blocked; detach followed by deletion succeeded.
+- The earlier R2 round trip also checked upload/copy/download byte integrity and
+  removal. Acceptance cleanup removed 26 test assignments, 51 test users and their
+  isolated class/course/program. All 42 recorded test object keys were deleted and
+  checked with HEAD returning 404; test-owned material records/folders and journals
+  were removed. Temporary credentials were deleted from ignored artifacts.
+- `npm audit --omit=dev --json`: zero findings. Full `npm audit`: eight high findings
+  remain in the development dependency chain (braces, chokidar, micromatch,
+  fast-glob, ts-morph, @ts-morph/common, shadcn, tailwindcss). No audit suppression,
+  force upgrade or lockfile workaround was used.
+- Freshly fetched `origin/develop` is still 6e6006b and is an ancestor of HEAD
+  a39e287. No new develop merge conflict is present at this checkpoint.
+
+Failures and boundaries must remain visible:
+
+- Some earlier concurrent requests returned 500 with Npgsql connection failures
+  rooted in DNS name resolution (`SocketException`). Later reruns passed; the DNS
+  problem has not been proven fixed. Do not automatically retry whole upload
+  transactions: cloud side effects and ambiguous commits need careful handling.
+- The acceptance host needed its SignalR/realtime-notification registrations updated
+  after the develop merge. This was a local harness correction, not a production
+  notification bypass. An older standalone verification harness no longer compiled;
+  the database verification above ran through the updated harness instead.
+- The first material script incorrectly combined ClassId and FolderId, which the
+  public contract rejects with 400. The corrected test uploads to a private folder
+  and attaches the resulting library material separately. A repeated folder name
+  correctly returned 409. These were test-input corrections, not relaxed validation.
+- Hosts used real controllers, authorization, handlers, persistence and storage but
+  restricted worker queues to test data. Email/outbox/background cleanup were disabled.
+  Explicit object cleanup does not certify the production cleanup scheduler.
+- Current live-browser regressions, template multi-worker imports/copies, PDF crop
+  rendering, cross-tab races, sustained load and fault recovery remain open. Do not
+  reuse the older browser report as evidence that the new workspace passed them.
+
+Release gate: investigate deployment/local DNS failures and agree a practical
+latency budget, complete the outstanding browser/template checks, and then commit
+only verified source/tests/docs. Unused local mockups and superseded navigator
+files remain excluded; no secrets or acceptance fixtures belong in a commit.
+
+### Additional verification and source handoff — 2026-10-04
+
+The user subsequently requested commit/push of the reviewed work. This checkpoint
+is a source handoff, not an unconditional production certificate.
+
+Additional live checks completed:
+
+- Twelve Word templates imported through four template workers on two independent
+  API processes. The processes completed eight and four conversions respectively;
+  every source was converted once and all templates contained four questions.
+- Assigning a ready template produced an assignment with the same question prompts.
+  Repeating the same assignment idempotency key returned the existing assignment.
+  This checks a Word source without embedded images, not PDF/image-copy recovery.
+- Chrome used the real frontend and API with **zero intercepted/mocked requests**.
+  The mentor preview displayed all four question prompts. The student selected
+  answers, saved, reloaded and submitted; the subsequent API response confirmed a
+  submission and closed answer editing. Teacher answer keys were absent from the
+  student response and the review endpoint returned 403 for the student.
+- The student page had no horizontal overflow at 375, 768 and 1440 px; Chrome
+  reported no page errors. The first browser run encountered the existing optional
+  learning-profile onboarding modal; the corrected scenario dismissed it through
+  its real "Remind me later" action rather than bypassing application logic.
+- Full frontend ESLint, TypeScript, production build and 12 exercise unit checks
+  passed. The backend suite passed again: 1,206 tests, no failures or exclusions.
+- Four unused, untracked files (two mockups and the superseded mentor class/session
+  navigators) were moved to a recoverable machine-local backup, outside the repo.
+  No active frontend component or visual design was changed. Evon ui-ux informed
+  the compatibility checks, not a new design or replacement component system.
+- A fresh fetch still finds develop 6e6006b already included in HEAD; no new merge
+  resolution is required.
+- The second isolated fixture was cleaned up: 12 templates, one assignment, nine
+  test users and their class/course/program were removed. All 13 source/copy object
+  keys were deleted and confirmed absent with HEAD 404. Test API/worker processes
+  and the dedicated frontend on port 5185 were stopped.
+
+Outstanding production risks are unchanged where not explicitly covered above:
+intermittent database DNS failures, the measured 16.4-second submission p95 at a
+50-request burst, eight development-only audit findings, PDF/image fidelity,
+cross-tab races and sustained/fault-recovery testing. No automatic retry of cloud
+transactions, audit suppression, or Tailwind major upgrade was introduced to hide
+these limitations. Production dependency audit had zero findings in this review.

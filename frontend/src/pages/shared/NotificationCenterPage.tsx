@@ -244,7 +244,7 @@ export default function NotificationCenterPage() {
             <Button
               variant="secondary"
               icon={Calendar}
-              onClick={() => navigate("/student/sessions")}
+              onClick={() => navigate("/student/timetable")}
             >
               View schedule
             </Button>

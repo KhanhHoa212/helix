@@ -643,17 +643,6 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             </p>
           </div>
         </div>
-        {role === "Student" && (
-          <div className="flex items-center gap-2 max-sm:col-span-2">
-            <Button
-              variant="secondary"
-              icon={List}
-              onClick={() => navigate("/student/sessions")}
-            >
-              Session list
-            </Button>
-          </div>
-        )}
       </header>
 
       {coordinator && contextual ? (
@@ -1022,18 +1011,6 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         description="Review class information, schedule, and live meeting access."
         footer={
           <>
-            {role === "Student" && (
-              <Button
-                variant="secondary"
-                icon={List}
-                onClick={() => {
-                  setSelectedSession(null);
-                  navigate("/student/sessions");
-                }}
-              >
-                Go to sessions list
-              </Button>
-            )}
             {role === "Mentor" && selectedSession && (
               <Button
                 variant="primary"

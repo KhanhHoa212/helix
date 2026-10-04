@@ -35,6 +35,15 @@ public class CreateAssignmentTests
     }
 
     [Fact]
+    public void Validate_WhenSessionIdIsZeroOrNegative_IsInvalid()
+    {
+        var result = new CreateAssignmentCommandValidator().Validate(
+            ValidCommand() with { SessionId = 0 });
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
     public async Task Handle_WithAssignedMentor_CreatesDraft()
     {
         // Arrange
@@ -48,6 +57,34 @@ public class CreateAssignmentTests
         Assert.Equal(AssignmentStatus.Draft, result.Status);
         Assert.Single(fixture.Assignments);
         Assert.Equal(2, fixture.Assignments[0].CreatedBy);
+    }
+
+    [Fact]
+    public async Task Handle_WithValidSessionId_CreatesDraftLinkedToSession()
+    {
+        var fixture = CreateFixture(mentorId: 2, actorId: 2, sessionId: 100, sessionClassId: 10);
+        var handler = fixture.CreateHandler();
+
+        var result = await handler.Handle(ValidCommand() with { SessionId = 100 }, CancellationToken.None);
+
+        Assert.Equal(AssignmentStatus.Draft, result.Status);
+        Assert.Equal(100, result.SessionId);
+        Assert.Equal("Session 1", result.SessionTitle);
+        Assert.Single(fixture.Assignments);
+        Assert.Equal(100, fixture.Assignments[0].SessionId);
+    }
+
+    [Fact]
+    public async Task Handle_WithSessionFromDifferentClass_ThrowsNotFound()
+    {
+        var fixture = CreateFixture(mentorId: 2, actorId: 2, sessionId: 100, sessionClassId: 999);
+        var handler = fixture.CreateHandler();
+
+        var exception = await Record.ExceptionAsync(() =>
+            handler.Handle(ValidCommand() with { SessionId = 100 }, CancellationToken.None));
+
+        Assert.IsType<NotFoundException>(exception);
+        Assert.Empty(fixture.Assignments);
     }
 
     [Fact]
@@ -70,17 +107,28 @@ public class CreateAssignmentTests
         new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero),
         100, false, 0, true, 1, 2);
 
-    private static Fixture CreateFixture(long mentorId, long actorId)
+    private static Fixture CreateFixture(long mentorId, long actorId, long? sessionId = null, long? sessionClassId = null)
     {
         var actor = new User { Id = actorId, Role = UserRole.Mentor, Status = UserStatus.Active };
         var classEntity = new Class { Id = 10, Name = "Class A", MentorId = mentorId, Status = ClassStatus.InProgress };
         var skill = new SkillArea { Id = 1, Name = "Writing" };
         var assignments = new List<Assignment>();
+        var sessions = new List<Session>();
+        if (sessionId.HasValue)
+        {
+            sessions.Add(new Session
+            {
+                Id = sessionId.Value,
+                ClassId = sessionClassId ?? classEntity.Id,
+                Title = "Session 1"
+            });
+        }
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { actor }).Object);
         context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);
         context.SetupGet(item => item.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea> { skill }).Object);
         context.SetupGet(item => item.Assignments).Returns(MockDbSetFactory.Create(assignments).Object);
+        context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(sessions).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var currentUser = new Mock<ICurrentUserService>();

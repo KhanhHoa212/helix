@@ -58,9 +58,27 @@ public class CreateAssignmentCommandHandler : IRequestHandler<CreateAssignmentCo
             throw new NotFoundException(nameof(SkillArea), request.SkillAreaId);
         }
 
+        string? sessionTitle = null;
+        if (request.SessionId.HasValue)
+        {
+            var session = await _context.Sessions
+                .AsNoTracking()
+                .Where(item => item.Id == request.SessionId.Value && item.ClassId == request.ClassId)
+                .Select(item => new { item.Id, item.Title })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (session is null)
+            {
+                throw new NotFoundException(nameof(Session), request.SessionId.Value);
+            }
+
+            sessionTitle = session.Title;
+        }
+
         var assignment = new Assignment
         {
             ClassId = request.ClassId,
+            SessionId = request.SessionId,
             Title = request.Title.Trim(),
             Instructions = string.IsNullOrWhiteSpace(request.Instructions) ? null : request.Instructions.Trim(),
             SkillAreaId = request.SkillAreaId,
@@ -79,6 +97,6 @@ public class CreateAssignmentCommandHandler : IRequestHandler<CreateAssignmentCo
         await _context.SaveChangesAsync(cancellationToken);
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        return AssignmentMapping.ToDto(assignment, classInfo.Name, skillArea.Name, now);
+        return AssignmentMapping.ToDto(assignment, classInfo.Name, skillArea.Name, now, sessionTitle);
     }
 }

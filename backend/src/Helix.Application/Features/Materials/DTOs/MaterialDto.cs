@@ -11,6 +11,11 @@ public record MaterialDto(
     int SkillAreaId,
     string SkillAreaName,
     MaterialLevel Level,
-    long ClassId,
+    long? ClassId,
     long UploadedBy,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt)
+{
+    public long? FolderId { get; init; }
+    public bool IsShared { get; init; }
+    public bool IsAttachedToClass { get; init; }
+}

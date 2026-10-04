@@ -12,6 +12,7 @@ export interface Session {
   startTime: string;
   endTime: string;
   status: SessionStatus;
+  title?: string | null;
   meetingLink?: string | null;
   recordingLink?: string | null;
   notes?: string | null;
@@ -50,6 +51,7 @@ export interface SessionScheduleInput {
 }
 
 export interface TeachingDetailsInput {
+  title?: string | null;
   meetingLink?: string | null;
   recordingLink?: string | null;
   notes?: string | null;

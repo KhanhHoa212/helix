@@ -3,6 +3,7 @@ import {
   BookOpen,
   Calendar,
   Clock,
+  FileText,
   GraduationCap,
   Layers,
   Search,
@@ -273,19 +274,19 @@ export default function MyCoursesPage() {
                 <div className="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-line">
                   <Button
                     size="sm"
-                    variant="ghost"
-                    icon={Calendar}
-                    onClick={() => navigate("/student/timetable")}
+                    variant="primary"
+                    icon={FileText}
+                    onClick={() => navigate(`/student/assignments?classId=${item.classId}`)}
                   >
-                    Timetable
+                    Assignments
                   </Button>
                   <Button
                     size="sm"
                     variant="secondary"
-                    icon={BookOpen}
-                    onClick={() => navigate("/student/sessions")}
+                    icon={Calendar}
+                    onClick={() => navigate("/student/timetable")}
                   >
-                    View sessions
+                    View timetable
                   </Button>
                 </div>
               </div>
@@ -293,22 +294,40 @@ export default function MyCoursesPage() {
           </div>
         ) : (
           <EmptyState
-            title="No enrolled classes found"
+            title={
+              searchTerm
+                ? "No enrolled classes found"
+                : "You have not been assigned to a class yet"
+            }
             description={
               searchTerm
                 ? "No enrolled classes matched your search term."
-                : "You are not enrolled in any active classes yet. Once a coordinator confirms your class matching, your classes will appear here."
+                : "Your class schedule and assigned mentor will appear here once academic coordinators confirm your placement matching. Make sure your learning profile is completed so we can match your schedule accurately."
             }
             action={
-              !searchTerm && curriculumCourses.length > 0 ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => setActiveTab("curriculum")}
-                  className="mt-2"
-                >
-                  View curriculum catalog ({curriculumCourses.length} courses)
+              searchTerm ? (
+                <Button variant="secondary" onClick={() => setSearchTerm("")}>
+                  Clear search
                 </Button>
-              ) : undefined
+              ) : (
+                <div className="flex flex-wrap justify-center gap-3 mt-2">
+                  <Button
+                    variant="primary"
+                    icon={BookOpen}
+                    onClick={() => navigate("/student/learning-profile")}
+                  >
+                    Complete learning profile
+                  </Button>
+                  {curriculumCourses.length > 0 && (
+                    <Button
+                      variant="light"
+                      onClick={() => setActiveTab("curriculum")}
+                    >
+                      Explore curriculum ({curriculumCourses.length} courses)
+                    </Button>
+                  )}
+                </div>
+              )
             }
           />
         )

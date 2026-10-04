@@ -40,22 +40,16 @@ public class UpdateProfileCommandHandler : IRequestHandler<UpdateProfileCommand,
             _context.LearningProfiles.Add(profile);
         }
 
-        profile.PreferredSchedule = request.PreferredSchedule;
         profile.LearningGoals = request.LearningGoals;
         profile.SelfAssessedLevel = request.SelfAssessedLevel;
         profile.TargetSkills = await NormalizeTargetSkillsAsync(request.TargetSkills, cancellationToken);
         profile.DeviceAvailability = request.DeviceAvailability;
 
-        // Determine if completed (for MVP, let's say all these fields are needed)
-        profile.IsCompleted = !string.IsNullOrWhiteSpace(profile.PreferredSchedule) && 
-                              profile.PreferredSchedule != "[]" &&
-                              profile.PreferredSchedule != "{}" &&
-                              !string.IsNullOrWhiteSpace(profile.LearningGoals) &&
+        // Determine if completed
+        profile.IsCompleted = !string.IsNullOrWhiteSpace(profile.LearningGoals) &&
                               !string.IsNullOrWhiteSpace(profile.SelfAssessedLevel) &&
                               !string.IsNullOrWhiteSpace(profile.TargetSkills) &&
-                              profile.TargetSkills != "[]" &&
-                              !string.IsNullOrWhiteSpace(profile.DeviceAvailability) &&
-                              profile.DeviceAvailability != "[]";
+                              profile.TargetSkills != "[]";
 
         await _context.SaveChangesAsync(cancellationToken);
 

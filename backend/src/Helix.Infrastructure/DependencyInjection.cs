@@ -39,6 +39,18 @@ public static class DependencyInjection
         var jwtSecret = configuration["Jwt:Secret"]
             ?? throw new InvalidOperationException("JWT Secret is not configured.");
 
+        // Fail-fast ở Production: secret mẫu công khai trong appsettings.json
+        // mà lọt lên prod thì toàn bộ token bị giả mạo. R2 đã fail-fast, JWT làm tương tự.
+        var environment = configuration["ASPNETCORE_ENVIRONMENT"]
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+        if (string.Equals(environment, "Production", StringComparison.OrdinalIgnoreCase)
+            && (jwtSecret.Contains("YourSuperSecretKeyHere", StringComparison.OrdinalIgnoreCase)
+                || Encoding.UTF8.GetByteCount(jwtSecret) < 32))
+        {
+            throw new InvalidOperationException(
+                "JWT Secret is not configured for Production. Set a random secret of at least 32 bytes via Jwt__Secret.");
+        }
+
         services.AddAuthentication(options =>
         {
             options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;

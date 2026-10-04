@@ -128,6 +128,17 @@ public class AssetReconciliationService : IAssetReconciliationService
                         continue;
                     }
 
+                    // Copy/import operations have no fencing token. Age alone does
+                    // not prove their writer has stopped; deleting a pending target
+                    // could break a slow request that commits after this scan.
+                    if (log.Status == "pending")
+                    {
+                        log.Status = "needs_review";
+                        log.UpdatedAt = DateTimeOffset.UtcNow;
+                        _logger.LogWarning("Asset log {LogId} requires review: its pending writer has no cleanup fence.", log.Id);
+                        continue;
+                    }
+
                     if (!await _storage.DeleteFileAsync(log.TargetKey, cancellationToken))
                         throw new IOException("Storage cleanup was not confirmed; retry required.");
                 }

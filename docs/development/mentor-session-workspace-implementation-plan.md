@@ -579,8 +579,20 @@ five intercepted-API material browser scenarios passed during this review.
 Acceptance boundaries: this is a reviewed development checkpoint, not a claim
 that every page and every Word layout is defect-free. Browser scenarios mock APIs;
 real R2/database end-to-end and multi-worker load acceptance remain open. Generic
-template asset reconciliation still needs a fenced-operation/lease test for jobs
-lasting beyond the 15-minute cleanup threshold; material uploads have their own
-owner lock. Template PDF crop/source rendering and cross-tab mutation races need
+template asset reconciliation cannot infer writer termination from age alone.
+Unreferenced pending copy/import logs now become `needs_review` without deleting
+their objects; automatic orphan cleanup requires a fenced-operation/lease design.
+Material uploads retain their own owner-lock cleanup path. Template PDF crop/source rendering and cross-tab mutation races need
 live-browser acceptance before production sign-off. Do not label these gates passed
 on the strength of unit tests or a successful merge alone.
+
+Final merge verification: develop 6e6006b is included with both entity families
+retained in the snapshot. Dependency installation reported 8 high-severity audit
+findings in the shared dependency tree; no package manifest/lockfile was changed
+and no force-upgrade was attempted. These findings require separate ownership.
+
+The final merged code passed 1,205 backend tests without exclusions, frontend
+typecheck, scoped lint, production build and 12 exercise unit checks. EF's
+`migrations has-pending-model-changes` reported no model changes. Existing warnings
+remain for the older local EF CLI, Class.ScheduleSlots value comparer, and one
+nullable assertion in DuplicateClass tests; they were not hidden or silenced.

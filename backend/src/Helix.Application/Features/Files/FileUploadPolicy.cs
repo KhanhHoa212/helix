@@ -14,6 +14,7 @@ public static class FileUploadPolicy
         {
             ".pdf", ".doc", ".docx", ".ppt", ".pptx",
             ".xls", ".xlsx", ".csv", ".txt",
-            ".mp4", ".png", ".jpg", ".jpeg"
+            ".mp4", ".png", ".jpg", ".jpeg",
+            ".mp3", ".wav", ".m4a", ".ogg"
         };
 }

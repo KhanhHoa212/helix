@@ -64,9 +64,10 @@ public class AssetReconciliationServiceTests
     }
 
     [Theory]
-    [InlineData(true, "cleaned")]
-    [InlineData(false, "failed")]
-    public async Task ReconcilePendingOrFailedLogsAsync_UnusedTargetKey_RequiresConfirmedDeletion(bool deleted, string expectedStatus)
+    [InlineData(true, "failed", "cleaned")]
+    [InlineData(false, "failed", "failed")]
+    [InlineData(true, "pending", "needs_review")]
+    public async Task ReconcilePendingOrFailedLogsAsync_UnusedTargetKey_RequiresConfirmedDeletion(bool deleted, string initialStatus, string expectedStatus)
     {
         var orphanKey = "uploads/assignments/orphan.docx";
         var oldLog = new AssetOperationLog
@@ -74,7 +75,7 @@ public class AssetReconciliationServiceTests
             Id = 2,
             OperationType = "copy",
             TargetKey = orphanKey,
-            Status = "failed",
+            Status = initialStatus,
             CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-30),
             UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-30)
         };
@@ -106,6 +107,7 @@ public class AssetReconciliationServiceTests
         await service.ReconcilePendingOrFailedLogsAsync(CancellationToken.None);
 
         Assert.Equal(expectedStatus, oldLog.Status);
-        storage.Verify(s => s.DeleteFileAsync(orphanKey, It.IsAny<CancellationToken>()), Times.Once);
+        storage.Verify(s => s.DeleteFileAsync(orphanKey, It.IsAny<CancellationToken>()),
+            initialStatus == "pending" ? Times.Never() : Times.Once());
     }
 }

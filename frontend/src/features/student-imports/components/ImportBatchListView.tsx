@@ -5,6 +5,8 @@ import {
   ArrowRight,
   Plus,
   User,
+  Eye,
+  FileCheck2,
 } from "lucide-react";
 import {
   Button,
@@ -13,6 +15,7 @@ import {
   SearchField,
   buttonClassName,
 } from "@/components/ui";
+import { cn } from "@/shared/utils/cn";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
 import StatusFilterTabs from "@/components/common/StatusFilterTabs";
@@ -27,7 +30,7 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
 
 const statusFilterItems = [
-  { value: "", label: "All imports" },
+  { value: "all", label: "All imports" },
   { value: "Pending", label: "Pending" },
   { value: "Approved", label: "Approved" },
   { value: "Rejected", label: "Rejected" },
@@ -52,15 +55,17 @@ export default function ImportBatchListView({
     PAGE_SIZE_OPTIONS.find((size) => size === requestedSize) ??
     DEFAULT_PAGE_SIZE;
 
-  const currentStatusParam = params.get("status") ?? (review ? "Pending" : "");
-  const activeStatus =
-    statusFilterItems.find((s) => s.value === currentStatusParam)?.value ?? "";
+  const defaultStatus = review ? "Pending" : "all";
+  const rawStatus = params.get("status");
+  const activeStatus = rawStatus
+    ? (statusFilterItems.find((s) => s.value.toLowerCase() === rawStatus.toLowerCase())?.value ?? defaultStatus)
+    : defaultStatus;
   const searchTerm = params.get("search") ?? "";
 
   const query = useImportBatches({
     pageNumber,
     pageSize,
-    status: (activeStatus as ImportBatchStatus) || undefined,
+    status: activeStatus === "all" ? undefined : (activeStatus as ImportBatchStatus),
     searchTerm: searchTerm.trim() || undefined,
   });
 
@@ -68,7 +73,7 @@ export default function ImportBatchListView({
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        if (value) {
+        if (value && !(key === "status" && !review && value === "all")) {
           next.set(key, value);
         } else {
           next.delete(key);
@@ -80,7 +85,7 @@ export default function ImportBatchListView({
     );
   }
 
-  const hasActiveFilters = Boolean(searchTerm || activeStatus);
+  const hasActiveFilters = Boolean(searchTerm || activeStatus !== defaultStatus);
 
   return (
     <div className="grid gap-6">
@@ -168,7 +173,20 @@ export default function ImportBatchListView({
                   <Button
                     variant="secondary"
                     onClick={() => {
-                      setParams(new URLSearchParams(), { replace: true });
+                      setParams(
+                        (current) => {
+                          const next = new URLSearchParams(current);
+                          next.delete("search");
+                          next.delete("page");
+                          if (review) {
+                            next.set("status", "Pending");
+                          } else {
+                            next.delete("status");
+                          }
+                          return next;
+                        },
+                        { replace: true },
+                      );
                     }}
                   >
                     Reset filters
@@ -276,17 +294,47 @@ export default function ImportBatchListView({
                   },
                   {
                     key: "action",
-                    label: "",
-                    render: (batch) => (
-                      <Link
-                        to={`${basePath}/${batch.id}`}
-                        state={{ importListSearch: location.search }}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900"
-                      >
-                        <span>View</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    ),
+                    label: "Action",
+                    align: "right",
+                    width: "120px",
+                    render: (batch) => {
+                      const isPendingReview =
+                        review && batch.status === "Pending";
+                      return (
+                        <div className="flex items-center justify-end">
+                          <Link
+                            to={`${basePath}/${batch.id}`}
+                            state={{ importListSearch: location.search }}
+                            className={cn(
+                              "group inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-xs transition-all duration-150 active:scale-[0.98]",
+                              isPendingReview
+                                ? "bg-brand-600 text-white hover:bg-brand-700 hover:shadow-md"
+                                : "border border-line bg-surface text-ink hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900",
+                            )}
+                          >
+                            {isPendingReview ? (
+                              <>
+                                <FileCheck2 className="h-3.5 w-3.5 text-white/90 transition-transform duration-150 group-hover:scale-110" />
+                                <span>Review</span>
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="h-3.5 w-3.5 text-ink-subtle transition-colors duration-150 group-hover:text-brand-700" />
+                                <span>Details</span>
+                              </>
+                            )}
+                            <ArrowRight
+                              className={cn(
+                                "h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5",
+                                isPendingReview
+                                  ? "text-white/80"
+                                  : "text-ink-subtle group-hover:text-brand-700",
+                              )}
+                            />
+                          </Link>
+                        </div>
+                      );
+                    },
                   },
                 ]}
               />

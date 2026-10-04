@@ -44,7 +44,8 @@ public class ReopenAssignmentTests
         currentUser.SetupGet(item => item.UserId).Returns(mentor.Id.ToString());
         var clock = new Mock<IDateTimeService>();
         clock.SetupGet(item => item.UtcNow).Returns(now);
-        var handler = new ReopenAssignmentCommandHandler(context.Object, currentUser.Object, clock.Object);
+        var handler = new ReopenAssignmentCommandHandler(
+            context.Object, currentUser.Object, clock.Object, Mock.Of<INotificationRealtimeService>());
         var newDeadline = new DateTimeOffset(now.AddDays(2));
 
         var result = await handler.Handle(

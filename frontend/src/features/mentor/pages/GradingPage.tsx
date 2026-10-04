@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { Assignment } from "@/features/assignments/types";
 import { CheckCheck, History, Save } from "lucide-react";
 import {
@@ -35,12 +35,16 @@ import type { Grade } from "@/features/grades/types";
 import type { FeedbackMessage, PagedResponse } from "@/shared/types/api";
 
 export default function GradingPage() {
-  const [assignmentId, setAssignmentId] = useState("");
+  const [searchParams] = useSearchParams();
+  const queryAssignmentId = searchParams.get("assignmentId") || "";
+
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<
+    string | null
+  >(null);
+  const assignmentId = selectedAssignmentId ?? queryAssignmentId;
   const [assignmentPage, setAssignmentPage] = useState(1);
   const [assignmentSearch, setAssignmentSearch] = useState("");
-  const [selectedAssignment, setSelectedAssignment] = useState<
-    Assignment | undefined
-  >();
+
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selected, setSelected] = useState<Submission | null>(null);
@@ -61,6 +65,26 @@ export default function GradingPage() {
       ),
     [assignmentPage, assignmentSearch],
   );
+
+  const selectedAssignmentFromList = pageItems(assignments.data).find(
+    (a) => String(a.id) === assignmentId,
+  );
+
+  const singleAssignment = useApiResource(
+    (signal) =>
+      assignmentId && !selectedAssignmentFromList
+        ? assignmentsApi.list(
+            { assignmentId: Number(assignmentId), pageSize: 1 },
+            { signal },
+          )
+        : Promise.resolve(null),
+    [assignmentId, Boolean(selectedAssignmentFromList)],
+  );
+
+  const selectedAssignment: Assignment | undefined =
+    selectedAssignmentFromList ??
+    singleAssignment.data?.items?.[0] ??
+    undefined;
   const submissions = useApiResource(
     (signal) =>
       assignmentId
@@ -225,12 +249,7 @@ export default function GradingPage() {
           <select
             value={assignmentId}
             onChange={(event) => {
-              setAssignmentId(event.target.value);
-              setSelectedAssignment(
-                pageItems(assignments.data).find(
-                  (item) => String(item.id) === event.target.value,
-                ),
-              );
+              setSelectedAssignmentId(event.target.value);
               setPageNumber(1);
             }}
           >

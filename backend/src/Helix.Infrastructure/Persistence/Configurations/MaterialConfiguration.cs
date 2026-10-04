@@ -45,6 +45,17 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
                 v => Enum.Parse<MaterialLevel>(v, true));
 
         builder.Property(m => m.ClassId).HasColumnName("class_id");
+        builder.Property(m => m.FolderId).HasColumnName("folder_id");
+        builder.Property(m => m.LibraryOwnerId).HasColumnName("library_owner_id");
+        builder.Property(m => m.ContentHash).HasColumnName("content_hash").HasMaxLength(64);
+        builder.Property(m => m.NormalizedName).HasColumnName("normalized_name").HasMaxLength(255);
+        builder.HasOne(m => m.Folder).WithMany().HasForeignKey(m => m.FolderId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(m => new { m.LibraryOwnerId, m.FolderId, m.NormalizedName })
+            .IsUnique().AreNullsDistinct(false).HasFilter("library_owner_id IS NOT NULL")
+            .HasDatabaseName("uq_materials_library_name");
+        builder.HasIndex(m => new { m.LibraryOwnerId, m.ContentHash })
+            .IsUnique().HasFilter("content_hash IS NOT NULL AND library_owner_id IS NOT NULL")
+            .HasDatabaseName("uq_materials_library_hash");
         builder.Property(m => m.UploadedBy).HasColumnName("uploaded_by").IsRequired();
         builder.Property(m => m.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
 

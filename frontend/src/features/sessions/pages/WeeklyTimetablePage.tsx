@@ -1010,9 +1010,23 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         title="Session details"
         description="Review class information, schedule, and live meeting access."
         footer={
-          <Button variant="light" onClick={() => setSelectedSession(null)}>
-            Close
-          </Button>
+          <>
+            {role === "Mentor" && selectedSession && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const s = selectedSession;
+                  setSelectedSession(null);
+                  navigate(`/mentor/classes/${s.classId}/sessions/${s.id}`);
+                }}
+              >
+                Open Teaching Workspace
+              </Button>
+            )}
+            <Button variant="light" onClick={() => setSelectedSession(null)}>
+              Close
+            </Button>
+          </>
         }
       >
         {selectedSession && (

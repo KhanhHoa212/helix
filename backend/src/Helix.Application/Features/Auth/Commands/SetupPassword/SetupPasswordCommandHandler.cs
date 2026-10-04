@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -12,15 +13,18 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
 {
     private readonly IApplicationDbContext _context;
     private readonly IIdentityService _identityService;
+    private readonly IDateTimeService _clock;
     private readonly ILogger<SetupPasswordCommandHandler> _logger;
 
     public SetupPasswordCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
+        IDateTimeService clock,
         ILogger<SetupPasswordCommandHandler> logger)
     {
         _context = context;
         _identityService = identityService;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -37,9 +41,12 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
             return new SetupPasswordResult(false, "Invalid or expired activation link. Please contact your administrator.");
         }
 
+        var nowUtc = DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc);
+        var nowOffset = new DateTimeOffset(nowUtc);
+
         // ── Token expiry check ────────────────────────────────────────
         if (user.ActivationTokenExpiresAt.HasValue &&
-            user.ActivationTokenExpiresAt.Value < DateTimeOffset.UtcNow)
+            user.ActivationTokenExpiresAt.Value < nowOffset)
         {
             return new SetupPasswordResult(false, "This activation link has expired. Please contact your administrator to receive a new link.");
         }
@@ -60,7 +67,6 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
         user.ActivationToken = null;
         user.ActivationTokenExpiresAt = null;
 
-        var now = DateTimeOffset.UtcNow;
         var welcomeLink = user.Role switch
         {
             UserRole.Student => "/student",
@@ -71,14 +77,14 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
             _ => "/"
         };
 
-        _context.Notifications?.Add(new Notification
+        _context.Notifications.Add(new Notification
         {
             UserId = user.Id,
             Type = NotificationType.System,
             Title = "Chào mừng bạn đến với HELIX!",
             Content = $"Xin chào {user.FullName}, tài khoản của bạn đã được kích hoạt thành công. Hãy bắt đầu hành trình học tập ngay hôm nay!",
             LinkUrl = welcomeLink,
-            CreatedAt = now,
+            CreatedAt = nowOffset,
             IsRead = false
         });
 

@@ -32,11 +32,15 @@ public class BulkImportUsersCommandHandlerTests
             .Callback<IEnumerable<OutboxEmailJob>>(jobs => _outboxJobs.AddRange(jobs));
         _contextMock.Setup(c => c.OutboxEmailJobs).Returns(outboxDbSetMock.Object);
 
+        var clockMock = new Mock<IDateTimeService>();
+        clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
+
         _handler = new BulkImportUsersCommandHandler(
             _contextMock.Object,
             _outboxProcessorMock.Object,
             _auditScopeMock.Object,
             _urlMock.Object,
+            clockMock.Object,
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
     }
 
@@ -101,6 +105,7 @@ public class BulkImportUsersCommandHandlerTests
             _outboxProcessorMock.Object,
             auditScope,
             _urlMock.Object,
+            Mock.Of<IDateTimeService>(),
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
 
         _contextMock.Setup(c => c.Users).Returns(new List<User>().BuildMockDbSet().Object);

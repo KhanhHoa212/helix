@@ -21,6 +21,8 @@ public class Session : BaseEntity
 
     public SessionStatus Status { get; set; } = SessionStatus.Upcoming;
 
+    public string? Title { get; set; }
+
     public string? MeetingLink { get; set; }
 
     public string? RecordingLink { get; set; }
@@ -35,4 +37,6 @@ public class Session : BaseEntity
     public virtual ICollection<AttendanceRecord> AttendanceRecords { get; set; } = new List<AttendanceRecord>();
 
     public virtual ICollection<SessionMaterial> SessionMaterials { get; set; } = new List<SessionMaterial>();
+
+    public virtual ICollection<Assignment> Assignments { get; set; } = new List<Assignment>();
 }

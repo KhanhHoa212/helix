@@ -12,7 +12,7 @@ namespace Helix.UnitTests.Features.Materials;
 public class DeleteMaterialTests
 {
     [Fact]
-    public async Task Handle_WithOwnedFile_DeletesMaterialAndStoredFile()
+    public async Task Handle_WithOwnedFile_QueuesCleanupWithMetadataDeletion()
     {
         // Arrange
         var fixture = CreateFixture(FileType.Pdf, ownerId: 2);
@@ -24,7 +24,8 @@ public class DeleteMaterialTests
         Assert.Empty(fixture.Materials);
         fixture.Storage.Verify(
             service => service.DeleteFileAsync("materials/lesson.pdf", It.IsAny<CancellationToken>()),
-            Times.Once);
+            Times.Never);
+        Assert.Equal("materials/lesson.pdf", Assert.Single(fixture.Deletions).StorageKey);
         fixture.Context.Verify(
             context => context.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Once);
@@ -41,6 +42,7 @@ public class DeleteMaterialTests
 
         // Assert
         Assert.Empty(fixture.Materials);
+        Assert.Empty(fixture.Deletions);
         fixture.Storage.Verify(
             service => service.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
@@ -77,28 +79,25 @@ public class DeleteMaterialTests
         Assert.Empty(fixture.Materials);
         fixture.Storage.Verify(
             service => service.DeleteFileAsync("materials/lesson.pdf", It.IsAny<CancellationToken>()),
-            Times.Once);
+            Times.Never);
+        Assert.Single(fixture.Deletions);
     }
 
     [Fact]
-    public async Task Handle_WhenStoredFileCannotBeDeleted_KeepsMaterialForRetry()
+    public async Task Handle_WhenDatabaseSaveFails_DoesNotDeleteCloudObject()
     {
         // Arrange
         var fixture = CreateFixture(FileType.Pdf, ownerId: 2);
-        fixture.Storage.Setup(service => service.DeleteFileAsync(
-                It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+        fixture.Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Microsoft.EntityFrameworkCore.DbUpdateException("Save failed"));
 
         // Act
         var exception = await Record.ExceptionAsync(() => fixture.Handler.Handle(
             new DeleteMaterialCommand(7), CancellationToken.None));
 
         // Assert
-        Assert.IsType<ConflictException>(exception);
-        Assert.Single(fixture.Materials);
-        fixture.Context.Verify(
-            context => context.SaveChangesAsync(It.IsAny<CancellationToken>()),
-            Times.Never);
+        Assert.IsType<Microsoft.EntityFrameworkCore.DbUpdateException>(exception);
+        fixture.Storage.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -147,6 +146,8 @@ public class DeleteMaterialTests
         context.SetupGet(item => item.Users)
             .Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
         context.SetupGet(item => item.Materials).Returns(materialSet.Object);
+        var deletions = new List<AssignmentFileDeletion>();
+        context.SetupGet(item => item.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(deletions).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var currentUser = new Mock<ICurrentUserService>();
@@ -160,14 +161,14 @@ public class DeleteMaterialTests
 
         var handler = new DeleteMaterialCommandHandler(
             context.Object,
-            currentUser.Object,
-            storage.Object);
-        return new Fixture(context, storage, materials, handler);
+            currentUser.Object);
+        return new Fixture(context, storage, materials, deletions, handler);
     }
 
     private sealed record Fixture(
         Mock<IApplicationDbContext> Context,
         Mock<IFileStorageService> Storage,
         IList<Material> Materials,
+        IList<AssignmentFileDeletion> Deletions,
         DeleteMaterialCommandHandler Handler);
 }

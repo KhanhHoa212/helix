@@ -58,6 +58,9 @@ public class CreateMaterialTests
         Assert.Equal(FileType.Pdf, result.FileType);
         Assert.Single(fixture.Materials);
         Assert.Equal("materials/lesson.pdf", fixture.Materials[0].FileUrl);
+        Assert.Null(fixture.Materials[0].ClassId);
+        Assert.Equal(2, fixture.Materials[0].LibraryOwnerId);
+        Assert.True(result.IsAttachedToClass);
     }
 
     [Fact]
@@ -80,7 +83,7 @@ public class CreateMaterialTests
     }
 
     [Fact]
-    public async Task Handle_WhenDatabaseSaveFails_RemovesUploadedFile()
+    public async Task Handle_WhenJournalSaveFails_DoesNotUploadOrDeleteCloudFile()
     {
         var fixture = CreateFixture();
         fixture.Context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()))
@@ -94,7 +97,9 @@ public class CreateMaterialTests
 
         Assert.IsType<DbUpdateException>(exception);
         fixture.Storage.Verify(service => service.DeleteFileAsync(
-            "materials/lesson.pdf", CancellationToken.None), Times.Once);
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        fixture.Storage.Verify(service => service.UploadFileAtKeyAsync(It.IsAny<Stream>(), It.IsAny<string>(),
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private static Fixture CreateFixture(long classMentorId = 2)
@@ -108,13 +113,18 @@ public class CreateMaterialTests
         context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);
         context.SetupGet(item => item.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea> { skill }).Object);
         context.SetupGet(item => item.Materials).Returns(MockDbSetFactory.Create(materials).Object);
+        context.SetupGet(item => item.AssetOperationLogs).Returns(MockDbSetFactory.Create<AssetOperationLog>([]).Object);
+        context.SetupGet(item => item.ClassMaterials).Returns(MockDbSetFactory.Create<ClassMaterial>([]).Object);
+        context.Setup(x => x.ExecuteMaterialLibraryAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((long _, Func<CancellationToken, Task> action, CancellationToken token) => action(token));
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
         currentUser.SetupGet(item => item.UserId).Returns("2");
         var storage = new Mock<IFileStorageService>();
-        storage.Setup(service => service.UploadFileAsync(
-                It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        storage.Setup(service => service.GenerateStorageKey(It.IsAny<string>())).Returns("materials/lesson.pdf");
+        storage.Setup(service => service.UploadFileAtKeyAsync(
+                It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("materials/lesson.pdf");
         return new Fixture(context, currentUser, storage, materials);
     }

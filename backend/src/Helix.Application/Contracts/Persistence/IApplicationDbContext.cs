@@ -19,9 +19,15 @@ public interface IApplicationDbContext
     DbSet<AttendanceRecord> AttendanceRecords { get; }
     DbSet<SkillArea> SkillAreas { get; }
     DbSet<Material> Materials { get; }
+    DbSet<MaterialFolder> MaterialFolders { get; }
+    DbSet<ClassMaterial> ClassMaterials { get; }
+    Task ExecuteMaterialLibraryAsync(long ownerId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
     DbSet<Assignment> Assignments { get; }
     DbSet<AssignmentFileDeletion> AssignmentFileDeletions { get; }
     DbSet<AssignmentExercise> AssignmentExercises { get; }
+    DbSet<ExerciseTemplate> ExerciseTemplates { get; }
+    DbSet<AssetOperationLog> AssetOperationLogs { get; }
     DbSet<ExerciseResponseDraft> ExerciseResponseDrafts { get; }
     DbSet<AssignmentAttachment> AssignmentAttachments { get; }
     DbSet<Submission> Submissions { get; }

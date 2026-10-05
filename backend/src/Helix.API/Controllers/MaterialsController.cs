@@ -22,7 +22,7 @@ public class MaterialsController : BaseApiController
     }
 
     [HttpPost]
-    [Authorize(Roles = Roles.Mentor)]
+    [Authorize(Roles = Roles.Mentor + "," + Roles.Coordinator)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(RequestSizeLimitBytes)]
     public async Task<IActionResult> Create(
@@ -41,7 +41,7 @@ public class MaterialsController : BaseApiController
             request.File?.FileName,
             request.File?.ContentType,
             request.File?.Length,
-            request.ExternalUrl);
+            request.ExternalUrl, request.Shared, request.FolderId);
         return Ok(await _mediator.Send(command, cancellationToken));
     }
 
@@ -53,7 +53,7 @@ public class MaterialsController : BaseApiController
         Ok(await _mediator.Send(query, cancellationToken));
 
     [HttpGet("{materialId:long}/access-url")]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Mentor + "," + Roles.Student + "," + Roles.Coordinator)]
     public async Task<IActionResult> GetAccessUrl(long materialId, CancellationToken cancellationToken) =>
         Ok(new
         {
@@ -62,7 +62,7 @@ public class MaterialsController : BaseApiController
         });
 
     [HttpDelete("{materialId:long}")]
-    [Authorize(Roles = Roles.Mentor)]
+    [Authorize(Roles = Roles.Mentor + "," + Roles.Coordinator)]
     public async Task<IActionResult> Delete(long materialId, CancellationToken cancellationToken)
     {
         await _mediator.Send(new DeleteMaterialCommand(materialId), cancellationToken);
@@ -72,7 +72,9 @@ public class MaterialsController : BaseApiController
 
 public sealed class CreateMaterialRequest
 {
-    public long ClassId { get; set; }
+    public long? ClassId { get; set; }
+    public bool Shared { get; set; }
+    public long? FolderId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
     public FileType FileType { get; set; }

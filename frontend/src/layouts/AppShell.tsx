@@ -82,6 +82,7 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     { to: "/coordinator/programs", label: "Programs", icon: Layers3 },
     { to: "/coordinator/courses", label: "Courses", icon: BookOpen },
     { to: "/coordinator/classes", label: "Classes", icon: School },
+    { to: "/coordinator/materials", label: "Materials", icon: FolderOpen },
     {
       to: "/coordinator/import-reviews",
       label: "Import reviews",
@@ -115,6 +116,11 @@ const navByRole: Record<PortalKey, NavItem[]> = {
   mentor: [
     { to: "/mentor", label: "Overview", icon: LayoutDashboard },
     { to: "/mentor/classes", label: "My classes", icon: School },
+    {
+      to: "/mentor/exercise-library",
+      label: "Exercise library",
+      icon: BookOpen,
+    },
     { to: "/mentor/timetable", label: "Teaching schedule", icon: CalendarDays },
     { to: "/mentor/materials", label: "Materials", icon: FolderOpen },
     { to: "/mentor/assignments", label: "Assignments", icon: ClipboardCheck },
@@ -123,7 +129,7 @@ const navByRole: Record<PortalKey, NavItem[]> = {
   student: [
     { to: "/student", label: "Today", icon: LayoutDashboard },
     { to: "/student/courses", label: "Courses", icon: BookOpen },
-    { to: "/student/sessions", label: "Schedule", icon: CalendarDays },
+    { to: "/student/timetable", label: "Schedule", icon: CalendarDays },
     { to: "/student/assignments", label: "Assignments", icon: ListChecks },
     { to: "/student/grades", label: "Grades", icon: ClipboardCheck },
   ],
@@ -205,15 +211,16 @@ export default function AppShell({
         (item) =>
           location.pathname === item.to ||
           (item.to !== rootPath && location.pathname.startsWith(item.to)) ||
-          (item.to === "/student/sessions" &&
-            location.pathname === "/student/timetable") ||
+          ((item.to === "/student/timetable" || item.to === "/student/sessions") &&
+            (location.pathname === "/student/timetable" ||
+              location.pathname === "/student/sessions")) ||
           Boolean(
             item.children?.some(
               (child) =>
                 location.pathname === child.to ||
                 location.pathname.startsWith(child.to),
             ),
-          ),
+          )
       ) || nav[0],
     [location.pathname, nav, rootPath],
   );
@@ -316,8 +323,9 @@ export default function AppShell({
               const isItemActive =
                 location.pathname === item.to ||
                 (!isRoot && location.pathname.startsWith(item.to)) ||
-                (item.to === "/student/sessions" &&
-                  location.pathname === "/student/timetable") ||
+                ((item.to === "/student/timetable" || item.to === "/student/sessions") &&
+                  (location.pathname === "/student/timetable" ||
+                    location.pathname === "/student/sessions")) ||
                 Boolean(
                   hasChildren &&
                     item.children?.some(
@@ -452,7 +460,9 @@ export default function AppShell({
               <Bell size={19} />
               {unreadNotificationsCount > 0 && (
                 <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-xs">
-                  {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                  {unreadNotificationsCount > 99
+                    ? "99+"
+                    : unreadNotificationsCount}
                 </span>
               )}
             </button>
@@ -558,8 +568,9 @@ export default function AppShell({
               const isItemActive =
                 location.pathname === to ||
                 (!isRoot && location.pathname.startsWith(to)) ||
-                (to === "/student/sessions" &&
-                  location.pathname === "/student/timetable") ||
+                ((to === "/student/timetable" || to === "/student/sessions") &&
+                  (location.pathname === "/student/timetable" ||
+                    location.pathname === "/student/sessions")) ||
                 Boolean(
                   hasChildren &&
                     children?.some(
@@ -625,7 +636,9 @@ export default function AppShell({
                 <Bell size={19} />
                 {unreadNotificationsCount > 0 && (
                   <span className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-600 px-0.5 text-[9px] font-bold text-white">
-                    {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                    {unreadNotificationsCount > 99
+                      ? "99+"
+                      : unreadNotificationsCount}
                   </span>
                 )}
               </div>

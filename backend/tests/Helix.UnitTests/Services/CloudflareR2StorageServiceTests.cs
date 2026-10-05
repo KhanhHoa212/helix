@@ -61,6 +61,35 @@ public class CloudflareR2StorageServiceTests
     }
 
     [Fact]
+    public async Task UploadFileAtKeyAsync_UsesJournaledKeyExactly()
+    {
+        using var stream = new MemoryStream([1, 2]);
+        var key = _service.GenerateStorageKey("lesson.pdf");
+        _s3ClientMock.Setup(x => x.PutObjectAsync(It.IsAny<PutObjectRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PutObjectResponse());
+
+        var result = await _service.UploadFileAtKeyAsync(stream, "lesson.pdf", "application/pdf", key);
+
+        Assert.Equal(key, result);
+        _s3ClientMock.Verify(x => x.PutObjectAsync(It.Is<PutObjectRequest>(r => r.Key == key),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/file.pdf")]
+    [InlineData("uploads/../file.pdf")]
+    [InlineData("")]
+    public async Task UploadFileAtKeyAsync_InvalidKey_RejectsBeforeStorage(string key)
+    {
+        using var stream = new MemoryStream([1]);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.UploadFileAtKeyAsync(stream, "lesson.pdf", "application/pdf", key));
+
+        _s3ClientMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task UploadFileAsync_WhenStreamIsNull_ThrowsArgumentNullException()
     {
         // Arrange

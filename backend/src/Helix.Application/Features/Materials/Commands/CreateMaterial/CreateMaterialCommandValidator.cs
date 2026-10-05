@@ -8,8 +8,14 @@ public class CreateMaterialCommandValidator : AbstractValidator<CreateMaterialCo
 {
     public CreateMaterialCommandValidator()
     {
-        RuleFor(command => command.ClassId).GreaterThan(0);
+        RuleFor(command => command.ClassId).GreaterThan(0).When(command => command.ClassId.HasValue);
+        RuleFor(command => command.FolderId).GreaterThan(0).When(command => command.FolderId.HasValue);
+        RuleFor(command => command.Shared).Equal(false).When(command => command.ClassId.HasValue);
+        RuleFor(command => command.FolderId).Null().When(command => command.ClassId.HasValue);
         RuleFor(command => command.Title).NotEmpty().MaximumLength(255);
+        RuleFor(command => command.Title)
+            .Must(title => title is not null && MaterialLibraryAccess.NormalizeName(title).Length <= 255)
+            .WithMessage("The normalized material name must not exceed 255 characters.");
         RuleFor(command => command.FileType).IsInEnum();
         RuleFor(command => command.SkillAreaId).GreaterThan(0);
         RuleFor(command => command.Level).IsInEnum();

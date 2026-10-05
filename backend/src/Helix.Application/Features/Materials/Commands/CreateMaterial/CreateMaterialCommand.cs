@@ -5,7 +5,7 @@ using MediatR;
 namespace Helix.Application.Features.Materials.Commands.CreateMaterial;
 
 public record CreateMaterialCommand(
-    long ClassId,
+    long? ClassId,
     string Title,
     string? Description,
     FileType FileType,
@@ -15,4 +15,6 @@ public record CreateMaterialCommand(
     string? FileName,
     string? ContentType,
     long? FileSize,
-    string? ExternalUrl) : IRequest<MaterialDto>;
+    string? ExternalUrl,
+    bool Shared = false,
+    long? FolderId = null) : IRequest<MaterialDto>;

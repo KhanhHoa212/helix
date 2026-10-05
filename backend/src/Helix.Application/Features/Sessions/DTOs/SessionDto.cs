@@ -16,4 +16,5 @@ public record SessionDto(
     string? RecordingLink,
     string? Notes,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? Title = null);

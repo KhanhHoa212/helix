@@ -41,20 +41,36 @@ public class GetMaterialsQueryHandler : IRequestHandler<GetMaterialsQuery, Paged
 
         var query = actor.Role == UserRole.Mentor
             ? _context.Materials.AsNoTracking()
-                .Where(item => item.ClassId == request.ClassId)
+                .Where(item => item.ClassId == request.ClassId || item.ClassMaterials.Any(link => link.ClassId == request.ClassId)
+                    || item.SessionMaterials.Any(link => link.Session.ClassId == request.ClassId))
             : _context.Materials.AsNoTracking()
-                .Where(item => item.SessionMaterials.Any(link =>
+                .Where(item => item.ClassMaterials.Any(link => link.ClassId == request.ClassId)
+                    || item.SessionMaterials.Any(link =>
                     link.Session.ClassId == request.ClassId
                     && link.Session.Class.Enrollments.Any(enrollment =>
                         enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)));
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var search = request.Search.Trim().ToLowerInvariant();
+            query = query.Where(item => item.Title.ToLower().Contains(search)
+                || item.Description != null && item.Description.ToLower().Contains(search));
+        }
+        if (request.SkillAreaId.HasValue)
+            query = query.Where(item => item.SkillAreaId == request.SkillAreaId.Value);
+
         var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query.OrderByDescending(item => item.CreatedAt)
+        var items = await query.OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
             .Select(item => new MaterialDto(
                 item.Id, item.Title, item.Description, item.FileType, item.FileSize,
-                item.SkillAreaId, item.SkillArea.Name, item.Level, item.ClassId!.Value,
-                item.UploadedBy, item.CreatedAt))
+                item.SkillAreaId, item.SkillArea.Name, item.Level, item.ClassId,
+                item.UploadedBy, item.CreatedAt)
+            {
+                FolderId = item.FolderId,
+                IsShared = item.LibraryOwnerId == 0,
+                IsAttachedToClass = item.ClassMaterials.Any(link => link.ClassId == request.ClassId)
+            })
             .ToListAsync(cancellationToken);
 
         return new PagedResponse<MaterialDto>

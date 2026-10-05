@@ -32,6 +32,7 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
         var assignment = await _context.Assignments
             .Include(item => item.Class)
             .Include(item => item.SkillArea)
+            .Include(item => item.Session)
             .SingleOrDefaultAsync(item => item.Id == request.AssignmentId, cancellationToken);
 
         if (assignment is null)
@@ -62,6 +63,29 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
             throw new NotFoundException(nameof(SkillArea), request.SkillAreaId);
         }
 
+        string? sessionTitle = assignment.Session?.Title;
+        if (request.ClearSession)
+        {
+            assignment.SessionId = null;
+            sessionTitle = null;
+        }
+        else if (request.SessionId.HasValue)
+        {
+            var session = await _context.Sessions
+                .AsNoTracking()
+                .Where(item => item.Id == request.SessionId.Value && item.ClassId == assignment.ClassId)
+                .Select(item => new { item.Id, item.Title })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (session is null)
+            {
+                throw new NotFoundException(nameof(Session), request.SessionId.Value);
+            }
+
+            assignment.SessionId = request.SessionId.Value;
+            sessionTitle = session.Title;
+        }
+
         assignment.Title = request.Title.Trim();
         assignment.Instructions = string.IsNullOrWhiteSpace(request.Instructions) ? null : request.Instructions.Trim();
         assignment.SkillAreaId = request.SkillAreaId;
@@ -83,6 +107,6 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
         }
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        return AssignmentMapping.ToDto(assignment, assignment.Class.Name, skillArea.Name, now);
+        return AssignmentMapping.ToDto(assignment, assignment.Class.Name, skillArea.Name, now, sessionTitle);
     }
 }

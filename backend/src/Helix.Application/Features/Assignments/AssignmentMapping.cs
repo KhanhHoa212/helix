@@ -9,7 +9,8 @@ internal static class AssignmentMapping
         Assignment assignment,
         string className,
         string skillAreaName,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string? sessionTitle = null)
     {
         var isPastDue = assignment.Status == Domain.Enums.AssignmentStatus.Published
             && now >= assignment.Deadline;
@@ -32,6 +33,8 @@ internal static class AssignmentMapping
             assignment.MaxResubmissionCount,
             assignment.MaxSubmissionFiles,
             assignment.CreatedAt,
-            assignment.UpdatedAt);
+            assignment.UpdatedAt,
+            SessionId: assignment.SessionId,
+            SessionTitle: sessionTitle ?? assignment.Session?.Title);
     }
 }

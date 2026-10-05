@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2 } from "lucide-react";
+import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader, InlineNotice } from "@/components/ui";
-import { ImportDropZone } from "../components/ImportDropZone";
-import { ImportPreviewTable } from "../components/ImportPreviewTable";
+import { PageHeader, InlineNotice, Button } from "@/components/ui";
+import { ImportDropZone } from "@/components/common/ImportWizard/ImportDropZone";
+import { ImportPreviewTable } from "@/components/common/ImportWizard/ImportPreviewTable";
 import { ImportResultSummary } from "../components/ImportResultSummary";
-import { useValidateImport, useConfirmBulkImport } from "../hooks/useBulkImport";
+import { useValidateImport, useConfirmBulkImport, downloadStudentImportTemplate } from "../hooks/useBulkImport";
 import { getAdminApiErrorMessage } from "../hooks/useUsers";
 import type { BulkImportValidationResult, BulkImportResult } from "../types";
 
@@ -180,16 +180,65 @@ export default function BulkImportUsersPage() {
         <ImportDropZone
           onFileSelected={handleFileSelected}
           isValidating={validateMutation.isPending}
+          onDownloadTemplate={downloadStudentImportTemplate}
         />
       )}
 
       {currentStep === 2 && validationResult && (
         <ImportPreviewTable
-          validationResult={validationResult}
           fileName={uploadedFile?.name || "student_list.xlsx"}
-          onConfirm={handleConfirmImport}
-          onBack={handleBackToStep1}
+          summary={{
+            totalRows: validationResult.totalRows,
+            validCount: validationResult.validCount,
+            errorCount: validationResult.errorCount,
+          }}
+          rows={validationResult.rows}
           isConfirming={confirmMutation.isPending}
+          onBack={handleBackToStep1}
+          validNotice={{
+            title: "All data is valid",
+            body: (
+              <>
+                All <strong>{validationResult.validCount} students</strong> are valid and ready for account creation.
+              </>
+            ),
+          }}
+          errorNotice={(errorCount, validCount) => ({
+            title: "Rows with errors detected",
+            body: (
+              <>
+                There are <strong>{errorCount} invalid rows</strong> that will be skipped.
+                If you proceed, the system will only create accounts for{" "}
+                <strong>{validCount} valid students</strong>. You can also go back to correct the file and upload again.
+              </>
+            ),
+          })}
+          headerAction={
+            <Button
+              variant="primary"
+              icon={confirmMutation.isPending ? Loader2 : UserCheck}
+              onClick={handleConfirmImport}
+              disabled={validationResult.validCount === 0 || confirmMutation.isPending}
+              className="ml-auto min-w-[190px]"
+            >
+              {confirmMutation.isPending
+                ? "Creating accounts..."
+                : `Create ${validationResult.validCount} accounts →`}
+            </Button>
+          }
+          footerActions={
+            <Button
+              variant="primary"
+              icon={confirmMutation.isPending ? Loader2 : UserCheck}
+              onClick={handleConfirmImport}
+              disabled={validationResult.validCount === 0 || confirmMutation.isPending}
+              className="min-w-[210px]"
+            >
+              {confirmMutation.isPending
+                ? "Creating accounts..."
+                : `Create ${validationResult.validCount} student accounts →`}
+            </Button>
+          }
         />
       )}
 

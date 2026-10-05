@@ -141,9 +141,6 @@ const AdminImportReviewDetailPage = lazy(
 const MyCoursesPage = lazy(
   () => import("@/features/student/pages/MyCoursesPage"),
 );
-const SessionsPage = lazy(
-  () => import("@/features/student/pages/SessionsPage"),
-);
 const AssignmentListPage = lazy(
   () => import("@/features/student/pages/AssignmentListPage"),
 );

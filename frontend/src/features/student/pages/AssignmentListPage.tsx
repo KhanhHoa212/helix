@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -10,7 +10,6 @@ import {
   Clock,
   FileCheck,
   FileText,
-  Filter,
   GraduationCap,
   Layers,
   ListChecks,
@@ -80,13 +79,7 @@ export default function AssignmentListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Current view: selected class or "classes" list overview
-  const urlClassId = searchParams.get("classId");
-  const [selectedClassId, setSelectedClassId] = useState<string | null>(urlClassId);
-
-  // Sync state if URL search params change
-  useEffect(() => {
-    setSelectedClassId(urlClassId);
-  }, [urlClassId]);
+  const selectedClassId = searchParams.get("classId");
 
   // Filters within class assignments view
   const [activeTab, setActiveTab] = useState<StatusTab>("all");
@@ -109,8 +102,14 @@ export default function AssignmentListPage() {
     };
   }, []);
 
-  const rawAssignments = resource.data?.assignments || [];
-  const rawSessions = resource.data?.sessions || [];
+  const rawAssignments = useMemo(
+    () => resource.data?.assignments || [],
+    [resource.data?.assignments],
+  );
+  const rawSessions = useMemo(
+    () => resource.data?.sessions || [],
+    [resource.data?.sessions],
+  );
 
   // Helper classification functions per report BR-19, BR-20, BR-21
   const isSubmissionGraded = (a: Assignment) =>
@@ -272,15 +271,13 @@ export default function AssignmentListPage() {
 
   // Navigation handlers
   const handleSelectClass = (classIdStr: string) => {
+    const nextParams = new URLSearchParams(searchParams);
     if (classIdStr === "overview") {
-      searchParams.delete("classId");
-      setSearchParams(searchParams);
-      setSelectedClassId(null);
+      nextParams.delete("classId");
     } else {
-      searchParams.set("classId", classIdStr);
-      setSearchParams(searchParams);
-      setSelectedClassId(classIdStr);
+      nextParams.set("classId", classIdStr);
     }
+    setSearchParams(nextParams);
     setActiveTab("all");
     setSelectedType("all");
     setSelectedSkill("all");

@@ -102,7 +102,8 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
                     .Select(s => (TimeOnly?)s.StartTime)
                     .FirstOrDefault(),
                 c.Classes.Count(classItem =>
-                    classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
+                    classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress),
+                c.Program.Status
             ))
             .ToListAsync(cancellationToken);
 

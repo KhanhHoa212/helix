@@ -66,7 +66,9 @@ function DuplicateCourseDialogContent({
     (program) => program.id === Number(targetProgramId),
   );
   const targetProgramIsAvailable =
-    Boolean(targetProgram) && targetProgram?.status !== "Archived";
+    Boolean(targetProgram) &&
+    targetProgram?.status !== "Archived" &&
+    targetProgram?.status !== "Completed";
   const trimmedName = newName.trim();
   const nameError =
     newName.length > 200 ? "Course name cannot exceed 200 characters." : "";
@@ -169,10 +171,15 @@ function DuplicateCourseDialogContent({
               <option
                 key={program.id}
                 value={program.id}
-                disabled={program.status === "Archived"}
+                disabled={
+                  program.status === "Archived" ||
+                  program.status === "Completed"
+                }
               >
                 {program.name}
-                {program.status === "Archived" ? " (Archived)" : ""}
+                {program.status === "Archived" || program.status === "Completed"
+                  ? ` (${program.status})`
+                  : ""}
               </option>
             ))}
           </select>

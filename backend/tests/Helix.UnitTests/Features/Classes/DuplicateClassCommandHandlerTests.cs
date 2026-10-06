@@ -302,16 +302,24 @@ public class DuplicateClassCommandHandlerTests
             .ReturnsAsync(1);
     }
 
-    private DuplicateClassCommandHandler CreateHandler() =>
-        new(_contextMock.Object, _storageMock.Object);
+    private DuplicateClassCommandHandler CreateHandler()
+    {
+        AcademicTestData.Prepare(_contextMock);
+        return new(_contextMock.Object, _storageMock.Object);
+    }
 
     [Fact]
     public async Task Handle_InteractiveAssignment_CopiesPrivateSourceAndRequiresNewReview()
     {
         var source = CreateSourceClass();
-        source.Assignments.First().Exercise = new AssignmentExercise {
-            SourceKey = "private/source.docx", SourceName = "source.docx", SourceSha256 = "hash",
-            Status = "approved", ApprovedAt = DateTimeOffset.UtcNow, ApprovedBy = 7,
+        source.Assignments.First().Exercise = new AssignmentExercise
+        {
+            SourceKey = "private/source.docx",
+            SourceName = "source.docx",
+            SourceSha256 = "hash",
+            Status = "approved",
+            ApprovedAt = DateTimeOffset.UtcNow,
+            ApprovedBy = 7,
             PagesJson = "[{\"number\":1,\"text\":\"source\",\"method\":\"docx-native\",\"warnings\":[],\"imageKey\":\"\"}]",
             DraftJson = Helix.Application.Features.Exercises.ExerciseJson.Write(new Helix.Application.Features.Exercises.DTOs.ExerciseDraftDto(
                 [new("q1", "SingleChoice", "Edited prompt", "", [new("A", "One"), new("B", "Two")], ["B"], 1, 1, true)], [1], "teacher edits"))
@@ -327,7 +335,9 @@ public class DuplicateClassCommandHandlerTests
         Assert.Equal("review", exercise.Status);
         Assert.Null(exercise.ApprovedAt); Assert.Null(exercise.ApprovedBy);
         Assert.Contains("teacher edits", exercise.DraftJson);
-        Assert.Empty(Helix.Application.Features.Exercises.ExerciseJson.Draft(exercise.DraftJson).ReviewedPages);
+        var reviewedPages = Helix.Application.Features.Exercises.ExerciseJson.Draft(exercise.DraftJson).ReviewedPages;
+        Assert.NotNull(reviewedPages);
+        Assert.Empty(reviewedPages);
         var question = Assert.Single(Helix.Application.Features.Exercises.ExerciseJson.Draft(exercise.DraftJson).Questions);
         Assert.False(question.Reviewed); Assert.Equal(["B"], question.AcceptedAnswers);
         Assert.Equal("approved", source.Assignments.First().Exercise!.Status);
@@ -349,8 +359,11 @@ public class DuplicateClassCommandHandlerTests
     public async Task Handle_ExercisePageCopyFails_CleansCopiedSourceOnly()
     {
         var source = CreateSourceClass();
-        source.Assignments.First().Exercise = new() {
-            Status = "review", SourceKey = "original.pdf", SourceName = "original.pdf",
+        source.Assignments.First().Exercise = new()
+        {
+            Status = "review",
+            SourceKey = "original.pdf",
+            SourceName = "original.pdf",
             PagesJson = "[{\"number\":1,\"text\":\"\",\"method\":\"ocr\",\"warnings\":[],\"imageKey\":\"original-page.png\"}]"
         };
         ConfigureContext([source], [new Course { Id = 20, Status = CourseStatus.Active }]);

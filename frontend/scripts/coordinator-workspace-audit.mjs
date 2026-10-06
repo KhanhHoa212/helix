@@ -48,6 +48,7 @@ const course = {
   name: "Foundation",
   programId: 1,
   programName: "Hope English",
+  programStatus: "Active",
   level: "Beginner",
   status: "Active",
   classesCount: 21,
@@ -62,6 +63,12 @@ const classes = new Map(
       courseName: "Foundation",
       programId: 1,
       programName: "Hope English",
+      programStatus: "Active",
+      courseStatus: "Active",
+      hasDeliveryStarted: false,
+      canReassignMentor: true,
+      canGenerateSessions: false,
+      canRebuildSessions: false,
       capacity: 30,
       status: "Upcoming",
       startDate: "2026-10-05",
@@ -164,6 +171,16 @@ async function open(routePath) {
       return failMentors
         ? failure(route, "Mentor availability unavailable")
         : route.fulfill({ json: [mentor] });
+    if (endpoint === "/api/sessions/options")
+      return route.fulfill({
+        json: {
+          classes: [],
+          mentors: [
+            { id: mentor.id, name: mentor.fullName },
+            { id: 8, name: "Substitute Mentor" },
+          ],
+        },
+      });
     if (endpoint === "/api/coordinatordashboard")
       return failDashboard
         ? failure(route, "Overview unavailable")
@@ -260,6 +277,15 @@ async function open(routePath) {
             ? "Mon (19:00–20:00)"
             : null,
         });
+      item.canGenerateSessions =
+        !item.hasDeliveryStarted &&
+        Boolean(
+          item.mentor &&
+            item.startDate &&
+            item.endDate &&
+            item.scheduleSlots?.length,
+        );
+      item.canRebuildSessions = item.canGenerateSessions;
       return route.fulfill({ json: item });
     }
     if (endpoint === "/api/sessions" && req.method() === "GET")
@@ -287,6 +313,25 @@ async function open(routePath) {
         },
       });
     }
+    if (
+      /^\/api\/sessions\/\d+\/schedule$/.test(endpoint) &&
+      req.method() === "PUT"
+    ) {
+      const id = Number(endpoint.split("/")[3]);
+      const input = req.postDataJSON();
+      writes.push({ action: "edit-session", id, ...input });
+      const session = sessions.find((item) => item.id === id);
+      Object.assign(session, input, { updatedAt: stamp });
+      return route.fulfill({ json: session });
+    }
+    if (/^\/api\/classes\/\d+\/archive$/.test(endpoint))
+      return route.fulfill({
+        status: 409,
+        json: {
+          message:
+            "Cannot archive: ongoing or future sessions remain. Cancel them explicitly first.",
+        },
+      });
     if (endpoint === "/api/enrollments")
       return failRoster
         ? failure(route, "Roster unavailable")
@@ -483,7 +528,14 @@ try {
   );
 
   await page.goto(origin + "/coordinator/classes?programId=1");
-  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/classes?") &&
+        response.url().includes("pageNumber=2"),
+    ),
+    page.getByRole("button", { name: "Next page", exact: true }).click(),
+  ]);
   assert.equal(new URL(page.url()).searchParams.get("page"), "2");
   await page.getByLabel("Search classes", { exact: true }).fill("Class 1");
   await page.waitForURL(
@@ -538,23 +590,103 @@ try {
     "Failed mentor availability blocks submission with an explicit retry state",
   );
 
-  const dashboard = await open("/coordinator");
-  await dashboard.getByRole("heading", { name: "Needs attention" }).waitFor();
-  assert.equal(await dashboard.getByText("322", { exact: true }).count(), 0);
-  await dashboard.getByRole("link", { name: /Class 1.*Review setup/ }).click();
-  await dashboard.waitForURL("**/classes/1/setup#mentor");
-  checks.push(
-    "Dashboard uses API counts and its attention action opens the specific Class setup section",
+  // Backend flags, not a guessed frontend date/status, lock class-wide changes.
+  failSessions = false;
+  failSessionSave = false;
+  const startedClass = classes.get(1);
+  Object.assign(startedClass, {
+    status: "InProgress",
+    hasDeliveryStarted: true,
+    canReassignMentor: false,
+    canGenerateSessions: false,
+    canRebuildSessions: false,
+    canDeletePermanently: false,
+  });
+  const started = await open("/coordinator/classes/1/setup");
+  await started.getByText(/Delivery has started\. The class mentor/).waitFor();
+  assert.equal(
+    await started
+      .getByRole("button", { name: "Reassign", exact: true })
+      .count(),
+    0,
   );
-  failDashboard = true;
-  const failedDashboard = await open("/coordinator");
-  await failedDashboard
-    .getByRole("region", { name: "Executive overview", exact: true })
+  await started
+    .getByRole("navigation", { name: "Class workspace" })
+    .getByRole("button", { name: /Sessions/ })
+    .click();
+  assert.equal(
+    await started
+      .getByRole("button", { name: "Rebuild sessions", exact: true })
+      .count(),
+    0,
+  );
+  assert.ok(
+    await started
+      .getByRole("button", { name: "Add session", exact: true })
+      .isEnabled(),
+  );
+  await started.getByRole("button", { name: "Actions for 2026-10-05" }).click();
+  await started
+    .getByRole("menuitem", { name: "Edit session / mentor" })
+    .click();
+  const sessionDialog = started.getByRole("dialog", {
+    name: "Edit upcoming session",
+  });
+  await sessionDialog
+    .getByRole("combobox", { name: "Mentor for this session" })
+    .selectOption("8");
+  await sessionDialog.getByRole("button", { name: "Save changes" }).click();
+  await sessionDialog.waitFor({ state: "hidden" });
+  assert.equal(
+    writes.findLast((write) => write.action === "edit-session").mentorId,
+    8,
+  );
+  assert.equal(startedClass.mentorId, 7);
+  checks.push(
+    "Started delivery locks bulk generation/rebuild/reassign but allows an individual session mentor change without changing the class mentor",
+  );
+  await started
+    .getByRole("button", { name: "More actions", exact: true })
+    .click();
+  await started
+    .getByRole("menuitem", { name: "Archive class", exact: true })
+    .click();
+  await started
+    .getByRole("dialog")
+    .getByRole("button", { name: "Archive class", exact: true })
+    .click();
+  await started
+    .getByRole("dialog")
     .getByRole("alert")
+    .getByText(/Cannot archive: ongoing/)
     .waitFor();
+  assert.equal(sessions[0].status, "Upcoming");
   checks.push(
-    "Dashboard failures are visible instead of fallback fake statistics",
+    "Archive conflicts stay inside the confirmation dialog and do not silently cancel sessions",
   );
+
+  // Dashboard checks are retained for the full audit; --academic-only isolates this feature.
+  if (!process.argv.includes("--academic-only")) {
+    const dashboard = await open("/coordinator");
+    await dashboard.getByRole("heading", { name: "Needs attention" }).waitFor();
+    assert.equal(await dashboard.getByText("322", { exact: true }).count(), 0);
+    await dashboard
+      .getByRole("link", { name: /Class 1.*Review setup/ })
+      .click();
+    await dashboard.waitForURL("**/classes/1/setup#mentor");
+    checks.push(
+      "Dashboard uses API counts and its attention action opens the specific Class setup section",
+    );
+    failDashboard = true;
+    const failedDashboard = await open("/coordinator");
+    await failedDashboard
+      .getByRole("region", { name: "Executive overview", exact: true })
+      .getByRole("alert")
+      .waitFor();
+    checks.push(
+      "Dashboard failures are visible instead of fallback fake statistics",
+    );
+  }
 
   assert.deepEqual(pageErrors, []);
   await fs.writeFile(

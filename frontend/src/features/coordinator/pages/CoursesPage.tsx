@@ -47,7 +47,10 @@ import type {
 } from "@/features/coordinator/types";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
-import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import {
+  coordinatorQueryKeys,
+  invalidateAcademicOperations,
+} from "@/features/coordinator/queryKeys";
 import { formatDate, formatTimeOnly } from "@/shared/utils/date";
 
 // Course avatar
@@ -158,6 +161,7 @@ export default function CoursesPage() {
     useState<CourseLifecycleAction | null>(null);
   const [duplicating, setDuplicating] = useState<Course | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const openForm = (course?: CourseFormSource) => {
     setEditing(course ?? "new");
@@ -229,6 +233,7 @@ export default function CoursesPage() {
   const applyLifecycleAction = async () => {
     if (!lifecycleAction || busy) return;
     setBusy(true);
+    setLifecycleError(null);
     try {
       if (lifecycleAction.type === "archive") {
         await coursesApi.archive(lifecycleAction.course.id);
@@ -248,16 +253,9 @@ export default function CoursesPage() {
               ? "Course restored."
               : "Unused course permanently deleted.",
       });
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.courses.all,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.programs.all,
-        }),
-      ]);
+      await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setLifecycleError(normalizeApiError(error).message);
     } finally {
       setBusy(false);
     }
@@ -573,6 +571,9 @@ export default function CoursesPage() {
                                 : [
                                     {
                                       label: "Restore course",
+                                      disabled:
+                                        course.programStatus === "Completed" ||
+                                        course.programStatus === "Archived",
                                       icon: RotateCcw,
                                       onSelect: () =>
                                         setLifecycleAction({
@@ -628,10 +629,16 @@ export default function CoursesPage() {
         initialProgramId={
           initialProgramId ? Number(initialProgramId) : undefined
         }
-        programOptions={pageItems(programResource.data).map((p) => ({
-          id: p.id,
-          name: p.name,
-        }))}
+        programOptions={pageItems(programResource.data)
+          .filter(
+            (p) =>
+              editing !== "new" ||
+              (p.status !== "Completed" && p.status !== "Archived"),
+          )
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+          }))}
         onClose={closeForm}
         onSaved={() =>
           setFeedback({
@@ -665,7 +672,11 @@ export default function CoursesPage() {
         }
         tone={lifecycleAction?.type === "restore" ? "primary" : "danger"}
         busy={busy}
-        onCancel={() => setLifecycleAction(null)}
+        error={lifecycleError}
+        onCancel={() => {
+          setLifecycleAction(null);
+          setLifecycleError(null);
+        }}
         onConfirm={applyLifecycleAction}
       />
       {duplicating ? (

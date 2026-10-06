@@ -43,7 +43,7 @@ public class DuplicateClassCommandHandler : IRequestHandler<DuplicateClassComman
         }
 
         var targetCourse = await _context.Courses
-            .AsNoTracking()
+            .AsNoTracking().Include(c => c.Program)
             .FirstOrDefaultAsync(c => c.Id == request.TargetCourseId, cancellationToken);
 
         if (targetCourse == null)
@@ -55,6 +55,8 @@ public class DuplicateClassCommandHandler : IRequestHandler<DuplicateClassComman
         {
             throw new ConflictException("Không thể tạo lớp học cho khóa học đã lưu trữ (Archived).");
         }
+
+        AcademicDeliveryPolicy.RequireOpenCourse(targetCourse.Status, targetCourse.Program.Status);
 
         if (sourceClass.Capacity is < 1 or > 200)
         {

@@ -1,5 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Entities;
@@ -12,10 +13,12 @@ namespace Helix.Application.Features.Classes.Commands.UpdateClass;
 public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, ClassDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
 
-    public UpdateClassCommandHandler(IApplicationDbContext context)
+    public UpdateClassCommandHandler(IApplicationDbContext context, IDateTimeService clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<ClassDto> Handle(UpdateClassCommand request, CancellationToken cancellationToken)
@@ -25,13 +28,20 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
                 .ThenInclude(co => co.Program)
             .Include(c => c.Mentor)
             .Include(c => c.Enrollments)
-            .Include(c => c.Sessions)
+            .Include(c => c.Sessions).ThenInclude(s => s.AttendanceRecords)
             .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
 
         if (targetClass == null)
         {
             throw new NotFoundException(nameof(Class), request.Id);
         }
+
+        AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
+
+        if (targetClass.Status == ClassStatus.Archived || request.Status == ClassStatus.Archived)
+            throw new ConflictException("Use the archive action; archived classes cannot be changed through general update.");
+        if (request.MentorId != targetClass.MentorId)
+            AcademicDeliveryPolicy.RequireBeforeDelivery(targetClass, _clock.UtcNow);
 
         var activeEnrollmentsCount = targetClass.Enrollments.Count(e => e.Status == EnrollmentStatus.Active);
         if (request.Capacity < activeEnrollmentsCount)
@@ -153,57 +163,19 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
             ? request.SchedulePattern.Trim()
             : (request.ScheduleSlots != null ? ScheduleFormatter.FormatSchedulePattern(domainSlots) : targetClass.SchedulePattern);
 
-        // Check slot conflict with other mentor classes
-        if (targetClass.MentorId.HasValue && domainSlots != null && domainSlots.Count > 0)
+        if (targetClass.MentorId.HasValue)
         {
-            var otherMentorClasses = await _context.Classes
-                .AsNoTracking()
-                .Include(c => c.Sessions)
-                .Where(c => c.MentorId == targetClass.MentorId.Value && c.Id != targetClass.Id && c.Status != ClassStatus.Archived && c.Status != ClassStatus.Completed)
-                .ToListAsync(cancellationToken);
-
-            foreach (var other in otherMentorClasses)
+            var candidate = new Class
             {
-                if (ScheduleFormatter.DoDateRangesOverlap(request.StartDate, request.EndDate, other.StartDate, other.EndDate))
-                {
-                    if (other.ScheduleSlots != null && other.ScheduleSlots.Count > 0)
-                    {
-                        var conflict = ScheduleFormatter.FindSlotConflict(domainSlots, other.ScheduleSlots);
-                        if (conflict != null)
-                        {
-                            var (slot1, slot2) = conflict.Value;
-                            var dayName = ScheduleFormatter.ToVietnameseDayOfWeek(slot1.DayOfWeek);
-                            throw new ConflictException(
-                                $"Mentor {mentorName} đã có lịch dạy lớp \"{other.Name}\" vào {dayName} ({slot2.StartTime:HH\\:mm} - {slot2.EndTime:HH\\:mm}), bị trùng với khung giờ ({slot1.StartTime:HH\\:mm} - {slot1.EndTime:HH\\:mm}) của lớp này.");
-                        }
-                    }
-
-                    if (request.StartDate.HasValue && request.EndDate.HasValue)
-                    {
-                        var activeOtherSessions = other.Sessions.Where(s => s.Status != SessionStatus.Cancelled).ToList();
-                        var curDate = request.StartDate.Value;
-                        while (curDate <= request.EndDate.Value)
-                        {
-                            var matchingSlot = domainSlots.FirstOrDefault(s => s.DayOfWeek == curDate.DayOfWeek);
-                            if (matchingSlot != null)
-                            {
-                                var sessConflict = activeOtherSessions.FirstOrDefault(s =>
-                                    s.SessionDate == curDate
-                                    && matchingSlot.StartTime < s.EndTime
-                                    && matchingSlot.EndTime > s.StartTime);
-
-                                if (sessConflict != null)
-                                {
-                                    var dayName = ScheduleFormatter.ToVietnameseDayOfWeek(matchingSlot.DayOfWeek);
-                                    throw new ConflictException(
-                                        $"Mentor {mentorName} đã có buổi học lớp \"{other.Name}\" vào ngày {curDate:dd/MM/yyyy} ({sessConflict.StartTime:HH\\:mm} - {sessConflict.EndTime:HH\\:mm}), bị trùng với khung giờ ({matchingSlot.StartTime:HH\\:mm} - {matchingSlot.EndTime:HH\\:mm}).");
-                                }
-                            }
-                            curDate = curDate.AddDays(1);
-                        }
-                    }
-                }
-            }
+                Id = targetClass.Id,
+                Course = targetClass.Course,
+                Status = request.Status,
+                StartDate = request.StartDate,
+                EndDate = request.EndDate,
+                ScheduleSlots = domainSlots,
+                Sessions = targetClass.Sessions.Where(s => s.MentorId == targetClass.MentorId).ToList()
+            };
+            await MentorScheduleConflictChecker.EnsureAsync(_context, candidate, targetClass.MentorId.Value, cancellationToken);
         }
 
         targetClass.Name = request.Name.Trim();

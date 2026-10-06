@@ -19,8 +19,8 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
 
     public AssignMentorToClassCommandHandler(
         IApplicationDbContext context,
-        IDateTimeService clock,
-        INotificationRealtimeService realtimeService)
+        INotificationRealtimeService realtimeService,
+        IDateTimeService clock)
     {
         _context = context;
         _clock = clock;
@@ -33,7 +33,7 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
             .Include(c => c.Course)
                 .ThenInclude(co => co.Program)
             .Include(c => c.Enrollments)
-            .Include(c => c.Sessions)
+            .Include(c => c.Sessions).ThenInclude(s => s.AttendanceRecords)
             .FirstOrDefaultAsync(c => c.Id == request.ClassId, cancellationToken);
 
         if (targetClass == null)
@@ -45,6 +45,9 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
         {
             throw new ConflictException("Không thể phân công Mentor cho lớp học đã được lưu trữ (Archived).");
         }
+
+        AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
+        AcademicDeliveryPolicy.RequireBeforeDelivery(targetClass, _clock.UtcNow);
 
         var mentor = await _context.Users
             .AsNoTracking()
@@ -69,77 +72,7 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
             .Where(s => s.Status == SessionStatus.Upcoming)
             .ToList();
 
-        foreach (var s in upcomingSessions)
-        {
-            var hasConflict = await _context.Sessions
-                .AsNoTracking()
-                .AnyAsync(existing =>
-                    existing.Id != s.Id
-                    && existing.SessionDate == s.SessionDate
-                    && existing.Status != SessionStatus.Cancelled
-                    && s.StartTime < existing.EndTime
-                    && s.EndTime > existing.StartTime
-                    && existing.MentorId == mentor.Id,
-                    cancellationToken);
-
-            if (hasConflict)
-            {
-                throw new ConflictException($"Mentor {mentor.FullName} đã có lịch giảng dạy khác vào ngày {s.SessionDate:dd/MM/yyyy} ({s.StartTime:HH\\:mm} - {s.EndTime:HH\\:mm}). Không thể phân công.");
-            }
-        }
-
-        // Check slot conflicts if targetClass has ScheduleSlots configured
-        if (targetClass.ScheduleSlots != null && targetClass.ScheduleSlots.Count > 0)
-        {
-            var otherMentorClasses = await _context.Classes
-                .AsNoTracking()
-                .Include(c => c.Sessions)
-                .Where(c => c.MentorId == mentor.Id && c.Id != targetClass.Id && c.Status != ClassStatus.Archived && c.Status != ClassStatus.Completed)
-                .ToListAsync(cancellationToken);
-
-            foreach (var other in otherMentorClasses)
-            {
-                if (ScheduleFormatter.DoDateRangesOverlap(targetClass.StartDate, targetClass.EndDate, other.StartDate, other.EndDate))
-                {
-                    if (other.ScheduleSlots != null && other.ScheduleSlots.Count > 0)
-                    {
-                        var conflict = ScheduleFormatter.FindSlotConflict(targetClass.ScheduleSlots, other.ScheduleSlots);
-                        if (conflict != null)
-                        {
-                            var (slot1, slot2) = conflict.Value;
-                            var dayName = ScheduleFormatter.ToVietnameseDayOfWeek(slot1.DayOfWeek);
-                            throw new ConflictException(
-                                $"Mentor {mentor.FullName} đã có lịch dạy lớp \"{other.Name}\" vào {dayName} ({slot2.StartTime:HH\\:mm} - {slot2.EndTime:HH\\:mm}), bị trùng với khung giờ ({slot1.StartTime:HH\\:mm} - {slot1.EndTime:HH\\:mm}) của lớp này.");
-                        }
-                    }
-
-                    if (targetClass.StartDate.HasValue && targetClass.EndDate.HasValue)
-                    {
-                        var activeOtherSessions = other.Sessions.Where(s => s.Status != SessionStatus.Cancelled).ToList();
-                        var curDate = targetClass.StartDate.Value;
-                        while (curDate <= targetClass.EndDate.Value)
-                        {
-                            var matchingSlot = targetClass.ScheduleSlots.FirstOrDefault(s => s.DayOfWeek == curDate.DayOfWeek);
-                            if (matchingSlot != null)
-                            {
-                                var sessConflict = activeOtherSessions.FirstOrDefault(s =>
-                                    s.SessionDate == curDate
-                                    && matchingSlot.StartTime < s.EndTime
-                                    && matchingSlot.EndTime > s.StartTime);
-
-                                if (sessConflict != null)
-                                {
-                                    var dayName = ScheduleFormatter.ToVietnameseDayOfWeek(matchingSlot.DayOfWeek);
-                                    throw new ConflictException(
-                                        $"Mentor {mentor.FullName} đã có buổi học lớp \"{other.Name}\" vào ngày {curDate:dd/MM/yyyy} ({sessConflict.StartTime:HH\\:mm} - {sessConflict.EndTime:HH\\:mm}), bị trùng với khung giờ ({matchingSlot.StartTime:HH\\:mm} - {matchingSlot.EndTime:HH\\:mm}).");
-                                }
-                            }
-                            curDate = curDate.AddDays(1);
-                        }
-                    }
-                }
-            }
-        }
+        await MentorScheduleConflictChecker.EnsureAsync(_context, targetClass, mentor.Id, cancellationToken);
 
         targetClass.MentorId = mentor.Id;
         foreach (var s in upcomingSessions)

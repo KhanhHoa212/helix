@@ -30,13 +30,18 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
-import type { Session, SessionStatus } from "@/features/sessions/types";
+import type {
+  Session,
+  SessionStatus,
+  SessionOption,
+} from "@/features/sessions/types";
 import type { ClassDetail } from "@/features/coordinator/types";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { formatDate, formatTimeOnly } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 
 interface SessionScheduleForm {
+  mentorId: string;
   sessionDate: string;
   startTime: string;
   endTime: string;
@@ -67,7 +72,10 @@ function NoSessionsState({
   const hasSchedule = Boolean(classDetail.scheduleSlots?.length);
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
   const operational =
-    classDetail.status === "Upcoming" || classDetail.status === "InProgress";
+    classDetail.courseStatus === "Active" &&
+    classDetail.programStatus !== "Completed" &&
+    classDetail.programStatus !== "Archived" &&
+    (classDetail.status === "Upcoming" || classDetail.status === "InProgress");
 
   const allReady = hasMentor && hasSchedule && hasBasicInfo;
 
@@ -85,7 +93,19 @@ function NoSessionsState({
           This class is {classDetail.status.toLowerCase()} and sessions are
           managed historically.
         </p>
-      ) : allReady ? (
+      ) : classDetail.hasDeliveryStarted ? (
+        <>
+          <p className="mt-2 max-w-sm text-[13px] text-ink-muted">
+            Delivery has started. Bulk generation is locked; manage individual
+            sessions instead.
+          </p>
+          {hasBasicInfo && (
+            <Button className="mt-4" icon={Plus} onClick={onAddSession}>
+              Add session
+            </Button>
+          )}
+        </>
+      ) : allReady && classDetail.canGenerateSessions ? (
         <>
           <p className="mt-2 max-w-xs text-[13px] text-ink-muted">
             All setup is complete. Generate sessions from the weekly schedule to
@@ -164,16 +184,44 @@ function SessionEditorFields({
   startDate,
   endDate,
   showNotes = false,
+  mentors,
+  mentorLoading,
   onChange,
 }: {
   form: SessionScheduleForm;
   startDate?: string | null;
   endDate?: string | null;
   showNotes?: boolean;
+  mentors: SessionOption[];
+  mentorLoading: boolean;
   onChange: (next: SessionScheduleForm) => void;
 }) {
   return (
     <div className="grid grid-cols-2 gap-4">
+      <div className="col-span-2">
+        <Field label="Mentor for this session" required>
+          <select
+            value={form.mentorId}
+            disabled={mentorLoading}
+            onChange={(event) =>
+              onChange({ ...form, mentorId: event.target.value })
+            }
+          >
+            <option value="">
+              {mentorLoading ? "Loading mentors…" : "Select an active mentor"}
+            </option>
+            {mentors.map((mentor) => (
+              <option key={mentor.id} value={mentor.id}>
+                {mentor.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <p className="mt-1 text-xs text-ink-muted">
+          Changes apply only to this session, not the class mentor or other
+          sessions.
+        </p>
+      </div>
       <Field label="Date" required>
         <input
           type="date"
@@ -243,8 +291,10 @@ function SessionRow({
   session,
   onEdit,
   onCancel,
+  canEdit,
 }: {
   session: Session;
+  canEdit: boolean;
   onEdit: (s: Session) => void;
   onCancel: (s: Session) => void;
 }) {
@@ -318,8 +368,9 @@ function SessionRow({
             label={`Actions for ${session.sessionDate}`}
             items={[
               {
-                label: "Reschedule session",
+                label: "Edit session / mentor",
                 icon: Pencil,
+                disabled: !canEdit,
                 onSelect: () => onEdit(session),
               },
               {
@@ -358,6 +409,7 @@ export default function ClassSessionsTab({
     null,
   );
   const [sessionForm, setSessionForm] = useState<SessionScheduleForm>({
+    mentorId: "",
     sessionDate: "",
     startTime: "",
     endTime: "",
@@ -388,6 +440,15 @@ export default function ClassSessionsTab({
     },
   );
 
+  const mentorOptions = useApiResource(
+    (signal) => sessionsApi.options({ signal }),
+    [],
+    {
+      queryKey: ["sessions", "options"],
+      enabled: Boolean(editingSession) || creatingSession,
+    },
+  );
+
   const refreshSessions = async () => {
     await invalidateAcademicOperations(queryClient);
   };
@@ -397,6 +458,7 @@ export default function ClassSessionsTab({
     setDialogError(null);
     setSessionForm({
       sessionDate: session.sessionDate,
+      mentorId: String(session.mentorId),
       startTime: session.startTime.slice(0, 5),
       endTime: session.endTime.slice(0, 5),
       meetingLink: session.meetingLink || "",
@@ -410,6 +472,7 @@ export default function ClassSessionsTab({
     const firstSlot = classDetail.scheduleSlots?.[0];
     setSessionForm({
       sessionDate: classDetail.startDate || "",
+      mentorId: classDetail.mentor ? String(classDetail.mentor.id) : "",
       startTime: firstSlot?.startTime.slice(0, 5) || "",
       endTime: firstSlot?.endTime.slice(0, 5) || "",
       meetingLink: "",
@@ -425,8 +488,12 @@ export default function ClassSessionsTab({
 
   const saveSession = async () => {
     if ((!editingSession && !creatingSession) || busy) return;
-    if (!classDetail.mentor) {
-      setDialogError("Assign a mentor before adding a session.");
+    if (
+      !mentorOptions.data?.mentors.some(
+        (mentor) => String(mentor.id) === sessionForm.mentorId,
+      )
+    ) {
+      setDialogError("Select an active mentor for this session.");
       return;
     }
     setBusy(true);
@@ -434,7 +501,7 @@ export default function ClassSessionsTab({
     try {
       if (editingSession) {
         await sessionsApi.updateSchedule(editingSession.id, {
-          mentorId: editingSession.mentorId,
+          mentorId: Number(sessionForm.mentorId),
           sessionDate: sessionForm.sessionDate,
           startTime: sessionForm.startTime,
           endTime: sessionForm.endTime,
@@ -445,7 +512,7 @@ export default function ClassSessionsTab({
       } else {
         await sessionsApi.create({
           classId: classDetail.id,
-          mentorId: classDetail.mentor.id,
+          mentorId: Number(sessionForm.mentorId),
           sessionDate: sessionForm.sessionDate,
           startTime: sessionForm.startTime,
           endTime: sessionForm.endTime,
@@ -511,19 +578,17 @@ export default function ClassSessionsTab({
 
   const sessionItems = pageItems(sessions.data);
   const hasAnySessions = classDetail.sessionsCount > 0;
+  const canEditSession =
+    classDetail.courseStatus === "Active" &&
+    classDetail.programStatus !== "Completed" &&
+    classDetail.programStatus !== "Archived" &&
+    (classDetail.status === "Upcoming" || classDetail.status === "InProgress");
   const canAddSession =
+    canEditSession &&
     (classDetail.status === "Upcoming" ||
       classDetail.status === "InProgress") &&
-    Boolean(classDetail.mentor && classDetail.startDate && classDetail.endDate);
-  const canRebuildSessions =
-    classDetail.status === "Upcoming" &&
-    classDetail.completedSessionsCount === 0 &&
-    Boolean(
-      classDetail.mentor &&
-        classDetail.startDate &&
-        classDetail.endDate &&
-        classDetail.scheduleSlots?.length,
-    );
+    Boolean(classDetail.startDate && classDetail.endDate);
+  const canRebuildSessions = classDetail.canRebuildSessions;
 
   // ── No sessions at all — show contextual state ─────────────────────────────
   if (!hasAnySessions && !sessions.loading && !sessions.error) {
@@ -554,6 +619,9 @@ export default function ClassSessionsTab({
               <Button
                 disabled={
                   busy ||
+                  !sessionForm.mentorId ||
+                  mentorOptions.loading ||
+                  Boolean(mentorOptions.error) ||
                   !sessionForm.sessionDate ||
                   !sessionForm.startTime ||
                   !sessionForm.endTime ||
@@ -574,7 +642,15 @@ export default function ClassSessionsTab({
               {dialogError}
             </p>
           )}
+          {mentorOptions.error && (
+            <ErrorState
+              error={mentorOptions.error}
+              onRetry={mentorOptions.reload}
+            />
+          )}
           <SessionEditorFields
+            mentors={mentorOptions.data?.mentors || []}
+            mentorLoading={mentorOptions.loading}
             form={sessionForm}
             startDate={classDetail.startDate}
             endDate={classDetail.endDate}
@@ -588,6 +664,15 @@ export default function ClassSessionsTab({
 
   return (
     <div className="flex flex-col gap-4 p-6">
+      {classDetail.hasDeliveryStarted && canEditSession && (
+        <p
+          role="status"
+          className="rounded-xl border border-line bg-white p-4 text-sm text-ink-muted"
+        >
+          Delivery has started. Rebuild and bulk generation are locked. Add or
+          edit individual sessions, including their mentor, from this workspace.
+        </p>
+      )}
       {/* ── Next session banner ── */}
       {classDetail.upcomingSessions[0] &&
         (!sessionStatus || sessionStatus === "Upcoming") && (
@@ -695,6 +780,7 @@ export default function ClassSessionsTab({
                 <SessionRow
                   key={session.id}
                   session={session}
+                  canEdit={canEditSession}
                   onEdit={openEditor}
                   onCancel={(session) => {
                     setDialogError(null);
@@ -726,10 +812,10 @@ export default function ClassSessionsTab({
       {/* ── Reschedule modal ── */}
       <Modal
         open={Boolean(editingSession) || creatingSession}
-        title={editingSession ? "Reschedule session" : "Add single session"}
+        title={editingSession ? "Edit upcoming session" : "Add single session"}
         description={
           editingSession
-            ? "Update the date and time for this upcoming session."
+            ? "Update the mentor, date, and time for this upcoming session only."
             : `Add an individual session for ${classDetail.name}. It will not change the weekly schedule.`
         }
         onClose={busy ? undefined : closeSessionEditor}
@@ -745,6 +831,9 @@ export default function ClassSessionsTab({
             <Button
               disabled={
                 busy ||
+                !sessionForm.mentorId ||
+                mentorOptions.loading ||
+                Boolean(mentorOptions.error) ||
                 !sessionForm.sessionDate ||
                 !sessionForm.startTime ||
                 !sessionForm.endTime ||
@@ -769,7 +858,15 @@ export default function ClassSessionsTab({
             {dialogError}
           </p>
         )}
+        {mentorOptions.error && (
+          <ErrorState
+            error={mentorOptions.error}
+            onRetry={mentorOptions.reload}
+          />
+        )}
         <SessionEditorFields
+          mentors={mentorOptions.data?.mentors || []}
+          mentorLoading={mentorOptions.loading}
           form={sessionForm}
           startDate={classDetail.startDate}
           endDate={classDetail.endDate}

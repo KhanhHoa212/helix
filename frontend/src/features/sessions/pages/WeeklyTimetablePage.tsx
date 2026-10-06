@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ArrowLeft, Clock, List, Plus, Video, X } from "lucide-react";
+import { ArrowLeft, Clock, Plus, Video, X } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button, Field, InlineNotice, Modal, Toast } from "@/components/ui";
 import Breadcrumbs, {

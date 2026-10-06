@@ -55,9 +55,6 @@ const AuditLogPage = lazy(() => import("@/features/admin/pages/AuditLogPage"));
 const CoordinatorDashboardPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorDashboardPage"),
 );
-const CoordinatorDashboardPreviewPage = lazy(
-  () => import("@/features/coordinator/pages/CoordinatorDashboardPreviewPage"),
-);
 const CoordinatorMonitoringPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorMonitoringPage"),
 );
@@ -365,17 +362,6 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.coordinator} view="coordinator-monitoring">
             <CoordinatorMonitoringPage />
-          </Guarded>
-        }
-      />
-      <Route
-        path="/coordinator/dashboard-preview"
-        element={
-          <Guarded
-            allow={roles.coordinator}
-            view="coordinator-dashboard-preview"
-          >
-            <CoordinatorDashboardPreviewPage />
           </Guarded>
         }
       />

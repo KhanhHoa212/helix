@@ -1,6 +1,5 @@
 export const coordinatorRoutes = {
   overview: "/coordinator",
-  dashboardPreview: "/coordinator/dashboard-preview",
   monitoring: "/coordinator/monitoring",
   monitoringTab: (tab: "operations" | "learning" | "students") =>
     `/coordinator/monitoring/${tab}`,

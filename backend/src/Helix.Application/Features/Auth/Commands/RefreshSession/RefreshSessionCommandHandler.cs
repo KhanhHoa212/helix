@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Auth.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -12,13 +13,16 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
 {
     private readonly IApplicationDbContext _context;
     private readonly ITokenService _tokenService;
+    private readonly IDateTimeService _clock;
 
     public RefreshSessionCommandHandler(
         IApplicationDbContext context,
-        ITokenService tokenService)
+        ITokenService tokenService,
+        IDateTimeService clock)
     {
         _context = context;
         _tokenService = tokenService;
+        _clock = clock;
     }
 
     public async Task<AuthResult> Handle(RefreshSessionCommand request, CancellationToken cancellationToken)
@@ -27,6 +31,8 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
         {
             throw new UnauthorizedAccessException("Refresh token không được để trống.");
         }
+
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
 
         var storedToken = await _context.RefreshTokens
             .Include(rt => rt.User)
@@ -47,7 +53,6 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
 
             if (activeTokens.Count > 0)
             {
-                var now = DateTimeOffset.UtcNow;
                 foreach (var token in activeTokens)
                 {
                     token.IsRevoked = true;
@@ -63,10 +68,10 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             throw new UnauthorizedAccessException("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.");
         }
 
-        if (storedToken.ExpiresAt <= DateTimeOffset.UtcNow)
+        if (storedToken.ExpiresAt <= now)
         {
             storedToken.IsRevoked = true;
-            storedToken.RevokedAt = DateTimeOffset.UtcNow;
+            storedToken.RevokedAt = now;
             storedToken.RevokedReason = "expired";
             await _context.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedAccessException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
@@ -81,10 +86,10 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
         // Token rotation: revoke old token and issue a new one
         var newRefreshTokenString = _tokenService.GenerateRefreshToken();
         var hashedNewRefreshToken = _tokenService.HashRefreshToken(newRefreshTokenString);
-        var newExpiresAt = DateTimeOffset.UtcNow.AddDays(7);
+        var newExpiresAt = now.AddDays(7);
 
         storedToken.IsRevoked = true;
-        storedToken.RevokedAt = DateTimeOffset.UtcNow;
+        storedToken.RevokedAt = now;
         storedToken.RevokedReason = "rotated";
         storedToken.ReplacedByToken = hashedNewRefreshToken;
 
@@ -96,7 +101,7 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             IsRevoked = false,
             IpAddress = request.IpAddress,
             UserAgent = request.UserAgent,
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = now
         };
 
         _context.RefreshTokens.Add(newRefreshToken);

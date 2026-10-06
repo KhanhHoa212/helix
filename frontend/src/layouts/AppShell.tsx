@@ -328,8 +328,6 @@ export default function AppShell({
               const isRoot = item.to === rootPath;
               const isItemActive =
                 location.pathname === item.to ||
-                (item.to === "/coordinator" &&
-                  location.pathname === "/coordinator/dashboard-preview") ||
                 (!isRoot && location.pathname.startsWith(item.to)) ||
                 ((item.to === "/student/timetable" || item.to === "/student/sessions") &&
                   (location.pathname === "/student/timetable" ||

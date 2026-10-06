@@ -7,6 +7,7 @@ import {
   Search,
   Loader2,
 } from "lucide-react";
+import Pagination from "@/components/common/Pagination";
 import { Badge, Button, InlineNotice } from "@/components/ui";
 import type { BulkImportValidationResult } from "../types";
 
@@ -29,6 +30,8 @@ export function ImportPreviewTable({
 }: ImportPreviewTableProps) {
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
 
   const totalRows = validationResult.totalRows ?? 0;
   const validRowsCount = validationResult.validCount ?? 0;
@@ -53,6 +56,24 @@ export function ImportPreviewTable({
       return true;
     });
   }, [validationResult.rows, activeTab, searchTerm]);
+
+  // Reset về trang 1 khi đổi tab/search/dữ liệu (đúng pagination contract).
+  const selectTab = (tab: FilterTab) => {
+    setActiveTab(tab);
+    setPage(1);
+  };
+
+  const changeSearch = (value: string) => {
+    setSearchTerm(value);
+    setPage(1);
+  };
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const pageRows = filteredRows.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
+  );
 
   return (
     <div className="space-y-6">
@@ -121,7 +142,7 @@ export function ImportPreviewTable({
           <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
             <button
               type="button"
-              onClick={() => setActiveTab("all")}
+              onClick={() => selectTab("all")}
               className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                 activeTab === "all"
                   ? "bg-brand-700 text-white shadow-sm"
@@ -132,7 +153,7 @@ export function ImportPreviewTable({
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("valid")}
+              onClick={() => selectTab("valid")}
               className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                 activeTab === "valid"
                   ? "bg-emerald-600 text-white shadow-sm"
@@ -144,7 +165,7 @@ export function ImportPreviewTable({
             {errorRowsCount > 0 && (
               <button
                 type="button"
-                onClick={() => setActiveTab("invalid")}
+                onClick={() => selectTab("invalid")}
                 className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                   activeTab === "invalid"
                     ? "bg-rose-600 text-white shadow-sm"
@@ -166,7 +187,7 @@ export function ImportPreviewTable({
               type="text"
               placeholder="Search by name, email..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => changeSearch(e.target.value)}
               className="w-full rounded-lg border border-line bg-surface py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
             />
           </div>
@@ -193,7 +214,7 @@ export function ImportPreviewTable({
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((row) => (
+                pageRows.map((row) => (
                   <tr
                     key={row.rowNumber}
                     className={`transition-colors hover:bg-slate-50/70 ${
@@ -248,6 +269,19 @@ export function ImportPreviewTable({
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          page={safePage}
+          totalPages={totalPages}
+          totalCount={filteredRows.length}
+          pageSize={pageSize}
+          onChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+          hideOnSinglePage
+        />
       </div>
 
       {/* Action Buttons */}

@@ -16,11 +16,8 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import {
-  Button,
-  DataTable,
-  buttonClassName,
-} from "@/components/ui";
+import { Button, DataTable, buttonClassName } from "@/components/ui";
+import Pagination from "@/components/common/Pagination";
 import { studentImportsApi } from "@/features/student-imports/api/studentImportsApi";
 import { useSubmitImportBatch } from "@/features/student-imports/hooks/useStudentImports";
 import ImportRequestError from "@/features/student-imports/components/ImportRequestError";
@@ -48,6 +45,8 @@ export default function StudentImportPage() {
     "all",
   );
   const [previewSearch, setPreviewSearch] = useState("");
+  const [previewPage, setPreviewPage] = useState(1);
+  const [previewPageSize, setPreviewPageSize] = useState(50);
 
   const validationRequest = useRef<AbortController | null>(null);
   const payload = useRef<SubmitImportBatchInput | null>(null);
@@ -73,6 +72,7 @@ export default function StudentImportPage() {
     setError(null);
     setPreviewSearch("");
     setPreviewFilter("all");
+    setPreviewPage(1);
     setFile(null);
 
     if (!selected) return;
@@ -139,6 +139,7 @@ export default function StudentImportPage() {
         return;
 
       setPreview(result);
+      setPreviewPage(1);
 
       if (
         result.totalRows > 0 &&
@@ -212,6 +213,25 @@ export default function StudentImportPage() {
       String(row.rowNumber).includes(term)
     );
   });
+
+  // Phân trang client cho preview (reset về trang 1 khi đổi filter/search).
+  const previewTotalPages = Math.max(
+    1,
+    Math.ceil(filteredRows.length / previewPageSize),
+  );
+  const safePreviewPage = Math.min(
+    Math.max(1, previewPage),
+    previewTotalPages,
+  );
+  const pageRows = filteredRows.slice(
+    (safePreviewPage - 1) * previewPageSize,
+    safePreviewPage * previewPageSize,
+  );
+
+  function selectPreviewFilter(filter: "all" | "valid" | "error") {
+    setPreviewFilter(filter);
+    setPreviewPage(1);
+  }
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-12">
@@ -544,7 +564,7 @@ export default function StudentImportPage() {
             <div className="flex items-center gap-1 rounded-xl border border-line bg-surface-2 p-1 text-xs">
               <button
                 type="button"
-                onClick={() => setPreviewFilter("all")}
+                onClick={() => selectPreviewFilter("all")}
                 className={cn(
                   "rounded-lg px-3 py-1 font-semibold transition-colors",
                   previewFilter === "all"
@@ -556,7 +576,7 @@ export default function StudentImportPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setPreviewFilter("valid")}
+                onClick={() => selectPreviewFilter("valid")}
                 className={cn(
                   "rounded-lg px-3 py-1 font-semibold transition-colors",
                   previewFilter === "valid"
@@ -569,7 +589,7 @@ export default function StudentImportPage() {
               {preview.errorCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setPreviewFilter("error")}
+                  onClick={() => selectPreviewFilter("error")}
                   className={cn(
                     "rounded-lg px-3 py-1 font-semibold transition-colors",
                     previewFilter === "error"
@@ -587,7 +607,10 @@ export default function StudentImportPage() {
               <input
                 type="search"
                 value={previewSearch}
-                onChange={(e) => setPreviewSearch(e.target.value)}
+                onChange={(e) => {
+                  setPreviewSearch(e.target.value);
+                  setPreviewPage(1);
+                }}
                 placeholder="Search rows…"
                 className="h-9 w-full rounded-xl border border-line bg-white pl-9 pr-3 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
               />
@@ -597,7 +620,7 @@ export default function StudentImportPage() {
           {/* Table */}
           <div className="max-h-[28rem] overflow-auto rounded-xl border border-line bg-white">
             <DataTable<ImportPreviewRow>
-              rows={filteredRows}
+              rows={pageRows}
               rowKey="rowNumber"
               emptyTitle="No rows match filter"
               emptyText="Try switching filter to 'All' or clearing search."
@@ -664,6 +687,19 @@ export default function StudentImportPage() {
               ]}
             />
           </div>
+
+          <Pagination
+            page={safePreviewPage}
+            totalPages={previewTotalPages}
+            totalCount={filteredRows.length}
+            pageSize={previewPageSize}
+            onChange={setPreviewPage}
+            onPageSizeChange={(size) => {
+              setPreviewPageSize(size);
+              setPreviewPage(1);
+            }}
+            hideOnSinglePage
+          />
 
           {/* Submission Bar */}
           <div

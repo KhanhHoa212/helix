@@ -1,3 +1,4 @@
+using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -7,10 +8,12 @@ namespace Helix.Application.Features.Auth.Commands.Logout;
 public class LogoutCommandHandler : IRequestHandler<LogoutCommand, bool>
 {
     private readonly IApplicationDbContext _context;
+    private readonly ITokenService _tokenService;
 
-    public LogoutCommandHandler(IApplicationDbContext context)
+    public LogoutCommandHandler(IApplicationDbContext context, ITokenService tokenService)
     {
         _context = context;
+        _tokenService = tokenService;
     }
 
     public async Task<bool> Handle(LogoutCommand request, CancellationToken cancellationToken)
@@ -21,7 +24,7 @@ public class LogoutCommandHandler : IRequestHandler<LogoutCommand, bool>
         }
 
         var token = await _context.RefreshTokens
-            .FirstOrDefaultAsync(rt => rt.Token == request.Token, cancellationToken);
+            .FirstOrDefaultAsync(rt => rt.Token == _tokenService.HashRefreshToken(request.Token), cancellationToken);
 
         if (token != null && !token.IsRevoked)
         {

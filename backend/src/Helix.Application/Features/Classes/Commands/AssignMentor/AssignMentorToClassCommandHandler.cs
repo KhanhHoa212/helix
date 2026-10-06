@@ -14,13 +14,16 @@ namespace Helix.Application.Features.Classes.Commands.AssignMentor;
 public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToClassCommand, ClassDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
     private readonly INotificationRealtimeService _realtimeService;
 
     public AssignMentorToClassCommandHandler(
         IApplicationDbContext context,
+        IDateTimeService clock,
         INotificationRealtimeService realtimeService)
     {
         _context = context;
+        _clock = clock;
         _realtimeService = realtimeService;
     }
 
@@ -144,7 +147,7 @@ public class AssignMentorToClassCommandHandler : IRequestHandler<AssignMentorToC
             s.MentorId = mentor.Id;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
         var notificationTitle = $"Phân công phụ trách lớp {targetClass.Name}";
         var notificationContent = $"Bạn đã được phân công làm Giảng viên phụ trách lớp {targetClass.Name} thuộc khóa học {targetClass.Course.Name}.";
         var notificationLink = $"/mentor/classes/{targetClass.Id}";

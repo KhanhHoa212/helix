@@ -30,7 +30,8 @@ public class GenerateSessionsCommandHandlerTests
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(4);
 
-        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var command = new GenerateSessionsCommand(
             1,
             new DateOnly(2026, 9, 7), // Monday
@@ -69,7 +70,8 @@ public class GenerateSessionsCommandHandlerTests
         var classesMock = new List<Class> { targetClass }.BuildMockDbSet();
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
 
-        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var command = new GenerateSessionsCommand(
             1,
             new DateOnly(2026, 9, 7),
@@ -91,7 +93,8 @@ public class GenerateSessionsCommandHandlerTests
         var classesMock = new List<Class>().BuildMockDbSet();
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
 
-        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var command = new GenerateSessionsCommand(
             999,
             new DateOnly(2026, 9, 1),
@@ -122,7 +125,8 @@ public class GenerateSessionsCommandHandlerTests
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(2);
 
-        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var slots = new List<ClassScheduleSlotDto>
         {
             new(DayOfWeek.Monday, new TimeOnly(18, 0), new TimeOnly(19, 30)),
@@ -171,7 +175,8 @@ public class GenerateSessionsCommandHandlerTests
         _contextMock.Setup(context => context.Classes)
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
 
-        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var command = new GenerateSessionsCommand(
             1,
             new DateOnly(2026, 11, 30),
@@ -196,7 +201,8 @@ public class GenerateSessionsCommandHandlerTests
         _contextMock.Setup(context => context.Sessions)
             .Returns(new List<Session>().BuildMockDbSet().Object);
 
-        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var command = new GenerateSessionsCommand(
             1,
             new DateOnly(2026, 9, 8),
@@ -231,7 +237,8 @@ public class GenerateSessionsCommandHandlerTests
         _contextMock.Setup(context => context.Sessions)
             .Returns(new List<Session> { existingSession }.BuildMockDbSet().Object);
 
-        var handler = new GenerateSessionsCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new GenerateSessionsCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var command = new GenerateSessionsCommand(
             1,
             new DateOnly(2026, 9, 7),
@@ -243,7 +250,7 @@ public class GenerateSessionsCommandHandlerTests
         var exception = await Assert.ThrowsAsync<ConflictException>(
             () => handler.Handle(command, CancellationToken.None));
 
-        Assert.Contains("trùng với lịch dạy", exception.Message);
+        Assert.Contains("overlapping session", exception.Message);
         _contextMock.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }

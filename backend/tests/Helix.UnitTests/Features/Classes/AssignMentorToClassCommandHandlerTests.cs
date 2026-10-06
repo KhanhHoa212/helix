@@ -22,8 +22,11 @@ public class AssignMentorToClassCommandHandlerTests
         _contextMock.Setup(c => c.Notifications).Returns(new List<Notification>().BuildMockDbSet().Object);
     }
 
-    private AssignMentorToClassCommandHandler CreateHandler(INotificationRealtimeService? realtime = null) =>
-        new(_contextMock.Object, realtime ?? _realtimeMock.Object);
+    private AssignMentorToClassCommandHandler CreateHandler(INotificationRealtimeService? realtime = null)
+    {
+        AcademicTestData.Prepare(_contextMock);
+        return new(_contextMock.Object, realtime ?? _realtimeMock.Object, AcademicTestData.Clock);
+    }
 
     [Fact]
     public async Task Handle_WithValidActiveMentor_AssignsMentorAndReturnsDto()
@@ -148,7 +151,7 @@ public class AssignMentorToClassCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenClassHasSessions_UpdatesUpcomingAndPreservesCompletedSessions()
+    public async Task Handle_WhenClassHasCompletedSession_RejectsBulkMentorChange()
     {
         // Arrange
         var course = new Course { Id = 1, Name = "Course 1", Program = new Program { Id = 1, Name = "Program" } };
@@ -206,20 +209,20 @@ public class AssignMentorToClassCommandHandlerTests
         var command = new AssignMentorToClassCommand(10, 50);
 
         // Act
-        var result = await handler.Handle(command, CancellationToken.None);
+        await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
 
-        // Assert
-        Assert.NotNull(result);
-        Assert.Equal(50, targetClass.MentorId);
-        Assert.Equal(50, upcomingSession.MentorId);
+        // Delivery history must not be changed by a class-level reassignment.
+        Assert.Equal(30, targetClass.MentorId);
+        Assert.Equal(30, upcomingSession.MentorId);
         Assert.Equal(30, completedSession.MentorId);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task Handle_WhenTargetClassSlotsConflictWithOtherMentorClass_ThrowsConflictException()
     {
         // Arrange
-        var course = new Course { Id = 1, Name = "Course 1", Program = new Program { Id = 1, Name = "Program" } };
+        var course = new Course { Id = 1, Name = "Course 1", Program = new Program { Id = 1, Name = "Program", Status = ProgramStatus.Active } };
         var targetClass = new Class
         {
             Id = 10,
@@ -273,7 +276,7 @@ public class AssignMentorToClassCommandHandlerTests
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
-        Assert.Contains("trùng với khung giờ", ex.Message);
+        Assert.Contains("overlapping recurring schedule", ex.Message);
         Assert.Contains("Class Existing", ex.Message);
     }
 

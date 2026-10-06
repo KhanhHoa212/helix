@@ -1,3 +1,4 @@
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Classes.DTOs;
@@ -30,6 +31,8 @@ public class RemoveMentorFromClassCommandHandler : IRequestHandler<RemoveMentorF
         {
             throw new NotFoundException(nameof(Class), request.ClassId);
         }
+
+        AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
 
         if (targetClass.Status == ClassStatus.Archived)
         {

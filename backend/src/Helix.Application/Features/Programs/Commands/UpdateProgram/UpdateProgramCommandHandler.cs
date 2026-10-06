@@ -1,5 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Programs.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -10,10 +12,12 @@ namespace Helix.Application.Features.Programs.Commands.UpdateProgram;
 public class UpdateProgramCommandHandler : IRequestHandler<UpdateProgramCommand, ProgramDto>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
 
-    public UpdateProgramCommandHandler(IApplicationDbContext context)
+    public UpdateProgramCommandHandler(IApplicationDbContext context, IDateTimeService clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<ProgramDto> Handle(UpdateProgramCommand request, CancellationToken cancellationToken)
@@ -37,6 +41,24 @@ public class UpdateProgramCommandHandler : IRequestHandler<UpdateProgramCommand,
         {
             throw new ConflictException(
                 "An archived program must be restored before it can be edited.");
+        }
+
+        if (request.Status == ProgramStatus.Completed && program.Status != ProgramStatus.Completed)
+        {
+            var (today, time) = AcademicDeliveryPolicy.LocalTime(_clock.UtcNow);
+            var childClasses = program.Courses.SelectMany(c => c.Classes).ToList();
+            if (childClasses.Any(c => c.Status is ClassStatus.Upcoming or ClassStatus.InProgress
+                || c.Enrollments.Any(e => e.Status == EnrollmentStatus.Active)
+                || c.Sessions.Any(s => s.Status != SessionStatus.Cancelled
+                    && (s.SessionDate > today || (s.SessionDate == today && s.EndTime > time)))))
+                throw new ConflictException("This program cannot be completed while it has operational classes, active enrollments, or ongoing/future sessions. Resolve these activities first; no child records will be changed automatically.");
+        }
+
+        if (request.Status == ProgramStatus.Active && program.Status != ProgramStatus.Active)
+        {
+            var candidates = program.Courses.SelectMany(course => course.Classes.Select(c =>
+                MentorScheduleConflictChecker.ReservationCandidate(c, course.Status, ProgramStatus.Active)));
+            await MentorScheduleConflictChecker.EnsureReservationsAsync(_context, candidates, cancellationToken);
         }
 
         program.Name = request.Name.Trim();

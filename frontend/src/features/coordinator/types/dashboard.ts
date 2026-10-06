@@ -34,3 +34,10 @@ export interface ClassSetupIssue {
   programName: string;
   programStatus: "Draft" | "Active" | "Completed" | "Archived";
 }
+
+export interface LiveResource<T> {
+  data: T | null | undefined;
+  loading: boolean;
+  error: boolean;
+  retry: () => void;
+}

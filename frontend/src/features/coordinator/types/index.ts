@@ -1,5 +1,9 @@
 import type { PaginationParams } from "@/shared/types/api";
-export type { CoordinatorOverview } from "./dashboard";
+export type {
+  CoordinatorOverview,
+  ClassSetupIssue,
+  LiveResource,
+} from "./dashboard";
 
 export type ProgramStatus = "Draft" | "Active" | "Completed" | "Archived";
 export type CourseStatus = "Active" | "Archived";

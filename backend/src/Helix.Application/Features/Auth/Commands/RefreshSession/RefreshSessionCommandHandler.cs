@@ -30,7 +30,7 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
 
         var storedToken = await _context.RefreshTokens
             .Include(rt => rt.User)
-            .FirstOrDefaultAsync(rt => rt.Token == request.Token, cancellationToken);
+            .FirstOrDefaultAsync(rt => rt.Token == _tokenService.HashRefreshToken(request.Token), cancellationToken);
 
         if (storedToken == null)
         {
@@ -80,17 +80,18 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
 
         // Token rotation: revoke old token and issue a new one
         var newRefreshTokenString = _tokenService.GenerateRefreshToken();
+        var hashedNewRefreshToken = _tokenService.HashRefreshToken(newRefreshTokenString);
         var newExpiresAt = DateTimeOffset.UtcNow.AddDays(7);
 
         storedToken.IsRevoked = true;
         storedToken.RevokedAt = DateTimeOffset.UtcNow;
         storedToken.RevokedReason = "rotated";
-        storedToken.ReplacedByToken = newRefreshTokenString;
+        storedToken.ReplacedByToken = hashedNewRefreshToken;
 
         var newRefreshToken = new RefreshToken
         {
             UserId = user.Id,
-            Token = newRefreshTokenString,
+            Token = hashedNewRefreshToken,
             ExpiresAt = newExpiresAt,
             IsRevoked = false,
             IpAddress = request.IpAddress,

@@ -15,6 +15,8 @@ public class RefreshSessionCommandHandlerTests
 
     private RefreshSessionCommandHandler CreateHandler()
     {
+        _tokenServiceMock.Setup(s => s.HashRefreshToken(It.IsAny<string>()))
+            .Returns((string token) => "HASH:" + token);
         return new RefreshSessionCommandHandler(_contextMock.Object, _tokenServiceMock.Object);
     }
 
@@ -58,7 +60,7 @@ public class RefreshSessionCommandHandlerTests
         {
             Id = 1,
             UserId = 10,
-            Token = "revoked-token",
+            Token = "HASH:revoked-token",
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
             IsRevoked = true,
             RevokedReason = "logout"
@@ -83,7 +85,7 @@ public class RefreshSessionCommandHandlerTests
         {
             Id = 1,
             UserId = 10,
-            Token = "compromised-token",
+            Token = "HASH:compromised-token",
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
             IsRevoked = true,
             RevokedReason = "rotated"
@@ -92,7 +94,7 @@ public class RefreshSessionCommandHandlerTests
         {
             Id = 2,
             UserId = 10,
-            Token = "legitimate-active-token",
+            Token = "HASH:legitimate-active-token",
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(7),
             IsRevoked = false
         };
@@ -100,7 +102,7 @@ public class RefreshSessionCommandHandlerTests
         {
             Id = 3,
             UserId = 99,
-            Token = "other-user-token",
+            Token = "HASH:other-user-token",
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(7),
             IsRevoked = false
         };
@@ -135,7 +137,7 @@ public class RefreshSessionCommandHandlerTests
         {
             Id = 2,
             UserId = 10,
-            Token = "expired-token",
+            Token = "HASH:expired-token",
             ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-10),
             IsRevoked = false
         };
@@ -173,7 +175,7 @@ public class RefreshSessionCommandHandlerTests
         {
             Id = 3,
             UserId = user.Id,
-            Token = "valid-token-inactive-user",
+            Token = "HASH:valid-token-inactive-user",
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(2),
             IsRevoked = false,
             User = user
@@ -207,7 +209,7 @@ public class RefreshSessionCommandHandlerTests
         {
             Id = 4,
             UserId = user.Id,
-            Token = "active-token",
+            Token = "HASH:active-token",
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(3),
             IsRevoked = false,
             User = user
@@ -236,7 +238,7 @@ public class RefreshSessionCommandHandlerTests
         // Verify rotation of old token
         Assert.True(storedToken.IsRevoked);
         Assert.Equal("rotated", storedToken.RevokedReason);
-        Assert.Equal("new-refresh-token-999", storedToken.ReplacedByToken);
+        Assert.Equal("HASH:new-refresh-token-999", storedToken.ReplacedByToken);
         Assert.NotNull(storedToken.RevokedAt);
 
         // Verify save was called

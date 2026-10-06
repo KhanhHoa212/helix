@@ -11,6 +11,10 @@ public class RefreshToken
 
     public long UserId { get; set; }
 
+    /// <summary>
+    /// SHA-256 hash (lowercase hex) of the refresh token — never the plaintext.
+    /// Clients hold the plaintext; lookups hash it first via <c>ITokenService.HashRefreshToken</c>.
+    /// </summary>
     public string Token { get; set; } = string.Empty;
 
     public DateTimeOffset ExpiresAt { get; set; }
@@ -20,7 +24,7 @@ public class RefreshToken
     /// <summary>Timestamp when the token was revoked (logout, rotation, or compromise).</summary>
     public DateTimeOffset? RevokedAt { get; set; }
 
-    /// <summary>Token that replaced this one during rotation. Used to detect reuse attacks.</summary>
+    /// <summary>SHA-256 hash of the token that replaced this one during rotation. Used to detect reuse attacks.</summary>
     public string? ReplacedByToken { get; set; }
 
     /// <summary>Reason for revocation: 'logout' | 'rotated' | 'compromised'</summary>

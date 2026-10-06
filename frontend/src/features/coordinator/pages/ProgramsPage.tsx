@@ -43,7 +43,10 @@ import type {
 } from "@/features/coordinator/types";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
-import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import {
+  coordinatorQueryKeys,
+  invalidateAcademicOperations,
+} from "@/features/coordinator/queryKeys";
 import { cn } from "@/shared/utils/cn";
 
 // ─── Program avatar helper ────────────────────────────────────────────────────
@@ -229,6 +232,7 @@ export default function ProgramsPage() {
     type: "archive" | "restore" | "delete";
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const openForm = (program?: Program) => {
     setEditing(program ?? "new");
@@ -287,6 +291,7 @@ export default function ProgramsPage() {
   const applyLifecycleAction = async () => {
     if (!lifecycleAction || busy) return;
     setBusy(true);
+    setLifecycleError(null);
     try {
       if (lifecycleAction.type === "archive") {
         await programsApi.archive(lifecycleAction.program.id);
@@ -306,11 +311,9 @@ export default function ProgramsPage() {
               ? "Program restored as Draft."
               : "Unused program permanently deleted.",
       });
-      await queryClient.invalidateQueries({
-        queryKey: coordinatorQueryKeys.programs.all,
-      });
+      await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setLifecycleError(normalizeApiError(error).message);
     } finally {
       setBusy(false);
     }
@@ -453,7 +456,7 @@ export default function ProgramsPage() {
                                 </div>
                               </div>
                               {program.description ? (
-                                <p 
+                                <p
                                   className="line-clamp-2 text-[14px] leading-relaxed text-ink-muted"
                                   title={program.description}
                                 >
@@ -675,7 +678,11 @@ export default function ProgramsPage() {
         }
         tone={lifecycleAction?.type === "restore" ? "primary" : "danger"}
         busy={busy}
-        onCancel={() => setLifecycleAction(null)}
+        error={lifecycleError}
+        onCancel={() => {
+          setLifecycleAction(null);
+          setLifecycleError(null);
+        }}
         onConfirm={applyLifecycleAction}
       />
       {feedback ? (

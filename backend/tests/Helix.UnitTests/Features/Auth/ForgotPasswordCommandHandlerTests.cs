@@ -15,6 +15,7 @@ public class ForgotPasswordCommandHandlerTests
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<IEmailService> _emailMock = new();
     private readonly Mock<IAppUrlService> _urlMock = new();
+    private readonly Mock<IDateTimeService> _clockMock = new();
     private readonly ForgotPasswordCommandHandler _handler;
 
     public ForgotPasswordCommandHandlerTests()
@@ -22,11 +23,13 @@ public class ForgotPasswordCommandHandlerTests
         _urlMock
             .Setup(u => u.GetPasswordResetUrl(It.IsAny<string>()))
             .Returns<string>(token => $"http://localhost:5173/auth/reset-password?token={token}");
+        _clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
 
         _handler = new ForgotPasswordCommandHandler(
             _contextMock.Object,
             _emailMock.Object,
             _urlMock.Object,
+            _clockMock.Object,
             Mock.Of<ILogger<ForgotPasswordCommandHandler>>());
     }
 

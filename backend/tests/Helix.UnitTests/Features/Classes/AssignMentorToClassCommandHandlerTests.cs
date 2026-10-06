@@ -16,14 +16,16 @@ public class AssignMentorToClassCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<INotificationRealtimeService> _realtimeMock = new();
+    private readonly Mock<IDateTimeService> _clockMock = new();
 
     public AssignMentorToClassCommandHandlerTests()
     {
         _contextMock.Setup(c => c.Notifications).Returns(new List<Notification>().BuildMockDbSet().Object);
+        _clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
     }
 
     private AssignMentorToClassCommandHandler CreateHandler(INotificationRealtimeService? realtime = null) =>
-        new(_contextMock.Object, realtime ?? _realtimeMock.Object);
+        new(_contextMock.Object, _clockMock.Object, realtime ?? _realtimeMock.Object);
 
     [Fact]
     public async Task Handle_WithValidActiveMentor_AssignsMentorAndReturnsDto()

@@ -8,10 +8,14 @@ public class BulkImportUsersCommandValidator : AbstractValidator<BulkImportUsers
 
     public BulkImportUsersCommandValidator()
     {
+        RuleFor(x => x.ClientRequestId)
+            .NotEmpty().WithMessage("Client request ID is required.");
+
         RuleFor(x => x.Rows)
             .NotNull().WithMessage("Rows list is required.")
             .Must(rows => rows.Count > 0).WithMessage("At least one row is required.")
-            .Must(rows => rows.Count <= MaxRows).WithMessage($"Cannot import more than {MaxRows} rows at a time.");
+            .Must(rows => rows.Count <= MaxRows).WithMessage($"Cannot import more than {MaxRows} rows at a time.")
+            .Must(HaveDistinctEmails).WithMessage("The import list contains duplicate email addresses within the file.");
 
         RuleForEach(x => x.Rows).ChildRules(row =>
         {
@@ -32,5 +36,19 @@ public class BulkImportUsersCommandValidator : AbstractValidator<BulkImportUsers
                     .WithMessage("Invalid phone number format.");
             });
         });
+    }
+
+    /// <summary>
+    /// The validate-file step already rejects intra-file duplicates, but confirm
+    /// accepts raw JSON rows so direct API calls could bypass it and hit the
+    /// uq_users_email constraint. Compare normalized emails for a clean 400.
+    /// </summary>
+    private static bool HaveDistinctEmails(List<BulkImportUserRow> rows)
+    {
+        var normalized = rows
+            .Where(row => !string.IsNullOrWhiteSpace(row.Email))
+            .Select(row => row.Email.Trim().ToLowerInvariant())
+            .ToList();
+        return normalized.Distinct(StringComparer.Ordinal).Count() == normalized.Count;
     }
 }

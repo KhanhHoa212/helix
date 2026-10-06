@@ -64,6 +64,12 @@ public class TokenService : ITokenService
         return Convert.ToBase64String(randomNumber);
     }
 
+    public string HashRefreshToken(string refreshToken)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken ?? string.Empty));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
     public (long UserId, string Email)? ValidateToken(string token)
     {
         var tokenHandler = new JwtSecurityTokenHandler();

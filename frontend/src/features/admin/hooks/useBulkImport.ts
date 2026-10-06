@@ -10,6 +10,7 @@ export function useValidateImport() {
 }
 
 export interface ConfirmBulkImportVariables {
+  clientRequestId: string;
   rows: BulkImportRowInput[];
   fileName?: string;
 }
@@ -17,8 +18,8 @@ export interface ConfirmBulkImportVariables {
 export function useConfirmBulkImport() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ rows, fileName }: ConfirmBulkImportVariables) =>
-      usersApi.confirmBulkImport(rows, fileName),
+    mutationFn: ({ clientRequestId, rows, fileName }: ConfirmBulkImportVariables) =>
+      usersApi.confirmBulkImport(clientRequestId, rows, fileName),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [ADMIN_USERS_QUERY_KEY] });
     },

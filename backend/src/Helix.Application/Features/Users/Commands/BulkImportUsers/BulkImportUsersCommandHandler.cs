@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -22,6 +24,7 @@ public class BulkImportUsersCommandHandler
     private const int ActivationTokenExpiryHours = 72;
 
     private readonly IApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
     private readonly IOutboxEmailProcessor _outboxProcessor;
     private readonly IAuditScope _auditScope;
     private readonly IAppUrlService _appUrlService;
@@ -30,6 +33,7 @@ public class BulkImportUsersCommandHandler
 
     public BulkImportUsersCommandHandler(
         IApplicationDbContext context,
+        ICurrentUserService currentUser,
         IOutboxEmailProcessor outboxProcessor,
         IAuditScope auditScope,
         IAppUrlService appUrlService,
@@ -37,6 +41,7 @@ public class BulkImportUsersCommandHandler
         ILogger<BulkImportUsersCommandHandler> logger)
     {
         _context = context;
+        _currentUser = currentUser;
         _outboxProcessor = outboxProcessor;
         _auditScope = auditScope;
         _appUrlService = appUrlService;
@@ -48,8 +53,29 @@ public class BulkImportUsersCommandHandler
         BulkImportUsersCommand request,
         CancellationToken cancellationToken)
     {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+
+        var fileName = request.FileName?.Trim();
+        var normalizedRows = request.Rows.Select(row => new
+        {
+            FullName = row.FullName.Trim(),
+            Email = row.Email.Trim().ToLowerInvariant(),
+            Phone = string.IsNullOrWhiteSpace(row.Phone) ? null : row.Phone.Trim()
+        }).ToList();
+        var payloadHash = Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { FileName = fileName, Rows = normalizedRows }))));
+
+        // Idempotency fast path: a retried confirm with the same key + payload
+        // returns the stored result instead of creating duplicate accounts.
+        var replay = await FindReplayAsync(actor.Id, request.ClientRequestId, payloadHash, cancellationToken);
+        if (replay is not null)
+        {
+            _outboxProcessor.Trigger();
+            return replay;
+        }
+
         // ── Final duplicate guard (race-safe) ─────────────────────────
-        var emails = request.Rows.Select(r => r.Email.Trim().ToLowerInvariant()).ToList();
+        var emails = normalizedRows.Select(r => r.Email).ToList();
         var existingEmails = await _context.Users
             .AsNoTracking()
             .Where(u => emails.Contains(u.Email.ToLower()))
@@ -64,18 +90,18 @@ public class BulkImportUsersCommandHandler
         }
 
         // ── Create user entities ──────────────────────────────────────
-        var users = new List<User>(request.Rows.Count);
+        var users = new List<User>(normalizedRows.Count);
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
 
-        foreach (var row in request.Rows)
+        foreach (var row in normalizedRows)
         {
             var token = GenerateActivationToken();
 
             var user = new User
             {
-                FullName = row.FullName.Trim(),
-                Email = row.Email.Trim().ToLowerInvariant(),
-                Phone = string.IsNullOrWhiteSpace(row.Phone) ? null : row.Phone.Trim(),
+                FullName = row.FullName,
+                Email = row.Email,
+                Phone = row.Phone,
                 PasswordHash = null, // set by student via activation link
                 Role = UserRole.Student,
                 Status = UserStatus.Pending,
@@ -102,22 +128,35 @@ public class BulkImportUsersCommandHandler
             };
         }).ToList();
 
+        var importRequest = new BulkImportRequest
+        {
+            SubmittedById = actor.Id,
+            ClientRequestId = request.ClientRequestId,
+            PayloadHash = payloadHash,
+            FileName = fileName,
+            CreatedCount = users.Count,
+            CreatedUsersJson = "[]",
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
         _context.Users.AddRange(users);
         _context.OutboxEmailJobs.AddRange(outboxJobs);
+        _context.BulkImportRequests.Add(importRequest);
 
         // ── Enrich audit log BEFORE SaveChanges ─────────────────────────
         // AuditBehavior creates the audit row pre-handler; enrichment must happen
         // before the single atomic SaveChanges so details are persisted.
-        var auditEntityId = !string.IsNullOrWhiteSpace(request.FileName)
-            ? request.FileName.Trim()
+        var auditEntityId = !string.IsNullOrWhiteSpace(fileName)
+            ? fileName
             : (users.Count > 0 ? $"Batch ({users.Count} students)" : "Import");
         if (auditEntityId.Length > 50)
         {
             auditEntityId = auditEntityId[..47] + "...";
         }
 
-        var fileLine = !string.IsNullOrWhiteSpace(request.FileName)
-            ? $"File: {request.FileName.Trim()}\n"
+        var fileLine = !string.IsNullOrWhiteSpace(fileName)
+            ? $"File: {fileName}\n"
             : "";
 
         var details =
@@ -132,7 +171,34 @@ public class BulkImportUsersCommandHandler
 
         _auditScope.Enrich(auditEntityId, details);
 
-        await _context.SaveChangesAsync(cancellationToken);
+        BulkImportResultDto? result = null;
+        try
+        {
+            await _context.ExecuteInTransactionAsync(async transactionToken =>
+            {
+                await _context.SaveChangesAsync(transactionToken);
+                // Identity keys exist only after the insert: snapshot the result
+                // for idempotent replays within the same transaction.
+                result = new BulkImportResultDto(
+                    CreatedCount: users.Count,
+                    SkippedCount: 0,
+                    CreatedUsers: users.Select(u => new BulkImportCreatedUserDto(u.Id, u.FullName, u.Email)).ToList());
+                importRequest.CreatedUsersJson = JsonSerializer.Serialize(result.CreatedUsers);
+                await _context.SaveChangesAsync(transactionToken);
+            }, cancellationToken);
+        }
+        catch (StudentImportConflictException)
+        {
+            // A simultaneous retry won the same request key: the failed transaction
+            // is rolled back before this read of the winning request.
+            replay = await FindReplayAsync(actor.Id, request.ClientRequestId, payloadHash, cancellationToken);
+            if (replay is not null)
+            {
+                _outboxProcessor.Trigger();
+                return replay;
+            }
+            throw;
+        }
 
         // ── Trigger durable outbox email processor ─────────────────────
         if (outboxJobs.Count > 0)
@@ -140,10 +206,24 @@ public class BulkImportUsersCommandHandler
             _outboxProcessor.Trigger();
         }
 
-        return new BulkImportResultDto(
-            CreatedCount: users.Count,
-            SkippedCount: 0,
-            CreatedUsers: users.Select(u => new BulkImportCreatedUserDto(u.Id, u.FullName, u.Email)).ToList());
+        // The transaction above always produces a result or throws.
+        return result ?? throw new InvalidOperationException("Bulk import completed without a result.");
+    }
+
+    private async Task<BulkImportResultDto?> FindReplayAsync(
+        long submitterId, Guid requestId, string payloadHash, CancellationToken cancellationToken)
+    {
+        var existing = await _context.BulkImportRequests.AsNoTracking()
+            .Where(request => request.SubmittedById == submitterId && request.ClientRequestId == requestId)
+            .Select(request => new { request.PayloadHash, request.CreatedCount, request.CreatedUsersJson })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (existing is null)
+            return null;
+        if (!string.Equals(existing.PayloadHash, payloadHash, StringComparison.Ordinal))
+            throw new ConflictException("This request ID was already used for different data. Start a new import.");
+        var createdUsers = JsonSerializer.Deserialize<List<BulkImportCreatedUserDto>>(existing.CreatedUsersJson)
+            ?? new List<BulkImportCreatedUserDto>();
+        return new BulkImportResultDto(existing.CreatedCount, 0, createdUsers);
     }
 
     /// <summary>

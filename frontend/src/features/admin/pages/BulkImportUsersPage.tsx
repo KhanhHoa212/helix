@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +20,9 @@ export default function BulkImportUsersPage() {
     null,
   );
   const [generalError, setGeneralError] = useState<string | null>(null);
+  // Idempotency key: generated once per validated file, reused across
+  // confirm retries so a lost response never creates duplicate accounts.
+  const confirmRequestId = useRef<string | null>(null);
 
   const validateMutation = useValidateImport();
   const confirmMutation = useConfirmBulkImport();
@@ -32,6 +35,7 @@ export default function BulkImportUsersPage() {
     try {
       const result = await validateMutation.mutateAsync(file);
       setValidationResult(result);
+      confirmRequestId.current = crypto.randomUUID();
       setCurrentStep(2);
       toast.success("File validation complete! Please preview the data.", { id: "validate-file" });
     } catch (err) {
@@ -66,6 +70,8 @@ export default function BulkImportUsersPage() {
 
     try {
       const result = await confirmMutation.mutateAsync({
+        clientRequestId:
+          confirmRequestId.current ?? (confirmRequestId.current = crypto.randomUUID()),
         rows: validRows,
         fileName: uploadedFile?.name,
       });
@@ -87,6 +93,7 @@ export default function BulkImportUsersPage() {
     setUploadedFile(null);
     setValidationResult(null);
     setGeneralError(null);
+    confirmRequestId.current = null;
   };
 
   const handleReset = () => {
@@ -95,6 +102,7 @@ export default function BulkImportUsersPage() {
     setValidationResult(null);
     setImportResult(null);
     setGeneralError(null);
+    confirmRequestId.current = null;
   };
 
   const steps = [

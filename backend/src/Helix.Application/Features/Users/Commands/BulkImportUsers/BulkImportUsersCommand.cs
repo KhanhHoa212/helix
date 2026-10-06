@@ -8,8 +8,11 @@ namespace Helix.Application.Features.Users.Commands.BulkImportUsers;
 /// Creates student accounts from a validated import batch.
 /// Each row becomes a User with Role = Student, Status = Pending,
 /// no password, and an activation token emailed to the student.
+/// Retrying with the same <see cref="ClientRequestId"/> and payload
+/// returns the stored result instead of creating duplicates.
 /// </summary>
 public record BulkImportUsersCommand(
+    Guid ClientRequestId,
     List<BulkImportUserRow> Rows,
     string? FileName = null
 ) : IRequest<BulkImportResultDto>, IAuditableCommand

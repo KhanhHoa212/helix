@@ -16,16 +16,18 @@ public class AssignMentorToClassCommandHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<INotificationRealtimeService> _realtimeMock = new();
+    private readonly Mock<IDateTimeService> _clockMock = new();
 
     public AssignMentorToClassCommandHandlerTests()
     {
         _contextMock.Setup(c => c.Notifications).Returns(new List<Notification>().BuildMockDbSet().Object);
+        _clockMock.Setup(c => c.UtcNow).Returns(AcademicTestData.Clock.UtcNow);
     }
 
     private AssignMentorToClassCommandHandler CreateHandler(INotificationRealtimeService? realtime = null)
     {
         AcademicTestData.Prepare(_contextMock);
-        return new(_contextMock.Object, realtime ?? _realtimeMock.Object, AcademicTestData.Clock);
+        return new(_contextMock.Object, realtime ?? _realtimeMock.Object, _clockMock.Object);
     }
 
     [Fact]
@@ -333,6 +335,7 @@ public class AssignMentorToClassCommandHandlerTests
         Assert.Contains("Course 1", notif.Content);
         Assert.Equal("/mentor/classes/10", notif.LinkUrl);
         Assert.False(notif.IsRead);
+        Assert.Equal(_clockMock.Object.UtcNow, notif.CreatedAt.UtcDateTime);
 
         realtimeMock.Verify(r => r.PushNotificationAsync(
             50,
@@ -340,7 +343,8 @@ public class AssignMentorToClassCommandHandlerTests
                 dto != null
                 && dto.Title != null && dto.Title.Contains("Class 10")
                 && dto.Content != null && dto.Content.Contains("Course 1")
-                && dto.LinkUrl == "/mentor/classes/10"),
+                && dto.LinkUrl == "/mentor/classes/10"
+                && dto.CreatedAt == notif.CreatedAt),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 }

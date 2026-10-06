@@ -1,45 +1,71 @@
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
 import {
   CheckCircle2,
   XCircle,
   ArrowLeft,
-  UserCheck,
   Search,
-  Loader2,
 } from "lucide-react";
 import Pagination from "@/components/common/Pagination";
 import { Badge, Button, InlineNotice } from "@/components/ui";
-import type { BulkImportValidationResult } from "../types";
+import type {
+  ImportPreviewRowLike,
+  ImportValidationSummary,
+} from "./types";
+
+export interface ImportPreviewNotice {
+  title: string;
+  body: React.ReactNode;
+}
 
 interface ImportPreviewTableProps {
-  validationResult: BulkImportValidationResult;
   fileName: string;
-  onConfirm: () => void;
-  onBack: () => void;
+  summary: ImportValidationSummary;
+  rows: ImportPreviewRowLike[];
   isConfirming: boolean;
+  onBack: () => void;
+  backLabel?: string;
+  /** Nút xác nhận ở summary card (vd "Create N accounts"). Ẩn khi không truyền. */
+  headerAction?: React.ReactNode;
+  /** Hàng nút cuối bảng (vd Back + Submit). Bắt buộc truyền để hiện. */
+  footerActions: React.ReactNode;
+  validNotice?: ImportPreviewNotice;
+  errorNotice?: (errorCount: number, validCount: number) => ImportPreviewNotice;
+  confirmDisabled?: boolean;
+  validRowNote?: string;
 }
 
 type FilterTab = "all" | "valid" | "invalid";
 
+const DEFAULT_VALID_NOTICE: ImportPreviewNotice = {
+  title: "All data is valid",
+  body: null,
+};
+
 export function ImportPreviewTable({
-  validationResult,
   fileName,
-  onConfirm,
-  onBack,
+  summary,
+  rows,
   isConfirming,
+  onBack,
+  backLabel = "Choose another file",
+  headerAction,
+  footerActions,
+  validNotice = DEFAULT_VALID_NOTICE,
+  errorNotice,
+  confirmDisabled = false,
+  validRowNote = "Ready to create account",
 }: ImportPreviewTableProps) {
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
 
-  const totalRows = validationResult.totalRows ?? 0;
-  const validRowsCount = validationResult.validCount ?? 0;
-  const errorRowsCount = validationResult.errorCount ?? 0;
+  const totalRows = summary.totalRows ?? 0;
+  const validRowsCount = summary.validCount ?? 0;
+  const errorRowsCount = summary.errorCount ?? 0;
 
-  const filteredRows = useMemo(() => {
-    const rows = validationResult.rows ?? [];
-    return rows.filter((row) => {
+  const filteredRows = React.useMemo(() => {
+    return (rows ?? []).filter((row) => {
       // Filter by tab
       if (activeTab === "valid" && !row.isValid) return false;
       if (activeTab === "invalid" && row.isValid) return false;
@@ -55,7 +81,7 @@ export function ImportPreviewTable({
 
       return true;
     });
-  }, [validationResult.rows, activeTab, searchTerm]);
+  }, [rows, activeTab, searchTerm]);
 
   // Reset về trang 1 khi đổi tab/search/dữ liệu (đúng pagination contract).
   const selectTab = (tab: FilterTab) => {
@@ -74,6 +100,8 @@ export function ImportPreviewTable({
     (safePage - 1) * pageSize,
     safePage * pageSize,
   );
+
+  const resolvedErrorNotice = errorNotice?.(errorRowsCount, validRowsCount);
 
   return (
     <div className="space-y-6">
@@ -104,31 +132,23 @@ export function ImportPreviewTable({
                 <span className="font-bold">{errorRowsCount}</span>
               </div>
             )}
-            <Button
-              variant="primary"
-              icon={isConfirming ? Loader2 : UserCheck}
-              onClick={onConfirm}
-              disabled={validRowsCount === 0 || isConfirming}
-              className="ml-auto min-w-[190px]"
-            >
-              {isConfirming
-                ? "Creating accounts..."
-                : `Create ${validRowsCount} accounts →`}
-            </Button>
+            {headerAction}
           </div>
         </div>
 
         {/* Warning or Success Notice */}
         <div className="mt-4">
-          {errorRowsCount > 0 ? (
-            <InlineNotice tone="warning" title="Rows with errors detected">
-              There are <strong>{errorRowsCount} invalid rows</strong> that will be skipped.
-              If you proceed, the system will only create accounts for{" "}
-              <strong>{validRowsCount} valid students</strong>. You can also go back to correct the file and upload again.
+          {errorRowsCount > 0 && resolvedErrorNotice ? (
+            <InlineNotice tone="warning" title={resolvedErrorNotice.title}>
+              {resolvedErrorNotice.body}
             </InlineNotice>
           ) : (
-            <InlineNotice tone="success" title="All data is valid">
-              All <strong>{validRowsCount} students</strong> are valid and ready for account creation.
+            <InlineNotice tone="success" title={validNotice.title}>
+              {validNotice.body ?? (
+                <>
+                  All <strong>{validRowsCount} students</strong> are valid and ready.
+                </>
+              )}
             </InlineNotice>
           )}
         </div>
@@ -178,7 +198,7 @@ export function ImportPreviewTable({
           </div>
 
           {/* Search box */}
-          <div className="relative sm:w-64">
+          <div className="relative sm:w-80">
             <Search
               size={15}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
@@ -247,7 +267,7 @@ export function ImportPreviewTable({
                     <td className="px-4 py-3">
                       {row.isValid ? (
                         <span className="text-emerald-700 text-xs flex items-center gap-1">
-                          <CheckCircle2 size={13} /> Ready to create account
+                          <CheckCircle2 size={13} /> {validRowNote}
                         </span>
                       ) : (
                         <div className="space-y-1">
@@ -290,24 +310,12 @@ export function ImportPreviewTable({
           variant="secondary"
           icon={ArrowLeft}
           onClick={onBack}
-          disabled={isConfirming}
+          disabled={isConfirming || confirmDisabled}
         >
-          Choose another file
+          {backLabel}
         </Button>
 
-        <div className="flex items-center gap-3">
-          <Button
-            variant="primary"
-            icon={isConfirming ? Loader2 : UserCheck}
-            onClick={onConfirm}
-            disabled={validRowsCount === 0 || isConfirming}
-            className="min-w-[210px]"
-          >
-            {isConfirming
-              ? "Creating accounts..."
-              : `Create ${validRowsCount} student accounts →`}
-          </Button>
-        </div>
+        <div className="flex items-center gap-3">{footerActions}</div>
       </div>
     </div>
   );

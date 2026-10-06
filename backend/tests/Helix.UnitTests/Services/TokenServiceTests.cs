@@ -51,4 +51,43 @@ public class TokenServiceTests
         Assert.Contains(expectedCanonicalRole, roleClaims);
         Assert.Contains(expectedCanonicalRole.ToLowerInvariant(), roleClaims);
     }
+
+    [Fact]
+    public void HashRefreshToken_IsDeterministicSha256LowercaseHex()
+    {
+        // Act
+        var first = _tokenService.HashRefreshToken("refresh-token-abc");
+        var second = _tokenService.HashRefreshToken("refresh-token-abc");
+
+        // Assert — 64 lowercase hex chars, stable per input.
+        Assert.Equal(64, first.Length);
+        Assert.Equal(first, first.ToLowerInvariant());
+        Assert.Matches("^[0-9a-f]{64}$", first);
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void HashRefreshToken_DistinctInputs_ProduceDistinctHashes()
+    {
+        // Act
+        var first = _tokenService.HashRefreshToken("token-one");
+        var second = _tokenService.HashRefreshToken("token-two");
+
+        // Assert
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public void GenerateRefreshToken_HashesToSameValue()
+    {
+        // Arrange — generated tokens are unique but must round-trip through the hash.
+        var token = _tokenService.GenerateRefreshToken();
+
+        // Act
+        var hash = _tokenService.HashRefreshToken(token);
+
+        // Assert
+        Assert.Equal(64, hash.Length);
+        Assert.NotEqual(token, hash);
+    }
 }

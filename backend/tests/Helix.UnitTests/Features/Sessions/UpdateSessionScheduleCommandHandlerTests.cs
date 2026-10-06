@@ -10,8 +10,11 @@ namespace Helix.UnitTests.Features.Sessions;
 
 public class UpdateSessionScheduleCommandHandlerTests
 {
-    [Fact]
-    public async Task UpdateSchedule_WhenMentorIsUnchanged_UpdatesMeetingLink()
+    [Theory]
+    [InlineData(ClassStatus.Upcoming, false)]
+    [InlineData(ClassStatus.InProgress, false)]
+    [InlineData(ClassStatus.InProgress, true)]
+    public async Task UpdateSchedule_OpenClass_AllowsIndividualSessionChanges(ClassStatus classStatus, bool changeMentor)
     {
         // Arrange
         var updatedAt = new DateTimeOffset(2026, 9, 14, 10, 0, 0, TimeSpan.Zero);
@@ -43,6 +46,7 @@ public class UpdateSessionScheduleCommandHandlerTests
         var classEntity = new Class
         {
             Id = 5,
+            Status = classStatus,
             Name = "Practice Class",
             CourseId = course.Id,
             Course = course,
@@ -62,11 +66,14 @@ public class UpdateSessionScheduleCommandHandlerTests
             Status = SessionStatus.Upcoming,
             UpdatedAt = updatedAt
         };
-        var users = new List<User> { coordinator, mentor };
+        var substitute = new User { Id = 7, FullName = "Substitute", Role = UserRole.Mentor, Status = UserStatus.Active };
+        var selectedMentor = changeMentor ? substitute : mentor;
+        var users = new List<User> { coordinator, mentor, substitute };
         var sessions = new List<Session> { session };
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(users).Object);
         context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(sessions).Object);
+        context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
@@ -74,7 +81,7 @@ public class UpdateSessionScheduleCommandHandlerTests
         var handler = new UpdateSessionScheduleCommandHandler(context.Object, currentUser.Object);
         var command = new UpdateSessionScheduleCommand(
             session.Id,
-            mentor.Id,
+            selectedMentor.Id,
             session.SessionDate,
             session.StartTime,
             session.EndTime,
@@ -87,7 +94,8 @@ public class UpdateSessionScheduleCommandHandlerTests
         // Assert
         Assert.Equal("https://meet.google.com/example-room", session.MeetingLink);
         Assert.Equal(session.MeetingLink, result.MeetingLink);
-        Assert.Same(mentor, session.Mentor);
+        Assert.Same(selectedMentor, session.Mentor);
+        Assert.Equal(selectedMentor.Id, result.MentorId);
         context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

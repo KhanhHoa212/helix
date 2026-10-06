@@ -42,7 +42,10 @@ public class GetSessionOptionsQueryHandler : IRequestHandler<GetSessionOptionsQu
                 item.Course.Name,
                 item.Course.ProgramId,
                 item.Course.Program.Name,
-                item.Status != ClassStatus.Completed && item.Status != ClassStatus.Archived))
+                item.Status != ClassStatus.Completed && item.Status != ClassStatus.Archived
+                    && item.Course.Status == CourseStatus.Active
+                    && item.Course.Program.Status != ProgramStatus.Completed
+                    && item.Course.Program.Status != ProgramStatus.Archived))
             .ToListAsync(cancellationToken);
 
         var mentors = await _context.Users

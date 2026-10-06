@@ -41,7 +41,8 @@ public class UpdateClassCommandHandlerTests
         var classesMock = new List<Class> { targetClass }.BuildMockDbSet();
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
 
-        var handler = new UpdateClassCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new UpdateClassCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         // Attempt to shrink capacity to 2 when 3 students are enrolled!
         var command = new UpdateClassCommand(5, "Class 5", Capacity: 2, ClassStatus.Upcoming, null, null, null, null);
 
@@ -72,7 +73,8 @@ public class UpdateClassCommandHandlerTests
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
 
-        var handler = new UpdateClassCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new UpdateClassCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var command = new UpdateClassCommand(
             5,
             "Updated Class Name",
@@ -132,7 +134,8 @@ public class UpdateClassCommandHandlerTests
         _contextMock.Setup(context => context.Classes)
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
 
-        var handler = new UpdateClassCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new UpdateClassCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var command = new UpdateClassCommand(
             5,
             targetClass.Name,
@@ -154,7 +157,7 @@ public class UpdateClassCommandHandlerTests
     public async Task Handle_WhenSavedScheduleConflictsWithMentorClass_ThrowsConflictException()
     {
         // Arrange
-        var program = new Program { Id = 1, Name = "Program" };
+        var program = new Program { Id = 1, Name = "Program", Status = ProgramStatus.Active };
         var course = new Course { Id = 1, Name = "Course 1", Program = program };
         var mentor = new User { Id = 50, FullName = "Mentor", Role = UserRole.Mentor, Status = UserStatus.Active };
         var targetClass = new Class
@@ -190,7 +193,8 @@ public class UpdateClassCommandHandlerTests
         };
         _contextMock.Setup(context => context.Classes)
             .Returns(new List<Class> { targetClass, otherClass }.BuildMockDbSet().Object);
-        var handler = new UpdateClassCommandHandler(_contextMock.Object);
+        AcademicTestData.Prepare(_contextMock);
+        var handler = new UpdateClassCommandHandler(_contextMock.Object, AcademicTestData.Clock);
         var command = new UpdateClassCommand(
             targetClass.Id,
             targetClass.Name,

@@ -1,3 +1,4 @@
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -38,7 +39,9 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
                 classEntity.Name,
                 classEntity.StartDate,
                 classEntity.EndDate,
-                classEntity.Status
+                classEntity.Status,
+                CourseStatus = classEntity.Course.Status,
+                ProgramStatus = classEntity.Course.Program.Status
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -48,6 +51,8 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
         }
 
         SessionAccess.RequireCoordinator(actor);
+
+        AcademicDeliveryPolicy.RequireOpenCourse(targetClass.CourseStatus, targetClass.ProgramStatus);
 
         var mentor = await _context.Users
             .AsNoTracking()

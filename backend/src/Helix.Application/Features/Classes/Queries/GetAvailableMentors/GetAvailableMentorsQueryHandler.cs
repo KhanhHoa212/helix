@@ -41,6 +41,7 @@ public class GetAvailableMentorsQueryHandler : IRequestHandler<GetAvailableMento
             targetClass = await _context.Classes
                 .AsNoTracking()
                 .Include(classItem => classItem.Sessions)
+                .Include(classItem => classItem.Course).ThenInclude(c => c.Program)
                 .FirstOrDefaultAsync(classItem => classItem.Id == request.ClassId.Value, cancellationToken);
 
             if (targetClass == null)
@@ -51,7 +52,7 @@ public class GetAvailableMentorsQueryHandler : IRequestHandler<GetAvailableMento
 
         var mentorIds = mentors.Select(mentor => mentor.Id).ToList();
         var assignedClasses = await _context.Classes
-            .AsNoTracking()
+            .AsNoTracking().Include(c => c.Course).ThenInclude(c => c.Program)
             .Where(classItem => classItem.MentorId.HasValue
                 && mentorIds.Contains(classItem.MentorId.Value)
                 && (!request.ClassId.HasValue || classItem.Id != request.ClassId.Value)
@@ -80,7 +81,7 @@ public class GetAvailableMentorsQueryHandler : IRequestHandler<GetAvailableMento
                     .ToList();
                 var unavailableReason = targetClass == null
                     ? null
-                    : FindUnavailableReason(targetClass, mentorClasses, mentorSessions);
+                    : MentorScheduleConflictChecker.FindReason(targetClass, mentorClasses, mentorSessions);
                 var includesTargetClass = targetClass?.MentorId == mentor.Id
                     && targetClass.Status is ClassStatus.Upcoming or ClassStatus.InProgress;
 
@@ -97,68 +98,4 @@ public class GetAvailableMentorsQueryHandler : IRequestHandler<GetAvailableMento
             .ToList();
     }
 
-    private static string? FindUnavailableReason(
-        Class targetClass,
-        IReadOnlyCollection<Class> mentorClasses,
-        IReadOnlyCollection<Session> mentorSessions)
-    {
-        var targetSessions = targetClass.Sessions
-            .Where(session => session.Status == SessionStatus.Upcoming)
-            .ToList();
-
-        var sessionConflict = targetSessions.FirstOrDefault(targetSession =>
-            mentorSessions.Any(otherSession =>
-                targetSession.SessionDate == otherSession.SessionDate
-                && targetSession.StartTime < otherSession.EndTime
-                && targetSession.EndTime > otherSession.StartTime));
-
-        if (sessionConflict != null)
-        {
-            return $"Trùng buổi học khác ngày {sessionConflict.SessionDate:dd/MM/yyyy}.";
-        }
-
-        foreach (var otherClass in mentorClasses)
-        {
-            if (targetClass.ScheduleSlots is not { Count: > 0 }
-                || !ScheduleFormatter.DoDateRangesOverlap(
-                    targetClass.StartDate,
-                    targetClass.EndDate,
-                    otherClass.StartDate,
-                    otherClass.EndDate))
-            {
-                continue;
-            }
-
-            var slotConflict = ScheduleFormatter.FindSlotConflict(
-                targetClass.ScheduleSlots,
-                otherClass.ScheduleSlots);
-            if (slotConflict != null)
-            {
-                var day = ScheduleFormatter.ToVietnameseDayOfWeek(slotConflict.Value.Slot1.DayOfWeek);
-                return $"Trùng lịch định kỳ với lớp {otherClass.Name} vào {day}.";
-            }
-        }
-
-        if (targetClass.ScheduleSlots is not { Count: > 0 }
-            || !targetClass.StartDate.HasValue
-            || !targetClass.EndDate.HasValue)
-        {
-            return null;
-        }
-
-        var generatedSessionConflict = mentorSessions.FirstOrDefault(otherSession =>
-            otherSession.SessionDate >= targetClass.StartDate.Value
-            && otherSession.SessionDate <= targetClass.EndDate.Value
-            && targetClass.ScheduleSlots.Any(slot =>
-                slot.DayOfWeek == otherSession.SessionDate.DayOfWeek
-                && slot.StartTime < otherSession.EndTime
-                && slot.EndTime > otherSession.StartTime));
-
-        if (generatedSessionConflict != null)
-        {
-            return $"Trùng buổi học khác ngày {generatedSessionConflict.SessionDate:dd/MM/yyyy}.";
-        }
-
-        return null;
-    }
 }

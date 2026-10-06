@@ -3,6 +3,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Sessions;
 using Helix.Application.Features.Classes.DTOs;
+using Helix.Application.Features.Classes.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -36,6 +37,13 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
                 CourseName = c.Course.Name,
                 c.Course.ProgramId,
                 ProgramName = c.Course.Program.Name,
+                ProgramStatus = c.Course.Program.Status,
+                CourseStatus = c.Course.Status,
+                SessionStarted = c.Sessions.Any(s => s.Status == SessionStatus.Done
+                    || (s.Status != SessionStatus.Cancelled
+                        && (s.SessionDate < today || (s.SessionDate == today && s.StartTime <= time)))),
+                HasAttendance = c.Sessions.Any(s => s.AttendanceRecords.Any()),
+                MentorActive = c.Mentor != null && c.Mentor.Role == UserRole.Mentor && c.Mentor.Status == UserStatus.Active,
                 c.Name,
                 c.Capacity,
                 c.Status,
@@ -93,6 +101,14 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
             .Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime))
             .ToList();
 
+        var hasDeliveryStarted = AcademicDeliveryPolicy.HasDeliveryStarted(
+            targetClass.Status, targetClass.SessionStarted, targetClass.HasAttendance);
+        var canConfigureDelivery = !hasDeliveryStarted && targetClass.Status == ClassStatus.Upcoming
+            && targetClass.CourseStatus == CourseStatus.Active
+            && targetClass.ProgramStatus != ProgramStatus.Completed && targetClass.ProgramStatus != ProgramStatus.Archived;
+        var canGenerateSessions = canConfigureDelivery && targetClass.MentorActive
+            && targetClass.StartDate.HasValue && targetClass.EndDate.HasValue && scheduleSlots?.Count > 0;
+
         return new ClassDetailDto(
             targetClass.Id,
             targetClass.CourseId,
@@ -123,6 +139,12 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
             targetClass.UpdatedAt,
             targetClass.UpcomingSessions,
             scheduleSlots,
-            targetClass.CanDeletePermanently);
+            targetClass.CanDeletePermanently,
+            targetClass.ProgramStatus,
+            targetClass.CourseStatus,
+            hasDeliveryStarted,
+            canGenerateSessions,
+            canConfigureDelivery,
+            canGenerateSessions);
     }
 }

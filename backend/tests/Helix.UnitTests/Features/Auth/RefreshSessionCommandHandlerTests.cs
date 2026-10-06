@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Auth.Commands.RefreshSession;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -15,9 +16,11 @@ public class RefreshSessionCommandHandlerTests
 
     private RefreshSessionCommandHandler CreateHandler()
     {
+        var clockMock = new Mock<IDateTimeService>();
+        clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
         _tokenServiceMock.Setup(s => s.HashRefreshToken(It.IsAny<string>()))
             .Returns((string token) => "HASH:" + token);
-        return new RefreshSessionCommandHandler(_contextMock.Object, _tokenServiceMock.Object);
+        return new RefreshSessionCommandHandler(_contextMock.Object, _tokenServiceMock.Object, clockMock.Object);
     }
 
     [Theory]

@@ -14,7 +14,7 @@ import {
   Percent,
   type InspectSample,
 } from "@/features/coordinator/components/dashboard-preview/PreviewPrimitives";
-import type { LiveResource } from "@/features/coordinator/components/dashboard-preview/OperationsWidgets";
+import type { LiveResource } from "@/features/coordinator/types";
 import {
   percentage,
   dateLabel,

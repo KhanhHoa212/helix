@@ -17,7 +17,7 @@ import {
   WidgetState,
   Percent,
 } from "@/features/coordinator/components/dashboard-preview/PreviewPrimitives";
-import type { LiveResource } from "@/features/coordinator/components/dashboard-preview/OperationsWidgets";
+import type { LiveResource } from "@/features/coordinator/types";
 import type { CoordinatorOperations } from "@/features/coordinator/types/monitoring";
 import { percentage } from "@/features/coordinator/dashboard-preview/sampleData";
 import {

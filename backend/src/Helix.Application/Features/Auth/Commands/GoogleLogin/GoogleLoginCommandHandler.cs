@@ -86,7 +86,7 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         var refreshToken = new RefreshToken
         {
             UserId = user.Id,
-            Token = refreshTokenString,
+            Token = _tokenService.HashRefreshToken(refreshTokenString),
             ExpiresAt = expiresAt,
             IsRevoked = false,
             IpAddress = request.IpAddress,

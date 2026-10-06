@@ -8,11 +8,14 @@ import {
   Loader2,
 } from "lucide-react";
 import { Button, InlineNotice } from "@/components/ui";
-import { downloadStudentImportTemplate } from "../hooks/useBulkImport";
 
 interface ImportDropZoneProps {
   onFileSelected: (file: File) => void;
   isValidating: boolean;
+  onDownloadTemplate: () => Promise<void>;
+  templateButtonLabel?: string;
+  maxSizeLabel?: string;
+  maxRowsLabel?: string;
 }
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -20,6 +23,10 @@ const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export function ImportDropZone({
   onFileSelected,
   isValidating,
+  onDownloadTemplate,
+  templateButtonLabel = "Download template (.xlsx)",
+  maxSizeLabel = "5 MB",
+  maxRowsLabel = "500 students",
 }: ImportDropZoneProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -42,7 +49,7 @@ export function ImportDropZone({
     }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setClientError("File size exceeds the 5 MB limit.");
+      setClientError(`File size exceeds the ${maxSizeLabel} limit.`);
       setSelectedFile(null);
       return;
     }
@@ -79,7 +86,7 @@ export function ImportDropZone({
   const handleDownloadTemplate = async () => {
     try {
       setIsDownloading(true);
-      await downloadStudentImportTemplate();
+      await onDownloadTemplate();
     } catch {
       setClientError("Unable to download template. Please try again later.");
     } finally {
@@ -119,7 +126,7 @@ export function ImportDropZone({
             disabled={isDownloading}
             className="shrink-0"
           >
-            {isDownloading ? "Downloading..." : "Download template (.xlsx)"}
+            {isDownloading ? "Downloading..." : templateButtonLabel}
           </Button>
         </div>
 
@@ -146,7 +153,7 @@ export function ImportDropZone({
             2. Upload student list
           </h3>
           <p className="text-sm text-ink-muted">
-            Drag and drop your <code>.xlsx</code> file into the area below or click to browse (up to 500 rows/import).
+            Drag and drop your <code>.xlsx</code> file into the area below or click to browse (up to {maxRowsLabel}/import).
           </p>
         </div>
 
@@ -216,7 +223,7 @@ export function ImportDropZone({
                   <span className="text-accent-600 underline">browse from device</span>
                 </p>
                 <p className="text-xs text-ink-muted mt-1">
-                  Supported format: Microsoft Excel (.xlsx) · Limit: 5 MB / 500 students
+                  Supported format: Microsoft Excel (.xlsx) · Limit: {maxSizeLabel} / {maxRowsLabel}
                 </p>
               </div>
             </div>

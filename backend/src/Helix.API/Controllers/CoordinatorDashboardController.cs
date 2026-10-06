@@ -1,4 +1,7 @@
 using Helix.Application.Features.Dashboard.Queries.GetCoordinatorOverview;
+using Helix.Application.Features.Dashboard.Queries.GetCoordinatorOperations;
+using Helix.Application.Features.Dashboard.Queries.GetCoordinatorLearning;
+using Helix.Application.Features.Dashboard.Queries.GetCoordinatorStudentEvidence;
 using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -12,4 +15,16 @@ public class CoordinatorDashboardController(IMediator mediator) : BaseApiControl
     [HttpGet]
     public async Task<IActionResult> GetOverview(CancellationToken cancellationToken) =>
         Ok(await mediator.Send(new GetCoordinatorOverviewQuery(), cancellationToken));
+
+    [HttpGet("operations")]
+    public async Task<IActionResult> GetOperations([FromQuery] GetCoordinatorOperationsQuery query, CancellationToken cancellationToken) =>
+        Ok(await mediator.Send(query, cancellationToken));
+
+    [HttpGet("learning")]
+    public async Task<IActionResult> GetLearning([FromQuery] GetCoordinatorLearningQuery query, CancellationToken cancellationToken) =>
+        Ok(await mediator.Send(query, cancellationToken));
+
+    [HttpGet("students")]
+    public async Task<IActionResult> GetStudents([FromQuery] GetCoordinatorStudentEvidenceQuery query, CancellationToken cancellationToken) =>
+        Ok(await mediator.Send(query, cancellationToken));
 }

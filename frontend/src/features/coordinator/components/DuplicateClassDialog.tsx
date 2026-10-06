@@ -62,7 +62,10 @@ function DuplicateClassDialogContent({
   );
   const courseOptions = pageItems(courses.data);
   const targetCourseIsAvailable = courseOptions.some(
-    (course) => course.id === Number(targetCourseId),
+    (course) =>
+      course.id === Number(targetCourseId) &&
+      course.programStatus !== "Completed" &&
+      course.programStatus !== "Archived",
   );
   const trimmedName = newName.trim();
   const nameError =
@@ -165,7 +168,14 @@ function DuplicateClassDialogContent({
               {courses.loading ? "Loading courses…" : "Select a course"}
             </option>
             {courseOptions.map((course) => (
-              <option key={course.id} value={course.id}>
+              <option
+                key={course.id}
+                value={course.id}
+                disabled={
+                  course.programStatus === "Completed" ||
+                  course.programStatus === "Archived"
+                }
+              >
                 {course.name}
                 {course.programName ? ` — ${course.programName}` : ""}
               </option>

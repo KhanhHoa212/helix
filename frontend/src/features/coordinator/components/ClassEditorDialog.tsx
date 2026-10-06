@@ -143,10 +143,16 @@ function ClassEditorDialogContent({
     },
   );
   const options = loadCourses
-    ? (courses.data?.items || []).map((course) => ({
-        id: course.id,
-        name: `${course.name} · ${course.programName}`,
-      }))
+    ? (courses.data?.items || [])
+        .filter(
+          (course) =>
+            course.programStatus !== "Completed" &&
+            course.programStatus !== "Archived",
+        )
+        .map((course) => ({
+          id: course.id,
+          name: `${course.name} · ${course.programName}`,
+        }))
     : courseOptions;
   const mentors = useApiResource(
     (signal) => classesApi.availableMentors({}, { signal }),

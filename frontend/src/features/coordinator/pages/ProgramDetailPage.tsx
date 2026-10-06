@@ -33,7 +33,10 @@ import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDi
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
-import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import {
+  coordinatorQueryKeys,
+  invalidateAcademicOperations,
+} from "@/features/coordinator/queryKeys";
 import {
   pageCount,
   pageItems,
@@ -55,6 +58,7 @@ export default function ProgramDetailPage() {
     "archive" | "restore" | "delete" | null
   >(null);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const id = Number(programId);
   const { pageNumber, pageSize, setPageNumber, setPageSize } =
@@ -100,6 +104,7 @@ export default function ProgramDetailPage() {
   if (!program) return <ErrorState error={{ message: "Program not found." }} />;
   const applyLifecycleAction = async () => {
     if (!lifecycleAction || lifecycleBusy) return;
+    setLifecycleError(null);
     setLifecycleBusy(true);
     setFeedback(null);
     try {
@@ -111,9 +116,7 @@ export default function ProgramDetailPage() {
         await programsApi.deletePermanently(program.id);
       }
 
-      await queryClient.invalidateQueries({
-        queryKey: coordinatorQueryKeys.programs.all,
-      });
+      await invalidateAcademicOperations(queryClient);
 
       if (lifecycleAction === "delete") {
         navigate(coordinatorRoutes.programs, { replace: true });
@@ -130,7 +133,7 @@ export default function ProgramDetailPage() {
             : "Program restored as Draft.",
       });
     } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setLifecycleError(normalizeApiError(error).message);
     } finally {
       setLifecycleBusy(false);
     }
@@ -273,7 +276,16 @@ export default function ProgramDetailPage() {
                 >
                   Edit program
                 </Button>
-                <Button icon={Plus} onClick={() => setCreatingCourse(true)}>
+                <Button
+                  icon={Plus}
+                  disabled={program.status === "Completed"}
+                  title={
+                    program.status === "Completed"
+                      ? "Completed programs cannot receive new courses."
+                      : undefined
+                  }
+                  onClick={() => setCreatingCourse(true)}
+                >
                   Create course
                 </Button>
               </>
@@ -505,7 +517,8 @@ export default function ProgramDetailPage() {
                   title="No courses in this program"
                   description="Create the first course to begin building this program's academic structure."
                   action={
-                    program.status !== "Archived" ? (
+                    program.status !== "Archived" &&
+                    program.status !== "Completed" ? (
                       <Button
                         className="mt-4"
                         icon={Plus}
@@ -652,7 +665,11 @@ export default function ProgramDetailPage() {
         }
         tone={lifecycleAction === "restore" ? "primary" : "danger"}
         busy={lifecycleBusy}
-        onCancel={() => setLifecycleAction(null)}
+        error={lifecycleError}
+        onCancel={() => {
+          setLifecycleAction(null);
+          setLifecycleError(null);
+        }}
         onConfirm={applyLifecycleAction}
       />
       {feedback ? (

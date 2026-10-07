@@ -1,3 +1,4 @@
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Domain.Entities;
@@ -20,6 +21,7 @@ public class RestoreCourseCommandHandler : IRequestHandler<RestoreCourseCommand,
     {
         var course = await _context.Courses
             .Include(c => c.Program)
+            .Include(c => c.Classes).ThenInclude(c => c.Sessions)
             .FirstOrDefaultAsync(c => c.Id == request.Id, cancellationToken);
 
         if (course == null)
@@ -37,6 +39,12 @@ public class RestoreCourseCommandHandler : IRequestHandler<RestoreCourseCommand,
             throw new ConflictException(
                 "Không thể khôi phục khóa học khi chương trình cha đang được lưu trữ. Vui lòng khôi phục chương trình trước.");
         }
+
+        AcademicDeliveryPolicy.RequireOpenProgram(course.Program.Status);
+
+        var candidates = course.Classes.Select(c =>
+            MentorScheduleConflictChecker.ReservationCandidate(c, CourseStatus.Active, course.Program.Status));
+        await MentorScheduleConflictChecker.EnsureReservationsAsync(_context, candidates, cancellationToken);
 
         course.Status = CourseStatus.Active;
         await _context.SaveChangesAsync(cancellationToken);

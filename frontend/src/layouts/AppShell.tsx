@@ -22,6 +22,7 @@ import {
   Search,
   ChevronRight,
   ScrollText,
+  ChartNoAxesCombined,
   type LucideIcon,
   ClipboardList,
   Bot,
@@ -92,6 +93,11 @@ const navByRole: Record<PortalKey, NavItem[]> = {
       to: "/coordinator/sessions",
       label: "Sessions",
       icon: CalendarDays,
+    },
+    {
+      to: "/coordinator/monitoring",
+      label: "Monitoring",
+      icon: ChartNoAxesCombined,
     },
     {
       to: "/coordinator/assessments",

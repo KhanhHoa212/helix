@@ -46,7 +46,8 @@ public class UpdateCourseCommandHandler : IRequestHandler<UpdateCourseCommand, C
             course.Status,
             course.Classes.Count,
             course.CreatedAt,
-            course.UpdatedAt
+            course.UpdatedAt,
+            ProgramStatus: course.Program.Status
         );
     }
 }

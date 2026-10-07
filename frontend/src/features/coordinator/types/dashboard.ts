@@ -19,12 +19,25 @@ export interface CoordinatorOverview {
     enrolled: number;
     capacity: number;
   }>;
-  attention: Array<{
-    classId: number;
-    className: string;
-    courseName: string;
-    missingMentor: boolean;
-    missingSchedule: boolean;
-    missingPeriod: boolean;
-  }>;
+  preparationClassesCount: number;
+  preparation: ClassSetupIssue[];
+  attention: ClassSetupIssue[];
+}
+
+export interface ClassSetupIssue {
+  classId: number;
+  className: string;
+  courseName: string;
+  missingMentor: boolean;
+  missingSchedule: boolean;
+  missingPeriod: boolean;
+  programName: string;
+  programStatus: "Draft" | "Active" | "Completed" | "Archived";
+}
+
+export interface LiveResource<T> {
+  data: T | null | undefined;
+  loading: boolean;
+  error: boolean;
+  retry: () => void;
 }

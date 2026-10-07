@@ -55,6 +55,9 @@ const AuditLogPage = lazy(() => import("@/features/admin/pages/AuditLogPage"));
 const CoordinatorDashboardPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorDashboardPage"),
 );
+const CoordinatorMonitoringPage = lazy(
+  () => import("@/features/coordinator/pages/CoordinatorMonitoringPage"),
+);
 const ProgramsPage = lazy(
   () => import("@/features/coordinator/pages/ProgramsPage"),
 );
@@ -134,9 +137,6 @@ const AdminImportReviewDetailPage = lazy(
 );
 const MyCoursesPage = lazy(
   () => import("@/features/student/pages/MyCoursesPage"),
-);
-const SessionsPage = lazy(
-  () => import("@/features/student/pages/SessionsPage"),
 );
 const AssignmentListPage = lazy(
   () => import("@/features/student/pages/AssignmentListPage"),
@@ -354,6 +354,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.coordinator} view="coordinator-overview">
             <CoordinatorDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/monitoring/:tab?"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-monitoring">
+            <CoordinatorMonitoringPage />
           </Guarded>
         }
       />

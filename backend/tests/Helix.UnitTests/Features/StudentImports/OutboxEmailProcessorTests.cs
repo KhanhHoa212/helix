@@ -73,7 +73,8 @@ public class OutboxEmailProcessorTests
             Subject = "Welcome",
             Body = "Welcome to Helix",
             Status = OutboxEmailStatus.Pending,
-            RetryCount = 2 // Already failed twice
+            RetryCount = 2, // Already failed twice
+            UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-10)
         };
         var (processor, emailService, _) = CreateProcessor([job]);
         emailService.Setup(service => service.SendEmailAsync(
@@ -106,6 +107,129 @@ public class OutboxEmailProcessorTests
         Assert.Equal(0, count);
         emailService.Verify(service => service.SendEmailAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessPendingJobs_WhenJobRetriedRecently_SkipsUntilBackoffElapses()
+    {
+        var job = new OutboxEmailJob
+        {
+            Id = 1,
+            ToEmail = "student@example.com",
+            Subject = "Welcome",
+            Body = "Welcome to Helix",
+            Status = OutboxEmailStatus.Pending,
+            RetryCount = 1,
+            UpdatedAt = DateTimeOffset.UtcNow.AddSeconds(-30)
+        };
+        var (processor, emailService, _) = CreateProcessor([job]);
+
+        var count = await processor.ProcessPendingJobsAsync();
+
+        Assert.Equal(0, count);
+        Assert.Equal(1, job.RetryCount);
+        emailService.Verify(service => service.SendEmailAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessPendingJobs_WhenBackoffElapsed_ProcessesRetriedJob()
+    {
+        var job = new OutboxEmailJob
+        {
+            Id = 1,
+            ToEmail = "student@example.com",
+            Subject = "Welcome",
+            Body = "Welcome to Helix",
+            Status = OutboxEmailStatus.Pending,
+            RetryCount = 2,
+            UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-10)
+        };
+        var (processor, emailService, _) = CreateProcessor([job]);
+
+        var count = await processor.ProcessPendingJobsAsync();
+
+        Assert.Equal(1, count);
+        Assert.Equal(OutboxEmailStatus.Sent, job.Status);
+        emailService.Verify(service => service.SendEmailAsync(
+            "student@example.com", "Welcome", "Welcome to Helix", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessPendingJobs_WhenBatchSucceeds_PersistsOnceForWholeBatch()
+    {
+        var jobs = new List<OutboxEmailJob>
+        {
+            new() { Id = 1, ToEmail = "a@example.com", Subject = "Hi", Body = "Hi", Status = OutboxEmailStatus.Pending },
+            new() { Id = 2, ToEmail = "b@example.com", Subject = "Hi", Body = "Hi", Status = OutboxEmailStatus.Pending }
+        };
+        var (processor, _, context) = CreateProcessor(jobs);
+
+        var count = await processor.ProcessPendingJobsAsync();
+
+        Assert.Equal(2, count);
+        Assert.All(jobs, job => Assert.Equal(OutboxEmailStatus.Sent, job.Status));
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessPendingJobs_WhenBackoffJobsFillBatch_NewJobsAreNotBlockedBehindThem()
+    {
+        // Arrange — 100 old jobs waiting for backoff + 1 fresh job behind them.
+        // Without RetryCount-first ordering, Take(100) would grab only the old
+        // jobs and the fresh mail would starve (head-of-line blocking).
+        var jobs = Enumerable.Range(1, 100).Select(i => new OutboxEmailJob
+        {
+            Id = i,
+            ToEmail = $"old{i}@example.com",
+            Subject = "Old",
+            Body = "Old",
+            Status = OutboxEmailStatus.Pending,
+            RetryCount = 1,
+            CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-10),
+            UpdatedAt = DateTimeOffset.UtcNow
+        }).ToList();
+        var fresh = new OutboxEmailJob
+        {
+            Id = 101,
+            ToEmail = "fresh@example.com",
+            Subject = "Fresh",
+            Body = "Fresh",
+            Status = OutboxEmailStatus.Pending,
+            RetryCount = 0,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+        };
+        jobs.Add(fresh);
+        var (processor, emailService, _) = CreateProcessor(jobs);
+
+        // Act
+        var count = await processor.ProcessPendingJobsAsync();
+
+        // Assert — fresh mail goes through despite the backoff backlog.
+        Assert.Equal(1, count);
+        Assert.Equal(OutboxEmailStatus.Sent, fresh.Status);
+        emailService.Verify(service => service.SendEmailAsync(
+            "fresh@example.com", "Fresh", "Fresh", It.IsAny<CancellationToken>()), Times.Once);
+        emailService.Verify(service => service.SendEmailAsync(
+            It.Is<string>(to => to.StartsWith("old")), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(1, 0, false)]
+    [InlineData(1, 2, true)]
+    [InlineData(2, 4, false)]
+    [InlineData(2, 6, true)]
+    public void IsDue_FollowsRetryBackoffSchedule(int retryCount, int minutesSinceAttempt, bool expected)
+    {
+        var job = new OutboxEmailJob
+        {
+            RetryCount = retryCount,
+            UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-minutesSinceAttempt)
+        };
+
+        Assert.Equal(expected, OutboxEmailProcessor.IsDue(job, DateTimeOffset.UtcNow));
     }
 
     private static (OutboxEmailProcessor Processor, Mock<IEmailService> EmailService, Mock<IApplicationDbContext> Context)

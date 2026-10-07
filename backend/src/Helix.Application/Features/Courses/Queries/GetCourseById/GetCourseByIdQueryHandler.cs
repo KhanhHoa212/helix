@@ -37,6 +37,7 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
                 course.Id,
                 course.ProgramId,
                 ProgramName = course.Program.Name,
+                ProgramStatus = course.Program.Status,
                 course.Name,
                 course.Level,
                 course.Goal,
@@ -177,7 +178,8 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
             course.ClassesMissingMentorCount,
             course.ClassesMissingScheduleCount,
             classes,
-            readinessIssues
+            readinessIssues,
+            course.ProgramStatus
         );
     }
 }

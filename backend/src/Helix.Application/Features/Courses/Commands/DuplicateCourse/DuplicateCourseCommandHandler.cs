@@ -62,6 +62,8 @@ public class DuplicateCourseCommandHandler
                 "Không thể tạo khóa học cho chương trình đã lưu trữ (Archived).");
         }
 
+        AcademicDeliveryPolicy.RequireOpenProgram(targetProgram.Status);
+
         var courseTemplate = CourseTemplateGraphBuilder.Build(
             sourceCourse,
             targetProgram.Id,

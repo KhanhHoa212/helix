@@ -1,5 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Classes.DTOs;
 using Helix.Domain.Entities;
@@ -13,10 +14,12 @@ public class RebuildSessionsCommandHandler
     : IRequestHandler<RebuildSessionsCommand, RebuildSessionsResult>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
 
-    public RebuildSessionsCommandHandler(IApplicationDbContext context)
+    public RebuildSessionsCommandHandler(IApplicationDbContext context, IDateTimeService clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<RebuildSessionsResult> Handle(
@@ -24,7 +27,9 @@ public class RebuildSessionsCommandHandler
         CancellationToken cancellationToken)
     {
         var targetClass = await _context.Classes
-            .Include(classEntity => classEntity.Sessions)
+            .Include(c => c.Course).ThenInclude(c => c.Program)
+            .Include(c => c.Mentor)
+            .Include(c => c.Sessions).ThenInclude(s => s.AttendanceRecords)
             .FirstOrDefaultAsync(classEntity => classEntity.Id == request.ClassId, cancellationToken);
 
         if (targetClass is null)
@@ -89,11 +94,20 @@ public class RebuildSessionsCommandHandler
                 "The full schedule cannot be rebuilt because attendance history already exists.");
         }
 
+        AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
+        AcademicDeliveryPolicy.RequireBeforeDelivery(targetClass, _clock.UtcNow);
+
+        if (targetClass.Mentor is not { Role: UserRole.Mentor, Status: UserStatus.Active })
+            throw new ConflictException("The class mentor is no longer active. Assign an active mentor before generating sessions.");
+
         var upcomingSessions = targetClass.Sessions
             .Where(session => session.Status == SessionStatus.Upcoming)
             .ToList();
         var replacedSessionIds = upcomingSessions.Select(session => session.Id).ToList();
         var newSessions = BuildSessions(targetClass, request.MeetingLink, request.Notes);
+        var candidate = MentorScheduleConflictChecker.ReservationCandidate(targetClass, targetClass.Course.Status, targetClass.Course.Program.Status);
+        candidate.Sessions = newSessions;
+        await MentorScheduleConflictChecker.EnsureAsync(_context, candidate, targetClass.MentorId.Value, cancellationToken);
 
         var conflicts = await _context.Sessions
             .AsNoTracking()

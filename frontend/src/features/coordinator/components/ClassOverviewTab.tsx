@@ -39,7 +39,10 @@ function ReadinessStrip({
   onSwitchToSetup: () => void;
 }) {
   const operational =
-    classDetail.status === "Upcoming" || classDetail.status === "InProgress";
+    classDetail.courseStatus === "Active" &&
+    classDetail.programStatus !== "Completed" &&
+    classDetail.programStatus !== "Archived" &&
+    (classDetail.status === "Upcoming" || classDetail.status === "InProgress");
   const hasMentor = Boolean(classDetail.mentor);
   const hasSchedule = Boolean(classDetail.scheduleSlots?.length);
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
@@ -61,7 +64,8 @@ function ReadinessStrip({
       label: "Mentor",
       done: hasMentor,
       value: hasMentor ? classDetail.mentor!.fullName : null,
-      action: operational && !hasMentor ? onAssignMentor : null,
+      action:
+        classDetail.canReassignMentor && !hasMentor ? onAssignMentor : null,
       actionLabel: "Assign",
     },
     {
@@ -80,7 +84,7 @@ function ReadinessStrip({
         ? `${classDetail.nonCancelledSessionsCount} non-cancelled sessions`
         : null,
       action:
-        operational && !hasSessions && hasMentor && hasSchedule && hasBasicInfo
+        classDetail.canGenerateSessions && !hasSessions
           ? onGenerateSessions
           : null,
       actionLabel: "Generate",
@@ -248,6 +252,7 @@ function ClassSnapshotCard({
             <button
               type="button"
               onClick={onAssignMentor}
+              disabled={!classDetail.canReassignMentor}
               className="text-[12px] font-semibold text-amber-700 hover:underline"
             >
               Assign →
@@ -335,7 +340,10 @@ export default function ClassOverviewTab({
   onSwitchToSessions,
 }: ClassOverviewTabProps) {
   const operational =
-    classDetail.status === "Upcoming" || classDetail.status === "InProgress";
+    classDetail.courseStatus === "Active" &&
+    classDetail.programStatus !== "Completed" &&
+    classDetail.programStatus !== "Archived" &&
+    (classDetail.status === "Upcoming" || classDetail.status === "InProgress");
 
   return (
     <div className="grid grid-cols-[1fr_300px] gap-5 p-6">
@@ -385,15 +393,17 @@ export default function ClassOverviewTab({
                 No sessions yet
               </div>
               <div className="mt-1 text-[12px] text-ink-muted">
-                {!Boolean(classDetail.mentor)
-                  ? "Assign a mentor first, then generate sessions."
-                  : !Boolean(classDetail.startDate && classDetail.endDate)
-                    ? "Set the delivery period in Setup, then generate sessions."
-                    : !Boolean(classDetail.scheduleSlots?.length)
-                      ? "Configure a weekly schedule, then generate sessions."
-                      : "Ready to generate sessions."}
+                {classDetail.hasDeliveryStarted
+                  ? "Delivery has started. Add or edit individual sessions in Sessions."
+                  : !Boolean(classDetail.mentor)
+                    ? "Assign a mentor first, then generate sessions."
+                    : !Boolean(classDetail.startDate && classDetail.endDate)
+                      ? "Set the delivery period in Setup, then generate sessions."
+                      : !Boolean(classDetail.scheduleSlots?.length)
+                        ? "Configure a weekly schedule, then generate sessions."
+                        : "Ready to generate sessions."}
               </div>
-              {operational &&
+              {classDetail.canGenerateSessions &&
                 Boolean(classDetail.mentor) &&
                 Boolean(
                   classDetail.startDate &&

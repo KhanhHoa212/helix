@@ -22,7 +22,7 @@ public class ArchiveClassCommandHandlerTests
             ClassId = targetClass.Id,
             Status = EnrollmentStatus.Dropped
         }]);
-        var handler = new ArchiveClassCommandHandler(_context.Object);
+        var handler = new ArchiveClassCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         var result = await handler.Handle(new ArchiveClassCommand(targetClass.Id), CancellationToken.None);
 
@@ -41,7 +41,7 @@ public class ArchiveClassCommandHandlerTests
             ClassId = targetClass.Id,
             Status = EnrollmentStatus.Active
         }]);
-        var handler = new ArchiveClassCommandHandler(_context.Object);
+        var handler = new ArchiveClassCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         await Assert.ThrowsAsync<ConflictException>(
             () => handler.Handle(new ArchiveClassCommand(targetClass.Id), CancellationToken.None));
@@ -55,7 +55,7 @@ public class ArchiveClassCommandHandlerTests
     {
         var targetClass = new Class { Id = 40, Status = ClassStatus.Archived };
         ConfigureContext(targetClass);
-        var handler = new ArchiveClassCommandHandler(_context.Object);
+        var handler = new ArchiveClassCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         var result = await handler.Handle(new ArchiveClassCommand(targetClass.Id), CancellationToken.None);
 
@@ -67,7 +67,7 @@ public class ArchiveClassCommandHandlerTests
     public async Task Handle_WhenClassDoesNotExist_ThrowsNotFoundException()
     {
         ConfigureContext();
-        var handler = new ArchiveClassCommandHandler(_context.Object);
+        var handler = new ArchiveClassCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         await Assert.ThrowsAsync<NotFoundException>(
             () => handler.Handle(new ArchiveClassCommand(999), CancellationToken.None));
@@ -81,6 +81,7 @@ public class ArchiveClassCommandHandlerTests
         _context.SetupGet(item => item.Classes).Returns(classes.BuildMockDbSet().Object);
         _context.SetupGet(item => item.Enrollments)
             .Returns((enrollments ?? []).AsQueryable().BuildMockDbSet().Object);
+        _context.SetupGet(item => item.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
         _context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
     }
 }

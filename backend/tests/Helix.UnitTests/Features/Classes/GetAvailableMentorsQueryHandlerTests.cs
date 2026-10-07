@@ -37,6 +37,7 @@ public class GetAvailableMentorsQueryHandlerTests
         context.Setup(item => item.Users).Returns(mentors.BuildMockDbSet().Object);
         context.Setup(item => item.Classes).Returns(new List<Class>().BuildMockDbSet().Object);
         context.Setup(item => item.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
+        AcademicTestData.Prepare(context);
         var handler = new GetAvailableMentorsQueryHandler(context.Object);
 
         // Act
@@ -92,6 +93,7 @@ public class GetAvailableMentorsQueryHandlerTests
         context.Setup(item => item.Users).Returns(new List<User> { mentor }.BuildMockDbSet().Object);
         context.Setup(item => item.Classes).Returns(new List<Class> { targetClass, mentorClass }.BuildMockDbSet().Object);
         context.Setup(item => item.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
+        AcademicTestData.Prepare(context);
         var handler = new GetAvailableMentorsQueryHandler(context.Object);
 
         // Act
@@ -147,6 +149,7 @@ public class GetAvailableMentorsQueryHandlerTests
         context.Setup(item => item.Users).Returns(new List<User> { mentor }.BuildMockDbSet().Object);
         context.Setup(item => item.Classes).Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
         context.Setup(item => item.Sessions).Returns(new List<Session> { conflictingSession }.BuildMockDbSet().Object);
+        AcademicTestData.Prepare(context);
         var handler = new GetAvailableMentorsQueryHandler(context.Object);
 
         // Act
@@ -166,6 +169,7 @@ public class GetAvailableMentorsQueryHandlerTests
         context.Setup(item => item.Users).Returns(new List<User>().BuildMockDbSet().Object);
         context.Setup(item => item.Classes).Returns(new List<Class>().BuildMockDbSet().Object);
         context.Setup(item => item.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
+        AcademicTestData.Prepare(context);
         var handler = new GetAvailableMentorsQueryHandler(context.Object);
 
         // Act & Assert

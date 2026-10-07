@@ -22,5 +22,6 @@ public record CourseDto(
     int ClassesMissingScheduleCount = 0,
     DateOnly? NextSessionDate = null,
     TimeOnly? NextSessionStartTime = null,
-    int OperationalClassesCount = 0
+    int OperationalClassesCount = 0,
+    ProgramStatus ProgramStatus = ProgramStatus.Draft
 );

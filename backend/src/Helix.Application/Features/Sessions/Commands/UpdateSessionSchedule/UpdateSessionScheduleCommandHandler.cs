@@ -1,3 +1,4 @@
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -25,7 +26,7 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions
-            .Include(item => item.Class)
+            .Include(item => item.Class).ThenInclude(c => c.Course).ThenInclude(c => c.Program)
             .Include(item => item.Mentor)
             .SingleOrDefaultAsync(item => item.Id == request.SessionId, cancellationToken);
 
@@ -51,6 +52,10 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
         {
             throw new ConflictException("Session date must be within the class date range.");
         }
+
+        AcademicDeliveryPolicy.RequireOpenCourse(session.Class.Course.Status, session.Class.Course.Program.Status);
+        if (session.Class.Status is ClassStatus.Completed or ClassStatus.Archived)
+            throw new ConflictException("This class is completed or archived. Its sessions cannot be rescheduled.");
 
         var mentor = await _context.Users
             .SingleOrDefaultAsync(user => user.Id == request.MentorId

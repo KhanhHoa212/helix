@@ -30,11 +30,17 @@ public class GetSessionOptionsQueryHandler : IRequestHandler<GetSessionOptionsQu
             throw new ForbiddenAccessException("Only coordinators may load scheduling options.");
         }
 
+        // Lookup endpoints are exempt from pagination, but unbounded ToList
+        // over growing tables is a slow leak — cap explicitly (200 covers any
+        // realistic scheduling UI; raise deliberately if the product needs more).
+        const int OptionLimit = 200;
+
         var classes = await _context.Classes
             .AsNoTracking()
             .OrderBy(item => item.Course.Program.Name)
             .ThenBy(item => item.Course.Name)
             .ThenBy(item => item.Name)
+            .Take(OptionLimit)
             .Select(item => new SessionClassOptionDto(
                 item.Id,
                 item.Name,
@@ -42,13 +48,17 @@ public class GetSessionOptionsQueryHandler : IRequestHandler<GetSessionOptionsQu
                 item.Course.Name,
                 item.Course.ProgramId,
                 item.Course.Program.Name,
-                item.Status != ClassStatus.Completed && item.Status != ClassStatus.Archived))
+                item.Status != ClassStatus.Completed && item.Status != ClassStatus.Archived
+                    && item.Course.Status == CourseStatus.Active
+                    && item.Course.Program.Status != ProgramStatus.Completed
+                    && item.Course.Program.Status != ProgramStatus.Archived))
             .ToListAsync(cancellationToken);
 
         var mentors = await _context.Users
             .AsNoTracking()
             .Where(user => user.Role == UserRole.Mentor && user.Status == UserStatus.Active)
             .OrderBy(user => user.FullName)
+            .Take(OptionLimit)
             .Select(user => new SessionMentorOptionDto(user.Id, user.FullName))
             .ToListAsync(cancellationToken);
 

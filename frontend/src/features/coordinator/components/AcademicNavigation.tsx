@@ -22,20 +22,32 @@ export function WorkspaceBackLink() {
     state && typeof state === "object" && "backTo" in state
       ? state.backTo
       : null;
+  const isOverview = backTo === "/coordinator";
+  const isMonitoring =
+    typeof backTo === "string" &&
+    /^\/coordinator\/monitoring(\/(operations|learning|students))?(\?[^#]*)?(#[a-z-]+)?$/.test(
+      backTo,
+    );
   if (
     typeof backTo !== "string" ||
-    !/^\/coordinator\/(programs|courses|classes)(\/\d+(\/(setup|sessions|schedule|mentor|students))?)?(\?[^#]*)?(#[a-z-]+)?$/.test(
-      backTo,
-    )
+    (!isOverview &&
+      !isMonitoring &&
+      !/^\/coordinator\/(programs|courses|classes)(\/\d+(\/(setup|sessions|schedule|mentor|students))?)?(\?[^#]*)?(#[a-z-]+)?$/.test(
+        backTo,
+      ))
   )
     return null;
   const pathname = backTo.split(/[?#]/)[0];
   if (pathname === location.pathname) return null;
-  const label = /^\/coordinator\/programs\/\d+$/.test(pathname)
-    ? "Back to program"
-    : /^\/coordinator\/courses\/\d+$/.test(pathname)
-      ? "Back to course"
-      : "Back to results";
+  const label = isOverview
+    ? "Back to overview"
+    : isMonitoring
+      ? "Back to monitoring"
+        : /^\/coordinator\/programs\/\d+$/.test(pathname)
+          ? "Back to program"
+          : /^\/coordinator\/courses\/\d+$/.test(pathname)
+            ? "Back to course"
+            : "Back to results";
   return (
     <Link
       to={backTo}

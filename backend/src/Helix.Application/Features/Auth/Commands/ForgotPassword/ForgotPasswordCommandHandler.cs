@@ -17,17 +17,20 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
     private readonly IApplicationDbContext _context;
     private readonly IEmailService _emailService;
     private readonly IAppUrlService _appUrlService;
+    private readonly IDateTimeService _clock;
     private readonly ILogger<ForgotPasswordCommandHandler> _logger;
 
     public ForgotPasswordCommandHandler(
         IApplicationDbContext context,
         IEmailService emailService,
         IAppUrlService appUrlService,
+        IDateTimeService clock,
         ILogger<ForgotPasswordCommandHandler> logger)
     {
         _context = context;
         _emailService = emailService;
         _appUrlService = appUrlService;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -47,7 +50,8 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
         }
 
         var token = GenerateSecureToken();
-        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(ResetTokenExpiryMinutes);
+        var expiresAt = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc))
+            .AddMinutes(ResetTokenExpiryMinutes);
 
         user.PasswordResetToken = token;
         user.PasswordResetTokenExpiresAt = expiresAt;

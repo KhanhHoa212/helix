@@ -1,3 +1,4 @@
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Courses.DTOs;
@@ -33,6 +34,8 @@ public class CreateCourseCommandHandler : IRequestHandler<CreateCourseCommand, C
             throw new ConflictException("Không thể tạo khóa học cho chương trình đã lưu trữ (Archived).");
         }
 
+        AcademicDeliveryPolicy.RequireOpenProgram(program.Status);
+
         var course = new Course
         {
             ProgramId = request.ProgramId,
@@ -57,7 +60,8 @@ public class CreateCourseCommandHandler : IRequestHandler<CreateCourseCommand, C
             course.Status,
             0,
             course.CreatedAt,
-            course.UpdatedAt
+            course.UpdatedAt,
+            ProgramStatus: program.Status
         );
     }
 }

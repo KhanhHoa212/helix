@@ -35,6 +35,8 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
             throw new ConflictException("Không thể tạo lớp học cho khóa học đã lưu trữ (Archived).");
         }
 
+        AcademicDeliveryPolicy.RequireOpenCourse(course.Status, course.Program.Status);
+
         string? mentorName = null;
         if (request.MentorId.HasValue)
         {
@@ -81,59 +83,6 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
             ? request.SchedulePattern.Trim()
             : ScheduleFormatter.FormatSchedulePattern(domainSlots);
 
-        // Check schedule conflict if mentor is assigned and slots are defined
-        if (request.MentorId.HasValue && domainSlots != null && domainSlots.Count > 0)
-        {
-            var otherMentorClasses = await _context.Classes
-                .AsNoTracking()
-                .Include(c => c.Sessions)
-                .Where(c => c.MentorId == request.MentorId.Value && c.Status != ClassStatus.Archived && c.Status != ClassStatus.Completed)
-                .ToListAsync(cancellationToken);
-
-            foreach (var other in otherMentorClasses)
-            {
-                if (ScheduleFormatter.DoDateRangesOverlap(request.StartDate, request.EndDate, other.StartDate, other.EndDate))
-                {
-                    if (other.ScheduleSlots != null && other.ScheduleSlots.Count > 0)
-                    {
-                        var conflict = ScheduleFormatter.FindSlotConflict(domainSlots, other.ScheduleSlots);
-                        if (conflict != null)
-                        {
-                            var (slot1, slot2) = conflict.Value;
-                            var dayName = ScheduleFormatter.ToVietnameseDayOfWeek(slot1.DayOfWeek);
-                            throw new ConflictException(
-                                $"Mentor {mentorName} đã có lịch dạy lớp \"{other.Name}\" vào {dayName} ({slot2.StartTime:HH\\:mm} - {slot2.EndTime:HH\\:mm}), bị trùng với khung giờ ({slot1.StartTime:HH\\:mm} - {slot1.EndTime:HH\\:mm}) của lớp này.");
-                        }
-                    }
-
-                    if (request.StartDate.HasValue && request.EndDate.HasValue)
-                    {
-                        var activeOtherSessions = other.Sessions.Where(s => s.Status != SessionStatus.Cancelled).ToList();
-                        var curDate = request.StartDate.Value;
-                        while (curDate <= request.EndDate.Value)
-                        {
-                            var matchingSlot = domainSlots.FirstOrDefault(s => s.DayOfWeek == curDate.DayOfWeek);
-                            if (matchingSlot != null)
-                            {
-                                var sessConflict = activeOtherSessions.FirstOrDefault(s =>
-                                    s.SessionDate == curDate
-                                    && matchingSlot.StartTime < s.EndTime
-                                    && matchingSlot.EndTime > s.StartTime);
-
-                                if (sessConflict != null)
-                                {
-                                    var dayName = ScheduleFormatter.ToVietnameseDayOfWeek(matchingSlot.DayOfWeek);
-                                    throw new ConflictException(
-                                        $"Mentor {mentorName} đã có buổi học lớp \"{other.Name}\" vào ngày {curDate:dd/MM/yyyy} ({sessConflict.StartTime:HH\\:mm} - {sessConflict.EndTime:HH\\:mm}), bị trùng với khung giờ ({matchingSlot.StartTime:HH\\:mm} - {matchingSlot.EndTime:HH\\:mm}).");
-                                }
-                            }
-                            curDate = curDate.AddDays(1);
-                        }
-                    }
-                }
-            }
-        }
-
         var newClass = new Class
         {
             CourseId = request.CourseId,
@@ -147,6 +96,19 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
             MentorId = request.MentorId
         };
 
+        if (request.MentorId.HasValue)
+        {
+            // Candidate navigation is used only for policy evaluation; do not attach the no-tracking parent graph.
+            var candidate = new Class
+            {
+                Course = course,
+                Status = ClassStatus.Upcoming,
+                StartDate = request.StartDate,
+                EndDate = request.EndDate,
+                ScheduleSlots = domainSlots
+            };
+            await MentorScheduleConflictChecker.EnsureAsync(_context, candidate, request.MentorId.Value, cancellationToken);
+        }
         _context.Classes.Add(newClass);
         await _context.SaveChangesAsync(cancellationToken);
 

@@ -95,6 +95,10 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         // Indexes
         builder.HasIndex(u => u.Email).IsUnique().HasDatabaseName("uq_users_email");
+        // NOTE: login/import/forgot lookups compare lower(email), which bypasses the
+        // btree above. The functional index idx_users_email_lower is created via raw
+        // SQL in migration AddUsersEmailLowerIndex (expression indexes cannot be
+        // expressed in the EF model, so it intentionally stays out of the snapshot).
         builder.HasIndex(u => u.GoogleId).IsUnique().HasDatabaseName("uq_users_google_id");
         builder.HasIndex(u => new { u.Role, u.Status }).HasDatabaseName("idx_users_role_status");
         builder.HasIndex(u => u.FullName).HasDatabaseName("idx_users_name");

@@ -29,6 +29,17 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
     public async Task<AttendanceDto> Handle(RecordAttendanceCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        if (actor.Role is not (UserRole.Mentor or UserRole.Admin))
+            throw new ForbiddenAccessException("Only the assigned mentor or an administrator may record attendance.");
+        AttendanceDto? result = null;
+        await _context.ExecuteAttendanceAsync(actor.Id, request.SessionId, request.StudentId,
+            async token => result = await RecordLockedAsync(request, token), cancellationToken);
+        return result ?? throw new InvalidOperationException("The attendance transaction did not execute.");
+    }
+
+    private async Task<AttendanceDto> RecordLockedAsync(RecordAttendanceCommand request, CancellationToken cancellationToken)
+    {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions.AsNoTracking()
             .Where(item => item.Id == request.SessionId)
             .Select(item => new
@@ -113,7 +124,7 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
         {
             await _context.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception)
+        catch (DbUpdateConcurrencyException exception)
         {
             throw new ConflictException("Attendance was updated by another request. Refresh and try again.", exception);
         }
@@ -122,7 +133,7 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
             record.Id, request.SessionId, request.StudentId, student.FullName,
             record.Status, record.Note, record.RecordedBy, record.RecordedAt,
             true, !isAdmin && (record.IsLocked || !attendanceWindowOpen),
-            record.UpdatedAt);
+            record.UpdatedAt, now, AttendanceWindow.EndsAt(session.SessionDate));
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

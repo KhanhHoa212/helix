@@ -1,9 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Users } from "lucide-react";
-import { Toast } from "@/components/ui";
-import { SkeletonState } from "@/components/common/AsyncStates";
+import {
+  Button,
+  Field,
+  Modal,
+  Toast,
+  fieldControlClassName,
+} from "@/components/ui";
+import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import Pagination from "@/components/common/Pagination";
+import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
-import { useApiResource, pageItems } from "@/shared/hooks/useApiResource";
+import {
+  useApiResource,
+  pageItems,
+  pageCount,
+} from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Attendance, AttendanceStatus } from "@/features/attendance/types";
 import type { FeedbackMessage } from "@/shared/types/api";
@@ -19,36 +31,106 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
 }) => {
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const [busyStudentId, setBusyStudentId] = useState<number | null>(null);
+  const saving = useRef(false);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [expiredUntil, setExpiredUntil] = useState<string | null>(null);
+  const [noteRecord, setNoteRecord] = useState<Attendance | null>(null);
+  const [noteText, setNoteText] = useState("");
+  const [noteConflict, setNoteConflict] = useState(false);
 
   const resource = useApiResource(
     (signal) =>
-      attendanceApi.list(
-        sessionId,
-        { pageNumber: 1, pageSize: 100 },
-        { signal },
-      ),
-    [sessionId],
+      attendanceApi.list(sessionId, { pageNumber, pageSize }, { signal }),
+    [sessionId, pageNumber, pageSize],
   );
 
   const records: Attendance[] = pageItems(resource.data);
+  const firstRecord = records[0];
+  const editableUntil = firstRecord?.editableUntil;
+  const serverNow = firstRecord?.serverNow;
+  const expired =
+    !!firstRecord?.editableUntil &&
+    (expiredUntil === firstRecord.editableUntil ||
+      Date.parse(firstRecord.serverNow ?? "") >=
+        Date.parse(firstRecord.editableUntil));
+  const reloadRef = useRef(resource.reload);
+  useEffect(() => {
+    reloadRef.current = resource.reload;
+  }, [resource.reload]);
+  useEffect(() => {
+    const until = Date.parse(editableUntil ?? "");
+    const now = Date.parse(serverNow ?? "");
+    if (!Number.isFinite(until) || !Number.isFinite(now)) return;
+    const remaining = until - now;
+    if (remaining <= 0 || remaining > 2_147_483_647) return;
+    const timer = window.setTimeout(
+      () => {
+        setExpiredUntil(editableUntil ?? null);
+        reloadRef.current();
+      },
+      Math.max(0, remaining),
+    );
+    return () => window.clearTimeout(timer);
+  }, [editableUntil, serverNow]);
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") reloadRef.current();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
 
   const handleUpdateStatus = async (
     record: Attendance,
     newStatus: AttendanceStatus,
+    note = record.note,
+    editingNote = false,
   ) => {
-    if (!isSessionMentor || record.status === newStatus) return;
+    if (
+      !isSessionMentor ||
+      record.isLocked ||
+      expired ||
+      saving.current ||
+      (!editingNote && record.isRecorded && record.status === newStatus)
+    )
+      return;
+    saving.current = true;
     setBusyStudentId(record.studentId);
     setFeedback(null);
     try {
-      await attendanceApi.update(sessionId, record.studentId, {
+      const updated = await attendanceApi.update(sessionId, record.studentId, {
         status: newStatus,
-        note: record.note,
+        note,
         expectedUpdatedAt: record.updatedAt,
       });
+      const loadedPage = resource.data;
+      if (loadedPage)
+        resource.setData((current) => ({
+          ...(current ?? loadedPage),
+          items: (current ?? loadedPage).items.map((row) =>
+            row.studentId === updated.studentId ? updated : row,
+          ),
+        }));
+      setFeedback({
+        tone: "success",
+        text: `Attendance saved for ${record.studentName}.`,
+      });
       resource.reload();
+      if (editingNote) setNoteRecord(null);
     } catch (err) {
-      setFeedback({ tone: "danger", text: normalizeApiError(err).message });
+      const error = normalizeApiError(err);
+      setFeedback({ tone: "danger", text: error.message });
+      if (error.status === 409) {
+        if (editingNote) setNoteConflict(true);
+        resource.reload();
+      }
     } finally {
+      saving.current = false;
       setBusyStudentId(null);
     }
   };
@@ -81,7 +163,9 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
 
   const presentCount = records.filter((r) => r.status === "Present").length;
   const lateCount = records.filter((r) => r.status === "Late").length;
-  const absentCount = records.filter((r) => r.status === "Absent").length;
+  const absentCount = records.filter(
+    (r) => r.isRecorded && r.status === "Absent",
+  ).length;
   const excusedCount = records.filter((r) => r.status === "Excused").length;
 
   return (
@@ -98,11 +182,12 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
             Class Roster & Attendance
           </h3>
           <p className="text-xs text-slate-500">
-            {records.length} enrolled students • Live attendance status
+            {resource.data?.totalCount ?? 0} enrolled students • Counts on this
+            page
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-semibold">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
           <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
             {presentCount} Present
           </span>
@@ -120,6 +205,8 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
 
       {resource.loading ? (
         <SkeletonState />
+      ) : resource.error ? (
+        <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : records.length === 0 ? (
         <div className="bg-white rounded-lg border border-dashed border-slate-300 p-8 text-center">
           <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
@@ -131,11 +218,13 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
           </p>
         </div>
       ) : (
-        <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
-          <table className="w-full text-left text-xs">
+        <div className="bg-white rounded-lg border border-slate-200 overflow-x-auto shadow-sm">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
               <tr>
-                <th className="px-4 py-3">Student Name</th>
+                <th className="sticky left-0 z-10 w-28 bg-slate-50 px-3 py-3">
+                  Student Name
+                </th>
                 <th className="px-4 py-3">Current Status</th>
                 <th className="px-4 py-3 text-right">Attendance Action</th>
               </tr>
@@ -148,21 +237,30 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                     key={record.studentId}
                     className="hover:bg-slate-50/50 transition-colors"
                   >
-                    <td className="px-4 py-3 font-semibold text-slate-900">
-                      {record.studentName}
+                    <td className="sticky left-0 z-10 w-28 bg-white px-3 py-3 font-semibold text-slate-900">
+                      <div className="w-24 break-words">
+                        {record.studentName}
+                      </div>
+                      {record.note && (
+                        <p className="mt-1 w-24 whitespace-pre-wrap break-words text-xs font-normal text-slate-600">
+                          {record.note}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                          statusColors[record.status].bg
-                        } ${statusColors[record.status].text} ${statusColors[record.status].border}`}
+                          record.isRecorded
+                            ? `${statusColors[record.status].bg} ${statusColors[record.status].text} ${statusColors[record.status].border}`
+                            : "bg-slate-50 text-slate-600 border-slate-200"
+                        }`}
                       >
-                        {record.status}
+                        {record.isRecorded ? record.status : "Not recorded"}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {isSessionMentor && !record.isLocked ? (
-                        <div className="inline-flex items-center gap-1">
+                      {isSessionMentor && !record.isLocked && !expired ? (
+                        <div className="inline-flex justify-end items-center gap-1">
                           {(
                             [
                               "Present",
@@ -174,10 +272,16 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                             <button
                               key={st}
                               type="button"
-                              disabled={isBusy || record.status === st}
+                              disabled={
+                                busyStudentId !== null ||
+                                resource.refreshing ||
+                                (record.isRecorded && record.status === st)
+                              }
+                              aria-label={`Mark ${record.studentName} ${st}`}
+                              aria-busy={isBusy}
                               onClick={() => handleUpdateStatus(record, st)}
-                              className={`px-2 py-1 rounded text-[11px] font-medium transition-colors border ${
-                                record.status === st
+                              className={`min-h-9 px-2 py-1 rounded text-xs font-medium transition-colors border ${
+                                record.isRecorded && record.status === st
                                   ? "bg-slate-900 text-white border-slate-900"
                                   : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                               } disabled:opacity-50`}
@@ -185,10 +289,33 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                               {st}
                             </button>
                           ))}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={
+                              !record.isRecorded ||
+                              busyStudentId !== null ||
+                              resource.refreshing
+                            }
+                            title={
+                              !record.isRecorded
+                                ? "Record attendance before adding a note"
+                                : undefined
+                            }
+                            onClick={() => {
+                              setNoteRecord(record);
+                              setNoteText(record.note ?? "");
+                              setNoteConflict(false);
+                            }}
+                          >
+                            Note
+                          </Button>
                         </div>
                       ) : (
                         <span className="text-slate-400 italic text-[11px]">
-                          {record.isLocked ? "Attendance locked" : "Read-only"}
+                          {record.isLocked || expired
+                            ? "Attendance locked"
+                            : "Read-only"}
                         </span>
                       )}
                     </td>
@@ -198,6 +325,73 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
             </tbody>
           </table>
         </div>
+      )}
+      {resource.data && !resource.error && (
+        <Pagination
+          page={pageNumber}
+          totalPages={pageCount(resource.data)}
+          totalCount={resource.data.totalCount}
+          pageSize={pageSize}
+          onChange={setPageNumber}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPageNumber(1);
+          }}
+        />
+      )}
+      {noteRecord && (
+        <Modal
+          open
+          title={`Note for ${noteRecord.studentName}`}
+          onClose={() => {
+            if (!saving.current) setNoteRecord(null);
+          }}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                disabled={busyStudentId !== null}
+                onClick={() => setNoteRecord(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={
+                  busyStudentId !== null ||
+                  expired ||
+                  noteConflict ||
+                  noteText.length > 255
+                }
+                onClick={() =>
+                  void handleUpdateStatus(
+                    noteRecord,
+                    noteRecord.status,
+                    noteText,
+                    true,
+                  )
+                }
+              >
+                Save note
+              </Button>
+            </>
+          }
+        >
+          <Field label="Note (optional)">
+            <textarea
+              className={fieldControlClassName}
+              maxLength={255}
+              value={noteText}
+              disabled={busyStudentId !== null}
+              onChange={(event) => setNoteText(event.target.value)}
+            />
+          </Field>
+          {noteConflict && (
+            <div role="alert">
+              This attendance changed. Your note is kept. Close this dialog and
+              review the latest status before saving again.
+            </div>
+          )}
+        </Modal>
       )}
     </div>
   );

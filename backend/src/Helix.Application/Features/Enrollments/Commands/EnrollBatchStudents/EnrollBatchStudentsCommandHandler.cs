@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Enrollments.DTOs;
+using Helix.Application.Features.Notifications.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -34,6 +35,20 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
     }
 
     public async Task<BatchEnrollmentResultDto> Handle(EnrollBatchStudentsCommand request, CancellationToken cancellationToken)
+    {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        if (actor.Role is not (UserRole.Coordinator or UserRole.Admin))
+            throw new ForbiddenAccessException("Only academic administrators may enroll students.");
+        EnrollmentOutcome? result = null;
+        await _context.ExecuteClassEnrollmentAsync(actor.Id, request.ClassId, request.ClassId,
+            async token => result = await EnrollLockedAsync(request, token), cancellationToken);
+        if (result is null) throw new InvalidOperationException("The enrollment transaction did not execute.");
+        if (_realtimeService is not null && result.Recipients.Count > 0)
+            await _realtimeService.PushNotificationsAsync(result.Recipients, result.Notification, cancellationToken);
+        return result.Result;
+    }
+
+    private async Task<EnrollmentOutcome> EnrollLockedAsync(EnrollBatchStudentsCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         if (actor.Role != UserRole.Coordinator && actor.Role != UserRole.Admin)
@@ -138,65 +153,58 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
         var now = new DateTimeOffset(_clock.UtcNow);
         var newlyEnrolledCount = 0;
 
-        await _context.ExecuteInTransactionAsync(async transactionToken =>
+        foreach (var studentId in studentsToEnroll)
         {
-            foreach (var studentId in studentsToEnroll)
+            var existingEnrollment = existingClassEnrollments.FirstOrDefault(e => e.StudentId == studentId);
+            if (existingEnrollment != null)
             {
-                var existingEnrollment = existingClassEnrollments.FirstOrDefault(e => e.StudentId == studentId);
-                if (existingEnrollment != null)
+                existingEnrollment.Status = EnrollmentStatus.Active;
+                existingEnrollment.EnrolledAt = now;
+                existingEnrollment.UnenrolledAt = null;
+                existingEnrollment.TransferredToClassId = null;
+            }
+            else
+            {
+                var newEnrollment = new Enrollment
                 {
-                    existingEnrollment.Status = EnrollmentStatus.Active;
-                    existingEnrollment.EnrolledAt = now;
-                    existingEnrollment.UnenrolledAt = null;
-                    existingEnrollment.TransferredToClassId = null;
-                }
-                else
-                {
-                    var newEnrollment = new Enrollment
-                    {
-                        StudentId = studentId,
-                        ClassId = targetClass.Id,
-                        Status = EnrollmentStatus.Active,
-                        EnrolledAt = now
-                    };
-                    _context.Enrollments.Add(newEnrollment);
-                }
-
-                _context.Notifications.Add(new Notification
-                {
-                    UserId = studentId,
-                    Type = NotificationType.Enrollment,
-                    Title = $"Enrolled in {targetClass.Name}",
-                    Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
-                    CreatedAt = now,
-                    IsRead = false
-                });
-
-                newlyEnrolledCount++;
+                    StudentId = studentId,
+                    ClassId = targetClass.Id,
+                    Status = EnrollmentStatus.Active,
+                    EnrolledAt = now
+                };
+                _context.Enrollments.Add(newEnrollment);
             }
 
-            _auditScope.Enrich(targetClass.Id.ToString(), $"Enrolled {newlyEnrolledCount} students from batch #{batch.Id} into class #{targetClass.Id} ({targetClass.Name}). Already enrolled: {alreadyEnrolledCount}.");
-
-            await _context.SaveChangesAsync(transactionToken);
-        }, cancellationToken);
-
-        if (_realtimeService != null && studentsToEnroll.Count > 0)
-        {
-            var notificationDto = new Helix.Application.Features.Notifications.DTOs.NotificationDto
+            _context.Notifications.Add(new Notification
             {
+                UserId = studentId,
                 Type = NotificationType.Enrollment,
                 Title = $"Enrolled in {targetClass.Name}",
                 Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
-                LinkUrl = $"/student/courses/{targetClass.CourseId}",
                 CreatedAt = now,
                 IsRead = false
-            };
-            await _realtimeService.PushNotificationsAsync(studentsToEnroll, notificationDto, cancellationToken);
+            });
+
+            newlyEnrolledCount++;
         }
+
+        _auditScope.Enrich(targetClass.Id.ToString(), $"Enrolled {newlyEnrolledCount} students from batch #{batch.Id} into class #{targetClass.Id} ({targetClass.Name}). Already enrolled: {alreadyEnrolledCount}.");
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var notificationDto = new NotificationDto
+        {
+            Type = NotificationType.Enrollment,
+            Title = $"Enrolled in {targetClass.Name}",
+            Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
+            LinkUrl = $"/student/courses/{targetClass.CourseId}",
+            CreatedAt = now,
+            IsRead = false
+        };
 
         var totalActiveInClass = currentActiveCount + newlyEnrolledCount;
 
-        return new BatchEnrollmentResultDto(
+        return new EnrollmentOutcome(new BatchEnrollmentResultDto(
             batch.Id,
             targetClass.Id,
             targetClass.Name,
@@ -204,6 +212,9 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
             alreadyEnrolledCount,
             totalActiveInClass,
             targetClass.Capacity
-        );
+        ), studentsToEnroll, notificationDto);
     }
+
+    private sealed record EnrollmentOutcome(BatchEnrollmentResultDto Result, List<long> Recipients,
+        NotificationDto Notification);
 }

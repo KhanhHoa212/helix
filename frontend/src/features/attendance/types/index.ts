@@ -12,6 +12,8 @@ export interface Attendance {
   isRecorded: boolean;
   isLocked: boolean;
   updatedAt?: string | null;
+  serverNow?: string | null;
+  editableUntil?: string | null;
 }
 
 export interface AttendanceInput {

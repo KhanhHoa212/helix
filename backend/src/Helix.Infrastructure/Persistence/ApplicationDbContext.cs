@@ -153,6 +153,50 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await ExecuteInTransactionAsync(SaveWithPolicyLocks, cancellationToken);
     }
 
+    public Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = {actorId} FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = {sessionId} FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE student_id = {studentId} AND class_id = (SELECT class_id FROM sessions WHERE session_id = {sessionId}) FOR SHARE", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = {actorId} FOR SHARE", token);
+            // Lock parent rows in a stable order: serialize capacity decisions and
+            // prevent concurrent session inserts while evaluating the first slot.
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM classes WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY class_id FOR UPDATE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY session_id FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY enrollment_id FOR UPDATE", token);
+            await operation(token);
+        }, cancellationToken);
+
+    private async Task ExecuteLockedAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
+    {
+        if (Database.CurrentTransaction is not null)
+        {
+            await operation(cancellationToken);
+            return;
+        }
+        // Do not replay a tracked mutation after a failed commit.
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await operation(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception.GetBaseException() is PostgresException
+               { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+        {
+            throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
+        }
+    }
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var now = PersistenceTimestamp.ToDatabasePrecision(DateTimeOffset.UtcNow);
@@ -221,6 +265,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         {
             throw new StudentImportConflictException(
                 "A student email was registered while this batch was being reviewed. No accounts were created by this approval.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "uq_attendance_session_student"
+            })
+        {
+            throw new ConflictException("Attendance was recorded by another request. Refresh and try again.", exception);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } duplicate &&

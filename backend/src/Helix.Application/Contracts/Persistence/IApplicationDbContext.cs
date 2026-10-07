@@ -54,6 +54,10 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);

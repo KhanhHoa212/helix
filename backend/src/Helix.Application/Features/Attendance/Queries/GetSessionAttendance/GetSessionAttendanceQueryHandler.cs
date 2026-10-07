@@ -55,8 +55,9 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
             throw new ForbiddenAccessException("Attendance is outside the user's allowed scope.");
         }
 
+        var utcNow = DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc);
         var attendanceWindowOpen = session.Status != SessionStatus.Cancelled
-            && AttendanceWindow.IsOpen(session.SessionDate, _clock.UtcNow);
+            && AttendanceWindow.IsOpen(session.SessionDate, utcNow);
         var enrollments = _context.Enrollments.AsNoTracking()
             .Where(item => item.ClassId == session.ClassId && item.Status == EnrollmentStatus.Active);
         if (isStudent)
@@ -103,7 +104,7 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
                 row.Record?.RecordedAt,
                 row.Record is not null,
                 !isAdmin && (row.Record?.IsLocked == true || !attendanceWindowOpen),
-                row.Record?.UpdatedAt)).ToList(),
+                row.Record?.UpdatedAt, new DateTimeOffset(utcNow), AttendanceWindow.EndsAt(session.SessionDate))).ToList(),
             PageNumber = request.PageNumber,
             PageSize = request.PageSize,
             TotalCount = totalCount

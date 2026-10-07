@@ -6,6 +6,7 @@ using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
 using Moq;
+using Microsoft.EntityFrameworkCore;
 
 namespace Helix.UnitTests.Features.Attendance;
 
@@ -144,6 +145,170 @@ public class RecordAttendanceTests
         Assert.IsType<ConflictException>(exception);
     }
 
+    [Theory]
+    [InlineData(AttendanceStatus.Present)]
+    [InlineData(AttendanceStatus.Late)]
+    [InlineData(AttendanceStatus.Absent)]
+    [InlineData(AttendanceStatus.Excused)]
+    public async Task Record_WithEachStatus_PersistsConfirmedRecord(AttendanceStatus status)
+    {
+        var fixture = CreateFixture();
+        var result = await fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, status, "  checked  "), CancellationToken.None);
+        Assert.True(result.IsRecorded);
+        Assert.Equal(status, result.Status);
+        Assert.Equal("checked", result.Note);
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(16, 59, 59, true)]
+    [InlineData(17, 0, 0, false)]
+    [InlineData(17, 0, 1, false)]
+    public async Task Record_AroundVietnamMidnight_EnforcesSessionDate(int hour, int minute, int second, bool allowed)
+    {
+        var fixture = CreateFixture(now: new DateTime(2026, 9, 12, hour, minute, second, DateTimeKind.Utc),
+            sessionDate: new DateOnly(2026, 9, 12));
+        var error = await Record.ExceptionAsync(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Absent, null), CancellationToken.None));
+        if (allowed) Assert.Null(error);
+        else
+        {
+            Assert.IsType<ConflictException>(error);
+            fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+    }
+
+    [Theory]
+    [InlineData(UserRole.Mentor)]
+    [InlineData(UserRole.Student)]
+    [InlineData(UserRole.Coordinator)]
+    public async Task Record_WithUnauthorizedActor_DoesNotSave(UserRole role)
+    {
+        var fixture = CreateFixture(actorRole: role, actorId: 8);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Correct_WithoutVersion_RejectsWrite()
+    {
+        var fixture = CreateFixture(existingRecordedAt: new DateTimeOffset(2026, 9, 12, 0, 0, 0, TimeSpan.Zero));
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Record_WhenDatabaseFails_PreservesUnexpectedError()
+    {
+        var fixture = CreateFixture();
+        var failure = new DbUpdateException("Unexpected storage failure");
+        fixture.Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(failure);
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+        Assert.Same(failure, error);
+    }
+
+    [Fact]
+    public async Task Record_WhenDatabaseReportsConcurrency_ReturnsConflict()
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("Stale write"));
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Record_WhenSessionCancelled_DoesNotSave()
+    {
+        var fixture = CreateFixture(sessionStatus: SessionStatus.Cancelled);
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Correct_WhenRecordLocked_DoesNotSave()
+    {
+        var fixture = CreateFixture(existingRecordedAt: new DateTimeOffset(2026, 9, 12, 0, 0, 0, TimeSpan.Zero));
+        fixture.Records[0].IsLocked = true;
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null, fixture.Records[0].UpdatedAt), CancellationToken.None));
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Record_WhenSaveCancelled_PreservesCancellation()
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException());
+        await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Record_ReturnsServerTimeAndVietnamMidnightDeadline()
+    {
+        var fixture = CreateFixture();
+        var result = await fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None);
+        Assert.Equal(new DateTimeOffset(2026, 9, 12, 0, 0, 0, TimeSpan.Zero), result.ServerNow);
+        Assert.Equal(new DateTimeOffset(2026, 9, 12, 17, 0, 0, TimeSpan.Zero), result.EditableUntil);
+    }
+
+    [Fact]
+    public async Task Record_WindowClosesWhileWaitingForLock_DoesNotSave()
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(context => context.ExecuteAttendanceAsync(2, 1, 3,
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (long _, long _, long _, Func<CancellationToken, Task> operation, CancellationToken token) =>
+            {
+                fixture.Clock.SetupGet(clock => clock.UtcNow)
+                    .Returns(new DateTime(2026, 9, 12, 17, 0, 0, DateTimeKind.Utc));
+                await operation(token);
+            });
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+        Assert.Empty(fixture.Records);
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("mentor")]
+    [InlineData("cancelled")]
+    [InlineData("enrollment")]
+    [InlineData("actor")]
+    public async Task Record_PolicyChangesWhileWaitingForLock_RechecksBeforeWriting(string change)
+    {
+        var fixture = CreateFixture();
+        fixture.Context.Setup(context => context.ExecuteAttendanceAsync(2, 1, 3,
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (long _, long _, long _, Func<CancellationToken, Task> operation, CancellationToken token) =>
+            {
+                switch (change)
+                {
+                    case "mentor": fixture.Context.Object.Sessions.Single().MentorId = 99; break;
+                    case "cancelled": fixture.Context.Object.Sessions.Single().Status = SessionStatus.Cancelled; break;
+                    case "enrollment": fixture.Context.Object.Enrollments.Single().Status = EnrollmentStatus.Transferred; break;
+                    case "actor": fixture.Context.Object.Users.Single().Status = UserStatus.Inactive; break;
+                }
+                await operation(token);
+            });
+
+        var exception = await Record.ExceptionAsync(() => fixture.CreateHandler().Handle(
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null), CancellationToken.None));
+
+        if (change is "mentor" or "actor") Assert.IsType<ForbiddenAccessException>(exception);
+        else Assert.IsType<ConflictException>(exception);
+        Assert.Empty(fixture.Records);
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private static Fixture CreateFixture(
         UserRole actorRole = UserRole.Mentor,
         long actorId = 2,
@@ -151,7 +316,8 @@ public class RecordAttendanceTests
         DateTime? now = null,
         DateTimeOffset? existingRecordedAt = null,
         DateTimeOffset? existingUpdatedAt = null,
-        DateOnly? sessionDate = null)
+        DateOnly? sessionDate = null,
+        SessionStatus sessionStatus = SessionStatus.Upcoming)
     {
         var actor = new User { Id = actorId, Role = actorRole, Status = UserStatus.Active };
         var student = new User { Id = 3, FullName = "Student", Role = UserRole.Student, Status = UserStatus.Active };
@@ -165,7 +331,7 @@ public class RecordAttendanceTests
             Class = classEntity,
             MentorId = 2,
             SessionDate = sessionDate ?? localDate,
-            Status = SessionStatus.Upcoming
+            Status = sessionStatus
         };
         var enrollments = enrolled
             ? new List<Enrollment> { new() { Id = 1, ClassId = 10, StudentId = 3, Student = student, Status = EnrollmentStatus.Active } }
@@ -185,6 +351,9 @@ public class RecordAttendanceTests
         }
 
         var context = new Mock<IApplicationDbContext>();
+        context.Setup(item => item.ExecuteAttendanceAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(),
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((long actor, long sessionId, long studentId, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { actor }).Object);
         context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { session }).Object);
         context.SetupGet(item => item.Enrollments).Returns(MockDbSetFactory.Create(enrollments).Object);

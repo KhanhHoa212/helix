@@ -22,10 +22,13 @@ import Breadcrumbs, {
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import { attendanceApi } from "@/features/attendance/api/attendanceApi";
+import type { Attendance } from "@/features/attendance/types";
 import type { Session, SessionOptions } from "@/features/sessions/types";
-import { useApiResource } from "@/shared/hooks/useApiResource";
+import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { useQueryClient } from "@tanstack/react-query";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { formatDateTime } from "@/shared/utils/date";
 
 type PortalRole = "Admin" | "Coordinator" | "Mentor" | "Student";
 
@@ -454,6 +457,35 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [activeTab, setActiveTab] = useState<"timetable" | "exam">("timetable");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [sessionAttendance, setSessionAttendance] = useState<Attendance | null>(null);
+  const [loadingAttendance, setLoadingAttendance] = useState(false);
+
+  useEffect(() => {
+    if (!selectedSession || role !== "Student") {
+      setSessionAttendance(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingAttendance(true);
+    attendanceApi
+      .list(selectedSession.id, { pageSize: 1 })
+      .then((res) => {
+        if (!cancelled) {
+          const items = pageItems<Attendance>(res);
+          setSessionAttendance(items[0] || null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSessionAttendance(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAttendance(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSession, role]);
   const weeks = useMemo(() => weeksInYear(calendar.year), [calendar.year]);
   const weekStart = weeks[calendar.weekIndex] || weeks[0];
   useEffect(() => {
@@ -518,6 +550,20 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       return a.startTime.localeCompare(b.startTime);
     });
   }, [sessions]);
+  const weeklyAttendanceStats = useMemo(() => {
+    const upcoming = sortedWeeklySessions.filter((s) => s.status === "Upcoming").length;
+    const completed = sortedWeeklySessions.filter((s) => s.status === "Done");
+    const present = completed.filter((s) => getSessionAttendance(s).status === "Present").length;
+    const absent = completed.filter((s) => getSessionAttendance(s).status === "Absent").length;
+    const rate = completed.length > 0 ? Math.round((present / completed.length) * 100) : null;
+    return {
+      upcoming,
+      completedCount: completed.length,
+      present,
+      absent,
+      rate,
+    };
+  }, [sortedWeeklySessions]);
   const sessionOptions = (options.data || {
     classes: [],
     mentors: [],
@@ -1013,6 +1059,56 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         ) : null}
       </section>
 
+      {role === "Student" && sortedWeeklySessions.length > 0 && activeTab !== "exam" && (
+        <section
+          className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 py-3 shadow-xs max-md:flex-col max-md:items-start"
+          aria-label="Weekly attendance tracking"
+        >
+          <div className="flex items-center gap-3">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+              <CheckCircle2 size={18} />
+            </div>
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block">
+                Weekly Attendance Status
+              </span>
+              <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                <span className="text-xs font-bold text-slate-800">
+                  {weeklyAttendanceStats.present} / {weeklyAttendanceStats.completedCount} Completed Sessions Attended
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    weeklyAttendanceStats.rate === null
+                      ? "bg-slate-100 text-slate-700"
+                      : weeklyAttendanceStats.rate >= 80
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-rose-100 text-rose-800"
+                  }`}
+                >
+                  {weeklyAttendanceStats.rate !== null
+                    ? `${weeklyAttendanceStats.rate}% Compliance`
+                    : "No completed sessions yet"}
+                </span>
+                <span className="text-[10px] text-ink-muted">
+                  (Academic requirement: ≥ 80% to qualify for final assessment)
+                </span>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <CheckCircle2 size={12} /> {weeklyAttendanceStats.present} Present
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+              <XCircle size={12} /> {weeklyAttendanceStats.absent} Absent
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+              <Clock size={12} /> {weeklyAttendanceStats.upcoming} Upcoming
+            </span>
+          </div>
+        </section>
+      )}
+
       {activeTab === "exam" ? (
         <div className="mt-3 overflow-hidden rounded-lg border border-brand-800/15 bg-white shadow-sm">
           <div className="border-b border-line bg-brand-50/70 px-4 py-3">
@@ -1473,24 +1569,71 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 <span className="text-[10px] font-bold uppercase text-ink-subtle block">
                   Student Attendance
                 </span>
-                <div className="mt-1 flex items-center gap-1.5">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold border ${getSessionAttendance(selectedSession).className}`}
-                  >
-                    {getSessionAttendance(selectedSession).status === "Present" ? (
-                      <CheckCircle2 size={12} />
-                    ) : getSessionAttendance(selectedSession).status === "Absent" ? (
-                      <XCircle size={12} />
-                    ) : (
-                      <Clock size={12} />
-                    )}
-                    {getSessionAttendance(selectedSession).label}
-                  </span>
-                  {getSessionAttendance(selectedSession).status === "Present" && (
-                    <span className="text-[11px] text-emerald-700 font-medium">Checked in</span>
-                  )}
-                  {getSessionAttendance(selectedSession).status === "Absent" && (
-                    <span className="text-[11px] text-rose-600 font-medium">Unexcused</span>
+                <div className="mt-1">
+                  {loadingAttendance ? (
+                    <span className="text-xs text-ink-muted italic">Checking attendance record…</span>
+                  ) : sessionAttendance?.isRecorded ? (
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold border ${
+                            sessionAttendance.status === "Present"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : sessionAttendance.status === "Late"
+                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                : sessionAttendance.status === "Excused"
+                                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                                  : "bg-rose-50 text-rose-700 border-rose-200"
+                          }`}
+                        >
+                          {sessionAttendance.status === "Present" ? (
+                            <CheckCircle2 size={12} />
+                          ) : sessionAttendance.status === "Absent" ? (
+                            <XCircle size={12} />
+                          ) : (
+                            <Clock size={12} />
+                          )}
+                          {sessionAttendance.status}
+                        </span>
+                        <span className="text-[11px] text-ink-muted font-medium">
+                          Official record
+                        </span>
+                      </div>
+                      {sessionAttendance.note && (
+                        <p className="m-0 text-[11px] text-ink-muted italic bg-white/80 p-1.5 rounded border border-line/60">
+                          Mentor note: "{sessionAttendance.note}"
+                        </p>
+                      )}
+                      {sessionAttendance.recordedAt && (
+                        <span className="text-[10px] text-ink-subtle block">
+                          Recorded: {formatDateTime(sessionAttendance.recordedAt)}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold border ${getSessionAttendance(selectedSession).className}`}
+                      >
+                        {getSessionAttendance(selectedSession).status === "Present" ? (
+                          <CheckCircle2 size={12} />
+                        ) : getSessionAttendance(selectedSession).status === "Absent" ? (
+                          <XCircle size={12} />
+                        ) : (
+                          <Clock size={12} />
+                        )}
+                        {getSessionAttendance(selectedSession).label}
+                      </span>
+                      {getSessionAttendance(selectedSession).status === "Present" && (
+                        <span className="text-[11px] text-emerald-700 font-medium">Checked in</span>
+                      )}
+                      {getSessionAttendance(selectedSession).status === "Absent" && (
+                        <span className="text-[11px] text-rose-600 font-medium">Unexcused</span>
+                      )}
+                      {getSessionAttendance(selectedSession).status === "Upcoming" && (
+                        <span className="text-[11px] text-amber-700 font-medium">Scheduled</span>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

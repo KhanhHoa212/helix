@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,16 +42,27 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         var context = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
         var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
 
+        // Ưu tiên job mới (RetryCount == 0) trước job đang backoff:
+        // nếu chỉ OrderBy CreatedAt, một đợt job cũ lỗi có thể lấp đầy Take(100)
+        // khiến mail mới bị chặn sau lưng chúng (head-of-line blocking).
         var pendingJobs = await context.OutboxEmailJobs
             .Where(job => job.Status == OutboxEmailStatus.Pending && job.RetryCount < 3)
-            .OrderBy(job => job.CreatedAt)
+            .OrderBy(job => job.RetryCount)
+            .ThenBy(job => job.CreatedAt)
             .Take(100)
             .ToListAsync(cancellationToken);
 
         if (pendingJobs.Count == 0)
             return 0;
 
-        foreach (var job in pendingJobs)
+        // Backoff: do not hammer a failing SMTP server. Jobs already retried
+        // wait longer before the next attempt (UpdatedAt marks the last try).
+        var now = DateTimeOffset.UtcNow;
+        var dueJobs = pendingJobs.Where(job => IsDue(job, now)).ToList();
+        if (dueJobs.Count == 0)
+            return 0;
+
+        foreach (var job in dueJobs)
         {
             try
             {
@@ -75,7 +87,6 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
                     job.Id, job.ToEmail, job.RetryCount);
             }
             job.UpdatedAt = DateTimeOffset.UtcNow;
-            await context.SaveChangesAsync(cancellationToken);
 
             // Polite delay between outbound SMTP emails to avoid connection floods and SMTP throttling
             if (!cancellationToken.IsCancellationRequested)
@@ -84,7 +95,21 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
             }
         }
 
-        return pendingJobs.Count;
+        // Single batch persist instead of one roundtrip per job.
+        await context.SaveChangesAsync(cancellationToken);
+
+        return dueJobs.Count;
+    }
+
+    internal static bool IsDue(OutboxEmailJob job, DateTimeOffset now)
+    {
+        var backoff = job.RetryCount switch
+        {
+            <= 0 => TimeSpan.Zero,
+            1 => TimeSpan.FromMinutes(1),
+            _ => TimeSpan.FromMinutes(5)
+        };
+        return now - job.UpdatedAt >= backoff;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

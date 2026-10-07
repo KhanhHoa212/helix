@@ -73,5 +73,62 @@ public class SmtpEmailServiceTests
         Assert.DoesNotContain("<h1>", text);
         Assert.DoesNotContain("<p>", text);
     }
+
+    [Fact]
+    public void BuildMessage_WhenConfigured_ProducesMultipartWithDeliverabilityHeaders()
+    {
+        // Arrange — no network touched; exercises the happy-path MIME shape.
+        var service = CreateService(new SmtpOptions
+        {
+            Host = "smtp.helix.edu.vn",
+            Username = "noreply@helix.edu.vn",
+            Password = "secret",
+            FromEmail = "noreply@helix.edu.vn",
+            FromName = "HELIX"
+        });
+
+        // Act
+        var message = service.BuildMessage(
+            "student@helix.local", "Kích hoạt tài khoản", "<p>Xin chào <a href=\"https://app.test/setup?token=abc\">bấm vào đây</a></p>");
+
+        // Assert — stable sender, recipient, subject.
+        Assert.Contains("noreply@helix.edu.vn", message.From.ToString());
+        Assert.Equal("student@helix.local", Assert.Single(message.To).ToString());
+        Assert.Equal("Kích hoạt tài khoản", message.Subject);
+
+        // Assert — multipart/alternative with plain + html parts.
+        var alternative = Assert.IsType<MimeKit.MultipartAlternative>(message.Body);
+        Assert.Equal(2, alternative.Count);
+        Assert.Equal("plain", alternative[0].ContentType.MediaSubtype);
+        Assert.Equal("html", alternative[1].ContentType.MediaSubtype);
+        Assert.Contains("https://app.test/setup?token=abc", ((MimeKit.TextPart)alternative[0]).Text);
+
+        // Assert — anti-spam headers + domain-aligned Message-Id.
+        Assert.EndsWith("@helix.edu.vn", message.MessageId, StringComparison.Ordinal);
+        Assert.True(message.Headers.Contains("List-Unsubscribe"));
+        Assert.Contains("helix.edu.vn", message.Headers["List-Unsubscribe"]);
+        Assert.Equal("HELIX Platform", message.Headers["X-Mailer"]);
+    }
+
+    [Fact]
+    public void BuildMessage_WhenFromEmailIsPlaceholder_FallsBackToUsername()
+    {
+        // Arrange — helix.local must never leave the building.
+        var service = CreateService(new SmtpOptions
+        {
+            Host = "smtp.gmail.com",
+            Username = "helixfptsupport@gmail.com",
+            Password = "secret",
+            FromEmail = "noreply@helix.local",
+            FromName = "HELIX"
+        });
+
+        // Act
+        var message = service.BuildMessage("a@helix.local", "Hi", "<p>Hi</p>");
+
+        // Assert
+        Assert.Contains("helixfptsupport@gmail.com", message.From.ToString());
+        Assert.DoesNotContain("helix.local", message.From.ToString());
+    }
 }
 

@@ -212,8 +212,12 @@ export default function StudentDashboardPage() {
 
       {/* Quick Academic KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs">
-          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+        <button
+          type="button"
+          onClick={() => navigate("/student/courses")}
+          className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs text-left hover:border-brand-300 hover:shadow-sm transition cursor-pointer group"
+        >
+          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700 group-hover:bg-brand-100 transition-colors">
             <GraduationCap size={20} />
           </div>
           <div className="min-w-0">
@@ -224,10 +228,14 @@ export default function StudentDashboardPage() {
               {enrolledClassesCount} {enrolledClassesCount === 1 ? "Class" : "Classes"}
             </p>
           </div>
-        </div>
+        </button>
 
-        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs">
-          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-[var(--yellow-100)] text-[var(--yellow-800)]">
+        <button
+          type="button"
+          onClick={() => navigate("/student/timetable")}
+          className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs text-left hover:border-amber-300 hover:shadow-sm transition cursor-pointer group"
+        >
+          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-[var(--yellow-100)] text-[var(--yellow-800)] group-hover:bg-amber-100 transition-colors">
             <Calendar size={20} />
           </div>
           <div className="min-w-0">
@@ -237,11 +245,20 @@ export default function StudentDashboardPage() {
             <p className="text-base sm:text-lg font-extrabold text-ink leading-tight">
               {attendanceRate !== null ? `${attendanceRate}%` : "No sessions"}
             </p>
+            {attendanceRate !== null && (
+              <span className={`text-[10px] font-semibold ${attendanceRate >= 80 ? "text-emerald-700" : "text-rose-600"}`}>
+                {attendanceRate >= 80 ? "≥ 80% (On track)" : "< 80% (Risk)"}
+              </span>
+            )}
           </div>
-        </div>
+        </button>
 
-        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs">
-          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+        <button
+          type="button"
+          onClick={() => navigate("/student/assignments")}
+          className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs text-left hover:border-emerald-300 hover:shadow-sm transition cursor-pointer group"
+        >
+          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700 group-hover:bg-emerald-100 transition-colors">
             <ListChecks size={20} />
           </div>
           <div className="min-w-0">
@@ -252,10 +269,14 @@ export default function StudentDashboardPage() {
               {completedCount}/{totalAssignments}
             </p>
           </div>
-        </div>
+        </button>
 
-        <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs">
-          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-700">
+        <button
+          type="button"
+          onClick={() => navigate("/student/grades")}
+          className="flex items-center gap-3 rounded-xl border border-line bg-white p-3.5 sm:p-4 shadow-xs text-left hover:border-purple-300 hover:shadow-sm transition cursor-pointer group"
+        >
+          <div className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-700 group-hover:bg-purple-100 transition-colors">
             <Trophy size={20} />
           </div>
           <div className="min-w-0">
@@ -266,7 +287,7 @@ export default function StudentDashboardPage() {
               {averageScore !== null ? `${averageScore}%` : "No grades yet"}
             </p>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Onboarding Welcome Card for New / Unassigned Learners */}

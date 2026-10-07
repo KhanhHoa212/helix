@@ -113,16 +113,31 @@ export default function StudentGradesPage() {
         aria-live="polite"
       >
         {[
-          { label: "All assignments", value: counts?.all, icon: GraduationCap },
-          { label: "Grade returned", value: counts?.graded, icon: Award },
-          { label: "Awaiting grade", value: counts?.submitted, icon: Clock3 },
-          { label: "Not submitted", value: counts?.pending, icon: FileCheck },
-        ].map(({ label, value, icon: Icon }) => (
-          <div
+          { label: "All assignments", value: counts?.all, icon: GraduationCap, key: "all" },
+          { label: "Grade returned", value: counts?.graded, icon: Award, key: "graded" },
+          { label: "Awaiting grade", value: counts?.submitted, icon: Clock3, key: "submitted" },
+          { label: "Not submitted", value: counts?.pending, icon: FileCheck, key: "pending" },
+        ].map(({ label, value, icon: Icon, key }) => (
+          <button
+            type="button"
             key={label}
-            className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 shadow-xs sm:p-4"
+            onClick={() => {
+              setState(key as typeof state);
+              setPageNumber(1);
+            }}
+            className={`flex items-center gap-3 rounded-xl border p-3 shadow-xs sm:p-4 text-left transition cursor-pointer ${
+              state === key
+                ? "border-brand-600 bg-brand-50/60 ring-2 ring-brand-500/20"
+                : "border-line bg-white hover:border-brand-200 hover:bg-slate-50/50"
+            }`}
           >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+            <span
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg transition-colors ${
+                state === key
+                  ? "bg-brand-600 text-white"
+                  : "bg-brand-50 text-brand-700"
+              }`}
+            >
               <Icon size={20} aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -131,7 +146,7 @@ export default function StudentGradesPage() {
               </span>
               <p className="text-xl font-extrabold text-ink">{value ?? "—"}</p>
             </div>
-          </div>
+          </button>
         ))}
       </div>
       <div className="flex flex-wrap gap-3">

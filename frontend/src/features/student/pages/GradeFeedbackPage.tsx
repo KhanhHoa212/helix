@@ -47,10 +47,27 @@ export default function GradeFeedbackPage() {
 
   if (!assignment || !submission || !grade || submission.status !== "Returned")
     return (
-      <UnavailableState
-        title="Grade is not available yet"
-        description="Your score and mentor evaluation comments will appear once your mentor completes grading and returns the assignment."
-      />
+      <div className="grid min-h-72 place-content-center place-items-center gap-4 p-8 text-center text-ink max-w-lg mx-auto">
+        <div className="h-14 w-14 rounded-2xl bg-amber-50 text-amber-600 grid place-items-center">
+          <Clock size={28} />
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-lg font-bold">Grade is not available yet</h2>
+          <p className="text-sm text-ink-muted leading-relaxed">
+            Your score and mentor evaluation comments will appear once your mentor completes grading and returns the assignment.
+          </p>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+          <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate("/student/grades")}>
+            Back to grades
+          </Button>
+          {assignment && (
+            <Button variant="light" onClick={() => navigate(`/student/assignments/${assignment.id}`)}>
+              View assignment
+            </Button>
+          )}
+        </div>
+      </div>
     );
 
   const percentage = Math.round(

@@ -20,8 +20,8 @@ public class ExercisesController(IMediator mediator) : BaseApiController
 
     [HttpPost("import")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(54 * 1024 * 1024)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 54 * 1024 * 1024)]
+    [RequestSizeLimit(22 * 1024 * 1024)] // 20 MB file + multipart overhead
+    [RequestFormLimits(MultipartBodyLengthLimit = 22 * 1024 * 1024)]
     public async Task<IActionResult> Import(long assignmentId, [FromForm] ImportExerciseFileRequest request, CancellationToken cancellationToken)
     {
         await using var stream = request.File.OpenReadStream();

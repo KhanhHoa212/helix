@@ -13,7 +13,7 @@ namespace Helix.API.Controllers;
 [Authorize]
 public class MaterialsController : BaseApiController
 {
-    private const long RequestSizeLimitBytes = 12 * 1024 * 1024;
+    private const long RequestSizeLimitBytes = 22 * 1024 * 1024; // 20 MB file + multipart overhead
     private readonly IMediator _mediator;
 
     public MaterialsController(IMediator mediator)

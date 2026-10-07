@@ -12,8 +12,8 @@ public class R2Options
 {
     public const string SectionName = "R2";
 
-    /// <summary>Default max file size (BR-41): 10 MB. Admin-configurable.</summary>
-    public const long DefaultMaxFileSizeBytes = 10 * 1024 * 1024;
+    /// <summary>Default max file size: 20 MB per team decision 2026-10 (BR-41 baseline was 10 MB). Admin-configurable.</summary>
+    public const long DefaultMaxFileSizeBytes = 20 * 1024 * 1024;
 
     /// <summary>Default presigned URL lifetime for private files: 15 minutes.</summary>
     public const int DefaultPresignedUrlExpiryMinutes = 15;
@@ -33,7 +33,7 @@ public class R2Options
     /// <summary>Optional custom-domain base URL. Storage keys are still the source of truth.</summary>
     public string? PublicUrl { get; set; }
 
-    /// <summary>Max upload size in bytes (BR-41). Defaults to 10 MB.</summary>
+    /// <summary>Max upload size in bytes. Defaults to 20 MB.</summary>
     [Range(1, 100 * 1024 * 1024)]
     public long MaxFileSizeBytes { get; set; } = DefaultMaxFileSizeBytes;
 

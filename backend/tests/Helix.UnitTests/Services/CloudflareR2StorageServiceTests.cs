@@ -114,8 +114,8 @@ public class CloudflareR2StorageServiceTests
     [Fact]
     public async Task UploadFileAsync_WhenFileExceedsMaxSize_ThrowsValidationException()
     {
-        // Arrange — BR-41 default limit is 10 MB.
-        using var stream = new MemoryStream(new byte[11 * 1024 * 1024]);
+        // Arrange — team decision 2026-10: 20 MB per-file limit.
+        using var stream = new MemoryStream(new byte[21 * 1024 * 1024]);
 
         _s3ClientMock
             .Setup(x => x.PutObjectAsync(It.IsAny<PutObjectRequest>(), It.IsAny<CancellationToken>()))

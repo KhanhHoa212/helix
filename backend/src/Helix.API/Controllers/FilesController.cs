@@ -17,7 +17,7 @@ namespace Helix.API.Controllers;
 public class FilesController : BaseApiController
 {
     // Slightly above the 10 MB policy to allow multipart framing overhead.
-    private const long RequestSizeLimitBytes = 12 * 1024 * 1024;
+    private const long RequestSizeLimitBytes = 22 * 1024 * 1024; // 20 MB file + multipart overhead
 
     private readonly IMediator _mediator;
 

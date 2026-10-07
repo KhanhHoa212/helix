@@ -13,7 +13,8 @@ namespace Helix.API.Controllers;
 [Authorize]
 public class SubmissionsController : BaseApiController
 {
-    private const long RequestSizeLimitBytes = 55 * 1024 * 1024;
+    // Up to 5 files × 20 MB each + multipart overhead (MaxSubmissionFiles is 1-5).
+    private const long RequestSizeLimitBytes = 102 * 1024 * 1024;
     private readonly IMediator _mediator;
 
     public SubmissionsController(IMediator mediator)

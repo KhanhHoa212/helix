@@ -80,7 +80,7 @@ public class AssignmentsController : BaseApiController
     [HttpPost("{assignmentId:long}/attachments")]
     [Consumes("multipart/form-data")]
     [Authorize(Roles = Roles.Mentor)]
-    [RequestSizeLimit(12_582_912)]
+    [RequestSizeLimit(22 * 1024 * 1024)] // 20 MB file + multipart overhead
     public async Task<IActionResult> AddAttachment(
         long assignmentId,
         [FromForm] AddAssignmentAttachmentRequest request,

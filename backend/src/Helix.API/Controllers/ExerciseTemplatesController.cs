@@ -44,7 +44,7 @@ public class ExerciseTemplatesController : BaseApiController
 
     [HttpPost("import")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(12_582_912)]
+    [RequestSizeLimit(22 * 1024 * 1024)] // 20 MB file + multipart overhead
     public async Task<IActionResult> Import(
         [FromForm] ImportExerciseTemplateRequest request,
         CancellationToken cancellationToken)

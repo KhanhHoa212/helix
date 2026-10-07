@@ -19,7 +19,7 @@ public static class ExerciseRules
 
     public const int MaxQuestions = 200;
     public const int MaxPages = 60;
-    public const long MaxPdfBytes = 50 * 1024 * 1024;
+    public const long MaxPdfBytes = 20 * 1024 * 1024;
     public static readonly IReadOnlySet<string> Kinds =
         new HashSet<string>(["SingleChoice", "TrueFalse", "ShortAnswer", "Essay", "FillBlank"], StringComparer.Ordinal);
 

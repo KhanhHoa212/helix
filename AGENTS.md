@@ -278,7 +278,7 @@ completion.
   reasons accompanying risk flags, and class health as the average of attendance,
   engagement, and performance components.
 - **BR-39–43 — Files/data:** materials require a SkillArea; file binary lives in cloud
-  storage with a configurable default 10 MB limit; business data is not hard-deleted;
+  storage with a configurable default 20 MB limit; business data is not hard-deleted;
   timestamps are UTC.
 
 Known implementation gaps that require explicit attention:

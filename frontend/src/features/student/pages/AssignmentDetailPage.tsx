@@ -78,10 +78,10 @@ export default function AssignmentDetailPage() {
     const accepted: File[] = [];
     for (let i = 0; i < newFiles.length; i++) {
       const file = newFiles[i];
-      if (file.size > 10 * 1024 * 1024) {
+      if (file.size > 20 * 1024 * 1024) {
         setNotice({
           tone: "danger",
-          text: `File "${file.name}" exceeds the 10 MB limit.`,
+          text: `File "${file.name}" exceeds the 20 MB limit.`,
         });
         continue;
       }
@@ -318,7 +318,7 @@ export default function AssignmentDetailPage() {
               Submission Guidelines
             </h4>
             <ul className="list-disc pl-5 space-y-1">
-              <li>Maximum file limit: <strong>{assignment.maxSubmissionFiles || 3} file(s)</strong> (up to 10 MB per file).</li>
+              <li>Maximum file limit: <strong>{assignment.maxSubmissionFiles || 3} file(s)</strong> (up to 20 MB per file).</li>
               <li>
                 Resubmission policy:{" "}
                 <strong>
@@ -482,7 +482,7 @@ export default function AssignmentDetailPage() {
                       Click to browse or drop files here
                     </span>
                     <span className="text-[11px] text-ink-subtle mt-1">
-                      PDF, DOCX, TXT, images up to 10 MB each
+                      PDF, DOCX, TXT, images up to 20 MB each
                     </span>
                     <input
                       type="file"

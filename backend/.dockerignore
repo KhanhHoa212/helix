@@ -1,0 +1,15 @@
+**/.git
+**/.gitignore
+**/.vs
+**/.vscode
+**/bin
+**/obj
+**/*.user
+**/*.suo
+**/Logs
+**/.env
+publish/
+publish-linux/
+publish-test/
+tests/
+tools/

@@ -1,16 +1,14 @@
 import {
   RefreshCw,
-  Sparkles,
   CheckCircle2,
   AlertTriangle,
-  Clock,
   Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui";
 
 export function OverviewHeader({
   userName,
-  asOf,
+  asOf: _asOf,
   attentionCount,
   sessionsToday,
   refreshing,
@@ -34,99 +32,103 @@ export function OverviewHeader({
   const hasIssues = attentionCount > 0;
 
   return (
-    <div className="rounded-[22px] border border-slate-200/90 bg-gradient-to-r from-white via-slate-50/50 to-blue-50/30 p-5 shadow-[0_4px_24px_rgb(6,43,74,0.03)] sm:p-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        {/* Left: Greeting & Operational Pulse */}
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-brand-950 sm:text-3xl">
-              {greeting}
-              {firstName ? `, ${firstName}` : ""}
-            </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50/80 px-2.5 py-0.5 text-xs font-semibold text-brand-800">
-              <Sparkles size={12} className="text-amber-500" />
-              <span>Academic Coordinator</span>
-            </span>
-          </div>
+    <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
+      {/* Decorative left accent stripe */}
+      <div className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-brand-500 to-brand-700 rounded-l-2xl" />
 
-          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs sm:text-sm text-ink-muted">
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-              <span className="relative flex h-2 w-2">
+      {/* Subtle background texture */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.6)_0%,_transparent_65%)] pointer-events-none" />
+
+      <div className="relative flex flex-col gap-5 px-7 py-5 sm:flex-row sm:items-center sm:justify-between">
+        {/* Left: Greeting block */}
+        <div className="min-w-0">
+          {/* Eyebrow label */}
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/80">
+            Academic Coordinator · Dashboard
+          </p>
+
+          {/* Headline greeting */}
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
+            {greeting}
+            {firstName ? (
+              <>
+                ,{" "}
+                <span className="text-brand-700">{firstName}</span>
+              </>
+            ) : (
+              ""
+            )}
+          </h1>
+
+          {/* Operational pulse row */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            {/* Sessions pulse */}
+            <span className="inline-flex items-center gap-1.5 text-sm text-slate-600">
+              <span className="relative flex h-2 w-2 shrink-0">
                 <span
                   className={`absolute inline-flex h-full w-full rounded-full opacity-75 motion-safe:animate-ping ${
-                    sessionsToday > 0 ? "bg-emerald-400" : "bg-sky-400"
+                    sessionsToday > 0 ? "bg-emerald-400" : "bg-slate-300"
                   }`}
                 />
                 <span
                   className={`relative inline-flex h-2 w-2 rounded-full ${
-                    sessionsToday > 0 ? "bg-emerald-500" : "bg-sky-500"
+                    sessionsToday > 0 ? "bg-emerald-500" : "bg-slate-400"
                   }`}
                 />
               </span>
-              {sessionsToday > 0
-                ? `${sessionsToday} ${sessionsToday === 1 ? "session" : "sessions"} running today`
-                : "No sessions scheduled today"}
+              <span className="font-medium">
+                {sessionsToday > 0
+                  ? `${sessionsToday} ${sessionsToday === 1 ? "session" : "sessions"} today`
+                  : "No sessions scheduled today"}
+              </span>
             </span>
 
-            <span className="text-slate-300">·</span>
+            {/* Divider */}
+            <span className="hidden text-slate-200 sm:inline" aria-hidden="true">
+              |
+            </span>
 
+            {/* Setup health indicator */}
             {hasIssues ? (
-              <span className="inline-flex items-center gap-1.5 font-semibold text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-full px-2.5 py-0.5 text-xs">
-                <AlertTriangle size={13} className="text-amber-600" />
-                <span>
-                  {attentionCount}{" "}
-                  {attentionCount === 1 ? "issue requires" : "issues require"}{" "}
-                  setup attention
-                </span>
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700">
+                <AlertTriangle size={14} className="text-amber-500 shrink-0" />
+                {attentionCount}{" "}
+                {attentionCount === 1 ? "class needs" : "classes need"} setup
+                attention
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 bg-emerald-50/80 border border-emerald-200/80 rounded-full px-2.5 py-0.5 text-xs">
-                <CheckCircle2 size={13} className="text-emerald-600" />
-                <span>All active classes are ready for delivery</span>
+              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+                <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
+                All active classes are delivery-ready
               </span>
             )}
           </div>
         </div>
 
-        {/* Right: Actions Cluster */}
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 self-start lg:self-center">
-          {/* Live Vietnam Time Pill */}
-          <div className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs">
-            <Clock size={13} className="text-slate-400" />
-            <span className="tabular-nums">
-              {new Intl.DateTimeFormat("en-GB", {
-                timeZone: "Asia/Ho_Chi_Minh",
-                hour: "2-digit",
-                minute: "2-digit",
-              }).format(asOf ? new Date(asOf) : new Date())}{" "}
-              (VN · UTC+7)
-            </span>
-          </div>
-
-          {/* Refresh Button */}
+        {/* Right: CTA cluster */}
+        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-center">
           <Button
             variant="secondary"
             size="sm"
             icon={RefreshCw}
             disabled={refreshing}
             onClick={onRefresh}
-            className={`rounded-xl border-slate-200 bg-white shadow-2xs hover:border-brand-300 hover:bg-slate-50 ${
-              refreshing ? "opacity-75" : ""
+            className={`rounded-xl border-slate-200 bg-white/80 shadow-2xs hover:border-brand-300 hover:bg-white transition-all ${
+              refreshing ? "opacity-60" : ""
             }`}
           >
             {refreshing ? "Refreshing…" : "Refresh"}
           </Button>
 
-          {/* Primary Create Button */}
           {onCreateProgram && (
             <Button
               variant="primary"
               size="sm"
               icon={Plus}
               onClick={onCreateProgram}
-              className="rounded-xl shadow-xs transition hover:shadow-md"
+              className="rounded-xl shadow-sm transition-all hover:shadow-md hover:-translate-y-px active:translate-y-0 active:shadow-xs"
             >
-              <span>Create Program</span>
+              <span>New Program</span>
             </Button>
           )}
         </div>

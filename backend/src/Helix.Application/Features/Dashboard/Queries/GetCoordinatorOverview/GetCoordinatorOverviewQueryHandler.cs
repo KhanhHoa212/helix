@@ -4,6 +4,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Dashboard.DTOs;
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Sessions;
 using Helix.Domain.Enums;
 using MediatR;
@@ -24,6 +25,7 @@ public class GetCoordinatorOverviewQueryHandler(
 
         var asOf = clock.UtcNow;
         var today = DateOnly.FromDateTime(SessionJoinWindow.LocalNow(asOf));
+        var time = TimeOnly.FromDateTime(SessionJoinWindow.LocalNow(asOf));
         var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         var weekEnd = weekStart.AddDays(6);
         var programs = context.Programs.AsNoTracking();
@@ -34,9 +36,7 @@ public class GetCoordinatorOverviewQueryHandler(
         var operationalClasses = MonitoringQueries.Operational(currentClasses);
         // Match parent summaries: structured slots or legacy schedule text is configured.
         // Collection Count is not SQL-translatable because ScheduleSlots is text-converted.
-        var needsSetup = currentClasses.Where(c => c.MentorId == null
-            || (c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern))
-            || c.StartDate == null || c.EndDate == null);
+        var needsSetup = ClassSetupIssues.Filter(currentClasses, ClassSetupIssueFilter.All);
         var weeklySessions = context.Sessions.AsNoTracking()
             .Where(s => s.Status != SessionStatus.Cancelled
                 && operationalClasses.Select(c => c.Id).Contains(s.ClassId)
@@ -52,6 +52,12 @@ public class GetCoordinatorOverviewQueryHandler(
         // Keep them in the setup total so their configuration gaps are not hidden.
         var preparationClasses = needsSetup.Where(c => c.Course.Program.Status == ProgramStatus.Draft);
         var preparationCount = await preparationClasses.CountAsync(cancellationToken);
+        var attentionClasses = ClassSetupIssues.Operational(currentClasses);
+        var attentionCounts = new ClassSetupIssueCountsDto(
+            issueCount - preparationCount,
+            await ClassSetupIssues.Filter(attentionClasses, ClassSetupIssueFilter.Mentor).CountAsync(cancellationToken),
+            await ClassSetupIssues.Filter(attentionClasses, ClassSetupIssueFilter.Schedule).CountAsync(cancellationToken),
+            await ClassSetupIssues.Filter(attentionClasses, ClassSetupIssueFilter.Period).CountAsync(cancellationToken));
         var dailyCounts = await weeklySessions.GroupBy(s => s.SessionDate)
             .Select(group => new DailySessionCountDto(group.Key, group.Count()))
             .ToListAsync(cancellationToken);
@@ -84,8 +90,13 @@ public class GetCoordinatorOverviewQueryHandler(
         Expression<Func<Helix.Domain.Entities.Class, ClassSetupIssueDto>> issueProjection = c =>
             new ClassSetupIssueDto(c.Id, c.Name, c.Course.Name,
                 c.MentorId == null, c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern),
-                c.StartDate == null || c.EndDate == null, c.Course.Program.Name, c.Course.Program.Status);
-        var attention = await needsSetup.Where(c => c.Course.Program.Status != ProgramStatus.Draft)
+                c.StartDate == null || c.EndDate == null, c.Course.Program.Name, c.Course.Program.Status,
+                c.Status, c.Status == ClassStatus.InProgress || c.Status == ClassStatus.Completed
+                    || c.Sessions.Any(s => s.Status == SessionStatus.Done
+                        || (s.Status != SessionStatus.Cancelled
+                            && (s.SessionDate < today || (s.SessionDate == today && s.StartTime <= time))))
+                    || c.Sessions.Any(s => s.AttendanceRecords.Any()));
+        var attention = await ClassSetupIssues.Filter(attentionClasses, request.SetupIssue)
             .OrderBy(c => c.Status == ClassStatus.InProgress ? 0 : 1)
             .ThenBy(c => c.Name).ThenBy(c => c.Id).Take(5)
             .Select(issueProjection)
@@ -97,6 +108,6 @@ public class GetCoordinatorOverviewQueryHandler(
         return new CoordinatorOverviewDto(asOf, weekStart, weekEnd, activePrograms, draftPrograms,
             classCount, assignedClasses, issueCount, weeklyActivity.Sum(day => day.Sessions),
             weeklyActivity.Single(day => day.Date == today).Sessions, enrollmentSeats,
-            weeklyActivity, enrollmentMix, pulse, attention, preparationCount, preparation);
+            weeklyActivity, enrollmentMix, pulse, attention, preparationCount, preparation, attentionCounts);
     }
 }

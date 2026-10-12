@@ -13,8 +13,8 @@ namespace Helix.API.Controllers;
 public class CoordinatorDashboardController(IMediator mediator) : BaseApiController
 {
     [HttpGet]
-    public async Task<IActionResult> GetOverview(CancellationToken cancellationToken) =>
-        Ok(await mediator.Send(new GetCoordinatorOverviewQuery(), cancellationToken));
+    public async Task<IActionResult> GetOverview([FromQuery] GetCoordinatorOverviewQuery query, CancellationToken cancellationToken) =>
+        Ok(await mediator.Send(query, cancellationToken));
 
     [HttpGet("operations")]
     public async Task<IActionResult> GetOperations([FromQuery] GetCoordinatorOperationsQuery query, CancellationToken cancellationToken) =>

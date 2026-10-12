@@ -1,3 +1,11 @@
+export type ClassSetupIssueFilter = "All" | "Mentor" | "Schedule" | "Period";
+export const setupFilters = ["All", "Mentor", "Period", "Schedule"] as const;
+export function parseSetupFilter(
+  value: string | null,
+): ClassSetupIssueFilter | undefined {
+  return setupFilters.find((filter) => filter === value);
+}
+
 export interface CoordinatorOverview {
   asOfUtc: string;
   weekStart: string;
@@ -22,6 +30,12 @@ export interface CoordinatorOverview {
   preparationClassesCount: number;
   preparation: ClassSetupIssue[];
   attention: ClassSetupIssue[];
+  attentionCounts: {
+    all: number;
+    mentor: number;
+    schedule: number;
+    period: number;
+  };
 }
 
 export interface ClassSetupIssue {
@@ -33,6 +47,8 @@ export interface ClassSetupIssue {
   missingPeriod: boolean;
   programName: string;
   programStatus: "Draft" | "Active" | "Completed" | "Archived";
+  status: "Upcoming" | "InProgress" | "Completed" | "Archived";
+  hasDeliveryStarted: boolean;
 }
 
 export interface LiveResource<T> {

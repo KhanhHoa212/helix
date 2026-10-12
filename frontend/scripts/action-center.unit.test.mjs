@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  setupAction,
+  setupCounts,
+  setupSummary,
+} from "../src/features/coordinator/components/overview/actionCenterModel.ts";
+import { parseSetupFilter } from "../src/features/coordinator/types/dashboard.ts";
+
+test("SetupFilter_InvalidOrAbsentValue_DoesNotSilentlyScopeDirectory", () => {
+  assert.equal(parseSetupFilter(null), undefined);
+  assert.equal(parseSetupFilter("Unknown"), undefined);
+  assert.equal(parseSetupFilter("Mentor"), "Mentor");
+  assert.equal(parseSetupFilter("All"), "All");
+});
+
+const issue = {
+  classId: 1,
+  className: "ELE-01",
+  courseName: "English",
+  programName: "Hope",
+  programStatus: "Active",
+  status: "Upcoming",
+  hasDeliveryStarted: false,
+  missingMentor: true,
+  missingPeriod: true,
+  missingSchedule: true,
+};
+
+test("NextAction_AllGaps_OffersDeliveryDatesFirst", () => {
+  assert.equal(setupAction(issue, "All").section, "period");
+});
+test("NextAction_SelectedMentor_OffersMentorAssignment", () => {
+  assert.equal(setupAction(issue, "Mentor").section, "mentor");
+});
+test("NextAction_ScheduleWithoutDates_ExplainsPrerequisite", () => {
+  const action = setupAction(issue, "Schedule");
+  assert.equal(action.title, "Weekly schedule missing");
+  assert.equal(action.section, "period");
+  assert.match(action.description, /before configuring/);
+});
+test("NextAction_ScheduleWithDates_OffersConfiguration", () => {
+  assert.equal(
+    setupAction({ ...issue, missingPeriod: false }, "Schedule").section,
+    "schedule",
+  );
+});
+test("NextAction_StartedClasses_NeverOffersClassMentorChanges", () => {
+  for (const filter of ["All", "Mentor", "Period", "Schedule"]) {
+    for (const item of [
+      { ...issue, hasDeliveryStarted: true },
+      { ...issue, status: "InProgress" },
+    ]) {
+      assert.equal(setupAction(item, filter).label, "Review class");
+      assert.equal(setupAction(item, filter).section, "");
+    }
+  }
+});
+
+test("SetupCounts_OverlappingGroups_UsesFullScopeDistinctTotal", () => {
+  assert.deepEqual(
+    setupCounts({ all: 11, mentor: 8, period: 4, schedule: 3 }),
+    { All: 11, Mentor: 8, Period: 4, Schedule: 3 },
+  );
+});
+test("SetupCounts_AbsentOrInconsistentTotals_NeverInventsPreviewCounts", () => {
+  for (const counts of [
+    undefined,
+    { all: 11, mentor: 3, period: 2, schedule: 2 },
+    { all: 2, mentor: 3, period: 0, schedule: 0 },
+    { all: 1, mentor: -1, period: 1, schedule: 0 },
+  ]) {
+    assert.deepEqual(setupCounts(counts), {
+      All: undefined,
+      Mentor: undefined,
+      Period: undefined,
+      Schedule: undefined,
+    });
+  }
+  assert.equal(
+    setupCounts({ all: 0, mentor: 0, period: 0, schedule: 0 }).All,
+    0,
+  );
+});
+test("SetupSummary_ScheduleWithoutDates_HeadlineMatchesPrerequisiteAction", () => {
+  const summary = setupSummary(issue, "Schedule");
+  assert.equal(summary.title, "Delivery period missing");
+  assert.equal(summary.action.label, "Set delivery period");
+  assert.deepEqual(summary.additionalGaps, ["mentor", "weekly schedule"]);
+});
+test("SetupSummary_MultipleGaps_PreservesSecondaryIssuesWithoutRepeatingHeadline", () => {
+  const summary = setupSummary(issue, "Mentor");
+  assert.equal(summary.title, "Mentor not assigned");
+  assert.deepEqual(summary.additionalGaps, [
+    "delivery period",
+    "weekly schedule",
+  ]);
+  const started = setupSummary(
+    { ...issue, hasDeliveryStarted: true },
+    "Schedule",
+  );
+  assert.equal(started.title, "Weekly schedule missing");
+  assert.equal(started.action.label, "Review class");
+});

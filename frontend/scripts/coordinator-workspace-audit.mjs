@@ -121,11 +121,14 @@ const overview = {
       courseName: "Foundation",
       programName: "Hope English",
       programStatus: "Active",
+      status: "Upcoming",
+      hasDeliveryStarted: false,
       missingMentor: true,
       missingSchedule: true,
       missingPeriod: false,
     },
   ],
+  attentionCounts: { all: 21, mentor: 21, schedule: 21, period: 0 },
 };
 const pageOf = (items, url) => {
   const pageNumber = Number(url.searchParams.get("pageNumber") || 1);
@@ -668,10 +671,11 @@ try {
   // Dashboard checks are retained for the full audit; --academic-only isolates this feature.
   if (!process.argv.includes("--academic-only")) {
     const dashboard = await open("/coordinator");
-    await dashboard.getByRole("heading", { name: "Needs attention" }).waitFor();
+    await dashboard.getByRole("heading", { name: "Action Center" }).waitFor();
     assert.equal(await dashboard.getByText("322", { exact: true }).count(), 0);
     await dashboard
-      .getByRole("link", { name: /Class 1.*Review setup/ })
+      .locator("#action-center")
+      .getByRole("link", { name: "Assign mentor", exact: true })
       .click();
     await dashboard.waitForURL("**/classes/1/setup#mentor");
     checks.push(
@@ -680,7 +684,7 @@ try {
     failDashboard = true;
     const failedDashboard = await open("/coordinator");
     await failedDashboard
-      .getByRole("region", { name: "Executive overview", exact: true })
+      .getByRole("region", { name: "Action center", exact: true })
       .getByRole("alert")
       .waitFor();
     checks.push(

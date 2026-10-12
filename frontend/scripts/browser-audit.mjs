@@ -118,6 +118,7 @@ async function mockApi(page, role, authenticated = true) {
           enrollmentByProgram: [],
           programs: [],
           attention: [],
+          attentionCounts: { all: 0, mentor: 0, schedule: 0, period: 0 },
         },
       });
     if (url.pathname === "/api/learningprofiles/me")

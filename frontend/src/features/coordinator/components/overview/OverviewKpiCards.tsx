@@ -103,7 +103,9 @@ export function OverviewKpiCards({
             )}
           </p>
           <p className="text-slate-400">
-            {value.programs?.length ?? value.activeProgramsCount + value.draftProgramsCount} total programs tracked
+            {value.programs?.length ??
+              value.activeProgramsCount + value.draftProgramsCount}{" "}
+            total programs tracked
           </p>
         </div>
 
@@ -134,8 +136,13 @@ export function OverviewKpiCards({
         {/* Secondary context — mentor coverage */}
         <div className="mt-2 space-y-1 text-xs">
           <p className="flex items-center gap-1 font-medium">
-            <UserCheck size={12} className={allAssigned ? "text-emerald-500" : "text-amber-500"} />
-            <span className={allAssigned ? "text-emerald-700" : "text-amber-700"}>
+            <UserCheck
+              size={12}
+              className={allAssigned ? "text-emerald-500" : "text-amber-500"}
+            />
+            <span
+              className={allAssigned ? "text-emerald-700" : "text-amber-700"}
+            >
               {allAssigned
                 ? "All mentors assigned"
                 : `${value.assignedClassesCount} / ${value.operationalClassesCount} mentors assigned`}
@@ -236,19 +243,20 @@ export function OverviewKpiCards({
           {hasAttention ? (
             <>
               <p className="font-semibold text-amber-800">
-                {attentionCount === 1 ? "Class" : "Classes"} missing setup to
-                go live
+                {attentionCount === 1 ? "Class has" : "Classes have"} setup gaps
               </p>
-              <p className="text-amber-600/70">
-                Tap to see setup checklist
-              </p>
+              <p className="text-amber-600/70">Review in Action Center</p>
             </>
           ) : (
             <>
               <p className="font-medium text-emerald-700">
-                All active classes are ready
+                {value.operationalClassesCount === 0
+                  ? "No operational classes to check"
+                  : "No setup gaps detected"}
               </p>
-              <p className="text-slate-400">No blockers detected</p>
+              <p className="text-slate-400">
+                Mentor, period and weekly schedule checks
+              </p>
             </>
           )}
         </div>

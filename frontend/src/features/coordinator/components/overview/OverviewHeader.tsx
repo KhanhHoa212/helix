@@ -1,9 +1,4 @@
-import {
-  RefreshCw,
-  CheckCircle2,
-  AlertTriangle,
-  Plus,
-} from "lucide-react";
+import { RefreshCw, CheckCircle2, AlertTriangle, Plus } from "lucide-react";
 import { Button } from "@/components/ui";
 
 export function OverviewHeader({
@@ -11,6 +6,9 @@ export function OverviewHeader({
   asOf: _asOf,
   attentionCount,
   sessionsToday,
+  statusKnown = true,
+  statusLoading = false,
+  operationalClassesCount,
   refreshing,
   onRefresh,
   onCreateProgram,
@@ -19,6 +17,9 @@ export function OverviewHeader({
   asOf?: string;
   attentionCount: number;
   sessionsToday: number;
+  statusKnown?: boolean;
+  statusLoading?: boolean;
+  operationalClassesCount?: number;
   refreshing: boolean;
   onRefresh: () => void;
   onCreateProgram?: () => void;
@@ -52,8 +53,7 @@ export function OverviewHeader({
             {greeting}
             {firstName ? (
               <>
-                ,{" "}
-                <span className="text-brand-700">{firstName}</span>
+                , <span className="text-brand-700">{firstName}</span>
               </>
             ) : (
               ""
@@ -77,19 +77,26 @@ export function OverviewHeader({
                 />
               </span>
               <span className="font-medium">
-                {sessionsToday > 0
-                  ? `${sessionsToday} ${sessionsToday === 1 ? "session" : "sessions"} today`
-                  : "No sessions scheduled today"}
+                {!statusKnown
+                  ? statusLoading
+                    ? "Checking overview…"
+                    : "Overview status unavailable"
+                  : sessionsToday > 0
+                    ? `${sessionsToday} ${sessionsToday === 1 ? "session" : "sessions"} today`
+                    : "No sessions scheduled today"}
               </span>
             </span>
 
             {/* Divider */}
-            <span className="hidden text-slate-200 sm:inline" aria-hidden="true">
+            <span
+              className="hidden text-slate-200 sm:inline"
+              aria-hidden="true"
+            >
               |
             </span>
 
             {/* Setup health indicator */}
-            {hasIssues ? (
+            {!statusKnown ? null : hasIssues ? (
               <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700">
                 <AlertTriangle size={14} className="text-amber-500 shrink-0" />
                 {attentionCount}{" "}
@@ -99,7 +106,9 @@ export function OverviewHeader({
             ) : (
               <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
                 <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                All active classes are delivery-ready
+                {operationalClassesCount === 0
+                  ? "No operational classes to check"
+                  : "No class setup gaps detected"}
               </span>
             )}
           </div>

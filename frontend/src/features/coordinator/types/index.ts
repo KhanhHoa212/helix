@@ -1,5 +1,10 @@
 import type { PaginationParams } from "@/shared/types/api";
-export type { CoordinatorOverview } from "./dashboard";
+import type { ClassSetupIssueFilter } from "@/features/coordinator/types/dashboard";
+export type {
+  CoordinatorOverview,
+  ClassSetupIssue,
+  LiveResource,
+} from "./dashboard";
 
 export type ProgramStatus = "Draft" | "Active" | "Completed" | "Archived";
 export type CourseStatus = "Active" | "Archived";
@@ -49,6 +54,7 @@ export interface DuplicateProgramResult {
 export interface Course {
   id: number;
   programId: number;
+  programStatus: ProgramStatus;
   programName?: string | null;
   name: string;
   level: CourseLevel;
@@ -237,6 +243,7 @@ export interface CourseReadinessIssue {
 export interface CourseDetail {
   id: number;
   programId: number;
+  programStatus: ProgramStatus;
   programName?: string | null;
   name: string;
   level: CourseLevel;
@@ -277,6 +284,12 @@ export interface ClassDetail {
   courseName: string;
   programId: number;
   programName: string;
+  programStatus: ProgramStatus;
+  courseStatus: CourseStatus;
+  hasDeliveryStarted: boolean;
+  canRebuildSessions: boolean;
+  canReassignMentor: boolean;
+  canGenerateSessions: boolean;
   name: string;
   capacity: number;
   status: ClassStatus;
@@ -316,6 +329,7 @@ export interface CourseListParams extends PaginationParams {
 }
 
 export interface ClassListParams extends PaginationParams {
+  setupIssue?: ClassSetupIssueFilter;
   courseId?: number;
   programId?: number;
   mentorId?: number;
@@ -342,6 +356,7 @@ export type CourseInput = Omit<
   | "id"
   | "status"
   | "programName"
+  | "programStatus"
   | "classesCount"
   | "totalCapacity"
   | "activeEnrollmentsCount"

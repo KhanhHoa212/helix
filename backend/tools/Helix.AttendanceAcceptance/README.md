@@ -47,7 +47,8 @@ shared course limits (unset/zero/positive), audit atomicity, real lock waiting a
 assignment rechecks, rollback, exact start/midnight, Admin exception, idempotent
 finalization, future/cancelled exclusions and simultaneous last-seat transfers.
 HTTP contract checks reject omitted decisions/limits, null or undefined decisions,
-fractional/overflowing limits and invalid pagination. Security checks revoke old
+fractional/overflowing limits and invalid pagination, including offsets that overflow
+the integer range used by EF Skip. Security checks revoke old
 JWT privileges after account deactivation or role changes, reject writes to cancelled
 sessions and archived course policies, and verify rejected writes do not change
 decisions, policy versions or the successful audit trail. Clearing a limit requires

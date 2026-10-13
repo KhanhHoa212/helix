@@ -18,6 +18,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
     public DbSet<ImportBatchRow> ImportBatchRows => Set<ImportBatchRow>();
+    public DbSet<BulkImportRequest> BulkImportRequests => Set<BulkImportRequest>();
     public DbSet<LearningProfile> LearningProfiles => Set<LearningProfile>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
@@ -274,6 +275,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 SqlState: PostgresErrorCodes.UniqueViolation,
                 ConstraintName: "uq_import_batches_submitter_request" or "uq_import_batch_rows_pending_email"
                     or "uq_import_batch_rows_batch_email" or "uq_import_batch_rows_batch_source_row"
+                    or "uq_bulk_import_requests_submitter_request"
             })
         {
             throw new StudentImportConflictException(

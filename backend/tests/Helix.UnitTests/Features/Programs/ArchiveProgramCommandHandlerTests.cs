@@ -19,7 +19,7 @@ public class ArchiveProgramCommandHandlerTests
     {
         var program = new Program { Id = 12, Status = ProgramStatus.Completed };
         ConfigureContext(program);
-        var handler = new ArchiveProgramCommandHandler(_context.Object);
+        var handler = new ArchiveProgramCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         var result = await handler.Handle(new ArchiveProgramCommand(program.Id), CancellationToken.None);
 
@@ -33,7 +33,7 @@ public class ArchiveProgramCommandHandlerTests
     {
         var program = new Program { Id = 12, Status = ProgramStatus.Archived };
         ConfigureContext(program);
-        var handler = new ArchiveProgramCommandHandler(_context.Object);
+        var handler = new ArchiveProgramCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         var result = await handler.Handle(new ArchiveProgramCommand(program.Id), CancellationToken.None);
 
@@ -55,7 +55,7 @@ public class ArchiveProgramCommandHandlerTests
             Status = EnrollmentStatus.Active
         };
         ConfigureContext(program, enrollments: [enrollment]);
-        var handler = new ArchiveProgramCommandHandler(_context.Object);
+        var handler = new ArchiveProgramCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         await Assert.ThrowsAsync<ConflictException>(
             () => handler.Handle(new ArchiveProgramCommand(program.Id), CancellationToken.None));
@@ -76,7 +76,7 @@ public class ArchiveProgramCommandHandlerTests
             Status = status
         };
         ConfigureContext(program, classes: [targetClass]);
-        var handler = new ArchiveProgramCommandHandler(_context.Object);
+        var handler = new ArchiveProgramCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         await Assert.ThrowsAsync<ConflictException>(
             () => handler.Handle(new ArchiveProgramCommand(program.Id), CancellationToken.None));
@@ -89,7 +89,7 @@ public class ArchiveProgramCommandHandlerTests
         ConfigureContext(
             program,
             courses: [new Course { Id = 25, ProgramId = program.Id, Status = CourseStatus.Active }]);
-        var handler = new ArchiveProgramCommandHandler(_context.Object);
+        var handler = new ArchiveProgramCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         await Assert.ThrowsAsync<ConflictException>(
             () => handler.Handle(new ArchiveProgramCommand(program.Id), CancellationToken.None));
@@ -99,7 +99,7 @@ public class ArchiveProgramCommandHandlerTests
     public async Task Handle_WhenProgramDoesNotExist_ThrowsNotFoundException()
     {
         ConfigureContext();
-        var handler = new ArchiveProgramCommandHandler(_context.Object);
+        var handler = new ArchiveProgramCommandHandler(_context.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
 
         await Assert.ThrowsAsync<NotFoundException>(
             () => handler.Handle(new ArchiveProgramCommand(999), CancellationToken.None));
@@ -119,6 +119,7 @@ public class ArchiveProgramCommandHandlerTests
             .Returns((classes ?? []).AsQueryable().BuildMockDbSet().Object);
         _context.SetupGet(item => item.Enrollments)
             .Returns((enrollments ?? []).AsQueryable().BuildMockDbSet().Object);
+        _context.SetupGet(item => item.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
         _context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
     }
 }

@@ -28,7 +28,10 @@ import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
-import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import {
+  coordinatorQueryKeys,
+  invalidateAcademicOperations,
+} from "@/features/coordinator/queryKeys";
 import {
   pageCount,
   pageItems,
@@ -50,6 +53,7 @@ export default function CourseDetailPage() {
     "archive" | "restore" | "delete" | null
   >(null);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const id = Number(courseId);
   const { pageNumber, pageSize, setPageNumber, setPageSize } =
@@ -127,6 +131,7 @@ export default function CourseDetailPage() {
 
   const applyLifecycleAction = async () => {
     if (!lifecycleAction || lifecycleBusy) return;
+    setLifecycleError(null);
     setLifecycleBusy(true);
     setFeedback(null);
     try {
@@ -138,14 +143,7 @@ export default function CourseDetailPage() {
         await coursesApi.deletePermanently(course.id);
       }
 
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.courses.all,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.programs.all,
-        }),
-      ]);
+      await invalidateAcademicOperations(queryClient);
 
       if (lifecycleAction === "delete") {
         navigate(coordinatorRoutes.courses, { replace: true });
@@ -162,7 +160,7 @@ export default function CourseDetailPage() {
             : "Course restored.",
       });
     } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setLifecycleError(normalizeApiError(error).message);
     } finally {
       setLifecycleBusy(false);
     }
@@ -239,7 +237,15 @@ export default function CourseDetailPage() {
                 >
                   Edit course
                 </Button>
-                <Button icon={Plus} onClick={() => setCreatingClass(true)}>
+                <Button
+                  icon={Plus}
+                  disabled={
+                    course.programStatus === "Completed" ||
+                    course.programStatus === "Archived"
+                  }
+                  title="New classes require an open parent program."
+                  onClick={() => setCreatingClass(true)}
+                >
                   Create class
                 </Button>
               </>
@@ -264,6 +270,9 @@ export default function CourseDetailPage() {
                   : [
                       {
                         label: "Restore course",
+                        disabled:
+                          course.programStatus === "Completed" ||
+                          course.programStatus === "Archived",
                         icon: RotateCcw,
                         onSelect: () => setLifecycleAction("restore"),
                       },
@@ -329,7 +338,9 @@ export default function CourseDetailPage() {
                   title="No classes in this course"
                   description="Create the first class to configure its mentor, capacity, and weekly schedule."
                   action={
-                    course.status !== "Archived" ? (
+                    course.status !== "Archived" &&
+                    course.programStatus !== "Completed" &&
+                    course.programStatus !== "Archived" ? (
                       <Button
                         className="mt-4"
                         icon={Plus}
@@ -439,7 +450,11 @@ export default function CourseDetailPage() {
         }
         tone={lifecycleAction === "restore" ? "primary" : "danger"}
         busy={lifecycleBusy}
-        onCancel={() => setLifecycleAction(null)}
+        error={lifecycleError}
+        onCancel={() => {
+          setLifecycleAction(null);
+          setLifecycleError(null);
+        }}
         onConfirm={applyLifecycleAction}
       />
       {feedback ? (

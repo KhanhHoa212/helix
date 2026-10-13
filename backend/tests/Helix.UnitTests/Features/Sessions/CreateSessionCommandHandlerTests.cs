@@ -12,6 +12,18 @@ namespace Helix.UnitTests.Features.Sessions;
 
 public class CreateSessionCommandHandlerTests
 {
+    [Theory]
+    [InlineData(ProgramStatus.Completed)]
+    [InlineData(ProgramStatus.Archived)]
+    public async Task CreateSession_ClosedParentProgram_RejectsNewDelivery(ProgramStatus status)
+    {
+        var fixture = CreateFixture();
+        fixture.TargetClass.Course.Program.Status = status;
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(ValidCommand(), default));
+        Assert.Empty(fixture.Sessions);
+        fixture.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task CreateSession_WithValidCoordinatorAndSchedule_CreatesUpcomingSession()
     {

@@ -48,7 +48,8 @@ public class RebuildSessionsCommandHandlerTests
             .ReturnsAsync(3);
         ConfigureTransaction();
 
-        var handler = new RebuildSessionsCommandHandler(_context.Object);
+        AcademicTestData.Prepare(_context);
+        var handler = new RebuildSessionsCommandHandler(_context.Object, AcademicTestData.Clock);
         var result = await handler.Handle(
             new RebuildSessionsCommand(
                 targetClass.Id,
@@ -149,7 +150,7 @@ public class RebuildSessionsCommandHandlerTests
         var exception = await Assert.ThrowsAsync<ConflictException>(() => CreateHandler().Handle(
             CreateCommand(targetClass), CancellationToken.None));
 
-        Assert.Contains("overlaps", exception.Message);
+        Assert.Contains("overlap", exception.Message);
         VerifyNoWrite();
     }
 
@@ -171,7 +172,11 @@ public class RebuildSessionsCommandHandlerTests
         VerifyNoWrite();
     }
 
-    private RebuildSessionsCommandHandler CreateHandler() => new(_context.Object);
+    private RebuildSessionsCommandHandler CreateHandler()
+    {
+        AcademicTestData.Prepare(_context);
+        return new(_context.Object, AcademicTestData.Clock);
+    }
 
     private static RebuildSessionsCommand CreateCommand(Class targetClass) =>
         new(targetClass.Id, targetClass.UpdatedAt, null, null);

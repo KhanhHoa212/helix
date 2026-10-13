@@ -325,4 +325,47 @@ public class LoginCommandHandlerTests
 
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Handle_WhenCredentialsValid_StoresHashedRefreshTokenInsteadOfPlaintext()
+    {
+        // Arrange — a DB leak must not yield live sessions.
+        var user = new User
+        {
+            Id = 6,
+            Email = "hashcheck@helix.com",
+            FullName = "Hash Check",
+            PasswordHash = "valid-hash",
+            Status = UserStatus.Active,
+            Role = UserRole.Student
+        };
+        var users = new List<User> { user }.BuildMockDbSet();
+        RefreshToken? stored = null;
+        var refreshTokensMock = new List<RefreshToken>().BuildMockDbSet();
+        refreshTokensMock.Setup(s => s.Add(It.IsAny<RefreshToken>()))
+            .Callback<RefreshToken>(rt => stored = rt);
+        _contextMock.Setup(c => c.Users).Returns(users.Object);
+        _contextMock.Setup(c => c.RefreshTokens).Returns(refreshTokensMock.Object);
+        _identityServiceMock
+            .Setup(s => s.VerifyPassword("valid-hash", "correct-password"))
+            .Returns(true);
+        _tokenServiceMock
+            .Setup(s => s.GenerateRefreshToken())
+            .Returns("plaintext-refresh-token");
+        _tokenServiceMock
+            .Setup(s => s.HashRefreshToken("plaintext-refresh-token"))
+            .Returns("HASHED-REFRESH-TOKEN");
+
+        var handler = CreateHandler();
+        var command = new LoginCommand("hashcheck@helix.com", "correct-password");
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert — client still receives plaintext, DB only sees the hash.
+        Assert.Equal("plaintext-refresh-token", result.RefreshToken);
+        Assert.NotNull(stored);
+        Assert.Equal("HASHED-REFRESH-TOKEN", stored.Token);
+        Assert.NotEqual("plaintext-refresh-token", stored.Token);
+    }
 }

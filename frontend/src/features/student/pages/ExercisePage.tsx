@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Save,
   Send,
+  Star,
 } from "lucide-react";
 import { Button, PageHeader } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
@@ -73,6 +74,38 @@ function ExerciseForm({
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState(0);
   const [showQuestionList, setShowQuestionList] = useState(false);
+  const [starred, setStarred] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(`exercise-starred-${data.assignmentId}`);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const toggleStar = useCallback(
+    (questionId: string) => {
+      setStarred((prev) => {
+        const next = { ...prev, [questionId]: !prev[questionId] };
+        try {
+          localStorage.setItem(
+            `exercise-starred-${data.assignmentId}`,
+            JSON.stringify(next),
+          );
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    [data.assignmentId],
+  );
+
+  const starredCount = useMemo(
+    () => Object.values(starred).filter(Boolean).length,
+    [starred],
+  );
+
   const questionPanel = useRef<HTMLElement>(null);
   function selectQuestion(index: number) {
     setSelected(index);
@@ -421,14 +454,47 @@ function ExerciseForm({
               </Button>
             </div>
           )}
-          <h2 className="text-lg font-bold">
-            Question {selected + 1} / {data.questions.length}
-          </h2>
-          <p className="text-sm text-ink-muted">
-            {question?.options.length
-              ? "Choose one answer"
-              : "Write your answer"}
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold">
+                Question {selected + 1} / {data.questions.length}
+              </h2>
+              <p className="text-sm text-ink-muted">
+                {question?.options.length
+                  ? "Choose one answer"
+                  : "Write your answer"}
+              </p>
+            </div>
+            {question && (
+              <button
+                type="button"
+                onClick={() => toggleStar(question.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                  starred[question.id]
+                    ? "border-amber-400 bg-amber-50 text-amber-900 shadow-xs"
+                    : "border-line bg-surface text-ink-muted hover:border-amber-300 hover:text-amber-800",
+                )}
+                title={
+                  starred[question.id]
+                    ? "Remove review bookmark"
+                    : "Mark question for review"
+                }
+                aria-pressed={Boolean(starred[question.id])}
+              >
+                <Star
+                  size={15}
+                  className={cn(
+                    "transition-colors",
+                    starred[question.id]
+                      ? "fill-amber-400 text-amber-500"
+                      : "text-ink-subtle",
+                  )}
+                />
+                <span>{starred[question.id] ? "Review" : "Mark"}</span>
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
               variant="secondary"
@@ -486,9 +552,17 @@ function ExerciseForm({
                 {data.instructions}
               </details>
             )}
-            <p className="text-sm">
-              Answered {answered}/{data.questions.length} questions
-            </p>
+            <div className="flex items-center justify-between text-sm">
+              <span>
+                Answered {answered}/{data.questions.length} questions
+              </span>
+              {starredCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+                  <Star size={12} className="fill-amber-400 text-amber-500" />{" "}
+                  {starredCount} review
+                </span>
+              )}
+            </div>
             <progress
               aria-label="Answer progress"
               max={data.questions.length}
@@ -497,33 +571,48 @@ function ExerciseForm({
             />
             <nav
               aria-label="Question navigation"
-              className="grid max-h-40 grid-cols-4 gap-2 overflow-auto p-1 lg:max-h-64"
+              className="grid max-h-60 grid-cols-5 gap-1.5 overflow-y-auto p-1 sm:grid-cols-6 lg:max-h-[380px] lg:grid-cols-5"
             >
               {data.questions.map((q, index) => {
                 const isAnswered = Boolean(values[q.id]?.trim());
                 const isCurrent = selected === index;
+                const isStarred = Boolean(starred[q.id]);
                 return (
                   <button
                     type="button"
                     key={q.id}
-                    aria-label={`Go to question ${index + 1}${isAnswered ? ", answered" : ", unanswered"}`}
+                    aria-label={`Go to question ${index + 1}${isStarred ? ", marked for review" : ""}${isAnswered ? ", answered" : ", unanswered"}`}
                     aria-current={isCurrent ? "step" : undefined}
                     onClick={() => selectQuestion(index)}
                     className={cn(
-                      "relative flex min-h-11 items-center justify-center gap-1 rounded-lg border text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700",
+                      "relative flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 cursor-pointer",
                       isCurrent
                         ? "border-brand-700 bg-brand-700 text-white ring-2 ring-brand-700 ring-offset-1"
-                        : isAnswered
-                          ? "border-green-400 bg-green-50 text-green-900"
-                          : "border-line bg-surface hover:bg-brand-50",
+                        : isStarred
+                          ? "border-amber-400 bg-amber-50/90 text-amber-950 font-bold"
+                          : isAnswered
+                            ? "border-green-400 bg-green-50 text-green-900"
+                            : "border-line bg-surface hover:bg-brand-50",
                     )}
                   >
+                    {isStarred && (
+                      <Star
+                        size={13}
+                        className={cn(
+                          "shrink-0",
+                          isCurrent
+                            ? "fill-amber-300 text-amber-300"
+                            : "fill-amber-400 text-amber-500",
+                        )}
+                        aria-label="Marked for review"
+                      />
+                    )}
                     <span>{index + 1}</span>
                     {isAnswered && (
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold",
+                          "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
                           isCurrent
                             ? "bg-white text-brand-700"
                             : "bg-green-600 text-white",
@@ -554,6 +643,14 @@ function ExerciseForm({
                 Answered
               </span>
               <span className="inline-flex items-center gap-1.5">
+                <Star
+                  size={13}
+                  className="fill-amber-400 text-amber-500"
+                  aria-hidden="true"
+                />{" "}
+                Review
+              </span>
+              <span className="inline-flex items-center gap-1.5">
                 <span
                   className="inline-block h-3 w-3 rounded border border-line bg-surface"
                   aria-hidden="true"
@@ -571,6 +668,45 @@ function ExerciseForm({
           aria-label="Current question"
           className="order-2 min-w-0 scroll-mt-24 space-y-4"
         >
+          {question && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-xs">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center justify-center rounded-lg bg-brand-50 px-3 py-1 text-xs font-extrabold text-brand-900 border border-brand-200/60">
+                  Question {selected + 1} of {data.questions.length}
+                </span>
+                <span className="text-xs font-semibold text-ink-muted">
+                  {question.points}{" "}
+                  {question.points === 1 ? "point" : "points"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleStar(question.id)}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                  starred[question.id]
+                    ? "border-amber-300 bg-amber-50 text-amber-900 shadow-xs"
+                    : "border-line bg-white text-ink-muted hover:border-amber-300 hover:bg-amber-50/40 hover:text-amber-800",
+                )}
+                aria-pressed={Boolean(starred[question.id])}
+              >
+                <Star
+                  size={16}
+                  className={cn(
+                    "transition-transform",
+                    starred[question.id]
+                      ? "fill-amber-400 text-amber-500 scale-110"
+                      : "text-slate-400 hover:text-amber-500",
+                  )}
+                />
+                <span>
+                  {starred[question.id]
+                    ? "Marked for review"
+                    : "Mark for review"}
+                </span>
+              </button>
+            </div>
+          )}
           {question && (
             <AnswerQuestion
               key={question.id}

@@ -22,6 +22,7 @@ import {
   Search,
   ChevronRight,
   ScrollText,
+  ChartNoAxesCombined,
   type LucideIcon,
   ClipboardList,
   Bot,
@@ -171,6 +172,11 @@ const navByRole: Record<PortalKey, NavItem[]> = {
       ],
     },
     {
+      to: "/coordinator/monitoring",
+      label: "Monitoring",
+      icon: ChartNoAxesCombined,
+    },
+    {
       to: "/coordinator/assessments",
       label: "Placement Test",
       icon: ClipboardList,
@@ -265,7 +271,7 @@ const navByRole: Record<PortalKey, NavItem[]> = {
   student: [
     { to: "/student", label: "Today", icon: LayoutDashboard },
     { to: "/student/courses", label: "Courses", icon: BookOpen },
-    { to: "/student/sessions", label: "Schedule", icon: CalendarDays },
+    { to: "/student/timetable", label: "Schedule", icon: CalendarDays },
     { to: "/student/assignments", label: "Assignments", icon: ListChecks },
     { to: "/student/grades", label: "Grades", icon: ClipboardCheck },
   ],
@@ -372,15 +378,16 @@ export default function AppShell({
         (item) =>
           location.pathname === item.to ||
           (item.to !== rootPath && location.pathname.startsWith(item.to)) ||
-          (item.to === "/student/sessions" &&
-            location.pathname === "/student/timetable") ||
+          ((item.to === "/student/timetable" || item.to === "/student/sessions") &&
+            (location.pathname === "/student/timetable" ||
+              location.pathname === "/student/sessions")) ||
           Boolean(
             item.children?.some(
               (child) =>
                 location.pathname === child.to ||
                 location.pathname.startsWith(child.to),
             ),
-          ),
+          )
       ) || nav[0],
     [location.pathname, nav, rootPath],
   );
@@ -559,8 +566,9 @@ export default function AppShell({
               const isItemActive =
                 location.pathname === item.to ||
                 (!isRoot && location.pathname.startsWith(item.to)) ||
-                (item.to === "/student/sessions" &&
-                  location.pathname === "/student/timetable") ||
+                ((item.to === "/student/timetable" || item.to === "/student/sessions") &&
+                  (location.pathname === "/student/timetable" ||
+                    location.pathname === "/student/sessions")) ||
                 Boolean(
                   hasChildren &&
                     item.children?.some(
@@ -978,8 +986,9 @@ export default function AppShell({
               const isItemActive =
                 location.pathname === to ||
                 (!isRoot && location.pathname.startsWith(to)) ||
-                (to === "/student/sessions" &&
-                  location.pathname === "/student/timetable") ||
+                ((to === "/student/timetable" || to === "/student/sessions") &&
+                  (location.pathname === "/student/timetable" ||
+                    location.pathname === "/student/sessions")) ||
                 Boolean(
                   hasChildren &&
                     children?.some(

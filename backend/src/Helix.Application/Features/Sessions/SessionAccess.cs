@@ -1,6 +1,8 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Classes.Common;
+using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,5 +51,20 @@ internal static class SessionAccess
         {
             throw new ConflictException("The class or assigned mentor already has an overlapping session.");
         }
+
+        var reservations = await context.Classes.AsNoTracking()
+            .Include(c => c.Course).ThenInclude(c => c.Program)
+            .Where(c => c.Id != classId && c.MentorId == mentorId
+                && (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
+                && c.Course.Status == CourseStatus.Active && c.Course.Program.Status == ProgramStatus.Active
+                && c.StartDate <= sessionDate && c.EndDate >= sessionDate && c.ScheduleSlots != null)
+            .ToListAsync(cancellationToken);
+        var candidate = new Class
+        {
+            Course = new Course { Program = new Helix.Domain.Entities.Program { Status = ProgramStatus.Draft } },
+            Sessions = [new Session { Status = SessionStatus.Upcoming, SessionDate = sessionDate, StartTime = startTime, EndTime = endTime }]
+        };
+        var reason = MentorScheduleConflictChecker.FindReason(candidate, reservations, []);
+        if (reason is not null) throw new ConflictException(reason);
     }
 }

@@ -436,6 +436,9 @@ try {
       ),
       false,
     );
+    role = "Student";
+    await page.goto(`${origin}/student/sessions`);
+    await page.waitForURL(`${origin}/student/timetable`);
     assert.deepEqual(errors, []);
     assert.equal(
       await page
@@ -445,7 +448,7 @@ try {
     );
     await page.close();
     console.log(
-      `PASS ${width}px: workspace, class pages/search, empty/error/retry, Mentor read-only overview, Coordinator limit save/clear/validation/conflict (mock API).`,
+      `PASS ${width}px: workspace, class pages/search, empty/error/retry, Mentor read-only overview, Coordinator policy, legacy student timetable redirect (mock API).`,
     );
   }
 } finally {

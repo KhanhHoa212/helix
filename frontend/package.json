@@ -20,6 +20,8 @@
     "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,ts,json,md}\" \"tsconfig.json\"",
     "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,css}\" \"scripts/**/*.mjs\" \"*.{js,ts,json,md}\" \"tsconfig.json\"",
     "test:routes": "node scripts/render-previews.mjs",
+    "test:attendance": "node scripts/attendance.browser.mjs && node scripts/attendance-workspace.browser.mjs",
+    "test:attendance:live": "node scripts/attendance-live.browser.mjs",
     "test:quality": "node scripts/quality-audit.mjs",
     "test:unit:exercises": "node --experimental-strip-types --test scripts/exercises.unit.test.mjs",
     "test:review:exercises": "node scripts/exercise-review.browser.mjs",

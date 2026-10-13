@@ -4,6 +4,9 @@ using Helix.Application.Features.Attendance.Commands.RecordAttendance;
 using Helix.Application.Features.Attendance.Queries.GetSessionAttendance;
 using Helix.Shared.Constants;
 using MediatR;
+using Helix.Application.Features.Attendance.Commands.SetCourseAttendancePolicy;
+using Helix.Application.Features.Attendance.Queries.GetCourseAttendancePolicy;
+using Helix.Application.Features.Attendance.Queries.GetClassAttendanceSummary;
 
 namespace Helix.API.Controllers;
 
@@ -16,6 +19,24 @@ public class AttendanceController : BaseApiController
     {
         _mediator = mediator;
     }
+
+    [HttpGet("courses/{courseId:long}/policy")]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor)]
+    public async Task<IActionResult> GetCoursePolicy(long courseId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetCourseAttendancePolicyQuery(courseId), cancellationToken));
+
+    [HttpPut("courses/{courseId:long}/policy")]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator)]
+    public async Task<IActionResult> SetCoursePolicy(long courseId, [FromBody] SetCourseAttendancePolicyRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new SetCourseAttendancePolicyCommand(courseId, request.MaxAbsences,
+            request.ExpectedUpdatedAt), cancellationToken));
+
+    [HttpGet("classes/{classId:long}/summary")]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor)]
+    public async Task<IActionResult> GetClassSummary(long classId, [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default) =>
+        Ok(await _mediator.Send(new GetClassAttendanceSummaryQuery(classId, pageNumber, pageSize), cancellationToken));
 
     [HttpGet("sessions/{sessionId:long}")]
     [Authorize(Roles = Roles.Admin + "," + Roles.Mentor + "," + Roles.Student)]
@@ -44,3 +65,5 @@ public record RecordAttendanceRequest(
     Helix.Domain.Enums.AttendanceStatus Status,
     string? Note,
     DateTimeOffset? ExpectedUpdatedAt);
+
+public sealed record SetCourseAttendancePolicyRequest(int? MaxAbsences, DateTimeOffset? ExpectedUpdatedAt);

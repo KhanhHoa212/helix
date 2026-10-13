@@ -10,6 +10,17 @@ import type {
 const root = "/enrollments";
 
 export const enrollmentsApi = {
+  transfer: async (
+    studentId: number,
+    sourceClassId: number,
+    targetClassId: number,
+  ): Promise<void> => {
+    await client.post(`${root}/transfer`, {
+      studentId,
+      sourceClassId,
+      targetClassId,
+    });
+  },
   getEnrollments: async (
     params: GetEnrollmentsParams,
     config: ApiRequestConfig = {},

@@ -7,6 +7,7 @@ using MediatR;
 using Helix.Application.Features.Attendance.Commands.SetCourseAttendancePolicy;
 using Helix.Application.Features.Attendance.Queries.GetCourseAttendancePolicy;
 using Helix.Application.Features.Attendance.Queries.GetClassAttendanceSummary;
+using System.Text.Json.Serialization;
 
 namespace Helix.API.Controllers;
 
@@ -62,8 +63,10 @@ public class AttendanceController : BaseApiController
 }
 
 public record RecordAttendanceRequest(
-    Helix.Domain.Enums.AttendanceStatus Status,
+    [property: JsonRequired] Helix.Domain.Enums.AttendanceStatus Status,
     string? Note,
     DateTimeOffset? ExpectedUpdatedAt);
 
-public sealed record SetCourseAttendancePolicyRequest(int? MaxAbsences, DateTimeOffset? ExpectedUpdatedAt);
+public sealed record SetCourseAttendancePolicyRequest(
+    [property: JsonRequired] int? MaxAbsences,
+    DateTimeOffset? ExpectedUpdatedAt);

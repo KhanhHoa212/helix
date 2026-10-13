@@ -46,6 +46,12 @@ persisted version tokens, stale edits, simultaneous first inserts and correction
 shared course limits (unset/zero/positive), audit atomicity, real lock waiting and
 assignment rechecks, rollback, exact start/midnight, Admin exception, idempotent
 finalization, future/cancelled exclusions and simultaneous last-seat transfers.
+HTTP contract checks reject omitted decisions/limits, null or undefined decisions,
+fractional/overflowing limits and invalid pagination. Security checks revoke old
+JWT privileges after account deactivation or role changes, reject writes to cancelled
+sessions and archived course policies, and verify rejected writes do not change
+decisions, policy versions or the successful audit trail. Clearing a limit requires
+an explicit `maxAbsences: null`; an omitted field is not a deliberate clear action.
 Live browser checks use six widths from 375 to 1920px, API read-back and reload.
 
 ## Explicit schema-only operation on the project database

@@ -104,6 +104,7 @@ internal sealed class AcceptanceRunner
             _app = BuildApp();
             await _app.StartAsync();
             await VerifyHttpAndPersistence();
+            await VerifyRejectedInputsAndActors();
             await VerifyLocksAndRollback();
             await VerifyTimeAndFinalization();
             await VerifyTransferCapacity();
@@ -233,6 +234,86 @@ internal sealed class AcceptanceRunner
         var learner = summary.GetProperty("students").GetProperty("items").EnumerateArray().Single(row => row.GetProperty("studentId").GetInt64() == f.Students[0].Id);
         Check(learner.GetProperty("presentCount").GetInt32() == 1 && learner.GetProperty("legacyCount").GetInt32() == 1
             && learner.GetProperty("eligibleCount").GetInt32() == 2, "Summary separates historical Late and excludes future/cancelled sessions");
+    }
+
+    private async Task VerifyRejectedInputsAndActors()
+    {
+        var f = _fixture;
+        await using var context = Context(_testConnection);
+        var attendanceCount = await context.AttendanceRecords.CountAsync();
+        var auditCount = await context.AuditLogs.CountAsync();
+        var rosterUrl = $"/api/attendance/sessions/{f.Live.Id}";
+        var summaryUrl = $"/api/attendance/classes/{f.Class.Id}/summary";
+        var policyUrl = $"/api/attendance/courses/{f.Course.Id}/policy";
+        var policy = await Expect(HttpMethod.Get, policyUrl, f.Coordinator, null, 200, "Read current policy before rejected-input checks");
+        await Expect(HttpMethod.Put, RecordUrl(f.Students[3]), f.Mentor, new { note = "Missing decision" }, 400,
+            "Omitted status cannot silently record Present");
+        await Expect(HttpMethod.Put, RecordUrl(f.Students[3]), f.Mentor, new { status = (string?)null }, 400,
+            "Null status cannot record a decision");
+        await Expect(HttpMethod.Put, RecordUrl(f.Students[3]), f.Mentor, new { status = 99 }, 400,
+            "Undefined enum number cannot record a decision");
+        await Expect(HttpMethod.Put, policyUrl, f.Coordinator, new { expectedUpdatedAt = Version(policy) }, 400,
+            "Omitted maximum cannot silently clear an existing policy");
+        await Expect(HttpMethod.Put, policyUrl, f.Coordinator, new { maxAbsences = 1.5, expectedUpdatedAt = Version(policy) }, 400,
+            "Fractional maximum rejected at the HTTP boundary");
+        await Expect(HttpMethod.Put, policyUrl, f.Coordinator, new { maxAbsences = 2147483648L, expectedUpdatedAt = Version(policy) }, 400,
+            "Overflowing maximum rejected at the HTTP boundary");
+        foreach (var route in new[] { rosterUrl, summaryUrl })
+        {
+            await Expect(HttpMethod.Get, route + "?pageNumber=0", f.Mentor, null, 400, "Zero page rejected: " + route);
+            await Expect(HttpMethod.Get, route + "?pageSize=101", f.Mentor, null, 400, "Unbounded page rejected: " + route);
+        }
+        await Expect(HttpMethod.Get, "/api/attendance/sessions/9223372036854775807", f.Mentor, null, 404,
+            "Missing session produces 404, not an empty success");
+        await Expect(HttpMethod.Get, $"/api/attendance/courses/{f.OtherCourse.Id}/policy", f.Mentor, null, 403,
+            "Mentor cannot read a course with no assigned class");
+        await Expect(HttpMethod.Get, summaryUrl, f.Students[0], null, 403, "Student cannot read classmates' summary");
+        await Expect(HttpMethod.Put, policyUrl, f.Students[0], Limit(8, Version(policy)), 403, "Student cannot change course policy");
+        foreach (var actor in new[] { f.Mentor, f.Admin })
+            await Expect(HttpMethod.Put, $"/api/attendance/sessions/{f.Cancelled.Id}/students/{f.Students[0].Id}", actor, Mark("Present"), 409,
+                "Cancelled session rejects even privileged attendance writes: " + actor.Role);
+        await Expect(HttpMethod.Put, $"/api/attendance/sessions/{f.Future.Id}/students/{f.Students[0].Id}", f.Mentor, Mark("Present"), 409,
+            "Future session does not open Mentor attendance");
+        await Expect(HttpMethod.Put, RecordUrl(f.TransferStudents[0]), f.Mentor, Mark("Present"), 409,
+            "Student in another class cannot be marked on this roster");
+        await Expect(HttpMethod.Put, RecordUrl(f.Students[3]), f.Mentor, Mark("Present", DateTimeOffset.UnixEpoch), 409,
+            "A supplied version cannot create a nonexistent record");
+        try
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE users SET status = 'inactive' WHERE user_id = {f.Mentor.Id}");
+            await Expect(HttpMethod.Get, rosterUrl, f.Mentor, null, 403, "Existing JWT does not bypass inactive account on reads");
+            await Expect(HttpMethod.Put, RecordUrl(f.Students[3]), f.Mentor, Mark("Present"), 403,
+                "Existing JWT does not bypass inactive account on writes");
+        }
+        finally
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE users SET status = 'active' WHERE user_id = {f.Mentor.Id}");
+        }
+        try
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE users SET role = 'student' WHERE user_id = {f.Mentor.Id}");
+            await Expect(HttpMethod.Put, RecordUrl(f.Students[3]), f.Mentor, Mark("Present"), 403,
+                "Old Mentor JWT cannot bypass a changed database role");
+            await Expect(HttpMethod.Get, summaryUrl, f.Mentor, null, 403, "Changed database role cannot read class summary");
+        }
+        finally
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE users SET role = 'mentor' WHERE user_id = {f.Mentor.Id}");
+        }
+        try
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE courses SET status = 'archived' WHERE course_id = {f.Course.Id}");
+            await Expect(HttpMethod.Put, policyUrl, f.Coordinator, Limit(8, Version(policy)), 409, "Archived course policy is read-only");
+        }
+        finally
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE courses SET status = 'active' WHERE course_id = {f.Course.Id}");
+        }
+        var reloaded = await Expect(HttpMethod.Get, policyUrl, f.Coordinator, null, 200, "Read policy after all rejected mutations");
+        Check(reloaded.GetProperty("maxAbsences").GetInt32() == policy.GetProperty("maxAbsences").GetInt32()
+            && Version(reloaded) == Version(policy), "Rejected requests leave course policy and version unchanged");
+        Check(await context.AttendanceRecords.CountAsync() == attendanceCount && await context.AuditLogs.CountAsync() == auditCount,
+            "Rejected malformed, forbidden and conflicting writes add no decisions or successful audit events");
     }
 
     private async Task VerifyLocksAndRollback()

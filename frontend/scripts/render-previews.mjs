@@ -12,6 +12,31 @@ const vite = await createServer({
   appType: "custom",
 });
 const { default: App } = await vite.ssrLoadModule("/src/app/App.tsx");
+const routeSource = await fs.readFile(
+  new URL("../src/app/App.tsx", import.meta.url),
+  "utf8",
+);
+// Navigate runs in a client effect and intentionally has no SSR markup. Read only
+// literal, unwrapped aliases from the real registry and audit their destination;
+// do not accept arbitrary empty routes as a successful render.
+const staticRedirects = new Map(
+  Array.from(
+    routeSource.matchAll(
+      /<Route\s+path="([^"]+)"\s+element=\{<Navigate\s+to="([^"]+)"\s+replace\s*\/>\}\s*\/>/g,
+    ),
+    (match) => [match[1], match[2]],
+  ),
+);
+
+function renderDestination(route) {
+  const visited = new Set();
+  while (staticRedirects.has(route)) {
+    if (visited.has(route)) throw new Error(`Redirect cycle at ${route}`);
+    visited.add(route);
+    route = staticRedirects.get(route);
+  }
+  return route;
+}
 const css = await fs.readFile(
   new URL("../src/index.css", import.meta.url),
   "utf8",
@@ -37,6 +62,11 @@ const routes = [
   "/admin/timetable",
   "/admin/audit",
   "/coordinator",
+  "/coordinator/dashboard-preview",
+  "/coordinator/monitoring",
+  "/coordinator/monitoring/operations",
+  "/coordinator/monitoring/learning",
+  "/coordinator/monitoring/students",
   "/coordinator/programs",
   "/coordinator/structure",
   "/coordinator/programs/1",
@@ -128,14 +158,17 @@ async function render(path) {
 const failures = [];
 for (const route of routes) {
   try {
-    const markup = await render(route);
+    const destination = renderDestination(route);
+    const markup = await render(destination);
     if (!markup || markup.length < 100)
       throw new Error(`Empty SSR output for ${route}`);
     if (vietnameseText.test(markup))
       throw new Error(`Vietnamese UI text found in ${route}`);
     if (mojibakeText.test(markup))
       throw new Error(`Mojibake found in ${route}`);
-    console.log(`OK ${route} ${markup.length}`);
+    console.log(
+      `OK ${route}${destination === route ? "" : ` -> ${destination}`} ${markup.length}`,
+    );
   } catch (error) {
     failures.push({ route, error: error.message });
   }

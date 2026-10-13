@@ -45,5 +45,11 @@ public record ClassDetailDto(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<SessionSummaryDto> UpcomingSessions,
     IReadOnlyList<ClassScheduleSlotDto>? ScheduleSlots,
-    bool CanDeletePermanently
+    bool CanDeletePermanently,
+    ProgramStatus ProgramStatus = ProgramStatus.Draft,
+    CourseStatus CourseStatus = CourseStatus.Active,
+    bool HasDeliveryStarted = false,
+    bool CanRebuildSessions = false,
+    bool CanReassignMentor = false,
+    bool CanGenerateSessions = false
 );

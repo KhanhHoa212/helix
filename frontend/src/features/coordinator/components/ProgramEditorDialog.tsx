@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Modal } from "@/components/ui";
 import { programsApi } from "@/features/coordinator/api/programsApi";
-import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import type {
   Program,
   ProgramDetail,
@@ -94,9 +94,7 @@ function ProgramEditorDialogContent({
       const saved = program
         ? await programsApi.update(program.id, input)
         : await programsApi.create(input);
-      await queryClient.invalidateQueries({
-        queryKey: coordinatorQueryKeys.programs.all,
-      });
+      await invalidateAcademicOperations(queryClient);
       onSaved?.(saved);
       onClose();
     } catch (submitError) {

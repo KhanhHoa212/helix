@@ -1,5 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Classes.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -10,10 +12,12 @@ namespace Helix.Application.Features.Courses.Commands.ArchiveCourse;
 public class ArchiveCourseCommandHandler : IRequestHandler<ArchiveCourseCommand, bool>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
 
-    public ArchiveCourseCommandHandler(IApplicationDbContext context)
+    public ArchiveCourseCommandHandler(IApplicationDbContext context, IDateTimeService clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<bool> Handle(ArchiveCourseCommand request, CancellationToken cancellationToken)
@@ -30,6 +34,13 @@ public class ArchiveCourseCommandHandler : IRequestHandler<ArchiveCourseCommand,
         {
             return true;
         }
+
+        var (today, time) = AcademicDeliveryPolicy.LocalTime(_clock.UtcNow);
+        var openSessionCount = await _context.Sessions.AsNoTracking().CountAsync(s =>
+            s.Class.CourseId == request.Id && s.Status != SessionStatus.Cancelled
+            && (s.SessionDate > today || (s.SessionDate == today && s.EndTime > time)), cancellationToken);
+        if (openSessionCount > 0)
+            throw new ConflictException($"Cannot archive this course: {openSessionCount} ongoing or future session(s) remain. Open Sessions and reschedule or cancel them first. No sessions were cancelled.");
 
         var hasActiveStudents = await _context.Enrollments
             .AnyAsync(

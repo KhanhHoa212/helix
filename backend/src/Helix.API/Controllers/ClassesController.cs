@@ -8,6 +8,7 @@ using Helix.Application.Features.Classes.Commands.RemoveMentor;
 using Helix.Application.Features.Classes.Commands.RebuildSessions;
 using Helix.Application.Features.Classes.Commands.UpdateClass;
 using Helix.Application.Features.Classes.DTOs;
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Classes.Queries.GetAvailableMentors;
 using Helix.Application.Features.Classes.Queries.GetClassDetail;
 using Helix.Application.Features.Classes.Queries.GetClasses;
@@ -38,9 +39,10 @@ public class ClassesController : BaseApiController
         [FromQuery] string? search,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
+        [FromQuery] ClassSetupIssueFilter? setupIssue = null,
         CancellationToken cancellationToken = default)
     {
-        var query = new GetClassesQuery(courseId, programId, mentorId, status, search, pageNumber, pageSize);
+        var query = new GetClassesQuery(courseId, programId, mentorId, status, search, pageNumber, pageSize, setupIssue);
         var result = await _mediator.Send(query, cancellationToken);
         return Ok(result);
     }

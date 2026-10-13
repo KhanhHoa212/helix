@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { AlertTriangle, BookOpen, Plus, Search, Users } from "lucide-react";
 import { EmptyState, Button } from "@/components/ui";
@@ -10,6 +11,7 @@ import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
 import type { ClassRecord, ClassStatus } from "@/features/coordinator/types";
+import { parseSetupFilter } from "@/features/coordinator/types/dashboard";
 
 const STATUS_DOT: Record<string, string> = {
   Upcoming: "bg-blue-400",
@@ -191,6 +193,7 @@ export default function ClassNavigatorPane({
     : "";
   const courseFilter = params.get("courseId") || "";
   const programId = Number(params.get("programId")) || undefined;
+  const setupIssue = parseSetupFilter(params.get("setupIssue"));
   const updateFilter = (key: string, value: string) => {
     setParams(
       (current) => {
@@ -212,12 +215,21 @@ export default function ClassNavigatorPane({
           status: statusFilter || undefined,
           courseId: courseFilter ? Number(courseFilter) : undefined,
           programId,
+          setupIssue,
           pageNumber,
           pageSize,
         },
         { signal },
       ),
-    [search, statusFilter, courseFilter, programId, pageNumber, pageSize],
+    [
+      search,
+      statusFilter,
+      courseFilter,
+      programId,
+      setupIssue,
+      pageNumber,
+      pageSize,
+    ],
     {
       queryKey: coordinatorQueryKeys.classes.list([
         "navigator",
@@ -225,6 +237,7 @@ export default function ClassNavigatorPane({
         statusFilter,
         courseFilter,
         programId,
+        setupIssue,
         pageNumber,
         pageSize,
       ]),
@@ -242,6 +255,17 @@ export default function ClassNavigatorPane({
       ]),
     },
   );
+
+  useEffect(() => {
+    if (
+      data &&
+      !loading &&
+      !error &&
+      pageNumber > Math.max(1, data.totalPages)
+    ) {
+      setPageNumber(Math.max(1, data.totalPages));
+    }
+  }, [data, loading, error, pageNumber, setPageNumber]);
 
   const classes = data ? pageItems(data) : [];
   const totalCount = data?.totalCount ?? 0;
@@ -268,6 +292,27 @@ export default function ClassNavigatorPane({
 
       {/* ── Filters ── */}
       <div className="space-y-2 border-b border-line px-3 py-2.5">
+        {setupIssue && (
+          <div className="rounded-lg bg-amber-50 px-2.5 py-2 text-xs">
+            <div className="flex items-center justify-between gap-2 text-amber-900">
+              <span className="font-semibold">
+                {setupIssue === "All"
+                  ? "Setup attention"
+                  : `Missing ${setupIssue.toLowerCase()}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => updateFilter("setupIssue", "")}
+                className="text-brand-700 hover:underline focus-visible:outline-brand-600"
+              >
+                Clear
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] text-amber-800">
+              Upcoming and in-progress classes in active programs.
+            </p>
+          </div>
+        )}
         {programId && (
           <div className="flex items-center justify-between gap-2 text-xs text-brand-700">
             <span className="truncate" title={classes[0]?.programName}>

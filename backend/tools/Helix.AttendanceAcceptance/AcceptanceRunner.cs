@@ -262,6 +262,8 @@ internal sealed class AcceptanceRunner
         {
             await Expect(HttpMethod.Get, route + "?pageNumber=0", f.Mentor, null, 400, "Zero page rejected: " + route);
             await Expect(HttpMethod.Get, route + "?pageSize=101", f.Mentor, null, 400, "Unbounded page rejected: " + route);
+            await Expect(HttpMethod.Get, route + "?pageNumber=2147483647&pageSize=100", f.Mentor, null, 400,
+                "Page offset overflow is rejected before PostgreSQL: " + route);
         }
         await Expect(HttpMethod.Get, "/api/attendance/sessions/9223372036854775807", f.Mentor, null, 404,
             "Missing session produces 404, not an empty success");

@@ -106,6 +106,8 @@ async function mockApi(page, role, authenticated = true) {
           operationalClassesCount: 0,
           assignedClassesCount: 0,
           classesNeedingSetupCount: 0,
+          preparationClassesCount: 0,
+          preparation: [],
           sessionsThisWeek: 0,
           sessionsToday: 0,
           activeEnrollmentSeats: 0,
@@ -116,6 +118,7 @@ async function mockApi(page, role, authenticated = true) {
           enrollmentByProgram: [],
           programs: [],
           attention: [],
+          attentionCounts: { all: 0, mentor: 0, schedule: 0, period: 0 },
         },
       });
     if (url.pathname === "/api/learningprofiles/me")

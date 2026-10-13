@@ -37,7 +37,7 @@ public class UpdateProgramCommandHandlerTests
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
 
-        var handler = new UpdateProgramCommandHandler(_contextMock.Object);
+        var handler = new UpdateProgramCommandHandler(_contextMock.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
         var command = new UpdateProgramCommand(
             5,
             "Updated English Program",
@@ -71,7 +71,7 @@ public class UpdateProgramCommandHandlerTests
         var programsMock = new List<Program>().BuildMockDbSet();
         _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
 
-        var handler = new UpdateProgramCommandHandler(_contextMock.Object);
+        var handler = new UpdateProgramCommandHandler(_contextMock.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
         var command = new UpdateProgramCommand(999, "Non-existent", null, ProgramStatus.Active, null, null, null);
 
         // Act & Assert
@@ -84,7 +84,7 @@ public class UpdateProgramCommandHandlerTests
         var program = new Program { Id = 5, Status = ProgramStatus.Archived };
         _contextMock.SetupGet(item => item.Programs)
             .Returns(new List<Program> { program }.BuildMockDbSet().Object);
-        var handler = new UpdateProgramCommandHandler(_contextMock.Object);
+        var handler = new UpdateProgramCommandHandler(_contextMock.Object, Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(clock => clock.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
         var command = new UpdateProgramCommand(
             program.Id,
             "Archived program",

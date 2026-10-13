@@ -97,7 +97,11 @@ export default function ClassWorkspacePane({
     );
   }
 
-  const archived = classDetail.status === "Archived";
+  const archived =
+    classDetail.status === "Archived" ||
+    classDetail.courseStatus === "Archived" ||
+    classDetail.programStatus === "Completed" ||
+    classDetail.programStatus === "Archived";
 
   const handleFeedback = (msg: FeedbackMessage) => {
     setFeedback(msg);

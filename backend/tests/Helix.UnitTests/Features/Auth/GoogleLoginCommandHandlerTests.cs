@@ -37,6 +37,7 @@ public class GoogleLoginCommandHandlerTests
         tokenService.Setup(service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator"))
             .Returns("access-token");
         tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
+        tokenService.Setup(service => service.HashRefreshToken("refresh-token")).Returns("HASHED-refresh-token");
         var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object);
 
         // Act
@@ -44,6 +45,9 @@ public class GoogleLoginCommandHandlerTests
 
         // Assert
         Assert.Equal("access-token", result.AccessToken);
+        Assert.Equal("refresh-token", result.RefreshToken);
+        var stored = Assert.Single(refreshTokens);
+        Assert.Equal("HASHED-refresh-token", stored.Token);
         tokenService.Verify(
             service => service.GenerateAccessToken(user.Id, user.Email, "Coordinator"),
             Times.Once);

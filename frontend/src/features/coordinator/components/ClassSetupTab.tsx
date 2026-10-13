@@ -76,19 +76,23 @@ export default function ClassSetupTab({
 }: ClassSetupTabProps) {
   const queryClient = useQueryClient();
   const [mentorDialogOpen, setMentorDialogOpen] = useState(
-    initialSection === "mentor" && classDetail.status !== "Archived",
+    initialSection === "mentor" && classDetail.canReassignMentor,
   );
   const [removingMentor, setRemovingMentor] = useState(false);
   const [scheduleDialogMode, setScheduleDialogMode] =
     useState<ScheduleDialogMode | null>(() => {
       const operational =
-        classDetail.status === "Upcoming" ||
-        classDetail.status === "InProgress";
+        classDetail.courseStatus === "Active" &&
+        classDetail.programStatus !== "Completed" &&
+        classDetail.programStatus !== "Archived" &&
+        (classDetail.status === "Upcoming" ||
+          classDetail.status === "InProgress");
       if (!operational || !classDetail.startDate || !classDetail.endDate)
         return null;
       if (initialSection === "schedule") return "schedule";
       if (
         initialSection === "generate" &&
+        classDetail.canGenerateSessions &&
         classDetail.mentor &&
         classDetail.scheduleSlots?.length
       )
@@ -111,9 +115,14 @@ export default function ClassSetupTab({
         ?.scrollIntoView({ block: "start" });
   }, [initialSection]);
 
-  const archived = classDetail.status === "Archived";
+  const archived =
+    classDetail.status === "Archived" ||
+    classDetail.courseStatus === "Archived" ||
+    classDetail.programStatus === "Completed" ||
+    classDetail.programStatus === "Archived";
   const operational =
-    classDetail.status === "Upcoming" || classDetail.status === "InProgress";
+    !archived &&
+    (classDetail.status === "Upcoming" || classDetail.status === "InProgress");
 
   // ─── Setup state evaluation ───────────────────────────────────────────────
   const hasBasicInfo = Boolean(classDetail.startDate && classDetail.endDate);
@@ -134,8 +143,7 @@ export default function ClassSetupTab({
       ? "current"
       : "blocked";
 
-  const allReadyForGeneration =
-    operational && hasBasicInfo && hasMentor && hasSchedule;
+  const allReadyForGeneration = classDetail.canGenerateSessions;
 
   const mentors = useApiResource(
     (signal) =>
@@ -151,19 +159,20 @@ export default function ClassSetupTab({
   );
 
   const canRemoveMentor =
-    classDetail.status === "Upcoming" &&
+    classDetail.canReassignMentor &&
     (classDetail.nonCancelledSessionsCount === 0 ||
       classDetail.sessionsCount === 0);
 
   const disableRemoveReason =
     classDetail.status !== "Upcoming"
-      ? "Cannot remove mentor from a class that is not Upcoming. Use Reassign instead."
+      ? "Class delivery has started. Change the mentor of an individual upcoming session instead."
       : !canRemoveMentor
         ? "Cannot remove mentor because sessions have already been generated."
         : undefined;
 
   const saveMentor = async () => {
     if (
+      !classDetail.canReassignMentor ||
       !mentorId ||
       busy ||
       mentors.loading ||
@@ -246,6 +255,16 @@ export default function ClassSetupTab({
 
   return (
     <div ref={sectionRef} className="p-6 pb-20">
+      {classDetail.hasDeliveryStarted && operational && (
+        <p
+          role="status"
+          className="mb-4 rounded-xl border border-line bg-white p-4 text-sm text-ink-muted"
+        >
+          Delivery has started. The class mentor and full session schedule are
+          locked. Add, reschedule, cancel, or change the mentor of an individual
+          upcoming session in Sessions.
+        </p>
+      )}
       {!operational && (
         <p className="mb-4 text-sm text-ink-muted">
           This class is {classDetail.status.toLowerCase()}. Setup information is
@@ -395,7 +414,7 @@ export default function ClassSetupTab({
                     </div>
                   </div>
                 </div>
-                {!archived && (
+                {classDetail.canReassignMentor && (
                   <div className="flex shrink-0 items-center gap-2">
                     <Button
                       size="sm"
@@ -443,7 +462,7 @@ export default function ClassSetupTab({
                     can assign one before setting the delivery period.
                   </div>
                 </div>
-                {!archived && step2State === "current" && (
+                {classDetail.canReassignMentor && step2State === "current" && (
                   <div className="shrink-0">
                     <Button
                       icon={UserRound}
@@ -547,7 +566,7 @@ export default function ClassSetupTab({
               <h3 className="text-[15px] font-bold text-brand-950">
                 Dated sessions
               </h3>
-              {operational && step4State === "current" && (
+              {classDetail.canGenerateSessions && step4State === "current" && (
                 <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
                   Ready to generate
                 </span>
@@ -571,7 +590,7 @@ export default function ClassSetupTab({
                       onClick={onOpenSessions}
                       className="flex items-center gap-1.5 text-[12px] font-semibold text-brand-600 hover:underline"
                     >
-                      <CalendarPlus size={13} /> Manage or rebuild sessions
+                      <CalendarPlus size={13} /> Manage sessions
                     </button>
                   </div>
                 )}
@@ -643,9 +662,11 @@ export default function ClassSetupTab({
                         <Lock size={16} />
                       </div>
                       <div className="text-[12px] text-ink-muted">
-                        {operational
-                          ? "Complete prerequisites before generating sessions."
-                          : "Session generation is unavailable for completed or archived classes."}
+                        {classDetail.hasDeliveryStarted
+                          ? "Delivery has started. Manage individual sessions instead."
+                          : operational
+                            ? "Complete prerequisites before generating sessions."
+                            : "Session generation is unavailable for completed or archived classes."}
                       </div>
                       <div className="mt-3">
                         <Button disabled icon={CalendarPlus} className="w-full">
@@ -699,6 +720,7 @@ export default function ClassSetupTab({
             <Button
               disabled={
                 busy ||
+                !classDetail.canReassignMentor ||
                 mentors.loading ||
                 Boolean(mentors.error) ||
                 !selectedMentor ||

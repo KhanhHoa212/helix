@@ -36,6 +36,7 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { FeedbackMessage } from "@/shared/types/api";
+import CourseAttendancePolicySection from "@/features/coordinator/components/CourseAttendancePolicySection";
 
 export default function CourseDetailPage() {
   const queryClient = useQueryClient();
@@ -228,7 +229,7 @@ export default function CourseDetailPage() {
             ) : null}
             <div className="h-4"></div>
           </div>
-          <div className="mt-1 flex shrink-0 items-center gap-2">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
             {course.status !== "Archived" ? (
               <>
                 <Button
@@ -283,6 +284,13 @@ export default function CourseDetailPage() {
         </div>
       </div>
       <div>
+        <div className="mb-6">
+          <CourseAttendancePolicySection
+            key={course.id}
+            courseId={course.id}
+            archived={course.status === "Archived"}
+          />
+        </div>
         <CourseDeliverySummary
           course={course}
           upcomingSessions={pageItems(upcomingSessionsResource.data)}

@@ -13,4 +13,7 @@ public record AttendanceDto(
     DateTimeOffset? RecordedAt,
     bool IsRecorded,
     bool IsLocked,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    DateTimeOffset? ServerNow = null,
+    DateTimeOffset? EditableUntil = null,
+    DateTimeOffset? EditableFrom = null);

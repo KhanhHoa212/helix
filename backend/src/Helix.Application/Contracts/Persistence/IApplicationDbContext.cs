@@ -12,6 +12,7 @@ public interface IApplicationDbContext
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<Domain.Entities.Program> Programs { get; }
     DbSet<Course> Courses { get; }
+    DbSet<CourseAttendancePolicy> CourseAttendancePolicies { get; }
     DbSet<Class> Classes { get; }
     DbSet<Session> Sessions { get; }
     DbSet<SessionMaterial> SessionMaterials { get; }
@@ -53,6 +54,14 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task ExecuteAttendanceFinalizationAsync(long sessionId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
+        CancellationToken cancellationToken = default);
+    Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);

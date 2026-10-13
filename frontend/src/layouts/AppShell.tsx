@@ -41,6 +41,8 @@ interface NavSubItem {
   label: string;
   icon?: LucideIcon;
   description?: string;
+  tags?: string[];
+  accent?: "sky" | "blue" | "indigo" | "teal" | "amber" | "emerald" | "purple";
 }
 
 interface NavItem {
@@ -55,7 +57,7 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     { to: "/admin", label: "Overview", icon: LayoutDashboard },
     {
       to: "/admin/users",
-      label: "Users",
+      label: "Users & Access",
       icon: Users,
       children: [
         {
@@ -63,39 +65,114 @@ const navByRole: Record<PortalKey, NavItem[]> = {
           label: "Users list",
           icon: Users,
           description: "Manage accounts, roles, and status",
+          accent: "sky",
         },
         {
           to: "/admin/users/import",
           label: "Import students",
           icon: FileSpreadsheet,
           description: "Bulk import student accounts from Excel",
+          accent: "teal",
         },
       ],
     },
-    { to: "/admin/audit", label: "Audit trail", icon: ScrollText },
-    { to: "/admin/import-reviews", label: "Import reviews", icon: FileCheck2 },
-    { to: "/admin/timetable", label: "System schedule", icon: CalendarDays },
-    { to: "/admin/config", label: "System settings", icon: Settings },
+    {
+      to: "/admin/audit",
+      label: "System & Audit",
+      icon: Settings,
+      children: [
+        {
+          to: "/admin/audit",
+          label: "Audit trail",
+          icon: ScrollText,
+          description: "Security and account event logs",
+          accent: "blue",
+        },
+        {
+          to: "/admin/import-reviews",
+          label: "Import reviews",
+          icon: FileCheck2,
+          description: "System-wide data import review requests",
+          accent: "purple",
+        },
+        {
+          to: "/admin/timetable",
+          label: "System schedule",
+          icon: CalendarDays,
+          description: "Global timetable and room assignments",
+          accent: "indigo",
+        },
+        {
+          to: "/admin/config",
+          label: "System settings",
+          icon: Settings,
+          description: "Global configurations and parameters",
+          accent: "amber",
+        },
+      ],
+    },
   ],
   coordinator: [
     { to: "/coordinator", label: "Overview", icon: LayoutDashboard },
-    { to: "/coordinator/programs", label: "Programs", icon: Layers3 },
-    { to: "/coordinator/courses", label: "Courses", icon: BookOpen },
-    { to: "/coordinator/classes", label: "Classes", icon: School },
-    { to: "/coordinator/materials", label: "Materials", icon: FolderOpen },
     {
-      to: "/coordinator/import-reviews",
-      label: "Import reviews",
-      icon: FileCheck2,
+      to: "/coordinator/programs",
+      label: "Curriculum",
+      icon: BookOpen,
+      children: [
+        {
+          to: "/coordinator/programs",
+          label: "Programs",
+          icon: Layers3,
+          description: "Academic programs and curriculum structure",
+          accent: "indigo",
+        },
+        {
+          to: "/coordinator/courses",
+          label: "Courses",
+          icon: BookOpen,
+          description: "Course syllabus, milestones, and modules",
+          accent: "sky",
+        },
+        {
+          to: "/coordinator/materials",
+          label: "Materials",
+          icon: FolderOpen,
+          description: "Shared educational resources and teaching assets",
+          accent: "teal",
+        },
+      ],
     },
     {
-      to: "/coordinator/sessions",
-      label: "Sessions",
-      icon: CalendarDays,
+      to: "/coordinator/classes",
+      label: "Operations",
+      icon: School,
+      children: [
+        {
+          to: "/coordinator/classes",
+          label: "Classes",
+          icon: School,
+          description: "Manage class cohorts and assigned mentors",
+          accent: "sky",
+        },
+        {
+          to: "/coordinator/sessions",
+          label: "Sessions",
+          icon: CalendarDays,
+          description: "Class session schedules, rooms, and timetables",
+          accent: "blue",
+        },
+        {
+          to: "/coordinator/import-reviews",
+          label: "Import reviews",
+          icon: FileCheck2,
+          description: "Review pending student and class import requests",
+          accent: "purple",
+        },
+      ],
     },
     {
       to: "/coordinator/assessments",
-      label: "Placement test",
+      label: "Placement Test",
       icon: ClipboardList,
       children: [
         {
@@ -103,28 +180,87 @@ const navByRole: Record<PortalKey, NavItem[]> = {
           label: "Manage tests",
           icon: ClipboardList,
           description: "Create tests, configure question bank, and publish",
+          tags: ["Reading", "Writing", "Listening", "Speaking"],
+          accent: "amber",
         },
         {
           to: "/coordinator/assessments/results",
           label: "Placement results",
           icon: ClipboardCheck,
           description: "View student scores and CEFR level placements",
+          accent: "emerald",
         },
       ],
     },
   ],
   mentor: [
     { to: "/mentor", label: "Overview", icon: LayoutDashboard },
-    { to: "/mentor/classes", label: "My classes", icon: School },
+    {
+      to: "/mentor/classes",
+      label: "Classroom",
+      icon: School,
+      children: [
+        {
+          to: "/mentor/classes",
+          label: "My Classes",
+          icon: School,
+          description:
+            "Active classes, student rosters, and session workspaces",
+          accent: "sky",
+        },
+        {
+          to: "/mentor/timetable",
+          label: "Teaching Schedule",
+          icon: CalendarDays,
+          description: "Weekly timetable, scheduled slots, and Google Meet",
+          accent: "blue",
+        },
+      ],
+    },
     {
       to: "/mentor/exercise-library",
-      label: "Exercise library",
+      label: "Curriculum",
       icon: BookOpen,
+      children: [
+        {
+          to: "/mentor/exercise-library",
+          label: "Exercise Library",
+          icon: BookOpen,
+          description: "Question bank with CEFR levels & multi-skill tasks",
+          tags: ["Reading", "Writing", "Listening", "Speaking"],
+          accent: "indigo",
+        },
+        {
+          to: "/mentor/materials",
+          label: "Class Materials",
+          icon: FolderOpen,
+          description: "Syllabi, lecture slides, audio files, and documents",
+          accent: "teal",
+        },
+      ],
     },
-    { to: "/mentor/timetable", label: "Teaching schedule", icon: CalendarDays },
-    { to: "/mentor/materials", label: "Materials", icon: FolderOpen },
-    { to: "/mentor/assignments", label: "Assignments", icon: ClipboardCheck },
-    { to: "/mentor/grading", label: "Grading", icon: FileCheck2 },
+    {
+      to: "/mentor/assignments",
+      label: "Assessment",
+      icon: ClipboardCheck,
+      children: [
+        {
+          to: "/mentor/assignments",
+          label: "Assignments",
+          icon: ClipboardCheck,
+          description:
+            "Assign homework, track submissions, and enforce deadlines",
+          accent: "amber",
+        },
+        {
+          to: "/mentor/grading",
+          label: "Grading & Feedback",
+          icon: FileCheck2,
+          description: "Evaluate submissions, record scores, and give feedback",
+          accent: "emerald",
+        },
+      ],
+    },
   ],
   student: [
     { to: "/student", label: "Today", icon: LayoutDashboard },
@@ -145,12 +281,14 @@ const navByRole: Record<PortalKey, NavItem[]> = {
           label: "Import students",
           icon: FileSpreadsheet,
           description: "Submit a student list for review",
+          accent: "teal",
         },
         {
           to: "/hope-school-rep/import/history",
           label: "Import history",
           icon: ClipboardCheck,
           description: "Track submitted lists and decisions",
+          accent: "blue",
         },
       ],
     },
@@ -202,7 +340,30 @@ export default function AppShell({
   };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [roleMenu, setRoleMenu] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const dropdownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleDropdownEnter = (to: string) => {
+    if (dropdownTimerRef.current) {
+      clearTimeout(dropdownTimerRef.current);
+      dropdownTimerRef.current = null;
+    }
+    setActiveDropdown(to);
+  };
+
+  const handleDropdownLeave = () => {
+    if (dropdownTimerRef.current) {
+      clearTimeout(dropdownTimerRef.current);
+    }
+    dropdownTimerRef.current = setTimeout(() => {
+      setActiveDropdown(null);
+    }, 300);
+  };
+
   const roleMenuRef = useRef<HTMLDivElement>(null);
   const rootPath = nav[0]?.to;
   const activeItem = useMemo(
@@ -224,6 +385,43 @@ export default function AppShell({
     [location.pathname, nav, rootPath],
   );
 
+  const searchResults = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    const q = searchQuery.toLowerCase().trim();
+    const results: Array<{
+      label: string;
+      to: string;
+      category: string;
+      description?: string;
+    }> = [];
+
+    for (const item of nav) {
+      if (item.label.toLowerCase().includes(q)) {
+        results.push({
+          label: item.label,
+          to: item.to,
+          category: "Navigation",
+        });
+      }
+      if (item.children) {
+        for (const child of item.children) {
+          if (
+            child.label.toLowerCase().includes(q) ||
+            child.description?.toLowerCase().includes(q)
+          ) {
+            results.push({
+              label: child.label,
+              to: child.to,
+              category: item.label,
+              description: child.description,
+            });
+          }
+        }
+      }
+    }
+    return results.slice(0, 6);
+  }, [searchQuery, nav]);
+
   useNotificationHub();
 
   const { data: unreadNotificationsCount = 0 } = useQuery({
@@ -242,15 +440,17 @@ export default function AppShell({
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        if (role === "coordinator") return;
         event.preventDefault();
-        setSearchOpen(true);
+        searchInputRef.current?.focus();
+        setSearchFocused(true);
         return;
       }
       if (event.key === "Escape") {
         setMobileOpen(false);
         setRoleMenu(false);
-        setSearchOpen(false);
+        setActiveDropdown(null);
+        setSearchFocused(false);
+        searchInputRef.current?.blur();
       }
     };
     const handlePointerDown = (event: PointerEvent) => {
@@ -258,8 +458,23 @@ export default function AppShell({
         roleMenu &&
         event.target instanceof Node &&
         !roleMenuRef.current?.contains(event.target)
-      )
+      ) {
         setRoleMenu(false);
+      }
+      if (
+        activeDropdown &&
+        event.target instanceof Element &&
+        !event.target.closest("[data-nav-item]")
+      ) {
+        setActiveDropdown(null);
+      }
+      if (
+        searchFocused &&
+        event.target instanceof Node &&
+        !searchContainerRef.current?.contains(event.target)
+      ) {
+        setSearchFocused(false);
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("pointerdown", handlePointerDown);
@@ -267,7 +482,27 @@ export default function AppShell({
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("pointerdown", handlePointerDown);
     };
-  }, [roleMenu, role]);
+  }, [roleMenu, role, activeDropdown, searchFocused]);
+
+  const [previousPath, setPreviousPath] = useState(location.pathname);
+  if (previousPath !== location.pathname) {
+    setPreviousPath(location.pathname);
+    setActiveDropdown(null);
+    setSearchFocused(false);
+    setSearchQuery("");
+  }
+
+  useEffect(() => {
+    if (searchFocused) searchInputRef.current?.focus();
+  }, [searchFocused]);
+
+  useEffect(() => {
+    return () => {
+      if (dropdownTimerRef.current) {
+        clearTimeout(dropdownTimerRef.current);
+      }
+    };
+  }, []);
 
   return (
     <div
@@ -278,40 +513,42 @@ export default function AppShell({
           : "min-h-screen",
       )}
     >
-      <header className="sticky top-0 z-[60] shrink-0 border-b border-line bg-white/[0.98]">
-        <div className="relative h-1 bg-brand-600 after:block after:h-1 after:w-[94px] after:bg-accent-600 after:content-['']" />
-        <div className="mx-auto flex h-[74px] w-full max-w-[min(1530px,100vw)] items-center gap-6 px-[clamp(20px,3vw,48px)] max-xl:gap-[15px] max-xl:px-[22px] max-[1080px]:h-[66px] max-[400px]:gap-2 max-[400px]:px-3">
-          <button
-            className="hidden h-[38px] w-[38px] place-items-center border-0 bg-transparent text-brand-900 max-[1080px]:grid"
-            onClick={() => setMobileOpen((v) => !v)}
-            aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
-            aria-expanded={mobileOpen}
-            aria-controls="mobile-navigation"
-          >
-            {mobileOpen ? <X size={21} /> : <Menu size={21} />}
-          </button>
+      <header className="sticky top-0 z-[60] shrink-0 border-b border-line/70 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        <div className="mx-auto flex h-[52px] w-full max-w-[min(1530px,100vw)] items-center justify-between gap-3 px-4 sm:px-6">
+          {/* Left: Mobile trigger, Brand Logo & Role Pill */}
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              className="hidden h-8 w-8 place-items-center rounded-lg border border-line/70 bg-surface-2 text-ink hover:bg-surface max-[1080px]:grid transition-colors"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-navigation"
+            >
+              {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
 
-          <button
-            className="flex items-center border-0 bg-transparent p-0"
-            type="button"
-            onClick={() => navigate(getDefaultRouteForRole(accountRole))}
-            aria-label="Go to overview"
-          >
-            <BrandLogo compact />
-          </button>
+            <button
+              className="flex items-center border-0 bg-transparent p-0 transition-opacity hover:opacity-85"
+              type="button"
+              onClick={() => navigate(getDefaultRouteForRole(accountRole))}
+              aria-label="Go to overview"
+            >
+              <BrandLogo compact />
+            </button>
 
-          <div
-            className="grid min-w-[86px] gap-px border-l border-line pl-[21px] leading-[1.1] max-xl:hidden"
-            aria-label={`${meta.role} workspace`}
-          >
-            <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-ink-subtle">
-              Workspace
-            </span>
-            <strong className="text-xs text-brand-900">{meta.shortRole}</strong>
+            <div
+              className="hidden sm:flex items-center pl-2.5 border-l border-line/70"
+              aria-label={`${meta.role} workspace`}
+            >
+              <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 border border-slate-200/60">
+                {meta.shortRole}
+              </span>
+            </div>
           </div>
 
+          {/* Center: Clean Modern Text Navigation with Active Brand-Blue Underline Bar */}
           <nav
-            className="ml-2.5 flex self-stretch items-stretch gap-1 max-xl:ml-0 max-[1080px]:hidden"
+            className="max-[1080px]:hidden flex h-full items-stretch gap-6 xl:gap-8"
             aria-label="Primary navigation"
           >
             {nav.map((item) => {
@@ -332,220 +569,395 @@ export default function AppShell({
                         location.pathname.startsWith(child.to),
                     ),
                 );
+              const isOpen = hasChildren && activeDropdown === item.to;
+              const isAnyOpen = Boolean(activeDropdown);
+              const shouldHighlight = isAnyOpen ? isOpen : isItemActive;
 
               if (hasChildren) {
                 return (
                   <div
                     key={item.to}
-                    className="group relative flex items-stretch"
+                    data-nav-item="true"
+                    className="group relative flex h-full items-stretch"
+                    onMouseEnter={() => handleDropdownEnter(item.to)}
+                    onMouseLeave={handleDropdownLeave}
                   >
                     <NavLink
                       to={item.to}
                       end={false}
-                      className={({ isActive }) =>
-                        cn(
-                          "relative flex min-w-[86px] items-center justify-center gap-1 whitespace-nowrap px-3.5 text-[13px] font-semibold text-ink-muted no-underline transition-colors hover:bg-brand-50 hover:text-brand-800 max-xl:min-w-[72px] max-xl:px-2.5",
-                          (isActive || isItemActive) &&
-                            "font-extrabold text-brand-900 after:absolute after:inset-x-3.5 after:bottom-[-1px] after:h-1 after:bg-brand-600 after:content-['']",
-                        )
-                      }
+                      onClick={() => {
+                        if (!isOpen) {
+                          setActiveDropdown(item.to);
+                        }
+                      }}
+                      className={cn(
+                        "relative flex h-full items-center gap-1.5 px-0.5 text-xs font-semibold tracking-wide uppercase no-underline transition-colors select-none",
+                        shouldHighlight
+                          ? "text-brand-700 font-bold"
+                          : "text-slate-600 hover:text-brand-700",
+                      )}
                     >
                       <span>{item.label}</span>
                       <ChevronDown
-                        size={13}
-                        className="text-ink-subtle transition-transform duration-200 group-hover:rotate-180"
+                        size={12}
+                        className={cn(
+                          "transition-transform duration-200",
+                          shouldHighlight
+                            ? "rotate-180 text-brand-700"
+                            : "text-slate-400 group-hover:text-brand-700",
+                        )}
                       />
+
+                      {/* Active Underline Bar - HELIX Brand Blue */}
+                      {shouldHighlight && (
+                        <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-brand-700 rounded-t-sm shadow-[0_1px_4px_rgba(13,102,173,0.35)]" />
+                      )}
+                      {!shouldHighlight && (
+                        <span className="absolute bottom-0 inset-x-0 h-[2px] bg-brand-300 opacity-0 group-hover:opacity-70 transition-opacity rounded-t-sm" />
+                      )}
                     </NavLink>
 
-                    {/* Dropdown Menu on hover */}
-                    <div className="invisible pointer-events-none absolute left-0 top-[calc(100%-2px)] z-50 min-w-[270px] rounded-xl border border-line bg-white p-1.5 opacity-0 shadow-xl ring-1 ring-black/5 transition-all duration-150 group-hover:visible group-hover:pointer-events-auto group-hover:opacity-100">
-                      <div className="border-b border-line/60 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
-                        {item.label} Actions
-                      </div>
-                      <div className="mt-1 space-y-0.5">
-                        {item.children?.map((child) => {
-                          const isChildActive =
-                            location.pathname === child.to ||
-                            location.pathname.startsWith(`${child.to}/`);
-                          const ChildIcon = child.icon || item.icon;
-                          return (
-                            <NavLink
-                              key={child.to}
-                              to={child.to}
-                              end={
-                                child.to === "/hope-school-rep/import" ||
-                                child.to === "/coordinator/assessments"
-                              }
-                              className={cn(
-                                "group/item flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-xs no-underline transition-colors hover:bg-brand-50/80",
-                                isChildActive
-                                  ? "bg-brand-50 font-bold text-brand-900"
-                                  : "text-ink hover:text-brand-900",
-                              )}
-                            >
-                              <div
+                    {/* Clean Human-Crafted Dropdown Popover (Flush drawer, zero rainbow clutter) */}
+                    <div
+                      className={cn(
+                        "absolute left-0 top-full z-50 pt-0 transition-all duration-150 ease-out",
+                        // Invisible hover bridge covers 16px above and 32px on sides so mouse never drops hover
+                        "before:absolute before:-top-4 before:-inset-x-8 before:h-5 before:content-['']",
+                        "opacity-0 -translate-y-1 pointer-events-none invisible group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-hover:visible",
+                        isOpen &&
+                          "opacity-100 translate-y-0 pointer-events-auto visible",
+                      )}
+                      onMouseEnter={() => handleDropdownEnter(item.to)}
+                      onMouseLeave={handleDropdownLeave}
+                    >
+                      {/* Visible Card Container - clean, restrained, professional */}
+                      <div className="relative w-[300px] rounded-b-xl rounded-t-none border border-slate-200/90 border-t-0 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5">
+                        <div className="space-y-0.5">
+                          {item.children?.map((child) => {
+                            const isChildActive =
+                              location.pathname === child.to ||
+                              location.pathname.startsWith(`${child.to}/`);
+                            const ChildIcon = child.icon || item.icon;
+
+                            return (
+                              <NavLink
+                                key={child.to}
+                                to={child.to}
+                                end={
+                                  child.to === "/hope-school-rep/import" ||
+                                  child.to === "/coordinator/assessments"
+                                }
+                                onClick={() => setActiveDropdown(null)}
                                 className={cn(
-                                  "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-brand-700 transition-colors",
+                                  "group/item flex items-start gap-2.5 rounded-lg p-2 text-xs no-underline transition-colors",
                                   isChildActive
-                                    ? "border-brand-300 bg-brand-100"
-                                    : "border-line bg-surface group-hover/item:border-brand-300 group-hover/item:bg-white",
+                                    ? "bg-slate-50 text-brand-900 font-semibold"
+                                    : "text-slate-700 hover:bg-slate-50",
                                 )}
                               >
-                                <ChildIcon size={14} />
-                              </div>
-                              <div>
-                                <div className="text-[13px] font-bold leading-tight">
-                                  {child.label}
+                                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 transition-colors group-hover/item:bg-brand-50 group-hover/item:text-brand-700">
+                                  <ChildIcon size={14} />
                                 </div>
-                                {child.description && (
-                                  <div className="mt-0.5 text-[11px] font-normal leading-tight text-ink-muted">
-                                    {child.description}
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-xs font-semibold text-slate-800 group-hover/item:text-brand-700 transition-colors">
+                                      {child.label}
+                                    </span>
+                                    {isChildActive && (
+                                      <span className="h-1.5 w-1.5 rounded-full bg-brand-600 shrink-0" />
+                                    )}
                                   </div>
-                                )}
-                              </div>
-                            </NavLink>
-                          );
-                        })}
+                                  {child.description && (
+                                    <div className="mt-0.5 text-[11px] font-normal leading-snug text-slate-500">
+                                      {child.description}
+                                    </div>
+                                  )}
+                                </div>
+                              </NavLink>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   </div>
                 );
               }
+
               return (
-                <NavLink
+                <div
                   key={item.to}
-                  to={item.to}
-                  end={isRoot}
-                  className={({ isActive }) =>
-                    cn(
-                      "relative flex min-w-[86px] items-center justify-center whitespace-nowrap px-3.5 text-[13px] font-semibold text-ink-muted no-underline hover:bg-brand-50 hover:text-brand-800 max-xl:min-w-[72px] max-xl:px-2.5",
-                      (isActive || isItemActive) &&
-                        "font-extrabold text-brand-900 after:absolute after:inset-x-3.5 after:bottom-[-1px] after:h-1 after:bg-brand-600 after:content-['']",
-                    )
-                  }
+                  data-nav-item="true"
+                  className="group relative flex h-full items-stretch"
                 >
-                  {item.label}
-                </NavLink>
+                  <NavLink
+                    to={item.to}
+                    end={isRoot}
+                    className={cn(
+                      "relative flex h-full items-center gap-1.5 px-0.5 text-xs font-semibold tracking-wide uppercase no-underline transition-colors select-none",
+                      shouldHighlight
+                        ? "text-brand-700 font-bold"
+                        : "text-slate-600 hover:text-brand-700",
+                    )}
+                  >
+                    <span>{item.label}</span>
+                    {/* Active Underline Bar */}
+                    {shouldHighlight && (
+                      <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-brand-700 rounded-t-sm shadow-[0_1px_4px_rgba(13,102,173,0.35)]" />
+                    )}
+                    {!shouldHighlight && (
+                      <span className="absolute bottom-0 inset-x-0 h-[2px] bg-brand-300 opacity-0 group-hover:opacity-70 transition-opacity rounded-t-sm" />
+                    )}
+                  </NavLink>
+                </div>
               );
             })}
           </nav>
 
-          <div className="ml-auto flex min-w-0 items-center gap-[7px]">
+          {/* Right: Direct In-Place Search, Notifications, Profile */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Direct In-Place Quick Search */}
             {role !== "coordinator" && (
-              <button
-                className={cn(
-                  "flex min-h-[38px] min-w-32 items-center gap-2 rounded-[3px] border border-line bg-surface-muted px-[9px] pl-[11px] text-xs text-ink-muted hover:border-brand-500 hover:bg-brand-50 hover:text-brand-900 max-xl:w-[39px] max-xl:min-w-[39px] max-xl:justify-center max-xl:p-0 max-xl:[&>kbd]:hidden max-xl:[&>span]:hidden",
-                  searchOpen && "border-brand-500 bg-brand-50 text-brand-900",
-                )}
-                type="button"
-                onClick={() => setSearchOpen((v) => !v)}
-                aria-label="Search"
-                aria-expanded={searchOpen}
-                aria-controls="global-search"
+              <div
+                className="relative max-sm:w-8 max-sm:h-8"
+                ref={searchContainerRef}
               >
-                <Search size={18} />
-                <span>Search</span>
-                <kbd className="ml-auto rounded-sm border border-line-dark bg-white px-[5px] py-0.5 font-sans text-[10px] leading-[1.2] text-ink-subtle">
-                  Ctrl K
-                </kbd>
-              </button>
+                <button
+                  type="button"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-ink-muted sm:hidden"
+                  aria-label="Open quick search"
+                  onClick={() => setSearchFocused(true)}
+                >
+                  <Search size={16} />
+                </button>
+                <div
+                  className={cn(
+                    "group items-center h-8 rounded-lg border bg-slate-50/90 transition-all duration-200 sm:flex",
+                    searchFocused
+                      ? "flex max-sm:fixed max-sm:left-4 max-sm:right-4 max-sm:top-16 max-sm:z-50 max-sm:w-auto"
+                      : "hidden",
+                    searchFocused
+                      ? "w-56 sm:w-64 lg:w-72 bg-white border-brand-500 ring-2 ring-brand-500/10 shadow-xs"
+                      : "w-32 sm:w-44 lg:w-48 border-slate-200/90 hover:border-slate-300 hover:bg-white",
+                  )}
+                >
+                  <Search
+                    size={13}
+                    className={cn(
+                      "ml-2.5 shrink-0 transition-colors",
+                      searchFocused
+                        ? "text-brand-600"
+                        : "text-slate-400 group-hover:text-slate-600",
+                    )}
+                  />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onFocus={() => setSearchFocused(true)}
+                    placeholder="Quick search..."
+                    className="w-full h-full bg-transparent border-0 px-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0"
+                    aria-label="Direct search"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery("");
+                        searchInputRef.current?.focus();
+                      }}
+                      className="mr-2 p-0.5 rounded text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                {/* Direct Search Results Popover (Only shows when user types a query) */}
+                {searchFocused && searchQuery.trim().length > 0 && (
+                  <div className="absolute right-0 top-full mt-1.5 w-72 sm:w-80 rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-2xl ring-1 ring-slate-900/5 z-50 max-sm:fixed max-sm:left-4 max-sm:right-4 max-sm:top-24 max-sm:w-auto">
+                    {searchResults.length > 0 ? (
+                      <div className="space-y-0.5">
+                        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Results ({searchResults.length})
+                        </div>
+                        {searchResults.map((result) => (
+                          <button
+                            key={result.to}
+                            type="button"
+                            onMouseDown={() => {
+                              navigate(result.to);
+                              setSearchFocused(false);
+                              setSearchQuery("");
+                            }}
+                            className="w-full flex items-start gap-2.5 rounded-lg p-2 text-left text-xs hover:bg-slate-50 transition-colors cursor-pointer"
+                          >
+                            <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700">
+                              <Search size={12} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="font-semibold text-slate-800 flex items-center justify-between">
+                                <span>{result.label}</span>
+                                <span className="text-[10px] font-medium text-slate-400">
+                                  {result.category}
+                                </span>
+                              </div>
+                              {result.description && (
+                                <div className="text-[10px] text-slate-400 truncate">
+                                  {result.description}
+                                </div>
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="py-6 text-center text-xs text-slate-400">
+                        No matching results found for "{searchQuery}"
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
+
+            {/* Notifications */}
             <button
-              className="relative grid h-[39px] w-[39px] place-items-center rounded-[3px] border border-transparent bg-transparent text-ink-muted hover:bg-brand-50 hover:text-brand-800 cursor-pointer"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
               onClick={() => navigateShared("/notifications")}
               aria-label={`Notifications${unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount} unread)` : ""}`}
             >
-              <Bell size={19} />
+              <Bell size={16} />
               {unreadNotificationsCount > 0 && (
-                <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white shadow-xs">
-                  {unreadNotificationsCount > 99
-                    ? "99+"
-                    : unreadNotificationsCount}
-                </span>
+                <span className="absolute top-1.5 right-1.5 flex h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
               )}
             </button>
+
+            {/* Professional Account Profile Pill & Menu */}
             <div className="relative" ref={roleMenuRef}>
               <button
-                className="grid h-[46px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-[9px] border-0 bg-transparent py-1 pl-[7px] text-left text-ink hover:bg-brand-50"
+                className={cn(
+                  "flex items-center gap-2 rounded-full border border-slate-200/90 bg-white pl-1 pr-2.5 py-1 text-left transition-all hover:border-slate-300 hover:shadow-xs cursor-pointer",
+                  roleMenu &&
+                    "border-brand-500 ring-2 ring-brand-500/10 shadow-xs",
+                )}
                 type="button"
                 onClick={() => setRoleMenu((v) => !v)}
                 aria-expanded={roleMenu}
                 aria-haspopup="menu"
                 aria-controls="role-menu"
               >
-                <span className="inline-grid h-[31px] w-[31px] shrink-0 place-items-center rounded-full bg-brand-100 text-[10px] font-extrabold text-brand-900">
+                {/* Modern Gradient Avatar with Status Indicator */}
+                <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-brand-800 via-brand-700 to-sky-500 text-[10px] font-bold text-white shadow-2xs">
                   {meta.initials}
+                  <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-1.5 ring-white" />
+                </div>
+
+                {/* User Name */}
+                <span className="hidden md:inline max-w-[110px] overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold text-slate-800">
+                  {meta.name}
                 </span>
-                <span className="grid min-w-0 max-[1080px]:hidden">
-                  <strong className="max-w-[126px] overflow-hidden text-ellipsis whitespace-nowrap text-[11px]">
-                    {meta.name}
-                  </strong>
-                  <small className="mt-[3px] text-[9px] text-ink-subtle">
-                    {meta.role}
-                  </small>
-                </span>
-                <ChevronDown size={16} />
+
+                <ChevronDown
+                  size={12}
+                  className={cn(
+                    "text-slate-400 transition-transform duration-200",
+                    roleMenu && "rotate-180 text-brand-700",
+                  )}
+                />
               </button>
-              {roleMenu ? (
+
+              {roleMenu && (
                 <div
-                  className="absolute right-0 top-[54px] grid w-[286px] gap-0.5 rounded-sm border border-line bg-white p-2.5 text-ink shadow-md"
+                  className="absolute right-0 top-full mt-1.5 w-[270px] rounded-2xl border border-slate-200/90 bg-white p-2 text-slate-800 shadow-2xl z-50 ring-1 ring-slate-900/5 animate-in fade-in slide-in-from-top-1 duration-150"
                   id="role-menu"
                   role="menu"
                 >
-                  <button
-                    className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-[9px] rounded-[3px] border-0 bg-transparent px-[9px] py-2 text-left text-xs text-ink-muted hover:bg-brand-50 hover:text-brand-900"
-                    onClick={() => navigateShared("/profile")}
-                  >
-                    <UserRound size={16} />
-                    <span className="grid gap-0.5">
-                      <strong className="text-xs">Profile</strong>
-                      <small className="text-[10px] text-ink-subtle">
-                        Account settings
-                      </small>
-                    </span>
-                  </button>
-                  {accountRole === "Student" && (
+                  {/* User Profile Header Card */}
+                  <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100 mb-1.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-brand-800 via-brand-700 to-sky-500 text-xs font-bold text-white shadow-xs">
+                      {meta.initials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-slate-900 truncate">
+                        {meta.name}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate">
+                        {user?.email || "user@helix.edu"}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <span className="inline-flex items-center rounded-md bg-brand-50 px-1.5 py-0.5 text-[9px] font-bold text-brand-700 border border-brand-200/60 uppercase tracking-wide">
+                          {meta.role}
+                        </span>
+                        <span className="flex items-center gap-1 text-[9px] font-medium text-emerald-600">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          Online
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Menu Action Items */}
+                  <div className="space-y-0.5">
                     <button
-                      className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-[9px] rounded-[3px] border-0 bg-transparent px-[9px] py-2 text-left text-xs text-ink-muted hover:bg-brand-50 hover:text-brand-900"
-                      onClick={() =>
-                        navigateShared("/student/learning-profile")
-                      }
+                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
+                      onClick={() => navigateShared("/profile")}
                     >
-                      <BookOpen size={16} />
-                      <span className="grid gap-0.5">
-                        <strong className="text-xs">Learning profile</strong>
-                        <small className="text-[10px] text-ink-subtle">
-                          Study goals & preferences
-                        </small>
-                      </span>
+                      <UserRound size={15} className="text-slate-400" />
+                      <span className="flex-1 text-left">Profile settings</span>
                     </button>
-                  )}
-                  <button
-                    className="grid min-h-12 grid-cols-[auto_1fr_auto] items-center gap-[9px] rounded-[3px] border-0 bg-transparent px-[9px] py-2 text-left text-xs text-ink-muted hover:bg-brand-50 hover:text-brand-900"
-                    onClick={async () => {
-                      await logout();
-                      navigate("/login", { replace: true });
-                    }}
-                  >
-                    <LogOut size={16} />
-                    <span className="grid gap-0.5">
-                      <strong className="text-xs">Sign out</strong>
-                      <small className="text-[10px] text-ink-subtle">
-                        End this session
-                      </small>
-                    </span>
-                  </button>
+
+                    {accountRole === "Student" && (
+                      <button
+                        className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
+                        onClick={() =>
+                          navigateShared("/student/learning-profile")
+                        }
+                      >
+                        <BookOpen size={15} className="text-slate-400" />
+                        <span className="flex-1 text-left">
+                          Learning profile
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
+                      onClick={() => navigateShared("/notifications")}
+                    >
+                      <Bell size={15} className="text-slate-400" />
+                      <span className="flex-1 text-left">Notifications</span>
+                      {unreadNotificationsCount > 0 && (
+                        <span className="rounded-full bg-rose-50 px-1.5 py-0.2 text-[10px] font-bold text-rose-600 border border-rose-200/60">
+                          {unreadNotificationsCount}
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="my-1 border-t border-slate-100" />
+
+                    <button
+                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      onClick={async () => {
+                        await logout();
+                        navigate("/login", { replace: true });
+                      }}
+                    >
+                      <LogOut size={15} className="text-rose-500" />
+                      <span className="flex-1 text-left">Sign out</span>
+                    </button>
+                  </div>
                 </div>
-              ) : null}
+              )}
             </div>
           </div>
         </div>
 
         <div
           className={cn(
-            "absolute inset-x-0 top-[70px] hidden max-h-0 overflow-hidden border-b border-line bg-white opacity-0 shadow-md transition-[max-height,opacity] duration-200 max-[1080px]:block",
+            "absolute inset-x-0 top-[52px] hidden max-h-0 overflow-hidden border-b border-line bg-white opacity-0 shadow-md transition-[max-height,opacity] duration-200 max-[1080px]:block",
             mobileOpen &&
-              "max-h-[calc(100vh-70px)] overflow-y-auto opacity-100",
+              "max-h-[calc(100vh-52px)] overflow-y-auto opacity-100",
           )}
           id="mobile-navigation"
           hidden={!mobileOpen}
@@ -669,28 +1081,6 @@ export default function AppShell({
           </nav>
         </div>
       </header>
-
-      {searchOpen ? (
-        <div
-          className="fixed left-1/2 top-[88px] z-[70] grid min-h-16 w-[min(720px,calc(100%-32px))] -translate-x-1/2 grid-cols-[auto_1fr_auto] items-center gap-3 border border-brand-500 border-t-4 border-t-brand-600 bg-white py-2.5 pl-[18px] pr-3 shadow-md [&>svg]:text-brand-700"
-          id="global-search"
-          role="search"
-        >
-          <Search size={19} />
-          <input
-            autoFocus
-            className="min-h-10 border-0 p-0 text-base shadow-none focus:ring-0"
-            aria-label="Search HELIX"
-            placeholder="Search classes, students, assignments..."
-          />
-          <button
-            className="border-0 bg-surface-muted px-3 py-[9px] font-bold text-ink-muted"
-            onClick={() => setSearchOpen(false)}
-          >
-            Close
-          </button>
-        </div>
-      ) : null}
 
       <div className={containedContent ? "min-h-0 flex-1" : "min-h-screen"}>
         <main

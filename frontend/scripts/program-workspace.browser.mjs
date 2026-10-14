@@ -357,7 +357,7 @@ try {
     await dialog
       .getByRole("textbox", { name: "School reference", exact: true })
       .getAttribute("maxlength"),
-    "500",
+    "255",
   );
   assert.equal(
     await dialog

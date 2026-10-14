@@ -3,19 +3,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronDown, GraduationCap } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
-import { programsApi } from "@/features/coordinator/api/programsApi";
-import {
-  coordinatorQueryKeys,
-  invalidateAcademicOperations,
-} from "@/features/coordinator/queryKeys";
+import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import type {
   Course,
   CourseDetail,
   CourseInput,
   CourseLevel,
-  Program,
 } from "@/features/coordinator/types";
-import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { cn } from "@/shared/utils/cn";
 
@@ -55,7 +50,10 @@ export default function CourseEditorDialog(props: CourseEditorDialogProps) {
   if (!props.open) return null;
   return (
     <CourseEditorDialogContent
-      key={props.course?.id ?? `new-course-${props.programId ?? props.initialProgramId ?? "any"}`}
+      key={
+        props.course?.id ??
+        `new-course-${props.programId ?? props.initialProgramId ?? "any"}`
+      }
       {...props}
     />
   );
@@ -74,23 +72,20 @@ function CourseEditorDialogContent({
   const queryClient = useQueryClient();
   const isProgramFixed = Boolean(programId || course);
 
-  // Self-reliant query for program options if not provided from outside
-  const programsResource = useApiResource(
-    (signal) => programsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
-    [],
-    {
-      enabled: !isProgramFixed && (!programOptions || programOptions.length === 0),
-      queryKey: coordinatorQueryKeys.programs.list(["options", 100]),
-    },
-  );
+  const loadOptions = !isProgramFixed && programOptions === undefined;
+  const programsResource = useProgramOptions(loadOptions);
+  const optionsLoading = loadOptions && programsResource.loading;
+  const optionsError = loadOptions ? programsResource.error : null;
 
   const effectiveProgramOptions: Array<{ id: number; name: string }> =
-    programOptions && programOptions.length > 0
+    programOptions !== undefined
       ? programOptions
-      : pageItems(programsResource.data).map((p: Program) => ({
-          id: p.id,
-          name: p.name,
-        }));
+      : (programsResource.data ?? [])
+          .filter((p) => p.status === "Draft" || p.status === "Active")
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+          }));
 
   const [form, setForm] = useState<CourseFormState>(() =>
     course
@@ -121,8 +116,8 @@ function CourseEditorDialogContent({
       ? "Course name must not exceed 200 characters."
       : undefined;
   const goalError =
-    form.goal.trim().length > 1000
-      ? "Learning goal must not exceed 1000 characters."
+    form.goal.length > 500
+      ? "Learning goal must not exceed 500 characters."
       : undefined;
   const descriptionError =
     form.description.trim().length > 2000
@@ -131,7 +126,14 @@ function CourseEditorDialogContent({
 
   const isFormValid =
     form.name.trim().length > 0 &&
-    Boolean(form.programId) &&
+    Number.isSafeInteger(Number(form.programId)) &&
+    Number(form.programId) > 0 &&
+    (isProgramFixed ||
+      (!optionsLoading &&
+        !optionsError &&
+        effectiveProgramOptions.some(
+          (p) => p.id === Number(form.programId),
+        ))) &&
     !nameError &&
     !goalError &&
     !descriptionError;
@@ -153,8 +155,8 @@ function CourseEditorDialogContent({
         : await coursesApi.create(input);
 
       await invalidateAcademicOperations(queryClient);
-      onSaved?.(saved);
       onClose();
+      onSaved?.(saved);
     } catch (submitError) {
       setError(normalizeApiError(submitError).message);
     } finally {
@@ -237,7 +239,21 @@ function CourseEditorDialogContent({
         </Field>
 
         {/* Row 2: Program (50%) & Level (50%) */}
-        <Field label="Program" required>
+        <Field
+          label="Program"
+          required
+          hint={
+            !isProgramFixed &&
+            !optionsLoading &&
+            !optionsError &&
+            form.programId &&
+            !effectiveProgramOptions.some(
+              (p) => p.id === Number(form.programId),
+            )
+              ? "This program cannot accept new courses. Select a Draft or Active program."
+              : ""
+          }
+        >
           {isProgramFixed ? (
             <div className="flex h-[42px] w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm">
               <div className="flex items-center gap-2 min-w-0">
@@ -252,9 +268,22 @@ function CourseEditorDialogContent({
             </div>
           ) : (
             <div className="relative">
+              {optionsError && (
+                <p role="alert" className="mb-2 text-xs text-red-700">
+                  Programs could not be loaded.{" "}
+                  <button
+                    type="button"
+                    onClick={programsResource.reload}
+                    className="underline"
+                  >
+                    Try again
+                  </button>
+                </p>
+              )}
               <select
                 value={form.programId}
                 required
+                disabled={optionsLoading || Boolean(optionsError)}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,
@@ -264,8 +293,21 @@ function CourseEditorDialogContent({
                 className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
               >
                 <option value="" disabled>
-                  Select a program
+                  {optionsLoading
+                    ? "Loading programs…"
+                    : effectiveProgramOptions.length
+                      ? "Select a program"
+                      : "No open programs available"}
                 </option>
+                {!optionsLoading &&
+                  form.programId &&
+                  !effectiveProgramOptions.some(
+                    (p) => p.id === Number(form.programId),
+                  ) && (
+                    <option value={form.programId} disabled>
+                      Program #{form.programId} (unavailable)
+                    </option>
+                  )}
                 {effectiveProgramOptions.map((prog) => (
                   <option key={prog.id} value={prog.id}>
                     {prog.name}
@@ -302,13 +344,13 @@ function CourseEditorDialogContent({
               }
               className="w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
             >
-              {(["Beginner", "Elementary", "Intermediate"] as CourseLevel[]).map(
-                (lvl) => (
-                  <option key={lvl} value={lvl}>
-                    {lvl}
-                  </option>
-                ),
-              )}
+              {(
+                ["Beginner", "Elementary", "Intermediate"] as CourseLevel[]
+              ).map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {lvl}
+                </option>
+              ))}
             </select>
             <ChevronDown
               size={16}
@@ -321,7 +363,7 @@ function CourseEditorDialogContent({
         <Field label="Learning goal" error={goalError}>
           <textarea
             rows={3}
-            maxLength={1000}
+            maxLength={500}
             placeholder="Key learning outcomes or competency goals..."
             value={form.goal}
             className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"

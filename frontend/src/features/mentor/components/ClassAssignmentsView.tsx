@@ -276,25 +276,32 @@ export function ClassAssignmentsView({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-y-auto bg-surface p-4 sm:p-6 lg:p-8">
+    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-canvas p-4 sm:p-6">
       {/* 1. Header & Actions Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-line">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-50 px-2 py-0.5 rounded">
+      <div className="flex min-w-0 flex-col gap-4 pb-4 xl:flex-row xl:items-start xl:justify-between border-b border-line">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="break-words rounded-lg bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-700 [overflow-wrap:anywhere]">
               {currentClass.name}
             </span>
+            <span className="text-slate-300">•</span>
+            <span className="text-xs font-bold text-ink-muted">
+              {assignmentsPage?.totalCount ?? assignments.length}{" "}
+              {(assignmentsPage?.totalCount ?? assignments.length) === 1
+                ? "assignment"
+                : "assignments"}
+            </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-ink tracking-tight mt-1">
+          <h1 className="mt-2 text-xl font-semibold text-ink">
             Class Assignments
           </h1>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Manage exercises, track student submissions, and grade answers for
+          <p className="mt-1 text-sm leading-5 text-ink-muted text-pretty">
+            Manage assignments, track student submissions, and grade answers for
             this class.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-col gap-2 min-[400px]:flex-row xl:shrink-0">
           <Button
             size="sm"
             variant="secondary"
@@ -480,7 +487,7 @@ export function ClassAssignmentsView({
               return (
                 <div
                   key={assignment.id}
-                  className="p-4 sm:p-5 rounded-xl border border-line bg-surface hover:border-brand-300 hover:shadow-xs transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
+                  className="p-4 sm:p-5 rounded-xl border border-line/90 bg-white hover:border-brand-300 hover:shadow-xs transition-all flex flex-col md:flex-row md:items-center justify-between gap-3.5"
                 >
                   {/* Left info */}
                   <div className="space-y-1.5 flex-1 min-w-0">

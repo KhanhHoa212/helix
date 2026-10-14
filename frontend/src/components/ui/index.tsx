@@ -751,11 +751,18 @@ export function Modal({
     return () => {
       window.removeEventListener("keydown", handler);
       document.body.style.overflow = previousOverflow;
-      returnFocusRef.current?.focus?.();
+      const trigger = returnFocusRef.current;
+      if (trigger?.isConnected) trigger.focus();
+      else
+        document
+          .querySelector<HTMLElement>(
+            'main button:not(:disabled), main a[href], main [tabindex="0"]',
+          )
+          ?.focus();
     };
   }, [open, headingId]);
   if (!open) return null;
-  return createPortal(
+  const content = (
     <div
       className={cn(
         "fixed inset-0 z-[9999] overflow-y-auto bg-slate-950/60 backdrop-blur-sm",
@@ -809,6 +816,7 @@ export function Modal({
               type="button"
               className="inline-grid h-[38px] w-[38px] place-items-center rounded-sm border border-transparent bg-transparent p-0 text-ink-muted hover:bg-brand-50 hover:text-brand-800"
               onClick={onClose}
+              disabled={!onClose}
               aria-label="Close dialog"
             >
               <X size={20} aria-hidden="true" />
@@ -822,9 +830,12 @@ export function Modal({
           </div>
         ) : null}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  // Static route previews have no DOM. Keep their dialog markup renderable.
+  return typeof document === "undefined"
+    ? content
+    : createPortal(content, document.body);
 }
 
 export function Toast({

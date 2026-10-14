@@ -2,7 +2,7 @@
 // Start backend/tools/Helix.ClassAcceptance --serve first. No request interception.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -288,9 +288,47 @@ try {
   const downloaded = await fetch(access.url);
   assert.equal(downloaded.status, 200);
   assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
+  const corsCheck = await fetch(access.url, { headers: { Origin: origin } });
+  console.log(
+    "R2 allowed-origin header for isolated browser: " +
+      (corsCheck.headers.get("access-control-allow-origin") || "absent"),
+  );
+  const attachment = await read(
+    mentor,
+    `/api/materials/${material.id}/access-url?download=true`,
+  );
+  const attachmentResponse = await fetch(attachment.url);
+  assert.ok(attachmentResponse.ok);
+  assert.match(
+    attachmentResponse.headers.get("content-disposition") || "",
+    /^attachment;/,
+  );
+  await read(
+    outsider,
+    `/api/materials/${material.id}/access-url?download=true`,
+    403,
+  );
   await read(outsider, `/api/materials/${material.id}/access-url`, 403);
+  const downloadEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const browserDownload = await downloadEvent;
+  assert.equal(
+    browserDownload.suggestedFilename(),
+    "Acceptance R2 material.pdf",
+  );
+  assert.deepEqual(await readFile(await browserDownload.path()), bytes);
+  const popupEvent = page.waitForEvent("popup");
+  await page
+    .getByRole("button", {
+      name: "Preview file Acceptance R2 material",
+      exact: true,
+    })
+    .click();
+  const preview = await popupEvent;
+  await preview.waitForURL((url) => url.protocol === "https:");
+  await preview.close();
   passed(
-    "Browser PDF upload → PostgreSQL metadata → reload → actual signed R2 download has byte-identical content; outsider denied",
+    "Browser PDF upload → PostgreSQL metadata → reload → signed R2 and actual browser Download byte-identical with .pdf filename; real preview popup and outsider denial",
   );
   await page.goto(
     `${origin}/mentor/classes/${fixture.mainClassId}/sessions/${fixture.firstSessionId}?tab=materials`,
@@ -308,7 +346,11 @@ try {
     name: "Attach Class Material",
     exact: true,
   });
-  await picker.getByRole("button", { name: "Attach", exact: true }).click();
+  await picker
+    .locator("div.group")
+    .filter({ hasText: "Acceptance R2 material" })
+    .getByRole("button", { name: "Attach", exact: true })
+    .click();
   await page
     .getByText("Material attached to session.", { exact: true })
     .waitFor();
@@ -323,8 +365,157 @@ try {
     `/api/sessions/${fixture.firstSessionId}/materials`,
   );
   assert.ok(attached.some((m) => m.material.id === material.id));
+  const sessionDownloadEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const sessionDownload = await sessionDownloadEvent;
+  assert.deepEqual(await readFile(await sessionDownload.path()), bytes);
+  await page.getByRole("button", { name: /^Remove .* from session$/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await page
+    .getByText("Material removed from session.", { exact: true })
+    .waitFor();
+  await page.reload();
+  assert.equal(
+    (await read(mentor, `/api/sessions/${fixture.firstSessionId}/materials`))
+      .length,
+    0,
+  );
+  assert.equal(
+    (
+      await read(mentor, `/api/materials/${material.id}/access-url`)
+    ).url.startsWith("https:"),
+    true,
+  );
   passed(
-    "Session material picker attaches through real API and remains attached after reload",
+    "Session material attach persists; browser Download byte-identical; Remove persists and original material remains accessible",
+  );
+  await page.goto(`${origin}/mentor/materials`);
+  await page.getByRole("button", { name: "New folder", exact: true }).click();
+  let folderDialog = page.getByRole("dialog", {
+    name: "New folder",
+    exact: true,
+  });
+  await folderDialog.locator("input").fill("Live acceptance folder");
+  let savedFolder = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/materiallibrary/folders" &&
+      r.request().method() === "POST",
+  );
+  await folderDialog
+    .getByRole("button", { name: "Save folder", exact: true })
+    .click();
+  assert.ok((await savedFolder).ok());
+  await page
+    .getByRole("button", { name: "Rename Live acceptance folder", exact: true })
+    .click();
+  folderDialog = page.getByRole("dialog", {
+    name: "Rename folder",
+    exact: true,
+  });
+  await folderDialog.locator("input").fill("Renamed acceptance folder");
+  savedFolder = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/materiallibrary/folders" &&
+      r.request().method() === "POST",
+  );
+  await folderDialog
+    .getByRole("button", { name: "Save folder", exact: true })
+    .click();
+  assert.ok((await savedFolder).ok());
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Renamed acceptance folder", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Upload file", exact: true }).click();
+  const libraryUpload = page.getByRole("dialog", {
+    name: "Upload file",
+    exact: true,
+  });
+  await libraryUpload.locator('input[type="file"]').setInputFiles({
+    name: "library-acceptance.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.concat([bytes, Buffer.from("% personal library\n")]),
+  });
+  await libraryUpload
+    .getByLabel("File name", { exact: false })
+    .fill("Personal library PDF");
+  await libraryUpload
+    .getByLabel("Skill area", { exact: false })
+    .selectOption({ label: "Reading" });
+  const libraryUploaded = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/materials" &&
+      r.request().method() === "POST",
+    { timeout: 180000 },
+  );
+  await libraryUpload
+    .getByRole("button", { name: "Upload file", exact: true })
+    .click();
+  const libraryResponse = await libraryUploaded;
+  assert.ok(libraryResponse.ok());
+  const libraryFile = await libraryResponse.json();
+  await libraryUpload.waitFor({ state: "detached" });
+  await page
+    .getByRole("button", { name: "Personal library PDF", exact: true })
+    .waitFor();
+  await page.screenshot({
+    path: join(output, "personal-library-375.png"),
+    fullPage: true,
+  });
+  const libraryPopupEvent = page.waitForEvent("popup");
+  await page
+    .getByRole("button", {
+      name: "Preview file Personal library PDF",
+      exact: true,
+    })
+    .click();
+  const libraryPopup = await libraryPopupEvent;
+  await libraryPopup.waitForURL((url) => url.protocol === "https:");
+  await libraryPopup.close();
+  await page
+    .getByRole("button", {
+      name: "Delete file Personal library PDF",
+      exact: true,
+    })
+    .click();
+  const deletedFile = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === `/api/materials/${libraryFile.id}` &&
+      r.request().method() === "DELETE",
+  );
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  assert.ok((await deletedFile).ok());
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Delete folder Renamed acceptance folder",
+      exact: true,
+    })
+    .click();
+  const deletedFolder = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname.startsWith("/api/materiallibrary/folders/") &&
+      r.request().method() === "DELETE",
+  );
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  assert.ok((await deletedFolder).ok());
+  await page.reload();
+  assert.equal(
+    await page.getByText("Renamed acceptance folder", { exact: true }).count(),
+    0,
+  );
+  passed(
+    "Personal library: real folder create/rename/reload, PDF upload/preview/delete, and empty-folder deletion persist",
   );
   const before = await read(
     coordinator,

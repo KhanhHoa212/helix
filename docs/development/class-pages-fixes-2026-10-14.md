@@ -2,6 +2,8 @@
 
 ## Outcome and scope
 
+The scope below records commit `0e2b8b7`. The user subsequently approved completing and pushing the previously excluded Materials/font changes; see [Materials follow-up](materials-polish-2026-10-14.md). Those exclusions are historical, not the final PR scope.
+
 Implemented the approved R1–R12 findings from [the historical review](class-pages-header-review-2026-10-14.md), keeping existing routes, API handlers, brand, typography and repository architecture. Evon ui-ux guided responsive checks, readable tokens, target sizes and reuse of the shared Modal. No visual redesign, new dependencies, dark mode or application schema migration. The follow-up request authorizes a scoped commit, push and PR into develop after live acceptance.
 
 Existing dirty files were backed up outside the repository before editing. Overlapping Materials/Assignments/Session Materials changes were preserved; unrelated student/assessment files, the user's font changes and MaterialLibraryBrowser edits were not reverted. The PR index was separated from those pre-existing changes and verified in a dedicated worktree. The original Materials card/list implementations remain in the PR; unrelated local visual rewrites and download-helper work are not included.

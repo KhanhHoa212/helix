@@ -1,23 +1,30 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   BookOpen,
   CheckCircle2,
   Copy,
-  Eye,
+  Trash2,
   Pencil,
   Plus,
   RotateCcw,
 } from "lucide-react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import CourseInspector from "@/features/coordinator/components/CourseInspector";
+import { courseReadiness } from "@/features/coordinator/components/courseReadiness";
 import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
 import DuplicateCourseDialog from "@/features/coordinator/components/DuplicateCourseDialog";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import {
   Button,
   EmptyState,
+  Modal,
   SearchField,
   StatusBadge,
   Toast,
@@ -29,7 +36,8 @@ import ActionMenu from "@/components/common/ActionMenu";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
-import { programsApi } from "@/features/coordinator/api/programsApi";
+import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
+import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
 import {
   pageCount,
   pageItems,
@@ -67,30 +75,57 @@ const courseStatuses = [
   { value: "Archived", label: "Archived" },
 ];
 
+function positiveId(raw: string | null | undefined) {
+  return raw &&
+    /^\d+$/.test(raw) &&
+    Number.isSafeInteger(Number(raw)) &&
+    Number(raw) > 0
+    ? Number(raw)
+    : null;
+}
+
 export default function CoursesPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const docked = useMediaQuery("(min-width: 1024px)");
+  const location = useLocation();
+  const docked = useMediaQuery("(min-width: 1280px)");
+  const routeParams = useParams<{ courseId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialProgramId = searchParams.get("programId") || "";
+  const rawProgramId = searchParams.get("programId");
+  const invalidProgramScope =
+    rawProgramId !== null && positiveId(rawProgramId) === null;
 
   type CourseFilters = CourseListParams & {
     search: string;
     level: CourseLevel | "";
     status: CourseStatus | "";
+    pageNumber: number;
+    pageSize: number;
   };
 
   const filters: CourseFilters = {
     search: searchParams.get("search") || "",
-    level: (searchParams.get("level") as CourseLevel | null) || "",
-    status: (searchParams.get("status") as CourseStatus | null) || "",
-    programId: initialProgramId ? Number(initialProgramId) : undefined,
-    pageNumber: Math.max(1, Number(searchParams.get("page")) || 1),
-    pageSize: Math.max(
-      1,
-      Number(searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE,
-    ),
+    level: ["Beginner", "Elementary", "Intermediate"].includes(
+      searchParams.get("level") ?? "",
+    )
+      ? (searchParams.get("level") as CourseLevel)
+      : "",
+    status: ["Active", "Archived"].includes(searchParams.get("status") ?? "")
+      ? (searchParams.get("status") as CourseStatus)
+      : "",
+    programId: positiveId(rawProgramId) ?? undefined,
+    pageNumber: positiveId(searchParams.get("page")) ?? 1,
+    pageSize: [10, 20, 50, 100].includes(Number(searchParams.get("pageSize")))
+      ? Number(searchParams.get("pageSize"))
+      : DEFAULT_PAGE_SIZE,
   };
+  const initialProgramId = filters.programId;
+  const workspaceParams = new URLSearchParams(searchParams);
+  ["courseId", "create", "edit", "returnTo"].forEach((key) =>
+    workspaceParams.delete(key),
+  );
+  const workspaceSearch = workspaceParams.size ? `?${workspaceParams}` : "";
+  const directoryUrl = coordinatorRoutes.courses + workspaceSearch;
 
   const setFilters = (updater: (current: CourseFilters) => CourseFilters) => {
     const next = updater(filters);
@@ -103,9 +138,10 @@ export default function CoursesPage() {
       params.set("page", String(next.pageNumber));
     if (next.pageSize && next.pageSize !== DEFAULT_PAGE_SIZE)
       params.set("pageSize", String(next.pageSize));
-    const courseId = searchParams.get("courseId");
-    if (courseId) params.set("courseId", courseId);
-    setSearchParams(params, { replace: true });
+    navigate(`${coordinatorRoutes.courses}${params.size ? `?${params}` : ""}`, {
+      replace: true,
+      state: location.state,
+    });
   };
 
   // Dialog & lifecycle states
@@ -123,6 +159,8 @@ export default function CoursesPage() {
   const [busy, setBusy] = useState(false);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+  const returningToDirectory = useRef(false);
+  const pendingDeletedCourse = useRef<number | null>(null);
 
   const resource = useApiResource(
     (signal) => coursesApi.list(filters, { signal }),
@@ -135,6 +173,7 @@ export default function CoursesPage() {
       filters.pageSize,
     ],
     {
+      enabled: !invalidProgramScope,
       queryKey: coordinatorQueryKeys.courses.list([
         filters.search,
         filters.level,
@@ -146,60 +185,84 @@ export default function CoursesPage() {
     },
   );
 
-  const programResource = useApiResource(
-    (signal) => programsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
-    [],
-    { queryKey: coordinatorQueryKeys.programs.list(["course-form-options"]) },
-  );
-
+  const programResource = useProgramOptions();
   const courses = pageItems(resource.data);
-  const routeParams = useParams<{ courseId?: string }>();
-  const routeCourseId = routeParams.courseId
-    ? Number(routeParams.courseId)
-    : null;
-  const validRouteId =
-    routeCourseId && Number.isSafeInteger(routeCourseId) && routeCourseId > 0
-      ? routeCourseId
-      : null;
-  const paramCourseId = Number(searchParams.get("courseId"));
-  const validParamId =
-    Number.isSafeInteger(paramCourseId) && paramCourseId > 0
-      ? paramCourseId
-      : null;
-
-  const currentRouteId = validRouteId ?? validParamId ?? null;
-  const [prevRouteId, setPrevRouteId] = useState<number | null>(currentRouteId);
-  const [activeSelection, setActiveSelection] = useState<number | null>(
-    currentRouteId,
-  );
-  const [isInspectorOpen, setIsInspectorOpen] = useState(
-    Boolean(currentRouteId),
-  );
-
-  if (prevRouteId !== currentRouteId) {
-    setPrevRouteId(currentRouteId);
-    setActiveSelection(currentRouteId);
-    setIsInspectorOpen(Boolean(currentRouteId));
-  }
-
-  // Derived selected course: Active selection takes priority over route/query param
-  const selectedCourseId = activeSelection ?? currentRouteId;
+  const rawSelection = routeParams.courseId ?? searchParams.get("courseId");
+  const selectedCourseId = positiveId(rawSelection);
+  useEffect(() => {
+    // Remove the deleted cache only once its inspector has unmounted.
+    const deletedCourseId = pendingDeletedCourse.current;
+    if (deletedCourseId !== null && selectedCourseId !== deletedCourseId) {
+      queryClient.removeQueries({
+        queryKey: coordinatorQueryKeys.courses.detail(deletedCourseId),
+        exact: true,
+      });
+      pendingDeletedCourse.current = null;
+      void invalidateAcademicOperations(queryClient);
+    }
+  });
+  const isInspectorOpen = rawSelection !== null && rawSelection !== undefined;
+  const dialogOpen =
+    editing !== null ||
+    duplicating !== null ||
+    creatingClassCourse !== null ||
+    lifecycleAction !== null;
 
   const selectCourse = (id: number) => {
-    setActiveSelection(id);
-    setIsInspectorOpen(true);
-    navigate(coordinatorRoutes.course(id), { replace: true });
+    const currentState =
+      location.state && typeof location.state === "object"
+        ? location.state
+        : {};
+    navigate(`${coordinatorRoutes.course(id)}${workspaceSearch}`, {
+      replace: isInspectorOpen,
+      state: {
+        ...currentState,
+        courseDirectoryOrigin: isInspectorOpen
+          ? currentState.courseDirectoryOrigin
+          : directoryUrl,
+      },
+    });
   };
 
   const closeInspector = () => {
-    setIsInspectorOpen(false);
-    setActiveSelection(null);
-    navigate(coordinatorRoutes.courses, { replace: true });
+    if (location.state?.courseDirectoryOrigin === directoryUrl) navigate(-1);
+    else navigate(directoryUrl, { replace: true, state: location.state });
+    requestAnimationFrame(() => {
+      const trigger = document.getElementById(
+        `course-select-${selectedCourseId}`,
+      );
+      if (trigger) trigger.focus();
+      else
+        document
+          .querySelector<HTMLInputElement>(
+            '[aria-label="Search courses by name..."]',
+          )
+          ?.focus();
+    });
   };
 
-  const reopenInspector = () => {
-    setIsInspectorOpen(true);
-  };
+  useEffect(() => {
+    if (returningToDirectory.current) {
+      if (location.pathname !== coordinatorRoutes.courses) return;
+      returningToDirectory.current = false;
+    }
+    if (
+      !busy &&
+      resource.data &&
+      !resource.loading &&
+      !resource.refreshing &&
+      filters.pageNumber > pageCount(resource.data)
+    ) {
+      const params = new URLSearchParams(searchParams);
+      const page = pageCount(resource.data);
+      if (page === 1) params.delete("page");
+      else params.set("page", String(page));
+      navigate(
+        `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`,
+        { replace: true, state: location.state },
+      );
+    }
+  });
 
   const openForm = (course?: CourseFormSource) => {
     setEditing(course ?? "new");
@@ -207,7 +270,7 @@ export default function CoursesPage() {
   };
 
   useEffect(() => {
-    const editId = Number(searchParams.get("edit"));
+    const editId = positiveId(searchParams.get("edit"));
     if (!editId) return;
     let active = true;
     void coursesApi
@@ -269,11 +332,20 @@ export default function CoursesPage() {
               ? "Course restored."
               : "Unused course permanently deleted.",
       });
-      await invalidateAcademicOperations(queryClient);
-
-      if (completedAction === "delete" && selectedCourseId === targetId) {
-        setActiveSelection(null);
+      const nextStatus = completedAction === "archive" ? "Archived" : "Active";
+      if (
+        selectedCourseId === targetId &&
+        (completedAction === "delete" ||
+          (filters.status && filters.status !== nextStatus))
+      ) {
+        returningToDirectory.current = true;
+        navigate(directoryUrl, { replace: true, state: location.state });
       }
+      if (completedAction === "delete") {
+        pendingDeletedCourse.current = targetId;
+        return;
+      }
+      await invalidateAcademicOperations(queryClient);
     } catch (error) {
       setLifecycleError(normalizeApiError(error).message);
     } finally {
@@ -285,9 +357,37 @@ export default function CoursesPage() {
     filters.search || filters.status || filters.level || filters.programId,
   );
 
+  const inspector = selectedCourseId ? (
+    <CourseInspector
+      courseId={selectedCourseId}
+      onClose={closeInspector}
+      onEdit={openForm}
+      onDuplicate={(course) => setDuplicating(course)}
+      onArchive={(course) => setLifecycleAction({ course, type: "archive" })}
+      onRestore={(course) => setLifecycleAction({ course, type: "restore" })}
+      onDelete={(course) => setLifecycleAction({ course, type: "delete" })}
+      onCreateClass={(course) =>
+        setCreatingClassCourse({
+          id: course.id,
+          name: course.name,
+          programId: course.programId,
+        })
+      }
+      className={docked ? undefined : "border-none shadow-none rounded-none"}
+    />
+  ) : (
+    <div className="rounded-xl border border-line bg-white p-5">
+      <ErrorState error={{ message: "Invalid course identifier." }} />
+      <Button variant="secondary" onClick={closeInspector}>
+        Back to courses
+      </Button>
+    </div>
+  );
+
   return (
     <>
       <div className="grid gap-6">
+        <WorkspaceBackLink />
         {/* Page Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 px-2">
           <div>
@@ -300,16 +400,6 @@ export default function CoursesPage() {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            {!isInspectorOpen && selectedCourseId && (
-              <Button
-                variant="secondary"
-                icon={Eye}
-                onClick={reopenInspector}
-                className="hidden lg:inline-flex"
-              >
-                Show inspector
-              </Button>
-            )}
             <Button icon={Plus} onClick={() => openForm()}>
               Create course
             </Button>
@@ -320,8 +410,8 @@ export default function CoursesPage() {
         <div
           className={cn(
             "grid gap-6 items-start transition-all duration-200",
-            isInspectorOpen && selectedCourseId
-              ? "lg:grid-cols-[minmax(0,1fr)_460px] xl:grid-cols-[minmax(0,1fr)_480px]"
+            isInspectorOpen && docked
+              ? "grid-cols-[minmax(0,1fr)_480px]"
               : "grid-cols-1",
           )}
         >
@@ -364,8 +454,11 @@ export default function CoursesPage() {
 
                 <div className="w-full sm:w-auto min-w-[160px]">
                   <select
-                    className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/10 cursor-pointer"
+                    className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
                     aria-label="Filter by program"
+                    disabled={
+                      programResource.loading || Boolean(programResource.error)
+                    }
                     value={filters.programId || ""}
                     onChange={(e) => {
                       const v = e.target.value;
@@ -376,8 +469,22 @@ export default function CoursesPage() {
                       }));
                     }}
                   >
-                    <option value="">All programs</option>
-                    {pageItems(programResource.data).map((p) => (
+                    <option value="">
+                      {programResource.loading
+                        ? "Loading programs…"
+                        : programResource.error
+                          ? "Programs unavailable"
+                          : "All programs"}
+                    </option>
+                    {filters.programId &&
+                      !(programResource.data ?? []).some(
+                        (p) => p.id === filters.programId,
+                      ) && (
+                        <option value={filters.programId}>
+                          Program #{filters.programId}
+                        </option>
+                      )}
+                    {(programResource.data ?? []).map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>
@@ -387,7 +494,7 @@ export default function CoursesPage() {
 
                 <div className="w-full sm:w-auto min-w-[130px]">
                   <select
-                    className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/10 cursor-pointer"
+                    className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
                     aria-label="Filter by level"
                     value={filters.level}
                     onChange={(e) =>
@@ -409,8 +516,52 @@ export default function CoursesPage() {
               </div>
             </div>
 
+            {programResource.error && (
+              <div role="alert" className="px-5 py-2 text-xs text-red-700">
+                Program filters could not be loaded.{" "}
+                <button
+                  type="button"
+                  onClick={programResource.reload}
+                  className="underline"
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+            {selectedCourseId &&
+              !resource.loading &&
+              !resource.error &&
+              !courses.some((course) => course.id === selectedCourseId) && (
+                <p
+                  role="status"
+                  className="border-b border-line px-5 py-2 text-xs text-ink-muted"
+                >
+                  The selected course is outside this result page. Your filters
+                  are unchanged.
+                </p>
+              )}
             {/* List Body */}
-            {resource.loading ? (
+            {invalidProgramScope ? (
+              <div className="p-5">
+                <ErrorState
+                  error={{
+                    message: "Invalid program identifier in the course filter.",
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    setFilters((current) => ({
+                      ...current,
+                      programId: undefined,
+                      pageNumber: 1,
+                    }))
+                  }
+                >
+                  Clear program filter
+                </Button>
+              </div>
+            ) : resource.loading ? (
               <div className="p-5">
                 <SkeletonState />
               </div>
@@ -464,9 +615,7 @@ export default function CoursesPage() {
                     selectedCourseId !== null &&
                     Number(course.id) === Number(selectedCourseId) &&
                     isInspectorOpen;
-                  const totalGaps =
-                    course.classesMissingMentorCount +
-                    course.classesMissingScheduleCount;
+                  const readiness = courseReadiness(course);
                   const progressPct =
                     course.totalCapacity > 0
                       ? Math.min(
@@ -480,11 +629,15 @@ export default function CoursesPage() {
                       : 0;
 
                   const actionMenuItems = [
-                    {
-                      label: "Edit course",
-                      icon: Pencil,
-                      onSelect: () => openForm(course),
-                    },
+                    ...(course.status !== "Archived"
+                      ? [
+                          {
+                            label: "Edit course",
+                            icon: Pencil,
+                            onSelect: () => openForm(course),
+                          },
+                        ]
+                      : []),
                     {
                       label: "Duplicate course",
                       icon: Copy,
@@ -504,12 +657,26 @@ export default function CoursesPage() {
                       : [
                           {
                             label: "Restore course",
+                            disabled:
+                              course.programStatus === "Completed" ||
+                              course.programStatus === "Archived",
                             icon: RotateCcw,
                             divider: true,
                             onSelect: () =>
                               setLifecycleAction({ course, type: "restore" }),
                           },
                         ]),
+                    ...(course.classesCount === 0
+                      ? [
+                          {
+                            label: "Delete permanently",
+                            icon: Trash2,
+                            tone: "danger" as const,
+                            onSelect: () =>
+                              setLifecycleAction({ course, type: "delete" }),
+                          },
+                        ]
+                      : []),
                   ];
 
                   return (
@@ -543,16 +710,23 @@ export default function CoursesPage() {
 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span
+                            <button
+                              type="button"
+                              id={`course-select-${course.id}`}
+                              aria-pressed={isSelected}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                selectCourse(course.id);
+                              }}
                               className={cn(
-                                "text-[14.5px] font-bold leading-snug line-clamp-1 transition-colors",
+                                "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug break-words transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
                                 isSelected
                                   ? "text-brand-900"
                                   : "text-brand-950",
                               )}
                             >
                               {course.name}
-                            </span>
+                            </button>
                             {course.status !== "Active" && (
                               <StatusBadge status={course.status} />
                             )}
@@ -575,31 +749,26 @@ export default function CoursesPage() {
                               {course.classesCount === 1 ? "class" : "classes"}
                             </span>
                             <span className="text-slate-300">·</span>
-                            {course.classesCount === 0 ? (
-                              <span className="text-slate-400 italic">
-                                No classes yet
-                              </span>
-                            ) : totalGaps > 0 ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
-                                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                                <span>
-                                  {course.classesMissingMentorCount > 0 &&
-                                  course.classesMissingScheduleCount > 0
-                                    ? `${totalGaps} setup gaps`
-                                    : course.classesMissingMentorCount > 0
-                                      ? `${course.classesMissingMentorCount} without mentor`
-                                      : `${course.classesMissingScheduleCount} need schedule`}
-                                </span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                                <CheckCircle2
-                                  size={12}
-                                  className="text-emerald-600"
-                                />
-                                <span>All ready</span>
-                              </span>
-                            )}
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 font-medium",
+                                readiness.closed || readiness.preparing
+                                  ? "text-slate-500"
+                                  : readiness.hasGaps
+                                    ? "text-amber-800"
+                                    : "text-slate-600",
+                              )}
+                            >
+                              {!readiness.closed &&
+                                !readiness.hasGaps &&
+                                course.operationalClassesCount > 0 && (
+                                  <CheckCircle2
+                                    size={12}
+                                    className="text-emerald-600"
+                                  />
+                                )}
+                              {readiness.text}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -665,71 +834,21 @@ export default function CoursesPage() {
             )}
           </div>
 
-          {/* Docked Inspector Surface (Desktop lg+) */}
-          {isInspectorOpen && selectedCourseId && docked && (
-            <div className="hidden lg:block sticky top-24 self-start">
-              <CourseInspector
-                courseId={selectedCourseId}
-                onClose={closeInspector}
-                onEdit={(c) => openForm(c)}
-                onDuplicate={(c) => setDuplicating(c)}
-                onArchive={(c) =>
-                  setLifecycleAction({ course: c, type: "archive" })
-                }
-                onRestore={(c) =>
-                  setLifecycleAction({ course: c, type: "restore" })
-                }
-                onDelete={(c) =>
-                  setLifecycleAction({ course: c, type: "delete" })
-                }
-                onCreateClass={(c) =>
-                  setCreatingClassCourse({
-                    id: c.id,
-                    name: c.name,
-                    programId: c.programId,
-                  })
-                }
-              />
-            </div>
+          {isInspectorOpen && docked && (
+            <div className="sticky top-24 self-start">{inspector}</div>
           )}
         </div>
       </div>
-
-      {/* Mobile Drawer Overlay (< lg) */}
-      {isInspectorOpen && selectedCourseId && !docked && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:p-4 lg:hidden">
-          <div
-            className="fixed inset-0"
-            onClick={closeInspector}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl">
-            <CourseInspector
-              courseId={selectedCourseId}
-              onClose={closeInspector}
-              onEdit={(c) => openForm(c)}
-              onDuplicate={(c) => setDuplicating(c)}
-              onArchive={(c) =>
-                setLifecycleAction({ course: c, type: "archive" })
-              }
-              onRestore={(c) =>
-                setLifecycleAction({ course: c, type: "restore" })
-              }
-              onDelete={(c) =>
-                setLifecycleAction({ course: c, type: "delete" })
-              }
-              onCreateClass={(c) =>
-                setCreatingClassCourse({
-                  id: c.id,
-                  name: c.name,
-                  programId: c.programId,
-                })
-              }
-              className="border-none shadow-none rounded-none"
-            />
-          </div>
-        </div>
-      )}
+      <Modal
+        open={isInspectorOpen && !docked && !dialogOpen}
+        onClose={closeInspector}
+        title="Course overview"
+        presentation="sheet"
+        hideHeader
+        contentClassName="p-0"
+      >
+        {inspector}
+      </Modal>
 
       {/* Dialogs */}
       <CourseEditorDialog
@@ -738,23 +857,14 @@ export default function CoursesPage() {
         initialProgramId={
           initialProgramId ? Number(initialProgramId) : undefined
         }
-        programOptions={pageItems(programResource.data)
-          .filter(
-            (p) =>
-              editing !== "new" ||
-              (p.status !== "Completed" && p.status !== "Archived"),
-          )
-          .map((p) => ({
-            id: p.id,
-            name: p.name,
-          }))}
         onClose={closeForm}
-        onSaved={() =>
+        onSaved={(saved) => {
+          if (editing === "new") selectCourse(saved.id);
           setFeedback({
             tone: "success",
             text: editing === "new" ? "Course created." : "Course updated.",
-          })
-        }
+          });
+        }}
       />
 
       {duplicating ? (
@@ -776,12 +886,21 @@ export default function CoursesPage() {
           courseName={creatingClassCourse.name}
           programId={creatingClassCourse.programId}
           onClose={() => setCreatingClassCourse(null)}
-          onSaved={() =>
+          onSaved={(saved) => {
             setFeedback({
               tone: "success",
               text: "Class created successfully in course.",
-            })
-          }
+            });
+            const params = new URLSearchParams({
+              courseId: String(saved.courseId),
+              programId: String(creatingClassCourse.programId),
+            });
+            navigate(`${coordinatorRoutes.classSetup(saved.id)}?${params}`, {
+              state: {
+                backTo: location.pathname + location.search + location.hash,
+              },
+            });
+          }}
         />
       ) : null}
 
@@ -798,7 +917,7 @@ export default function CoursesPage() {
           lifecycleAction?.type === "archive"
             ? "The course will become read-only in the workspace. Active enrollments and Upcoming or In Progress classes must be resolved first. Existing records are retained."
             : lifecycleAction?.type === "restore"
-              ? "The course will become active again. Its parent program must not be archived."
+              ? "The course will become active again. Its parent program must be Draft or Active. Child class statuses are unchanged."
               : "This permanently removes the course and cannot be undone. Only a course with no classes can be deleted."
         }
         confirmLabel={

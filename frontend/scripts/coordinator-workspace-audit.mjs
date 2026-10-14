@@ -190,6 +190,10 @@ async function open(routePath) {
         : route.fulfill({ json: overview });
     if (endpoint === "/api/courses")
       return route.fulfill({ json: pageOf([course], url) });
+    if (endpoint === "/api/programs")
+      return route.fulfill({
+        json: pageOf([{ id: 1, name: "Hope English", status: "Active" }], url),
+      });
     if (endpoint === "/api/attendance/courses/2/policy")
       return route.fulfill({
         json: {
@@ -220,9 +224,9 @@ async function open(routePath) {
               missingSchedule: true,
             },
           ],
-          classes: [...classes.values()].filter(
-            (item) => item.courseId === course.id,
-          ),
+          classes: [...classes.values()]
+            .filter((item) => item.courseId === course.id)
+            .slice(0, 4),
         },
       });
     if (endpoint === "/api/classes" && req.method() === "GET") {

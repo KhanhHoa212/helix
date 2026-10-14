@@ -95,8 +95,8 @@ function ProgramEditorDialogContent({
       ? "Description must not exceed 2000 characters."
       : undefined;
   const referenceError =
-    form.hopeSchoolLink.trim().length > 500
-      ? "School reference must not exceed 500 characters."
+    form.hopeSchoolLink.length > 255
+      ? "School reference must not exceed 255 characters."
       : undefined;
   const isFormValid =
     form.name.trim().length > 0 &&
@@ -286,7 +286,7 @@ function ProgramEditorDialogContent({
           <input
             placeholder="e.g. Ref-2026-EN or document URL"
             value={form.hopeSchoolLink}
-            maxLength={500}
+            maxLength={255}
             onChange={(event) =>
               setForm((current) => ({
                 ...current,

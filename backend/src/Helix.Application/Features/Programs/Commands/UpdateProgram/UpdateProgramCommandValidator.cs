@@ -18,7 +18,7 @@ public class UpdateProgramCommandValidator : AbstractValidator<UpdateProgramComm
             .MaximumLength(2000).WithMessage("Description must not exceed 2000 characters.");
 
         RuleFor(x => x.HopeSchoolLink)
-            .MaximumLength(500).WithMessage("Hope School reference must not exceed 500 characters.");
+            .MaximumLength(255).WithMessage("Hope School reference must not exceed 255 characters.");
 
         RuleFor(x => x.Status)
             .IsInEnum().WithMessage("Program status is invalid.")

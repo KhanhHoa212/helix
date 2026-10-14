@@ -1,20 +1,28 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { BookOpen, ChevronDown, GraduationCap } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
-import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
+import { programsApi } from "@/features/coordinator/api/programsApi";
+import {
+  coordinatorQueryKeys,
+  invalidateAcademicOperations,
+} from "@/features/coordinator/queryKeys";
 import type {
   Course,
   CourseDetail,
   CourseInput,
   CourseLevel,
+  Program,
 } from "@/features/coordinator/types";
+import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { cn } from "@/shared/utils/cn";
 
 type CourseEditorSource = Pick<
   Course | CourseDetail,
   "id" | "programId" | "name" | "level" | "goal" | "description"
->;
+> & { programName?: string | null };
 
 interface CourseEditorDialogProps {
   open: boolean;
@@ -47,7 +55,7 @@ export default function CourseEditorDialog(props: CourseEditorDialogProps) {
   if (!props.open) return null;
   return (
     <CourseEditorDialogContent
-      key={props.course?.id ?? `new-course-${props.programId}`}
+      key={props.course?.id ?? `new-course-${props.programId ?? props.initialProgramId ?? "any"}`}
       {...props}
     />
   );
@@ -59,11 +67,31 @@ function CourseEditorDialogContent({
   programId,
   programName,
   initialProgramId,
-  programOptions = [],
+  programOptions,
   onClose,
   onSaved,
 }: CourseEditorDialogProps) {
   const queryClient = useQueryClient();
+  const isProgramFixed = Boolean(programId || course);
+
+  // Self-reliant query for program options if not provided from outside
+  const programsResource = useApiResource(
+    (signal) => programsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
+    [],
+    {
+      enabled: !isProgramFixed && (!programOptions || programOptions.length === 0),
+      queryKey: coordinatorQueryKeys.programs.list(["options", 100]),
+    },
+  );
+
+  const effectiveProgramOptions: Array<{ id: number; name: string }> =
+    programOptions && programOptions.length > 0
+      ? programOptions
+      : pageItems(programsResource.data).map((p: Program) => ({
+          id: p.id,
+          name: p.name,
+        }));
+
   const [form, setForm] = useState<CourseFormState>(() =>
     course
       ? {
@@ -81,28 +109,50 @@ function CourseEditorDialogContent({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const resolvedProgramName =
+    programName ||
+    course?.programName ||
+    effectiveProgramOptions.find((p) => String(p.id) === String(form.programId))
+      ?.name ||
+    (form.programId ? `Program #${form.programId}` : "Assigned Program");
+
+  const nameError =
+    form.name.trim().length > 200
+      ? "Course name must not exceed 200 characters."
+      : undefined;
+  const goalError =
+    form.goal.trim().length > 1000
+      ? "Learning goal must not exceed 1000 characters."
+      : undefined;
+  const descriptionError =
+    form.description.trim().length > 2000
+      ? "Description must not exceed 2000 characters."
+      : undefined;
+
+  const isFormValid =
+    form.name.trim().length > 0 &&
+    Boolean(form.programId) &&
+    !nameError &&
+    !goalError &&
+    !descriptionError;
+
   const submit = async () => {
-    if (busy || !form.name.trim() || !form.programId) return;
+    if (busy || !isFormValid) return;
     setBusy(true);
     setError(null);
     try {
       const input: CourseInput = {
-        ...form,
         programId: Number(form.programId),
-        goal: form.goal || null,
-        description: form.description || null,
+        name: form.name.trim(),
+        level: form.level,
+        goal: form.goal.trim() || null,
+        description: form.description.trim() || null,
       };
       const saved = course
         ? await coursesApi.update(course.id, input)
         : await coursesApi.create(input);
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.courses.all,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: coordinatorQueryKeys.programs.all,
-        }),
-      ]);
+
+      await invalidateAcademicOperations(queryClient);
       onSaved?.(saved);
       onClose();
     } catch (submitError) {
@@ -113,73 +163,135 @@ function CourseEditorDialogContent({
   };
 
   return (
-    <>
-      <Modal
-        open={open}
-        onClose={busy ? undefined : onClose}
-        title={course ? "Edit course" : "Create course"}
-        footer={
-          <>
-            <Button variant="secondary" disabled={busy} onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              disabled={busy || !form.name.trim() || !form.programId}
-              onClick={submit}
-            >
-              {busy ? "Saving…" : "Save course"}
-            </Button>
-          </>
-        }
-      >
-        {error && (
-          <p
-            role="alert"
-            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+    <Modal
+      open={open}
+      onClose={busy ? undefined : onClose}
+      title={
+        <span className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-200/90 bg-brand-50 text-brand-800 shadow-sm">
+            <BookOpen size={20} />
+          </span>
+          <span className="block text-[17px] font-extrabold tracking-tight text-brand-950">
+            {course ? "Edit course" : "Create course"}
+          </span>
+        </span>
+      }
+      description={
+        course
+          ? "Update course curriculum details, proficiency level, and learning goals"
+          : "Configure curriculum information, proficiency level, and learning objectives"
+      }
+      footer={
+        <div className="flex w-full items-center justify-end gap-2.5 pt-1">
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={onClose}
+            className="h-[38px] rounded-lg border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
           >
-            {error}
-          </p>
-        )}
-        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
-          <Field label="Program" required>
-            {programId ? (
-              <input
-                value={programName || `Program ${programId}`}
-                disabled
-                readOnly
-              />
-            ) : (
+            Cancel
+          </Button>
+          <Button
+            disabled={busy || !isFormValid}
+            onClick={submit}
+            className="h-[38px] rounded-lg border border-transparent bg-brand-900 px-5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
+          >
+            {busy ? "Saving…" : course ? "Save changes" : "Create course"}
+          </Button>
+        </div>
+      }
+    >
+      {error && (
+        <p
+          role="alert"
+          className="mb-3.5 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-700"
+        >
+          {error}
+        </p>
+      )}
+
+      <fieldset
+        disabled={busy}
+        className="m-0 min-w-0 grid grid-cols-2 gap-3.5 border-0 p-0 max-md:grid-cols-1"
+      >
+        {/* Row 1: Course name (Full width) */}
+        <Field
+          label="Course name"
+          required
+          error={nameError}
+          className="col-span-2 max-md:col-span-1"
+        >
+          <input
+            placeholder="e.g. Academic Writing & Critical Reading"
+            value={form.name}
+            maxLength={200}
+            required
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                name: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+          />
+        </Field>
+
+        {/* Row 2: Program (50%) & Level (50%) */}
+        <Field label="Program" required>
+          {isProgramFixed ? (
+            <div className="flex h-[42px] w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm">
+              <div className="flex items-center gap-2 min-w-0">
+                <GraduationCap size={16} className="shrink-0 text-brand-700" />
+                <span className="font-semibold text-slate-800 truncate">
+                  {resolvedProgramName}
+                </span>
+              </div>
+              <span className="shrink-0 rounded-full bg-slate-200/70 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                Fixed
+              </span>
+            </div>
+          ) : (
+            <div className="relative">
               <select
                 value={form.programId}
-                disabled={Boolean(course)}
+                required
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,
                     programId: event.target.value,
                   }))
                 }
+                className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
               >
-                <option value="">Select a program</option>
-                {programOptions.map((program) => (
-                  <option key={program.id} value={program.id}>
-                    {program.name}
+                <option value="" disabled>
+                  Select a program
+                </option>
+                {effectiveProgramOptions.map((prog) => (
+                  <option key={prog.id} value={prog.id}>
+                    {prog.name}
                   </option>
                 ))}
               </select>
-            )}
-          </Field>
-          <Field label="Course name" required>
-            <input
-              value={form.name}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  name: event.target.value,
-                }))
-              }
+              <ChevronDown
+                size={16}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+            </div>
+          )}
+        </Field>
+
+        <Field label="Level" required>
+          <div className="relative">
+            <span
+              className={cn(
+                "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full",
+                form.level === "Beginner"
+                  ? "bg-emerald-500"
+                  : form.level === "Elementary"
+                    ? "bg-sky-500"
+                    : "bg-indigo-500",
+              )}
             />
-          </Field>
-          <Field label="Level" required>
             <select
               value={form.level}
               onChange={(event) =>
@@ -188,38 +300,56 @@ function CourseEditorDialogContent({
                   level: event.target.value as CourseLevel,
                 }))
               }
+              className="w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
             >
-              {(
-                ["Beginner", "Elementary", "Intermediate"] as CourseLevel[]
-              ).map((level) => (
-                <option key={level}>{level}</option>
-              ))}
+              {(["Beginner", "Elementary", "Intermediate"] as CourseLevel[]).map(
+                (lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
+                  </option>
+                ),
+              )}
             </select>
-          </Field>
-          <Field label="Learning goal">
-            <textarea
-              value={form.goal}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  goal: event.target.value,
-                }))
-              }
+            <ChevronDown
+              size={16}
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
             />
-          </Field>
-          <Field label="Description">
-            <textarea
-              value={form.description}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }))
-              }
-            />
-          </Field>
-        </div>
-      </Modal>
-    </>
+          </div>
+        </Field>
+
+        {/* Row 3: Learning goal (50%) & Description (50%) */}
+        <Field label="Learning goal" error={goalError}>
+          <textarea
+            rows={3}
+            maxLength={1000}
+            placeholder="Key learning outcomes or competency goals..."
+            value={form.goal}
+            className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                goal: event.target.value,
+              }))
+            }
+          />
+        </Field>
+
+        <Field label="Description" error={descriptionError}>
+          <textarea
+            rows={3}
+            maxLength={2000}
+            placeholder="Brief syllabus overview, prerequisites, or topics..."
+            value={form.description}
+            className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                description: event.target.value,
+              }))
+            }
+          />
+        </Field>
+      </fieldset>
+    </Modal>
   );
 }

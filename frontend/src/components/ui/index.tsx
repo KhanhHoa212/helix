@@ -23,6 +23,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
 
 const buttonBaseClasses =
   "inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[5px] border border-solid border-transparent px-4 py-[9px] text-[14px] font-[760] no-underline transition-[background,border-color,transform,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:enabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-[0.48]";
@@ -904,8 +905,9 @@ function labelFieldControls(
   if (!React.isValidElement(node)) return node;
   const element = node as ReactElement<FieldElementProps>;
   if (
-    typeof element.type === "string" &&
-    ["input", "select", "textarea"].includes(element.type)
+    (typeof element.type === "string" &&
+      ["input", "select", "textarea"].includes(element.type)) ||
+    element.type === AutoGrowTextarea
   ) {
     const describedBy =
       [element.props["aria-describedby"], messageId]

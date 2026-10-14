@@ -25,6 +25,7 @@
     "test:quality": "node scripts/quality-audit.mjs",
     "test:unit:exercises": "node --experimental-strip-types --test scripts/exercises.unit.test.mjs",
     "test:review:exercises": "node scripts/exercise-review.browser.mjs",
+    "test:exercise-autogrow": "node scripts/exercise-autogrow.browser.mjs",
     "test:e2e": "node scripts/browser-audit.mjs",
     "test:imports": "node scripts/student-import-audit.mjs",
     "test:coordinator": "node scripts/coordinator-workspace-audit.mjs",
@@ -37,6 +38,7 @@
     "test:visual:capture": "node scripts/browser-audit.mjs --visual-capture",
     "test:visual": "node scripts/browser-audit.mjs --visual-compare",
     "test:header": "node scripts/header-regression.mjs compare",
+    "test:header-assignment": "node scripts/header-assignment-regression.browser.mjs",
     "test": "npm run test:security && npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e"
   },
   "dependencies": {

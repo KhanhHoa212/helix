@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
 import ActionMenu from "@/components/common/ActionMenu";
+import CourseAttendancePolicySection from "@/features/coordinator/components/CourseAttendancePolicySection";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
@@ -366,6 +367,12 @@ export default function CourseInspector({
           )}
         </div>
       </div>
+
+      <CourseAttendancePolicySection
+        key={course.id}
+        courseId={course.id}
+        archived={course.status === "Archived"}
+      />
 
       {/* ── 3. Classes in this course ────────────────────────────────────── */}
       <div className="flex flex-col gap-2.5">

@@ -4,7 +4,7 @@ using Helix.Domain.Enums;
 namespace Helix.Domain.Entities;
 
 /// <summary>
-/// Attendance record per session per student with lock support (24h grace period).
+/// Attendance record per session per student; mentor edits close at Vietnam-local midnight.
 /// Maps to DB table: attendance_records
 /// </summary>
 public class AttendanceRecord : IHasUpdatedAt
@@ -19,6 +19,7 @@ public class AttendanceRecord : IHasUpdatedAt
 
     public string? Note { get; set; }
 
+    // Actor and timestamp of the latest persisted decision; prior writes use the audit trail.
     public long? RecordedBy { get; set; }
 
     public DateTimeOffset? RecordedAt { get; set; }

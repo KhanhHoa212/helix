@@ -856,7 +856,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
+                        .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
@@ -1185,6 +1185,36 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_courses_level", "level IN ('beginner', 'elementary', 'intermediate')");
 
                             t.HasCheckConstraint("ck_courses_status", "status IN ('active', 'archived')");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.CourseAttendancePolicy", b =>
+                {
+                    b.Property<long>("CourseId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("course_id");
+
+                    b.Property<int?>("MaxAbsences")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_absences");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("UpdatedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("CourseId")
+                        .HasName("pk_course_attendance_policies");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.ToTable("course_attendance_policies", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_course_attendance_max_absences", "max_absences IS NULL OR max_absences >= 0");
                         });
                 });
 
@@ -3064,6 +3094,25 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Program");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.CourseAttendancePolicy", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.User", "Updater")
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+
+                    b.Navigation("Updater");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Enrollment", b =>

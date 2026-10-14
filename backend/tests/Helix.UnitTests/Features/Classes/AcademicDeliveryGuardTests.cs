@@ -123,7 +123,7 @@ public class AcademicDeliveryGuardTests
         var target = CreateClass(status);
         target.Sessions.Add(FirstSession(minute));
         var mock = Context(target);
-        var result = await new GetClassDetailQueryHandler(mock.Object, _clock).Handle(new(1), default);
+        var result = await new GetClassDetailQueryHandler(mock.Object, _clock, Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(mock)).Handle(new(1), default);
         Assert.Equal(status, result.ProgramStatus);
         Assert.Equal(canConfigure, result.CanReassignMentor);
         Assert.Equal(canConfigure, result.CanGenerateSessions);

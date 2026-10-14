@@ -46,8 +46,8 @@ public class NextActivityProjectionTests
         context.SetupGet(c => c.Enrollments).Returns(new List<Enrollment>().BuildMockDbSet().Object);
         context.SetupGet(c => c.Sessions).Returns(sessions.BuildMockDbSet().Object);
 
-        var detail = await new GetClassDetailQueryHandler(context.Object, clock).Handle(new(10), CancellationToken.None);
-        var directory = await new GetClassesQueryHandler(context.Object, clock).Handle(new(), CancellationToken.None);
+        var detail = await new GetClassDetailQueryHandler(context.Object, clock, Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context)).Handle(new(10), CancellationToken.None);
+        var directory = await new GetClassesQueryHandler(context.Object, clock, Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context)).Handle(new(), CancellationToken.None);
         var courseDetail = await new GetCourseByIdQueryHandler(context.Object, clock).Handle(new(2), CancellationToken.None);
         var courseDirectory = await new GetCoursesQueryHandler(context.Object, clock).Handle(new(), CancellationToken.None);
         var programDetail = await new GetProgramByIdQueryHandler(context.Object, clock).Handle(new(1), CancellationToken.None);

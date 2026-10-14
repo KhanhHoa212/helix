@@ -239,7 +239,7 @@ export function SessionExercisesTab({
         );
       case "Closed":
         return (
-          <span className="inline-flex items-center rounded-full bg-surface-alt px-2 py-0.5 text-[11px] font-medium text-ink-muted border border-line">
+          <span className="inline-flex items-center rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink-muted border border-line">
             Closed
           </span>
         );
@@ -249,7 +249,7 @@ export function SessionExercisesTab({
   return (
     <div className="space-y-6">
       {/* Header action bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-line bg-surface p-4 shadow-sm">
+      <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-sm">
         <div>
           <h2 className="text-sm font-semibold text-ink">
             Session Exercises & Assignments
@@ -259,11 +259,11 @@ export function SessionExercisesTab({
             in this session.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
           <button
             type="button"
             onClick={() => setLibraryModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-alt transition-colors"
+            className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted transition-colors"
           >
             <BookOpen className="h-4 w-4 text-brand-600" />
             <span>Template Library</span>
@@ -271,7 +271,7 @@ export function SessionExercisesTab({
           <button
             type="button"
             onClick={() => setCreateModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-brand-700 transition-colors"
+            className="flex items-center gap-1.5 rounded-md bg-brand-700 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-brand-800 transition-colors"
           >
             <Plus className="h-4 w-4" />
             <span>Create Assignment</span>
@@ -287,7 +287,7 @@ export function SessionExercisesTab({
             Loading assignments...
           </div>
         ) : sessionAssignments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line bg-surface-alt/40 p-8 text-center">
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line bg-surface-muted/40 p-8 text-center">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand-600 mb-2">
               <FileCheck className="h-5 w-5" />
             </div>
@@ -298,11 +298,11 @@ export function SessionExercisesTab({
               Create assignments from Word/PDF, compose questions manually, or
               choose from the template library.
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
               <button
                 type="button"
                 onClick={() => setLibraryModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-alt transition-colors"
+                className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted transition-colors"
               >
                 <BookOpen className="h-3.5 w-3.5 text-brand-600" />
                 Browse Library
@@ -310,7 +310,7 @@ export function SessionExercisesTab({
               <button
                 type="button"
                 onClick={() => setCreateModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-brand-700 transition-colors"
+                className="flex items-center gap-1.5 rounded-md bg-brand-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Create New Exercise
@@ -400,7 +400,7 @@ export function SessionExercisesTab({
                               `/mentor/grading?assignmentId=${assignment.id}&classId=${classId}`,
                             )
                           }
-                          className="flex items-center gap-1 rounded-md bg-brand-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-brand-700 transition-colors shadow-sm"
+                          className="flex items-center gap-1 rounded-md bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800 transition-colors shadow-sm"
                         >
                           <CheckCircle className="h-3.5 w-3.5" />
                           <span>Grade</span>
@@ -408,7 +408,7 @@ export function SessionExercisesTab({
                         <button
                           type="button"
                           onClick={() => setDeadlineModalAssignment(assignment)}
-                          className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-alt hover:text-ink transition-colors"
+                          className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
                           title="Extend deadline"
                         >
                           <Calendar className="h-4 w-4" />
@@ -418,7 +418,7 @@ export function SessionExercisesTab({
                             type="button"
                             onClick={() => handleReopenAssignment(assignment)}
                             disabled={isProcessing}
-                            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-alt hover:text-ink transition-colors"
+                            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
                             title="Reopen assignment"
                           >
                             <RotateCcw className="h-4 w-4" />
@@ -428,7 +428,7 @@ export function SessionExercisesTab({
                             type="button"
                             onClick={() => handleCloseAssignment(assignment)}
                             disabled={isProcessing}
-                            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-alt hover:text-ink transition-colors"
+                            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
                             title="Close assignment"
                           >
                             <Lock className="h-4 w-4" />
@@ -442,7 +442,7 @@ export function SessionExercisesTab({
                       type="button"
                       onClick={() => handleSaveAsTemplate(assignment)}
                       disabled={isProcessing}
-                      className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-alt hover:text-brand-600 transition-colors"
+                      className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-muted hover:text-brand-600 transition-colors"
                       title="Save as library template"
                     >
                       <Bookmark className="h-4 w-4" />
@@ -477,9 +477,9 @@ export function SessionExercisesTab({
         <button
           type="button"
           onClick={() => setUnassignedExpanded(!unassignedExpanded)}
-          className="flex w-full items-center justify-between p-3.5 text-left bg-surface hover:bg-surface-alt/50 transition-colors"
+          className="flex w-full items-center justify-between p-3.5 text-left bg-surface hover:bg-surface-muted/50 transition-colors"
         >
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
             {unassignedExpanded ? (
               <ChevronDown className="h-4 w-4 text-ink-muted" />
             ) : (
@@ -488,7 +488,7 @@ export function SessionExercisesTab({
             <span className="text-xs font-semibold text-ink">
               Unassigned Class Assignments
             </span>
-            <span className="rounded-full bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+            <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-ink-muted">
               {unassignedAssignmentsPage?.totalCount ?? 0}
             </span>
           </div>
@@ -498,7 +498,7 @@ export function SessionExercisesTab({
         </button>
 
         {unassignedExpanded && (
-          <div className="border-t border-line p-4 space-y-2.5 bg-surface-alt/30">
+          <div className="border-t border-line p-4 space-y-2.5 bg-surface-muted/30">
             {loadingUnassignedAssignments ? (
               <div className="flex items-center justify-center p-4 text-xs text-ink-muted">
                 <Loader2 className="h-4 w-4 animate-spin mr-2 text-brand-500" />
@@ -520,7 +520,7 @@ export function SessionExercisesTab({
                   className="flex items-center justify-between rounded-md border border-line bg-surface p-3"
                 >
                   <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
                       <span className="text-xs font-medium text-ink">
                         {assignment.title}
                       </span>
@@ -541,7 +541,7 @@ export function SessionExercisesTab({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
                     {assignment.status === "Draft" ? (
                       <button
                         type="button"

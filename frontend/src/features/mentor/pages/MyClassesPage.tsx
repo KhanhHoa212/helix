@@ -88,7 +88,7 @@ export default function MyClassesPage() {
           <div className="text-xs text-brand-700 font-medium">
             {row.courseName}
             {row.programName ? (
-              <span className="text-ink-3 font-normal">
+              <span className="text-ink-muted font-normal">
                 {" "}
                 • {row.programName}
               </span>
@@ -113,7 +113,7 @@ export default function MyClassesPage() {
               <span>
                 {row.activeEnrollmentsCount} / {row.capacity}
               </span>
-              <span className="text-[11px] text-ink-3 font-normal">
+              <span className="text-[11px] text-ink-muted font-normal">
                 {percent}%
               </span>
             </div>
@@ -139,7 +139,7 @@ export default function MyClassesPage() {
               {row.nextSessionStartTime && ` • ${row.nextSessionStartTime}`}
             </span>
           ) : (
-            <span className="text-ink-3 font-normal flex items-center gap-1">
+            <span className="text-ink-muted font-normal flex items-center gap-1">
               <Calendar className="h-3 w-3" />
               {row.sessionsCount || 0} scheduled
             </span>
@@ -174,7 +174,7 @@ export default function MyClassesPage() {
   return (
     <div className="space-y-5">
       {/* 1. Sleek, Compact Page Header (Evon UI/UX standard: h1 text-xl, no bloated banners) */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-1 border-b border-line/60">
+      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-1 border-b border-line/60">
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-bold tracking-tight text-ink">
@@ -184,20 +184,20 @@ export default function MyClassesPage() {
               {stats.totalCount} {stats.totalCount === 1 ? "Class" : "Classes"}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-ink-2">
+          <p className="mt-0.5 text-xs text-ink-muted">
             Active workspaces, session schedules, and student rosters under your
             mentor supervision.
           </p>
         </div>
 
         {/* Compact, High-Contrast Metrics Cluster (Eliminates dull washed-out boxes) */}
-        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+        <div className="grid w-full min-w-0 grid-cols-3 gap-2 xl:w-auto [&>div]:min-w-0 [&>div]:flex-col [&>div]:items-start sm:[&>div]:flex-row sm:[&>div]:items-center">
           <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
               <Layers className="h-3.5 w-3.5" />
             </div>
             <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-3 leading-none">
+              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
                 Classes
               </div>
               <div className="text-sm font-extrabold text-ink mt-0.5 leading-none">
@@ -211,8 +211,8 @@ export default function MyClassesPage() {
               <Users className="h-3.5 w-3.5" />
             </div>
             <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-3 leading-none">
-                Students
+              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
+                Students · page
               </div>
               <div className="text-sm font-extrabold text-emerald-800 mt-0.5 leading-none">
                 {stats.totalStudents}
@@ -225,8 +225,8 @@ export default function MyClassesPage() {
               <CalendarDays className="h-3.5 w-3.5" />
             </div>
             <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-3 leading-none">
-                Upcoming
+              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
+                Upcoming · page
               </div>
               <div className="text-sm font-extrabold text-amber-800 mt-0.5 leading-none">
                 {stats.upcomingSessions}
@@ -237,9 +237,9 @@ export default function MyClassesPage() {
       </header>
 
       {/* 2. Control Bar: Unified Filter Tabs + Search + View Mode Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+      <div className="flex min-w-0 flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1">
         {/* Status Filter Tabs */}
-        <div className="inline-flex items-center p-1 rounded-xl border border-line bg-surface-2 self-start sm:self-auto shadow-2xs">
+        <div className="inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs">
           {[
             { id: "", label: "All Classes" },
             { id: "InProgress", label: "In Progress" },
@@ -255,10 +255,10 @@ export default function MyClassesPage() {
                   setStatusFilter(tab.id as ClassStatus | "");
                   setPageNumber(1);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 ${
+                className={`min-h-8 shrink-0 whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 ${
                   isSelected
                     ? "bg-white text-brand-900 shadow-xs border border-line/60"
-                    : "text-ink-2 hover:text-ink hover:bg-white/60"
+                    : "text-ink-muted hover:text-ink hover:bg-white/60"
                 }`}
               >
                 {tab.label}
@@ -269,8 +269,8 @@ export default function MyClassesPage() {
 
         {/* Search Box & View Mode Toggle */}
         <div className="flex items-center gap-2.5">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
+          <div className="relative min-w-0 flex-1 xl:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted pointer-events-none" />
             <input
               type="text"
               value={search}
@@ -279,13 +279,17 @@ export default function MyClassesPage() {
                 setPageNumber(1);
               }}
               placeholder="Search by class or course…"
-              className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-line bg-white text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all shadow-2xs"
+              className="h-10 w-full pl-8 pr-10 text-base md:text-sm rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all shadow-2xs"
             />
             {search && (
               <button
                 type="button"
-                onClick={() => setSearch("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink"
+                onClick={() => {
+                  setSearch("");
+                  setPageNumber(1);
+                }}
+                className="absolute inset-y-0 right-1 my-auto inline-flex h-8 w-8 items-center justify-center text-ink-muted hover:text-ink"
+                aria-label="Clear search"
                 title="Clear search"
               >
                 <X className="h-3 w-3" />
@@ -298,10 +302,10 @@ export default function MyClassesPage() {
               type="button"
               title="Grid View"
               onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-lg transition-colors ${
+              className={`inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors ${
                 viewMode === "grid"
                   ? "bg-brand-50 text-brand-800 font-bold"
-                  : "text-ink-3 hover:text-ink"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
               <LayoutGrid className="h-4 w-4" />
@@ -310,10 +314,10 @@ export default function MyClassesPage() {
               type="button"
               title="Table View"
               onClick={() => setViewMode("table")}
-              className={`p-1.5 rounded-lg transition-colors ${
+              className={`inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors ${
                 viewMode === "table"
                   ? "bg-brand-50 text-brand-800 font-bold"
-                  : "text-ink-3 hover:text-ink"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
               <List className="h-4 w-4" />
@@ -333,7 +337,7 @@ export default function MyClassesPage() {
             <BookOpen className="h-6 w-6" />
           </div>
           <h3 className="text-base font-bold text-ink">No classes found</h3>
-          <p className="text-xs text-ink-2 mt-1 max-w-sm mx-auto">
+          <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
             {search || statusFilter
               ? "No classes match your current search query or filter selection."
               : "No teaching classes have been assigned to your mentor account yet."}
@@ -382,14 +386,14 @@ export default function MyClassesPage() {
                   <h3 className="text-base font-bold text-ink group-hover:text-brand-700 transition-colors line-clamp-1">
                     {c.name}
                   </h3>
-                  <div className="text-xs text-ink-3 line-clamp-1 mt-0.5">
+                  <div className="text-xs text-ink-muted line-clamp-1 mt-0.5">
                     {c.courseName}
                     {c.programName ? ` • ${c.programName}` : ""}
                   </div>
                 </div>
 
                 {/* Enrollment and capacity */}
-                <div className="mb-4 rounded-xl border border-line/80 bg-surface-2 p-3.5 space-y-2">
+                <div className="mb-4 rounded-xl border border-line/80 bg-surface-muted p-3.5 space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1.5 font-semibold text-ink">
                       <Users className="h-3.5 w-3.5 text-brand-700" />
@@ -397,14 +401,14 @@ export default function MyClassesPage() {
                     </span>
                     <span className="font-extrabold text-ink">
                       {c.activeEnrollmentsCount}{" "}
-                      <span className="text-ink-3 font-normal text-[11px]">
+                      <span className="text-ink-muted font-normal text-[11px]">
                         / {c.capacity} students
                       </span>
                     </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-line/80">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-brand-700 to-brand-500 transition-all duration-300"
+                      className="h-full rounded-full bg-gradient-to-r from-brand-700 to-brand-600 transition-all duration-300"
                       style={{ width: `${enrollmentPercent}%` }}
                     />
                   </div>
@@ -422,8 +426,8 @@ export default function MyClassesPage() {
                       </span>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 text-ink-2 px-1 py-1">
-                      <Calendar className="h-3.5 w-3.5 text-ink-3 shrink-0" />
+                    <div className="flex items-center gap-2 text-ink-muted px-1 py-1">
+                      <Calendar className="h-3.5 w-3.5 text-ink-muted shrink-0" />
                       <span>{c.sessionsCount || 0} sessions scheduled</span>
                     </div>
                   )}
@@ -431,13 +435,13 @@ export default function MyClassesPage() {
 
                 {/* Footer Action */}
                 <div className="mt-auto pt-3.5 border-t border-line/70 flex items-center justify-between gap-3">
-                  <span className="text-[11px] font-semibold text-ink-3">
+                  <span className="text-[11px] font-semibold text-ink-muted">
                     Class ID: #{c.id}
                   </span>
                   <button
                     type="button"
                     onClick={() => navigate(`/mentor/classes/${c.id}`)}
-                    className="group/btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all"
+                    className="group/btn inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all"
                   >
                     <span>Open Workspace</span>
                     <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/btn:translate-x-0.5" />

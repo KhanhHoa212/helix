@@ -79,11 +79,15 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
                 c.Classes.Sum(classItem => classItem.Sessions.Count),
                 c.Classes.Sum(classItem => classItem.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
                 c.Classes.Count(classItem =>
-                    (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
+                    c.Status == CourseStatus.Active
+                    && (c.Program.Status == ProgramStatus.Active || c.Program.Status == ProgramStatus.Draft)
+                    && (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
                     && classItem.MentorId == null),
                 c.Classes.Count(classItem =>
-                    (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
-                    && classItem.SchedulePattern == null
+                    c.Status == CourseStatus.Active
+                    && (c.Program.Status == ProgramStatus.Active || c.Program.Status == ProgramStatus.Draft)
+                    && (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
+                    && string.IsNullOrWhiteSpace(classItem.SchedulePattern)
                     && classItem.ScheduleSlots == null),
                 c.Classes
                     .SelectMany(classItem => classItem.Sessions)
@@ -102,7 +106,9 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
                     .Select(s => (TimeOnly?)s.StartTime)
                     .FirstOrDefault(),
                 c.Classes.Count(classItem =>
-                    classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress),
+                    c.Status == CourseStatus.Active
+                    && (c.Program.Status == ProgramStatus.Active || c.Program.Status == ProgramStatus.Draft)
+                    && (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)),
                 c.Program.Status
             ))
             .ToListAsync(cancellationToken);

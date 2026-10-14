@@ -64,14 +64,8 @@ const ProgramsPage = lazy(
 const AcademicRouteRedirectPage = lazy(
   () => import("@/features/coordinator/pages/AcademicRouteRedirectPage"),
 );
-const ProgramDetailPage = lazy(
-  () => import("@/features/coordinator/pages/ProgramDetailPage"),
-);
 const CoursesPage = lazy(
   () => import("@/features/coordinator/pages/CoursesPage"),
-);
-const CoordinatorCourseDetailPage = lazy(
-  () => import("@/features/coordinator/pages/CourseDetailPage"),
 );
 const ClassesPage = lazy(
   () => import("@/features/coordinator/pages/ClassesPage"),
@@ -402,8 +396,8 @@ function AppRoutes() {
       <Route
         path="/coordinator/programs/:programId"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-program-detail">
-            <ProgramDetailPage />
+          <Guarded allow={roles.coordinator} view="coordinator-programs">
+            <ProgramsPage />
           </Guarded>
         }
       />
@@ -426,8 +420,8 @@ function AppRoutes() {
       <Route
         path="/coordinator/courses/:courseId"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-course-detail">
-            <CoordinatorCourseDetailPage />
+          <Guarded allow={roles.coordinator} view="coordinator-courses">
+            <CoursesPage />
           </Guarded>
         }
       />

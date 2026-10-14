@@ -55,6 +55,7 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
             .AsNoTracking()
             .Where(course => course.ProgramId == request.Id)
             .OrderBy(course => course.Name)
+            .ThenBy(course => course.Id)
             .Select(course => new
             {
                 course.Id,
@@ -68,11 +69,17 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
                 SessionsCount = course.Classes.Sum(c => c.Sessions.Count),
                 UpcomingSessionsCount = course.Classes.Sum(c => c.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
                 ClassesMissingMentorCount = course.Classes.Count(c =>
+                    (program.Status == ProgramStatus.Active || program.Status == ProgramStatus.Draft)
+                    && course.Status == CourseStatus.Active
+                    &&
                     (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
                     && c.MentorId == null),
                 ClassesMissingScheduleCount = course.Classes.Count(c =>
+                    (program.Status == ProgramStatus.Active || program.Status == ProgramStatus.Draft)
+                    && course.Status == CourseStatus.Active
+                    &&
                     (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
-                    && c.SchedulePattern == null
+                    && string.IsNullOrWhiteSpace(c.SchedulePattern)
                     && c.ScheduleSlots == null),
                 NextSession = course.Classes
                     .SelectMany(c => c.Sessions)
@@ -82,16 +89,19 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
                     .FirstOrDefault(),
                 ReadinessIssues = course.Classes
                     .Where(c =>
+                        (program.Status == ProgramStatus.Active || program.Status == ProgramStatus.Draft)
+                        && course.Status == CourseStatus.Active
+                        &&
                         (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
                         && (c.MentorId == null
-                            || (c.SchedulePattern == null && c.ScheduleSlots == null)))
+                            || (string.IsNullOrWhiteSpace(c.SchedulePattern) && c.ScheduleSlots == null)))
                     .OrderBy(c => c.Name)
                     .Select(c => new
                     {
                         c.Id,
                         c.Name,
                         MissingMentor = c.MentorId == null,
-                        MissingSchedule = c.SchedulePattern == null && c.ScheduleSlots == null
+                        MissingSchedule = string.IsNullOrWhiteSpace(c.SchedulePattern) && c.ScheduleSlots == null
                     })
                     .ToList()
             })

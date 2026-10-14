@@ -9,8 +9,15 @@ import {
   Plus,
   Loader2,
   FolderOpen,
+  Eye,
 } from "lucide-react";
 import { materialsApi } from "@/features/materials/api/materialsApi";
+import { MaterialTable } from "@/features/materials/components/MaterialTable";
+import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
+import {
+  downloadMaterial,
+  materialDownloadName,
+} from "@/features/materials/utils/downloadMaterial";
 import { MaterialLibraryPicker } from "@/features/materials/components/MaterialLibraryPicker";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import type {
@@ -59,6 +66,7 @@ export function ClassMaterialsView({
   );
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [accessingId, setAccessingId] = useState<number | null>(null);
+  const [previewingId, setPreviewingId] = useState<number | null>(null);
 
   // Upload Form state
   const [uploadTitle, setUploadTitle] = useState("");
@@ -71,10 +79,11 @@ export function ClassMaterialsView({
   const [uploadBusy, setUploadBusy] = useState(false);
 
   // Fetch skill areas
-  const { data: skillAreas = [] } = useQuery<SkillArea[]>({
+  const { data: rawSkillAreas } = useQuery<SkillArea[]>({
     queryKey: ["lookups", "skill-areas"],
     queryFn: () => lookupsApi.skillAreas(),
   });
+  const skillAreas = Array.isArray(rawSkillAreas) ? rawSkillAreas : [];
 
   // Fetch class materials
   const {
@@ -109,18 +118,36 @@ export function ClassMaterialsView({
   const materials = materialsPage?.items ?? [];
   const totalPages = materialsPage?.totalPages || 1;
 
+  // Handle Preview (Eye icon)
+  const handlePreview = async (material: Material) => {
+    setPreviewingId(material.id);
+    try {
+      await openMaterialPreview(
+        async () => (await materialsApi.access(material.id)).url,
+      );
+    } catch (err) {
+      toast.error(normalizeApiError(err, "Unable to preview file.").message);
+    } finally {
+      setPreviewingId(null);
+    }
+  };
+
   // Handle Download / Access URL
   const handleAccess = async (material: Material) => {
+    if (material.fileType === "Link") return handlePreview(material);
     setAccessingId(material.id);
     try {
-      const response = await materialsApi.access(material.id);
-      if (response?.url) {
-        window.open(response.url, "_blank", "noopener,noreferrer");
-      } else {
+      const response = await materialsApi.download(material.id);
+      if (!response?.url) {
         toast.error("File download link is unavailable.");
+        return;
       }
+      await downloadMaterial(
+        response.url,
+        materialDownloadName(material.title, material.fileType),
+      );
     } catch (err) {
-      toast.error(normalizeApiError(err, "Unable to access file.").message);
+      toast.error(normalizeApiError(err, "Unable to download file.").message);
     } finally {
       setAccessingId(null);
     }
@@ -128,7 +155,7 @@ export function ClassMaterialsView({
 
   // Handle Delete
   const handleDeleteConfirm = async () => {
-    if (!deletingMaterial) return;
+    if (!deletingMaterial || deletingBusy) return;
     setDeletingBusy(true);
     try {
       if (deletingMaterial.isAttachedToClass) {
@@ -140,13 +167,14 @@ export function ClassMaterialsView({
         await materialsApi.delete(deletingMaterial.id);
         toast.success("Material deleted successfully.");
       }
-      setDeletingMaterial(null);
-      void queryClient.invalidateQueries({
+      if (materials.length === 1 && page > 1) setPage(page - 1);
+      await queryClient.invalidateQueries({
         queryKey: ["class-materials", currentClass.id],
       });
       void queryClient.invalidateQueries({
         queryKey: ["class-material-count", currentClass.id],
       });
+      setDeletingMaterial(null);
     } catch (err) {
       toast.error(normalizeApiError(err, "Failed to delete material.").message);
     } finally {
@@ -212,27 +240,35 @@ export function ClassMaterialsView({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-y-auto bg-surface p-4 sm:p-6 lg:p-8">
+    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-canvas p-4 sm:p-6">
       {/* 1. Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-line">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-brand-700 bg-brand-50 px-2 py-0.5 rounded">
+      <div className="flex min-w-0 flex-col gap-4 border-b border-line pb-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="break-words rounded-lg bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-700 [overflow-wrap:anywhere]">
               {currentClass.name}
             </span>
+            <span className="text-ink-muted">•</span>
+            <span className="text-xs tabular-nums text-ink-muted">
+              {materialsPage?.totalCount ?? materials.length}{" "}
+              {(materialsPage?.totalCount ?? materials.length) === 1
+                ? "material"
+                : "materials"}
+            </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-ink tracking-tight mt-1">
+          <h1 className="mt-2 text-xl font-semibold text-ink">
             Class Materials
           </h1>
-          <p className="text-xs text-ink-muted mt-0.5">
+          <p className="mt-1 text-sm leading-5 text-ink-muted text-pretty">
             Documents, audio files, lecture notes, and learning resources for
             this class.
           </p>
         </div>
 
         {isMentor && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 min-[400px]:flex-row xl:shrink-0">
             <Button
+              size="sm"
               variant="secondary"
               icon={FolderOpen}
               onClick={() => setLibraryOpen(true)}
@@ -255,8 +291,8 @@ export function ClassMaterialsView({
       </div>
 
       {/* 2. Search & Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-4">
-        <div className="relative flex-1 max-w-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 py-3">
+        <div className="relative flex-1 sm:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
           <input
             type="text"
@@ -266,8 +302,9 @@ export function ClassMaterialsView({
               setSearch(e.target.value);
               setPage(1);
             }}
+            aria-label="Search materials by title"
             placeholder="Search materials by title…"
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-line bg-surface text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all"
+            className="h-10 w-full pl-9 pr-3 text-base md:text-sm rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all"
           />
         </div>
 
@@ -278,7 +315,8 @@ export function ClassMaterialsView({
               setSkillAreaId(e.target.value ? Number(e.target.value) : "");
               setPage(1);
             }}
-            className="text-xs rounded-xl border border-line bg-surface py-1.5 px-3 text-ink-muted focus:outline-none focus:ring-1 focus:ring-brand-600"
+            aria-label="Filter by skill area"
+            className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-base text-ink md:h-10 md:text-sm"
           >
             <option value="">All Skill Areas</option>
             {skillAreas.map((skill) => (
@@ -290,7 +328,7 @@ export function ClassMaterialsView({
         </div>
       </div>
 
-      {/* 3. Materials Content Grid */}
+      {/* 3. Materials Content: Table List Layout */}
       <div className="flex-1 space-y-4">
         {isLoading ? (
           <SkeletonState />
@@ -300,116 +338,102 @@ export function ClassMaterialsView({
             onRetry={() => void refetch()}
           />
         ) : materials.length === 0 ? (
-          <div className="p-12 text-center border border-dashed border-line rounded-2xl bg-surface-muted/20 my-4">
-            <FolderOpen className="h-10 w-10 text-ink-muted mx-auto mb-2" />
-            <div className="text-base font-bold text-ink">
+          <div className="rounded-xl border border-line bg-surface p-4 text-center sm:p-6 my-2">
+            <FolderOpen className="h-10 w-10 text-slate-300 mx-auto mb-2" />
+            <div className="text-base font-semibold text-ink">
               No materials uploaded
             </div>
             <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
               {search || skillAreaId
-                ? "Try clearing your search query or skill filter."
+                ? "No materials matched your search query or skill filter."
                 : "No learning resources have been added to this class yet."}
             </p>
             {isMentor && !search && !skillAreaId && (
-              <Button
-                size="sm"
-                variant="primary"
-                icon={Upload}
-                className="mt-4"
-                onClick={() => setUploadModalOpen(true)}
-              >
-                Upload First Material
-              </Button>
+              <div className="mt-4 flex flex-col items-stretch justify-center gap-2 sm:flex-row">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={FolderOpen}
+                  onClick={() => setLibraryOpen(true)}
+                >
+                  From library
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={Upload}
+                  onClick={() => setUploadModalOpen(true)}
+                >
+                  Upload First Material
+                </Button>
+              </div>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {materials.map((m) => {
-              const isAccessing = accessingId === m.id;
-
-              return (
-                <div
-                  key={m.id}
-                  className="flex flex-col rounded-xl border border-line bg-surface p-4 shadow-2xs hover:border-brand-300 hover:shadow-xs transition-all"
+          <MaterialTable
+            materials={materials}
+            actions={(m) => (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="size-9 min-h-9 shrink-0 p-0"
+                  title={`Preview ${m.title}`}
+                  aria-label={`Preview file ${m.title}`}
+                  onClick={() => void handlePreview(m)}
+                  disabled={previewingId !== null}
                 >
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand-50 text-brand-800 border border-brand-100">
-                      {m.skillAreaName || "General"}
-                    </span>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-surface-muted text-ink-muted border border-line uppercase">
-                      {m.fileType}
-                    </span>
-                  </div>
-
-                  <h3
-                    className="text-sm font-bold text-ink truncate mb-1"
-                    title={m.title}
-                  >
-                    {m.title}
-                  </h3>
-
-                  {m.description && (
-                    <p className="text-xs text-ink-muted line-clamp-2 mb-3">
-                      {m.description}
-                    </p>
+                  {previewingId === m.id ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Eye className="size-4" aria-hidden />
                   )}
-
-                  <div className="mt-auto pt-3 border-t border-line/60 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-ink-muted font-medium">
-                      Level: {m.level || "General"}
-                    </span>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleAccess(m)}
-                        disabled={isAccessing}
-                        className="inline-flex min-h-8 items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg border border-line bg-surface text-brand-700 hover:bg-brand-50 transition-colors disabled:opacity-50"
-                      >
-                        {isAccessing ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : m.fileType === "Link" ? (
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        ) : (
-                          <Download className="h-3.5 w-3.5" />
-                        )}
-                        <span>
-                          {m.fileType === "Link" ? "Visit" : "Download"}
-                        </span>
-                      </button>
-
-                      {isMentor &&
-                        (m.isAttachedToClass ||
-                          m.classId === currentClass.id) && (
-                          <button
-                            type="button"
-                            onClick={() => setDeletingMaterial(m)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:text-red-700 hover:bg-red-50 transition-colors"
-                            title={
-                              m.isAttachedToClass
-                                ? "Remove from class"
-                                : "Delete material"
-                            }
-                            aria-label={
-                              m.isAttachedToClass
-                                ? `Remove ${m.title} from class`
-                                : `Delete ${m.title}`
-                            }
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-h-9 text-xs"
+                  icon={
+                    accessingId === m.id
+                      ? Loader2
+                      : m.fileType === "Link"
+                        ? ExternalLink
+                        : Download
+                  }
+                  onClick={() => void handleAccess(m)}
+                  disabled={accessingId !== null}
+                >
+                  {m.fileType === "Link" ? "Open link" : "Download"}
+                </Button>
+                {isMentor &&
+                  (m.isAttachedToClass || m.classId === currentClass.id) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="size-9 min-h-9 shrink-0 border-transparent bg-rose-500/10 p-0 text-rose-700 hover:bg-rose-500/15 hover:text-rose-700"
+                      onClick={() => setDeletingMaterial(m)}
+                      title={
+                        m.isAttachedToClass
+                          ? "Remove from class"
+                          : "Delete material"
+                      }
+                      aria-label={
+                        m.isAttachedToClass
+                          ? `Remove ${m.title} from class`
+                          : `Delete ${m.title}`
+                      }
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </Button>
+                  )}
+              </>
+            )}
+          />
         )}
 
         {/* Pagination */}
         {materialsPage && (
-          <div className="pt-4">
+          <div className="pt-2">
             <Pagination
               page={page}
               totalPages={totalPages}
@@ -471,7 +495,7 @@ export function ClassMaterialsView({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor={fileTypeSelectId}

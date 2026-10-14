@@ -4,7 +4,7 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
-  FileText,
+  Eye,
   Folder,
   FolderPlus,
   Pencil,
@@ -20,6 +20,11 @@ import {
   SkeletonState,
 } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import {
+  MaterialTypeBadge,
+  MaterialTypeIcon,
+} from "@/features/materials/components/MaterialTable";
+import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
 import { materialsApi } from "@/features/materials/api/materialsApi";
 import type { Material, MaterialFolder } from "@/features/materials/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
@@ -130,8 +135,8 @@ export function MaterialLibraryBrowser({
       if (removing.kind === "folder")
         await materialsApi.deleteFolder(removing.id, shared);
       else await materialsApi.delete(removing.id);
-      setRemoving(null);
       await refresh();
+      setRemoving(null);
       toast.success("Deleted.");
     } catch (cause) {
       setError(normalizeApiError(cause).message);
@@ -140,15 +145,11 @@ export function MaterialLibraryBrowser({
     }
   };
   const openFile = async (file: Material) => {
-    // Open synchronously so browsers do not block a tab after the API response.
-    const tab = window.open("about:blank", "_blank");
-    if (tab) tab.opener = null;
     try {
-      const { url } = await materialsApi.access(file.id);
-      if (tab) tab.location.replace(url);
-      else toast.error("Allow pop-ups to open this file.");
+      await openMaterialPreview(
+        async () => (await materialsApi.access(file.id)).url,
+      );
     } catch (cause) {
-      tab?.close();
       toast.error(normalizeApiError(cause).message);
     }
   };
@@ -269,20 +270,18 @@ export function MaterialLibraryBrowser({
                         />
                       </button>
                       {canManage && (
-                        <div className="ml-auto flex w-full justify-end gap-1 sm:w-auto">
-                          <Button
-                            variant="ghost"
-                            icon={Pencil}
-                            aria-label={`Rename ${folder.name}`}
+                        <div className="ml-auto flex items-center gap-1">
+                          <button
+                            type="button"
                             onClick={() => startEdit(folder)}
+                            title={`Rename folder "${folder.name}"`}
+                            aria-label={`Rename ${folder.name}`}
+                            className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-dark bg-surface text-ink-muted hover:bg-brand-50 hover:text-brand-700 transition-colors"
                           >
-                            Rename
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            icon={Trash2}
-                            aria-label={`Delete folder ${folder.name}`}
-                            className="bg-rose-50 text-rose-700 hover:bg-rose-100"
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               setError(null);
                               setRemoving({
@@ -291,9 +290,12 @@ export function MaterialLibraryBrowser({
                                 name: folder.name,
                               });
                             }}
+                            title={`Delete folder "${folder.name}"`}
+                            aria-label={`Delete folder ${folder.name}`}
+                            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 transition-colors"
                           >
-                            Delete
-                          </Button>
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       )}
                     </li>
@@ -315,52 +317,65 @@ export function MaterialLibraryBrowser({
                 className="border-t border-line first:border-t-0"
               >
                 <ul className="divide-y divide-line">
-                  {data.files.items.map((file) => (
-                    <li
-                      key={file.id}
-                      className="flex flex-wrap items-center gap-3 p-4"
-                    >
-                      {selectButton(
-                        "materialIds",
-                        file.id,
-                        `file ${file.title}`,
-                      )}
-                      <FileText
-                        className="h-5 w-5 shrink-0 text-ink-muted"
-                        aria-hidden
-                      />
-                      <div className="min-w-0 flex-1">
-                        <button
-                          type="button"
-                          onClick={() => void openFile(file)}
-                          className="min-h-10 break-words text-left text-sm font-medium text-brand-700 hover:underline"
-                        >
-                          {file.title}
-                        </button>
-                        <p className="text-xs text-ink-muted">
-                          {file.fileType} · {file.skillAreaName}
-                        </p>
-                      </div>
-                      {canManage && (
-                        <Button
-                          variant="ghost"
-                          icon={Trash2}
-                          aria-label={`Delete file ${file.title}`}
-                          className="bg-rose-50 text-rose-700 hover:bg-rose-100"
-                          onClick={() => {
-                            setError(null);
-                            setRemoving({
-                              kind: "file",
-                              id: file.id,
-                              name: file.title,
-                            });
-                          }}
-                        >
-                          Delete
-                        </Button>
-                      )}
-                    </li>
-                  ))}
+                  {data.files.items.map((file) => {
+                    return (
+                      <li
+                        key={file.id}
+                        className="flex min-w-0 flex-wrap items-center gap-3 p-4"
+                      >
+                        {selectButton(
+                          "materialIds",
+                          file.id,
+                          `file ${file.title}`,
+                        )}
+                        <MaterialTypeIcon type={file.fileType} />
+                        <div className="min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() => void openFile(file)}
+                            className="min-h-8 w-full break-words text-left text-sm font-medium text-ink hover:text-brand-700 [overflow-wrap:anywhere]"
+                          >
+                            {file.title}
+                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            <MaterialTypeBadge type={file.fileType} />
+                            <span className="inline-block rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800">
+                              {file.skillAreaName || "General"}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="ml-auto flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void openFile(file)}
+                            className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-dark bg-surface text-ink-muted hover:bg-brand-50 hover:text-brand-700 transition-colors"
+                            title={`Preview file "${file.title}"`}
+                            aria-label={`Preview file ${file.title}`}
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          {canManage && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setError(null);
+                                setRemoving({
+                                  kind: "file",
+                                  id: file.id,
+                                  name: file.title,
+                                });
+                              }}
+                              title={`Delete file "${file.title}"`}
+                              aria-label={`Delete file ${file.title}`}
+                              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
                 <Pagination
                   page={filePage}
@@ -380,6 +395,7 @@ export function MaterialLibraryBrowser({
         title={editing === "new" ? "New folder" : "Rename folder"}
         onClose={busy ? undefined : () => setEditing(null)}
         size="sm"
+        closeOnBackdrop={false}
       >
         <form onSubmit={saveFolder} className="space-y-4">
           <Field label="Folder name" required error={error ?? ""}>

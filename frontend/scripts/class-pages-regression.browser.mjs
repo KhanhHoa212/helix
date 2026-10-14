@@ -72,6 +72,26 @@ const sessions = Array.from({ length: 105 }, (_, i) => ({
   status: "Upcoming",
   updatedAt: stamp,
 }));
+const materialFixtures = ["Pdf", "Docx", "Video", "Link"].map(
+  (fileType, index) => ({
+    id: index + 1,
+    title:
+      index === 0
+        ? "Reading comprehension ".repeat(10).trim()
+        : `Lesson ${fileType}`,
+    description:
+      "An accessible resource description that must remain readable on narrow workspaces. ".repeat(
+        3,
+      ),
+    fileType,
+    skillAreaId: 1,
+    skillAreaName: "Reading",
+    level: "Beginner",
+    classId: 1,
+    uploadedBy: 7,
+    createdAt: stamp,
+  }),
+);
 const paged = (items, url) => {
   const pageNumber = Number(url.searchParams.get("pageNumber") || 1);
   const pageSize = Number(url.searchParams.get("pageSize") || 20);
@@ -176,12 +196,22 @@ async function open(route, role = "Mentor", width = 1440) {
         status: 500,
         json: { message: "Upload failed; please retry." },
       });
+    if (endpoint === "/api/materials")
+      return r.fulfill({ json: paged(materialFixtures, url) });
+    if (/^\/api\/sessions\/\d+\/materials$/.test(endpoint))
+      return r.fulfill({
+        json: materialFixtures.slice(0, 2).map((material) => ({
+          material,
+          displayOrder: 0,
+          attachedAt: stamp,
+        })),
+      });
     if (endpoint === "/api/materiallibrary")
       return r.fulfill({
         json: {
           breadcrumbs: [],
           folders: paged([], url),
-          files: paged([], url),
+          files: paged(materialFixtures, url),
         },
       });
     if (endpoint.endsWith("/materials")) return r.fulfill({ json: [] });
@@ -233,6 +263,29 @@ async function measure(page, route, width) {
     result.body <= width + 1,
     `${route} at ${width}: body overflows (${result.body})`,
   );
+  if (route.includes("view=materials") || route.includes("tab=materials")) {
+    const clippedActions = await page
+      .locator("table td button")
+      .evaluateAll((buttons) =>
+        buttons
+          .filter((button) => {
+            const buttonBounds = button.getBoundingClientRect();
+            const cellBounds = button.closest("td").getBoundingClientRect();
+            return (
+              buttonBounds.left < cellBounds.left - 1 ||
+              buttonBounds.right > cellBounds.right + 1
+            );
+          })
+          .map(
+            (button) => button.textContent || button.getAttribute("aria-label"),
+          ),
+      );
+    assert.deepEqual(
+      clippedActions,
+      [],
+      `${route} at ${width}: action overlaps adjacent columns`,
+    );
+  }
   if (route === "/coordinator/classes/1/sessions") {
     const clipped = await page.evaluate(() => {
       const list = document.querySelector('[role="list"]');
@@ -285,6 +338,7 @@ try {
         ["Coordinator", "/coordinator/classes/1/sessions"],
         ["Coordinator", "/coordinator/classes/1/students"],
         ["Mentor", "/mentor/classes"],
+        ["Mentor", "/mentor/materials"],
         ["Mentor", "/mentor/classes/1?view=materials"],
         ["Mentor", "/mentor/classes/1?view=assignments"],
         ...["overview", "materials", "exercises", "students"].map((tab) => [
@@ -310,7 +364,7 @@ try {
   }
   if (!focused)
     checks.push(
-      "12 real route/tab cases × 6 widths plus 54-step width sweeps; no body overflow",
+      "13 routed page/tab cases (synthetic API) × 6 widths plus 54-step width sweeps; no body overflow",
     );
   const coordinator = await open("/coordinator/classes/1", "Coordinator", 375);
   assert.equal(
@@ -596,6 +650,52 @@ try {
     "Attendance selected state remains distinct from hovered alternate view",
   );
   await attendance.close();
+  for (const route of [
+    "/mentor/classes/1?view=materials",
+    "/mentor/classes/1/sessions/40?tab=materials",
+    "/mentor/materials",
+  ]) {
+    const materialPage = await open(route, "Mentor", 375);
+    const collapse = materialPage.getByRole("button", {
+      name: "Collapse slots",
+      exact: true,
+    });
+    if (await collapse.isVisible()) await collapse.click();
+    const previews = materialPage.getByRole("button", {
+      name: /^Preview file /,
+    });
+    await previews.first().waitFor();
+    const targets = await previews.evaluateAll((nodes) =>
+      nodes.map((n) => ({
+        width: n.getBoundingClientRect().width,
+        height: n.getBoundingClientRect().height,
+      })),
+    );
+    assert.ok(
+      targets.every((b) => b.width >= 32 && b.height >= 32),
+      route + ": tap targets",
+    );
+    assert.ok(
+      await materialPage
+        .getByText(materialFixtures[0].title, { exact: true })
+        .isVisible(),
+    );
+    if (route !== "/mentor/materials")
+      assert.ok(
+        await materialPage
+          .getByText(materialFixtures[0].description, { exact: true })
+          .first()
+          .isVisible(),
+      );
+    await materialPage.screenshot({
+      path: join(output, "material-" + encodeURIComponent(route) + "-375.png"),
+      fullPage: true,
+    });
+    await materialPage.close();
+  }
+  checks.push(
+    "Nonempty Class/session/library material rows preserve long titles and descriptions, all file formats and >=32px preview targets at 375px",
+  );
   assert.deepEqual(errors, []);
   assert.deepEqual(reactWarnings, []);
   await writeFile(

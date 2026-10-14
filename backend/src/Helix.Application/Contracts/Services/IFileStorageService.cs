@@ -55,4 +55,7 @@ public interface IFileStorageService
     /// Default expiry is 15 minutes. The caller MUST authorize first.
     /// </summary>
     Task<string> GetPresignedUrlAsync(string fileUrlOrKey, TimeSpan? expiry = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Authorized direct browser download, with a signed attachment disposition. No backend buffering.</summary>
+    Task<string> GetPresignedDownloadUrlAsync(string fileUrlOrKey, string filename, TimeSpan? expiry = null, CancellationToken cancellationToken = default);
 }

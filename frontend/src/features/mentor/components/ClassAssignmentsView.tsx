@@ -51,7 +51,9 @@ export function ClassAssignmentsView({
   const statusFilter =
     (searchParams.get("status") as AssignmentStatus | "") || "";
   const rawSession = searchParams.get("session");
-  const selectedSessionFilter: number | "" = rawSession ? Number(rawSession) : "";
+  const selectedSessionFilter: number | "" = rawSession
+    ? Number(rawSession)
+    : "";
   const page = searchParams.get("page") ? Number(searchParams.get("page")) : 1;
 
   const updateFilters = useCallback(
@@ -105,28 +107,66 @@ export function ClassAssignmentsView({
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
   // 1. Fetch Class Sessions for filtering
-  const { data: sessionsData } = useQuery({
-    queryKey: ["class-sessions", currentClass.id],
-    queryFn: () =>
-      sessionsApi.list({
-        classId: currentClass.id,
-        pageNumber: 1,
-        pageSize: 100,
-      }),
+  const [sessionOptionsPage, setSessionOptionsPage] = useState(1);
+  const [sessionOptionsClass, setSessionOptionsClass] = useState(
+    currentClass.id,
+  );
+  if (sessionOptionsClass !== currentClass.id) {
+    setSessionOptionsClass(currentClass.id);
+    setSessionOptionsPage(1);
+  }
+  const sessionOptions = useQuery({
+    queryKey: ["class-session-options", currentClass.id, sessionOptionsPage],
+    queryFn: ({ signal }) =>
+      sessionsApi.list(
+        {
+          classId: currentClass.id,
+          pageNumber: sessionOptionsPage,
+          pageSize: 20,
+        },
+        { signal },
+      ),
     enabled: !!currentClass.id,
+  });
+  const sessionsData = sessionOptions.data;
+  const validSessionId =
+    Number.isInteger(selectedSessionFilter) &&
+    Number(selectedSessionFilter) > 0;
+  const selectedSession = useQuery({
+    queryKey: [
+      "class-assignment-selected-session",
+      currentClass.id,
+      selectedSessionFilter,
+    ],
+    queryFn: ({ signal }) =>
+      sessionsApi.get(Number(selectedSessionFilter), { signal }),
+    enabled: validSessionId,
   });
 
   // Verify that if a session filter is present in URL, it belongs to this class
   useEffect(() => {
-    if (selectedSessionFilter && sessionsData?.items) {
-      const exists = sessionsData.items.some(
-        (s) => s.id === Number(selectedSessionFilter),
-      );
-      if (!exists) {
+    if (rawSession) {
+      const status = selectedSession.error
+        ? normalizeApiError(selectedSession.error).status
+        : undefined;
+      if (
+        !validSessionId ||
+        (selectedSession.data &&
+          selectedSession.data.classId !== currentClass.id) ||
+        status === 404 ||
+        status === 403
+      ) {
         updateFilters({ session: "", page: 1 });
       }
     }
-  }, [selectedSessionFilter, sessionsData, currentClass.id, updateFilters]);
+  }, [
+    rawSession,
+    validSessionId,
+    selectedSession.data,
+    selectedSession.error,
+    currentClass.id,
+    updateFilters,
+  ]);
 
   // 2. Fetch Assignments for this class
   const {
@@ -191,7 +231,9 @@ export function ClassAssignmentsView({
       void refetch();
       void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
     } catch (err) {
-      toast.error(normalizeApiError(err, "Failed to close assignment.").message);
+      toast.error(
+        normalizeApiError(err, "Failed to close assignment.").message,
+      );
     } finally {
       setActionLoadingId(null);
     }
@@ -246,8 +288,9 @@ export function ClassAssignmentsView({
           <h1 className="text-xl sm:text-2xl font-black text-ink tracking-tight mt-1">
             Class Assignments
           </h1>
-          <p className="text-xs text-ink-2 mt-0.5">
-            Manage exercises, track student submissions, and grade answers for this class.
+          <p className="text-xs text-ink-muted mt-0.5">
+            Manage exercises, track student submissions, and grade answers for
+            this class.
           </p>
         </div>
 
@@ -290,7 +333,7 @@ export function ClassAssignmentsView({
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
                   isSelected
                     ? "bg-surface text-ink shadow-xs"
-                    : "text-ink-2 hover:text-ink hover:bg-surface/50"
+                    : "text-ink-muted hover:text-ink hover:bg-surface/50"
                 }`}
               >
                 {tab.label}
@@ -300,19 +343,22 @@ export function ClassAssignmentsView({
         </div>
 
         {/* Right Search & Session Filter */}
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-60">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-3 pointer-events-none" />
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted pointer-events-none" />
             <input
               type="text"
               value={search}
-              onChange={(e) => updateFilters({ search: e.target.value, page: 1 })}
+              onChange={(e) =>
+                updateFilters({ search: e.target.value, page: 1 })
+              }
               placeholder="Search assignments…"
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-line bg-surface text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all"
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-line bg-surface text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all"
             />
           </div>
 
           <select
+            aria-label="Filter by session"
             value={selectedSessionFilter}
             onChange={(e) => {
               updateFilters({
@@ -320,15 +366,68 @@ export function ClassAssignmentsView({
                 page: 1,
               });
             }}
-            className="text-xs rounded-xl border border-line bg-surface py-1.5 px-3 text-ink-2 focus:outline-none focus:ring-1 focus:ring-brand-600 truncate max-w-[160px]"
+            className="text-xs rounded-xl border border-line bg-surface py-1.5 px-3 text-ink-muted focus:outline-none focus:ring-1 focus:ring-brand-600 truncate max-w-[160px]"
           >
             <option value="">All Sessions</option>
+            {selectedSession.data?.classId === currentClass.id &&
+              !sessionsData?.items.some(
+                (s) => s.id === selectedSession.data?.id,
+              ) && (
+                <option value={selectedSession.data.id}>
+                  Session #{selectedSession.data.id}:{" "}
+                  {selectedSession.data.title ||
+                    selectedSession.data.sessionDate}
+                </option>
+              )}
             {sessionsData?.items.map((s, idx) => (
               <option key={s.id} value={s.id}>
-                Session #{idx + 1}: {s.title || s.sessionDate}
+                Session #{(sessionOptionsPage - 1) * 20 + idx + 1}:{" "}
+                {s.title || s.sessionDate}
               </option>
             ))}
           </select>
+          {(sessionsData?.totalPages ?? 1) > 1 && (
+            <div className="flex items-center gap-2 text-xs text-ink-muted">
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label="Previous session options"
+                disabled={sessionOptionsPage <= 1 || sessionOptions.isFetching}
+                onClick={() => setSessionOptionsPage((p) => p - 1)}
+              >
+                Previous
+              </Button>
+              <span>
+                {sessionOptionsPage}/{sessionsData?.totalPages}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label="Next session options"
+                disabled={
+                  sessionOptionsPage >= (sessionsData?.totalPages ?? 1) ||
+                  sessionOptions.isFetching
+                }
+                onClick={() => setSessionOptionsPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          )}
+          {sessionOptions.isError && (
+            <ErrorState
+              error={normalizeApiError(sessionOptions.error)}
+              onRetry={() => void sessionOptions.refetch()}
+            />
+          )}
+          {selectedSession.isError &&
+            normalizeApiError(selectedSession.error).status !== 403 &&
+            normalizeApiError(selectedSession.error).status !== 404 && (
+              <ErrorState
+                error={normalizeApiError(selectedSession.error)}
+                onRetry={() => void selectedSession.refetch()}
+              />
+            )}
         </div>
       </div>
 
@@ -343,11 +442,11 @@ export function ClassAssignmentsView({
           />
         ) : assignments.length === 0 ? (
           <div className="p-12 text-center border border-dashed border-line rounded-2xl bg-surface-2/30 my-4">
-            <BookOpen className="h-10 w-10 text-ink-3 mx-auto mb-3" />
+            <BookOpen className="h-10 w-10 text-ink-muted mx-auto mb-3" />
             <h3 className="text-base font-bold text-ink">
               No assignments found
             </h3>
-            <p className="text-xs text-ink-2 mt-1 max-w-sm mx-auto">
+            <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
               {search || statusFilter || selectedSessionFilter
                 ? "Try adjusting your search query or selecting a different filter."
                 : "Create a quiz or import an interactive exercise from the library to get started."}
@@ -391,8 +490,8 @@ export function ClassAssignmentsView({
                       </span>
                       <StatusBadge status={assignment.status} />
                       {assignment.sessionId && (
-                        <span className="flex items-center gap-1 text-[11px] font-semibold text-ink-2 bg-surface-2 px-2 py-0.5 rounded border border-line">
-                          <Calendar className="h-3 w-3 text-ink-3" />
+                        <span className="flex items-center gap-1 text-[11px] font-semibold text-ink-muted bg-surface-2 px-2 py-0.5 rounded border border-line">
+                          <Calendar className="h-3 w-3 text-ink-muted" />
                           {assignment.sessionTitle ||
                             `Session #${assignment.sessionId}`}
                         </span>
@@ -403,10 +502,10 @@ export function ClassAssignmentsView({
                       {assignment.title}
                     </h2>
 
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-ink-2">
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted">
                       <span className="flex items-center gap-1">
                         <Clock
-                          className={`h-3.5 w-3.5 ${isPastDue ? "text-red-600" : "text-ink-3"}`}
+                          className={`h-3.5 w-3.5 ${isPastDue ? "text-red-600" : "text-ink-muted"}`}
                         />
                         <span
                           className={
@@ -423,7 +522,7 @@ export function ClassAssignmentsView({
                       </span>
 
                       <span className="flex items-center gap-1 font-medium">
-                        <FileCheck className="h-3.5 w-3.5 text-ink-3" />
+                        <FileCheck className="h-3.5 w-3.5 text-ink-muted" />
                         Max score: {assignment.maxScore} pts
                       </span>
 
@@ -475,7 +574,8 @@ export function ClassAssignmentsView({
                           )
                         }
                       >
-                        View Submissions {submissionCount > 0 ? `(${submissionCount})` : ""}
+                        View Submissions{" "}
+                        {submissionCount > 0 ? `(${submissionCount})` : ""}
                       </Button>
                     )}
 
@@ -485,7 +585,7 @@ export function ClassAssignmentsView({
                       title="Preview as Student"
                       aria-label={`Preview ${assignment.title} as Student`}
                       onClick={() => setPreviewAssignment(assignment)}
-                      className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-2 hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                      className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                     >
                       <Eye className="h-4 w-4" />
                     </button>
@@ -502,7 +602,7 @@ export function ClassAssignmentsView({
                               : assignment.id,
                           )
                         }
-                        className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-2 hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                        className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                       >
                         <MoreVertical className="h-4 w-4" />
                       </button>
@@ -537,7 +637,7 @@ export function ClassAssignmentsView({
                                 }}
                                 className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
                               >
-                                <Clock className="h-3.5 w-3.5 text-ink-3" />
+                                <Clock className="h-3.5 w-3.5 text-ink-muted" />
                                 Edit Deadline
                               </button>
                               <button
@@ -548,7 +648,7 @@ export function ClassAssignmentsView({
                                 }}
                                 className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
                               >
-                                <Lock className="h-3.5 w-3.5 text-ink-3" />
+                                <Lock className="h-3.5 w-3.5 text-ink-muted" />
                                 Close Assignment
                               </button>
                             </>
@@ -563,7 +663,7 @@ export function ClassAssignmentsView({
                               }}
                               className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
                             >
-                              <RotateCcw className="h-3.5 w-3.5 text-ink-3" />
+                              <RotateCcw className="h-3.5 w-3.5 text-ink-muted" />
                               Reopen
                             </button>
                           )}
@@ -577,7 +677,7 @@ export function ClassAssignmentsView({
                             disabled={actionLoadingId === assignment.id}
                             className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
                           >
-                            <Bookmark className="h-3.5 w-3.5 text-ink-3" />
+                            <Bookmark className="h-3.5 w-3.5 text-ink-muted" />
                             Save as Template
                           </button>
 

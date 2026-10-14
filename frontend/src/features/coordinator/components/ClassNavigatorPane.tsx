@@ -23,8 +23,8 @@ const STATUS_DOT: Record<string, string> = {
 const STATUS_PILL: Record<string, string> = {
   Upcoming: "bg-blue-50 text-blue-700",
   InProgress: "bg-emerald-50 text-emerald-700",
-  Completed: "bg-slate-100 text-slate-500",
-  Archived: "bg-slate-100 text-slate-400",
+  Completed: "bg-slate-100 text-slate-600",
+  Archived: "bg-slate-100 text-slate-600",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -70,7 +70,7 @@ function ClassNavItem({
     >
       {/* Selected indicator bar */}
       {isSelected && (
-        <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-brand-500" />
+        <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-brand-700" />
       )}
 
       <div className="flex items-start gap-3">
@@ -129,7 +129,7 @@ function ClassNavItem({
               title={item.mentorName || "No mentor"}
               className={cn(
                 "truncate text-[11px]",
-                hasMentor ? "text-ink-subtle" : "italic text-ink-muted/70",
+                hasMentor ? "text-ink-muted" : "italic text-ink-muted",
               )}
             >
               {item.mentorName || "No mentor"}
@@ -142,7 +142,7 @@ function ClassNavItem({
                   aria-label="Setup incomplete"
                 />
               )}
-              <span className="text-[11px] font-semibold text-ink-dark">
+              <span className="text-[11px] font-semibold text-ink">
                 {item.activeEnrollmentsCount}/{item.capacity}
               </span>
             </div>
@@ -158,7 +158,7 @@ function ClassNavItem({
                     ? "bg-red-400"
                     : enrollPct >= 60
                       ? "bg-amber-400"
-                      : "bg-brand-400",
+                      : "bg-brand-600",
                 )}
                 style={{ width: `${enrollPct}%` }}
               />
@@ -349,7 +349,7 @@ export default function ClassNavigatorPane({
             onChange={(e) => updateFilter("search", e.target.value)}
             aria-label="Search classes"
             placeholder="Search classes..."
-            className="h-8 w-full rounded-lg border border-line bg-white pl-8 pr-3 text-[12px] placeholder:text-ink-muted/50 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 transition-all"
+            className="h-8 w-full rounded-lg border border-line bg-white pl-8 pr-3 text-[12px] placeholder:text-ink-muted focus:border-brand-700 focus:outline-none focus:ring-1 focus:ring-brand-700 transition-all"
           />
         </div>
         <div className="flex gap-2">
@@ -357,7 +357,7 @@ export default function ClassNavigatorPane({
             value={courseFilter}
             onChange={(e) => updateFilter("courseId", e.target.value)}
             aria-label="Filter classes by course"
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2 text-[11px] text-ink-dark focus:border-brand-500 focus:outline-none"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2 text-[11px] text-ink focus:border-brand-700 focus:outline-none"
           >
             <option value="">All courses</option>
             {courseFilter &&
@@ -374,7 +374,7 @@ export default function ClassNavigatorPane({
             value={statusFilter}
             onChange={(e) => updateFilter("status", e.target.value)}
             aria-label="Filter classes by status"
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2 text-[11px] text-ink-dark focus:border-brand-500 focus:outline-none"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2 text-[11px] text-ink focus:border-brand-700 focus:outline-none"
           >
             <option value="">All status</option>
             <option value="Upcoming">Upcoming</option>

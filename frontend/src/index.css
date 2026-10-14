@@ -36,7 +36,7 @@
   --popover: var(--surface);
   --popover-foreground: var(--ink);
   --primary: var(--orange-600);
-  --primary-foreground: #ffffff;
+  --primary-foreground: var(--ink);
   --secondary: var(--blue-50);
   --secondary-foreground: var(--blue-900);
   --muted: var(--surface-2);

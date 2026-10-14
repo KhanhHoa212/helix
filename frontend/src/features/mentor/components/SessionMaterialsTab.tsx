@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { FileText, Plus, Unlink, ExternalLink, Search } from "lucide-react";
-import { Button, Toast } from "@/components/ui";
+import { Button, Modal, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
@@ -245,102 +245,88 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
         />
       )}
       {showAttachModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Attach Class Material
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Select a material from this class to link to the session.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAttachModal(false)}
-                aria-label="Close material picker"
-                className="text-slate-400 hover:text-slate-600"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-3 border-b border-slate-100 bg-slate-50">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={pickerSearch}
-                  onChange={(e) => {
-                    setPickerSearch(e.target.value);
-                    setPickerPage(1);
-                  }}
-                  maxLength={255}
-                  aria-label="Search class materials"
-                  placeholder="Search materials..."
-                  className="w-full text-xs pl-8 pr-3 py-1.5 rounded-md border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="max-h-72 overflow-y-auto p-3 divide-y divide-slate-100">
-              {classMaterials.loading ? (
-                <SkeletonState />
-              ) : classMaterials.error ? (
-                <ErrorState
-                  error={classMaterials.error}
-                  onRetry={classMaterials.reload}
-                />
-              ) : availableToAttach.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-6">
-                  No additional materials available to attach.
-                </p>
-              ) : (
-                availableToAttach.map((mat) => (
-                  <div
-                    key={mat.id}
-                    className="py-2.5 flex items-center justify-between gap-3"
-                  >
-                    <div>
-                      <div className="text-xs font-semibold text-slate-800">
-                        {mat.title}
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {mat.skillAreaName} • {mat.fileType}
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      onClick={() => handleAttach(mat.id)}
-                      disabled={busy}
-                      className="text-xs"
-                    >
-                      Attach
-                    </Button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {classMaterials.data && (
-              <Pagination
-                page={pickerPage}
-                pageSize={DEFAULT_PAGE_SIZE}
-                totalPages={classMaterials.data.totalPages}
-                totalCount={classMaterials.data.totalCount}
-                disabled={classMaterials.loading || classMaterials.refreshing}
-                onChange={setPickerPage}
-                hideOnSinglePage
+        <Modal
+          open={showAttachModal}
+          title="Attach Class Material"
+          description="Select a material from this class to link to the session."
+          size="sm"
+          onClose={() => setShowAttachModal(false)}
+          contentClassName="p-0"
+        >
+          <div className="p-3 border-b border-slate-100 bg-slate-50">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={pickerSearch}
+                onChange={(e) => {
+                  setPickerSearch(e.target.value);
+                  setPickerPage(1);
+                }}
+                maxLength={255}
+                aria-label="Search class materials"
+                placeholder="Search materials..."
+                className="h-10 w-full text-base md:text-sm placeholder:text-ink-muted pl-8 pr-3 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
               />
-            )}
-            <div className="p-3 border-t border-slate-100 flex justify-end bg-slate-50">
-              <Button variant="ghost" onClick={() => setShowAttachModal(false)}>
-                Close
-              </Button>
             </div>
           </div>
-        </div>
+
+          <div className="max-h-[50dvh] overflow-y-auto p-3 divide-y divide-slate-100 min-h-0">
+            {classMaterials.loading ? (
+              <SkeletonState />
+            ) : classMaterials.error ? (
+              <ErrorState
+                error={classMaterials.error}
+                onRetry={classMaterials.reload}
+              />
+            ) : availableToAttach.length === 0 ? (
+              <p className="text-xs text-slate-500 text-center py-6">
+                No additional materials available to attach.
+              </p>
+            ) : (
+              availableToAttach.map((mat) => (
+                <div
+                  key={mat.id}
+                  className="py-2.5 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800">
+                      {mat.title}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {mat.skillAreaName} • {mat.fileType}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => handleAttach(mat.id)}
+                    disabled={busy}
+                    className="text-xs"
+                  >
+                    Attach
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+
+          {classMaterials.data && (
+            <Pagination
+              page={pickerPage}
+              pageSize={DEFAULT_PAGE_SIZE}
+              totalPages={classMaterials.data.totalPages}
+              totalCount={classMaterials.data.totalCount}
+              disabled={classMaterials.loading || classMaterials.refreshing}
+              onChange={setPickerPage}
+              hideOnSinglePage
+            />
+          )}
+          <div className="p-3 border-t border-slate-100 flex justify-end bg-slate-50">
+            <Button variant="ghost" onClick={() => setShowAttachModal(false)}>
+              Close
+            </Button>
+          </div>
+        </Modal>
       )}
 
       {/* Detach Confirm Dialog */}

@@ -29,7 +29,7 @@ const buttonBaseClasses =
   "inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[5px] border border-solid border-transparent px-4 py-[9px] text-[14px] font-[760] no-underline transition-[background,border-color,transform,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:enabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-[0.48]";
 const buttonVariantClasses: Record<string, string> = {
   primary:
-    "border-accent-600 bg-accent-600 text-white shadow-[0_2px_0_rgba(157,67,17,0.14)] hover:enabled:border-accent-700 hover:enabled:bg-accent-700",
+    "border-accent-600 bg-accent-600 text-primary-foreground shadow-[0_2px_0_rgba(157,67,17,0.14)] hover:enabled:border-accent-500 hover:enabled:bg-accent-500",
   secondary: "border-brand-700 bg-white text-brand-800 hover:bg-brand-50",
   outline: "border-line-dark bg-white text-brand-800 hover:bg-brand-50",
   ghost:
@@ -679,6 +679,7 @@ interface ModalProps {
   presentation?: "dialog" | "sheet";
   hideHeader?: boolean;
   contentClassName?: string;
+  closeOnBackdrop?: boolean;
 }
 
 export function Modal({
@@ -692,6 +693,7 @@ export function Modal({
   presentation = "dialog",
   hideHeader = false,
   contentClassName,
+  closeOnBackdrop = true,
 }: ModalProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -762,7 +764,9 @@ export function Modal({
           : "grid place-items-center p-4 md:p-6",
       )}
       role="presentation"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
+      onMouseDown={(e) =>
+        closeOnBackdrop && e.target === e.currentTarget && onClose?.()
+      }
     >
       <div
         ref={dialogRef}

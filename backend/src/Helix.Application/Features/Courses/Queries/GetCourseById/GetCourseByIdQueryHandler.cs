@@ -53,19 +53,29 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
                 UpcomingSessionsCount = course.Classes.Sum(classEntity =>
                     classEntity.Sessions.Count(session => session.Status == SessionStatus.Upcoming)),
                 OperationalClassesCount = course.Classes.Count(classEntity =>
-                    classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress),
+                    course.Status == CourseStatus.Active
+                    && (course.Program.Status == ProgramStatus.Active || course.Program.Status == ProgramStatus.Draft)
+                    && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)),
                 AssignedMentorsCount = course.Classes.Count(classEntity =>
-                    (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
+                    course.Status == CourseStatus.Active
+                    && (course.Program.Status == ProgramStatus.Active || course.Program.Status == ProgramStatus.Draft)
+                    && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
                     && classEntity.MentorId != null),
                 ScheduledClassesCount = course.Classes.Count(classEntity =>
-                    (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
-                    && (classEntity.SchedulePattern != null || classEntity.ScheduleSlots != null)),
+                    course.Status == CourseStatus.Active
+                    && (course.Program.Status == ProgramStatus.Active || course.Program.Status == ProgramStatus.Draft)
+                    && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
+                    && (!string.IsNullOrWhiteSpace(classEntity.SchedulePattern) || classEntity.ScheduleSlots != null)),
                 ClassesMissingMentorCount = course.Classes.Count(classEntity =>
-                    (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
+                    course.Status == CourseStatus.Active
+                    && (course.Program.Status == ProgramStatus.Active || course.Program.Status == ProgramStatus.Draft)
+                    && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
                     && classEntity.MentorId == null),
                 ClassesMissingScheduleCount = course.Classes.Count(classEntity =>
-                    (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
-                    && classEntity.SchedulePattern == null
+                    course.Status == CourseStatus.Active
+                    && (course.Program.Status == ProgramStatus.Active || course.Program.Status == ProgramStatus.Draft)
+                    && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
+                    && string.IsNullOrWhiteSpace(classEntity.SchedulePattern)
                     && classEntity.ScheduleSlots == null)
             })
             .SingleOrDefaultAsync(cancellationToken);
@@ -82,6 +92,7 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
                 ? 0
                 : classEntity.Status == ClassStatus.Upcoming ? 1 : 2)
             .ThenBy(classEntity => classEntity.Name)
+            .ThenBy(classEntity => classEntity.Id)
             .Take(ClassPreviewLimit)
             .Select(classEntity => new
             {
@@ -143,17 +154,20 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
         var readinessIssues = await _context.Classes
             .AsNoTracking()
             .Where(classEntity => classEntity.CourseId == request.Id
+                && course.Status == CourseStatus.Active
+                && (course.ProgramStatus == ProgramStatus.Active || course.ProgramStatus == ProgramStatus.Draft)
                 && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
                 && (classEntity.MentorId == null
-                    || (classEntity.SchedulePattern == null && classEntity.ScheduleSlots == null)))
+                    || (string.IsNullOrWhiteSpace(classEntity.SchedulePattern) && classEntity.ScheduleSlots == null)))
             .OrderBy(classEntity => classEntity.Status == ClassStatus.InProgress ? 0 : 1)
             .ThenBy(classEntity => classEntity.Name)
+            .ThenBy(classEntity => classEntity.Id)
             .Take(ReadinessIssuePreviewLimit)
             .Select(classEntity => new CourseReadinessIssueDto(
                 classEntity.Id,
                 classEntity.Name,
                 classEntity.MentorId == null,
-                classEntity.SchedulePattern == null && classEntity.ScheduleSlots == null))
+                string.IsNullOrWhiteSpace(classEntity.SchedulePattern) && classEntity.ScheduleSlots == null))
             .ToListAsync(cancellationToken);
 
         return new CourseDetailDto(

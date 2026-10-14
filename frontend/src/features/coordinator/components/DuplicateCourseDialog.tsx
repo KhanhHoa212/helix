@@ -4,7 +4,7 @@ import { Check, Copy, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Field, InlineNotice, Modal } from "@/components/ui";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
-import { programsApi } from "@/features/coordinator/api/programsApi";
+import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import type {
   Course,
@@ -12,7 +12,6 @@ import type {
   DuplicateCourseResult,
 } from "@/features/coordinator/types";
 import { normalizeApiError } from "@/shared/api/apiError";
-import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 
 type DuplicateSource = Course | CourseDetail;
 
@@ -52,16 +51,8 @@ function DuplicateCourseDialogContent({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const programs = useApiResource(
-    (signal) => programsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
-    [],
-    {
-      queryKey: coordinatorQueryKeys.programs.list([
-        "duplicate-course-options",
-      ]),
-    },
-  );
-  const programOptions = pageItems(programs.data);
+  const programs = useProgramOptions();
+  const programOptions = programs.data ?? [];
   const targetProgram = programOptions.find(
     (program) => program.id === Number(targetProgramId),
   );
@@ -150,6 +141,13 @@ function DuplicateCourseDialogContent({
       {programs.error ? (
         <InlineNotice tone="danger" title="Programs could not be loaded">
           {programs.error.message}
+          <button
+            type="button"
+            onClick={programs.reload}
+            className="ml-2 underline"
+          >
+            Try again
+          </button>
         </InlineNotice>
       ) : null}
 

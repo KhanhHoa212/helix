@@ -203,10 +203,12 @@ try {
             id: 1,
             programId: 1,
             programName: "Test Program",
+            programStatus: "Active",
             name: "English",
             status: "Active",
             level: "Beginner",
             classesCount: 1,
+            classes: [classItem],
             readinessIssues: [],
             operationalClassesCount: 1,
             classesMissingMentorCount: 0,
@@ -371,6 +373,12 @@ try {
 
     role = "Coordinator";
     await page.goto(`${origin}/coordinator/courses/1`);
+    await page.locator('[data-testid="course-inspector"]:visible').waitFor();
+    assert.equal(
+      await page.locator('[data-testid="course-inspector"]').count(),
+      1,
+      "Attendance policy must have one inspector/editor across breakpoints",
+    );
     await page
       .getByRole("button", { name: "Edit absence limit", exact: true })
       .click();

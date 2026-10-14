@@ -53,19 +53,11 @@ function getIssueIcon(section: string, deliveryStarted: boolean) {
   }
 }
 
-function getIssueIconStyle(section: string, deliveryStarted: boolean) {
+function getIssueIconStyle(_section: string, deliveryStarted: boolean) {
   if (deliveryStarted) {
     return "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80";
   }
-  switch (section) {
-    case "mentor":
-      return "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200/80";
-    case "schedule":
-      return "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200/80";
-    case "period":
-    default:
-      return "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80";
-  }
+  return "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80";
 }
 
 function QueueSkeleton() {
@@ -315,7 +307,8 @@ export function OverviewActionCenter({
                               {getIssueIcon(action.section, deliveryStarted)}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                              {/* Line 1: Class + Course + Program Context */}
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <Link
                                   to={coordinatorRoutes.class(item.classId)}
                                   state={origin}
@@ -329,22 +322,7 @@ export function OverviewActionCenter({
                                 >
                                   ·
                                 </span>
-                                <h3 className="text-[13px] font-semibold text-slate-800">
-                                  {title}
-                                </h3>
-                                {deliveryStarted && (
-                                  <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-200/70">
-                                    Delivery started
-                                  </span>
-                                )}
-                                {additionalGaps.length > 0 && (
-                                  <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200/70">
-                                    Also missing {additionalGaps.join(" and ")}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">
-                                <span className="font-medium text-slate-700">
+                                <span className="text-xs font-semibold text-slate-800">
                                   {item.courseName}
                                 </span>
                                 <span
@@ -353,9 +331,42 @@ export function OverviewActionCenter({
                                 >
                                   ·
                                 </span>
-                                <span className="text-slate-400">
+                                <span className="text-xs text-slate-400">
                                   {item.programName}
                                 </span>
+                              </div>
+
+                              {/* Line 2: Actionable Problem & Secondary Notes */}
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                                <h3
+                                  className={cn(
+                                    "font-semibold",
+                                    deliveryStarted
+                                      ? "text-rose-700"
+                                      : "text-slate-900",
+                                  )}
+                                >
+                                  {title}
+                                </h3>
+                                {deliveryStarted && (
+                                  <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-200/70">
+                                    Delivery started
+                                  </span>
+                                )}
+                                {additionalGaps.length > 0 && (
+                                  <>
+                                    <span
+                                      className="text-slate-300"
+                                      aria-hidden="true"
+                                    >
+                                      ·
+                                    </span>
+                                    <span className="text-slate-500">
+                                      Also missing{" "}
+                                      {additionalGaps.join(" and ")}
+                                    </span>
+                                  </>
+                                )}
                                 {issueFilter === "Schedule" &&
                                   action.section === "period" && (
                                     <>
@@ -370,7 +381,7 @@ export function OverviewActionCenter({
                                       </span>
                                     </>
                                   )}
-                              </p>
+                              </div>
                             </div>
                           </div>
                           <Link

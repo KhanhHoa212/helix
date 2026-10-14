@@ -26,6 +26,7 @@
     "test:e2e": "node scripts/browser-audit.mjs",
     "test:imports": "node scripts/student-import-audit.mjs",
     "test:coordinator": "node scripts/coordinator-workspace-audit.mjs",
+    "test:programs": "node scripts/program-workspace.browser.mjs",
     "test:dashboard:unit": "node --experimental-strip-types --test scripts/dashboard-preview.unit.test.mjs",
     "test:dashboard:browser": "node scripts/dashboard-preview.browser.mjs",
     "test:action-center:unit": "node --experimental-strip-types --test scripts/action-center.unit.test.mjs",

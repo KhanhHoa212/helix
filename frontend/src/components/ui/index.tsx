@@ -101,13 +101,7 @@ type IconComponent = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
 type Tone = "success" | "warning" | "danger" | "info" | "neutral";
 
 interface ButtonClassNameOptions {
-  variant?:
-    | "primary"
-    | "secondary"
-    | "outline"
-    | "ghost"
-    | "light"
-    | "danger";
+  variant?: "primary" | "secondary" | "outline" | "ghost" | "light" | "danger";
   size?: "sm" | "md" | "lg";
   className?: string;
 }
@@ -127,13 +121,7 @@ export function buttonClassName({
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
-  variant?:
-    | "primary"
-    | "secondary"
-    | "outline"
-    | "ghost"
-    | "light"
-    | "danger";
+  variant?: "primary" | "secondary" | "outline" | "ghost" | "light" | "danger";
   size?: "sm" | "md" | "lg";
   icon?: IconComponent | null;
   isLoading?: boolean;
@@ -161,7 +149,9 @@ export function Button({
       {...props}
       disabled={isLoading || props.disabled}
     >
-      {isLoading ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : null}
+      {isLoading ? (
+        <Loader2 size={17} className="animate-spin" aria-hidden="true" />
+      ) : null}
       {!isLoading && Icon ? <Icon size={17} aria-hidden="true" /> : null}
       {!isLoading && leadingIcon ? leadingIcon : null}
       <span>{children}</span>
@@ -685,6 +675,9 @@ interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
+  presentation?: "dialog" | "sheet";
+  hideHeader?: boolean;
+  contentClassName?: string;
 }
 
 export function Modal({
@@ -695,8 +688,13 @@ export function Modal({
   children,
   footer,
   size = "md",
+  presentation = "dialog",
+  hideHeader = false,
+  contentClassName,
 }: ModalProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingId = useId();
+  const descriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -710,6 +708,12 @@ export function Modal({
     document.body.style.overflow = "hidden";
     const handler = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (
+          document.querySelector(
+            `[role="menu"][data-dialog-owner="${headingId}"]`,
+          )
+        )
+          return;
         event.preventDefault();
         onCloseRef.current?.();
         return;
@@ -719,6 +723,9 @@ export function Modal({
         ...(dialogRef.current?.querySelectorAll<HTMLElement>(
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
         ) ?? []),
+        ...document.querySelectorAll<HTMLElement>(
+          `[role="menu"][data-dialog-owner="${headingId}"] button:not(:disabled)`,
+        ),
       ];
       if (!focusable.length) {
         event.preventDefault();
@@ -743,51 +750,67 @@ export function Modal({
       document.body.style.overflow = previousOverflow;
       returnFocusRef.current?.focus?.();
     };
-  }, [open]);
+  }, [open, headingId]);
   if (!open) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] grid place-items-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm md:p-6"
+      className={cn(
+        "fixed inset-0 z-[9999] overflow-y-auto bg-slate-950/60 backdrop-blur-sm",
+        presentation === "sheet"
+          ? "flex items-end justify-center p-0 sm:p-4"
+          : "grid place-items-center p-4 md:p-6",
+      )}
       role="presentation"
       onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
     >
       <div
         ref={dialogRef}
-        className={`my-auto max-h-[min(840px,calc(100vh-48px))] overflow-auto rounded-xl bg-white shadow-2xl border border-line ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`}
+        className={cn(
+          "overflow-auto bg-white shadow-2xl border border-line",
+          presentation === "sheet"
+            ? "max-h-[90dvh] w-full max-w-[580px] rounded-t-2xl sm:rounded-2xl"
+            : `my-auto max-h-[min(840px,calc(100vh-48px))] rounded-xl ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`,
+        )}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
-        aria-describedby={description ? "modal-description" : undefined}
+        aria-labelledby={headingId}
+        aria-describedby={description ? descriptionId : undefined}
       >
-        <div className="sticky top-0 z-[2] flex items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm">
-          <div>
-            <h2
-              className="m-0 text-[20px] font-bold text-ink"
-              id="modal-title"
-              tabIndex={-1}
-              ref={headingRef}
-            >
-              {title}
-            </h2>
-            {description ? (
-              <p
-                className="mb-0 mt-1.5 text-[13px] text-ink-muted"
-                id="modal-description"
+        {hideHeader ? (
+          <h2 id={headingId} ref={headingRef} tabIndex={-1} className="sr-only">
+            {title}
+          </h2>
+        ) : (
+          <div className="sticky top-0 z-[2] flex items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm">
+            <div>
+              <h2
+                className="m-0 text-[20px] font-bold text-ink"
+                id={headingId}
+                tabIndex={-1}
+                ref={headingRef}
               >
-                {description}
-              </p>
-            ) : null}
+                {title}
+              </h2>
+              {description ? (
+                <p
+                  className="mb-0 mt-1.5 text-[13px] text-ink-muted"
+                  id={descriptionId}
+                >
+                  {description}
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="inline-grid h-[38px] w-[38px] place-items-center rounded-sm border border-transparent bg-transparent p-0 text-ink-muted hover:bg-brand-50 hover:text-brand-800"
+              onClick={onClose}
+              aria-label="Close dialog"
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
           </div>
-          <button
-            type="button"
-            className="inline-grid h-[38px] w-[38px] place-items-center rounded-sm border border-transparent bg-transparent p-0 text-ink-muted hover:bg-brand-50 hover:text-brand-800"
-            onClick={onClose}
-            aria-label="Close dialog"
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="p-[22px]">{children}</div>
+        )}
+        <div className={cn("p-[22px]", contentClassName)}>{children}</div>
         {footer ? (
           <div className="sticky bottom-0 flex justify-end gap-[9px] rounded-b-xl border-t border-solid border-line bg-white px-[22px] py-[15px]">
             {footer}
@@ -917,19 +940,21 @@ export function Field({
   required = false,
   error = "",
   hint = "",
+  className = "",
   children,
 }: {
   label: ReactNode;
   required?: boolean;
   error?: string;
   hint?: string;
+  className?: string;
   children: ReactNode;
 }) {
   const labelId = useId();
   const messageId = useId();
   const hasMessage = Boolean(error || hint);
   return (
-    <div className="grid min-w-0 gap-[7px]">
+    <div className={cn("grid min-w-0 gap-[7px]", className)}>
       <span id={labelId} className="text-[13px] font-[720] text-ink">
         {label}
         {required ? (
@@ -1110,7 +1135,10 @@ export function Card({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("rounded-xl border border-line bg-white p-6 shadow-sm", className)}
+      className={cn(
+        "rounded-xl border border-line bg-white p-6 shadow-sm",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -1120,19 +1148,30 @@ export function Card({
 
 export const Input = React.forwardRef<
   HTMLInputElement,
-  React.InputHTMLAttributes<HTMLInputElement> & { label?: string; error?: string }
+  React.InputHTMLAttributes<HTMLInputElement> & {
+    label?: string;
+    error?: string;
+  }
 >(function Input({ label, error, id, className = "", ...props }, ref) {
   return (
     <label className="grid w-full gap-1.5 text-left">
-      {label ? <span className="text-[13px] font-semibold text-ink">{label}</span> : null}
+      {label ? (
+        <span className="text-[13px] font-semibold text-ink">{label}</span>
+      ) : null}
       <input
         ref={ref}
         id={id}
-        className={cn(fieldControlClassName, error && "border-[var(--red-700)]", className)}
+        className={cn(
+          fieldControlClassName,
+          error && "border-[var(--red-700)]",
+          className,
+        )}
         aria-invalid={error ? true : undefined}
         {...props}
       />
-      {error ? <span className="text-xs text-[var(--red-700)]">{error}</span> : null}
+      {error ? (
+        <span className="text-xs text-[var(--red-700)]">{error}</span>
+      ) : null}
     </label>
   );
 });

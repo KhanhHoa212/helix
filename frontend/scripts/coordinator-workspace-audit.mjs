@@ -211,7 +211,9 @@ async function open(routePath) {
               missingSchedule: true,
             },
           ],
-          classes: [],
+          classes: [...classes.values()].filter(
+            (item) => item.courseId === course.id,
+          ),
         },
       });
     if (endpoint === "/api/classes" && req.method() === "GET") {
@@ -506,11 +508,21 @@ try {
     "Editing a Class with an assigned mentor is not blocked by the disabled mentor-options query",
   );
 
-  const coursePage = await open("/coordinator/courses/2#classes");
+  const courseOrigin =
+    "/coordinator/courses/2?programId=1&search=Foundation&status=Active#classes";
+  const coursePage = await open(courseOrigin);
   await coursePage
-    .getByRole("link", { name: "Class 2 has no mentor", exact: true })
+    .locator('[data-testid="course-inspector"]')
+    .getByRole("link", { name: "Class 2", exact: true })
     .click();
-  await coursePage.waitForURL("**/classes/2/mentor?courseId=2");
+  await coursePage.waitForURL("**/classes/2?courseId=2");
+  await coursePage
+    .getByRole("navigation", { name: "Class workspace" })
+    .getByRole("button", { name: "Setup", exact: true })
+    .click();
+  await coursePage
+    .getByRole("button", { name: "Assign mentor", exact: true })
+    .click();
   await coursePage.getByRole("dialog", { name: "Assign mentor" }).waitFor();
   await coursePage
     .getByRole("dialog")
@@ -519,15 +531,18 @@ try {
   await coursePage
     .getByRole("link", { name: "Back to course", exact: true })
     .click();
-  await coursePage.waitForURL("**/courses/2#classes");
+  await coursePage.waitForURL(origin + courseOrigin);
+  await coursePage
+    .locator('[data-testid="course-inspector"]')
+    .getByRole("heading", { name: "Foundation", exact: true })
+    .waitFor();
   assert.ok(
     requests.some(
-      (req) =>
-        req.includes("courseId=2") && req.includes("notStartedOnly=true"),
+      (req) => req.includes("/api/classes?") && req.includes("courseId=2"),
     ),
   );
   checks.push(
-    "Course issue handoff scopes the Class directory and remembers the exact Course section for return",
+    "Course Inspector opens Class setup, scopes the directory and retains Program/search/status/section when returning",
   );
 
   await page.goto(origin + "/coordinator/classes?programId=1");

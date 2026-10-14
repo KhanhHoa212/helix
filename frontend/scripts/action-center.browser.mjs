@@ -725,6 +725,7 @@ try {
   const sessionAction = agenda.getByRole("link", {
     name: "View sessions for Academic Writing A1",
   });
+  await agendaPage.bringToFront();
   for (const action of [sessionAction, meeting]) {
     const size = await action.boundingBox();
     assert.equal(
@@ -737,12 +738,39 @@ try {
       setupSize.height,
       "Agenda actions must share the Action Center height",
     );
-    await action.hover();
-    await agendaPage.waitForFunction(
-      (element) =>
-        getComputedStyle(element).backgroundColor === "rgb(240, 249, 255)",
-      await action.elementHandle(),
+    // Settle the scroll before positioning the pointer. Other audit pages and
+    // viewport changes must not turn a CSS check into a background-tab timeout.
+    await action.evaluate((element) =>
+      element.scrollIntoView({ behavior: "instant", block: "center" }),
     );
+    await action.hover();
+    await agendaPage
+      .waitForFunction(
+        (element) =>
+          element.matches(":hover") &&
+          getComputedStyle(element).backgroundColor === "rgb(240, 249, 255)",
+        await action.elementHandle(),
+      )
+      .catch(async (error) => {
+        console.error(
+          "Agenda hover diagnostics",
+          await action.evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return {
+              classes: element.className,
+              hover: element.matches(":hover"),
+              background: style.backgroundColor,
+              visibility: document.visibilityState,
+              hit: document.elementFromPoint(
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2,
+              )?.outerHTML,
+            };
+          }),
+        );
+        throw error;
+      });
     await action.evaluate(async (element) => {
       await Promise.all(
         element.getAnimations().map((animation) => animation.finished),

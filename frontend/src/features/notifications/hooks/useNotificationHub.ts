@@ -1,47 +1,22 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  HubConnection,
-  HubConnectionBuilder,
-  LogLevel,
-  HubConnectionState,
-} from "@microsoft/signalr";
+import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getAccessToken } from "@/shared/api/client";
-import type { NotificationItem } from "../types";
+import type { NotificationItem } from "@/features/notifications/types";
 
 export function useNotificationHub() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const connectionRef = useRef<HubConnection | null>(null);
+  const userId = user?.id;
 
-  useEffect(() => {
-    if (!user) {
-      if (connectionRef.current) {
-        connectionRef.current.stop();
-        connectionRef.current = null;
-      }
-      return;
-    }
-
-    const connection = new HubConnectionBuilder()
-      .withUrl("/hubs/notifications", {
-        accessTokenFactory: () => getAccessToken() || "",
-      })
-      .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
-      .configureLogging(LogLevel.Warning)
-      .build();
-
-    connectionRef.current = connection;
-
-    connection.on("ReceiveNotification", (notification: NotificationItem) => {
-      // Invalidate queries to instantly update unread badge and notification list
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
-
-      // Trigger instant interactive toast notification
+  // Read the latest router callback without restarting the socket on navigation.
+  const receiveNotification = useEffectEvent(
+    (notification: NotificationItem) => {
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       toast.info(notification.title, {
         description: notification.content || undefined,
         action: notification.linkUrl
@@ -58,17 +33,37 @@ export function useNotificationHub() {
           : undefined,
         duration: 6000,
       });
+    },
+  );
+
+  useEffect(() => {
+    if (userId === undefined) return;
+    let disposed = false;
+
+    const connection = new HubConnectionBuilder()
+      .withUrl("/hubs/notifications", {
+        accessTokenFactory: () => getAccessToken() || "",
+      })
+      .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+      .configureLogging(LogLevel.Warning)
+      .build();
+
+    connection.on("ReceiveNotification", (notification: NotificationItem) => {
+      if (!disposed) receiveNotification(notification);
     });
 
     connection.start().catch((err) => {
-      console.warn("SignalR NotificationHub connection failed:", err);
+      if (!disposed)
+        console.warn("SignalR NotificationHub connection failed:", err);
     });
 
     return () => {
-      if (connection.state === HubConnectionState.Connected) {
-        connection.stop();
-      }
-      connectionRef.current = null;
+      disposed = true;
+      // stop() also cancels Connecting/Reconnecting. StrictMode can clean up
+      // before start() resolves; checking only Connected leaks that first socket.
+      void connection.stop().catch((error: unknown) => {
+        console.warn("SignalR NotificationHub cleanup failed:", error);
+      });
     };
-  }, [user, queryClient, navigate]);
+  }, [userId]);
 }

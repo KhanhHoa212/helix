@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Field, PageHeader } from "@/components/ui";
+import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
 import SourceCropPreview from "@/components/common/SourceCropPreview";
@@ -815,7 +816,7 @@ function Editor({
                   </div>
                 </details>
                 <Field label="Question">
-                  <textarea
+                  <AutoGrowTextarea
                     className={control}
                     rows={2}
                     maxLength={10000}
@@ -831,7 +832,7 @@ function Editor({
                     Passage / instructions (optional)
                   </summary>
                   <Field label="Passage / context / shared instructions">
-                    <textarea
+                    <AutoGrowTextarea
                       className={control}
                       rows={4}
                       maxLength={30000}
@@ -866,7 +867,7 @@ function Editor({
                       checked={question.acceptedAnswers[0] === option.id}
                       onChange={() => update({ acceptedAnswers: [option.id] })}
                     />
-                    <textarea
+                    <AutoGrowTextarea
                       aria-label={`Option text ${index + 1}`}
                       className={control}
                       value={option.text}
@@ -925,7 +926,7 @@ function Editor({
                     label="Accepted answers — one per line"
                     hint="Case and punctuation matter; add all accepted variants here."
                   >
-                    <textarea
+                    <AutoGrowTextarea
                       className={control}
                       rows={3}
                       value={question.acceptedAnswers.join("\n")}

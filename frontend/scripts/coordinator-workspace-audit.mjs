@@ -190,6 +190,15 @@ async function open(routePath) {
         : route.fulfill({ json: overview });
     if (endpoint === "/api/courses")
       return route.fulfill({ json: pageOf([course], url) });
+    if (endpoint === "/api/attendance/courses/2/policy")
+      return route.fulfill({
+        json: {
+          courseId: 2,
+          courseName: course.name,
+          maxAbsences: null,
+          updatedAt: null,
+        },
+      });
     if (endpoint === "/api/courses/2")
       return route.fulfill({
         json: {

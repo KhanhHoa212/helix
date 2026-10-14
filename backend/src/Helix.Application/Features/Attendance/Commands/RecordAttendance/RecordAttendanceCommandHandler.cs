@@ -29,12 +29,24 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
     public async Task<AttendanceDto> Handle(RecordAttendanceCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        if (actor.Role is not (UserRole.Mentor or UserRole.Admin))
+            throw new ForbiddenAccessException("Only the assigned mentor or an administrator may record attendance.");
+        AttendanceDto? result = null;
+        await _context.ExecuteAttendanceAsync(actor.Id, request.SessionId, request.StudentId,
+            async token => result = await RecordLockedAsync(request, token), cancellationToken);
+        return result ?? throw new InvalidOperationException("The attendance transaction did not execute.");
+    }
+
+    private async Task<AttendanceDto> RecordLockedAsync(RecordAttendanceCommand request, CancellationToken cancellationToken)
+    {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions.AsNoTracking()
             .Where(item => item.Id == request.SessionId)
             .Select(item => new
             {
                 item.ClassId,
                 item.SessionDate,
+                item.StartTime,
                 item.Status,
                 item.MentorId
             })
@@ -56,23 +68,23 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
             throw new ConflictException("Attendance cannot be recorded for a cancelled session.");
         }
 
-        var student = await _context.Enrollments.AsNoTracking()
-            .Where(item => item.ClassId == session.ClassId && item.StudentId == request.StudentId
-                && item.Status == EnrollmentStatus.Active)
-            .Select(item => new { item.Student.Id, item.Student.FullName })
+        var student = await AttendanceRoster.ForSession(_context, request.SessionId, session.ClassId,
+                session.SessionDate, session.StartTime)
+            .Where(item => item.Id == request.StudentId)
+            .Select(item => new { item.Id, item.FullName })
             .SingleOrDefaultAsync(cancellationToken);
         if (student is null)
         {
-            throw new ConflictException("The student is not actively enrolled in the session's class.");
+            throw new ConflictException("The student is not on this session's roster.");
         }
 
         var utcNow = DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc);
         var now = new DateTimeOffset(utcNow);
-        var attendanceWindowOpen = AttendanceWindow.IsOpen(session.SessionDate, utcNow);
+        var attendanceWindowOpen = AttendanceWindow.IsOpen(session.SessionDate, session.StartTime, utcNow);
         if (!isAdmin && !attendanceWindowOpen)
         {
             throw new ConflictException(
-                "Attendance can only be recorded or corrected on the session date.");
+                "Attendance opens at the session start time and closes at midnight (Vietnam time).");
         }
 
         var record = await _context.AttendanceRecords
@@ -80,6 +92,8 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
 
         if (record is null)
         {
+            if (request.ExpectedUpdatedAt.HasValue)
+                throw new ConflictException("Attendance no longer matches the loaded record. Refresh and try again.");
             record = new AttendanceRecord
             {
                 SessionId = request.SessionId,
@@ -106,14 +120,14 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
             record.Status = request.Status;
             record.Note = Normalize(request.Note);
             record.RecordedBy = actor.Id;
-            record.RecordedAt ??= now;
+            record.RecordedAt = now;
         }
 
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception)
+        catch (DbUpdateConcurrencyException exception)
         {
             throw new ConflictException("Attendance was updated by another request. Refresh and try again.", exception);
         }
@@ -122,7 +136,8 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
             record.Id, request.SessionId, request.StudentId, student.FullName,
             record.Status, record.Note, record.RecordedBy, record.RecordedAt,
             true, !isAdmin && (record.IsLocked || !attendanceWindowOpen),
-            record.UpdatedAt);
+            record.UpdatedAt, now, AttendanceWindow.EndsAt(session.SessionDate),
+            AttendanceWindow.StartsAt(session.SessionDate, session.StartTime));
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

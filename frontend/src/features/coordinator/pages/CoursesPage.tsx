@@ -37,6 +37,7 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import type {
   Course,
   CourseLevel,
@@ -69,6 +70,7 @@ const courseStatuses = [
 export default function CoursesPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const docked = useMediaQuery("(min-width: 1024px)");
   const [searchParams, setSearchParams] = useSearchParams();
   const initialProgramId = searchParams.get("programId") || "";
 
@@ -152,7 +154,9 @@ export default function CoursesPage() {
 
   const courses = pageItems(resource.data);
   const routeParams = useParams<{ courseId?: string }>();
-  const routeCourseId = routeParams.courseId ? Number(routeParams.courseId) : null;
+  const routeCourseId = routeParams.courseId
+    ? Number(routeParams.courseId)
+    : null;
   const validRouteId =
     routeCourseId && Number.isSafeInteger(routeCourseId) && routeCourseId > 0
       ? routeCourseId
@@ -165,8 +169,12 @@ export default function CoursesPage() {
 
   const currentRouteId = validRouteId ?? validParamId ?? null;
   const [prevRouteId, setPrevRouteId] = useState<number | null>(currentRouteId);
-  const [activeSelection, setActiveSelection] = useState<number | null>(currentRouteId);
-  const [isInspectorOpen, setIsInspectorOpen] = useState(Boolean(currentRouteId));
+  const [activeSelection, setActiveSelection] = useState<number | null>(
+    currentRouteId,
+  );
+  const [isInspectorOpen, setIsInspectorOpen] = useState(
+    Boolean(currentRouteId),
+  );
 
   if (prevRouteId !== currentRouteId) {
     setPrevRouteId(currentRouteId);
@@ -287,7 +295,8 @@ export default function CoursesPage() {
               Courses
             </h1>
             <p className="mt-1 text-[14px] text-ink-muted">
-              Explore courses across programs and inspect their delivery readiness.
+              Explore courses across programs and inspect their delivery
+              readiness.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -537,7 +546,9 @@ export default function CoursesPage() {
                             <span
                               className={cn(
                                 "text-[14.5px] font-bold leading-snug line-clamp-1 transition-colors",
-                                isSelected ? "text-brand-900" : "text-brand-950",
+                                isSelected
+                                  ? "text-brand-900"
+                                  : "text-brand-950",
                               )}
                             >
                               {course.name}
@@ -655,7 +666,7 @@ export default function CoursesPage() {
           </div>
 
           {/* Docked Inspector Surface (Desktop lg+) */}
-          {isInspectorOpen && selectedCourseId && (
+          {isInspectorOpen && selectedCourseId && docked && (
             <div className="hidden lg:block sticky top-24 self-start">
               <CourseInspector
                 courseId={selectedCourseId}
@@ -685,7 +696,7 @@ export default function CoursesPage() {
       </div>
 
       {/* Mobile Drawer Overlay (< lg) */}
-      {isInspectorOpen && selectedCourseId && (
+      {isInspectorOpen && selectedCourseId && !docked && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:p-4 lg:hidden">
           <div
             className="fixed inset-0"

@@ -196,16 +196,26 @@ const queryClient = new QueryClient({
     mutations: { retry: false },
   },
 });
-const Shell = ({ children, view }: { children: ReactNode; view: string }) => (
-  <AppShell containedContent={view === "coordinator-classes"}>
-    <div
-      className={`relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px] ${view === "coordinator-classes" ? "h-full min-h-0" : ""}`}
-      data-view={view}
-    >
-      {children}
-    </div>
-  </AppShell>
-);
+const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
+  const isContained =
+    view === "coordinator-classes" || view === "mentor-teaching-workspace";
+  const isFullBleed = view === "mentor-teaching-workspace";
+
+  return (
+    <AppShell containedContent={isContained}>
+      <div
+        className={
+          isFullBleed
+            ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
+            : `relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px] ${view === "coordinator-classes" ? "h-full min-h-0" : ""}`
+        }
+        data-view={view}
+      >
+        {children}
+      </div>
+    </AppShell>
+  );
+};
 const Guarded = ({
   allow,
   view,
@@ -488,7 +498,10 @@ function AppRoutes() {
       <Route
         path="/coordinator/assessments/results"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-placement-results">
+          <Guarded
+            allow={roles.coordinator}
+            view="coordinator-placement-results"
+          >
             <PlacementResultsPage />
           </Guarded>
         }
@@ -496,7 +509,10 @@ function AppRoutes() {
       <Route
         path="/coordinator/assessments/:assessmentId"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-assessment-detail">
+          <Guarded
+            allow={roles.coordinator}
+            view="coordinator-assessment-detail"
+          >
             <AssessmentDetailPage />
           </Guarded>
         }

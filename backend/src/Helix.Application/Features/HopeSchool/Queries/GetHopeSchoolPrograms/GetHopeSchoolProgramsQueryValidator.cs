@@ -5,6 +5,15 @@ namespace Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 
 public class GetHopeSchoolProgramsQueryValidator : AbstractValidator<GetHopeSchoolProgramsQuery>
 {
+    private static readonly string[] AllowedStatuses =
+    [
+        "all",
+        "draft",
+        "active",
+        "completed",
+        "archived"
+    ];
+
     private static readonly string[] AllowedSortBys =
     [
         "name-asc",
@@ -26,13 +35,11 @@ public class GetHopeSchoolProgramsQueryValidator : AbstractValidator<GetHopeScho
             .InclusiveBetween(1, 100).WithMessage("Page size must be between 1 and 100.");
 
         RuleFor(x => x.Status)
-            .Must(s => string.IsNullOrWhiteSpace(s)
-                || string.Equals(s, "All", StringComparison.OrdinalIgnoreCase)
-                || Enum.TryParse<ProgramStatus>(s, true, out _))
-            .WithMessage("Invalid program status. Allowed values are 'All', 'Draft', 'Active', 'Archived'.");
+            .Must(s => string.IsNullOrWhiteSpace(s) || AllowedStatuses.Contains(s.ToLowerInvariant()))
+            .WithMessage($"Invalid program status. Allowed values are {string.Join(", ", AllowedStatuses.Select(s => $"'{s}'"))}.");
 
         RuleFor(x => x.SortBy)
             .Must(s => string.IsNullOrWhiteSpace(s) || AllowedSortBys.Contains(s.ToLowerInvariant()))
-            .WithMessage("Invalid sortBy parameter. Allowed values are 'name-asc', 'name-desc', 'students-desc', 'classes-desc', 'start-date'.");
+            .WithMessage($"Invalid sortBy parameter. Allowed values are {string.Join(", ", AllowedSortBys.Select(s => $"'{s}'"))}.");
     }
 }

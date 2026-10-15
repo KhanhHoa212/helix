@@ -26,7 +26,12 @@ public class GetHopeSchoolProgramsLookupQueryHandler(
             throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can access program lookups.");
         }
 
-        var programs = await context.Programs.AsNoTracking()
+        return await BuildLookupQuery(context).ToListAsync(cancellationToken);
+    }
+
+    public static IQueryable<HopeSchoolProgramLookupDto> BuildLookupQuery(IApplicationDbContext context)
+    {
+        return context.Programs.AsNoTracking()
             .Where(p => p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft)
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
@@ -37,9 +42,6 @@ public class GetHopeSchoolProgramsLookupQueryHandler(
                     .OrderBy(c => c.Name)
                     .ThenBy(c => c.Id)
                     .Select(c => new HopeSchoolProgramLookupCourseDto(c.Id, c.Name))
-                    .ToList()))
-            .ToListAsync(cancellationToken);
-
-        return programs;
+                    .ToList()));
     }
 }

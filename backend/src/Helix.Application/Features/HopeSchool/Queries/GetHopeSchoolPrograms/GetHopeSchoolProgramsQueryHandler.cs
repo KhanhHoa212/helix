@@ -53,7 +53,7 @@ public class GetHopeSchoolProgramsQueryHandler(
         }
         else
         {
-            // Default: show active and draft programs to representatives
+            // Default: show active and draft programs
             query = query.Where(p => p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft);
         }
 
@@ -90,6 +90,7 @@ public class GetHopeSchoolProgramsQueryHandler(
 
         switch (request.SortBy?.ToLowerInvariant())
         {
+            case "students-desc":
             case "most-students":
                 orderedQuery = query
                     .OrderByDescending(p => p.Courses
@@ -99,6 +100,14 @@ public class GetHopeSchoolProgramsQueryHandler(
                         .Select(e => e.StudentId)
                         .Distinct()
                         .Count())
+                    .ThenBy(p => p.Name)
+                    .ThenBy(p => p.Id);
+                break;
+
+            case "classes-desc":
+            case "most-classes":
+                orderedQuery = query
+                    .OrderByDescending(p => p.Courses.SelectMany(c => c.Classes).Count())
                     .ThenBy(p => p.Name)
                     .ThenBy(p => p.Id);
                 break;

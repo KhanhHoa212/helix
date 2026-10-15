@@ -11,7 +11,7 @@ import { Button } from "@/components/ui";
 
 const stateClasses =
   "grid min-h-72 place-content-center place-items-center gap-3 p-8 text-center text-[var(--ink,#17233c)]";
-const descriptionClasses = "m-0 max-w-xl text-[var(--muted,#66738b)]";
+const descriptionClasses = "m-0 max-w-xl text-ink-muted";
 
 export function LoadingState({ label = "Loading…" }: { label?: string }) {
   return (

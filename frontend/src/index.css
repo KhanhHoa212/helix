@@ -36,7 +36,7 @@
   --popover: var(--surface);
   --popover-foreground: var(--ink);
   --primary: var(--orange-600);
-  --primary-foreground: #ffffff;
+  --primary-foreground: var(--ink);
   --secondary: var(--blue-50);
   --secondary-foreground: var(--blue-900);
   --muted: var(--surface-2);
@@ -59,9 +59,10 @@
   --shadow-sm: 0 3px 10px rgb(7 50 74 / 5.5%);
   --shadow-md: 0 14px 34px rgb(7 50 74 / 10%);
   --timetable-row-height: 82px;
+  --app-font: "Inter", ui-sans-serif, system-ui, sans-serif;
   color: var(--ink);
   background: var(--canvas);
-  font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+  font-family: var(--app-font);
   font-synthesis: none;
   text-rendering: optimizelegibility;
 }
@@ -122,4 +123,3 @@ a {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
 }
-

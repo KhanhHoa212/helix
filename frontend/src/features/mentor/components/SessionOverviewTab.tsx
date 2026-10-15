@@ -86,7 +86,7 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
       <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
-            <span className="text-xs font-semibold text-brand-600 tracking-wider uppercase">
+            <span className="text-xs font-semibold text-brand-700 tracking-wider uppercase">
               Topic / Session Title
             </span>
             <h3 className="text-lg font-bold text-slate-900 mt-0.5">
@@ -121,7 +121,7 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={255}
                 placeholder="e.g. Unit 3: Technology and Innovations"
-                className="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                className="w-full text-base md:text-sm placeholder:text-ink-muted px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
               />
             </div>
 
@@ -135,7 +135,7 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
                   value={meetingLink}
                   onChange={(e) => setMeetingLink(e.target.value)}
                   placeholder="https://meet.google.com/..."
-                  className="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                  className="w-full text-base md:text-sm placeholder:text-ink-muted px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                 />
               </div>
               <div>
@@ -147,7 +147,7 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
                   value={recordingLink}
                   onChange={(e) => setRecordingLink(e.target.value)}
                   placeholder="https://..."
-                  className="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                  className="w-full text-base md:text-sm placeholder:text-ink-muted px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                 />
               </div>
             </div>
@@ -161,7 +161,7 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
                 onChange={(e) => setNotes(e.target.value)}
                 rows={4}
                 placeholder="Notes for students or teaching plan..."
-                className="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                className="w-full text-base md:text-sm placeholder:text-ink-muted px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
               />
             </div>
 
@@ -235,12 +235,12 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
                       href={session.meetingLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs text-brand-600 hover:underline break-all"
+                      className="inline-block min-h-8 text-xs text-brand-700 hover:underline break-all"
                     >
                       {session.meetingLink}
                     </a>
                   ) : (
-                    <p className="text-xs text-slate-400 italic">
+                    <p className="text-xs text-ink-muted italic">
                       No meeting link provided.
                     </p>
                   )}
@@ -271,12 +271,12 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
                     href={session.recordingLink}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs text-brand-600 hover:underline break-all"
+                    className="inline-block min-h-8 text-xs text-brand-700 hover:underline break-all"
                   >
                     {session.recordingLink}
                   </a>
                 ) : (
-                  <p className="text-xs text-slate-400 italic">
+                  <p className="text-xs text-ink-muted italic">
                     No recording available yet.
                   </p>
                 )}
@@ -293,7 +293,7 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
                   {session.notes}
                 </p>
               ) : (
-                <p className="text-xs text-slate-400 italic">
+                <p className="text-xs text-ink-muted italic">
                   No notes added for this session.
                 </p>
               )}

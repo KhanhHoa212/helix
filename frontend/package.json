@@ -38,11 +38,14 @@
     "test:visual:capture": "node scripts/browser-audit.mjs --visual-capture",
     "test:visual": "node scripts/browser-audit.mjs --visual-compare",
     "test:header": "node scripts/header-regression.mjs compare",
+    "test:header-navigation": "node scripts/header-navigation.browser.mjs",
+    "test:class-pages": "node scripts/class-pages-regression.browser.mjs",
     "test:header-assignment": "node scripts/header-assignment-regression.browser.mjs",
     "test": "npm run test:security && npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
+    "@fontsource/inter": "^5.3.0",
     "@hookform/resolvers": "^5.9.1",
     "@microsoft/signalr": "^10.0.11",
     "@react-oauth/google": "^0.12.2",

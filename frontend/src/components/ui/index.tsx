@@ -29,7 +29,7 @@ const buttonBaseClasses =
   "inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[5px] border border-solid border-transparent px-4 py-[9px] text-[14px] font-[760] no-underline transition-[background,border-color,transform,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:enabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-[0.48]";
 const buttonVariantClasses: Record<string, string> = {
   primary:
-    "border-accent-600 bg-accent-600 text-white shadow-[0_2px_0_rgba(157,67,17,0.14)] hover:enabled:border-accent-700 hover:enabled:bg-accent-700",
+    "border-accent-600 bg-accent-600 text-primary-foreground shadow-[0_2px_0_rgba(157,67,17,0.14)] hover:enabled:border-accent-500 hover:enabled:bg-accent-500",
   secondary: "border-brand-700 bg-white text-brand-800 hover:bg-brand-50",
   outline: "border-line-dark bg-white text-brand-800 hover:bg-brand-50",
   ghost:
@@ -679,6 +679,7 @@ interface ModalProps {
   presentation?: "dialog" | "sheet";
   hideHeader?: boolean;
   contentClassName?: string;
+  closeOnBackdrop?: boolean;
 }
 
 export function Modal({
@@ -692,6 +693,7 @@ export function Modal({
   presentation = "dialog",
   hideHeader = false,
   contentClassName,
+  closeOnBackdrop = true,
 }: ModalProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -749,11 +751,18 @@ export function Modal({
     return () => {
       window.removeEventListener("keydown", handler);
       document.body.style.overflow = previousOverflow;
-      returnFocusRef.current?.focus?.();
+      const trigger = returnFocusRef.current;
+      if (trigger?.isConnected) trigger.focus();
+      else
+        document
+          .querySelector<HTMLElement>(
+            'main button:not(:disabled), main a[href], main [tabindex="0"]',
+          )
+          ?.focus();
     };
   }, [open, headingId]);
   if (!open) return null;
-  return createPortal(
+  const content = (
     <div
       className={cn(
         "fixed inset-0 z-[9999] overflow-y-auto bg-slate-950/60 backdrop-blur-sm",
@@ -762,7 +771,9 @@ export function Modal({
           : "grid place-items-center p-4 md:p-6",
       )}
       role="presentation"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
+      onMouseDown={(e) =>
+        closeOnBackdrop && e.target === e.currentTarget && onClose?.()
+      }
     >
       <div
         ref={dialogRef}
@@ -805,6 +816,7 @@ export function Modal({
               type="button"
               className="inline-grid h-[38px] w-[38px] place-items-center rounded-sm border border-transparent bg-transparent p-0 text-ink-muted hover:bg-brand-50 hover:text-brand-800"
               onClick={onClose}
+              disabled={!onClose}
               aria-label="Close dialog"
             >
               <X size={20} aria-hidden="true" />
@@ -818,9 +830,12 @@ export function Modal({
           </div>
         ) : null}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  // Static route previews have no DOM. Keep their dialog markup renderable.
+  return typeof document === "undefined"
+    ? content
+    : createPortal(content, document.body);
 }
 
 export function Toast({

@@ -111,7 +111,7 @@ function ReadinessStrip({
             size={15}
             className={allDone ? "text-emerald-600" : "text-amber-500"}
           />
-          <span className="text-[13px] font-bold text-ink-dark">
+          <span className="text-[13px] font-bold text-ink">
             Delivery readiness
           </span>
           <span
@@ -129,13 +129,13 @@ function ReadinessStrip({
           <button
             type="button"
             onClick={onSwitchToSetup}
-            className="flex items-center gap-1 text-[12px] font-semibold text-brand-600 hover:underline"
+            className="flex min-h-8 shrink-0 items-center gap-1 text-[12px] font-semibold text-brand-700 hover:underline"
           >
             Go to Setup <ArrowRight size={12} />
           </button>
         )}
       </div>
-      <div className="flex gap-2">
+      <div className="grid grid-cols-1 gap-3 min-[1100px]:grid-cols-2 2xl:grid-cols-4">
         {steps.map((step, i) => (
           <div
             key={step.num}
@@ -156,29 +156,27 @@ function ReadinessStrip({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-semibold text-ink-dark">
+              <div className="text-[11px] font-semibold text-ink">
                 {step.label}
               </div>
               {step.value ? (
-                <div className="truncate text-[10px] text-emerald-700">
+                <div className="break-words text-[11px] text-emerald-700">
                   {step.value}
                 </div>
               ) : step.action ? (
                 <button
                   type="button"
                   onClick={step.action}
-                  className="text-[10px] font-bold text-brand-600 hover:underline"
+                  className="min-h-8 text-left text-[11px] font-bold text-brand-700 hover:underline"
                 >
                   {step.actionLabel} →
                 </button>
               ) : (
-                <div className="text-[10px] text-ink-subtle italic">
-                  Not set
-                </div>
+                <div className="text-[10px] text-ink-muted italic">Not set</div>
               )}
             </div>
             {i < steps.length - 1 && (
-              <ChevronRight size={12} className="shrink-0 text-ink-subtle/50" />
+              <ChevronRight size={12} className="shrink-0 text-ink-muted/50" />
             )}
           </div>
         ))}
@@ -214,7 +212,7 @@ function ClassSnapshotCard({
 
   return (
     <div className="rounded-2xl border border-line bg-white p-5 shadow-sm">
-      <h3 className="mb-4 text-[13px] font-bold uppercase tracking-wider text-ink-subtle">
+      <h3 className="mb-4 text-[13px] font-bold uppercase tracking-wider text-ink-muted">
         Class snapshot
       </h3>
       <div className="divide-y divide-line">
@@ -222,7 +220,7 @@ function ClassSnapshotCard({
         <div className="pb-4">
           <div className="mb-1.5 flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted">
-              <Users size={13} className="text-brand-500" /> Enrollment
+              <Users size={13} className="text-brand-700" /> Enrollment
             </span>
             <span className="text-[13px] font-bold text-brand-950">
               {classDetail.activeEnrollmentsCount}/{classDetail.capacity}
@@ -230,11 +228,11 @@ function ClassSnapshotCard({
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
             <div
-              className="h-full rounded-full bg-brand-500 transition-all"
+              className="h-full rounded-full bg-brand-700 transition-all"
               style={{ width: `${enrollmentPct}%` }}
             />
           </div>
-          <div className="mt-1 text-right text-[10px] text-ink-subtle">
+          <div className="mt-1 text-right text-[10px] text-ink-muted">
             {enrollmentPct}% capacity
           </div>
         </div>
@@ -242,7 +240,7 @@ function ClassSnapshotCard({
         {/* Mentor */}
         <div className="flex items-center justify-between gap-3 py-3">
           <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted">
-            <UserRound size={13} className="text-brand-500" /> Mentor
+            <UserRound size={13} className="text-brand-700" /> Mentor
           </span>
           {hasMentor ? (
             <span className="max-w-[150px] truncate text-[13px] font-semibold text-brand-950">
@@ -253,7 +251,7 @@ function ClassSnapshotCard({
               type="button"
               onClick={onAssignMentor}
               disabled={!classDetail.canReassignMentor}
-              className="text-[12px] font-semibold text-amber-700 hover:underline"
+              className="min-h-8 text-[12px] font-semibold text-amber-700 hover:underline"
             >
               Assign →
             </button>
@@ -263,7 +261,7 @@ function ClassSnapshotCard({
         {/* Delivery period */}
         <div className="flex items-center justify-between gap-3 py-3">
           <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted shrink-0">
-            <CalendarClock size={13} className="text-brand-500" /> Period
+            <CalendarClock size={13} className="text-brand-700" /> Period
           </span>
           {classDetail.startDate ? (
             <span className="text-right text-[12px] text-brand-950 font-medium">
@@ -276,7 +274,7 @@ function ClassSnapshotCard({
             <button
               type="button"
               onClick={onSwitchToSetup}
-              className="text-[12px] font-semibold text-amber-700 hover:underline"
+              className="min-h-8 text-[12px] font-semibold text-amber-700 hover:underline"
             >
               Set delivery period →
             </button>
@@ -286,7 +284,7 @@ function ClassSnapshotCard({
         {/* Weekly schedule */}
         <div className="flex items-start justify-between gap-3 py-3">
           <span className="flex shrink-0 items-center gap-1.5 text-[12px] font-semibold text-ink-muted">
-            <CalendarDays size={13} className="text-brand-500" /> Schedule
+            <CalendarDays size={13} className="text-brand-700" /> Schedule
           </span>
           {hasSchedule ? (
             <div className="min-w-0 text-right">
@@ -299,7 +297,7 @@ function ClassSnapshotCard({
             <button
               type="button"
               onClick={onConfigureSchedule}
-              className="shrink-0 text-[12px] font-semibold text-amber-700 hover:underline"
+              className="min-h-8 shrink-0 text-[12px] font-semibold text-amber-700 hover:underline"
             >
               Configure →
             </button>
@@ -309,19 +307,19 @@ function ClassSnapshotCard({
         {/* Sessions */}
         <div className="flex items-center justify-between gap-3 pt-3">
           <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted">
-            <BarChart3 size={13} className="text-brand-500" /> Sessions
+            <BarChart3 size={13} className="text-brand-700" /> Sessions
           </span>
           {classDetail.sessionsCount > 0 ? (
             <button
               type="button"
               onClick={onSwitchToSessions}
-              className="text-[12px] font-semibold text-brand-600 hover:underline"
+              className="min-h-8 text-[12px] font-semibold text-brand-700 hover:underline"
             >
               {classDetail.completedSessionsCount} done ·{" "}
               {classDetail.upcomingSessionsCount} upcoming →
             </button>
           ) : (
-            <span className="text-[12px] text-ink-subtle italic">None yet</span>
+            <span className="text-[12px] text-ink-muted italic">None yet</span>
           )}
         </div>
       </div>
@@ -346,7 +344,7 @@ export default function ClassOverviewTab({
     (classDetail.status === "Upcoming" || classDetail.status === "InProgress");
 
   return (
-    <div className="grid grid-cols-[1fr_300px] gap-5 p-6">
+    <div className="grid min-w-0 grid-cols-1 gap-5 p-4 min-[1200px]:grid-cols-[minmax(0,1fr)_300px] sm:p-6">
       {/* ── Left column ── */}
       <div className="flex flex-col gap-5 min-w-0">
         {/* Readiness strip — only when operational or incomplete */}
@@ -375,7 +373,7 @@ export default function ClassOverviewTab({
               <button
                 type="button"
                 onClick={onSwitchToSessions}
-                className="flex items-center gap-1 text-[12px] font-semibold text-brand-600 hover:underline"
+                className="flex min-h-8 items-center gap-1 text-[12px] font-semibold text-brand-700 hover:underline"
               >
                 View all {classDetail.sessionsCount} <ArrowRight size={12} />
               </button>
@@ -389,7 +387,7 @@ export default function ClassOverviewTab({
                 className="mx-auto mb-2 text-ink-muted/50"
                 strokeWidth={1}
               />
-              <div className="text-[13px] font-semibold text-ink-dark">
+              <div className="text-[13px] font-semibold text-ink">
                 No sessions yet
               </div>
               <div className="mt-1 text-[12px] text-ink-muted">

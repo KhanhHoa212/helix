@@ -9,6 +9,8 @@ using Moq;
 
 namespace Helix.UnitTests.Features.HopeSchool;
 
+using Program = Helix.Domain.Entities.Program;
+
 public class GetHopeSchoolSummaryQueryHandlerTests
 {
     private readonly Mock<IApplicationDbContext> _contextMock = new();
@@ -82,6 +84,15 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         };
         _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
 
+        var program1 = new Program { Id = 1, Name = "English", Status = ProgramStatus.Active };
+        var course1 = new Course { Id = 1, Name = "Basic", Program = program1 };
+        var classes1 = new List<Class>
+        {
+            new() { Id = 1, Name = "Class 1", Course = course1 },
+            new() { Id = 2, Name = "Class 2", Course = course1 }
+        };
+        _contextMock.Setup(c => c.Classes).Returns(classes1.BuildMockDbSet().Object);
+
         var handler = new GetHopeSchoolSummaryQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
         // Act
@@ -98,6 +109,7 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         Assert.Equal(1, result.ApprovedBatchesCount);
         Assert.Equal(1, result.PendingBatchesCount);
         Assert.Equal(0, result.RejectedBatchesCount);
+        Assert.Equal(2, result.TotalClassesCount);
     }
 
     [Fact]
@@ -137,6 +149,15 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         };
         _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
 
+        var program2 = new Program { Id = 1, Name = "English", Status = ProgramStatus.Active };
+        var course2 = new Course { Id = 1, Name = "Basic", Program = program2 };
+        var classes2 = new List<Class>
+        {
+            new() { Id = 1, Name = "Class 1", Course = course2 },
+            new() { Id = 2, Name = "Class 2", Course = course2 }
+        };
+        _contextMock.Setup(c => c.Classes).Returns(classes2.BuildMockDbSet().Object);
+
         var handler = new GetHopeSchoolSummaryQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
         // Act
@@ -153,5 +174,6 @@ public class GetHopeSchoolSummaryQueryHandlerTests
         Assert.Equal(2, result.ApprovedBatchesCount);
         Assert.Equal(0, result.PendingBatchesCount);
         Assert.Equal(1, result.RejectedBatchesCount);
+        Assert.Equal(2, result.TotalClassesCount);
     }
 }

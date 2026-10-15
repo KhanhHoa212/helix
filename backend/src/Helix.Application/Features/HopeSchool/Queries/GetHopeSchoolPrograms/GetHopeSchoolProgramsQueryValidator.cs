@@ -1,9 +1,12 @@
 using FluentValidation;
+using Helix.Domain.Enums;
 
 namespace Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 
 public class GetHopeSchoolProgramsQueryValidator : AbstractValidator<GetHopeSchoolProgramsQuery>
 {
+    private static readonly string[] AllowedSortBys = ["name-asc", "name-desc", "students-desc", "classes-desc"];
+
     public GetHopeSchoolProgramsQueryValidator()
     {
         RuleFor(x => x.PageNumber)
@@ -11,5 +14,15 @@ public class GetHopeSchoolProgramsQueryValidator : AbstractValidator<GetHopeScho
 
         RuleFor(x => x.PageSize)
             .InclusiveBetween(1, 100).WithMessage("Page size must be between 1 and 100.");
+
+        RuleFor(x => x.Status)
+            .Must(s => string.IsNullOrWhiteSpace(s)
+                || string.Equals(s, "All", StringComparison.OrdinalIgnoreCase)
+                || Enum.TryParse<ProgramStatus>(s, true, out _))
+            .WithMessage("Invalid program status. Allowed values are 'All', 'Draft', 'Active', 'Archived'.");
+
+        RuleFor(x => x.SortBy)
+            .Must(s => string.IsNullOrWhiteSpace(s) || AllowedSortBys.Contains(s.ToLowerInvariant()))
+            .WithMessage("Invalid sortBy parameter. Allowed values are 'name-asc', 'name-desc', 'students-desc', 'classes-desc'.");
     }
 }

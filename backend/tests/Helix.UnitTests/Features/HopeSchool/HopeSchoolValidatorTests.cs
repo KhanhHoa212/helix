@@ -82,9 +82,32 @@ public class HopeSchoolValidatorTests
     [Fact]
     public void ProgramsValidator_ValidParameters_Passes()
     {
-        var query = new GetHopeSchoolProgramsQuery(SearchTerm: "english", PageNumber: 1, PageSize: 20);
+        var query = new GetHopeSchoolProgramsQuery(SearchTerm: "english", Status: "Active", SortBy: "name-asc", PageNumber: 1, PageSize: 20);
         var result = _programsValidator.TestValidate(query);
         result.ShouldNotHaveValidationErrorFor(q => q.PageNumber);
         result.ShouldNotHaveValidationErrorFor(q => q.PageSize);
+        result.ShouldNotHaveValidationErrorFor(q => q.Status);
+        result.ShouldNotHaveValidationErrorFor(q => q.SortBy);
+    }
+
+    [Theory]
+    [InlineData("InvalidStatus")]
+    [InlineData("Deleted")]
+    [InlineData("Inactive")]
+    public void ProgramsValidator_InvalidStatus_Fails(string status)
+    {
+        var query = new GetHopeSchoolProgramsQuery(Status: status, PageNumber: 1, PageSize: 20);
+        var result = _programsValidator.TestValidate(query);
+        result.ShouldHaveValidationErrorFor(q => q.Status);
+    }
+
+    [Theory]
+    [InlineData("invalid-sort")]
+    [InlineData("id-asc")]
+    public void ProgramsValidator_InvalidSortBy_Fails(string sortBy)
+    {
+        var query = new GetHopeSchoolProgramsQuery(SortBy: sortBy, PageNumber: 1, PageSize: 20);
+        var result = _programsValidator.TestValidate(query);
+        result.ShouldHaveValidationErrorFor(q => q.SortBy);
     }
 }

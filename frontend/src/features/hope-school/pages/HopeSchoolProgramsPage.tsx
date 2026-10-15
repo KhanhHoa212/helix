@@ -16,6 +16,8 @@ import {
   RotateCcw,
   ArrowUpDown,
 } from "lucide-react";
+import { useAuth } from "@/features/auth/AuthContext";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { hopeSchoolApi } from "../api/hopeSchoolApi";
 import { Badge, Button, Modal, statusTone } from "@/components/ui";
 import {
@@ -29,17 +31,22 @@ import type { HopeSchoolProgram, HopeSchoolProgramCourse } from "../types";
 function CourseStudentsModal({
   course,
   onClose,
+  userId,
 }: {
   course: HopeSchoolProgramCourse | null;
   onClose: () => void;
+  userId?: number;
 }) {
   const { data: studentsData, isLoading, error } = useQuery({
-    queryKey: ["hope-school", "students", "course", course?.id],
-    queryFn: () =>
-      hopeSchoolApi.getStudents({
-        courseId: course?.id,
-        pageSize: 50,
-      }),
+    queryKey: ["hope-school", userId, "students", "course", course?.id],
+    queryFn: ({ signal }) =>
+      hopeSchoolApi.getStudents(
+        {
+          courseId: course?.id,
+          pageSize: 50,
+        },
+        signal,
+      ),
     enabled: Boolean(course?.id),
   });
 
@@ -131,35 +138,41 @@ function CourseStudentsModal({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {students.map((student) => (
-                  <tr key={student.studentId} className="hover:bg-slate-50/50">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-ink">
-                        {student.fullName}
-                      </div>
-                      <div className="text-ink-muted">{student.email}</div>
-                      {student.phone && (
-                        <div className="text-ink-subtle">{student.phone}</div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1 font-semibold text-ink">
-                        <CheckCircle2 size={13} className="text-emerald-600" />
-                        {student.className ?? "—"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge tone={statusTone(student.accountStatus)}>
-                        {student.accountStatus}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-ink-muted">
-                      {student.enrolledAt
-                        ? new Date(student.enrolledAt).toLocaleDateString()
-                        : "—"}
-                    </td>
-                  </tr>
-                ))}
+                {students.map((student) => {
+                  const placement =
+                    student.placements?.find((p) => p.courseId === course.id) ??
+                    student.placements?.[0];
+
+                  return (
+                    <tr key={student.studentId} className="hover:bg-slate-50/50">
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-ink">
+                          {student.fullName}
+                        </div>
+                        <div className="text-ink-muted">{student.email}</div>
+                        {student.phone && (
+                          <div className="text-ink-subtle">{student.phone}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                          <CheckCircle2 size={13} className="text-emerald-600" />
+                          {placement?.className ?? "—"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={statusTone(student.accountStatus)}>
+                          {student.accountStatus}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-ink-muted">
+                        {placement?.enrolledAt
+                          ? new Date(placement.enrolledAt).toLocaleDateString()
+                          : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -305,7 +318,9 @@ function ProgramCard({
 }
 
 export default function HopeSchoolProgramsPage() {
+  const { user } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
+  const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [enrollmentFilter, setEnrollmentFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("most-students");
@@ -320,8 +335,8 @@ export default function HopeSchoolProgramsPage() {
 
   // Summary counts for the top Bento KPI cards
   const { data: summary } = useQuery({
-    queryKey: ["hope-school", "summary"],
-    queryFn: hopeSchoolApi.getSummary,
+    queryKey: ["hope-school", user?.id, "summary"],
+    queryFn: ({ signal }) => hopeSchoolApi.getSummary(signal),
   });
 
   const hasEnrolledStudentsParam =
@@ -330,6 +345,13 @@ export default function HopeSchoolProgramsPage() {
       : enrollmentFilter === "without-students"
         ? false
         : undefined;
+
+  const backendSortBy =
+    sortBy === "most-students"
+      ? "students-desc"
+      : sortBy === "most-classes"
+        ? "classes-desc"
+        : sortBy;
 
   // Paginated programs query with server filters and sorting
   const {
@@ -340,23 +362,27 @@ export default function HopeSchoolProgramsPage() {
   } = useQuery({
     queryKey: [
       "hope-school",
+      user?.id,
       "programs",
-      searchTerm,
+      debouncedSearchTerm,
       statusFilter,
       hasEnrolledStudentsParam,
-      sortBy,
+      backendSortBy,
       pageNumber,
       pageSize,
     ],
-    queryFn: () =>
-      hopeSchoolApi.getPrograms({
-        searchTerm: searchTerm.trim() || undefined,
-        status: statusFilter === "All" ? undefined : statusFilter,
-        hasEnrolledStudents: hasEnrolledStudentsParam,
-        sortBy,
-        pageNumber,
-        pageSize,
-      }),
+    queryFn: ({ signal }) =>
+      hopeSchoolApi.getPrograms(
+        {
+          searchTerm: debouncedSearchTerm.trim() || undefined,
+          status: statusFilter === "All" ? undefined : statusFilter,
+          hasEnrolledStudents: hasEnrolledStudentsParam,
+          sortBy: backendSortBy,
+          pageNumber,
+          pageSize,
+        },
+        signal,
+      ),
   });
 
   const handleSearchChange = (value: string) => {
@@ -705,6 +731,7 @@ export default function HopeSchoolProgramsPage() {
       <CourseStudentsModal
         course={selectedCourse}
         onClose={() => setSelectedCourse(null)}
+        userId={user?.id}
       />
     </div>
   );

@@ -6,28 +6,45 @@ import type {
   HopeSchoolStudentsTrackingParams,
   HopeSchoolProgram,
   HopeSchoolProgramsParams,
+  HopeSchoolProgramLookup,
 } from "../types";
 
 export const hopeSchoolApi = {
-  getSummary: async () => {
+  getSummary: async (signal?: AbortSignal) => {
     const res = await axiosInstance.get<HopeSchoolSummary>(
       "/hope-school/summary",
+      { signal },
     );
     return res.data;
   },
 
-  getStudents: async (params: HopeSchoolStudentsTrackingParams = {}) => {
+  getStudents: async (
+    params: HopeSchoolStudentsTrackingParams = {},
+    signal?: AbortSignal,
+  ) => {
     const res = await axiosInstance.get<
       PagedResponse<HopeSchoolStudentTracking>
-    >("/hope-school/students", { params });
+    >("/hope-school/students", { params, signal });
     return res.data;
   },
 
-  getPrograms: async (params: HopeSchoolProgramsParams = {}) => {
+  getPrograms: async (
+    params: HopeSchoolProgramsParams = {},
+    signal?: AbortSignal,
+  ) => {
     const res = await axiosInstance.get<PagedResponse<HopeSchoolProgram>>(
       "/hope-school/programs",
-      { params },
+      { params, signal },
+    );
+    return res.data;
+  },
+
+  getProgramsLookup: async (signal?: AbortSignal) => {
+    const res = await axiosInstance.get<HopeSchoolProgramLookup[]>(
+      "/hope-school/programs/lookup",
+      { signal },
     );
     return res.data;
   },
 };
+

@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Sessions;
@@ -15,20 +16,22 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
 {
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
 
-    public GetClassDetailQueryHandler(IApplicationDbContext context, IDateTimeService clock)
+    public GetClassDetailQueryHandler(IApplicationDbContext context, IDateTimeService clock, ICurrentUserService currentUser)
     {
         _context = context;
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public async Task<ClassDetailDto> Handle(GetClassDetailQuery request, CancellationToken cancellationToken)
     {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
         var today = DateOnly.FromDateTime(localNow);
         var time = TimeOnly.FromDateTime(localNow);
-        var targetClass = await _context.Classes
-            .AsNoTracking()
+        var targetClass = await ClassReadScope.Apply(_context.Classes.AsNoTracking(), actor)
             .Where(c => c.Id == request.Id)
             .Select(c => new
             {
@@ -72,6 +75,7 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
                 c.CreatedAt,
                 c.UpdatedAt,
                 UpcomingSessions = c.Sessions
+                    .Where(s => actor.Role != UserRole.Mentor || s.MentorId == actor.Id)
                     .Where(s => s.Status == SessionStatus.Upcoming
                         && (s.SessionDate > today || (s.SessionDate == today && s.StartTime >= time)))
                     .OrderBy(s => s.SessionDate)
@@ -103,7 +107,8 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
 
         var hasDeliveryStarted = AcademicDeliveryPolicy.HasDeliveryStarted(
             targetClass.Status, targetClass.SessionStarted, targetClass.HasAttendance);
-        var canConfigureDelivery = !hasDeliveryStarted && targetClass.Status == ClassStatus.Upcoming
+        var canManageClass = actor.Role is UserRole.Admin or UserRole.Coordinator;
+        var canConfigureDelivery = canManageClass && !hasDeliveryStarted && targetClass.Status == ClassStatus.Upcoming
             && targetClass.CourseStatus == CourseStatus.Active
             && targetClass.ProgramStatus != ProgramStatus.Completed && targetClass.ProgramStatus != ProgramStatus.Archived;
         var canGenerateSessions = canConfigureDelivery && targetClass.MentorActive
@@ -137,9 +142,16 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
             targetClass.NonCancelledSessionsCount,
             targetClass.CreatedAt,
             targetClass.UpdatedAt,
-            targetClass.UpcomingSessions,
+            actor.Role == UserRole.Student
+                ? targetClass.UpcomingSessions.Select(s => s with
+                {
+                    MeetingLink = SessionJoinWindow.CanJoin(s.SessionDate, s.StartTime, _clock.UtcNow) ? s.MeetingLink : null,
+                    RecordingLink = null,
+                    Notes = null
+                }).ToList()
+                : targetClass.UpcomingSessions,
             scheduleSlots,
-            targetClass.CanDeletePermanently,
+            canManageClass && targetClass.CanDeletePermanently,
             targetClass.ProgramStatus,
             targetClass.CourseStatus,
             hasDeliveryStarted,

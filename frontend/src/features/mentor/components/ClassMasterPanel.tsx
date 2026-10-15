@@ -83,7 +83,7 @@ export function ClassMasterPanel({
           <button
             type="button"
             onClick={() => onToggleSlots(false)}
-            className="p-1 rounded text-ink-3 hover:text-ink hover:bg-slate-100 transition-colors cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded text-ink-muted hover:text-ink hover:bg-slate-100 transition-colors cursor-pointer"
             title="Collapse slots"
             aria-label="Collapse slots"
           >
@@ -94,8 +94,8 @@ export function ClassMasterPanel({
 
       {/* Filter Row */}
       <div className="px-2.5 py-1.5 border-b border-line bg-white/80 flex items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-1 text-[11px] text-ink-3 font-medium">
-          <Filter className="w-3 h-3 text-slate-400" />
+        <div className="flex items-center gap-1 text-[11px] text-ink-muted font-medium">
+          <Filter className="w-3 h-3 text-ink-muted" />
           <span>Status:</span>
         </div>
         <select
@@ -103,7 +103,7 @@ export function ClassMasterPanel({
           onChange={(e) =>
             onStatusFilterChange(e.target.value as SessionStatus | "")
           }
-          className="text-[11px] font-medium text-ink bg-surface-2 border border-line rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-brand-500 cursor-pointer"
+          className="min-h-8 text-base md:text-[11px] font-medium text-ink bg-surface-muted border border-line rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-brand-500 cursor-pointer"
         >
           <option value="">All ({totalSessions})</option>
           <option value="Upcoming">Upcoming</option>
@@ -139,7 +139,7 @@ export function ClassMasterPanel({
             )}
           </div>
         ) : sessions.length === 0 ? (
-          <div className="p-4 text-center text-xs text-ink-3">
+          <div className="p-4 text-center text-xs text-ink-muted">
             No session slots found
           </div>
         ) : (
@@ -157,7 +157,7 @@ export function ClassMasterPanel({
                   "w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg transition-all text-left border cursor-pointer",
                   isSelected
                     ? "bg-brand-50 text-brand-950 border-brand-300 shadow-2xs ring-1 ring-brand-300/80 font-medium"
-                    : "border-line/75 bg-white hover:bg-slate-50 hover:border-slate-300 text-ink-2 hover:text-ink",
+                    : "border-line/75 bg-white hover:bg-slate-50 hover:border-slate-300 text-ink-muted hover:text-ink",
                 )}
                 title={session.title || `Slot #${slotNumber}`}
               >
@@ -167,7 +167,7 @@ export function ClassMasterPanel({
                     "w-5 h-5 rounded text-[10px] font-bold flex items-center justify-center shrink-0 transition-colors shadow-2xs",
                     isSelected
                       ? "bg-brand-700 text-white shadow-xs"
-                      : "bg-surface-2 text-ink-2 border border-line",
+                      : "bg-surface-2 text-ink-muted border border-line",
                   )}
                 >
                   #{slotNumber}
@@ -199,11 +199,11 @@ export function ClassMasterPanel({
                       {session.status}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-500 leading-tight truncate mt-0.5">
+                  <div className="text-[10px] text-ink-muted leading-tight truncate mt-0.5">
                     {formatSlotTime(session.startTime, session.endTime)}
                   </div>
                   {session.title && (
-                    <div className="text-[9px] text-slate-400 truncate mt-0.5">
+                    <div className="text-[9px] text-ink-muted truncate mt-0.5">
                       {session.title}
                     </div>
                   )}
@@ -215,12 +215,12 @@ export function ClassMasterPanel({
       </div>
 
       {/* Bottom Pagination: Exactly 10 slots per page */}
-      <div className="py-2 px-2.5 border-t border-line flex items-center justify-between text-xs text-ink-2 shrink-0 bg-white/90">
+      <div className="py-2 px-2.5 border-t border-line flex items-center justify-between text-xs text-ink-muted shrink-0 bg-white/90">
         <button
           type="button"
           disabled={sessionPage <= 1}
           onClick={() => onSessionPageChange(sessionPage - 1)}
-          className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded border border-line bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+          className="inline-flex min-h-8 items-center gap-0.5 px-2 py-0.5 rounded border border-line bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
           title="Previous page"
           aria-label="Previous page"
         >
@@ -237,7 +237,7 @@ export function ClassMasterPanel({
           type="button"
           disabled={sessionPage >= totalPages}
           onClick={() => onSessionPageChange(sessionPage + 1)}
-          className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded border border-line bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+          className="inline-flex min-h-8 items-center gap-0.5 px-2 py-0.5 rounded border border-line bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
           title="Next page"
           aria-label="Next page"
         >

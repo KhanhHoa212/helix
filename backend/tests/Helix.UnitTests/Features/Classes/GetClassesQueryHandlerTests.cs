@@ -28,7 +28,7 @@ public class GetClassesQueryHandlerTests
         classes.Add(new Class { Id = 23, Course = course, Status = ClassStatus.Completed });
         var context = new Mock<IApplicationDbContext>();
         context.Setup(c => c.Classes).Returns(classes.BuildMockDbSet().Object);
-        var handler = new GetClassesQueryHandler(context.Object, new FrozenClock());
+        var handler = new GetClassesQueryHandler(context.Object, new FrozenClock(), Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context));
 
         var first = await handler.Handle(new(SetupIssue: ClassSetupIssueFilter.Mentor, PageSize: 10), CancellationToken.None);
         var second = await handler.Handle(new(SetupIssue: ClassSetupIssueFilter.Mentor, PageNumber: 2, PageSize: 10), CancellationToken.None);
@@ -96,7 +96,7 @@ public class GetClassesQueryHandlerTests
         };
         var context = new Mock<IApplicationDbContext>();
         context.Setup(c => c.Classes).Returns(classes.BuildMockDbSet().Object);
-        var handler = new GetClassesQueryHandler(context.Object, new FrozenClock());
+        var handler = new GetClassesQueryHandler(context.Object, new FrozenClock(), Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context));
 
         // Act
         var result = await handler.Handle(

@@ -83,6 +83,7 @@ export function MaterialLibraryUploadDialog({
       title="Upload file"
       onClose={busy ? undefined : onClose}
       size="md"
+      closeOnBackdrop={false}
     >
       <form onSubmit={submit} className="space-y-4">
         <fieldset disabled={busy} className="min-w-0 space-y-4">

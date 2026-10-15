@@ -27,64 +27,39 @@ public class GetHopeSchoolProgramsQueryHandler(
             throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view programs.");
         }
 
-        // Students imported through Hope School batches (for enrollment count filtering)
-        var hopeSchoolStudentIds = context.ImportBatchRows.AsNoTracking()
-            .Where(r => r.CreatedUserId != null
-                && r.ImportBatch.Status == ImportBatchStatus.Approved);
+        long? submittedById = actor.Role == UserRole.HopeSchoolRepresentative ? actor.Id : null;
 
-        // Scope to actor's own batches for HopeSchoolRepresentative
-        if (actor.Role == UserRole.HopeSchoolRepresentative)
+        var countQuery = BuildCountQuery(context, submittedById, request);
+        var totalCount = await countQuery.CountAsync(cancellationToken);
+
+        var pagedQuery = BuildPagedProgramsQuery(context, submittedById, request);
+        var items = await pagedQuery.ToListAsync(cancellationToken);
+
+        return new PagedResponse<HopeSchoolProgramDto>
         {
-            hopeSchoolStudentIds = hopeSchoolStudentIds
-                .Where(r => r.ImportBatch.SubmittedById == actor.Id);
-        }
+            Items = items,
+            PageNumber = request.PageNumber,
+            PageSize = request.PageSize,
+            TotalCount = totalCount
+        };
+    }
 
-        var studentIdQuery = hopeSchoolStudentIds
-            .Select(r => r.CreatedUserId!.Value)
-            .Distinct();
+    public static IQueryable<long> BuildCountQuery(
+        IApplicationDbContext context,
+        long? submittedById,
+        GetHopeSchoolProgramsQuery request)
+    {
+        return BuildFilteredProgramsQuery(context, submittedById, request)
+            .Select(p => p.Id);
+    }
 
-        var query = context.Programs.AsNoTracking();
-
-        // Status filter
-        if (!string.IsNullOrWhiteSpace(request.Status) && !string.Equals(request.Status, "All", StringComparison.OrdinalIgnoreCase))
-        {
-            var parsedStatus = Enum.Parse<ProgramStatus>(request.Status, true);
-            query = query.Where(p => p.Status == parsedStatus);
-        }
-        else
-        {
-            // Default: show active and draft programs
-            query = query.Where(p => p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft);
-        }
-
-        // Search term filter
-        if (!string.IsNullOrWhiteSpace(request.SearchTerm))
-        {
-            var search = request.SearchTerm.Trim().ToLower();
-            query = query.Where(p => p.Name.ToLower().Contains(search)
-                || (p.Description != null && p.Description.ToLower().Contains(search)));
-        }
-
-        // Has enrolled students filter
-        if (request.HasEnrolledStudents.HasValue)
-        {
-            if (request.HasEnrolledStudents.Value)
-            {
-                query = query.Where(p => p.Courses
-                    .SelectMany(c => c.Classes)
-                    .SelectMany(cl => cl.Enrollments)
-                    .Any(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId)));
-            }
-            else
-            {
-                query = query.Where(p => !p.Courses
-                    .SelectMany(c => c.Classes)
-                    .SelectMany(cl => cl.Enrollments)
-                    .Any(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId)));
-            }
-        }
-
-        var totalCount = await query.CountAsync(cancellationToken);
+    public static IQueryable<HopeSchoolProgramDto> BuildPagedProgramsQuery(
+        IApplicationDbContext context,
+        long? submittedById,
+        GetHopeSchoolProgramsQuery request)
+    {
+        var studentIdQuery = GetHopeSchoolStudentIdsQuery(context, submittedById);
+        var query = BuildFilteredProgramsQuery(context, submittedById, request);
 
         IOrderedQueryable<Helix.Domain.Entities.Program> orderedQuery;
 
@@ -135,7 +110,7 @@ public class GetHopeSchoolProgramsQueryHandler(
                 break;
         }
 
-        var items = await orderedQuery
+        return orderedQuery
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
             .Select(p => new HopeSchoolProgramDto(
@@ -165,15 +140,75 @@ public class GetHopeSchoolProgramsQueryHandler(
                             .Select(e => e.StudentId)
                             .Distinct()
                             .Count()))
-                    .ToList()))
-            .ToListAsync(cancellationToken);
+                    .ToList()));
+    }
 
-        return new PagedResponse<HopeSchoolProgramDto>
+    private static IQueryable<long> GetHopeSchoolStudentIdsQuery(
+        IApplicationDbContext context,
+        long? submittedById)
+    {
+        var hopeSchoolStudentIds = context.ImportBatchRows.AsNoTracking()
+            .Where(r => r.CreatedUserId != null
+                && r.ImportBatch.Status == ImportBatchStatus.Approved);
+
+        if (submittedById.HasValue)
         {
-            Items = items,
-            PageNumber = request.PageNumber,
-            PageSize = request.PageSize,
-            TotalCount = totalCount
-        };
+            hopeSchoolStudentIds = hopeSchoolStudentIds
+                .Where(r => r.ImportBatch.SubmittedById == submittedById.Value);
+        }
+
+        return hopeSchoolStudentIds
+            .Select(r => r.CreatedUserId!.Value)
+            .Distinct();
+    }
+
+    private static IQueryable<Helix.Domain.Entities.Program> BuildFilteredProgramsQuery(
+        IApplicationDbContext context,
+        long? submittedById,
+        GetHopeSchoolProgramsQuery request)
+    {
+        var studentIdQuery = GetHopeSchoolStudentIdsQuery(context, submittedById);
+        var query = context.Programs.AsNoTracking();
+
+        // Status filter
+        if (!string.IsNullOrWhiteSpace(request.Status) && !string.Equals(request.Status, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            var parsedStatus = Enum.Parse<ProgramStatus>(request.Status, true);
+            query = query.Where(p => p.Status == parsedStatus);
+        }
+        else
+        {
+            // Default: show active and draft programs
+            query = query.Where(p => p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft);
+        }
+
+        // Search term filter
+        if (!string.IsNullOrWhiteSpace(request.SearchTerm))
+        {
+            var search = request.SearchTerm.Trim().ToLower();
+            query = query.Where(p => p.Name.ToLower().Contains(search)
+                || (p.Description != null && p.Description.ToLower().Contains(search)));
+        }
+
+        // Has enrolled students filter
+        if (request.HasEnrolledStudents.HasValue)
+        {
+            if (request.HasEnrolledStudents.Value)
+            {
+                query = query.Where(p => p.Courses
+                    .SelectMany(c => c.Classes)
+                    .SelectMany(cl => cl.Enrollments)
+                    .Any(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId)));
+            }
+            else
+            {
+                query = query.Where(p => !p.Courses
+                    .SelectMany(c => c.Classes)
+                    .SelectMany(cl => cl.Enrollments)
+                    .Any(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId)));
+            }
+        }
+
+        return query;
     }
 }

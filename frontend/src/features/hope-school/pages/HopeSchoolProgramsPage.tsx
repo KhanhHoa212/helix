@@ -334,7 +334,7 @@ export default function HopeSchoolProgramsPage() {
   const sortByFilterId = useId();
 
   // Summary counts for the top Bento KPI cards
-  const { data: summary } = useQuery({
+  const { data: summary, isLoading: isSummaryLoading } = useQuery({
     queryKey: ["hope-school", user?.id, "summary"],
     queryFn: ({ signal }) => hopeSchoolApi.getSummary(signal),
   });
@@ -422,10 +422,6 @@ export default function HopeSchoolProgramsPage() {
   const programs = programsData?.items ?? [];
   const totalCount = programsData?.totalCount ?? 0;
   const totalPages = programsData?.totalPages ?? 1;
-  const totalClasses =
-    summary?.totalClassesCount !== undefined && summary.totalClassesCount > 0
-      ? summary.totalClassesCount
-      : programs.reduce((acc, p) => acc + p.classCount, 0);
 
   return (
     <div className="space-y-6">
@@ -477,7 +473,7 @@ export default function HopeSchoolProgramsPage() {
           </div>
           <div className="mt-3">
             <p className="text-3xl font-black tracking-tight text-ink">
-              {summary ? summary.assignedStudentsCount : "—"}
+              {isSummaryLoading || !summary ? "—" : summary.assignedStudentsCount}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
               Actively placed & studying in program classes
@@ -497,7 +493,7 @@ export default function HopeSchoolProgramsPage() {
           </div>
           <div className="mt-3">
             <p className="text-3xl font-black tracking-tight text-ink">
-              {totalCount}
+              {isLoading ? "—" : totalCount}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
               Educational tracks configured in catalog
@@ -517,7 +513,7 @@ export default function HopeSchoolProgramsPage() {
           </div>
           <div className="mt-3">
             <p className="text-3xl font-black tracking-tight text-ink">
-              {isLoading ? "—" : totalClasses}
+              {isSummaryLoading || !summary ? "—" : summary.totalClassesCount}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
               Active class cohorts across course curricula

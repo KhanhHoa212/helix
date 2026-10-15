@@ -5,7 +5,17 @@ namespace Helix.Application.Features.HopeSchool.Queries.GetHopeSchoolPrograms;
 
 public class GetHopeSchoolProgramsQueryValidator : AbstractValidator<GetHopeSchoolProgramsQuery>
 {
-    private static readonly string[] AllowedSortBys = ["name-asc", "name-desc", "students-desc", "classes-desc"];
+    private static readonly string[] AllowedSortBys =
+    [
+        "name-asc",
+        "name-desc",
+        "students-desc",
+        "classes-desc",
+        "start-date",
+        "newest",
+        "most-students",
+        "most-classes"
+    ];
 
     public GetHopeSchoolProgramsQueryValidator()
     {
@@ -23,6 +33,6 @@ public class GetHopeSchoolProgramsQueryValidator : AbstractValidator<GetHopeScho
 
         RuleFor(x => x.SortBy)
             .Must(s => string.IsNullOrWhiteSpace(s) || AllowedSortBys.Contains(s.ToLowerInvariant()))
-            .WithMessage("Invalid sortBy parameter. Allowed values are 'name-asc', 'name-desc', 'students-desc', 'classes-desc'.");
+            .WithMessage("Invalid sortBy parameter. Allowed values are 'name-asc', 'name-desc', 'students-desc', 'classes-desc', 'start-date'.");
     }
 }

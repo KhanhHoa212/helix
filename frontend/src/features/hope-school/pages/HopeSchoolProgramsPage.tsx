@@ -571,7 +571,7 @@ export default function HopeSchoolProgramsPage() {
                 aria-label="Filter by program status"
                 className="h-10 rounded-lg border border-line bg-white px-3 pr-8 text-sm font-medium text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
               >
-                <option value="All">All Program Statuses</option>
+                <option value="All">All Programs</option>
                 <option value="Active">Active Programs</option>
                 <option value="Draft">Draft Programs</option>
               </select>
@@ -608,6 +608,7 @@ export default function HopeSchoolProgramsPage() {
                   className="h-10 rounded-lg border border-line bg-white px-3 pr-8 text-sm font-medium text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 >
                   <option value="most-students">Sort: Most Hope Students</option>
+                  <option value="most-classes">Sort: Most Classes</option>
                   <option value="start-date">Sort: Start Date (Newest)</option>
                   <option value="name-asc">Sort: Name (A – Z)</option>
                   <option value="name-desc">Sort: Name (Z – A)</option>

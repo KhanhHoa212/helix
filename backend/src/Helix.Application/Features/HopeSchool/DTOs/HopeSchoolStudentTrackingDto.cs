@@ -1,6 +1,15 @@
 namespace Helix.Application.Features.HopeSchool.DTOs;
 
-public record HopeSchoolStudentTrackingDto(
+public sealed record HopeSchoolStudentPlacementDto(
+    long ClassId,
+    string ClassName,
+    long CourseId,
+    string CourseName,
+    long ProgramId,
+    string ProgramName,
+    DateTimeOffset EnrolledAt);
+
+public sealed record HopeSchoolStudentTrackingDto(
     long StudentId,
     string FullName,
     string Email,
@@ -8,10 +17,4 @@ public record HopeSchoolStudentTrackingDto(
     string AccountStatus,
     long ImportBatchId,
     DateTimeOffset ImportedAt,
-    long? AssignedClassId,
-    string? ClassName,
-    long? CourseId,
-    string? CourseName,
-    long? ProgramId,
-    string? ProgramName,
-    DateTimeOffset? EnrolledAt);
+    IReadOnlyList<HopeSchoolStudentPlacementDto> Placements);

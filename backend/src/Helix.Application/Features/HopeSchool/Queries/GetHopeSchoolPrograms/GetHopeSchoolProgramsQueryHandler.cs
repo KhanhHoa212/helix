@@ -48,10 +48,8 @@ public class GetHopeSchoolProgramsQueryHandler(
         // Status filter
         if (!string.IsNullOrWhiteSpace(request.Status) && !string.Equals(request.Status, "All", StringComparison.OrdinalIgnoreCase))
         {
-            if (Enum.TryParse<ProgramStatus>(request.Status, true, out var parsedStatus))
-            {
-                query = query.Where(p => p.Status == parsedStatus);
-            }
+            var parsedStatus = Enum.Parse<ProgramStatus>(request.Status, true);
+            query = query.Where(p => p.Status == parsedStatus);
         }
         else
         {

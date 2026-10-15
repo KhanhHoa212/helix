@@ -50,81 +50,81 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
                     .Where(e => e.Status == EnrollmentStatus.Active),
                 joined => joined.User.Id,
                 enrollment => enrollment.StudentId,
-                (joined, enrollments) => new { joined.Row, joined.User, Enrollment = enrollments.FirstOrDefault() })
-            .Select(x => new
-            {
-                x.User.Id,
-                x.User.FullName,
-                x.User.Email,
-                x.User.Phone,
-                x.User.Status,
-                ImportBatchId = x.Row.ImportBatchId,
-                ImportedAt = x.Row.ImportBatch.CreatedAt,
-                x.Enrollment,
-                EnrollmentClassId = x.Enrollment != null ? x.Enrollment.ClassId : (long?)null,
-                ClassName = x.Enrollment != null ? x.Enrollment.Class.Name : null,
-                CourseId = x.Enrollment != null ? x.Enrollment.Class.CourseId : (long?)null,
-                CourseName = x.Enrollment != null ? x.Enrollment.Class.Course.Name : null,
-                ProgramId = x.Enrollment != null ? x.Enrollment.Class.Course.ProgramId : (long?)null,
-                ProgramName = x.Enrollment != null ? x.Enrollment.Class.Course.Program.Name : null,
-                EnrolledAt = x.Enrollment != null ? x.Enrollment.EnrolledAt : (DateTimeOffset?)null
-            });
+                (joined, enrollments) => new { joined.Row, joined.User, Enrollments = enrollments });
 
         // Apply search filter
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {
             var search = request.SearchTerm.Trim().ToLower();
-            query = query.Where(x => x.FullName.ToLower().Contains(search) || x.Email.ToLower().Contains(search));
+            query = query.Where(x => x.User.FullName.ToLower().Contains(search) || x.User.Email.ToLower().Contains(search));
         }
 
         // Apply placement status filter
-        if (!string.IsNullOrWhiteSpace(request.PlacementStatus) && request.PlacementStatus != "All")
+        if (!string.IsNullOrWhiteSpace(request.PlacementStatus) && !string.Equals(request.PlacementStatus, "All", StringComparison.OrdinalIgnoreCase))
         {
-            query = request.PlacementStatus switch
+            if (string.Equals(request.PlacementStatus, "Placed", StringComparison.OrdinalIgnoreCase))
             {
-                "Placed" => query.Where(x => x.EnrollmentClassId != null),
-                "Unassigned" => query.Where(x => x.EnrollmentClassId == null),
-                _ => query
-            };
+                query = query.Where(x => x.Enrollments.Any());
+            }
+            else if (string.Equals(request.PlacementStatus, "Unassigned", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(x => !x.Enrollments.Any());
+            }
         }
 
         // Apply program filter
         if (request.ProgramId.HasValue)
         {
-            query = query.Where(x => x.ProgramId == request.ProgramId.Value);
+            query = query.Where(x => x.Enrollments.Any(e => e.Class.Course.ProgramId == request.ProgramId.Value));
         }
 
         // Apply course filter
         if (request.CourseId.HasValue)
         {
-            query = query.Where(x => x.CourseId == request.CourseId.Value);
+            query = query.Where(x => x.Enrollments.Any(e => e.Class.CourseId == request.CourseId.Value));
         }
 
         // Get total count before paging
         var totalCount = await query.CountAsync(cancellationToken);
 
         // Deterministic ordering and paging
-        var items = await query
-            .OrderBy(x => x.FullName)
-            .ThenBy(x => x.Id)
+        var pagedRows = await query
+            .OrderBy(x => x.User.FullName)
+            .ThenBy(x => x.User.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(x => new HopeSchoolStudentTrackingDto(
-                x.Id,
-                x.FullName,
-                x.Email,
-                x.Phone,
-                x.Status.ToString(),
-                x.ImportBatchId,
-                x.ImportedAt,
-                x.EnrollmentClassId,
-                x.ClassName,
-                x.CourseId,
-                x.CourseName,
-                x.ProgramId,
-                x.ProgramName,
-                x.EnrolledAt))
+            .Select(x => new
+            {
+                x.User.Id,
+                x.User.FullName,
+                x.User.Email,
+                x.User.Phone,
+                AccountStatus = x.User.Status.ToString(),
+                ImportBatchId = x.Row.ImportBatchId,
+                ImportedAt = x.Row.ImportBatch.CreatedAt,
+                Placements = x.Enrollments
+                    .OrderByDescending(e => e.EnrolledAt)
+                    .Select(e => new HopeSchoolStudentPlacementDto(
+                        e.ClassId,
+                        e.Class.Name,
+                        e.Class.CourseId,
+                        e.Class.Course.Name,
+                        e.Class.Course.ProgramId,
+                        e.Class.Course.Program.Name,
+                        e.EnrolledAt))
+                    .ToList()
+            })
             .ToListAsync(cancellationToken);
+
+        var items = pagedRows.Select(x => new HopeSchoolStudentTrackingDto(
+            x.Id,
+            x.FullName,
+            x.Email,
+            x.Phone,
+            x.AccountStatus,
+            x.ImportBatchId,
+            x.ImportedAt,
+            x.Placements)).ToList();
 
         return new PagedResponse<HopeSchoolStudentTrackingDto>
         {

@@ -51,8 +51,13 @@ public class GetHopeSchoolSummaryQueryHandler(
         var studentUsers = context.Users.AsNoTracking()
             .Where(u => scopedStudentIds.Contains(u.Id));
 
-        var activeCount = await studentUsers.CountAsync(u => u.Status == UserStatus.Active, cancellationToken);
-        var pendingCount = await studentUsers.CountAsync(u => u.Status == UserStatus.Pending, cancellationToken);
+        var userStats = await studentUsers
+            .GroupBy(u => u.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var activeCount = userStats.FirstOrDefault(s => s.Status == UserStatus.Active)?.Count ?? 0;
+        var pendingCount = userStats.FirstOrDefault(s => s.Status == UserStatus.Pending)?.Count ?? 0;
 
         // Students with active enrollment
         var assignedCount = await context.Enrollments.AsNoTracking()
@@ -64,25 +69,19 @@ public class GetHopeSchoolSummaryQueryHandler(
 
         var unassignedCount = totalImported - assignedCount;
 
-        // Batch statistics
-        var totalBatches = await scopedBatches.CountAsync(cancellationToken);
-        var pendingBatches = await scopedBatches.CountAsync(b => b.Status == ImportBatchStatus.Pending, cancellationToken);
-        var approvedBatches = await scopedBatches.CountAsync(b => b.Status == ImportBatchStatus.Approved, cancellationToken);
-        var rejectedBatches = await scopedBatches.CountAsync(b => b.Status == ImportBatchStatus.Rejected, cancellationToken);
+        // Batch statistics via GroupBy
+        var batchStats = await scopedBatches
+            .GroupBy(b => b.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
 
-        var totalClasses = 0;
-        try
-        {
-            if (context.Classes != null)
-            {
-                totalClasses = await context.Classes.AsNoTracking()
-                    .CountAsync(c => c.Course.Program.Status == ProgramStatus.Active || c.Course.Program.Status == ProgramStatus.Draft, cancellationToken);
-            }
-        }
-        catch
-        {
-            totalClasses = 0;
-        }
+        var pendingBatches = batchStats.FirstOrDefault(s => s.Status == ImportBatchStatus.Pending)?.Count ?? 0;
+        var approvedBatches = batchStats.FirstOrDefault(s => s.Status == ImportBatchStatus.Approved)?.Count ?? 0;
+        var rejectedBatches = batchStats.FirstOrDefault(s => s.Status == ImportBatchStatus.Rejected)?.Count ?? 0;
+        var totalBatches = batchStats.Sum(s => s.Count);
+
+        var totalClasses = await context.Classes.AsNoTracking()
+            .CountAsync(c => c.Course.Program.Status == ProgramStatus.Active || c.Course.Program.Status == ProgramStatus.Draft, cancellationToken);
 
         return new HopeSchoolSummaryDto(
             totalImported,

@@ -107,18 +107,17 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         Assert.Equal("Alice Smith", alice.FullName);
         Assert.Equal("alice@example.com", alice.Email);
         Assert.Equal("0123456789", alice.Phone);
-        Assert.Equal(25, alice.AssignedClassId);
-        Assert.Equal("ENG-01", alice.ClassName);
-        Assert.Equal(15, alice.CourseId);
-        Assert.Equal("Basic English", alice.CourseName);
-        Assert.Equal(5, alice.ProgramId);
-        Assert.Equal("English Foundation", alice.ProgramName);
+        Assert.Single(alice.Placements);
+        Assert.Equal(25, alice.Placements[0].ClassId);
+        Assert.Equal("ENG-01", alice.Placements[0].ClassName);
+        Assert.Equal(15, alice.Placements[0].CourseId);
+        Assert.Equal("Basic English", alice.Placements[0].CourseName);
+        Assert.Equal(5, alice.Placements[0].ProgramId);
+        Assert.Equal("English Foundation", alice.Placements[0].ProgramName);
 
         var bob = result.Items.First(s => s.StudentId == 102);
         Assert.Equal("Bob Jones", bob.FullName);
-        Assert.Null(bob.AssignedClassId);
-        Assert.Null(bob.ClassName);
-        Assert.Null(bob.CourseId);
+        Assert.Empty(bob.Placements);
     }
 
     [Fact]
@@ -156,14 +155,14 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
 
         var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
-        // Act - filter for Placed
+        // Act - filter for Placed (case-insensitive "placed")
         var placedResult = await handler.Handle(
-            new GetHopeSchoolStudentsTrackingQuery(null, "Placed", null, null, 1, 20),
+            new GetHopeSchoolStudentsTrackingQuery(null, "placed", null, null, 1, 20),
             CancellationToken.None);
 
-        // Act - filter for Unassigned
+        // Act - filter for Unassigned (case-insensitive "UNASSIGNED")
         var unassignedResult = await handler.Handle(
-            new GetHopeSchoolStudentsTrackingQuery(null, "Unassigned", null, null, 1, 20),
+            new GetHopeSchoolStudentsTrackingQuery(null, "UNASSIGNED", null, null, 1, 20),
             CancellationToken.None);
 
         // Assert
@@ -220,6 +219,62 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         // Assert
         Assert.Equal(1, result.TotalCount);
         Assert.Equal(101, result.Items[0].StudentId);
-        Assert.Equal(15, result.Items[0].CourseId);
+        Assert.Equal(15, result.Items[0].Placements[0].CourseId);
+    }
+
+    [Fact]
+    public async Task Handle_MultipleActiveEnrollments_ReturnsAllPlacementsOrderedByEnrolledAtDesc()
+    {
+        // Arrange
+        const long repId = 10;
+        var repUser = new User { Id = repId, FullName = "Rep User", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Active };
+        var student1 = new User { Id = 101, FullName = "Multi Enrolled Student", Email = "multi@example.com", Role = UserRole.Student, Status = UserStatus.Active };
+
+        _currentUserMock.SetupGet(c => c.IsAuthenticated).Returns(true);
+        _currentUserMock.SetupGet(c => c.UserId).Returns(repId.ToString());
+
+        var allUsers = new List<User> { repUser, student1 };
+        _contextMock.Setup(c => c.Users).Returns(allUsers.BuildMockDbSet().Object);
+
+        var batch1 = new ImportBatch { Id = 1, SubmittedById = repId, Status = ImportBatchStatus.Approved, CreatedAt = DateTimeOffset.UtcNow };
+        var rows = new List<ImportBatchRow>
+        {
+            new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 }
+        };
+        _contextMock.Setup(c => c.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
+
+        var program1 = new Program { Id = 5, Name = "English Foundation", Status = ProgramStatus.Active };
+        var program2 = new Program { Id = 6, Name = "Communication Skills", Status = ProgramStatus.Active };
+        var course1 = new Course { Id = 15, Name = "Basic English", ProgramId = 5, Program = program1 };
+        var course2 = new Course { Id = 16, Name = "Speaking Club", ProgramId = 6, Program = program2 };
+        var cls1 = new Class { Id = 25, Name = "ENG-01", CourseId = 15, Course = course1 };
+        var cls2 = new Class { Id = 26, Name = "SPK-01", CourseId = 16, Course = course2 };
+
+        var earlier = DateTimeOffset.UtcNow.AddDays(-10);
+        var later = DateTimeOffset.UtcNow.AddDays(-2);
+
+        var enrollments = new List<Enrollment>
+        {
+            new() { Id = 1, StudentId = 101, ClassId = 25, Class = cls1, Status = EnrollmentStatus.Active, EnrolledAt = earlier },
+            new() { Id = 2, StudentId = 101, ClassId = 26, Class = cls2, Status = EnrollmentStatus.Active, EnrolledAt = later }
+        };
+        _contextMock.Setup(c => c.Enrollments).Returns(enrollments.BuildMockDbSet().Object);
+
+        var handler = new GetHopeSchoolStudentsTrackingQueryHandler(_contextMock.Object, _currentUserMock.Object);
+
+        // Act
+        var result = await handler.Handle(
+            new GetHopeSchoolStudentsTrackingQuery(null, null, null, null, 1, 20),
+            CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, result.TotalCount);
+        var student = result.Items[0];
+        Assert.Equal(2, student.Placements.Count);
+        // Ordered by EnrolledAt desc: SPK-01 should be first
+        Assert.Equal(26, student.Placements[0].ClassId);
+        Assert.Equal("SPK-01", student.Placements[0].ClassName);
+        Assert.Equal(25, student.Placements[1].ClassId);
+        Assert.Equal("ENG-01", student.Placements[1].ClassName);
     }
 }

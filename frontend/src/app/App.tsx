@@ -108,6 +108,12 @@ const StudentDashboardPage = lazy(
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
 );
+const HopeSchoolStudentsPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolStudentsPage"),
+);
+const HopeSchoolProgramsPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolProgramsPage"),
+);
 const StudentImportPage = lazy(
   () => import("@/features/hope-school/pages/StudentImportPage"),
 );
@@ -762,6 +768,22 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/hope-school-rep/students"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-students">
+            <HopeSchoolStudentsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school-rep/programs"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-programs">
+            <HopeSchoolProgramsPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/hope-school-rep/import"
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school-import">
@@ -791,6 +813,14 @@ function AppRoutes() {
         element={<Navigate to="/hope-school-rep" replace />}
       />
       <Route
+        path="/hope-school/students"
+        element={<Navigate to="/hope-school-rep/students" replace />}
+      />
+      <Route
+        path="/hope-school/programs"
+        element={<Navigate to="/hope-school-rep/programs" replace />}
+      />
+      <Route
         path="/hope-school/import"
         element={<Navigate to="/hope-school-rep/import" replace />}
       />
@@ -805,6 +835,14 @@ function AppRoutes() {
       <Route
         path="/hope-school-representative"
         element={<Navigate to="/hope-school-rep" replace />}
+      />
+      <Route
+        path="/hope-school-representative/students"
+        element={<Navigate to="/hope-school-rep/students" replace />}
+      />
+      <Route
+        path="/hope-school-representative/programs"
+        element={<Navigate to="/hope-school-rep/programs" replace />}
       />
       <Route
         path="/hope-school-representative/import"

@@ -1,4 +1,4 @@
-import { useState, useId } from "react";
+import { useState, useId, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -10,6 +10,8 @@ import {
   X,
   ExternalLink,
 } from "lucide-react";
+import { useAuth } from "@/features/auth/AuthContext";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { hopeSchoolApi } from "../api/hopeSchoolApi";
 import { Badge, Button, statusTone } from "@/components/ui";
 import {
@@ -20,26 +22,36 @@ import {
 import Pagination from "@/components/common/Pagination";
 
 export default function HopeSchoolStudentsPage() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const courseParam = searchParams.get("courseId");
-  const courseId = courseParam ? Number(courseParam) : undefined;
+  const initialCourseId = courseParam ? Number(courseParam) : undefined;
 
   const [searchTerm, setSearchTerm] = useState("");
+  const debouncedSearchTerm = useDebounce(searchTerm, 300);
+
   const [placementStatus, setPlacementStatus] = useState<string>("All");
   const [programId, setProgramId] = useState<number | undefined>(undefined);
+  const [courseId, setCourseId] = useState<number | undefined>(initialCourseId);
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
   const searchInputId = useId();
   const placementFilterId = useId();
   const programFilterId = useId();
+  const courseFilterId = useId();
 
-  // Load programs for the filter dropdown
-  const { data: programsData } = useQuery({
-    queryKey: ["hope-school", "programs", "dropdown"],
-    queryFn: () => hopeSchoolApi.getPrograms({ pageSize: 100 }),
+  // Load programs & courses for filter dropdown via lightweight lookup endpoint
+  const { data: programs = [] } = useQuery({
+    queryKey: ["hope-school", user?.id, "programs", "lookup"],
+    queryFn: ({ signal }) => hopeSchoolApi.getProgramsLookup(signal),
   });
-  const programs = programsData?.items ?? [];
+
+  const selectedProgram = useMemo(
+    () => programs.find((p) => p.id === programId),
+    [programs, programId],
+  );
+  const availableCourses = selectedProgram?.courses ?? [];
 
   // Load students tracking query
   const {
@@ -50,23 +62,27 @@ export default function HopeSchoolStudentsPage() {
   } = useQuery({
     queryKey: [
       "hope-school",
+      user?.id,
       "students",
-      searchTerm,
+      debouncedSearchTerm,
       placementStatus,
       programId,
       courseId,
       pageNumber,
       pageSize,
     ],
-    queryFn: () =>
-      hopeSchoolApi.getStudents({
-        searchTerm: searchTerm.trim() || undefined,
-        placementStatus: placementStatus === "All" ? undefined : placementStatus,
-        programId,
-        courseId,
-        pageNumber,
-        pageSize,
-      }),
+    queryFn: ({ signal }) =>
+      hopeSchoolApi.getStudents(
+        {
+          searchTerm: debouncedSearchTerm.trim() || undefined,
+          placementStatus: placementStatus === "All" ? undefined : placementStatus,
+          programId,
+          courseId,
+          pageNumber,
+          pageSize,
+        },
+        signal,
+      ),
   });
 
   const handleSearchChange = (val: string) => {
@@ -80,7 +96,20 @@ export default function HopeSchoolStudentsPage() {
   };
 
   const handleProgramChange = (val: string) => {
-    setProgramId(val ? Number(val) : undefined);
+    const nextProgramId = val ? Number(val) : undefined;
+    setProgramId(nextProgramId);
+    setCourseId(undefined);
+    if (searchParams.has("courseId")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("courseId");
+      setSearchParams(next);
+    }
+    setPageNumber(1);
+  };
+
+  const handleCourseChange = (val: string) => {
+    const nextCourseId = val ? Number(val) : undefined;
+    setCourseId(nextCourseId);
     setPageNumber(1);
   };
 
@@ -88,6 +117,7 @@ export default function HopeSchoolStudentsPage() {
     setSearchTerm("");
     setPlacementStatus("All");
     setProgramId(undefined);
+    setCourseId(undefined);
     setSearchParams({});
     setPageNumber(1);
   };
@@ -146,7 +176,7 @@ export default function HopeSchoolStudentsPage() {
 
       {/* Filter and Search Bar */}
       <div className="rounded-xl border border-line bg-white p-4 shadow-sm space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {/* Search input */}
           <div className="relative">
             <label htmlFor={searchInputId} className="sr-only">
@@ -205,6 +235,30 @@ export default function HopeSchoolStudentsPage() {
             </select>
           </div>
 
+          {/* Course Filter (Populated from selected program) */}
+          <div>
+            <label htmlFor={courseFilterId} className="sr-only">
+              Filter by course
+            </label>
+            <select
+              id={courseFilterId}
+              value={courseId ?? ""}
+              onChange={(e) => handleCourseChange(e.target.value)}
+              disabled={!programId || availableCourses.length === 0}
+              aria-label="Filter by course"
+              className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink disabled:bg-slate-50 disabled:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            >
+              <option value="">
+                {programId ? "All Courses in Program" : "Select program first"}
+              </option>
+              {availableCourses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Clear Filter / Action */}
           <div className="flex items-center gap-2">
             {hasActiveFilters && (
@@ -221,8 +275,8 @@ export default function HopeSchoolStudentsPage() {
           </div>
         </div>
 
-        {/* Active Course Filter Pill */}
-        {courseId && (
+        {/* Active Course Filter Pill (when set from URL/course click) */}
+        {courseId && !programId && (
           <div className="flex items-center gap-2 pt-1 border-t border-line-light">
             <span className="text-xs text-ink-muted">Active course filter:</span>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-200 px-3 py-1 text-xs font-semibold text-brand-800">
@@ -230,6 +284,7 @@ export default function HopeSchoolStudentsPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setCourseId(undefined);
                   const next = new URLSearchParams(searchParams);
                   next.delete("courseId");
                   setSearchParams(next);
@@ -318,7 +373,7 @@ export default function HopeSchoolStudentsPage() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {studentsData.items.map((student) => {
-                    const isPlaced = Boolean(student.assignedClassId);
+                    const hasPlacements = student.placements && student.placements.length > 0;
 
                     return (
                       <tr
@@ -349,22 +404,22 @@ export default function HopeSchoolStudentsPage() {
 
                         {/* Placement Status */}
                         <td className="px-5 py-4">
-                          {isPlaced ? (
-                            <div className="space-y-1">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
-                                <CheckCircle2 size={12} />
-                                {student.className}
-                              </span>
-                              {student.enrolledAt && (
-                                <div className="text-xs text-ink-subtle">
-                                  Enrolled:{" "}
-                                  {new Date(student.enrolledAt).toLocaleDateString()}
-                                </div>
-                              )}
+                          {hasPlacements ? (
+                            <div className="flex flex-wrap gap-1.5 max-w-xs">
+                              {student.placements.map((p) => (
+                                <span
+                                  key={p.classId}
+                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200"
+                                  title={`Enrolled: ${new Date(p.enrolledAt).toLocaleDateString()}`}
+                                >
+                                  <CheckCircle2 size={12} className="shrink-0" />
+                                  <span>{p.className}</span>
+                                </span>
+                              ))}
                             </div>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 border border-amber-200">
-                              <Clock size={12} />
+                              <Clock size={12} className="shrink-0" />
                               Awaiting Placement
                             </span>
                           )}
@@ -372,16 +427,14 @@ export default function HopeSchoolStudentsPage() {
 
                         {/* Program & Course */}
                         <td className="px-5 py-4">
-                          {student.programName ? (
-                            <div>
-                              <div className="font-medium text-ink">
-                                {student.programName}
-                              </div>
-                              {student.courseName && (
-                                <div className="text-xs text-ink-muted">
-                                  {student.courseName}
+                          {hasPlacements ? (
+                            <div className="space-y-1.5 max-w-xs">
+                              {student.placements.map((p) => (
+                                <div key={p.classId} className="text-xs">
+                                  <span className="font-semibold text-ink">{p.courseName}</span>
+                                  <span className="text-ink-subtle"> · {p.programName}</span>
                                 </div>
-                              )}
+                              ))}
                             </div>
                           ) : (
                             <span className="text-xs text-ink-subtle italic">

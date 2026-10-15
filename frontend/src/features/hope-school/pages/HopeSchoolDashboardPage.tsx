@@ -18,6 +18,7 @@ import {
 import { Link } from "react-router-dom";
 import RoleDashboardHero from "@/components/common/RoleDashboardHero";
 import { LoadingState, ErrorState } from "@/components/common/AsyncStates";
+import { useAuth } from "@/features/auth/AuthContext";
 import { hopeSchoolApi } from "../api/hopeSchoolApi";
 import type { HopeSchoolSummary } from "../types";
 
@@ -166,14 +167,15 @@ function BatchSummary({ summary }: { summary: HopeSchoolSummary }) {
 }
 
 export default function HopeSchoolDashboardPage() {
+  const { user } = useAuth();
   const {
     data: summary,
     isLoading,
     error,
     refetch,
   } = useQuery({
-    queryKey: ["hope-school", "summary"],
-    queryFn: hopeSchoolApi.getSummary,
+    queryKey: ["hope-school", user?.id, "summary"],
+    queryFn: ({ signal }) => hopeSchoolApi.getSummary(signal),
   });
 
   return (

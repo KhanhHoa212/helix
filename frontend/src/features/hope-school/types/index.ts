@@ -11,6 +11,16 @@ export interface HopeSchoolSummary {
   totalClassesCount?: number;
 }
 
+export interface HopeSchoolStudentPlacement {
+  classId: number;
+  className: string;
+  courseId: number;
+  courseName: string;
+  programId: number;
+  programName: string;
+  enrolledAt: string;
+}
+
 export interface HopeSchoolStudentTracking {
   studentId: number;
   fullName: string;
@@ -19,13 +29,18 @@ export interface HopeSchoolStudentTracking {
   accountStatus: string;
   importBatchId: number;
   importedAt: string;
-  assignedClassId: number | null;
-  className: string | null;
-  courseId: number | null;
-  courseName: string | null;
-  programId: number | null;
-  programName: string | null;
-  enrolledAt: string | null;
+  placements: HopeSchoolStudentPlacement[];
+}
+
+export interface HopeSchoolProgramLookupCourse {
+  id: number;
+  name: string;
+}
+
+export interface HopeSchoolProgramLookup {
+  id: number;
+  name: string;
+  courses: HopeSchoolProgramLookupCourse[];
 }
 
 export interface HopeSchoolStudentsTrackingParams {

@@ -277,6 +277,8 @@ const navByRole: Record<PortalKey, NavItem[]> = {
   ],
   "hope-school": [
     { to: "/hope-school-rep", label: "Overview", icon: LayoutDashboard },
+    { to: "/hope-school-rep/students", label: "Students", icon: Users },
+    { to: "/hope-school-rep/programs", label: "Programs", icon: BookOpen },
     {
       to: "/hope-school-rep/import/history",
       label: "Student imports",

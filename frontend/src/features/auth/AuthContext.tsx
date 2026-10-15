@@ -7,6 +7,7 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@/features/auth/api/authApi";
 import type { AuthSession, AuthUser, UserRole } from "@/features/auth/types";
 import { setAuthenticationFailureHandler } from "@/shared/api/client";
@@ -45,12 +46,16 @@ export function AuthProvider({
   initialSession?: AuthSession | null;
   restore?: boolean;
 }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(
     initialSession?.user ?? null,
   );
   const [isRestoring, setIsRestoring] = useState(restore && !initialSession);
 
-  const clearSession = useCallback(() => setUser(null), []);
+  const clearSession = useCallback(() => {
+    queryClient.clear();
+    setUser(null);
+  }, [queryClient]);
   useEffect(() => {
     setAuthenticationFailureHandler(clearSession);
     return () => setAuthenticationFailureHandler(() => {});
@@ -88,10 +93,11 @@ export function AuthProvider({
       } catch {
         // Ignore storage errors
       }
+      queryClient.clear();
       setUser(result.user);
       return result.user;
     },
-    [],
+    [queryClient],
   );
   const loginWithGoogle = useCallback(
     (credential: string) =>
@@ -113,9 +119,10 @@ export function AuthProvider({
       } catch {
         // Ignore storage errors
       }
+      queryClient.clear();
       setUser(null);
     }
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo(
     () => ({

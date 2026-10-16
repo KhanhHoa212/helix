@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { BookOpen, ChevronDown, Lock, UserCheck, Users } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
-import { ErrorState } from "@/components/common/AsyncStates";
-import Pagination from "@/components/common/Pagination";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import {
@@ -18,6 +17,7 @@ import type {
 } from "@/features/coordinator/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { cn } from "@/shared/utils/cn";
 
 type ClassEditorSource = ClassRecord | ClassDetail;
 
@@ -77,7 +77,7 @@ export default function ClassEditorDialog(props: ClassEditorDialogProps) {
   if (!props.open) return null;
   return (
     <ClassEditorDialogContent
-      key={props.classItem?.id ?? `new-class-${props.courseId}`}
+      key={props.classItem?.id ?? `new-class-${props.courseId ?? props.initialCourseId ?? "any"}`}
       {...props}
     />
   );
@@ -95,6 +95,8 @@ function ClassEditorDialogContent({
   onSaved,
 }: ClassEditorDialogProps) {
   const queryClient = useQueryClient();
+  const isCourseFixed = Boolean(courseId || classItem);
+
   const [form, setForm] = useState<ClassFormState>(() =>
     classItem
       ? {
@@ -115,45 +117,43 @@ function ClassEditorDialogContent({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [courseSearch, setCourseSearch] = useState("");
-  const [coursePage, setCoursePage] = useState(1);
-  const [selectedCourseName, setSelectedCourseName] = useState("");
-  const loadCourses = !courseId && !classItem && courseOptions.length === 0;
+
+  const loadCourses = !isCourseFixed && courseOptions.length === 0;
   const courses = useApiResource(
     (signal) =>
       coursesApi.list(
         {
           status: "Active",
           programId,
-          search: courseSearch || undefined,
-          pageNumber: coursePage,
-          pageSize: 20,
+          pageNumber: 1,
+          pageSize: 100,
         },
         { signal },
       ),
-    [programId, courseSearch, coursePage],
+    [programId],
     {
       queryKey: coordinatorQueryKeys.courses.list([
-        "class-editor",
+        "class-editor-options",
         programId,
-        courseSearch,
-        coursePage,
       ]),
       enabled: loadCourses,
     },
   );
-  const options = loadCourses
-    ? (courses.data?.items || [])
-        .filter(
-          (course) =>
-            course.programStatus !== "Completed" &&
-            course.programStatus !== "Archived",
-        )
-        .map((course) => ({
-          id: course.id,
-          name: `${course.name} · ${course.programName}`,
-        }))
-    : courseOptions;
+
+  const effectiveCourseOptions: Array<{ id: number; name: string }> =
+    courseOptions.length > 0
+      ? courseOptions
+      : (courses.data?.items || [])
+          .filter(
+            (c) =>
+              c.programStatus !== "Completed" &&
+              c.programStatus !== "Archived",
+          )
+          .map((c) => ({
+            id: c.id,
+            name: `${c.name} · ${c.programName}`,
+          }));
+
   const mentors = useApiResource(
     (signal) => classesApi.availableMentors({}, { signal }),
     [],
@@ -163,19 +163,61 @@ function ClassEditorDialogContent({
     },
   );
 
-  const capacity = Number(form.capacity);
+  const resolvedCourseName =
+    courseName ||
+    (classItem as ClassRecord | ClassDetail)?.courseName ||
+    effectiveCourseOptions.find((c) => String(c.id) === String(form.courseId))
+      ?.name ||
+    (form.courseId ? `Course #${form.courseId}` : "Assigned course");
+
+  // Validations
+  const nameError =
+    form.name.trim().length > 200
+      ? "Class name must not exceed 200 characters."
+      : undefined;
+
+  const capacityNum = Number(form.capacity);
   const capacityValid =
-    Number.isInteger(capacity) && capacity >= 1 && capacity <= 200;
+    form.capacity.trim() !== "" &&
+    Number.isInteger(capacityNum) &&
+    capacityNum >= 1 &&
+    capacityNum <= 200;
+  const capacityError =
+    !capacityValid
+      ? "Capacity must be an integer between 1 and 200."
+      : undefined;
+
+  const dateError =
+    form.startDate && form.endDate && form.endDate < form.startDate
+      ? "End date must be on or after start date."
+      : null;
+
+  const isFormValid =
+    form.name.trim().length > 0 &&
+    !nameError &&
+    capacityValid &&
+    !dateError &&
+    Number.isSafeInteger(Number(form.courseId)) &&
+    Number(form.courseId) > 0 &&
+    (isCourseFixed ||
+      (!courses.loading &&
+        !courses.error &&
+        effectiveCourseOptions.some(
+          (c) => c.id === Number(form.courseId),
+        ))) &&
+    (!classItem && Boolean(form.mentorId)
+      ? !mentors.loading && !mentors.error
+      : true);
 
   const submit = async () => {
-    if (busy || !form.courseId || !form.name.trim() || !capacityValid) return;
+    if (busy || !isFormValid) return;
     setBusy(true);
     setError(null);
     try {
       const input: ClassInput = {
         courseId: Number(form.courseId),
-        name: form.name,
-        capacity,
+        name: form.name.trim(),
+        capacity: capacityNum,
         startDate: form.startDate || null,
         endDate: form.endDate || null,
         schedulePattern: form.schedulePattern || null,
@@ -197,141 +239,241 @@ function ClassEditorDialogContent({
   };
 
   return (
-    <>
-      <Modal
-        open={open}
-        onClose={busy ? undefined : onClose}
-        size="lg"
-        title={classItem ? "Edit class" : "Create class"}
-        footer={
-          <>
-            <Button variant="secondary" disabled={busy} onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              disabled={
-                busy ||
-                !form.courseId ||
-                !form.name.trim() ||
-                !capacityValid ||
-                (!classItem &&
-                  Boolean(form.mentorId) &&
-                  (mentors.loading || Boolean(mentors.error)))
-              }
-              onClick={submit}
-            >
-              {busy ? "Saving…" : "Save class"}
-            </Button>
-          </>
-        }
-      >
-        {error && (
-          <p
-            role="alert"
-            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+    <Modal
+      open={open}
+      onClose={busy ? undefined : onClose}
+      title={
+        <span className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-200/90 bg-brand-50 text-brand-800 shadow-sm">
+            <Users size={20} />
+          </span>
+          <span className="block text-[17px] font-extrabold tracking-tight text-brand-950">
+            {classItem ? "Edit class" : "Create class"}
+          </span>
+        </span>
+      }
+      description={
+        classItem
+          ? "Update class details, student capacity, delivery dates, and status"
+          : "Configure class name, parent course, student capacity, and delivery period"
+      }
+      footer={
+        <div className="flex w-full items-center justify-end gap-2.5 pt-1">
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={onClose}
+            className="h-[38px] rounded-lg border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
           >
-            {error}
-          </p>
-        )}
-        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
-          <Field label="Course" required>
-            {courseId ? (
-              <input
-                value={courseName || `Course ${courseId}`}
-                disabled
-                readOnly
-              />
-            ) : (
-              <>
-                {loadCourses && (
-                  <input
-                    aria-label="Search target courses"
-                    placeholder="Find a course…"
-                    value={courseSearch}
-                    onChange={(event) => {
-                      setCourseSearch(event.target.value);
-                      setCoursePage(1);
-                    }}
-                  />
-                )}
-                <select
-                  value={form.courseId}
-                  disabled={
-                    Boolean(classItem) || (loadCourses && courses.loading)
-                  }
-                  onChange={(event) => {
-                    setSelectedCourseName(
-                      event.target.selectedOptions[0]?.textContent || "",
-                    );
-                    setForm((current) => ({
-                      ...current,
-                      courseId: event.target.value,
-                    }));
-                  }}
-                >
-                  <option value="">Select a course</option>
-                  {form.courseId &&
-                    !options.some(
-                      (course) => String(course.id) === form.courseId,
-                    ) && (
-                      <option value={form.courseId}>
-                        {selectedCourseName || `Course ${form.courseId}`}
-                      </option>
-                    )}
-                  {options.map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.name}
-                    </option>
-                  ))}
-                </select>
-                {loadCourses && courses.error && (
-                  <ErrorState error={courses.error} onRetry={courses.reload} />
-                )}
-                {loadCourses &&
-                  !courses.loading &&
-                  !courses.error &&
-                  options.length === 0 && (
-                    <p className="text-sm text-ink-muted">
-                      No active courses found. Create or restore a course first.
-                    </p>
-                  )}
-                {loadCourses && courses.data && (
-                  <Pagination
-                    page={coursePage}
-                    totalPages={courses.data.totalPages}
-                    pageSize={20}
-                    onChange={setCoursePage}
-                    hideOnSinglePage
-                    disabled={courses.refreshing}
-                  />
-                )}
-              </>
-            )}
-          </Field>
-          <Field label="Class name" required>
-            <input
-              value={form.name}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  name: event.target.value,
-                }))
-              }
-            />
-          </Field>
-          {classItem ? (
-            <Field
-              label="Mentor"
-              hint="Use Class Setup to assign or reassign the mentor."
+            Cancel
+          </Button>
+          <Button
+            disabled={busy || !isFormValid}
+            onClick={submit}
+            className="h-[38px] rounded-lg border border-transparent bg-brand-900 px-5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
+          >
+            {busy ? "Saving…" : classItem ? "Save changes" : "Create class"}
+          </Button>
+        </div>
+      }
+    >
+      {error && (
+        <p
+          role="alert"
+          className="mb-3.5 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-700"
+        >
+          {error}
+        </p>
+      )}
+
+      <fieldset
+        disabled={busy}
+        className="m-0 min-w-0 [min-inline-size:0] grid grid-cols-2 gap-3.5 border-0 p-0 max-md:grid-cols-1"
+      >
+        {/* Row 1: Class name (Full width) */}
+        <Field
+          label="Class name"
+          required
+          error={nameError}
+          className="col-span-2 max-md:col-span-1"
+        >
+          <input
+            placeholder="e.g. ENG101-Morning-A or IELTS Preparation Cohort 1"
+            value={form.name}
+            maxLength={200}
+            required
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                name: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+          />
+        </Field>
+
+        {/* Row 2: Course (50%) & Capacity (50%) */}
+        <Field
+          label="Course"
+          required
+          className="min-w-0"
+          hint={
+            !isCourseFixed &&
+            !courses.loading &&
+            !courses.error &&
+            form.courseId &&
+            !effectiveCourseOptions.some((c) => c.id === Number(form.courseId))
+              ? "This course cannot accept new classes. Select an active course."
+              : ""
+          }
+        >
+          {isCourseFixed ? (
+            <div
+              title={`${resolvedCourseName} (Course cannot be changed)`}
+              className="flex h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
             >
-              <input
-                value={getMentorName(classItem) || "Not assigned"}
-                disabled
-                readOnly
-              />
-            </Field>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <BookOpen size={16} className="shrink-0 text-brand-700" />
+                <span className="truncate font-semibold text-slate-800">
+                  {resolvedCourseName}
+                </span>
+              </div>
+              <span
+                title="This course is locked and cannot be changed"
+                className="shrink-0 text-slate-400"
+              >
+                <Lock size={14} />
+              </span>
+            </div>
           ) : (
-            <Field label="Mentor">
+            <div className="relative">
+              {courses.error && (
+                <p role="alert" className="mb-2 text-xs text-red-700">
+                  Courses could not be loaded.{" "}
+                  <button
+                    type="button"
+                    onClick={courses.reload}
+                    className="underline"
+                  >
+                    Try again
+                  </button>
+                </p>
+              )}
+              <select
+                value={form.courseId}
+                required
+                disabled={courses.loading || Boolean(courses.error)}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    courseId: event.target.value,
+                  }))
+                }
+                className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
+              >
+                <option value="" disabled>
+                  {courses.loading
+                    ? "Loading courses…"
+                    : effectiveCourseOptions.length
+                      ? "Select a course"
+                      : "No active courses available"}
+                </option>
+                {effectiveCourseOptions.map((course) => (
+                  <option key={course.id} value={course.id}>
+                    {course.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={16}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+            </div>
+          )}
+        </Field>
+
+        <Field
+          label="Capacity"
+          required
+          error={capacityError}
+          hint="Allowed size: 1 to 200 students"
+        >
+          <input
+            type="number"
+            min="1"
+            max="200"
+            placeholder="30"
+            value={form.capacity}
+            required
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                capacity: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+          />
+        </Field>
+
+        {/* Row 3: Start date (50%) & End date (50%) */}
+        <Field label="Start date">
+          <input
+            type="date"
+            value={form.startDate}
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                startDate: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+          />
+        </Field>
+
+        <Field label="End date" error={dateError || undefined}>
+          <input
+            type="date"
+            min={form.startDate || undefined}
+            aria-invalid={Boolean(dateError)}
+            value={form.endDate}
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                endDate: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+          />
+        </Field>
+
+        {/* Row 4: Mentor (50%) & Status (50%) */}
+        {classItem ? (
+          <Field
+            label="Mentor"
+            className="min-w-0"
+            hint="Use Class Setup to assign or reassign the mentor."
+          >
+            <div
+              title={`${getMentorName(classItem) || "No mentor assigned"} (Use Class Setup to reassign)`}
+              className="flex h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <UserCheck size={16} className="shrink-0 text-brand-700" />
+                <span className="truncate font-semibold text-slate-800">
+                  {getMentorName(classItem) || "No mentor assigned"}
+                </span>
+              </div>
+              <span
+                title="Mentor assignment is managed in Class Setup"
+                className="shrink-0 text-slate-400"
+              >
+                <Lock size={14} />
+              </span>
+            </div>
+          </Field>
+        ) : (
+          <Field label="Mentor">
+            <div className="relative">
               <select
                 value={form.mentorId}
                 disabled={mentors.loading || Boolean(mentors.error)}
@@ -341,9 +483,12 @@ function ClassEditorDialogContent({
                     mentorId: event.target.value,
                   }))
                 }
+                className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
               >
                 <option value="">
-                  {mentors.loading ? "Loading mentors…" : "No mentor assigned"}
+                  {mentors.loading
+                    ? "Loading mentors…"
+                    : "No mentor assigned (optional)"}
                 </option>
                 {(mentors.data || []).map((mentor) => (
                   <option key={mentor.id} value={mentor.id}>
@@ -352,55 +497,27 @@ function ClassEditorDialogContent({
                   </option>
                 ))}
               </select>
-              {mentors.error && (
-                <ErrorState error={mentors.error} onRetry={mentors.reload} />
-              )}
-            </Field>
-          )}
-          <Field
-            label="Capacity"
-            required
-            hint="Enter a whole number from 1 to 200."
-          >
-            <input
-              type="number"
-              min="1"
-              max="200"
-              value={form.capacity}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  capacity: event.target.value,
-                }))
-              }
-            />
+              <ChevronDown
+                size={16}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+            </div>
           </Field>
-          <Field label="Start date">
-            <input
-              type="date"
-              value={form.startDate}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  startDate: event.target.value,
-                }))
-              }
-            />
-          </Field>
-          <Field label="End date">
-            <input
-              type="date"
-              value={form.endDate}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  endDate: event.target.value,
-                }))
-              }
-            />
-          </Field>
+        )}
+
+        <Field label="Status">
           {classItem ? (
-            <Field label="Status">
+            <div className="relative">
+              <span
+                className={cn(
+                  "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full",
+                  form.status === "InProgress"
+                    ? "bg-emerald-500"
+                    : form.status === "Completed"
+                      ? "bg-purple-500"
+                      : "bg-sky-500",
+                )}
+              />
               <select
                 value={form.status}
                 onChange={(event) =>
@@ -409,17 +526,34 @@ function ClassEditorDialogContent({
                     status: event.target.value as ClassStatus,
                   }))
                 }
+                className="w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
               >
-                {(["Upcoming", "InProgress", "Completed"] as ClassStatus[]).map(
-                  (status) => (
-                    <option key={status}>{status}</option>
-                  ),
-                )}
+                {(
+                  ["Upcoming", "InProgress", "Completed"] as ClassStatus[]
+                ).map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
               </select>
-            </Field>
-          ) : null}
-        </div>
-      </Modal>
-    </>
+              <ChevronDown
+                size={16}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+            </div>
+          ) : (
+            <div className="flex h-[42px] w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-sky-500" />
+                <span className="font-semibold text-slate-700">Upcoming</span>
+              </div>
+              <span className="text-xs font-medium text-slate-400">
+                Initial
+              </span>
+            </div>
+          )}
+        </Field>
+      </fieldset>
+    </Modal>
   );
 }

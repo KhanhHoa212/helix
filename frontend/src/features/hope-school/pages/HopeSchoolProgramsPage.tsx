@@ -145,27 +145,31 @@ function CourseStudentsModal({
 
                   return (
                     <tr key={student.studentId} className="hover:bg-slate-50/50">
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-ink">
+                      <td className="px-4 py-3 max-w-[200px]">
+                        <div className="font-semibold text-ink truncate" title={student.fullName}>
                           {student.fullName}
                         </div>
-                        <div className="text-ink-muted">{student.email}</div>
+                        <div className="text-ink-muted truncate" title={student.email}>
+                          {student.email}
+                        </div>
                         {student.phone && (
-                          <div className="text-ink-subtle">{student.phone}</div>
+                          <div className="text-ink-subtle truncate" title={student.phone}>
+                            {student.phone}
+                          </div>
                         )}
                       </td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center gap-1 font-semibold text-ink">
-                          <CheckCircle2 size={13} className="text-emerald-600" />
-                          {placement?.className ?? "—"}
+                      <td className="px-4 py-3 max-w-[160px]">
+                        <span className="inline-flex max-w-full items-center gap-1 font-semibold text-ink truncate" title={placement?.className ?? "—"}>
+                          <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+                          <span className="truncate">{placement?.className ?? "—"}</span>
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 shrink-0">
                         <Badge tone={statusTone(student.accountStatus)}>
                           {student.accountStatus}
                         </Badge>
                       </td>
-                      <td className="px-4 py-3 text-ink-muted">
+                      <td className="px-4 py-3 text-ink-muted whitespace-nowrap">
                         {placement?.enrolledAt
                           ? new Date(placement.enrolledAt).toLocaleDateString()
                           : "—"}
@@ -196,24 +200,22 @@ function ProgramCard({
     <div className="overflow-hidden rounded-xl border border-line bg-white shadow-xs transition-all hover:border-slate-300 hover:shadow-sm">
       {/* Program Header */}
       <div className="p-5 sm:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex-1 min-w-0 space-y-1.5 pr-2 sm:pr-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-lg font-bold text-ink sm:text-xl">{program.name}</h2>
-              <Badge tone={statusTone(program.status)}>{program.status}</Badge>
-            </div>
-            {program.description ? (
-              <p className="text-sm text-ink-muted leading-relaxed line-clamp-2">
-                {program.description}
-              </p>
-            ) : (
-              <p className="text-sm italic text-ink-subtle">No description provided.</p>
-            )}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <h2
+              className="min-w-0 truncate text-lg font-bold text-ink sm:text-xl"
+              title={program.name}
+            >
+              {program.name}
+            </h2>
+            <Badge tone={statusTone(program.status)} className="shrink-0">
+              {program.status}
+            </Badge>
           </div>
 
           {(program.startDate || program.endDate) && (
             <div className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line-light bg-slate-50 px-2.5 py-1 text-xs font-medium text-ink-muted">
-              <Calendar size={13} className="text-ink-subtle" />
+              <Calendar size={13} className="text-ink-subtle shrink-0" />
               <span>
                 {program.startDate
                   ? new Date(program.startDate).toLocaleDateString()
@@ -226,6 +228,18 @@ function ProgramCard({
             </div>
           )}
         </div>
+
+        {/* Description */}
+        {program.description ? (
+          <p
+            className="mt-1.5 text-sm text-ink-muted truncate"
+            title={program.description}
+          >
+            {program.description}
+          </p>
+        ) : (
+          <p className="mt-1.5 text-sm italic text-ink-subtle">No description provided.</p>
+        )}
 
         {/* Concise Metrics Pills */}
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
@@ -282,25 +296,28 @@ function ProgramCard({
                   key={course.id}
                   type="button"
                   onClick={() => onSelectCourse(course)}
-                  className="flex w-full flex-col justify-between gap-2 px-5 py-3 text-left sm:flex-row sm:items-center transition-colors hover:bg-brand-50/30 group"
+                  className="group flex w-full max-w-full min-w-0 flex-col justify-between gap-3 overflow-hidden px-5 py-3 text-left transition-colors hover:bg-brand-50/30 sm:flex-row sm:items-center"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-sm font-semibold text-ink group-hover:text-brand-700 transition-colors">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
+                    <span
+                      className="min-w-0 truncate text-sm font-semibold text-ink transition-colors group-hover:text-brand-700"
+                      title={course.name}
+                    >
                       {course.name}
                     </span>
-                    <Badge tone="info">{course.level}</Badge>
+                    <Badge tone="info" className="shrink-0">{course.level}</Badge>
                   </div>
-                  <div className="flex items-center gap-5 text-xs text-ink-muted">
-                    <span>
+                  <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted sm:gap-5">
+                    <span className="shrink-0">
                       <strong className="font-semibold text-ink">
                         {course.classCount}
                       </strong>{" "}
                       {course.classCount === 1 ? "class" : "classes"}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200/60 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 transition-colors group-hover:bg-emerald-100/70">
-                      <Users size={12} />
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-200/60 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 transition-colors group-hover:bg-emerald-100/70">
+                      <Users size={12} className="shrink-0" />
                       <span>{course.enrolledStudents} enrolled</span>
-                      <ExternalLink size={11} className="opacity-70 group-hover:opacity-100" />
+                      <ExternalLink size={11} className="shrink-0 opacity-70 group-hover:opacity-100" />
                     </span>
                   </div>
                 </button>
@@ -323,7 +340,7 @@ export default function HopeSchoolProgramsPage() {
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [enrollmentFilter, setEnrollmentFilter] = useState<string>("all");
-  const [sortBy, setSortBy] = useState<string>("most-students");
+  const [sortBy, setSortBy] = useState<string>("start-date");
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selectedCourse, setSelectedCourse] = useState<HopeSchoolProgramCourse | null>(null);
@@ -337,6 +354,7 @@ export default function HopeSchoolProgramsPage() {
   const { data: summary, isLoading: isSummaryLoading } = useQuery({
     queryKey: ["hope-school", user?.id, "summary"],
     queryFn: ({ signal }) => hopeSchoolApi.getSummary(signal),
+    staleTime: 60 * 1000,
   });
 
   const hasEnrolledStudentsParam =
@@ -409,7 +427,7 @@ export default function HopeSchoolProgramsPage() {
     setSearchTerm("");
     setStatusFilter("All");
     setEnrollmentFilter("all");
-    setSortBy("most-students");
+    setSortBy("start-date");
     setPageNumber(1);
   };
 
@@ -417,7 +435,7 @@ export default function HopeSchoolProgramsPage() {
     Boolean(searchTerm.trim()) ||
     statusFilter !== "All" ||
     enrollmentFilter !== "all" ||
-    sortBy !== "most-students";
+    sortBy !== "start-date";
 
   const programs = programsData?.items ?? [];
   const totalCount = programsData?.totalCount ?? 0;

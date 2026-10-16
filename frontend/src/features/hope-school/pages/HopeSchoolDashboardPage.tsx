@@ -65,7 +65,7 @@ function BatchSummaryWidget({ summary }: { summary: HopeSchoolSummary }) {
 
         {/* Pending Batches */}
         <Link
-          to="/hope-school-rep/import/history"
+          to="/hope-school-rep/import/history?status=Pending"
           className={`group flex items-center gap-3 rounded-lg border p-3.5 transition-all ${
             summary.pendingBatchesCount > 0
               ? "border-amber-200 bg-amber-50/50 hover:bg-amber-50"
@@ -96,7 +96,7 @@ function BatchSummaryWidget({ summary }: { summary: HopeSchoolSummary }) {
 
         {/* Approved Batches */}
         <Link
-          to="/hope-school-rep/import/history"
+          to="/hope-school-rep/import/history?status=Approved"
           className="group flex items-center gap-3 rounded-lg border border-line/80 bg-slate-50/60 p-3.5 transition-all hover:border-emerald-200 hover:bg-emerald-50/30"
         >
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
@@ -110,7 +110,7 @@ function BatchSummaryWidget({ summary }: { summary: HopeSchoolSummary }) {
 
         {/* Rejected Batches */}
         <Link
-          to="/hope-school-rep/import/history"
+          to="/hope-school-rep/import/history?status=Rejected"
           className={`group flex items-center gap-3 rounded-lg border p-3.5 transition-all ${
             summary.rejectedBatchesCount > 0
               ? "border-red-200 bg-red-50/50 hover:bg-red-50"
@@ -162,6 +162,9 @@ export default function HopeSchoolDashboardPage() {
   } = useQuery({
     queryKey: ["hope-school", user?.id, "summary"],
     queryFn: ({ signal }) => hopeSchoolApi.getSummary(signal),
+    // Dashboard counts: cache 1 minute; submit/approve/cancel mutations
+    // invalidate ["hope-school"] so fresh data follows user actions.
+    staleTime: 60 * 1000,
   });
 
   const totalStudents = summary?.totalStudentsImported ?? 0;

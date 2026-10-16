@@ -6,7 +6,8 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Users } from "lucide-react";
+import { ChevronLeft, Users } from "lucide-react";
+import { cn } from "@/shared/utils/cn";
 import ClassNavigatorPane from "@/features/coordinator/components/ClassNavigatorPane";
 import ClassWorkspacePane from "@/features/coordinator/components/ClassWorkspacePane";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
@@ -61,7 +62,12 @@ export default function ClassesPage() {
     // The shell contains scrolling; only the directory and tab body scroll.
     <div className="flex h-full min-h-0 overflow-hidden">
       {/* ─── Left: Class Navigator ─── */}
-      <div className="w-[280px] shrink-0 overflow-hidden">
+      <div
+        className={cn(
+          "w-full shrink-0 overflow-hidden md:w-[280px]",
+          selectedClassId && "hidden md:block",
+        )}
+      >
         <ClassNavigatorPane
           selectedClassId={selectedClassId}
           onSelect={handleSelect}
@@ -70,16 +76,36 @@ export default function ClassesPage() {
       </div>
 
       {/* ─── Right: Class Workspace ─── */}
-      <div className="flex-1 overflow-hidden">
+      <div
+        className={cn(
+          "min-w-0 flex-1 overflow-hidden",
+          !selectedClassId && "hidden md:block",
+        )}
+      >
         {selectedClassId &&
         Number.isInteger(selectedClassId) &&
         selectedClassId > 0 ? (
-          <ClassWorkspacePane
-            key={selectedClassId}
-            classId={selectedClassId}
-            initialTab={getInitialTab(location.pathname)}
-            onMutated={handleMutated}
-          />
+          <div className="flex h-full min-h-0 flex-col">
+            <button
+              type="button"
+              className="flex min-h-10 shrink-0 items-center gap-2 bg-white px-4 text-sm font-semibold text-brand-800 md:hidden"
+              onClick={() =>
+                navigate(`${coordinatorRoutes.classes}${location.search}`, {
+                  state: location.state,
+                })
+              }
+            >
+              <ChevronLeft size={16} /> Back to classes
+            </button>
+            <div className="min-h-0 flex-1">
+              <ClassWorkspacePane
+                key={selectedClassId}
+                classId={selectedClassId}
+                initialTab={getInitialTab(location.pathname)}
+                onMutated={handleMutated}
+              />
+            </div>
+          </div>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-4 bg-[#f5f7fa] text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 text-brand-500">

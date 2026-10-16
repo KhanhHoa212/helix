@@ -12,6 +12,32 @@ namespace Helix.UnitTests.Features.Materials;
 public class MaterialAccessTests
 {
     [Fact]
+    public async Task Handle_DownloadWhenAuthorized_ReturnsSignedAttachmentWithExtension()
+    {
+        var fixture = CreateFixture(ownerId: 2);
+        fixture.Storage.Setup(service => service.GetPresignedDownloadUrlAsync(
+            "materials/lesson.pdf", "Lesson.pdf", TimeSpan.FromMinutes(15), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("https://signed.example/download");
+
+        var result = await fixture.Handler.Handle(new GetMaterialAccessUrlQuery(7, Download: true), default);
+
+        Assert.Equal("https://signed.example/download", result);
+        fixture.Storage.Verify(service => service.GetPresignedDownloadUrlAsync(
+            "materials/lesson.pdf", "Lesson.pdf", TimeSpan.FromMinutes(15), It.IsAny<CancellationToken>()), Times.Once);
+        fixture.Storage.Verify(service => service.GetPresignedUrlAsync(
+            It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_DownloadWhenOutsideScope_DoesNotMintAttachmentUrl()
+    {
+        var fixture = CreateFixture(ownerId: 8);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => fixture.Handler.Handle(new GetMaterialAccessUrlQuery(7, Download: true), default));
+        fixture.Storage.Verify(service => service.GetPresignedDownloadUrlAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_WhenMentorOwnsMaterial_ReturnsAccessUrl()
     {
         // Arrange

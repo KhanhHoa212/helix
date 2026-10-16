@@ -46,26 +46,32 @@ public class GetHopeSchoolSummaryQueryHandler(
                 .Distinct();
         }
 
-        var totalImported = await scopedStudentIds.CountAsync(cancellationToken);
+        // Materialize scoped student IDs in memory (1 single query)
+        var scopedIds = await scopedStudentIds.ToListAsync(cancellationToken);
+        var totalImported = scopedIds.Count;
 
-        var studentUsers = context.Users.AsNoTracking()
-            .Where(u => scopedStudentIds.Contains(u.Id));
+        int activeCount = 0;
+        int pendingCount = 0;
+        int assignedCount = 0;
 
-        var userStats = await studentUsers
-            .GroupBy(u => u.Status)
-            .Select(g => new { Status = g.Key, Count = g.Count() })
-            .ToListAsync(cancellationToken);
+        if (totalImported > 0)
+        {
+            var userStats = await context.Users.AsNoTracking()
+                .Where(u => scopedIds.Contains(u.Id))
+                .GroupBy(u => u.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToListAsync(cancellationToken);
 
-        var activeCount = userStats.FirstOrDefault(s => s.Status == UserStatus.Active)?.Count ?? 0;
-        var pendingCount = userStats.FirstOrDefault(s => s.Status == UserStatus.Pending)?.Count ?? 0;
+            activeCount = userStats.FirstOrDefault(s => s.Status == UserStatus.Active)?.Count ?? 0;
+            pendingCount = userStats.FirstOrDefault(s => s.Status == UserStatus.Pending)?.Count ?? 0;
 
-        // Students with active enrollment
-        var assignedCount = await context.Enrollments.AsNoTracking()
-            .Where(e => e.Status == EnrollmentStatus.Active
-                && scopedStudentIds.Contains(e.StudentId))
-            .Select(e => e.StudentId)
-            .Distinct()
-            .CountAsync(cancellationToken);
+            // Students with active enrollment
+            assignedCount = await context.Enrollments.AsNoTracking()
+                .Where(e => e.Status == EnrollmentStatus.Active && scopedIds.Contains(e.StudentId))
+                .Select(e => e.StudentId)
+                .Distinct()
+                .CountAsync(cancellationToken);
+        }
 
         var unassignedCount = totalImported - assignedCount;
 

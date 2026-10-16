@@ -68,8 +68,8 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {
             var search = request.SearchTerm.Trim().ToLower();
-            query = query.Where(x => x.User.FullName.ToLower().Contains(search)
-                || x.User.Email.ToLower().Contains(search));
+            query = query.Where(x => EF.Functions.Like(x.User.FullName.ToLower(), $"%{search}%")
+                || EF.Functions.Like(x.User.Email.ToLower(), $"%{search}%"));
         }
 
         if (!string.IsNullOrWhiteSpace(request.PlacementStatus) && !string.Equals(request.PlacementStatus, "All", StringComparison.OrdinalIgnoreCase))
@@ -127,8 +127,8 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {
             var search = request.SearchTerm.Trim().ToLower();
-            query = query.Where(x => x.User.FullName.ToLower().Contains(search)
-                || x.User.Email.ToLower().Contains(search));
+            query = query.Where(x => EF.Functions.Like(x.User.FullName.ToLower(), $"%{search}%")
+                || EF.Functions.Like(x.User.Email.ToLower(), $"%{search}%"));
         }
 
         if (!string.IsNullOrWhiteSpace(request.PlacementStatus) && !string.Equals(request.PlacementStatus, "All", StringComparison.OrdinalIgnoreCase))

@@ -144,15 +144,15 @@ public class GetHopeSchoolProgramsQueryHandlerTests
 
         var programs = new List<Program>
         {
-            new() { Id = 1, Name = "Alpha IELTS", Status = ProgramStatus.Active, Courses = [] },
-            new() { Id = 2, Name = "Beta TOEFL", Status = ProgramStatus.Active, Courses = [] },
-            new() { Id = 3, Name = "Gamma IELTS Advanced", Status = ProgramStatus.Active, Courses = [] },
+            new() { Id = 1, Name = "Alpha IELTS", Status = ProgramStatus.Active, Courses = [], StartDate = new DateOnly(2026, 1, 10) },
+            new() { Id = 2, Name = "Beta TOEFL", Status = ProgramStatus.Active, Courses = [], StartDate = new DateOnly(2026, 2, 10) },
+            new() { Id = 3, Name = "Gamma IELTS Advanced", Status = ProgramStatus.Active, Courses = [], StartDate = new DateOnly(2026, 3, 10) },
         };
         _contextMock.Setup(c => c.Programs).Returns(programs.BuildMockDbSet().Object);
 
         var handler = new GetHopeSchoolProgramsQueryHandler(_contextMock.Object, _currentUserMock.Object);
 
-        // Act - search IELTS with pageSize 1
+        // Act - search IELTS with pageSize 1 (default sort is start-date descending)
         var result = await handler.Handle(
             new GetHopeSchoolProgramsQuery(SearchTerm: "ielts", PageNumber: 1, PageSize: 1),
             CancellationToken.None);
@@ -160,7 +160,7 @@ public class GetHopeSchoolProgramsQueryHandlerTests
         // Assert
         Assert.Equal(2, result.TotalCount); // Alpha IELTS and Gamma IELTS Advanced
         Assert.Single(result.Items);
-        Assert.Equal("Alpha IELTS", result.Items[0].Name);
+        Assert.Equal("Gamma IELTS Advanced", result.Items[0].Name);
         Assert.Equal(1, result.PageNumber);
         Assert.Equal(1, result.PageSize);
     }

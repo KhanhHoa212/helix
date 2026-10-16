@@ -41,6 +41,7 @@ export function useSubmitImportBatch() {
       studentImportsApi.submit(input),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: studentImportKeys.all });
+      void client.invalidateQueries({ queryKey: ["hope-school"] });
     },
   });
 }
@@ -74,6 +75,7 @@ export function useReviewImportBatch(id: number) {
         batch,
       );
       void client.invalidateQueries({ queryKey: studentImportKeys.all });
+      void client.invalidateQueries({ queryKey: ["hope-school"] });
       if (input.action === "approve") {
         // This is the existing Admin account query family, including its summary.
         void client.invalidateQueries({ queryKey: ["admin-users"] });
@@ -96,6 +98,7 @@ export function useCancelImportBatch(id: number) {
         batch,
       );
       void client.invalidateQueries({ queryKey: studentImportKeys.all });
+      void client.invalidateQueries({ queryKey: ["hope-school"] });
     },
   });
 }

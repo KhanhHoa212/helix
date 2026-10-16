@@ -181,7 +181,7 @@ function ProgramEditorDialogContent({
 
       <fieldset
         disabled={busy}
-        className="m-0 min-w-0 grid grid-cols-2 gap-3.5 border-0 p-0 max-md:grid-cols-1"
+        className="m-0 min-w-0 [min-inline-size:0] grid grid-cols-2 gap-3.5 border-0 p-0 max-md:grid-cols-1"
       >
         {/* Row 1: Program name (Full width) */}
         <Field

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChevronDown, GraduationCap } from "lucide-react";
+import { BookOpen, ChevronDown, GraduationCap, Lock } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
@@ -214,7 +214,7 @@ function CourseEditorDialogContent({
 
       <fieldset
         disabled={busy}
-        className="m-0 min-w-0 grid grid-cols-2 gap-3.5 border-0 p-0 max-md:grid-cols-1"
+        className="m-0 min-w-0 [min-inline-size:0] grid grid-cols-2 gap-3.5 border-0 p-0 max-md:grid-cols-1"
       >
         {/* Row 1: Course name (Full width) */}
         <Field
@@ -242,6 +242,7 @@ function CourseEditorDialogContent({
         <Field
           label="Program"
           required
+          className="min-w-0"
           hint={
             !isProgramFixed &&
             !optionsLoading &&
@@ -255,15 +256,21 @@ function CourseEditorDialogContent({
           }
         >
           {isProgramFixed ? (
-            <div className="flex h-[42px] w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm">
-              <div className="flex items-center gap-2 min-w-0">
+            <div
+              title={`${resolvedProgramName} (Program cannot be changed)`}
+              className="flex h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 <GraduationCap size={16} className="shrink-0 text-brand-700" />
-                <span className="font-semibold text-slate-800 truncate">
+                <span className="truncate font-semibold text-slate-800">
                   {resolvedProgramName}
                 </span>
               </div>
-              <span className="shrink-0 rounded-full bg-slate-200/70 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                Fixed
+              <span
+                title="This program is locked and cannot be changed"
+                className="shrink-0 text-slate-400"
+              >
+                <Lock size={14} />
               </span>
             </div>
           ) : (

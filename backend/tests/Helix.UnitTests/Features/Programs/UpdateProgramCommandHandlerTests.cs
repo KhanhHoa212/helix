@@ -1,5 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Programs.Commands.UpdateProgram;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -100,5 +101,152 @@ public class UpdateProgramCommandHandlerTests
         _contextMock.Verify(
             item => item.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WithPaddedText_TrimsUpdatedFields()
+    {
+        var program = Existing();
+        var (handler, context) = Arrange(program);
+        var command = Command() with
+        {
+            Name = "  Program  ", Description = "  Description  ",
+            HopeSchoolLink = "  https://school.example  "
+        };
+
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        Assert.Equal("Program", result.Name);
+        Assert.Equal("Description", result.Description);
+        Assert.Equal("https://school.example", result.HopeSchoolLink);
+        Assert.Equal(result.Name, program.Name);
+        Assert.Equal(result.Description, program.Description);
+        Assert.Equal(result.HopeSchoolLink, program.HopeSchoolLink);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WithNullOptionalFields_ClearsFieldsAndPreservesCoordinator()
+    {
+        var program = Existing();
+        var (handler, context) = Arrange(program);
+
+        var result = await handler.Handle(Command(), CancellationToken.None);
+
+        Assert.Null(program.Description);
+        Assert.Null(program.StartDate);
+        Assert.Null(program.EndDate);
+        Assert.Null(program.HopeSchoolLink);
+        Assert.Null(result.Description);
+        Assert.Null(result.StartDate);
+        Assert.Null(result.EndDate);
+        Assert.Null(result.HopeSchoolLink);
+        Assert.Equal(10L, program.CoordinatorId);
+        Assert.Equal(10L, result.CoordinatorId);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WithExistingCoordinator_ReassignsCoordinatorId()
+    {
+        var program = Existing();
+        var (handler, context) = Arrange(program, new User { Id = 20, FullName = "New Coordinator" });
+
+        var result = await handler.Handle(Command() with { CoordinatorId = 20 }, CancellationToken.None);
+
+        Assert.Equal(20L, program.CoordinatorId);
+        Assert.Equal(20L, result.CoordinatorId);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WithMissingCoordinator_PreservesPreviousCoordinatorId()
+    {
+        var program = Existing();
+        var (handler, context) = Arrange(program);
+
+        var result = await handler.Handle(Command() with { CoordinatorId = 999 }, CancellationToken.None);
+
+        Assert.Equal(10L, program.CoordinatorId);
+        Assert.Equal(10L, result.CoordinatorId);
+        Assert.Equal("Program", program.Name);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenSaveFails_PropagatesException()
+    {
+        var (handler, context) = Arrange(Existing());
+        var failure = new InvalidOperationException("Mock save failure");
+        context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(failure);
+
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.Handle(Command(), CancellationToken.None));
+
+        Assert.Same(failure, actual);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WithRelatedClasses_ReturnsCorrectSummary()
+    {
+        var program = Existing();
+        program.Coordinator = new User { Id = 10, FullName = "Current Coordinator" };
+        program.Courses.Add(new Course
+        {
+            Classes = new List<Class>
+            {
+                new()
+                {
+                    Capacity = 20, MentorId = null, SchedulePattern = null,
+                    Enrollments = new List<Enrollment> { new() { Status = EnrollmentStatus.Active } },
+                    Sessions = new List<Session> { new() { Status = SessionStatus.Upcoming } }
+                },
+                new()
+                {
+                    Capacity = 30, MentorId = 20, SchedulePattern = "Monday",
+                    Sessions = new List<Session> { new() { Status = SessionStatus.Cancelled } }
+                }
+            }
+        });
+        var (handler, context) = Arrange(program);
+
+        var result = await handler.Handle(Command(), CancellationToken.None);
+
+        Assert.Equal(1, result.CoursesCount);
+        Assert.Equal(2, result.ClassesCount);
+        Assert.Equal(50, result.TotalCapacity);
+        Assert.Equal(1, result.ActiveEnrollmentsCount);
+        Assert.Equal(1, result.UpcomingSessionsCount);
+        Assert.Equal(1, result.ClassesMissingMentorCount);
+        Assert.Equal(1, result.ClassesMissingScheduleCount);
+        Assert.Equal("Current Coordinator", result.CoordinatorName);
+        Assert.Equal(program.CreatedAt, result.CreatedAt);
+        Assert.Equal(program.UpdatedAt, result.UpdatedAt);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private static Program Existing() => new()
+    {
+        Id = 5, Name = "Old Name", Description = "Old Description",
+        HopeSchoolLink = "Old reference", Status = ProgramStatus.Draft,
+        CoordinatorId = 10, StartDate = new DateOnly(2026, 1, 1),
+        EndDate = new DateOnly(2026, 6, 30)
+    };
+
+    private static UpdateProgramCommand Command() =>
+        new(5, "Program", null, ProgramStatus.Draft, null, null, null);
+
+    private static (UpdateProgramCommandHandler Handler, Mock<IApplicationDbContext> Context)
+        Arrange(Program program, params User[] users)
+    {
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Programs)
+            .Returns(new List<Program> { program }.BuildMockDbSet().Object);
+        context.SetupGet(c => c.Users).Returns(users.ToList().BuildMockDbSet().Object);
+        context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var clock = Mock.Of<IDateTimeService>(c =>
+            c.UtcNow == new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        return (new UpdateProgramCommandHandler(context.Object, clock), context);
     }
 }

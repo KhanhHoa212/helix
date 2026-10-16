@@ -93,6 +93,7 @@ export function BatchEnrollModal({
         queryClient.invalidateQueries({
           queryKey: ["batch-enroll-available-classes"],
         }),
+        queryClient.invalidateQueries({ queryKey: ["hope-school"] }),
       ]);
       onSuccess(result);
       handleClose();

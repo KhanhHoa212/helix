@@ -67,10 +67,12 @@ export default function HopeSchoolStudentsPage() {
   const programFilterId = useId();
   const courseFilterId = useId();
 
-  // Load programs & courses for filter dropdown via lightweight lookup endpoint
+  // Load programs & courses for filter dropdown via lightweight lookup endpoint.
+  // Near-static reference data: cache 5 minutes to avoid refetch on tab switches.
   const { data: programs = [] } = useQuery({
     queryKey: ["hope-school", user?.id, "programs", "lookup"],
     queryFn: ({ signal }) => hopeSchoolApi.getProgramsLookup(signal),
+    staleTime: 5 * 60 * 1000,
   });
 
   const selectedProgram = useMemo(
@@ -448,39 +450,39 @@ export default function HopeSchoolStudentsPage() {
                         className="transition-colors hover:bg-slate-50/60"
                       >
                         {/* Student Name & Contact */}
-                        <td className="px-5 py-4">
-                          <div className="font-semibold text-ink">
+                        <td className="px-5 py-4 max-w-[220px]">
+                          <div className="font-semibold text-ink truncate" title={student.fullName}>
                             {student.fullName}
                           </div>
-                          <div className="text-xs text-ink-muted">
+                          <div className="text-xs text-ink-muted truncate" title={student.email}>
                             {student.email}
                           </div>
                           {student.phone && (
-                            <div className="mt-0.5 text-xs text-ink-subtle">
+                            <div className="mt-0.5 text-xs text-ink-subtle truncate" title={student.phone}>
                               {student.phone}
                             </div>
                           )}
                         </td>
 
                         {/* Account Status Badge */}
-                        <td className="px-5 py-4">
+                        <td className="px-5 py-4 shrink-0">
                           <Badge tone={statusTone(student.accountStatus)}>
                             {student.accountStatus}
                           </Badge>
                         </td>
 
                         {/* Placement Status */}
-                        <td className="px-5 py-4">
+                        <td className="px-5 py-4 max-w-[220px]">
                           {hasPlacements ? (
-                            <div className="flex flex-wrap gap-1.5 max-w-xs">
+                            <div className="flex flex-wrap gap-1.5 max-w-full">
                               {student.placements.map((p) => (
                                 <span
                                   key={p.classId}
-                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200"
-                                  title={`Enrolled: ${new Date(p.enrolledAt).toLocaleDateString()}`}
+                                  className="inline-flex max-w-[190px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200"
+                                  title={`Class: ${p.className} · Enrolled: ${new Date(p.enrolledAt).toLocaleDateString()}`}
                                 >
                                   <CheckCircle2 size={12} className="shrink-0" />
-                                  <span>{p.className}</span>
+                                  <span className="truncate">{p.className}</span>
                                 </span>
                               ))}
                             </div>
@@ -493,11 +495,11 @@ export default function HopeSchoolStudentsPage() {
                         </td>
 
                         {/* Program & Course */}
-                        <td className="px-5 py-4">
+                        <td className="px-5 py-4 max-w-[240px]">
                           {hasPlacements ? (
-                            <div className="space-y-1.5 max-w-xs">
+                            <div className="space-y-1.5 max-w-full">
                               {student.placements.map((p) => (
-                                <div key={p.classId} className="text-xs">
+                                <div key={p.classId} className="text-xs truncate" title={`${p.courseName} · ${p.programName}`}>
                                   <span className="font-semibold text-ink">{p.courseName}</span>
                                   <span className="text-ink-subtle"> · {p.programName}</span>
                                 </div>

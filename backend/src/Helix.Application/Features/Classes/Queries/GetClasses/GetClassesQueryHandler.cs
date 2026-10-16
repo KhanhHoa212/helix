@@ -1,4 +1,5 @@
 using Helix.Application.Common.Responses;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Sessions;
@@ -14,21 +15,22 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
 {
     private readonly IApplicationDbContext _context;
     private readonly IDateTimeService _clock;
+    private readonly ICurrentUserService _currentUser;
 
-    public GetClassesQueryHandler(IApplicationDbContext context, IDateTimeService clock)
+    public GetClassesQueryHandler(IApplicationDbContext context, IDateTimeService clock, ICurrentUserService currentUser)
     {
         _context = context;
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public async Task<PagedResponse<ClassDto>> Handle(GetClassesQuery request, CancellationToken cancellationToken)
     {
+        var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
         var today = DateOnly.FromDateTime(localNow);
         var time = TimeOnly.FromDateTime(localNow);
-        var query = _context.Classes
-            .AsNoTracking()
-            .AsQueryable();
+        var query = ClassReadScope.Apply(_context.Classes.AsNoTracking(), actor);
 
         if (request.CourseId.HasValue)
         {

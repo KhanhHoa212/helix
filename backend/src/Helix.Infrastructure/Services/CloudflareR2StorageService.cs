@@ -5,6 +5,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Infrastructure.Options;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Net.Http.Headers;
 
 namespace Helix.Infrastructure.Services;
 
@@ -210,6 +211,22 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
         string fileUrlOrKey,
         TimeSpan? expiry = null,
         CancellationToken cancellationToken = default)
+        => GetPresignedUrl(fileUrlOrKey, expiry, null);
+
+    public Task<string> GetPresignedDownloadUrlAsync(string fileUrlOrKey, string filename,
+        TimeSpan? expiry = null, CancellationToken cancellationToken = default)
+    {
+        var safeName = new string(filename.Where(c => !char.IsControl(c) && c is not '/' and not '\\' and not '"').ToArray());
+        if (string.IsNullOrWhiteSpace(safeName)) throw new ArgumentException("Filename cannot be empty.", nameof(filename));
+        var disposition = new ContentDispositionHeaderValue("attachment")
+        {
+            FileName = "download" + Path.GetExtension(safeName),
+            FileNameStar = safeName
+        };
+        return GetPresignedUrl(fileUrlOrKey, expiry, disposition.ToString());
+    }
+
+    private Task<string> GetPresignedUrl(string fileUrlOrKey, TimeSpan? expiry, string? contentDisposition)
     {
         var key = ExtractKey(fileUrlOrKey);
         if (string.IsNullOrWhiteSpace(key))
@@ -226,6 +243,9 @@ public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceSt
             Expires = DateTime.UtcNow.Add(effectiveExpiry),
             Verb = HttpVerb.GET
         };
+
+        if (contentDisposition is not null)
+            request.ResponseHeaderOverrides.ContentDisposition = contentDisposition;
 
         var url = _s3Client.GetPreSignedURL(request);
         return Task.FromResult(url);

@@ -66,8 +66,7 @@ export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownPr
     setIsOpen(false)
   }
 
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation()
+  const handleClear = () => {
     onChange('')
     setIsOpen(false)
   }
@@ -81,7 +80,9 @@ export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownPr
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-label="Filter by status"
-        className={`group flex items-center gap-2 h-[38px] px-2.5 rounded-md border text-xs transition-colors shadow-2xs ${
+        className={`group flex items-center gap-2 h-[38px] pl-2.5 ${
+          value ? 'pr-7' : 'pr-2.5'
+        } rounded-md border text-xs transition-colors shadow-2xs ${
           value
             ? 'bg-slate-50 border-slate-300 text-slate-900 font-medium'
             : isOpen
@@ -101,27 +102,26 @@ export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownPr
           </span>
         </div>
 
-        <div className="flex items-center gap-1 ml-auto shrink-0 pl-0.5">
-          {value ? (
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={handleClear}
-              onKeyDown={(e) => e.key === 'Enter' && handleClear(e as unknown as React.MouseEvent)}
-              className="p-0.5 rounded hover:bg-slate-200/80 text-slate-500 hover:text-slate-700 transition-colors"
-              title="Clear status filter"
-            >
-              <X className="w-3 h-3 stroke-[2.5]" />
-            </span>
-          ) : (
-            <ChevronDown
-              className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
-                isOpen ? 'rotate-180 text-brand-600' : ''
-              }`}
-            />
-          )}
-        </div>
+        {!value && (
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
+              isOpen ? 'rotate-180 text-brand-600' : ''
+            }`}
+          />
+        )}
       </button>
+
+      {value && (
+        <button
+          type="button"
+          onClick={handleClear}
+          aria-label="Clear status filter"
+          title="Clear status filter"
+          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-slate-200/80 text-slate-500 hover:text-slate-700 transition-colors"
+        >
+          <X className="w-3 h-3 stroke-[2.5]" />
+        </button>
+      )}
 
       {/* Dropdown Menu */}
       {isOpen && (

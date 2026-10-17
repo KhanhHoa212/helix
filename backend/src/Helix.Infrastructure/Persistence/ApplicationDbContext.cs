@@ -201,6 +201,58 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             """, cancellationToken);
     }
 
+    // Auth token consumption: the conditional UPDATE is the single-use gate. Two concurrent
+    // submissions with the same link both issue this statement; the token match can succeed
+    // exactly once, so the loser receives a generic invalid/expired failure.
+    public async Task<bool> ConsumePasswordResetTokenAsync(string token, string passwordHash, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var affected = await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE users
+            SET password_hash = {passwordHash},
+                password_reset_token = NULL,
+                password_reset_token_expires_at = NULL,
+                failed_login_attempts = 0,
+                lockout_end = NULL,
+                updated_at = {timestamp}
+            WHERE password_reset_token = {token}
+              AND (password_reset_token_expires_at IS NULL OR password_reset_token_expires_at >= {timestamp})
+            """, cancellationToken);
+
+        return affected == 1;
+    }
+
+    public async Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var affected = await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE users
+            SET password_hash = {passwordHash},
+                status = 'active',
+                activation_token = NULL,
+                activation_token_expires_at = NULL,
+                updated_at = {timestamp}
+            WHERE activation_token = {token}
+              AND (activation_token_expires_at IS NULL OR activation_token_expires_at >= {timestamp})
+            """, cancellationToken);
+
+        return affected == 1;
+    }
+
+    // Set-based update: bounded DTO-facing mutation should cost one roundtrip even when
+    // the user has accumulated thousands of notifications.
+    public Task<int> MarkAllNotificationsAsReadAsync(long userId, CancellationToken cancellationToken = default)
+    {
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE notifications
+            SET is_read = TRUE
+            WHERE user_id = {userId}
+              AND is_read = FALSE
+            """, cancellationToken);
+    }
+
     private async Task ExecuteLockedAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
     {
         if (Database.CurrentTransaction is not null)

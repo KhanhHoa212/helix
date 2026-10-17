@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Auth.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -13,15 +14,18 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
     private readonly IApplicationDbContext _context;
     private readonly IGoogleAuthService _googleAuthService;
     private readonly ITokenService _tokenService;
+    private readonly IDateTimeService _clock;
 
     public GoogleLoginCommandHandler(
         IApplicationDbContext context,
         IGoogleAuthService googleAuthService,
-        ITokenService tokenService)
+        ITokenService tokenService,
+        IDateTimeService clock)
     {
         _context = context;
         _googleAuthService = googleAuthService;
         _tokenService = tokenService;
+        _clock = clock;
     }
 
     public async Task<AuthResult> Handle(GoogleLoginCommand request, CancellationToken cancellationToken)
@@ -45,9 +49,11 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
             throw new UnauthorizedAccessException("Tài khoản của bạn đang ở trạng thái không hoạt động hoặc đang chờ duyệt. Vui lòng liên hệ Quản trị viên.");
         }
 
-        if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow)
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+
+        if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > now)
         {
-            var remainingMinutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEnd.Value - DateTimeOffset.UtcNow).TotalMinutes));
+            var remainingMinutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEnd.Value - now).TotalMinutes));
             throw new UnauthorizedAccessException(
                 $"Account is temporarily locked due to multiple failed login attempts. Please try again in {remainingMinutes} minute(s).");
         }
@@ -81,7 +87,7 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         var roleString = user.Role.ToString();
         var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
         var refreshTokenString = _tokenService.GenerateRefreshToken();
-        var expiresAt = DateTimeOffset.UtcNow.AddDays(7);
+        var expiresAt = now.AddDays(7);
 
         var refreshToken = new RefreshToken
         {
@@ -91,14 +97,14 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
             IsRevoked = false,
             IpAddress = request.IpAddress,
             UserAgent = request.UserAgent,
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = now
         };
 
         _context.RefreshTokens.Add(refreshToken);
 
         if (isModified)
         {
-            user.UpdatedAt = DateTimeOffset.UtcNow;
+            user.UpdatedAt = now;
         }
 
         await _context.SaveChangesAsync(cancellationToken);

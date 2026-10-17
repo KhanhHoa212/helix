@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Auth.Commands.GoogleLogin;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -10,6 +11,13 @@ namespace Helix.UnitTests.Features.Auth;
 
 public class GoogleLoginCommandHandlerTests
 {
+    private static Mock<IDateTimeService> CreateClock(DateTime? utcNow = null)
+    {
+        var clock = new Mock<IDateTimeService>();
+        clock.Setup(service => service.UtcNow).Returns(utcNow ?? DateTime.UtcNow);
+        return clock;
+    }
+
     [Fact]
     public async Task GoogleLogin_WhenCoordinatorIsAuthorized_UsesCanonicalRoleInAccessToken()
     {
@@ -38,7 +46,7 @@ public class GoogleLoginCommandHandlerTests
             .Returns("access-token");
         tokenService.Setup(service => service.GenerateRefreshToken()).Returns("refresh-token");
         tokenService.Setup(service => service.HashRefreshToken("refresh-token")).Returns("HASHED-refresh-token");
-        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object);
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock().Object);
 
         // Act
         var result = await handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None);
@@ -56,7 +64,8 @@ public class GoogleLoginCommandHandlerTests
     [Fact]
     public async Task GoogleLogin_WhenAccountIsLockedOut_ThrowsUnauthorizedAccessException()
     {
-        // Arrange
+        // Arrange — deterministic clock so the remaining-minutes message is exact.
+        var now = new DateTime(2026, 2, 20, 14, 0, 0, DateTimeKind.Utc);
         var user = new User
         {
             Id = 8,
@@ -65,7 +74,7 @@ public class GoogleLoginCommandHandlerTests
             Role = UserRole.Student,
             Status = UserStatus.Active,
             FailedLoginAttempts = 5,
-            LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(25)
+            LockoutEnd = new DateTimeOffset(now).AddMinutes(25)
         };
         var users = new List<User> { user };
         var context = new Mock<IApplicationDbContext>();
@@ -76,12 +85,13 @@ public class GoogleLoginCommandHandlerTests
             .ReturnsAsync(new GoogleUserInfo("google-id", user.Email, user.FullName, null));
 
         var tokenService = new Mock<ITokenService>();
-        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object);
+        var handler = new GoogleLoginCommandHandler(context.Object, googleAuth.Object, tokenService.Object, CreateClock(now).Object);
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => handler.Handle(new GoogleLoginCommand("credential"), CancellationToken.None));
         Assert.Contains("temporarily locked due to multiple failed login attempts", ex.Message);
+        Assert.Contains("25 minute(s)", ex.Message);
         tokenService.Verify(service => service.GenerateAccessToken(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 }

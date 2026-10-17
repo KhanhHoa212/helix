@@ -156,6 +156,43 @@ public class OutboxEmailProcessorTests
     }
 
     [Fact]
+    public async Task ProcessPendingJobs_WhenShutdownCancelsMidBatch_PersistsAlreadySentJobsWithUncancelledToken()
+    {
+        // Arrange — the second send is aborted by a shutdown signal after the first
+        // email already went out; the first job's Sent mark must not be lost.
+        var jobs = new List<OutboxEmailJob>
+        {
+            new()
+            {
+                Id = 1, ToEmail = "a@example.com", Subject = "Hi", Body = "Hi",
+                Status = OutboxEmailStatus.Pending, RetryCount = 0,
+                CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-1), UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+            },
+            new()
+            {
+                Id = 2, ToEmail = "b@example.com", Subject = "Hi", Body = "Hi",
+                Status = OutboxEmailStatus.Pending, RetryCount = 0,
+                CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+            }
+        };
+        var (processor, emailService, context) = CreateProcessor(jobs);
+        using var cts = new CancellationTokenSource();
+        emailService.Setup(service => service.SendEmailAsync(
+                "b@example.com", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => cts.Cancel())
+            .ThrowsAsync(new OperationCanceledException());
+
+        // Act
+        await Assert.ThrowsAsync<OperationCanceledException>(() => processor.ProcessPendingJobsAsync(cts.Token));
+
+        // Assert — job #1 stays Sent (not re-sent on restart); the persist must not use
+        // the cancelled token, otherwise the finally-save itself would throw.
+        Assert.Equal(OutboxEmailStatus.Sent, jobs[0].Status);
+        Assert.Equal(OutboxEmailStatus.Pending, jobs[1].Status);
+        context.Verify(c => c.SaveChangesAsync(It.Is<CancellationToken>(token => !token.IsCancellationRequested)), Times.Once);
+    }
+
+    [Fact]
     public async Task ProcessPendingJobs_WhenBatchSucceeds_PersistsOnceForWholeBatch()
     {
         var jobs = new List<OutboxEmailJob>

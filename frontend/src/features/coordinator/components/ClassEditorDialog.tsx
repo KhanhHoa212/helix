@@ -77,7 +77,10 @@ export default function ClassEditorDialog(props: ClassEditorDialogProps) {
   if (!props.open) return null;
   return (
     <ClassEditorDialogContent
-      key={props.classItem?.id ?? `new-class-${props.courseId ?? props.initialCourseId ?? "any"}`}
+      key={
+        props.classItem?.id ??
+        `new-class-${props.courseId ?? props.initialCourseId ?? "any"}`
+      }
       {...props}
     />
   );
@@ -96,6 +99,18 @@ function ClassEditorDialogContent({
 }: ClassEditorDialogProps) {
   const queryClient = useQueryClient();
   const isCourseFixed = Boolean(courseId || classItem);
+  const deliveryStarted = Boolean(
+    classItem &&
+      (classItem.status === "InProgress" ||
+        classItem.status === "Completed" ||
+        ("hasDeliveryStarted" in classItem && classItem.hasDeliveryStarted)),
+  );
+  const existingTimetable = Boolean(
+    classItem &&
+      ("nonCancelledSessionsCount" in classItem
+        ? classItem.nonCancelledSessionsCount > 0
+        : classItem.sessionsCount > 0),
+  );
 
   const [form, setForm] = useState<ClassFormState>(() =>
     classItem
@@ -146,8 +161,7 @@ function ClassEditorDialogContent({
       : (courses.data?.items || [])
           .filter(
             (c) =>
-              c.programStatus !== "Completed" &&
-              c.programStatus !== "Archived",
+              c.programStatus !== "Completed" && c.programStatus !== "Archived",
           )
           .map((c) => ({
             id: c.id,
@@ -182,15 +196,18 @@ function ClassEditorDialogContent({
     Number.isInteger(capacityNum) &&
     capacityNum >= 1 &&
     capacityNum <= 200;
-  const capacityError =
-    !capacityValid
-      ? "Capacity must be an integer between 1 and 200."
-      : undefined;
+  const capacityError = !capacityValid
+    ? "Capacity must be an integer between 1 and 200."
+    : undefined;
 
   const dateError =
-    form.startDate && form.endDate && form.endDate < form.startDate
-      ? "End date must be on or after start date."
-      : null;
+    deliveryStarted &&
+    (!form.endDate ||
+      Boolean(classItem?.endDate && form.endDate < classItem.endDate))
+      ? "After teaching starts, the end date can only be kept or extended."
+      : form.startDate && form.endDate && form.endDate < form.startDate
+        ? "End date must be on or after start date."
+        : null;
 
   const isFormValid =
     form.name.trim().length > 0 &&
@@ -202,9 +219,7 @@ function ClassEditorDialogContent({
     (isCourseFixed ||
       (!courses.loading &&
         !courses.error &&
-        effectiveCourseOptions.some(
-          (c) => c.id === Number(form.courseId),
-        ))) &&
+        effectiveCourseOptions.some((c) => c.id === Number(form.courseId)))) &&
     (!classItem && Boolean(form.mentorId)
       ? !mentors.loading && !mentors.error
       : true);
@@ -416,9 +431,19 @@ function ClassEditorDialogContent({
         </Field>
 
         {/* Row 3: Start date (50%) & End date (50%) */}
-        <Field label="Start date">
+        <Field
+          label="Start date"
+          hint={
+            existingTimetable && !deliveryStarted
+              ? "Use Settings → Review and replace timetable to change delivery dates."
+              : deliveryStarted
+                ? "Start date is locked after teaching starts."
+                : undefined
+          }
+        >
           <input
             type="date"
+            disabled={deliveryStarted || existingTimetable}
             value={form.startDate}
             onChange={(event) =>
               setForm((current) => ({
@@ -430,10 +455,22 @@ function ClassEditorDialogContent({
           />
         </Field>
 
-        <Field label="End date" error={dateError || undefined}>
+        <Field
+          label="End date"
+          error={dateError || undefined}
+          hint={
+            deliveryStarted
+              ? "Extend this date if an additional future session is needed. The period cannot be cleared or shortened."
+              : undefined
+          }
+        >
           <input
             type="date"
-            min={form.startDate || undefined}
+            disabled={existingTimetable && !deliveryStarted}
+            min={
+              (deliveryStarted ? classItem?.endDate : form.startDate) ||
+              undefined
+            }
             aria-invalid={Boolean(dateError)}
             value={form.endDate}
             onChange={(event) =>
@@ -528,13 +565,21 @@ function ClassEditorDialogContent({
                 }
                 className="w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
               >
-                {(
-                  ["Upcoming", "InProgress", "Completed"] as ClassStatus[]
-                ).map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
+                {(["Upcoming", "InProgress", "Completed"] as ClassStatus[]).map(
+                  (status) => (
+                    <option
+                      key={status}
+                      value={status}
+                      disabled={
+                        deliveryStarted &&
+                        classItem?.status !== "Upcoming" &&
+                        status === "Upcoming"
+                      }
+                    >
+                      {status}
+                    </option>
+                  ),
+                )}
               </select>
               <ChevronDown
                 size={16}

@@ -34,6 +34,9 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
                 item.FileUrl,
                 item.UploadedBy,
                 item.LibraryOwnerId,
+                IsAttached = item.ClassId != null
+                    || item.ClassMaterials.Any()
+                    || item.SessionMaterials.Any(),
                 MentorCanAccess = item.Class != null && item.Class.MentorId == actor.Id
                     || item.ClassMaterials.Any(link => link.Class.MentorId == actor.Id)
                     || item.SessionMaterials.Any(link => link.Session.MentorId == actor.Id),
@@ -51,8 +54,8 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
 
         var authorized = actor.Role == UserRole.Mentor
                 && (material.UploadedBy == actor.Id || material.LibraryOwnerId == 0 || material.MentorCanAccess)
-            || actor.Role == UserRole.Coordinator && material.LibraryOwnerId == 0
-            || actor.Role == UserRole.Student && material.StudentCanAccess;
+            || ((actor.Role is UserRole.Coordinator or UserRole.Admin) && (material.LibraryOwnerId == 0 || material.IsAttached))
+            || (actor.Role == UserRole.Student && material.StudentCanAccess);
 
         if (!authorized)
         {

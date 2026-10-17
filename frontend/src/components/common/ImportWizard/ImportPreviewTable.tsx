@@ -24,9 +24,9 @@ interface ImportPreviewTableProps {
   isConfirming: boolean;
   onBack: () => void;
   backLabel?: string;
-  /** Nút xác nhận ở summary card (vd "Create N accounts"). Ẩn khi không truyền. */
+  /** Confirm button on the summary card (e.g. "Create N accounts"). Hidden when omitted. */
   headerAction?: React.ReactNode;
-  /** Hàng nút cuối bảng (vd Back + Submit). Bắt buộc truyền để hiện. */
+  /** Footer action row (e.g. Back + Submit). Required to render. */
   footerActions: React.ReactNode;
   validNotice?: ImportPreviewNotice;
   errorNotice?: (errorCount: number, validCount: number) => ImportPreviewNotice;
@@ -83,7 +83,7 @@ export function ImportPreviewTable({
     });
   }, [rows, activeTab, searchTerm]);
 
-  // Reset về trang 1 khi đổi tab/search/dữ liệu (đúng pagination contract).
+  // Reset to page 1 when tab/search/data changes (per the pagination contract).
   const selectTab = (tab: FilterTab) => {
     setActiveTab(tab);
     setPage(1);

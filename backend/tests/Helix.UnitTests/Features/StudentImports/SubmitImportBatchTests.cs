@@ -210,6 +210,37 @@ public class SubmitImportBatchTests
             StudentImportTestFixture.ValidSubmit(), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task Handle_EquivalentNormalizedPayload_ReturnsOriginalBatchWithoutSaving()
+    {
+        // Arrange
+        var fixture = new StudentImportTestFixture();
+        var command = StudentImportTestFixture.ValidSubmit() with
+        {
+            FileName = "  students.xlsx  ",
+            Rows = [new(8, "  Binh  ", " BINH@EXAMPLE.COM ", " "),
+                new(2, "  An  ", " AN@EXAMPLE.COM ", " 0901234567 ")]
+        };
+        var handler = Handler(fixture);
+        var first = await handler.Handle(command, CancellationToken.None);
+        fixture.Context.Invocations.Clear();
+
+        // Act
+        var replay = await handler.Handle(command with
+        {
+            FileName = "students.xlsx",
+            Rows = [new(2, "An", "an@example.com", "0901234567"),
+                new(8, "Binh", "binh@example.com", null)]
+        }, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(first.Id, replay.Id);
+        var batch = Assert.Single(fixture.Batches);
+        Assert.Equal("students.xlsx", batch.FileName);
+        Assert.Equal(new[] { 2, 8 }, batch.Rows.Select(row => row.SourceRowNumber));
+        fixture.VerifyNoSave();
+    }
+
     private static SubmitImportBatchCommandHandler Handler(StudentImportTestFixture fixture) => new(
         fixture.Context.Object, fixture.CurrentUser.Object, fixture.AuditScope);
 }

@@ -79,7 +79,7 @@ builder.Services.AddEndpointsApiExplorer();
 
 // Layer DI registration
 builder.Services.AddApplicationServices();
-builder.Services.AddInfrastructureServices(builder.Configuration);
+builder.Services.AddInfrastructureServices(builder.Configuration, builder.Environment);
 builder.Services.AddApiServices();
 
 // Extensions

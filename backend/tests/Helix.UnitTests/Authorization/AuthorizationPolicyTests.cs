@@ -4,6 +4,8 @@ using Helix.Shared.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Moq;
 
 namespace Helix.UnitTests.Authorization;
 
@@ -31,7 +33,9 @@ public class AuthorizationPolicyTests
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddInfrastructureServices(configuration);
+        services.AddInfrastructureServices(
+            configuration,
+            Mock.Of<IHostEnvironment>(environment => environment.EnvironmentName == "Development"));
 
         _authService = services.BuildServiceProvider().GetRequiredService<IAuthorizationService>();
     }

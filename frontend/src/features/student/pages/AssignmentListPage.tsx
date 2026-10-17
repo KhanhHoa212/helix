@@ -521,99 +521,160 @@ export default function AssignmentListPage() {
 
   return (
     <main className="grid min-w-0 grid-cols-1 gap-6">
-      <PageHeader
-        eyebrow="STUDENT · COURSEWORK & EXERCISES"
-        title="Assignments & tasks"
-        description="Select a class to view coursework, track deadlines, take interactive quizzes, and check mentor grading feedback."
-      />
+      {/* Modern Hero Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
+        {/* Decorative left accent stripe */}
+        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-brand-500 via-sky-500 to-brand-700 rounded-l-2xl" />
+
+        {/* Subtle radial texture background */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
+
+        <div className="relative flex flex-col gap-4 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/90">
+              STUDENT · COURSEWORK & ASSIGNMENTS
+            </p>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
+              Assignments & Interactive Exercises
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-slate-600 max-w-2xl">
+              Select your class to track coursework, submit homework essays, take daily interactive quizzes, and receive mentor grading feedback.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="light"
+              size="sm"
+              icon={GraduationCap}
+              onClick={() => navigate("/student/courses")}
+            >
+              My courses
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Award}
+              onClick={() => navigate("/student/grades")}
+            >
+              Grades & Feedback
+            </Button>
+          </div>
+        </div>
+      </div>
 
       {/* VIEW 1: CLASS SELECTION OVERVIEW (Shown when no specific class is picked) */}
       {!currentClass ? (
         <div className="space-y-6">
-          {/* Top KPI Statistics Strip */}
+          {/* Top Bento KPI Statistics Strip */}
           <div
-            className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+            className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
             aria-label="Assignment summary"
           >
-            <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 shadow-xs">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
-                <ListChecks size={20} />
-              </span>
-              <div className="min-w-0">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-                  Total assigned
+            {/* Total Assigned */}
+            <div className="group relative flex min-h-[130px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-brand-600/10 transition-colors group-hover:bg-brand-100">
+                  <ListChecks size={16} />
                 </span>
-                <p className="text-xl font-extrabold text-ink leading-tight">
-                  {overallAll}
-                </p>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                  Total Assigned
+                </span>
               </div>
+              <strong className="mt-3.5 block text-[2rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+                {overallAll}
+              </strong>
+              <div className="mt-1.5 text-xs text-slate-500">
+                <p className="font-medium text-slate-600 truncate">Across all classes</p>
+              </div>
+              <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-brand-100 transition-colors group-hover:bg-brand-500" />
             </div>
 
-            <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 shadow-xs">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700">
-                <Clock size={20} />
-              </span>
-              <div className="min-w-0">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-                  To Do (Cần nộp)
+            {/* To Do */}
+            <div className="group relative flex min-h-[130px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-amber-600/10 transition-colors group-hover:bg-amber-100">
+                  <Clock size={16} />
                 </span>
-                <p className="text-xl font-extrabold text-ink leading-tight">
-                  {overallPending}
-                </p>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                  To Do
+                </span>
               </div>
+              <strong className="mt-3.5 block text-[2rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+                {overallPending}
+              </strong>
+              <div className="mt-1.5 text-xs text-slate-500">
+                <p className="font-medium text-amber-700 truncate">Pending submission</p>
+              </div>
+              <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-amber-100 transition-colors group-hover:bg-amber-500" />
             </div>
 
-            <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 shadow-xs">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-indigo-50 text-indigo-700">
-                <FileCheck size={20} />
-              </span>
-              <div className="min-w-0">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-                  Submitted (Đã nộp)
+            {/* Submitted */}
+            <div className="group relative flex min-h-[130px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-indigo-600/10 transition-colors group-hover:bg-indigo-100">
+                  <FileCheck size={16} />
                 </span>
-                <p className="text-xl font-extrabold text-ink leading-tight">
-                  {overallSubmitted}
-                </p>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                  Submitted
+                </span>
               </div>
+              <strong className="mt-3.5 block text-[2rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+                {overallSubmitted}
+              </strong>
+              <div className="mt-1.5 text-xs text-slate-500">
+                <p className="font-medium text-indigo-700 truncate">Awaiting grading</p>
+              </div>
+              <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-indigo-100 transition-colors group-hover:bg-indigo-500" />
             </div>
 
-            <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 shadow-xs">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
-                <Award size={20} />
-              </span>
-              <div className="min-w-0">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-                  Graded & Feedback
+            {/* Graded */}
+            <div className="group relative flex min-h-[130px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-emerald-600/10 transition-colors group-hover:bg-emerald-100">
+                  <Award size={16} />
                 </span>
-                <p className="text-xl font-extrabold text-ink leading-tight">
-                  {overallGraded}
-                </p>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                  Graded
+                </span>
               </div>
+              <strong className="mt-3.5 block text-[2rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+                {overallGraded}
+              </strong>
+              <div className="mt-1.5 text-xs text-slate-500">
+                <p className="font-medium text-emerald-700 truncate">With feedback</p>
+              </div>
+              <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-emerald-100 transition-colors group-hover:bg-emerald-500" />
             </div>
 
-            <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 shadow-xs">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-700">
-                <AlertTriangle size={20} />
-              </span>
-              <div className="min-w-0">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-                  Overdue (Quá hạn)
+            {/* Overdue */}
+            <div className="group relative flex min-h-[130px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4.5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md col-span-2 sm:col-span-1">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-600 ring-1 ring-rose-600/10 transition-colors group-hover:bg-rose-100">
+                  <AlertTriangle size={16} />
                 </span>
-                <p className="text-xl font-extrabold text-ink leading-tight">
-                  {overallOverdue}
-                </p>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                  Overdue
+                </span>
               </div>
+              <strong className="mt-3.5 block text-[2rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+                {overallOverdue}
+              </strong>
+              <div className="mt-1.5 text-xs text-slate-500">
+                <p className="font-medium text-rose-600 truncate">Passed deadline</p>
+              </div>
+              <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-rose-100 transition-colors group-hover:bg-rose-500" />
             </div>
           </div>
 
           {/* Section Header: Enrolled Classes */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-3.5">
             <div>
-              <h2 className="text-base font-extrabold text-ink flex items-center gap-2">
+              <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
                 <GraduationCap className="text-brand-700" size={20} />
                 <span>Các lớp học hiện tại ({classSummaries.length} lớp)</span>
               </h2>
-              <p className="text-xs text-ink-muted mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 Chọn một lớp học bên dưới để vào xem chi tiết danh sách bài tập, tiến độ nộp bài và nhận xét của Mentor.
               </p>
             </div>
@@ -634,15 +695,15 @@ export default function AssignmentListPage() {
               {classSummaries.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-col justify-between rounded-2xl border border-line bg-white p-5 shadow-xs transition hover:border-brand-500 hover:shadow-md"
+                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-1 hover:border-brand-300 hover:shadow-lg"
                 >
-                  <div className="space-y-3">
+                  <div className="space-y-3.5">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <span className="text-[10px] font-bold uppercase tracking-wider text-brand-700 block">
                           ENROLLED CLASS
                         </span>
-                        <h3 className="text-lg font-black text-ink mt-0.5">
+                        <h3 className="text-lg font-black text-slate-900 mt-0.5">
                           {item.name}
                         </h3>
                       </div>
@@ -651,53 +712,53 @@ export default function AssignmentListPage() {
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-ink-muted">
+                    <div className="flex items-center gap-2 text-xs text-slate-500">
                       <User size={15} className="text-brand-700" />
                       <span>
-                        Mentor phụ trách: <strong className="text-ink">{item.mentorName}</strong>
+                        Mentor phụ trách: <strong className="text-slate-800">{item.mentorName}</strong>
                       </span>
                     </div>
 
                     {/* Assignment breakdown pills */}
-                    <div className="grid grid-cols-4 gap-2 pt-2 text-center">
-                      <div className="rounded-xl bg-amber-50/70 p-2.5 border border-amber-100">
+                    <div className="grid grid-cols-4 gap-2.5 pt-1.5 text-center">
+                      <div className="rounded-xl bg-amber-50/70 p-2.5 border border-amber-200/60">
                         <span className="text-[10px] font-bold uppercase text-amber-800 block">
                           To Do
                         </span>
-                        <strong className="text-lg font-black text-amber-900 leading-tight">
+                        <strong className="text-lg font-black text-amber-900 leading-tight tabular-nums">
                           {item.pendingCount}
                         </strong>
                       </div>
-                      <div className="rounded-xl bg-indigo-50/70 p-2.5 border border-indigo-100">
+                      <div className="rounded-xl bg-indigo-50/70 p-2.5 border border-indigo-200/60">
                         <span className="text-[10px] font-bold uppercase text-indigo-800 block">
                           Submitted
                         </span>
-                        <strong className="text-lg font-black text-indigo-900 leading-tight">
+                        <strong className="text-lg font-black text-indigo-900 leading-tight tabular-nums">
                           {item.submittedCount}
                         </strong>
                       </div>
-                      <div className="rounded-xl bg-emerald-50/70 p-2.5 border border-emerald-100">
+                      <div className="rounded-xl bg-emerald-50/70 p-2.5 border border-emerald-200/60">
                         <span className="text-[10px] font-bold uppercase text-emerald-800 block">
                           Graded
                         </span>
-                        <strong className="text-lg font-black text-emerald-900 leading-tight">
+                        <strong className="text-lg font-black text-emerald-900 leading-tight tabular-nums">
                           {item.gradedCount}
                         </strong>
                       </div>
-                      <div className="rounded-xl bg-rose-50/70 p-2.5 border border-rose-100">
+                      <div className="rounded-xl bg-rose-50/70 p-2.5 border border-rose-200/60">
                         <span className="text-[10px] font-bold uppercase text-rose-800 block">
                           Overdue
                         </span>
-                        <strong className="text-lg font-black text-rose-900 leading-tight">
+                        <strong className="text-lg font-black text-rose-900 leading-tight tabular-nums">
                           {item.overdueCount}
                         </strong>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between pt-4 border-t border-line">
-                    <span className="text-xs font-semibold text-ink-muted">
-                      Tổng số: <strong>{item.totalCount}</strong> bài tập
+                  <div className="mt-5 flex items-center justify-between pt-4 border-t border-slate-100">
+                    <span className="text-xs font-semibold text-slate-500">
+                      Tổng số: <strong className="text-slate-800">{item.totalCount}</strong> bài tập
                     </span>
                     <Button
                       variant="primary"
@@ -708,6 +769,8 @@ export default function AssignmentListPage() {
                       Vào xem bài tập
                     </Button>
                   </div>
+
+                  <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-brand-100 transition-colors group-hover:bg-brand-500" />
                 </div>
               ))}
             </div>
@@ -727,7 +790,7 @@ export default function AssignmentListPage() {
         /* VIEW 2: CLASS COURSEWORK DETAIL (Shown after selecting a specific class or "all") */
         <div className="space-y-5">
           {/* Breadcrumb & Navigation Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-3 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-xs font-bold">
               <button
                 type="button"
@@ -736,8 +799,8 @@ export default function AssignmentListPage() {
               >
                 <ArrowLeft size={14} /> Danh sách lớp học
               </button>
-              <span className="text-ink-subtle">/</span>
-              <span className="text-ink font-extrabold flex items-center gap-1">
+              <span className="text-slate-300">/</span>
+              <span className="text-slate-900 font-extrabold flex items-center gap-1.5">
                 <GraduationCap size={15} className="text-brand-700" />
                 {currentClass.name}
               </span>
@@ -745,12 +808,12 @@ export default function AssignmentListPage() {
 
             {/* Quick Class Switcher Dropdown */}
             <div className="flex items-center gap-2">
-              <label htmlFor="quick-class" className="text-xs text-ink-muted font-bold">
+              <label htmlFor="quick-class" className="text-xs text-slate-500 font-bold">
                 Chuyển lớp:
               </label>
               <select
                 id="quick-class"
-                className="h-8 rounded-lg border border-line bg-surface px-2.5 text-xs font-bold text-ink outline-none focus:border-brand-500"
+                className="h-8.5 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-bold text-slate-800 outline-none focus:border-brand-500 focus:bg-white"
                 value={selectedClassId || "all"}
                 onChange={(e) => handleSelectClass(e.target.value)}
               >
@@ -765,36 +828,41 @@ export default function AssignmentListPage() {
           </div>
 
           {/* Class Hero Header Banner */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50/70 via-white to-white p-5 shadow-xs">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="rounded-md bg-brand-700 text-white px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
-                  CLASS COURSEWORK
-                </span>
-                <span className="text-xs font-semibold text-ink-muted">
-                  Mentor: <strong>{currentClass.mentorName}</strong>
-                </span>
-              </div>
-              <h2 className="text-2xl font-black text-ink">{currentClass.name}</h2>
-              <p className="text-xs text-ink-muted">
-                Theo dõi hạn chót, hoàn thành các bài tập trắc nghiệm hàng ngày và bài tự luận của lớp.
-              </p>
-            </div>
+          <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+            <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-brand-500 to-brand-700 rounded-l-2xl" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
 
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={RotateCcw}
-                onClick={() => handleSelectClass("overview")}
-              >
-                Đổi lớp khác
-              </Button>
+            <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="rounded-md bg-brand-700 text-white px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
+                    CLASS COURSEWORK
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    Mentor: <strong className="text-slate-800">{currentClass.mentorName}</strong>
+                  </span>
+                </div>
+                <h2 className="text-2xl font-black text-slate-900">{currentClass.name}</h2>
+                <p className="text-xs sm:text-sm text-slate-500 max-w-2xl">
+                  Theo dõi hạn chót, hoàn thành các bài tập trắc nghiệm hàng ngày và bài tự luận của lớp.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={RotateCcw}
+                  onClick={() => handleSelectClass("overview")}
+                >
+                  Đổi lớp khác
+                </Button>
+              </div>
             </div>
           </div>
 
-          {/* Status Tabs: Nộp trước vs Đã nộp vs Quá hạn */}
-          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#eef3f6] rounded-xl border border-line">
+          {/* Status Tabs: Pill Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100/80 rounded-xl border border-slate-200/60">
             <button
               type="button"
               onClick={() => {
@@ -803,8 +871,8 @@ export default function AssignmentListPage() {
               }}
               className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === "all"
-                  ? "bg-white text-brand-900 shadow-sm"
-                  : "text-ink-muted hover:text-ink"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <span>All Tasks</span>
@@ -821,8 +889,8 @@ export default function AssignmentListPage() {
               }}
               className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === "pending"
-                  ? "bg-white text-brand-900 shadow-sm"
-                  : "text-ink-muted hover:text-ink"
+                  ? "bg-white text-amber-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <span>To Do (Cần nộp trước hạn)</span>
@@ -839,8 +907,8 @@ export default function AssignmentListPage() {
               }}
               className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === "submitted"
-                  ? "bg-white text-brand-900 shadow-sm"
-                  : "text-ink-muted hover:text-ink"
+                  ? "bg-white text-indigo-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <span>Submitted (Đã nộp)</span>
@@ -857,8 +925,8 @@ export default function AssignmentListPage() {
               }}
               className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === "graded"
-                  ? "bg-white text-brand-900 shadow-sm"
-                  : "text-ink-muted hover:text-ink"
+                  ? "bg-white text-emerald-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <span>Graded & Feedback</span>
@@ -875,8 +943,8 @@ export default function AssignmentListPage() {
               }}
               className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === "overdue"
-                  ? "bg-white text-rose-700 shadow-sm"
-                  : "text-ink-muted hover:text-ink"
+                  ? "bg-white text-rose-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <span>Overdue (Quá hạn)</span>
@@ -887,22 +955,22 @@ export default function AssignmentListPage() {
           </div>
 
           {/* Sub-Filters: Dạng bài tập + Kỹ năng + Search */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-white p-3 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
             <div className="flex flex-wrap items-center gap-3">
               {/* Dạng bài tập */}
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-ink mr-0.5">Dạng bài:</span>
-                <div className="inline-flex rounded-lg border border-line bg-surface p-0.5">
+                <span className="text-xs font-bold text-slate-700 mr-0.5">Dạng bài:</span>
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50/70 p-0.5">
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedType("all");
                       setPageNumber(1);
                     }}
-                    className={`px-2.5 py-1 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
                       selectedType === "all"
                         ? "bg-white text-brand-900 shadow-2xs"
-                        : "text-ink-muted hover:text-ink"
+                        : "text-slate-500 hover:text-slate-800"
                     }`}
                   >
                     Tất cả
@@ -913,10 +981,10 @@ export default function AssignmentListPage() {
                       setSelectedType("interactive");
                       setPageNumber(1);
                     }}
-                    className={`px-2.5 py-1 text-xs font-bold rounded-md transition-colors cursor-pointer flex items-center gap-1 ${
+                    className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
                       selectedType === "interactive"
                         ? "bg-white text-sky-800 shadow-2xs"
-                        : "text-ink-muted hover:text-ink"
+                        : "text-slate-500 hover:text-slate-800"
                     }`}
                   >
                     <Sparkles size={11} className="text-sky-600" />
@@ -928,10 +996,10 @@ export default function AssignmentListPage() {
                       setSelectedType("written");
                       setPageNumber(1);
                     }}
-                    className={`px-2.5 py-1 text-xs font-bold rounded-md transition-colors cursor-pointer flex items-center gap-1 ${
+                    className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
                       selectedType === "written"
                         ? "bg-white text-amber-800 shadow-2xs"
-                        : "text-ink-muted hover:text-ink"
+                        : "text-slate-500 hover:text-slate-800"
                     }`}
                   >
                     <FileText size={11} className="text-amber-600" />
@@ -942,14 +1010,14 @@ export default function AssignmentListPage() {
 
               {/* Kỹ năng */}
               {availableSkills.length > 0 && (
-                <div className="flex items-center gap-2 border-l border-line pl-3">
-                  <label htmlFor="skill-select-inner" className="text-xs font-bold text-ink flex items-center gap-1">
+                <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
+                  <label htmlFor="skill-select-inner" className="text-xs font-bold text-slate-700 flex items-center gap-1">
                     <BookOpen size={14} className="text-brand-700" />
                     <span>Kỹ năng:</span>
                   </label>
                   <select
                     id="skill-select-inner"
-                    className="h-8 rounded-lg border border-line bg-surface px-2 text-xs font-semibold text-ink outline-none focus:border-brand-500"
+                    className="h-8.5 rounded-xl border border-slate-200 bg-slate-50/70 px-2 text-xs font-semibold text-slate-800 outline-none focus:border-brand-500 focus:bg-white"
                     value={selectedSkill}
                     onChange={(e) => {
                       setSelectedSkill(e.target.value);
@@ -983,11 +1051,11 @@ export default function AssignmentListPage() {
             <div className="relative sm:w-64">
               <Search
                 size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
                 type="text"
-                className={filterControlClassName}
+                className={`${filterControlClassName} rounded-xl border-slate-200 bg-slate-50/70 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
                 style={{ paddingLeft: "32px", paddingRight: searchTerm ? "28px" : "12px" }}
                 placeholder="Tìm bài tập..."
                 maxLength={200}
@@ -1004,7 +1072,7 @@ export default function AssignmentListPage() {
                     setSearchTerm("");
                     setPageNumber(1);
                   }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-subtle hover:text-ink cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
                   <X size={14} />
                 </button>
@@ -1015,11 +1083,13 @@ export default function AssignmentListPage() {
           {/* Assignments Data Table */}
           {paginatedItems.length > 0 ? (
             <div className="space-y-4">
-              <DataTable
-                rows={paginatedItems}
-                columns={columns}
-                emptyTitle="No assignments found"
-              />
+              <div className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-xs">
+                <DataTable
+                  rows={paginatedItems}
+                  columns={columns}
+                  emptyTitle="No assignments found"
+                />
+              </div>
               <Pagination
                 page={pageNumber}
                 totalPages={totalPages}

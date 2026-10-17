@@ -815,85 +815,91 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     setSearchParams(next);
   };
   return (
-    <div className="w-full text-brand-950">
-      <header className="grid min-h-[108px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-[7px] border-b border-t-[3px] border-b-brand-700/15 border-t-brand-600 bg-[linear-gradient(105deg,rgba(255,255,255,0.96),rgba(237,248,255,0.92)_62%,rgba(255,244,235,0.86))] px-5 py-[17px] shadow-[0_7px_22px_rgba(15,72,106,0.06)] max-sm:grid-cols-[auto_1fr] max-sm:gap-2.5 max-sm:p-3.5">
-        <CalendarGlyph />
-        <div>
-          <h1 className="mb-[3px] mt-1 text-[clamp(24px,2.2vw,34px)] font-extrabold tracking-[-0.035em] max-sm:text-2xl">
-            {roleContent[role].title}
-          </h1>
-          <div className="grid gap-1 text-[10px] text-ink-subtle">
-            <p className="m-0 flex items-start gap-1.5 text-xs max-sm:text-[11px]">
-              <b className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-brand-100 text-[9px] text-brand-800">
-                i
-              </b>
-              <strong>Note:</strong> These activities do not include
-              extracurricular activities.
-            </p>
-            <p className="m-0 flex items-start gap-1.5 text-xs max-sm:text-[11px]">
-              <b className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-brand-100 text-[9px] text-brand-800">
-                i
-              </b>
-              <strong>Scope:</strong> The timetable includes official sessions
-              for the selected week.
-            </p>
+    <div className="w-full text-slate-900 space-y-4">
+      {/* Modern Hero Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
+        {/* Decorative left accent stripe */}
+        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-brand-500 via-sky-500 to-brand-700 rounded-l-2xl" />
+
+        {/* Subtle radial texture background */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
+
+        <div className="relative flex flex-col gap-4 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <CalendarGlyph />
+            <div className="min-w-0">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/90">
+                {role.toUpperCase()} · SCHEDULE & AGENDA
+              </p>
+              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
+                {roleContent[role].title}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                <span className="flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+                  Official scheduled sessions
+                </span>
+                <span className="hidden text-slate-300 sm:inline">·</span>
+                <span>Select any session slot to view details, meeting links, and materials</span>
+              </div>
+            </div>
           </div>
         </div>
-      </header>
+      </div>
 
       {/* Sub-tabs: Timetable vs Exam Schedule & View Mode Switcher */}
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/80 rounded-xl border border-slate-200/60">
           <button
             type="button"
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
               activeTab === "timetable"
-                ? "bg-brand-600 text-white shadow-xs"
-                : "bg-surface-muted text-ink-muted hover:bg-brand-50 hover:text-brand-900"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             }`}
             onClick={() => setActiveTab("timetable")}
           >
-            <Calendar size={14} />
+            <Calendar size={14} className="text-brand-600" />
             Timetable (Thời khóa biểu tuần)
           </button>
           <button
             type="button"
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
               activeTab === "exam"
-                ? "bg-brand-600 text-white shadow-xs"
-                : "bg-surface-muted text-ink-muted hover:bg-brand-50 hover:text-brand-900"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             }`}
             onClick={() => setActiveTab("exam")}
           >
-            <FileText size={14} />
+            <FileText size={14} className="text-amber-600" />
             Exam Schedule (Lịch thi)
           </button>
         </div>
 
         {activeTab === "timetable" && (
-          <div className="flex items-center rounded-lg border border-line bg-surface p-0.5 shadow-xs">
+          <div className="flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-1 shadow-2xs">
             <button
               type="button"
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-all cursor-pointer ${
                 viewMode === "grid"
-                  ? "bg-brand-600 text-white shadow-xs"
-                  : "text-ink-muted hover:text-ink"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
               }`}
               onClick={() => setViewMode("grid")}
             >
-              <LayoutGrid size={13} />
+              <LayoutGrid size={13} className={viewMode === "grid" ? "text-brand-600" : ""} />
               Grid View
             </button>
             <button
               type="button"
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-all cursor-pointer ${
                 viewMode === "table"
-                  ? "bg-brand-600 text-white shadow-xs"
-                  : "text-ink-muted hover:text-ink"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
               }`}
               onClick={() => setViewMode("table")}
             >
-              <TableIcon size={13} />
+              <TableIcon size={13} className={viewMode === "table" ? "text-brand-600" : ""} />
               Table View
             </button>
           </div>

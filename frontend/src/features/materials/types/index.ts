@@ -29,6 +29,7 @@ export interface SessionMaterial {
 export interface MaterialListParams extends PaginationParams {
   search?: string;
   skillAreaId?: number;
+  unassignedOnly?: boolean;
 }
 
 export interface MaterialUploadInput {

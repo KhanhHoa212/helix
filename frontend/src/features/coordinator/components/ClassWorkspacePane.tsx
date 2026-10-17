@@ -10,7 +10,6 @@ import {
   Pencil,
   Settings2,
   Trash2,
-  UserRound,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,7 +19,11 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import DuplicateClassDialog from "@/features/coordinator/components/DuplicateClassDialog";
-import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
+import {
+  AcademicEntityLink as Link,
+  WorkspaceBackLink,
+} from "@/features/coordinator/components/AcademicNavigation";
+import { getClassWorkspaceState } from "@/features/coordinator/utils/classWorkspaceState";
 import ClassOverviewTab from "@/features/coordinator/components/ClassOverviewTab";
 import ClassSetupTab from "@/features/coordinator/components/ClassSetupTab";
 import ClassSessionsTab from "@/features/coordinator/components/ClassSessionsTab";
@@ -33,15 +36,15 @@ import { useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { formatDate } from "@/shared/utils/date";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
-type WorkspaceTab = "overview" | "setup" | "sessions" | "students";
+type WorkspaceTab = "overview" | "sessions" | "students" | "settings";
 
 const TABS: { key: WorkspaceTab; label: string; icon: React.ElementType }[] = [
   { key: "overview", label: "Overview", icon: Home },
-  { key: "setup", label: "Setup", icon: Settings2 },
   { key: "sessions", label: "Sessions", icon: CalendarClock },
   { key: "students", label: "Students", icon: Users },
+  { key: "settings", label: "Settings", icon: Settings2 },
 ];
 
 interface ClassWorkspacePaneProps {
@@ -102,17 +105,18 @@ export default function ClassWorkspacePane({
     classDetail.courseStatus === "Archived" ||
     classDetail.programStatus === "Completed" ||
     classDetail.programStatus === "Archived";
+  const workspace = getClassWorkspaceState(classDetail);
 
   const handleFeedback = (msg: FeedbackMessage) => {
     setFeedback(msg);
     onMutated?.();
   };
 
-  // URL is the single source of truth for tabs and targeted Setup actions.
+  // URL is the single source of truth for tabs and targeted Settings actions.
   const openTab = (tab: WorkspaceTab, section = "") => {
     const path =
-      tab === "setup"
-        ? coordinatorRoutes.classSetup(classId)
+      tab === "settings"
+        ? coordinatorRoutes.classSettings(classId)
         : tab === "sessions"
           ? coordinatorRoutes.classSessions(classId)
           : tab === "students"
@@ -122,7 +126,7 @@ export default function ClassWorkspacePane({
       state: location.state,
     });
   };
-  const goToSetup = (section = "") => openTab("setup", section);
+  const goToSettings = (section = "") => openTab("settings", section);
 
   const removeClass = async () => {
     if (!removalAction) return;
@@ -165,7 +169,10 @@ export default function ClassWorkspacePane({
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* ─── Sticky header ─── */}
-      <div className="shrink-0 border-b border-line bg-white pt-4">
+      <header
+        aria-label="Class identity"
+        className="shrink-0 border-b border-line bg-white pt-3"
+      >
         <div className="px-4 sm:px-6">
           <WorkspaceBackLink />
           {/* 1. Subtle breadcrumbs */}
@@ -205,28 +212,23 @@ export default function ClassWorkspacePane({
           </nav>
 
           {/* 2. Clear title hierarchy & 4. De-emphasized action */}
-          <div className="flex flex-col items-start justify-between gap-3 min-[1000px]:flex-row">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                 <Users size={22} strokeWidth={2} />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] text-[22px] font-extrabold leading-tight text-brand-950">
+                  <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] text-xl font-bold leading-tight text-brand-950">
                     {classDetail.name}
                   </h1>
                   <StatusBadge status={classDetail.status} />
-                </div>
-                <div className="mt-1.5 text-[13px] text-ink-muted">
-                  {classDetail.courseName}{" "}
-                  <span className="mx-1 text-line">|</span>{" "}
-                  {classDetail.programName}
                 </div>
               </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              {!archived && (
+              {!workspace.closed && (
                 <Button
                   variant="secondary"
                   icon={Pencil}
@@ -284,57 +286,41 @@ export default function ClassWorkspacePane({
             </div>
           </div>
 
-          {/* 3. Compact metadata */}
-          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-ink">
-            <div className="flex items-center gap-1.5">
-              <Users size={14} className="text-ink-muted" />
-              <span>
-                <strong className="font-bold text-brand-950">
-                  {classDetail.activeEnrollmentsCount}/{classDetail.capacity}
-                </strong>{" "}
-                enrolled
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CalendarDays size={14} className="text-ink-muted" />
-              <span>
-                <strong className="font-bold text-brand-950">
-                  {classDetail.sessionsCount}
-                </strong>{" "}
-                sessions
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CalendarClock size={14} className="text-ink-muted" />
-              {classDetail.startDate ? (
-                <span className="font-medium">
-                  {formatDate(classDetail.startDate, "DD MMM YYYY")}
-                  {classDetail.endDate
-                    ? ` – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
-                    : ""}
-                </span>
-              ) : (
-                <span className="italic text-ink-muted">
-                  Delivery period not set
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <UserRound size={14} className="text-ink-muted" />
-              {classDetail.mentor ? (
-                <span className="font-medium">
-                  {classDetail.mentor.fullName}
-                </span>
-              ) : (
-                <span className="italic text-ink-muted">No mentor</span>
-              )}
-            </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-ink-muted">
+            <button
+              type="button"
+              onClick={() => openTab("students")}
+              className="inline-flex min-h-8 items-center gap-1.5 hover:text-brand-700"
+            >
+              <Users size={13} />
+              <strong className="text-ink">
+                {classDetail.activeEnrollmentsCount}/{classDetail.capacity}
+              </strong>{" "}
+              enrolled
+            </button>
+            <button
+              type="button"
+              onClick={() => openTab("sessions")}
+              className="inline-flex min-h-8 items-center gap-1.5 hover:text-brand-700"
+            >
+              <CalendarDays size={13} />
+              <strong className="text-ink">
+                {classDetail.sessionsCount}
+              </strong>{" "}
+              sessions
+            </button>
+            <span className="inline-flex min-h-8 items-center gap-1.5">
+              <CalendarClock size={13} />
+              {classDetail.startDate
+                ? `${formatDate(classDetail.startDate, "DD MMM YYYY")}${classDetail.endDate ? ` – ${formatDate(classDetail.endDate, "DD MMM YYYY")}` : ""}`
+                : "Delivery period not set"}
+            </span>
           </div>
         </div>
 
         {/* 5. Clear tab separation */}
         <nav
-          className="mt-4 flex min-w-0 gap-2 overflow-x-auto px-4 sm:px-6"
+          className="mt-2 flex min-w-0 gap-1 overflow-x-auto px-4 sm:px-6"
           aria-label="Class workspace"
         >
           {TABS.map((tab) => {
@@ -387,24 +373,28 @@ export default function ClassWorkspacePane({
             );
           })}
         </nav>
-      </div>
+      </header>
 
       {/* ─── Tab content area ─── */}
-      <div className="flex-1 overflow-y-auto bg-[#f5f7fa]">
+      <div
+        key={activeTab}
+        className="min-h-0 flex-1 overflow-y-auto bg-[#f5f7fa]"
+      >
         {activeTab === "overview" && (
           <ClassOverviewTab
             classDetail={classDetail}
-            onAssignMentor={() => goToSetup("mentor")}
-            onConfigureSchedule={() => goToSetup("schedule")}
-            onGenerateSessions={() => goToSetup("generate")}
+            onAssignMentor={() => goToSettings("mentor")}
+            onConfigureSchedule={() => goToSettings("schedule")}
+            onGenerateSessions={() => goToSettings("generate")}
             onEditClass={() => setEditingClass(true)}
-            onSwitchToSetup={() => goToSetup()}
+            onSwitchToSettings={() => goToSettings()}
             onSwitchToSessions={() => openTab("sessions")}
+            onSwitchToStudents={() => openTab("students")}
           />
         )}
-        {activeTab === "setup" && (
+        {activeTab === "settings" && (
           <ClassSetupTab
-            key={`setup-${location.pathname}-${location.hash}`}
+            key={`settings-${location.pathname}-${location.hash}`}
             classDetail={classDetail}
             onFeedback={handleFeedback}
             onSessionsGenerated={() => {
@@ -425,10 +415,11 @@ export default function ClassWorkspacePane({
         )}
         {activeTab === "sessions" && (
           <ClassSessionsTab
+            key={classDetail.id}
             classDetail={classDetail}
             onFeedback={handleFeedback}
-            onGoToSetup={() => goToSetup()}
-            onGenerateSessions={() => goToSetup("generate")}
+            onGoToSetup={() => goToSettings()}
+            onGenerateSessions={() => goToSettings("generate")}
           />
         )}
         {activeTab === "students" && (

@@ -142,13 +142,27 @@ export interface DuplicateClassResult {
 }
 
 export interface RebuildSessionsInput {
+  expectedSessionsVersion: string;
   expectedClassUpdatedAt: string;
+  meetingLink?: string | null;
+  notes?: string | null;
+  schedule?: ClassScheduleConfiguration;
+}
+
+export interface ClassScheduleConfiguration {
+  startDate: string;
+  endDate: string;
+  slots: ClassScheduleSlot[];
+}
+
+export interface ClassSchedulePreviewInput {
+  schedule: ClassScheduleConfiguration;
   meetingLink?: string | null;
   notes?: string | null;
 }
 
 export interface RebuildSessionsResult {
-  cancelledSessionsCount: number;
+  deletedSessionsCount: number;
   createdSessionsCount: number;
 }
 
@@ -276,6 +290,9 @@ export interface ClassSessionSummary {
   meetingLink?: string | null;
   recordingLink?: string | null;
   notes?: string | null;
+  title?: string | null;
+  mentorId?: number | null;
+  mentorName?: string | null;
 }
 
 export interface ClassDetail {
@@ -387,12 +404,22 @@ export type ClassInput = Omit<
 >;
 
 export interface RecurringScheduleInput {
-  startDate: string;
-  endDate: string;
-  slots: ClassScheduleSlot[];
-  daysOfWeek?: string[];
-  startTime?: string;
-  endTime?: string;
+  expectedClassUpdatedAt: string;
   meetingLink?: string | null;
   notes?: string | null;
+}
+
+export interface ClassSchedulePreview {
+  preservesSessionIds: boolean;
+  hasChanges: boolean;
+  retainedCancelledSessionsCount: number;
+  expectedSessionsVersion: string;
+  expectedClassUpdatedAt: string;
+  replacedSessionsCount: number;
+  plannedSessionsCount: number;
+  linkedMaterialsCount: number;
+  linkedAssignmentsCount: number;
+  canRebuild: boolean;
+  blockedReason: string | null;
+  firstSessions: ClassSessionSummary[];
 }

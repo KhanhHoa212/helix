@@ -50,7 +50,7 @@ public class ChangeSessionStatusCommandHandlerTests
     public async Task Cancel_WhenProgramHasDifferentCoordinator_MarksSessionCancelled()
     {
         // Arrange
-        var fixture = CreateFixture(UserRole.Coordinator, actorId: 99);
+        var fixture = CreateFixture(UserRole.Coordinator, actorId: 99, now: new DateTime(2026, 9, 20, 11, 0, 0, DateTimeKind.Utc));
         var handler = fixture.CreateHandler();
 
         // Act
@@ -117,6 +117,39 @@ public class ChangeSessionStatusCommandHandlerTests
         Assert.IsType<ConflictException>(exception);
     }
 
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    public async Task Cancel_SessionStartBoundary_PreservesStartedSession(int seconds, bool allowed)
+    {
+        var f = CreateFixture(UserRole.Coordinator, 99, new DateTime(2026, 9, 20, 12, 0, 0, DateTimeKind.Utc).AddSeconds(seconds));
+        var command = new ChangeSessionStatusCommand(f.Session.Id, SessionStatus.Cancelled, f.Session.UpdatedAt, "School closure");
+        if (allowed)
+        {
+            f.Session.Assignments.Add(new Assignment { Id = 8 });
+            await f.CreateHandler().Handle(command, default);
+            Assert.Equal(SessionStatus.Cancelled, f.Session.Status);
+            Assert.Single(f.Session.Assignments);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ConflictException>(() => f.CreateHandler().Handle(command, default));
+            Assert.Equal(SessionStatus.Upcoming, f.Session.Status);
+            f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("   ", false)]
+    [InlineData("School closure", true)]
+    public void Cancel_ReasonRequiredForAudit(string? reason, bool valid)
+    {
+        var result = new ChangeSessionStatusCommandValidator().Validate(new ChangeSessionStatusCommand(1, SessionStatus.Cancelled, DateTimeOffset.UtcNow, reason));
+        Assert.Equal(valid, result.IsValid);
+    }
+
     private static Fixture CreateFixture(
         UserRole actorRole,
         long actorId,
@@ -160,6 +193,7 @@ public class ChangeSessionStatusCommandHandlerTests
         clock.SetupGet(item => item.UtcNow).Returns(
             now ?? new DateTime(2026, 9, 20, 14, 0, 0, DateTimeKind.Utc));
 
+        Classes.AcademicTestData.Prepare(context);
         return new Fixture(context, currentUser, clock, session);
     }
 

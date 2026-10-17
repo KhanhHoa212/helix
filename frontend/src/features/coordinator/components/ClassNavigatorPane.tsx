@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { AlertTriangle, BookOpen, Plus, Search, Users } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { EmptyState, Button } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
@@ -20,17 +20,10 @@ const STATUS_DOT: Record<string, string> = {
   Archived: "bg-slate-300",
 };
 
-const STATUS_PILL: Record<string, string> = {
-  Upcoming: "bg-blue-50 text-blue-700",
-  InProgress: "bg-emerald-50 text-emerald-700",
-  Completed: "bg-slate-100 text-slate-600",
-  Archived: "bg-slate-100 text-slate-600",
-};
-
 const STATUS_LABEL: Record<string, string> = {
   Upcoming: "Upcoming",
   InProgress: "In progress",
-  Completed: "Done",
+  Completed: "Completed",
   Archived: "Archived",
 };
 
@@ -43,128 +36,58 @@ function ClassNavItem({
   isSelected: boolean;
   onSelect: (id: number) => void;
 }) {
-  const hasMentor = Boolean(item.mentorId);
-  const hasSchedule = Boolean(
-    item.schedulePattern || item.scheduleSlots?.length,
-  );
-  const operational =
-    item.status === "Upcoming" || item.status === "InProgress";
-  const showWarning = operational && (!hasMentor || !hasSchedule);
-
-  const enrollPct =
-    item.capacity > 0
-      ? Math.round((item.activeEnrollmentsCount / item.capacity) * 100)
-      : 0;
-
   return (
     <button
       type="button"
       onClick={() => onSelect(item.id)}
       aria-pressed={isSelected}
       className={cn(
-        "relative w-full rounded-xl px-3 py-3 text-left transition-colors",
+        "relative w-full rounded-lg border-l-2 px-3 py-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600",
         isSelected
-          ? "bg-brand-50 ring-1 ring-brand-200"
-          : "hover:bg-surface-muted",
+          ? "border-brand-600 bg-brand-50"
+          : "border-transparent hover:bg-surface-muted",
       )}
     >
-      {/* Selected indicator bar */}
-      {isSelected && (
-        <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-brand-700" />
-      )}
-
-      <div className="flex items-start gap-3">
-        {/* Status dot + avatar */}
-        <div className="relative mt-0.5 shrink-0">
-          <div
-            className={cn(
-              "flex h-9 w-9 items-center justify-center rounded-lg text-brand-600 transition-colors",
-              isSelected ? "bg-brand-100" : "bg-surface-muted",
-            )}
-          >
-            <Users size={17} strokeWidth={1.5} />
-          </div>
-          <span
-            className={cn(
-              "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white",
-              STATUS_DOT[item.status] || "bg-slate-300",
-            )}
-          />
-        </div>
-
-        {/* Content */}
-        <div className="min-w-0 flex-1">
-          {/* Row 1: name + status pill */}
-          <div className="flex items-center justify-between gap-2">
-            <span
-              title={item.name}
-              className={cn(
-                "truncate text-[13px] font-bold leading-tight",
-                isSelected ? "text-brand-700" : "text-brand-950",
-              )}
-            >
-              {item.name}
-            </span>
-            <span
-              className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                STATUS_PILL[item.status],
-              )}
-            >
-              {STATUS_LABEL[item.status] || item.status}
-            </span>
-          </div>
-
-          {/* Row 2: course */}
-          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-muted">
-            <BookOpen size={10} className="shrink-0" />
-            <span title={item.courseName} className="truncate">
-              {item.courseName}
-            </span>
-          </div>
-
-          {/* Row 3: mentor + enrollment */}
-          <div className="mt-1.5 flex items-center justify-between gap-2">
-            <span
-              title={item.mentorName || "No mentor"}
-              className={cn(
-                "truncate text-[11px]",
-                hasMentor ? "text-ink-muted" : "italic text-ink-muted",
-              )}
-            >
-              {item.mentorName || "No mentor"}
-            </span>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {showWarning && (
-                <AlertTriangle
-                  size={11}
-                  className="text-amber-500"
-                  aria-label="Setup incomplete"
-                />
-              )}
-              <span className="text-[11px] font-semibold text-ink">
-                {item.activeEnrollmentsCount}/{item.capacity}
-              </span>
-            </div>
-          </div>
-
-          {/* Row 4: enrollment bar (only if has enrollments or selected) */}
-          {(item.activeEnrollmentsCount > 0 || isSelected) && (
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-line">
-              <div
-                className={cn(
-                  "h-full rounded-full transition-all",
-                  enrollPct >= 90
-                    ? "bg-red-400"
-                    : enrollPct >= 60
-                      ? "bg-amber-400"
-                      : "bg-brand-600",
-                )}
-                style={{ width: `${enrollPct}%` }}
-              />
-            </div>
+      <div className="flex items-start justify-between gap-2">
+        <span
+          title={item.name}
+          className={cn(
+            "min-w-0 break-words text-[13px] font-semibold leading-snug",
+            isSelected ? "text-brand-700" : "text-brand-950",
           )}
-        </div>
+        >
+          {item.name}
+        </span>
+        <span className="flex shrink-0 items-center gap-1 text-[10px] text-ink-muted">
+          <span
+            className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT[item.status])}
+          />
+          {STATUS_LABEL[item.status] || item.status}
+        </span>
+      </div>
+      <p
+        title={item.courseName}
+        className="mt-1 truncate text-[11px] text-ink-muted"
+      >
+        {item.courseName}
+      </p>
+      <p
+        title={item.programName}
+        className="truncate text-[10px] text-ink-subtle"
+      >
+        {item.programName}
+      </p>
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+        <span
+          title={item.mentorName || "No class mentor"}
+          className="min-w-0 truncate"
+        >
+          {item.mentorName || "No class mentor"}
+        </span>
+        <span className="shrink-0 font-medium text-ink">
+          {item.activeEnrollmentsCount}/{item.capacity}{" "}
+          <span className="font-normal text-ink-muted">seats</span>
+        </span>
       </div>
     </button>
   );
@@ -399,6 +322,19 @@ export default function ClassNavigatorPane({
 
       {/* ── Class list ── */}
       <div className="flex-1 overflow-y-auto p-2">
+        {!loading &&
+          !error &&
+          selectedClassId &&
+          data &&
+          !classes.some((item) => item.id === selectedClassId) && (
+            <p
+              role="status"
+              className="mb-2 rounded-lg bg-surface-muted px-3 py-2 text-[11px] text-ink-muted"
+            >
+              The selected class is outside this page or filter. Its workspace
+              remains open.
+            </p>
+          )}
         {loading ? (
           <div className="space-y-2 p-1">
             {[0, 1, 2, 3, 4].map((i) => (

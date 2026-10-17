@@ -38,8 +38,9 @@ public class GetAssignmentAttachmentAccessQueryHandler : IRequestHandler<GetAssi
             throw new NotFoundException(nameof(AssignmentAttachment), request.AttachmentId);
         }
 
-        var canRead = actor.Role == UserRole.Mentor && attachment.MentorId == actor.Id
-            || actor.Role == UserRole.Student && attachment.Status != AssignmentStatus.Draft && attachment.IsEnrolled;
+        var canRead = actor.Role is UserRole.Coordinator or UserRole.Admin
+            || (actor.Role == UserRole.Mentor && attachment.MentorId == actor.Id)
+            || (actor.Role == UserRole.Student && attachment.Status != AssignmentStatus.Draft && attachment.IsEnrolled);
         if (!canRead)
         {
             throw new ForbiddenAccessException("You cannot access this assignment attachment.");

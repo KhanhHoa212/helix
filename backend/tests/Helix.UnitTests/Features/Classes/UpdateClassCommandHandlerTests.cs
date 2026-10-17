@@ -149,7 +149,7 @@ public class UpdateClassCommandHandlerTests
         var exception = await Assert.ThrowsAsync<ConflictException>(
             () => handler.Handle(command, CancellationToken.None));
 
-        Assert.Contains("nằm ngoài khoảng ngày mới", exception.Message);
+        Assert.Contains("Review and replace timetable", exception.Message);
         _contextMock.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 

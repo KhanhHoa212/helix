@@ -55,6 +55,7 @@ public class AcademicDeliveryGuardTests
         mock.SetupGet(c => c.Sessions).Returns(target.Sessions.ToList().BuildMockDbSet().Object);
         mock.SetupGet(c => c.AttendanceRecords).Returns(new List<AttendanceRecord>().BuildMockDbSet().Object);
         mock.SetupGet(c => c.Enrollments).Returns(new List<Enrollment>().BuildMockDbSet().Object);
+        AcademicTestData.ConfigureScheduleLock(mock);
         return mock;
     }
 
@@ -126,7 +127,7 @@ public class AcademicDeliveryGuardTests
         var result = await new GetClassDetailQueryHandler(mock.Object, _clock, Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(mock)).Handle(new(1), default);
         Assert.Equal(status, result.ProgramStatus);
         Assert.Equal(canConfigure, result.CanReassignMentor);
-        Assert.Equal(canConfigure, result.CanGenerateSessions);
+        Assert.False(result.CanGenerateSessions); // Existing timetable must use replacement, not append generation.
         Assert.Equal(canConfigure, result.CanRebuildSessions);
         Assert.Equal(minute == 0, result.HasDeliveryStarted);
     }
@@ -171,8 +172,11 @@ public class AcademicDeliveryGuardTests
         other.ScheduleSlots = [new(DayOfWeek.Thursday, new(19, 0), new(20, 0))];
         var mock = Context(target);
         mock.SetupGet(c => c.Classes).Returns(new List<Class> { target, other }.BuildMockDbSet().Object);
+        target.StartDate = new(2026, 10, 7);
+        target.EndDate = new(2026, 10, 8);
+        target.ScheduleSlots = [new(DayOfWeek.Thursday, new(19, 0), new(20, 0))];
         var command = new GenerateSessionsCommand(1, new(2026, 10, 7), new(2026, 10, 8), [],
-            Slots: [new ClassScheduleSlotDto(DayOfWeek.Thursday, new(19, 0), new(20, 0))]);
+            Slots: [new ClassScheduleSlotDto(DayOfWeek.Thursday, new(19, 0), new(20, 0))], ExpectedClassUpdatedAt: target.UpdatedAt);
         var error = await Assert.ThrowsAsync<ConflictException>(() => new GenerateSessionsCommandHandler(mock.Object, _clock).Handle(command, default));
         Assert.Contains("recurring schedule", error.Message);
         mock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);

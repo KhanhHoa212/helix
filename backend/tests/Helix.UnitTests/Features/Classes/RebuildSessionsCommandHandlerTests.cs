@@ -1,6 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Classes.Commands.RebuildSessions;
+using Helix.Application.Features.Classes.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
@@ -13,7 +14,7 @@ public class RebuildSessionsCommandHandlerTests
     private readonly Mock<IApplicationDbContext> _context = new();
 
     [Fact]
-    public async Task Handle_WithReusableSchedule_CancelsUpcomingAndCreatesReplacementSessions()
+    public async Task Handle_WithReusableSchedule_DeletesUnusedUpcomingAndPreservesCancelledHistory()
     {
         var updatedAt = new DateTimeOffset(2026, 9, 1, 8, 0, 0, TimeSpan.Zero);
         var existingUpcoming = new Session
@@ -55,12 +56,13 @@ public class RebuildSessionsCommandHandlerTests
                 targetClass.Id,
                 updatedAt,
                 "https://meet.example.com/class-1",
-                "Rebuilt schedule"),
+                "Rebuilt schedule", ClassSessionPlan.SessionsVersion(targetClass.Sessions)),
             CancellationToken.None);
 
-        Assert.Equal(1, result.CancelledSessionsCount);
+        Assert.Equal(1, result.DeletedSessionsCount);
         Assert.Equal(2, result.CreatedSessionsCount);
-        Assert.Equal(SessionStatus.Cancelled, existingUpcoming.Status);
+        Assert.Equal(SessionStatus.Upcoming, existingUpcoming.Status);
+        _context.Verify(item => item.Sessions.RemoveRange(It.Is<IEnumerable<Session>>(rows => rows.Count() == 1 && rows.Single().Id == existingUpcoming.Id)), Times.Once);
         Assert.Equal(SessionStatus.Cancelled, existingCancelled.Status);
         Assert.Collection(
             addedSessions.OrderBy(session => session.SessionDate),
@@ -78,7 +80,7 @@ public class RebuildSessionsCommandHandlerTests
         var exception = await Assert.ThrowsAsync<ConflictException>(() => CreateHandler().Handle(
             CreateCommand(targetClass), CancellationToken.None));
 
-        Assert.Contains("upcoming class", exception.Message);
+        Assert.Contains("delivery has already started", exception.Message);
         VerifyNoWrite();
     }
 
@@ -101,7 +103,7 @@ public class RebuildSessionsCommandHandlerTests
         var exception = await Assert.ThrowsAsync<ConflictException>(() => CreateHandler().Handle(
             CreateCommand(targetClass), CancellationToken.None));
 
-        Assert.Contains("completed", exception.Message);
+        Assert.Contains("delivery has already started", exception.Message);
         VerifyNoWrite();
     }
 
@@ -179,7 +181,7 @@ public class RebuildSessionsCommandHandlerTests
     }
 
     private static RebuildSessionsCommand CreateCommand(Class targetClass) =>
-        new(targetClass.Id, targetClass.UpdatedAt, null, null);
+        new(targetClass.Id, targetClass.UpdatedAt, null, null, ClassSessionPlan.SessionsVersion(targetClass.Sessions));
 
     private static Class BuildClass(
         DateTimeOffset? updatedAt = null,
@@ -211,6 +213,7 @@ public class RebuildSessionsCommandHandlerTests
         IReadOnlyCollection<Session>? sessions = null,
         IReadOnlyCollection<AttendanceRecord>? attendanceRecords = null)
     {
+        AcademicTestData.ConfigureScheduleLock(_context);
         _context.SetupGet(item => item.Classes)
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
         _context.SetupGet(item => item.Sessions)

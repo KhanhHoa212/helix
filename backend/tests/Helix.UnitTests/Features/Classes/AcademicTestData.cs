@@ -15,6 +15,7 @@ internal static class AcademicTestData
 
     public static void Prepare(Mock<IApplicationDbContext> mock)
     {
+        ConfigureScheduleLock(mock);
         var context = mock.Object;
         if (context.Sessions is null)
             mock.SetupGet(c => c.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
@@ -32,5 +33,19 @@ internal static class AcademicTestData
         foreach (var session in context.Sessions!.AsQueryable().ToList())
             session.Class ??= classes.FirstOrDefault(c => c.Id == session.ClassId)
                 ?? new Class { Id = session.ClassId, Course = new Course { Program = new Helix.Domain.Entities.Program { Status = ProgramStatus.Active } } };
+    }
+
+    public static void ConfigureScheduleLock(Mock<IApplicationDbContext> mock)
+    {
+        if (mock.Object.AttendanceRecords is null)
+            mock.SetupGet(c => c.AttendanceRecords).Returns(new List<AttendanceRecord>().BuildMockDbSet().Object);
+        if (!mock.Setups.Any(s => s.Expression.Body is System.Linq.Expressions.MethodCallExpression call
+                && call.Method.Name == nameof(IApplicationDbContext.ExecuteClassScheduleAsync)))
+            mock.Setup(c => c.ExecuteClassScheduleAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+                .Returns<long, Func<CancellationToken, Task>, CancellationToken>((id, operation, token) => operation(token));
+        if (mock.Object.SessionMaterials is null)
+            mock.SetupGet(c => c.SessionMaterials).Returns(new List<SessionMaterial>().BuildMockDbSet().Object);
+        if (mock.Object.Assignments is null)
+            mock.SetupGet(c => c.Assignments).Returns(new List<Assignment>().BuildMockDbSet().Object);
     }
 }

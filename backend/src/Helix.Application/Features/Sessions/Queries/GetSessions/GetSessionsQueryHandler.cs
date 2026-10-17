@@ -87,6 +87,15 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
                 || (session.SessionDate == today && session.StartTime >= time));
         }
 
+        if (request.NotEndedOnly)
+        {
+            var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
+            var today = DateOnly.FromDateTime(localNow);
+            var time = TimeOnly.FromDateTime(localNow);
+            query = query.Where(session => session.SessionDate > today
+                || (session.SessionDate == today && session.EndTime > time));
+        }
+
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
             .OrderBy(session => session.SessionDate)
@@ -109,7 +118,9 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
                 session.Notes,
                 session.CreatedAt,
                 session.UpdatedAt,
-                session.Title))
+                session.Title,
+                session.SessionMaterials.Count,
+                session.Assignments.Count(a => actor.Role != UserRole.Student || a.Status != AssignmentStatus.Draft)))
             .ToListAsync(cancellationToken);
 
         if (actor.Role == UserRole.Student)

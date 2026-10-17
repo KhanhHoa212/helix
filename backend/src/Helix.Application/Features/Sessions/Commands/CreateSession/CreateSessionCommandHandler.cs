@@ -15,18 +15,28 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
 
     public CreateSessionCommandHandler(
         IApplicationDbContext context,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser, IDateTimeService clock)
     {
         _context = context;
         _currentUser = currentUser;
+        _clock = clock;
     }
 
     public async Task<SessionDto> Handle(
         CreateSessionCommand request,
         CancellationToken cancellationToken)
+    {
+        SessionDto result = null!;
+        await _context.ExecuteClassScheduleAsync(request.ClassId, async token =>
+            result = await CreateLockedAsync(request, token), cancellationToken);
+        return result;
+    }
+
+    private async Task<SessionDto> CreateLockedAsync(CreateSessionCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
 
@@ -51,6 +61,8 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
         }
 
         SessionAccess.RequireCoordinator(actor);
+
+        AcademicDeliveryPolicy.RequireFutureSession(request.SessionDate, request.StartTime, _clock.UtcNow);
 
         AcademicDeliveryPolicy.RequireOpenCourse(targetClass.CourseStatus, targetClass.ProgramStatus);
 

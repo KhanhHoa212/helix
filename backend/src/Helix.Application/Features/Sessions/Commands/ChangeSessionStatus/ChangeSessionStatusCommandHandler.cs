@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -28,9 +29,20 @@ public class ChangeSessionStatusCommandHandler : IRequestHandler<ChangeSessionSt
 
     public async Task<SessionDto> Handle(ChangeSessionStatusCommand request, CancellationToken cancellationToken)
     {
+        var classId = await _context.Sessions.AsNoTracking().Where(s => s.Id == request.SessionId)
+            .Select(s => (long?)s.ClassId).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException(nameof(Session), request.SessionId);
+        SessionDto result = null!;
+        await _context.ExecuteClassScheduleAsync(classId, async token =>
+            result = await ChangeLockedAsync(request, token), cancellationToken);
+        return result;
+    }
+
+    private async Task<SessionDto> ChangeLockedAsync(ChangeSessionStatusCommand request, CancellationToken cancellationToken)
+    {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions
-            .Include(item => item.Class)
+            .Include(item => item.Class).ThenInclude(c => c.Course).ThenInclude(c => c.Program)
             .Include(item => item.Mentor)
             .SingleOrDefaultAsync(item => item.Id == request.SessionId, cancellationToken);
 
@@ -56,6 +68,16 @@ public class ChangeSessionStatusCommandHandler : IRequestHandler<ChangeSessionSt
         if (session.UpdatedAt != request.ExpectedUpdatedAt)
         {
             throw new ConflictException("The session was changed by another request. Refresh and try again.");
+        }
+
+        if (request.Status == SessionStatus.Cancelled)
+        {
+            AcademicDeliveryPolicy.RequireOpenCourse(session.Class.Course.Status, session.Class.Course.Program.Status);
+            if (session.Class.Status is ClassStatus.Completed or ClassStatus.Archived)
+                throw new ConflictException("This class is completed or archived. Its sessions cannot be cancelled.");
+            var hasAttendance = await _context.AttendanceRecords.AsNoTracking()
+                .AnyAsync(a => a.SessionId == session.Id, cancellationToken);
+            AcademicDeliveryPolicy.RequireUnstartedSession(session, hasAttendance, _clock.UtcNow);
         }
 
         if (request.Status == SessionStatus.Done

@@ -11,7 +11,10 @@ public record SessionSummaryDto(
     SessionStatus Status,
     string? MeetingLink,
     string? RecordingLink,
-    string? Notes
+    string? Notes,
+    string? Title = null,
+    long? MentorId = null,
+    string? MentorName = null
 );
 
 public record MentorSummaryDto(

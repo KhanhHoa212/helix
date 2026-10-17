@@ -91,7 +91,10 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
                         s.Status,
                         s.MeetingLink,
                         s.RecordingLink,
-                        s.Notes))
+                        s.Notes,
+                        s.Title,
+                        s.MentorId,
+                        s.Mentor != null ? s.Mentor.FullName : null))
                     .ToList()
             })
             .FirstOrDefaultAsync(cancellationToken);
@@ -155,8 +158,8 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
             targetClass.ProgramStatus,
             targetClass.CourseStatus,
             hasDeliveryStarted,
-            canGenerateSessions,
+            canConfigureDelivery && targetClass.MentorActive && targetClass.NonCancelledSessionsCount > 0,
             canConfigureDelivery,
-            canGenerateSessions);
+            canGenerateSessions && targetClass.NonCancelledSessionsCount == 0);
     }
 }

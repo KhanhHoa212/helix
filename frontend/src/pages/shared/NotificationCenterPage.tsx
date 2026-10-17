@@ -256,6 +256,13 @@ export default function NotificationCenterPage() {
             <div
               key={item.id}
               onClick={() => handleItemClick(item)}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleItemClick(item);
+                }
+              }}
               role="button"
               tabIndex={0}
               className={`group flex items-start justify-between gap-4 rounded-[20px] border p-4 transition-all text-left cursor-pointer ${

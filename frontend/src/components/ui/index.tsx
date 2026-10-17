@@ -164,15 +164,18 @@ export function Button({
 export function Badge({
   children,
   tone = "neutral",
+  className,
 }: {
   children: ReactNode;
   tone?: Tone;
+  className?: string;
 }) {
   return (
     <span
       className={cn(
-        "inline-flex min-h-6 items-center justify-center whitespace-nowrap rounded-full border border-solid border-transparent px-[9px] py-[3px] text-[10px] font-extrabold",
+        "inline-flex min-h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-solid border-transparent px-[9px] py-[3px] text-[10px] font-extrabold",
         badgeToneClasses[tone] || badgeToneClasses.neutral,
+        className,
       )}
     >
       {children}
@@ -794,9 +797,9 @@ export function Modal({
           </h2>
         ) : (
           <div className="sticky top-0 z-[2] flex items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm">
-            <div>
+            <div className="min-w-0 flex-1">
               <h2
-                className="m-0 text-[20px] font-bold text-ink"
+                className="m-0 text-[20px] font-bold text-ink break-words [overflow-wrap:anywhere]"
                 id={headingId}
                 tabIndex={-1}
                 ref={headingRef}
@@ -805,7 +808,7 @@ export function Modal({
               </h2>
               {description ? (
                 <p
-                  className="mb-0 mt-1.5 text-[13px] text-ink-muted"
+                  className="mb-0 mt-1.5 text-[13px] text-ink-muted break-words [overflow-wrap:anywhere]"
                   id={descriptionId}
                 >
                   {description}

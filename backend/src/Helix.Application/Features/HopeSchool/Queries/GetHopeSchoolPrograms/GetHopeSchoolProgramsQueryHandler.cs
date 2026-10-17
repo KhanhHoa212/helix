@@ -61,85 +61,83 @@ public class GetHopeSchoolProgramsQueryHandler(
         var studentIdQuery = GetHopeSchoolStudentIdsQuery(context, submittedById);
         var query = BuildFilteredProgramsQuery(context, submittedById, request);
 
-        IOrderedQueryable<Helix.Domain.Entities.Program> orderedQuery;
-
-        switch (request.SortBy?.ToLowerInvariant())
+        // Consolidate DISTINCT COUNT and collection aggregations into a single projected expression
+        var queryWithCounts = query.Select(p => new
         {
-            case "students-desc":
-            case "most-students":
-                orderedQuery = query
-                    .OrderByDescending(p => p.Courses
-                        .SelectMany(c => c.Classes)
+            Program = p,
+            CourseCount = p.Courses.Count,
+            ClassCount = p.Courses.SelectMany(c => c.Classes).Count(),
+            HopeSchoolStudentsEnrolled = p.Courses
+                .SelectMany(c => c.Classes)
+                .SelectMany(cl => cl.Enrollments)
+                .Where(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId))
+                .Select(e => e.StudentId)
+                .Distinct()
+                .Count(),
+            Courses = p.Courses
+                .OrderBy(c => c.Name).ThenBy(c => c.Id)
+                .Select(c => new
+                {
+                    c.Id,
+                    c.Name,
+                    Level = c.Level.ToString(),
+                    ClassCount = c.Classes.Count,
+                    EnrolledStudents = c.Classes
                         .SelectMany(cl => cl.Enrollments)
                         .Where(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId))
                         .Select(e => e.StudentId)
                         .Distinct()
-                        .Count())
-                    .ThenBy(p => p.Name)
-                    .ThenBy(p => p.Id);
-                break;
+                        .Count()
+                })
+        });
 
-            case "classes-desc":
-            case "most-classes":
-                orderedQuery = query
-                    .OrderByDescending(p => p.Courses.SelectMany(c => c.Classes).Count())
-                    .ThenBy(p => p.Name)
-                    .ThenBy(p => p.Id);
-                break;
+        var orderedQuery = (request.SortBy?.ToLowerInvariant()) switch
+        {
+            "students-desc" or "most-students" => queryWithCounts
+                .OrderByDescending(x => x.HopeSchoolStudentsEnrolled)
+                .ThenBy(x => x.Program.Name)
+                .ThenBy(x => x.Program.Id),
 
-            case "newest":
-            case "start-date":
-                orderedQuery = query
-                    .OrderByDescending(p => p.StartDate)
-                    .ThenByDescending(p => p.CreatedAt)
-                    .ThenBy(p => p.Name)
-                    .ThenBy(p => p.Id);
-                break;
+            "classes-desc" or "most-classes" => queryWithCounts
+                .OrderByDescending(x => x.ClassCount)
+                .ThenBy(x => x.Program.Name)
+                .ThenBy(x => x.Program.Id),
 
-            case "name-desc":
-                orderedQuery = query
-                    .OrderByDescending(p => p.Name)
-                    .ThenBy(p => p.Id);
-                break;
+            "name-desc" => queryWithCounts
+                .OrderByDescending(x => x.Program.Name)
+                .ThenBy(x => x.Program.Id),
 
-            case "name-asc":
-            default:
-                orderedQuery = query
-                    .OrderBy(p => p.Name)
-                    .ThenBy(p => p.Id);
-                break;
-        }
+            "name-asc" => queryWithCounts
+                .OrderBy(x => x.Program.Name)
+                .ThenBy(x => x.Program.Id),
+
+            _ => queryWithCounts
+                .OrderByDescending(x => x.Program.StartDate)
+                .ThenByDescending(x => x.Program.CreatedAt)
+                .ThenBy(x => x.Program.Name)
+                .ThenBy(x => x.Program.Id)
+        };
 
         return orderedQuery
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(p => new HopeSchoolProgramDto(
-                p.Id,
-                p.Name,
-                p.Description,
-                p.Status.ToString(),
-                p.StartDate,
-                p.EndDate,
-                p.Courses.Count,
-                p.Courses.SelectMany(c => c.Classes).Count(),
-                p.Courses.SelectMany(c => c.Classes)
-                    .SelectMany(cl => cl.Enrollments)
-                    .Where(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId))
-                    .Select(e => e.StudentId)
-                    .Distinct()
-                    .Count(),
-                p.Courses
-                    .OrderBy(c => c.Name).ThenBy(c => c.Id)
+            .Select(x => new HopeSchoolProgramDto(
+                x.Program.Id,
+                x.Program.Name,
+                x.Program.Description,
+                x.Program.Status.ToString(),
+                x.Program.StartDate,
+                x.Program.EndDate,
+                x.CourseCount,
+                x.ClassCount,
+                x.HopeSchoolStudentsEnrolled,
+                x.Courses
                     .Select(c => new HopeSchoolProgramCourseDto(
                         c.Id,
                         c.Name,
-                        c.Level.ToString(),
-                        c.Classes.Count,
-                        c.Classes.SelectMany(cl => cl.Enrollments)
-                            .Where(e => e.Status == EnrollmentStatus.Active && studentIdQuery.Contains(e.StudentId))
-                            .Select(e => e.StudentId)
-                            .Distinct()
-                            .Count()))
+                        c.Level,
+                        c.ClassCount,
+                        c.EnrolledStudents))
                     .ToList()));
     }
 

@@ -34,7 +34,7 @@ export function WorkspaceBackLink() {
     typeof backTo !== "string" ||
     (!isOverview &&
       !isMonitoring &&
-      !/^\/coordinator\/(programs|courses|classes)(\/\d+(\/(setup|sessions|schedule|mentor|students))?)?(\?[^#]*)?(#[a-z-]+)?$/.test(
+      !/^\/coordinator\/(programs|courses|classes)(\/\d+(\/(settings|setup|sessions|schedule|mentor|students))?)?(\?[^#]*)?(#[a-z-]+)?$/.test(
         backTo,
       ))
   )

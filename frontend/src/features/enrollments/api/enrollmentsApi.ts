@@ -5,11 +5,23 @@ import type {
   BatchEnrollmentResult,
   EnrollBatchRequest,
   GetEnrollmentsParams,
+  TransferTarget,
+  TransferTargetsParams,
 } from "@/features/enrollments/types";
 
 const root = "/enrollments";
 
 export const enrollmentsApi = {
+  transferTargets: async (
+    params: TransferTargetsParams,
+    config: ApiRequestConfig = {},
+  ): Promise<PagedResponse<TransferTarget>> =>
+    (
+      await client.get<PagedResponse<TransferTarget>>(
+        `${root}/transfer-targets`,
+        { ...config, params },
+      )
+    ).data,
   transfer: async (
     studentId: number,
     sourceClassId: number,

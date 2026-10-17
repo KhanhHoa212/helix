@@ -79,12 +79,13 @@ export const sessionsApi = {
   cancel: async (
     id: number,
     expectedUpdatedAt: string,
+    reason: string,
     config: ApiRequestConfig = {},
   ): Promise<Session> =>
     (
       await client.post<Session>(
         `/sessions/${id}/cancel`,
-        { expectedUpdatedAt },
+        { expectedUpdatedAt, reason },
         config,
       )
     ).data,

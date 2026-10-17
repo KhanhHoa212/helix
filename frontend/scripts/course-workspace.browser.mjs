@@ -410,16 +410,19 @@ try {
     .getByRole("button", { name: "Create class", exact: true })
     .click();
   await page.getByRole("textbox", { name: /^Class name/ }).fill("New class");
-  await page.getByRole("button", { name: "Save class", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create class", exact: true })
+    .click();
   await page.waitForURL(
     (url) =>
-      url.pathname === "/coordinator/classes/50/setup" &&
+      url.pathname === "/coordinator/classes/50/settings" &&
       url.searchParams.get("courseId") === "11",
   );
   await page
     .getByRole("link", { name: "Back to course", exact: true })
     .waitFor();
-  check("Create Class proceeds to Setup with a contextual return link");
+  check("Create Class proceeds to Settings with a contextual return link");
   await page.close();
 
   const invalid = await open("/coordinator/courses/not-an-id");

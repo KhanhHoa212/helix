@@ -6,42 +6,19 @@ public class GenerateSessionsCommandValidator : AbstractValidator<GenerateSessio
 {
     public GenerateSessionsCommandValidator()
     {
-        RuleFor(x => x.ClassId)
-            .GreaterThan(0).WithMessage("Id lớp học không hợp lệ.");
-
-        RuleFor(x => x)
-            .Must(HasScheduleDefinition)
-            .WithMessage("Cần cung cấp ít nhất một khung giờ hoặc lịch học theo ngày.")
-            .WithName("Slots");
-
-        RuleFor(x => x)
-            .Must(x => x.EndDate >= x.StartDate)
-            .WithMessage("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.")
-            .WithName("EndDate");
-
-        RuleFor(x => x)
-            .Must(x => HasStructuredSlots(x) ||
-                (x.StartTime.HasValue && x.EndTime.HasValue && x.EndTime > x.StartTime))
-            .WithMessage("Giờ kết thúc buổi học phải sau giờ bắt đầu.")
-            .WithName("EndTime");
-
-        RuleForEach(x => x.Slots)
-            .ChildRules(slot =>
-            {
-                slot.RuleFor(x => x.EndTime)
-                    .GreaterThan(x => x.StartTime)
-                    .WithMessage("Giờ kết thúc của khung giờ phải sau giờ bắt đầu.");
-            })
-            .When(HasStructuredSlots);
-
-        RuleFor(x => x.MeetingLink)
-            .MaximumLength(500).WithMessage("Đường dẫn phòng học không được vượt quá 500 ký tự.");
+        RuleFor(x => x.ClassId).GreaterThan(0);
+        RuleFor(x => x.ExpectedClassUpdatedAt).NotEqual(default(DateTimeOffset))
+            .WithMessage("The current class version is required. Refresh and review the saved schedule.");
+        RuleFor(x => x).Must(x => !x.StartDate.HasValue || !x.EndDate.HasValue || x.EndDate >= x.StartDate)
+            .WithMessage("End date must be on or after start date.").WithName("EndDate");
+        RuleForEach(x => x.Slots).NotNull().ChildRules(slot =>
+        {
+            slot.RuleFor(x => x.DayOfWeek).IsInEnum();
+            slot.RuleFor(x => x.EndTime).GreaterThan(x => x.StartTime);
+        });
+        RuleFor(x => x.MeetingLink).MaximumLength(500)
+            .Must(link => string.IsNullOrWhiteSpace(link) || Uri.TryCreate(link, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps)
+            .WithMessage("Meeting link must be a valid HTTPS URL.");
     }
-
-    private static bool HasStructuredSlots(GenerateSessionsCommand command) =>
-        command.Slots is { Count: > 0 };
-
-    private static bool HasScheduleDefinition(GenerateSessionsCommand command) =>
-        HasStructuredSlots(command) ||
-        (command.DaysOfWeek is { Count: > 0 } && command.StartTime.HasValue && command.EndTime.HasValue);
 }

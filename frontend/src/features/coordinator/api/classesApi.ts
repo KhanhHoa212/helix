@@ -6,6 +6,8 @@ import type {
 } from "@/shared/types/api";
 import type {
   ClassDetail,
+  ClassSchedulePreview,
+  ClassSchedulePreviewInput,
   DuplicateClassInput,
   DuplicateClassResult,
   RebuildSessionsInput,
@@ -109,6 +111,16 @@ export const classesApi = {
         config,
       )
     ).data,
+  schedulePreview: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<ClassSchedulePreview> =>
+    (
+      await client.get<ClassSchedulePreview>(
+        `/classes/${id}/schedule-preview`,
+        config,
+      )
+    ).data,
   rebuildSessions: async (
     id: number,
     input: RebuildSessionsInput,
@@ -117,6 +129,18 @@ export const classesApi = {
     (
       await client.post<RebuildSessionsResult>(
         `/classes/${id}/rebuild-sessions`,
+        input,
+        config,
+      )
+    ).data,
+  previewScheduleChange: async (
+    id: number,
+    input: ClassSchedulePreviewInput,
+    config: ApiRequestConfig = {},
+  ): Promise<ClassSchedulePreview> =>
+    (
+      await client.post<ClassSchedulePreview>(
+        `/classes/${id}/schedule-preview`,
         input,
         config,
       )

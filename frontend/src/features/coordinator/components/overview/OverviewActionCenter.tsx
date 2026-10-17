@@ -1,83 +1,172 @@
-import { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   AlertCircle,
-  FileSpreadsheet,
-  UserX,
-  CalendarX2,
-  CalendarRange,
-  CheckCircle2,
   ArrowRight,
-  ChevronDown,
-  ChevronUp,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  FileSpreadsheet,
   Filter,
+  Users,
 } from "lucide-react";
+import { Tabs } from "@/components/ui";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
-import { formatDate } from "@/shared/utils/date";
-import type { CoordinatorOverview } from "@/features/coordinator/types";
+import {
+  setupCounts,
+  setupSummary,
+} from "@/features/coordinator/components/overview/actionCenterModel";
+import {
+  parseSetupFilter,
+  setupFilters,
+} from "@/features/coordinator/types/dashboard";
+import { cn } from "@/shared/utils/cn";
+import { formatDate, formatDateTime } from "@/shared/utils/date";
+import type {
+  CoordinatorOverview,
+  ClassSetupIssueFilter,
+} from "@/features/coordinator/types/dashboard";
 import type { ImportBatchSummary } from "@/features/student-imports/types";
 
-type IssueFilter = "all" | "mentor" | "schedule" | "period";
+const filterLabels: Record<ClassSetupIssueFilter, string> = {
+  All: "All setup gaps",
+  Mentor: "Missing mentor",
+  Period: "Missing period",
+  Schedule: "Missing schedule",
+};
+
+const linkStyle =
+  "inline-flex h-8 w-[156px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200/90 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition-all hover:border-sky-300 hover:bg-sky-50 hover:text-brand-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
+
+function getIssueIcon(section: string, deliveryStarted: boolean) {
+  if (deliveryStarted) {
+    return <AlertCircle size={17} aria-hidden="true" />;
+  }
+  switch (section) {
+    case "mentor":
+      return <Users size={17} aria-hidden="true" />;
+    case "schedule":
+      return <Clock size={17} aria-hidden="true" />;
+    case "period":
+    default:
+      return <Calendar size={17} aria-hidden="true" />;
+  }
+}
+
+function getIssueIconStyle(_section: string, deliveryStarted: boolean) {
+  if (deliveryStarted) {
+    return "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80";
+  }
+  return "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80";
+}
+
+function QueueSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading actions"
+      className="divide-y divide-slate-100"
+    >
+      {[0, 1, 2].map((key) => (
+        <div
+          key={key}
+          className="flex items-center gap-3.5 py-4 motion-safe:animate-pulse"
+        >
+          <div className="h-8 w-8 shrink-0 rounded-lg bg-slate-200/80" />
+          <div className="flex-1 space-y-1.5">
+            <div className="h-3.5 w-44 rounded bg-slate-200/80" />
+            <div className="h-3 w-60 rounded bg-slate-200/60" />
+          </div>
+          <div className="h-8 w-[156px] rounded-lg bg-slate-200/80" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function QueueError({
+  message,
+  retry,
+  stale,
+}: {
+  message: string;
+  retry?: () => void;
+  stale: boolean;
+}) {
+  return (
+    <div
+      role="alert"
+      className="my-3 flex items-start justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900"
+    >
+      <div>
+        <p className="font-semibold text-xs">
+          {stale
+            ? "Unable to update these actions"
+            : "Unable to load these actions"}
+        </p>
+        <p className="mt-0.5 text-xs text-amber-800">
+          {message} {stale && "Showing the last retrieved results below."}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={retry}
+        className="shrink-0 text-xs font-semibold text-brand-800 hover:underline focus-visible:outline-brand-600"
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
+interface OverviewActionCenterProps {
+  overview: CoordinatorOverview | null | undefined;
+  overviewLoading?: boolean;
+  overviewRefreshing?: boolean;
+  overviewError?: string;
+  onRetryOverview?: () => void;
+  issueFilter: ClassSetupIssueFilter;
+  onIssueFilter: (filter: ClassSetupIssueFilter) => void;
+  intakeBatches?: ImportBatchSummary[];
+  intakeTotal?: number;
+  intakeLoading?: boolean;
+  intakeRefreshing?: boolean;
+  intakeError?: string;
+  onRetryIntake?: () => void;
+}
 
 export function OverviewActionCenter({
   overview,
   overviewLoading = false,
+  overviewRefreshing = false,
+  overviewError,
+  onRetryOverview,
+  issueFilter,
+  onIssueFilter,
   intakeBatches,
   intakeTotal = 0,
   intakeLoading = false,
-}: {
-  overview: CoordinatorOverview | null | undefined;
-  overviewLoading?: boolean;
-  intakeBatches?: ImportBatchSummary[];
-  intakeTotal?: number;
-  intakeLoading?: boolean;
-}) {
-  const [activeTab, setActiveTab] = useState<"setup" | "intake">("setup");
-  const [issueFilter, setIssueFilter] = useState<IssueFilter>("all");
-  const [expanded, setExpanded] = useState(false);
+  intakeRefreshing = false,
+  intakeError,
+  onRetryIntake,
+}: OverviewActionCenterProps) {
+  const [activeTab, setActiveTab] = useState("setup");
+  const location = useLocation();
+  const attentionItems = overview?.attention ?? [];
+  const countByFilter = setupCounts(overview?.attentionCounts);
+  const attentionCount = countByFilter.All;
+  const filteredCount = countByFilter[issueFilter];
 
-  const attentionItems = useMemo(
-    () => overview?.attention || [],
-    [overview?.attention],
+  const intakeItems = intakeBatches ?? [];
+  const origin = { backTo: location.pathname + location.search };
+  const classesTarget =
+    coordinatorRoutes.classes + "?setupIssue=" + issueFilter;
+
+  const countBadge = (value: number | undefined) => (
+    <span className="ml-1.5 text-[11px] font-medium tabular-nums text-slate-500">
+      {value ?? "—"}
+    </span>
   );
-  const intakeItems = intakeBatches || [];
-
-  const attentionCount = overview
-    ? overview.classesNeedingSetupCount - overview.preparationClassesCount
-    : 0;
-
-  // Filter issue items
-  const filteredIssues = useMemo(() => {
-    if (issueFilter === "mentor") {
-      return attentionItems.filter((item) => item.missingMentor);
-    }
-    if (issueFilter === "schedule") {
-      return attentionItems.filter((item) => item.missingSchedule);
-    }
-    if (issueFilter === "period") {
-      return attentionItems.filter((item) => item.missingPeriod);
-    }
-    return attentionItems;
-  }, [attentionItems, issueFilter]);
-
-  // Issue counts by type
-  const missingMentorCount = useMemo(
-    () => attentionItems.filter((i) => i.missingMentor).length,
-    [attentionItems],
-  );
-  const missingScheduleCount = useMemo(
-    () => attentionItems.filter((i) => i.missingSchedule).length,
-    [attentionItems],
-  );
-  const missingPeriodCount = useMemo(
-    () => attentionItems.filter((i) => i.missingPeriod).length,
-    [attentionItems],
-  );
-
-  const displayedIssues = expanded
-    ? filteredIssues
-    : filteredIssues.slice(0, 5);
-  const hasMore = filteredIssues.length > 5;
 
   return (
     <section
@@ -85,364 +174,458 @@ export function OverviewActionCenter({
       aria-label="Action center"
       className="scroll-mt-6 rounded-[22px] border border-slate-200/90 bg-white p-5 shadow-[0_4px_20px_rgb(6,43,74,0.03)] sm:p-6"
     >
-      {/* Header with Switcher Tabs */}
-      <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-amber-50 text-amber-700 ring-1 ring-amber-700/10">
-              <AlertCircle size={16} aria-hidden="true" />
-            </span>
+      {/* 1. Header: Title + Switchable Action Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+        <div className="flex items-center gap-2.5">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-amber-50 text-amber-700">
+            <AlertCircle size={17} aria-hidden="true" />
+          </span>
+          <div>
             <h2 className="text-base font-bold tracking-tight text-brand-950 sm:text-lg">
               Action Center
             </h2>
+            <p className="text-xs text-slate-500">
+              Review setup gaps and incoming student rosters.
+            </p>
           </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Immediate setup gaps and incoming roster batches requiring your
-            action.
-          </p>
         </div>
 
-        {/* Tab switch */}
-        <div
-          role="tablist"
-          aria-label="Action categories"
-          className="inline-flex self-start sm:self-auto rounded-xl bg-slate-100/90 p-1"
-        >
-          <button
-            role="tab"
-            aria-selected={activeTab === "setup"}
-            onClick={() => setActiveTab("setup")}
-            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === "setup"
-                ? "bg-white text-brand-950 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <span>Class Setup</span>
-            {attentionCount > 0 && (
-              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                {attentionCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            role="tab"
-            aria-selected={activeTab === "intake"}
-            onClick={() => setActiveTab("intake")}
-            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === "intake"
-                ? "bg-white text-brand-950 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <span>Student Intake</span>
-            {intakeTotal > 0 && (
-              <span className="rounded-full bg-brand-100 px-1.5 py-0.5 text-[10px] font-bold text-brand-800">
-                {intakeTotal}
-              </span>
-            )}
-          </button>
+        <div className="[&>div]:mb-0 [&>div]:gap-4">
+          <Tabs
+            label="Action categories"
+            active={activeTab}
+            onChange={setActiveTab}
+            items={[
+              {
+                key: "setup",
+                label: (
+                  <>
+                    Class setup
+                    {countBadge(overview ? attentionCount : undefined)}
+                  </>
+                ),
+              },
+              {
+                key: "intake",
+                label: (
+                  <>
+                    Import reviews
+                    {countBadge(
+                      intakeLoading || (intakeError && !intakeBatches)
+                        ? undefined
+                        : intakeTotal,
+                    )}
+                  </>
+                ),
+              },
+            ]}
+          />
         </div>
       </div>
 
-      {/* Tab 1: Class Setup Issues */}
-      {activeTab === "setup" && (
-        <div className="pt-3.5">
-          {/* Quick Filter Chips (helps coordinator isolate problem types quickly) */}
-          {attentionItems.length > 0 && (
-            <div className="mb-3.5 flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold text-slate-400">
-                <Filter size={12} />
-                <span>Filter:</span>
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setIssueFilter("all")}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                  issueFilter === "all"
-                    ? "bg-slate-900 text-white shadow-2xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
-                }`}
-              >
-                All ({attentionItems.length})
-              </button>
-
-              {missingMentorCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIssueFilter("mentor")}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                    issueFilter === "mentor"
-                      ? "bg-indigo-700 text-white shadow-2xs"
-                      : "bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100/80"
-                  }`}
+      {/* 2. Main Tabpanel */}
+      <div
+        role="tabpanel"
+        aria-label={activeTab === "setup" ? "Class setup" : "Import reviews"}
+        className="mt-3.5 border-t border-slate-100 pt-3.5"
+      >
+        {activeTab === "setup" ? (
+          <>
+            {/* One filter control; category tabs remain separate from gap types. */}
+            {((attentionCount ?? 0) > 0 ||
+              attentionItems.length > 0 ||
+              issueFilter !== "All") && (
+              <div className="flex items-center justify-between gap-4 pb-2">
+                <p className="text-xs text-slate-500">
+                  {attentionCount === undefined ? (
+                    "Setup totals unavailable"
+                  ) : (
+                    <>
+                      <span className="font-semibold tabular-nums text-slate-800">
+                        {attentionCount}
+                      </span>{" "}
+                      {attentionCount === 1 ? "class needs" : "classes need"}{" "}
+                      setup
+                    </>
+                  )}
+                </p>
+                <select
+                  aria-label="Filter setup gaps"
+                  value={issueFilter}
+                  onChange={(event) =>
+                    onIssueFilter(parseSetupFilter(event.target.value) ?? "All")
+                  }
+                  className="h-8 max-w-[240px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 transition-colors hover:border-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
                 >
-                  <UserX size={11} />
-                  <span>Missing Mentor ({missingMentorCount})</span>
-                </button>
-              )}
+                  {setupFilters.map((filter) => (
+                    <option key={filter} value={filter}>
+                      {filterLabels[filter]}
+                      {filter === "All" || countByFilter[filter] === undefined
+                        ? ""
+                        : " (" + countByFilter[filter] + ")"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {overviewError && (
+              <QueueError
+                message={overviewError}
+                retry={onRetryOverview}
+                stale={Boolean(overview)}
+              />
+            )}
 
-              {missingScheduleCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIssueFilter("schedule")}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                    issueFilter === "schedule"
-                      ? "bg-sky-700 text-white shadow-2xs"
-                      : "bg-sky-50/80 text-sky-700 hover:bg-sky-100/80"
-                  }`}
+            {overviewLoading ? (
+              <QueueSkeleton />
+            ) : attentionItems.length > 0 ? (
+              <>
+                <ul
+                  aria-label="Classes needing setup"
+                  className="divide-y divide-slate-100"
                 >
-                  <CalendarX2 size={11} />
-                  <span>No Sessions ({missingScheduleCount})</span>
-                </button>
-              )}
+                  {attentionItems.map((item) => {
+                    const { action, title, additionalGaps } = setupSummary(
+                      item,
+                      issueFilter,
+                    );
+                    const deliveryStarted =
+                      item.hasDeliveryStarted || item.status === "InProgress";
+                    return (
+                      <li key={item.classId} className="py-3.5">
+                        <div className="flex items-center justify-between gap-4">
+                          <div className="flex min-w-0 flex-1 items-start gap-3">
+                            <span
+                              className={cn(
+                                "mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl",
+                                getIssueIconStyle(
+                                  action.section,
+                                  deliveryStarted,
+                                ),
+                              )}
+                            >
+                              {getIssueIcon(action.section, deliveryStarted)}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              {/* Line 1: Class + Course + Program Context */}
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <Link
+                                  to={coordinatorRoutes.class(item.classId)}
+                                  state={origin}
+                                  className="inline-flex items-center rounded-md border border-slate-200/90 bg-slate-50 px-2 py-0.5 text-xs font-bold tracking-tight text-brand-950 transition-colors hover:border-sky-300 hover:bg-sky-50/70 hover:text-brand-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-600"
+                                >
+                                  {item.className}
+                                </Link>
+                                <span
+                                  className="text-slate-300"
+                                  aria-hidden="true"
+                                >
+                                  ·
+                                </span>
+                                <span className="text-xs font-semibold text-slate-800">
+                                  {item.courseName}
+                                </span>
+                                <span
+                                  className="text-slate-300"
+                                  aria-hidden="true"
+                                >
+                                  ·
+                                </span>
+                                <span className="text-xs text-slate-400">
+                                  {item.programName}
+                                </span>
+                              </div>
 
-              {missingPeriodCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setIssueFilter("period")}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                    issueFilter === "period"
-                      ? "bg-amber-700 text-white shadow-2xs"
-                      : "bg-amber-50/80 text-amber-800 hover:bg-amber-100/80"
-                  }`}
-                >
-                  <CalendarRange size={11} />
-                  <span>Missing Period ({missingPeriodCount})</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {overviewLoading ? (
-            <div className="space-y-3 py-3">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-16 rounded-xl bg-slate-50 motion-safe:animate-pulse"
-                />
-              ))}
-            </div>
-          ) : filteredIssues.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-center">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-600/10">
-                <CheckCircle2 size={24} />
-              </span>
-              <h3 className="mt-3 text-sm font-bold text-slate-800">
-                {issueFilter === "all"
-                  ? "All operational classes are ready"
-                  : "No classes match this filter"}
-              </h3>
-              <p className="mt-1 max-w-sm text-xs text-slate-500">
-                {issueFilter === "all"
-                  ? "No active or upcoming classes have missing mentors, schedules, or term periods."
-                  : "Try selecting another category or view all classes."}
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {displayedIssues.map((item) => {
-                const targetHash = item.missingMentor
-                  ? "mentor"
-                  : item.missingPeriod
-                    ? "period"
-                    : "schedule";
-
-                const buttonLabel = item.missingMentor
-                  ? "Assign mentor"
-                  : item.missingPeriod
-                    ? "Set period"
-                    : "Configure schedule";
-
-                return (
-                  <div
-                    key={item.classId}
-                    className="group flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between transition-colors hover:bg-slate-50/70 rounded-xl px-2.5 -mx-2.5"
-                  >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 mt-0.5 transition-colors group-hover:bg-white group-hover:shadow-2xs">
-                        {item.missingMentor ? (
-                          <UserX size={17} className="text-indigo-600" />
-                        ) : item.missingPeriod ? (
-                          <CalendarRange size={17} className="text-amber-600" />
-                        ) : (
-                          <CalendarX2 size={17} className="text-sky-600" />
-                        )}
-                      </span>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                              {/* Line 2: Actionable Problem & Secondary Notes */}
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                                <h3
+                                  className={cn(
+                                    "font-semibold",
+                                    deliveryStarted
+                                      ? "text-rose-700"
+                                      : "text-slate-900",
+                                  )}
+                                >
+                                  {title}
+                                </h3>
+                                {deliveryStarted && (
+                                  <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-200/70">
+                                    Delivery started
+                                  </span>
+                                )}
+                                {additionalGaps.length > 0 && (
+                                  <>
+                                    <span
+                                      className="text-slate-300"
+                                      aria-hidden="true"
+                                    >
+                                      ·
+                                    </span>
+                                    <span className="text-slate-500">
+                                      Also missing{" "}
+                                      {additionalGaps.join(" and ")}
+                                    </span>
+                                  </>
+                                )}
+                                {issueFilter === "Schedule" &&
+                                  action.section === "period" && (
+                                    <>
+                                      <span
+                                        className="text-slate-300"
+                                        aria-hidden="true"
+                                      >
+                                        ·
+                                      </span>
+                                      <span className="text-[11px] text-amber-700">
+                                        Dates are required first.
+                                      </span>
+                                    </>
+                                  )}
+                              </div>
+                            </div>
+                          </div>
                           <Link
-                            to={coordinatorRoutes.class(item.classId)}
-                            className="font-bold text-sm text-brand-950 hover:text-brand-700 hover:underline"
+                            to={
+                              action.section
+                                ? coordinatorRoutes.classSetup(item.classId) +
+                                  "#" +
+                                  action.section
+                                : coordinatorRoutes.class(item.classId)
+                            }
+                            state={origin}
+                            className={linkStyle}
                           >
-                            {item.className}
+                            <span>{action.label}</span>
+                            <ArrowRight
+                              size={13}
+                              className="shrink-0"
+                              aria-hidden="true"
+                            />
                           </Link>
                         </div>
-                        <p className="mt-0.5 truncate text-xs text-slate-500">
-                          {item.courseName} · {item.programName}
-                        </p>
-
-                        {/* Semantic Color Badges */}
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {item.missingMentor && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50/90 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 border border-indigo-200/70">
-                              <UserX size={11} />
-                              <span>Missing mentor</span>
-                            </span>
-                          )}
-                          {item.missingPeriod && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50/90 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200/70">
-                              <CalendarRange size={11} />
-                              <span>Missing period</span>
-                            </span>
-                          )}
-                          {item.missingSchedule && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-sky-50/90 px-2 py-0.5 text-[11px] font-semibold text-sky-700 border border-sky-200/70">
-                              <CalendarX2 size={11} />
-                              <span>No sessions</span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <Link
-                      to={`${coordinatorRoutes.classSetup(item.classId)}#${targetHash}`}
-                      className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-brand-800 shadow-2xs transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-900 focus-visible:outline-brand-600"
-                    >
-                      <span>{buttonLabel}</span>
-                      <ArrowRight size={13} />
-                    </Link>
-                  </div>
-                );
-              })}
-
-              {/* Expand / Collapse Control */}
-              {hasMore && (
-                <div className="pt-3 text-center">
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(!expanded)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-slate-900 hover:shadow-2xs"
-                  >
-                    {expanded ? (
+                      </li>
+                    );
+                  })}
+                </ul>
+                {/* Footer: Pagination / Scope summary */}
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-500">
+                    <span>
+                      Showing {attentionItems.length}
+                      {filteredCount === undefined
+                        ? ""
+                        : " of " + filteredCount}{" "}
+                      {issueFilter === "All" ? "affected" : "matching"} classes
+                    </span>
+                    {overview && (
                       <>
-                        <span>Show top 5 items only</span>
-                        <ChevronUp size={14} />
-                      </>
-                    ) : (
-                      <>
-                        <span>
-                          Show all {filteredIssues.length} items (
-                          {filteredIssues.length - 5} more)
+                        <span className="text-slate-300" aria-hidden="true">
+                          ·
                         </span>
-                        <ChevronDown size={14} />
+                        <span
+                          role="status"
+                          className="text-[11px] text-slate-400"
+                        >
+                          {overviewRefreshing
+                            ? "Updating setup checks…"
+                            : "Last checked " +
+                              formatDateTime(overview.asOfUtc, "D MMM · HH:mm")}
+                        </span>
                       </>
                     )}
-                  </button>
-                </div>
-              )}
-
-              <div className="pt-3 flex items-center justify-between text-xs">
-                <span className="text-slate-400 text-[11px]">
-                  Showing {displayedIssues.length} of {filteredIssues.length}{" "}
-                  filtered issues
-                </span>
-                <Link
-                  to={coordinatorRoutes.monitoringTab("operations")}
-                  className="font-semibold text-brand-700 hover:underline inline-flex items-center gap-1"
-                >
-                  <span>Operational capacity in Monitoring</span>
-                  <ArrowRight size={12} />
-                </Link>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Tab 2: Pending Student Intake */}
-      {activeTab === "intake" && (
-        <div className="pt-3.5">
-          {intakeLoading ? (
-            <div className="space-y-3 py-3">
-              {[1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="h-16 rounded-xl bg-slate-50 motion-safe:animate-pulse"
-                />
-              ))}
-            </div>
-          ) : intakeItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-center">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-600/10">
-                <CheckCircle2 size={24} />
-              </span>
-              <h3 className="mt-3 text-sm font-bold text-slate-800">
-                No pending import requests
-              </h3>
-              <p className="mt-1 max-w-sm text-xs text-slate-500">
-                All student rosters submitted by Hope School representatives
-                have been processed.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {intakeItems.map((batch) => (
-                <div
-                  key={batch.id}
-                  className="group flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between transition-colors hover:bg-slate-50/70 rounded-xl px-2.5 -mx-2.5"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-700/10 mt-0.5">
-                      <FileSpreadsheet size={17} />
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold text-sm text-brand-950">
-                        {batch.fileName || "Student import roster"}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        Submitted by{" "}
-                        <span className="font-medium text-slate-700">
-                          {batch.submittedByName}
-                        </span>{" "}
-                        · {formatDate(batch.createdAt, "D MMM YYYY")}
-                      </p>
-                      <span className="mt-1.5 inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                        {batch.totalRecords}{" "}
-                        {batch.totalRecords === 1
-                          ? "student record"
-                          : "student records"}
-                      </span>
-                    </div>
                   </div>
-
                   <Link
-                    to={`/coordinator/import-reviews/${batch.id}`}
-                    className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50/60 px-3.5 py-1.5 text-xs font-semibold text-brand-800 shadow-2xs transition hover:border-brand-400 hover:bg-brand-100/80 focus-visible:outline-brand-600"
+                    to={classesTarget}
+                    state={origin}
+                    className="inline-flex items-center gap-1.5 font-semibold text-brand-700 hover:underline focus-visible:outline-brand-600"
                   >
-                    <span>Review roster</span>
-                    <ArrowRight size={13} />
+                    View all affected classes
+                    <ArrowRight size={13} aria-hidden="true" />
                   </Link>
                 </div>
-              ))}
+              </>
+            ) : !overviewError && overview ? (
+              attentionCount === undefined ? (
+                <QueueError
+                  message="Setup totals are unavailable. Refresh to load the full setup check."
+                  retry={onRetryOverview}
+                  stale={false}
+                />
+              ) : (
+                <div className="flex items-start gap-3 rounded-xl bg-slate-50/70 px-4 py-5">
+                  <span
+                    className={cn(
+                      "grid h-9 w-9 shrink-0 place-items-center rounded-xl",
+                      issueFilter !== "All" ||
+                        overview.operationalClassesCount === 0
+                        ? "bg-slate-100 text-slate-500"
+                        : "bg-emerald-50 text-emerald-700",
+                    )}
+                  >
+                    {issueFilter !== "All" ? (
+                      <Filter size={19} aria-hidden="true" />
+                    ) : overview.operationalClassesCount === 0 ? (
+                      <Users size={19} aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 size={19} aria-hidden="true" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {issueFilter !== "All"
+                        ? "No classes match this filter"
+                        : overview.operationalClassesCount === 0
+                          ? "No operational classes to check"
+                          : "No class setup gaps detected"}
+                    </h3>
+                    <p className="mt-1 max-w-lg text-xs leading-relaxed text-slate-500">
+                      {issueFilter !== "All"
+                        ? "Select another gap type or return to all affected classes."
+                        : overview.operationalClassesCount === 0
+                          ? "Classes in active programs will be checked here. Draft-program setup stays in Cycle Preparation."
+                          : "Mentors, delivery periods and weekly schedules are configured for the checked classes. Session generation is a separate check."}
+                    </p>
+                    {issueFilter !== "All" ? (
+                      <button
+                        type="button"
+                        onClick={() => onIssueFilter("All")}
+                        className="mt-2 inline-flex text-xs font-semibold text-brand-700 hover:underline focus-visible:outline-brand-600"
+                      >
+                        Clear filter
+                      </button>
+                    ) : intakeTotal > 0 && !intakeError ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("intake")}
+                        className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline focus-visible:outline-brand-600"
+                      >
+                        Review {intakeTotal} pending import
+                        {intakeTotal === 1 ? "" : "s"}
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </button>
+                    ) : overview.operationalClassesCount > 0 ? (
+                      <Link
+                        to={coordinatorRoutes.classes}
+                        className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline focus-visible:outline-brand-600"
+                      >
+                        View all classes{" "}
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </Link>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            ) : null}
+            {overview && attentionItems.length === 0 && !overviewError && (
+              <p role="status" className="mt-1.5 text-[11px] text-slate-500">
+                {overviewRefreshing
+                  ? "Updating setup checks…"
+                  : "Last checked " +
+                    formatDateTime(overview.asOfUtc, "D MMM · HH:mm")}
+              </p>
+            )}
+          </>
+        ) : (
+          /* Intake Reviews Tab */
+          <>
+            {intakeError && (
+              <QueueError
+                message={intakeError}
+                retry={onRetryIntake}
+                stale={Boolean(intakeBatches)}
+              />
+            )}
 
-              <div className="pt-3 text-right">
-                <Link
-                  to="/coordinator/import-reviews"
-                  className="text-xs font-semibold text-brand-700 hover:underline"
+            {intakeLoading ? (
+              <QueueSkeleton />
+            ) : intakeItems.length > 0 ? (
+              <>
+                <ul
+                  aria-label="Imports awaiting review"
+                  className="divide-y divide-slate-100"
                 >
-                  View all intake batches →
-                </Link>
+                  {intakeItems.map((batch) => (
+                    <li
+                      key={batch.id}
+                      className="flex items-center justify-between gap-4 py-3.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+                          <FileSpreadsheet size={16} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 space-y-0.5">
+                          <h3 className="text-xs font-bold text-slate-900">
+                            Roster awaiting review
+                          </h3>
+                          <p
+                            className="truncate text-xs font-semibold text-brand-800"
+                            title={batch.fileName || undefined}
+                          >
+                            {batch.fileName || "Student roster"}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {batch.totalRecords} student record
+                            {batch.totalRecords === 1 ? "" : "s"} ·{" "}
+                            {batch.submittedByName} ·{" "}
+                            {formatDate(batch.createdAt, "D MMM YYYY")}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 sm:self-center">
+                        <Link
+                          to={"/coordinator/import-reviews/" + batch.id}
+                          state={origin}
+                          className={linkStyle}
+                        >
+                          <span>Review roster</span>
+                          <ArrowRight
+                            size={13}
+                            className="shrink-0"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs">
+                  <span className="text-slate-500">
+                    Showing {intakeItems.length} of {intakeTotal} pending
+                    imports
+                  </span>
+                  <Link
+                    to="/coordinator/import-reviews?status=Pending"
+                    className="font-semibold text-brand-700 hover:underline focus-visible:outline-brand-600"
+                  >
+                    View all import reviews →
+                  </Link>
+                </div>
+              </>
+            ) : !intakeError ? (
+              <div className="flex items-start gap-3 rounded-xl bg-slate-50/70 px-4 py-5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+                  <CheckCircle2 size={19} aria-hidden="true" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    No pending import reviews
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                    No student rosters are currently awaiting your review.
+                  </p>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            ) : null}
+            {intakeRefreshing && (
+              <p role="status" className="mt-2.5 text-xs text-slate-500">
+                Updating import reviews…
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }

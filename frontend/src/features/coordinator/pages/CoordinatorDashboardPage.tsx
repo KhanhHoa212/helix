@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/features/auth/AuthContext";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
@@ -16,13 +16,16 @@ import {
   OverviewAgendaTimeline,
   OverviewSidebar,
 } from "@/features/coordinator/components/overview";
+import { parseSetupFilter } from "@/features/coordinator/types/dashboard";
 
 export default function CoordinatorDashboardPage() {
   const { user } = useAuth();
   const [createOpen, setCreateOpen] = useState(false);
   const navigate = useNavigate();
 
-  const overview = useCoordinatorOverview();
+  const [params, setParams] = useSearchParams();
+  const setupIssue = parseSetupFilter(params.get("setupIssue")) || "All";
+  const overview = useCoordinatorOverview(setupIssue);
   const agenda = useCoordinatorAgenda();
   const imports = useImportBatches({
     status: "Pending",
@@ -49,6 +52,9 @@ export default function CoordinatorDashboardPage() {
         userName={user?.fullName}
         asOf={overview.error ? undefined : overview.data?.asOfUtc}
         attentionCount={attentionCount}
+        statusKnown={Boolean(overview.data) && !overview.error}
+        statusLoading={overview.loading && !overview.data}
+        operationalClassesCount={overview.data?.operationalClassesCount ?? 0}
         sessionsToday={overview.data?.sessionsToday ?? 0}
         refreshing={
           overview.loading ||
@@ -66,8 +72,8 @@ export default function CoordinatorDashboardPage() {
 
       {/* 2. Headline KPI row (4 modern cards) */}
       <OverviewKpiCards
-        data={overview.data}
-        loading={overview.loading}
+        data={overview.error ? null : overview.data}
+        loading={overview.loading && !overview.data}
         onScrollToActionCenter={scrollToActions}
       />
 
@@ -79,9 +85,31 @@ export default function CoordinatorDashboardPage() {
           <OverviewActionCenter
             overview={overview.data}
             overviewLoading={overview.loading}
+            overviewRefreshing={overview.refreshing}
+            overviewError={overview.error?.message}
+            onRetryOverview={overview.reload}
+            issueFilter={setupIssue}
+            onIssueFilter={(filter) =>
+              setParams(
+                (current) => {
+                  const next = new URLSearchParams(current);
+                  if (filter === "All") next.delete("setupIssue");
+                  else next.set("setupIssue", filter);
+                  return next;
+                },
+                { replace: true },
+              )
+            }
             intakeBatches={imports.data?.items}
             intakeTotal={imports.data?.totalCount ?? 0}
             intakeLoading={imports.isPending}
+            intakeRefreshing={imports.isFetching && !imports.isPending}
+            intakeError={
+              imports.isError
+                ? "Import reviews could not be updated."
+                : undefined
+            }
+            onRetryIntake={() => void imports.refetch()}
           />
 
           {/* Today's Delivery Agenda Timeline */}
@@ -89,18 +117,20 @@ export default function CoordinatorDashboardPage() {
             sessions={agenda.resource.data?.items}
             totalCount={agenda.resource.data?.totalCount}
             loading={agenda.resource.loading}
+            refreshing={agenda.refreshing}
+            error={agenda.resource.error}
+            onRetry={agenda.resource.retry}
+            nextSession={agenda.nextSession}
+            nextLoading={agenda.nextLoading}
             today={agenda.today}
             mode={agenda.mode}
             onMode={agenda.setMode}
           />
         </div>
 
-        {/* Right column: Quick actions + Preparation + Deep Monitoring Teaser (4/12) */}
+        {/* Right column: Quick access + Draft preparation (4/12) */}
         <div className="lg:col-span-4">
-          <OverviewSidebar
-            overview={overview.data}
-            onCreateProgram={() => setCreateOpen(true)}
-          />
+          <OverviewSidebar overview={overview.data} />
         </div>
       </div>
 

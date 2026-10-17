@@ -1,4 +1,5 @@
 import type { PaginationParams } from "@/shared/types/api";
+import type { ClassSetupIssueFilter } from "@/features/coordinator/types/dashboard";
 export type {
   CoordinatorOverview,
   ClassSetupIssue,
@@ -328,6 +329,7 @@ export interface CourseListParams extends PaginationParams {
 }
 
 export interface ClassListParams extends PaginationParams {
+  setupIssue?: ClassSetupIssueFilter;
   courseId?: number;
   programId?: number;
   mentorId?: number;

@@ -22,6 +22,7 @@ import type { ExerciseTemplateDetail } from "@/features/exercises/types/template
 import { normalizeApiError } from "@/shared/api/apiError";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { Button } from "@/components/ui";
+import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
 
 interface TemplateQuestionsModalProps {
   templateId: number | null;
@@ -386,7 +387,7 @@ function TemplateQuestionsEditor({
                 <label className="text-xs font-semibold text-ink">
                   Question Prompt / Stem
                 </label>
-                <textarea
+                <AutoGrowTextarea
                   rows={3}
                   value={currentQ.prompt}
                   onChange={(e) =>
@@ -405,7 +406,7 @@ function TemplateQuestionsEditor({
                 <label className="text-xs font-semibold text-ink">
                   Context / Reading Passage (Optional)
                 </label>
-                <textarea
+                <AutoGrowTextarea
                   rows={2}
                   value={currentQ.context || ""}
                   onChange={(e) =>
@@ -588,7 +589,7 @@ function TemplateQuestionsEditor({
                 <label className="text-xs font-semibold text-ink">
                   Explanation / Solution Guide (Optional)
                 </label>
-                <textarea
+                <AutoGrowTextarea
                   rows={2}
                   value={currentQ.explanation || ""}
                   onChange={(e) =>

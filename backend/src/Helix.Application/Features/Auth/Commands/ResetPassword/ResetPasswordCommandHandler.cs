@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -10,15 +11,18 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
 {
     private readonly IApplicationDbContext _context;
     private readonly IIdentityService _identityService;
+    private readonly IDateTimeService _clock;
     private readonly ILogger<ResetPasswordCommandHandler> _logger;
 
     public ResetPasswordCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
+        IDateTimeService clock,
         ILogger<ResetPasswordCommandHandler> logger)
     {
         _context = context;
         _identityService = identityService;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -26,6 +30,8 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
         ResetPasswordCommand request,
         CancellationToken cancellationToken)
     {
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.PasswordResetToken == request.Token, cancellationToken);
 
@@ -39,7 +45,7 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
 
         // ── Expiry check (BR-02: 15-minute validity) ────────────────────────
         if (user.PasswordResetTokenExpiresAt.HasValue &&
-            user.PasswordResetTokenExpiresAt.Value < DateTimeOffset.UtcNow)
+            user.PasswordResetTokenExpiresAt.Value < now)
         {
             // Invalidate the expired token to prevent further attempts
             user.PasswordResetToken = null;
@@ -51,14 +57,25 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
                 "This password reset link has expired (valid for 15 minutes). Please request a new link.");
         }
 
-        // ── Update password & consume token (single-use guard) ──────────────
-        user.PasswordHash = _identityService.HashPassword(request.NewPassword);
-        user.PasswordResetToken = null;
-        user.PasswordResetTokenExpiresAt = null;
+        // ── Atomic single-use consume (BR-02) ───────────────────────────────
+        // The conditional UPDATE inside ConsumePasswordResetTokenAsync is the gate:
+        // two concurrent submissions with the same link can only succeed once.
+        var consumed = await _context.ConsumePasswordResetTokenAsync(
+            request.Token,
+            _identityService.HashPassword(request.NewPassword),
+            now,
+            cancellationToken);
 
-        // Reset lockout if the account was previously locked
-        user.FailedLoginAttempts = 0;
-        user.LockoutEnd = null;
+        if (!consumed)
+        {
+            _logger.LogWarning(
+                "Password reset token for user {UserId} could not be consumed (already used or expired concurrently).",
+                user.Id);
+
+            return new ResetPasswordResult(
+                false,
+                "Invalid or expired password reset link. Please request a new link.");
+        }
 
         // Invalidate active sessions for security
         var activeTokens = await _context.RefreshTokens
@@ -71,7 +88,7 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
             // Phải nằm trong ck_refresh_tokens_revoked_reason
             // ('logout','rotated','compromised','expired') và MaxLength(20).
             refreshToken.RevokedReason = "compromised";
-            refreshToken.RevokedAt = DateTimeOffset.UtcNow;
+            refreshToken.RevokedAt = now;
         }
 
         await _context.SaveChangesAsync(cancellationToken);

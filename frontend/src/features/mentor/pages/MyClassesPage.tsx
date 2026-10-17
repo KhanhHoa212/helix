@@ -3,12 +3,14 @@ import {
   ArrowRight,
   BookOpen,
   Calendar,
+  CalendarDays,
   Clock,
-  GraduationCap,
+  Layers,
   LayoutGrid,
   List,
   Search,
   Users,
+  X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -60,7 +62,7 @@ export default function MyClassesPage() {
     [resource.data],
   );
 
-  // Compute summary stats from loaded items
+  // Compute summary metrics from loaded classes & server total
   const stats = useMemo(() => {
     const totalCount = resource.data?.totalCount ?? classes.length;
     const totalStudents = classes.reduce(
@@ -77,12 +79,20 @@ export default function MyClassesPage() {
   const columns: DataTableColumn<ClassRecord>[] = [
     {
       key: "name",
-      label: "Class Name",
+      label: "Class & Course",
       render: (row) => (
-        <div>
-          <div className="font-bold text-ink">{row.name}</div>
-          <div className="text-xs text-ink-3">
-            {row.programName} • {row.courseName}
+        <div className="py-1">
+          <div className="font-bold text-ink text-sm hover:text-brand-700 transition-colors">
+            {row.name}
+          </div>
+          <div className="text-xs text-brand-700 font-medium">
+            {row.courseName}
+            {row.programName ? (
+              <span className="text-ink-muted font-normal">
+                {" "}
+                • {row.programName}
+              </span>
+            ) : null}
           </div>
         </div>
       ),
@@ -90,25 +100,49 @@ export default function MyClassesPage() {
     {
       key: "enrollment",
       label: "Enrollment",
-      render: (row) => (
-        <span className="text-xs font-semibold text-ink-2">
-          {row.activeEnrollmentsCount} / {row.capacity} students
-        </span>
-      ),
+      render: (row) => {
+        const percent = Math.min(
+          100,
+          Math.round(
+            ((row.activeEnrollmentsCount || 0) / (row.capacity || 1)) * 100,
+          ),
+        );
+        return (
+          <div className="w-36 space-y-1">
+            <div className="flex items-center justify-between text-xs font-semibold text-ink">
+              <span>
+                {row.activeEnrollmentsCount} / {row.capacity}
+              </span>
+              <span className="text-[11px] text-ink-muted font-normal">
+                {percent}%
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
+              <div
+                className="h-full rounded-full bg-brand-600 transition-all duration-300"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+          </div>
+        );
+      },
     },
     {
       key: "schedule",
-      label: "Schedule",
+      label: "Next Session",
       render: (row) => (
-        <div className="text-xs text-ink-2">
+        <div className="text-xs">
           {row.nextSessionDate ? (
-            <span className="flex items-center gap-1 font-medium text-brand-700">
-              <Calendar className="h-3 w-3" />
-              {row.nextSessionDate}{" "}
-              {row.nextSessionStartTime && `• ${row.nextSessionStartTime}`}
+            <span className="inline-flex items-center gap-1.5 font-semibold text-brand-800 bg-brand-50 px-2.5 py-1 rounded-md border border-brand-200/70">
+              <Clock className="h-3 w-3 text-brand-600 shrink-0" />
+              {row.nextSessionDate}
+              {row.nextSessionStartTime && ` • ${row.nextSessionStartTime}`}
             </span>
           ) : (
-            <span className="text-ink-3">No upcoming sessions</span>
+            <span className="text-ink-muted font-normal flex items-center gap-1">
+              <Calendar className="h-3 w-3" />
+              {row.sessionsCount || 0} scheduled
+            </span>
           )}
         </div>
       ),
@@ -122,68 +156,90 @@ export default function MyClassesPage() {
       key: "actions",
       label: "",
       render: (row) => (
-        <Button
-          size="sm"
-          variant="primary"
-          icon={ArrowRight}
-          onClick={() => navigate(`/mentor/classes/${row.id}`)}
-        >
-          Open Workspace
-        </Button>
+        <div className="text-right">
+          <Button
+            size="sm"
+            variant="outline"
+            icon={ArrowRight}
+            onClick={() => navigate(`/mentor/classes/${row.id}`)}
+            className="hover:border-brand-500 hover:text-brand-700"
+          >
+            Workspace
+          </Button>
+        </div>
       ),
     },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* 1. Header Hero with Evon UI/UX standard */}
-      <div className="relative overflow-hidden rounded-2xl border border-line bg-gradient-to-br from-brand-50/70 via-surface to-surface p-6 sm:p-8 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-brand-800">
-                <GraduationCap className="h-3.5 w-3.5" /> Mentor Workspace
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+    <div className="space-y-5">
+      {/* 1. Sleek, Compact Page Header (Evon UI/UX standard: h1 text-xl, no bloated banners) */}
+      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-1 border-b border-line/60">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight text-ink">
               My Classes
             </h1>
-            <p className="text-sm text-ink-2 max-w-xl">
-              Manage your assigned classes, organize lesson sessions, distribute
-              exercises, and evaluate student submissions.
-            </p>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-800 border border-brand-200/70">
+              {stats.totalCount} {stats.totalCount === 1 ? "Class" : "Classes"}
+            </span>
           </div>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            Active workspaces, session schedules, and student rosters under your
+            mentor supervision.
+          </p>
+        </div>
 
-          {/* Quick Metrics Cards */}
-          <div className="grid grid-cols-3 gap-3 shrink-0">
-            <div className="rounded-xl border border-line bg-surface p-3.5 text-center shadow-2xs">
-              <div className="text-xs font-medium text-ink-3">
-                Total Classes
+        {/* Compact, High-Contrast Metrics Cluster (Eliminates dull washed-out boxes) */}
+        <div className="grid w-full min-w-0 grid-cols-3 gap-2 xl:w-auto [&>div]:min-w-0 [&>div]:flex-col [&>div]:items-start sm:[&>div]:flex-row sm:[&>div]:items-center">
+          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+              <Layers className="h-3.5 w-3.5" />
+            </div>
+            <div>
+              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
+                Classes
               </div>
-              <div className="mt-1 text-2xl font-black text-ink">
+              <div className="text-sm font-extrabold text-ink mt-0.5 leading-none">
                 {stats.totalCount}
               </div>
             </div>
-            <div className="rounded-xl border border-line bg-surface p-3.5 text-center shadow-2xs">
-              <div className="text-xs font-medium text-ink-3">Students</div>
-              <div className="mt-1 text-2xl font-black text-brand-700">
+          </div>
+
+          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+              <Users className="h-3.5 w-3.5" />
+            </div>
+            <div>
+              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
+                Students · page
+              </div>
+              <div className="text-sm font-extrabold text-emerald-800 mt-0.5 leading-none">
                 {stats.totalStudents}
               </div>
             </div>
-            <div className="rounded-xl border border-line bg-surface p-3.5 text-center shadow-2xs">
-              <div className="text-xs font-medium text-ink-3">Upcoming</div>
-              <div className="mt-1 text-2xl font-black text-accent-600">
+          </div>
+
+          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+              <CalendarDays className="h-3.5 w-3.5" />
+            </div>
+            <div>
+              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
+                Upcoming · page
+              </div>
+              <div className="text-sm font-extrabold text-amber-800 mt-0.5 leading-none">
                 {stats.upcomingSessions}
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* 2. Controls Bar: Search, Status Filter, View Toggle */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* 2. Control Bar: Unified Filter Tabs + Search + View Mode Switcher */}
+      <div className="flex min-w-0 flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1">
         {/* Status Filter Tabs */}
-        <div className="flex items-center gap-1 p-1 rounded-xl border border-line bg-surface-2/60 self-start sm:self-auto">
+        <div className="inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs">
           {[
             { id: "", label: "All Classes" },
             { id: "InProgress", label: "In Progress" },
@@ -199,10 +255,10 @@ export default function MyClassesPage() {
                   setStatusFilter(tab.id as ClassStatus | "");
                   setPageNumber(1);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`min-h-8 shrink-0 whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 ${
                   isSelected
-                    ? "bg-surface text-ink shadow-xs"
-                    : "text-ink-2 hover:text-ink hover:bg-surface/50"
+                    ? "bg-white text-brand-900 shadow-xs border border-line/60"
+                    : "text-ink-muted hover:text-ink hover:bg-white/60"
                 }`}
               >
                 {tab.label}
@@ -211,10 +267,10 @@ export default function MyClassesPage() {
           })}
         </div>
 
-        {/* Right tools: Search & View Mode Switcher */}
-        <div className="flex items-center gap-3">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-3 pointer-events-none" />
+        {/* Search Box & View Mode Toggle */}
+        <div className="flex items-center gap-2.5">
+          <div className="relative min-w-0 flex-1 xl:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted pointer-events-none" />
             <input
               type="text"
               value={search}
@@ -222,20 +278,34 @@ export default function MyClassesPage() {
                 setSearch(e.target.value);
                 setPageNumber(1);
               }}
-              placeholder="Search classes or courses…"
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-line bg-surface text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all"
+              placeholder="Search by class or course…"
+              className="h-10 w-full pl-8 pr-10 text-base md:text-sm rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all shadow-2xs"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setPageNumber(1);
+                }}
+                className="absolute inset-y-0 right-1 my-auto inline-flex h-8 w-8 items-center justify-center text-ink-muted hover:text-ink"
+                aria-label="Clear search"
+                title="Clear search"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
 
-          <div className="flex items-center rounded-xl border border-line bg-surface p-0.5">
+          <div className="flex items-center rounded-xl border border-line bg-white p-0.5 shadow-2xs">
             <button
               type="button"
               title="Grid View"
               onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-lg transition-colors ${
+              className={`inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors ${
                 viewMode === "grid"
-                  ? "bg-brand-50 text-brand-800"
-                  : "text-ink-3 hover:text-ink"
+                  ? "bg-brand-50 text-brand-800 font-bold"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
               <LayoutGrid className="h-4 w-4" />
@@ -244,10 +314,10 @@ export default function MyClassesPage() {
               type="button"
               title="Table View"
               onClick={() => setViewMode("table")}
-              className={`p-1.5 rounded-lg transition-colors ${
+              className={`inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors ${
                 viewMode === "table"
-                  ? "bg-brand-50 text-brand-800"
-                  : "text-ink-3 hover:text-ink"
+                  ? "bg-brand-50 text-brand-800 font-bold"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
               <List className="h-4 w-4" />
@@ -262,18 +332,20 @@ export default function MyClassesPage() {
       ) : resource.error ? (
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : classes.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-surface p-12 text-center">
-          <BookOpen className="h-10 w-10 text-ink-3 mx-auto mb-3" />
+        <div className="rounded-2xl border border-dashed border-line-dark bg-white p-12 text-center shadow-2xs">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 mb-3">
+            <BookOpen className="h-6 w-6" />
+          </div>
           <h3 className="text-base font-bold text-ink">No classes found</h3>
-          <p className="text-xs text-ink-2 mt-1 max-w-sm mx-auto">
+          <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
             {search || statusFilter
-              ? "Try clearing your search query or selecting a different status filter."
+              ? "No classes match your current search query or filter selection."
               : "No teaching classes have been assigned to your mentor account yet."}
           </p>
           {(search || statusFilter) && (
             <Button
               size="sm"
-              variant="secondary"
+              variant="outline"
               className="mt-4"
               onClick={() => {
                 setSearch("");
@@ -281,12 +353,12 @@ export default function MyClassesPage() {
                 setPageNumber(1);
               }}
             >
-              Clear Filters
+              Reset Filters
             </Button>
           )}
         </div>
       ) : viewMode === "grid" ? (
-        /* Rich Class Cards Grid */
+        /* Rich Class Cards Grid — High contrast, crisp typography, no muddy gradients */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {classes.map((c) => {
             const enrollmentPercent = Math.min(
@@ -299,78 +371,81 @@ export default function MyClassesPage() {
             return (
               <div
                 key={c.id}
-                className="group relative flex flex-col rounded-2xl border border-line bg-surface p-5 shadow-xs hover:border-brand-400 hover:shadow-md transition-all duration-200"
+                className="group relative flex flex-col rounded-2xl border border-line bg-white p-5 shadow-xs hover:border-brand-500 hover:shadow-md transition-all duration-200"
               >
-                {/* Top Meta Header */}
+                {/* Top Meta: Level Tag + Status Badge */}
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="truncate rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-800 border border-brand-100/80">
-                    {c.courseName || "General Course"}
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-brand-50 text-brand-800 border border-brand-200/80">
+                    {c.courseName ? c.courseName.slice(0, 24) : "General"}
                   </span>
                   <StatusBadge status={c.status || "Unknown"} />
                 </div>
 
-                {/* Class Title */}
-                <h3 className="text-lg font-bold text-ink group-hover:text-brand-700 transition-colors line-clamp-1 mb-1">
-                  {c.name}
-                </h3>
-                <div className="text-xs text-ink-3 line-clamp-1 mb-4">
-                  {c.programName || "General Program"}
+                {/* Class Title & Program Hierarchy */}
+                <div className="mb-4">
+                  <h3 className="text-base font-bold text-ink group-hover:text-brand-700 transition-colors line-clamp-1">
+                    {c.name}
+                  </h3>
+                  <div className="text-xs text-ink-muted line-clamp-1 mt-0.5">
+                    {c.courseName}
+                    {c.programName ? ` • ${c.programName}` : ""}
+                  </div>
                 </div>
 
-                {/* Enrollment Progress */}
-                <div className="space-y-1.5 mb-4 rounded-xl bg-surface-2/50 p-3 border border-line/60">
+                {/* Enrollment and capacity */}
+                <div className="mb-4 rounded-xl border border-line/80 bg-surface-muted p-3.5 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-medium text-ink-2">
-                      <Users className="h-3.5 w-3.5 text-ink-3" />
+                    <span className="flex items-center gap-1.5 font-semibold text-ink">
+                      <Users className="h-3.5 w-3.5 text-brand-700" />
                       Enrollment
                     </span>
-                    <span className="font-bold text-ink">
+                    <span className="font-extrabold text-ink">
                       {c.activeEnrollmentsCount}{" "}
-                      <span className="text-ink-3 font-normal">
-                        / {c.capacity}
+                      <span className="text-ink-muted font-normal text-[11px]">
+                        / {c.capacity} students
                       </span>
                     </span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-line/80">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-line/80">
                     <div
-                      className="h-full rounded-full bg-brand-600 transition-all duration-300"
+                      className="h-full rounded-full bg-gradient-to-r from-brand-700 to-brand-600 transition-all duration-300"
                       style={{ width: `${enrollmentPercent}%` }}
                     />
                   </div>
                 </div>
 
-                {/* Next Session or Schedule */}
-                <div className="space-y-2 mb-5 text-xs text-ink-2">
-                  <div className="flex items-center gap-2 text-ink-2">
-                    <Calendar className="h-3.5 w-3.5 text-ink-3 shrink-0" />
-                    <span className="truncate">
-                      {c.sessionsCount || 0} sessions scheduled
-                    </span>
-                  </div>
-                  {c.nextSessionDate && (
-                    <div className="flex items-center gap-2 text-accent-700 font-semibold bg-accent-50/60 border border-accent-200/60 rounded-lg px-2.5 py-1">
-                      <Clock className="h-3.5 w-3.5 shrink-0 text-accent-600" />
+                {/* Schedule and next session */}
+                <div className="space-y-2 mb-5 text-xs">
+                  {c.nextSessionDate ? (
+                    <div className="flex items-center gap-2 rounded-xl bg-brand-50/80 border border-brand-200/80 px-3 py-2 text-brand-900 font-semibold">
+                      <Clock className="h-3.5 w-3.5 text-brand-700 shrink-0" />
                       <span className="truncate">
-                        Next: {c.nextSessionDate}{" "}
-                        {c.nextSessionStartTime && `at ${c.nextSessionStartTime}`}
+                        Next: {c.nextSessionDate}
+                        {c.nextSessionStartTime &&
+                          ` at ${c.nextSessionStartTime}`}
                       </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 text-ink-muted px-1 py-1">
+                      <Calendar className="h-3.5 w-3.5 text-ink-muted shrink-0" />
+                      <span>{c.sessionsCount || 0} sessions scheduled</span>
                     </div>
                   )}
                 </div>
 
-                {/* Card Action Footer */}
-                <div className="mt-auto pt-3 border-t border-line/60 flex items-center justify-between gap-3">
-                  <span className="text-[11px] font-medium text-ink-3">
-                    ID: #{c.id}
+                {/* Footer Action */}
+                <div className="mt-auto pt-3.5 border-t border-line/70 flex items-center justify-between gap-3">
+                  <span className="text-[11px] font-semibold text-ink-muted">
+                    Class ID: #{c.id}
                   </span>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon={ArrowRight}
+                  <button
+                    type="button"
                     onClick={() => navigate(`/mentor/classes/${c.id}`)}
+                    className="group/btn inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all"
                   >
-                    Open Workspace
-                  </Button>
+                    <span>Open Workspace</span>
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/btn:translate-x-0.5" />
+                  </button>
                 </div>
               </div>
             );
@@ -378,11 +453,13 @@ export default function MyClassesPage() {
         </div>
       ) : (
         /* Dense Table View */
-        <DataTable
-          columns={columns}
-          rows={classes}
-          emptyTitle="No assigned classes"
-        />
+        <div className="rounded-2xl border border-line bg-white shadow-xs overflow-hidden">
+          <DataTable
+            columns={columns}
+            rows={classes}
+            emptyTitle="No assigned classes"
+          />
+        </div>
       )}
 
       {/* 4. Pagination */}

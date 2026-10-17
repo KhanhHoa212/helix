@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Auth.Commands.RefreshSession;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 using MockQueryable.Moq;
 using Moq;
 
@@ -246,5 +247,43 @@ public class RefreshSessionCommandHandlerTests
 
         // Verify save was called
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenConcurrentRotationWins_ThrowsUnauthorizedAccessExceptionWithoutIssuingSession()
+    {
+        // Arrange — two requests raced with the same refresh token; the concurrency token on
+        // revoked_at makes the loser's UPDATE match 0 rows (DbUpdateConcurrencyException).
+        var user = new User
+        {
+            Id = 10,
+            Email = "raced@helix.com",
+            FullName = "Raced User",
+            Status = UserStatus.Active,
+            Role = UserRole.Student
+        };
+        var storedToken = new RefreshToken
+        {
+            Id = 5,
+            UserId = user.Id,
+            Token = "HASH:raced-token",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(3),
+            IsRevoked = false,
+            User = user
+        };
+        var tokens = new List<RefreshToken> { storedToken }.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("A concurrent request already rotated this token."));
+
+        _tokenServiceMock.Setup(s => s.GenerateRefreshToken()).Returns("loser-refresh-token");
+
+        var handler = CreateHandler();
+        var command = new RefreshSessionCommand("raced-token", "127.0.0.1", "TestAgent");
+
+        // Act & Assert — the loser must not mint a second live session.
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+        Assert.Equal("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.", ex.Message);
     }
 }

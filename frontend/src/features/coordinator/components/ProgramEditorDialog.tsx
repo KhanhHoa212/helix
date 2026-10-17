@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { GraduationCap } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
@@ -10,6 +11,7 @@ import type {
   ProgramStatus,
 } from "@/features/coordinator/types";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { cn } from "@/shared/utils/cn";
 
 type ProgramEditorSource = Pick<
   Program | ProgramDetail,
@@ -79,17 +81,42 @@ function ProgramEditorDialogContent({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dateError =
+    form.startDate && form.endDate && form.endDate < form.startDate
+      ? "End date must be on or after start date."
+      : null;
+
+  const nameError =
+    form.name.trim().length > 200
+      ? "Program name must not exceed 200 characters."
+      : undefined;
+  const descriptionError =
+    form.description.trim().length > 2000
+      ? "Description must not exceed 2000 characters."
+      : undefined;
+  const referenceError =
+    form.hopeSchoolLink.length > 255
+      ? "School reference must not exceed 255 characters."
+      : undefined;
+  const isFormValid =
+    form.name.trim().length > 0 &&
+    !dateError &&
+    !nameError &&
+    !descriptionError &&
+    !referenceError;
+
   const submit = async () => {
-    if (busy || !form.name.trim()) return;
+    if (busy || !isFormValid) return;
     setBusy(true);
     setError(null);
     try {
       const input: ProgramInput = {
         ...form,
-        description: form.description || null,
+        name: form.name.trim(),
+        description: form.description.trim() || null,
         startDate: form.startDate || null,
         endDate: form.endDate || null,
-        hopeSchoolLink: form.hopeSchoolLink || null,
+        hopeSchoolLink: form.hopeSchoolLink.trim() || null,
       };
       const saved = program
         ? await programsApi.update(program.id, input)
@@ -105,44 +132,124 @@ function ProgramEditorDialogContent({
   };
 
   return (
-    <>
-      <Modal
-        open={open}
-        onClose={busy ? undefined : onClose}
-        title={program ? "Edit program" : "Create program"}
-        footer={
-          <>
-            <Button variant="secondary" disabled={busy} onClick={onClose}>
-              Cancel
-            </Button>
-            <Button disabled={busy || !form.name.trim()} onClick={submit}>
-              {busy ? "Saving…" : "Save program"}
-            </Button>
-          </>
-        }
-      >
-        {error && (
-          <p
-            role="alert"
-            className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+    <Modal
+      open={open}
+      onClose={busy ? undefined : onClose}
+      title={
+        <span className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-200/90 bg-brand-50 text-brand-800 shadow-sm">
+            <GraduationCap size={20} />
+          </span>
+          <span className="block text-[17px] font-extrabold tracking-tight text-brand-950">
+            {program ? "Edit program" : "Create program"}
+          </span>
+        </span>
+      }
+      description={
+        program
+          ? "Update program details and delivery period"
+          : "Set up basic details and delivery period for the program"
+      }
+      footer={
+        <div className="flex w-full items-center justify-end gap-2.5 pt-1">
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={onClose}
+            className="h-[38px] rounded-lg border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
           >
-            {error}
-          </p>
-        )}
-        <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
-          <Field label="Program name" required>
-            <input
-              value={form.name}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  name: event.target.value,
-                }))
-              }
-            />
-          </Field>
+            Cancel
+          </Button>
+          <Button
+            disabled={busy || !isFormValid}
+            onClick={submit}
+            className="h-[38px] rounded-lg border border-transparent bg-brand-900 px-5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
+          >
+            {busy ? "Saving…" : program ? "Save changes" : "Create program"}
+          </Button>
+        </div>
+      }
+    >
+      {error && (
+        <p
+          role="alert"
+          className="mb-3.5 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-700"
+        >
+          {error}
+        </p>
+      )}
+
+      <fieldset
+        disabled={busy}
+        className="m-0 min-w-0 [min-inline-size:0] grid grid-cols-2 gap-3.5 border-0 p-0 max-md:grid-cols-1"
+      >
+        {/* Row 1: Program name (Full width) */}
+        <Field
+          label="Program name"
+          required
+          error={nameError}
+          className="col-span-2 max-md:col-span-1"
+        >
+          <input
+            placeholder="e.g. Hope English Development Program 2026"
+            value={form.name}
+            maxLength={200}
+            required
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                name: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+          />
+        </Field>
+
+        {/* Row 2: Dates (50% - 50%) */}
+        <Field label="Start date">
+          <input
+            type="date"
+            value={form.startDate}
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                startDate: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+          />
+        </Field>
+
+        <Field label="End date" error={dateError || undefined}>
+          <input
+            type="date"
+            min={form.startDate || undefined}
+            aria-invalid={Boolean(dateError)}
+            value={form.endDate}
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                endDate: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+          />
+        </Field>
+
+        {/* Row 3: Status & School reference (50% - 50%) */}
+        <Field label="Status">
           {program ? (
-            <Field label="Status">
+            <div className="relative">
+              <span
+                className={cn(
+                  "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full",
+                  form.status === "Active"
+                    ? "bg-emerald-500"
+                    : form.status === "Completed"
+                      ? "bg-purple-500"
+                      : "bg-slate-400",
+                )}
+              />
               <select
                 value={form.status}
                 onChange={(event) =>
@@ -151,64 +258,66 @@ function ProgramEditorDialogContent({
                     status: event.target.value as ProgramStatus,
                   }))
                 }
+                className="w-full rounded-lg border border-slate-300 bg-white !pl-9 pr-8 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
               >
                 {(["Draft", "Active", "Completed"] as ProgramStatus[]).map(
                   (status) => (
-                    <option key={status}>{status}</option>
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
                   ),
                 )}
               </select>
-            </Field>
-          ) : null}
-          <Field label="Start date">
-            <input
-              type="date"
-              value={form.startDate}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  startDate: event.target.value,
-                }))
-              }
-            />
-          </Field>
-          <Field label="End date">
-            <input
-              type="date"
-              value={form.endDate}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  endDate: event.target.value,
-                }))
-              }
-            />
-          </Field>
-          <Field label="School reference">
-            <input
-              value={form.hopeSchoolLink}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  hopeSchoolLink: event.target.value,
-                }))
-              }
-            />
-          </Field>
-          <Field label="Description">
-            <textarea
-              rows={4}
-              value={form.description}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }))
-              }
-            />
-          </Field>
-        </div>
-      </Modal>
-    </>
+            </div>
+          ) : (
+            <div className="flex h-[42px] w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-slate-400" />
+                <span className="font-semibold text-slate-700">Draft</span>
+              </div>
+              <span className="text-xs font-medium text-slate-400">
+                Initial
+              </span>
+            </div>
+          )}
+        </Field>
+
+        <Field label="School reference" error={referenceError}>
+          <input
+            placeholder="e.g. Ref-2026-EN or document URL"
+            value={form.hopeSchoolLink}
+            maxLength={255}
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                hopeSchoolLink: event.target.value,
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+          />
+        </Field>
+
+        {/* Row 4: Description (Full width, 3 rows balanced) */}
+        <Field
+          label="Description"
+          error={descriptionError}
+          className="col-span-2 max-md:col-span-1"
+        >
+          <textarea
+            rows={3}
+            maxLength={2000}
+            placeholder="Brief summary of program goals, target audience, or requirements..."
+            value={form.description}
+            className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                description: event.target.value,
+              }))
+            }
+          />
+        </Field>
+      </fieldset>
+    </Modal>
   );
 }

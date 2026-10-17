@@ -1,5 +1,6 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
+  AlertCircle,
   CalendarDays,
   Clock,
   Video,
@@ -8,13 +9,97 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
-import { formatDate } from "@/shared/utils/date";
+import { cn } from "@/shared/utils/cn";
+import { formatDate, formatTimeOnly } from "@/shared/utils/date";
 import type { Session } from "@/features/sessions/types";
+
+const actionStyle =
+  "inline-flex h-8 w-[156px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-brand-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
+
+function AgendaRow({ session, today }: { session: Session; today: string }) {
+  const location = useLocation();
+  const backTo = `${location.pathname}${location.search}${location.hash}`;
+  const title = session.title?.trim();
+  return (
+    <li className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-4 py-4">
+      <div className="text-xs tabular-nums">
+        <time
+          dateTime={session.sessionDate}
+          className="font-semibold text-brand-950"
+        >
+          {session.sessionDate === today
+            ? "Today"
+            : formatDate(session.sessionDate, "ddd, D MMM")}
+        </time>
+        <p className="mt-1 text-slate-600">
+          {formatTimeOnly(session.startTime)}–{formatTimeOnly(session.endTime)}
+        </p>
+      </div>
+      <div className="min-w-0">
+        <Link
+          to={coordinatorRoutes.class(session.classId)}
+          state={{ backTo }}
+          className="block truncate text-sm font-semibold text-brand-950 hover:text-brand-700 hover:underline focus-visible:outline-brand-600"
+          title={session.className}
+        >
+          {session.className}
+        </Link>
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+          {session.mentorName && (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <UserCheck
+                size={13}
+                className="shrink-0 text-slate-400"
+                aria-hidden="true"
+              />
+              <span className="truncate">{session.mentorName}</span>
+            </span>
+          )}
+          {title && (
+            <span className="max-w-56 truncate" title={title}>
+              {title}
+            </span>
+          )}
+        </div>
+      </div>
+      {session.meetingLink ? (
+        <a
+          href={session.meetingLink}
+          target="_blank"
+          rel="noreferrer noopener"
+          className={cn(
+            actionStyle,
+            "border-sky-200 bg-sky-50/60 text-sky-800",
+          )}
+          aria-label={`Join meeting for ${session.className}`}
+        >
+          <Video size={13} aria-hidden="true" />
+          Join meeting
+          <ExternalLink size={11} aria-hidden="true" />
+        </a>
+      ) : (
+        <Link
+          to={coordinatorRoutes.classSessions(session.classId)}
+          state={{ backTo }}
+          className={actionStyle}
+          aria-label={`View sessions for ${session.className}`}
+        >
+          View sessions <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+      )}
+    </li>
+  );
+}
 
 export function OverviewAgendaTimeline({
   sessions = [],
   totalCount,
   loading = false,
+  refreshing = false,
+  error = false,
+  onRetry,
+  nextSession,
+  nextLoading = false,
   today,
   mode,
   onMode,
@@ -22,6 +107,11 @@ export function OverviewAgendaTimeline({
   sessions?: Session[];
   totalCount?: number;
   loading?: boolean;
+  refreshing?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
+  nextSession?: Session;
+  nextLoading?: boolean;
   today: string;
   mode: "today" | "next";
   onMode: (mode: "today" | "next") => void;
@@ -31,8 +121,7 @@ export function OverviewAgendaTimeline({
       aria-label="Delivery agenda"
       className="rounded-[22px] border border-slate-200/90 bg-white p-5 shadow-[0_4px_20px_rgb(6,43,74,0.03)] sm:p-6"
     >
-      {/* Header with Segmented Filter */}
-      <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
+      <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-700/10">
@@ -43,185 +132,161 @@ export function OverviewAgendaTimeline({
             </h2>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Live teaching slots, meeting rooms, and assigned mentors (Vietnam
-            Time).
+            Upcoming sessions · Vietnam time
           </p>
         </div>
-
-        {/* Toggle Mode */}
         <div
           role="group"
           aria-label="Agenda timeframe"
-          className="inline-flex self-start sm:self-auto rounded-xl bg-slate-100/90 p-1"
+          className="inline-flex shrink-0 rounded-xl bg-slate-100/90 p-1"
         >
-          <button
-            type="button"
-            onClick={() => onMode("today")}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-              mode === "today"
-                ? "bg-white text-brand-950 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Remaining today
-          </button>
-          <button
-            type="button"
-            onClick={() => onMode("next")}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-              mode === "next"
-                ? "bg-white text-brand-950 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Next 7 days
-          </button>
+          {(["today", "next"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={mode === value}
+              onClick={() => onMode(value)}
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600",
+                mode === value
+                  ? "bg-white text-brand-950 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900",
+              )}
+            >
+              {value === "today" ? "Remaining today" : "Next 7 days"}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Content */}
-      <div className="pt-3.5">
-        {loading ? (
-          <div className="space-y-3 py-3">
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-16 rounded-xl bg-slate-50 motion-safe:animate-pulse"
-              />
-            ))}
-          </div>
-        ) : sessions.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-9 text-center">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-sky-50 text-sky-600 ring-1 ring-sky-600/15">
-              <Clock size={24} />
-            </span>
-            <h3 className="mt-3.5 text-sm font-bold text-slate-800">
-              {mode === "today"
-                ? "No remaining sessions today"
-                : "No upcoming sessions in the next 7 days"}
-            </h3>
-            <p className="mt-1 max-w-sm text-xs text-slate-500">
-              {mode === "today"
-                ? "All classes scheduled for today have concluded or no sessions were booked."
-                : "Check your academic timetable to inspect or schedule future slots."}
-            </p>
-
-            {mode === "today" && (
-              <button
-                type="button"
-                onClick={() => onMode("next")}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-1.5 text-xs font-semibold text-sky-800 transition hover:bg-sky-100"
-              >
-                <span>Check next 7 days schedule</span>
-                <ArrowRight size={13} />
+      <div aria-busy={loading || refreshing} className="pt-3">
+        {error && (
+          <div
+            role="alert"
+            className="mb-3 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+          >
+            <AlertCircle size={18} className="shrink-0" aria-hidden="true" />
+            <div className="flex-1">
+              <p className="font-semibold">Unable to update the agenda</p>
+              <p className="mt-0.5">
+                {sessions.length
+                  ? "Showing the last retrieved sessions. Try again for the latest schedule."
+                  : "Sessions could not be loaded. Please try again."}
+              </p>
+            </div>
+            {onRetry && (
+              <button type="button" onClick={onRetry} className={actionStyle}>
+                Try again
               </button>
             )}
           </div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {sessions.map((session) => {
-              const isToday = session.sessionDate === today;
-              const dateText = isToday
-                ? "Today"
-                : formatDate(session.sessionDate, "D MMM");
-
-              return (
-                <div
-                  key={session.id}
-                  className="group flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between transition-colors hover:bg-slate-50/70 rounded-xl px-2.5 -mx-2.5"
-                >
-                  <div className="flex items-start gap-3.5 min-w-0">
-                    {/* Time Badge Card */}
-                    <div className="flex shrink-0 flex-col items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-center text-slate-800 min-w-[72px]">
-                      <strong className="text-xs font-bold tabular-nums text-brand-950">
-                        {session.startTime.slice(0, 5)}
-                      </strong>
-                      <span className="text-[10px] text-slate-400 tabular-nums">
-                        {session.endTime.slice(0, 5)}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          to={coordinatorRoutes.class(session.classId)}
-                          className="font-bold text-sm text-brand-950 hover:text-brand-700 hover:underline"
-                        >
-                          {session.className}
-                        </Link>
-                        {!isToday && (
-                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                            {dateText}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                        <span className="truncate max-w-[220px]">
-                          {session.title || "Standard session"}
-                        </span>
-                        {session.mentorName && (
-                          <>
-                            <span className="text-slate-300">·</span>
-                            <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                              <UserCheck
-                                size={12}
-                                className="text-emerald-600"
-                              />
-                              <span className="truncate">
-                                {session.mentorName}
-                              </span>
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Actions & Room Link */}
-                  <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-                    {session.meetingLink ? (
-                      <a
-                        href={session.meetingLink}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 shadow-2xs transition hover:bg-sky-100 hover:border-sky-300"
-                      >
-                        <Video size={13} className="text-sky-600" />
-                        <span>Join meeting</span>
-                        <ExternalLink size={11} className="text-sky-500" />
-                      </a>
-                    ) : (
-                      <Link
-                        to={`${coordinatorRoutes.class(session.classId)}#sessions`}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-brand-300 hover:text-brand-900"
-                      >
-                        <span>Details</span>
-                        <ArrowRight size={13} />
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            <div className="pt-3 flex items-center justify-between text-xs">
-              <span className="text-slate-400 text-[11px]">
-                Showing {sessions.length}
-                {totalCount !== undefined ? ` of ${totalCount}` : ""} sessions
-                in this window
-              </span>
-              <Link
-                to={`${coordinatorRoutes.sessions}?week=${today}`}
-                className="font-semibold text-brand-700 hover:underline flex items-center gap-1"
-              >
-                <span>Open full weekly timetable</span>
-                <ArrowRight size={12} />
-              </Link>
-            </div>
-          </div>
         )}
+        {loading ? (
+          <div
+            role="status"
+            aria-label="Loading sessions"
+            className="divide-y divide-slate-100"
+          >
+            {[0, 1, 2].map((key) => (
+              <div
+                key={key}
+                className="flex items-center gap-4 py-4 motion-safe:animate-pulse"
+                aria-hidden="true"
+              >
+                <div className="w-28 shrink-0 space-y-2">
+                  <div className="h-3 w-20 rounded bg-slate-200" />
+                  <div className="h-3 w-24 rounded bg-slate-100" />
+                </div>
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-2/3 rounded bg-slate-200" />
+                  <div className="h-3 w-1/3 rounded bg-slate-100" />
+                </div>
+                <div className="h-8 w-[156px] shrink-0 rounded-lg bg-slate-100" />
+              </div>
+            ))}
+          </div>
+        ) : sessions.length ? (
+          <ul
+            aria-label="Upcoming sessions"
+            className="divide-y divide-slate-100"
+          >
+            {sessions.map((session) => (
+              <AgendaRow key={session.id} session={session} today={today} />
+            ))}
+          </ul>
+        ) : !error ? (
+          <>
+            <div className="my-1 flex items-center gap-3 rounded-xl bg-slate-50/80 px-4 py-3.5">
+              <Clock
+                size={20}
+                className="shrink-0 text-sky-600"
+                aria-hidden="true"
+              />
+              <div className="flex-1">
+                <h3 className="text-sm font-semibold text-brand-950">
+                  {mode === "today"
+                    ? "No remaining sessions today"
+                    : "No upcoming sessions in the next 7 days"}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {mode === "today"
+                    ? "Check the next 7 days to plan upcoming delivery."
+                    : "Open the timetable to review another week."}
+                </p>
+              </div>
+              {mode === "today" && (
+                <button
+                  type="button"
+                  onClick={() => onMode("next")}
+                  className={actionStyle}
+                >
+                  View next 7 days <ArrowRight size={13} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {mode === "today" && (nextLoading || nextSession) && (
+              <div className="pt-3">
+                <p className="text-xs font-medium text-slate-500">
+                  Next scheduled session · Within 7 days
+                </p>
+                {nextLoading ? (
+                  <p role="status" className="py-3 text-xs text-slate-500">
+                    Checking upcoming sessions…
+                  </p>
+                ) : (
+                  nextSession && (
+                    <ul aria-label="Next scheduled session">
+                      <AgendaRow session={nextSession} today={today} />
+                    </ul>
+                  )
+                )}
+              </div>
+            )}
+          </>
+        ) : null}
       </div>
+
+      <footer className="mt-3 flex items-center justify-between gap-4 border-t border-slate-100 pt-3 text-xs">
+        <span className="text-slate-500" role="status">
+          {loading
+            ? "Loading sessions…"
+            : error
+              ? "Schedule could not be updated"
+              : refreshing
+                ? "Updating schedule…"
+                : sessions.length === 0
+                  ? mode === "today"
+                    ? "0 remaining today"
+                    : "0 sessions in this window"
+                  : `Showing ${sessions.length}${totalCount !== undefined ? ` of ${totalCount}` : ""} sessions in this window`}
+        </span>
+        <Link
+          to={`${coordinatorRoutes.sessions}?week=${today}`}
+          className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-brand-700 hover:underline focus-visible:outline-brand-600"
+        >
+          Open timetable <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+      </footer>
     </section>
   );
 }

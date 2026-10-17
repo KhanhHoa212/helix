@@ -64,14 +64,8 @@ const ProgramsPage = lazy(
 const AcademicRouteRedirectPage = lazy(
   () => import("@/features/coordinator/pages/AcademicRouteRedirectPage"),
 );
-const ProgramDetailPage = lazy(
-  () => import("@/features/coordinator/pages/ProgramDetailPage"),
-);
 const CoursesPage = lazy(
   () => import("@/features/coordinator/pages/CoursesPage"),
-);
-const CoordinatorCourseDetailPage = lazy(
-  () => import("@/features/coordinator/pages/CourseDetailPage"),
 );
 const ClassesPage = lazy(
   () => import("@/features/coordinator/pages/ClassesPage"),
@@ -113,6 +107,12 @@ const StudentDashboardPage = lazy(
 );
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
+);
+const HopeSchoolStudentsPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolStudentsPage"),
+);
+const HopeSchoolProgramsPage = lazy(
+  () => import("@/features/hope-school/pages/HopeSchoolProgramsPage"),
 );
 const StudentImportPage = lazy(
   () => import("@/features/hope-school/pages/StudentImportPage"),
@@ -202,16 +202,26 @@ const queryClient = new QueryClient({
     mutations: { retry: false },
   },
 });
-const Shell = ({ children, view }: { children: ReactNode; view: string }) => (
-  <AppShell containedContent={view === "coordinator-classes"}>
-    <div
-      className={`relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px] ${view === "coordinator-classes" ? "h-full min-h-0" : ""}`}
-      data-view={view}
-    >
-      {children}
-    </div>
-  </AppShell>
-);
+const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
+  const isContained =
+    view === "coordinator-classes" || view === "mentor-teaching-workspace";
+  const isFullBleed = view === "mentor-teaching-workspace";
+
+  return (
+    <AppShell containedContent={isContained}>
+      <div
+        className={
+          isFullBleed
+            ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
+            : `relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px] ${view === "coordinator-classes" ? "h-full min-h-0" : ""}`
+        }
+        data-view={view}
+      >
+        {children}
+      </div>
+    </AppShell>
+  );
+};
 const Guarded = ({
   allow,
   view,
@@ -392,8 +402,8 @@ function AppRoutes() {
       <Route
         path="/coordinator/programs/:programId"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-program-detail">
-            <ProgramDetailPage />
+          <Guarded allow={roles.coordinator} view="coordinator-programs">
+            <ProgramsPage />
           </Guarded>
         }
       />
@@ -416,8 +426,8 @@ function AppRoutes() {
       <Route
         path="/coordinator/courses/:courseId"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-course-detail">
-            <CoordinatorCourseDetailPage />
+          <Guarded allow={roles.coordinator} view="coordinator-courses">
+            <CoursesPage />
           </Guarded>
         }
       />
@@ -494,7 +504,10 @@ function AppRoutes() {
       <Route
         path="/coordinator/assessments/results"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-placement-results">
+          <Guarded
+            allow={roles.coordinator}
+            view="coordinator-placement-results"
+          >
             <PlacementResultsPage />
           </Guarded>
         }
@@ -502,7 +515,10 @@ function AppRoutes() {
       <Route
         path="/coordinator/assessments/:assessmentId"
         element={
-          <Guarded allow={roles.coordinator} view="coordinator-assessment-detail">
+          <Guarded
+            allow={roles.coordinator}
+            view="coordinator-assessment-detail"
+          >
             <AssessmentDetailPage />
           </Guarded>
         }
@@ -752,6 +768,22 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/hope-school-rep/students"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-students">
+            <HopeSchoolStudentsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school-rep/programs"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-programs">
+            <HopeSchoolProgramsPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/hope-school-rep/import"
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school-import">
@@ -781,6 +813,14 @@ function AppRoutes() {
         element={<Navigate to="/hope-school-rep" replace />}
       />
       <Route
+        path="/hope-school/students"
+        element={<Navigate to="/hope-school-rep/students" replace />}
+      />
+      <Route
+        path="/hope-school/programs"
+        element={<Navigate to="/hope-school-rep/programs" replace />}
+      />
+      <Route
         path="/hope-school/import"
         element={<Navigate to="/hope-school-rep/import" replace />}
       />
@@ -795,6 +835,14 @@ function AppRoutes() {
       <Route
         path="/hope-school-representative"
         element={<Navigate to="/hope-school-rep" replace />}
+      />
+      <Route
+        path="/hope-school-representative/students"
+        element={<Navigate to="/hope-school-rep/students" replace />}
+      />
+      <Route
+        path="/hope-school-representative/programs"
+        element={<Navigate to="/hope-school-rep/programs" replace />}
       />
       <Route
         path="/hope-school-representative/import"

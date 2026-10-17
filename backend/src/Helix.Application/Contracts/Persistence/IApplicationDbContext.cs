@@ -13,6 +13,7 @@ public interface IApplicationDbContext
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<Domain.Entities.Program> Programs { get; }
     DbSet<Course> Courses { get; }
+    DbSet<CourseAttendancePolicy> CourseAttendancePolicies { get; }
     DbSet<Class> Classes { get; }
     DbSet<Session> Sessions { get; }
     DbSet<SessionMaterial> SessionMaterials { get; }
@@ -54,7 +55,38 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task ExecuteAttendanceFinalizationAsync(long sessionId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
+        CancellationToken cancellationToken = default);
+    Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically consumes a password reset token (single-use, BR-02): the conditional UPDATE
+    /// matches the token only while it is unconsumed and unexpired, so two concurrent
+    /// submissions cannot both reset the password. Returns false when the token no longer
+    /// matches (expired, already consumed by a racing request, or unknown).
+    /// </summary>
+    Task<bool> ConsumePasswordResetTokenAsync(string token, string passwordHash, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically consumes an activation token (single-use, BR-03), setting the password and
+    /// activating the account in one conditional UPDATE. Returns false when the token no
+    /// longer matches (expired, already consumed, or unknown).
+    /// </summary>
+    Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Marks every unread notification of one user as read in a single set-based UPDATE
+    /// (no per-row loading/tracking). Returns the number of rows flipped.
+    /// </summary>
+    Task<int> MarkAllNotificationsAsReadAsync(long userId, CancellationToken cancellationToken = default);
 }

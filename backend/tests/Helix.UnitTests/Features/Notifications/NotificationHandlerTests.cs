@@ -175,26 +175,22 @@ public class NotificationHandlerTests
     }
 
     [Fact]
-    public async Task MarkAllNotificationsAsRead_MarksAllCurrentUserUnreadNotifications()
+    public async Task MarkAllNotificationsAsRead_DelegatesToSingleSetBasedUpdateForCurrentUser()
     {
         // Arrange
-        var n1 = new Notification { Id = 1, UserId = _student.Id, IsRead = false };
-        var n2 = new Notification { Id = 2, UserId = _student.Id, IsRead = false };
-        var n3 = new Notification { Id = 3, UserId = _student.Id, IsRead = true };
-        var n4 = new Notification { Id = 4, UserId = 999, IsRead = false };
-        _notifications.AddRange([n1, n2, n3, n4]);
+        _context.Setup(c => c.MarkAllNotificationsAsReadAsync(_student.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(2);
 
         var handler = new MarkAllNotificationsAsReadCommandHandler(_context.Object, _currentUser.Object);
 
         // Act
         var result = await handler.Handle(new MarkAllNotificationsAsReadCommand(), CancellationToken.None);
 
-        // Assert
+        // Assert — one set-based UPDATE scoped to the actor replaces per-row tracking;
+        // no tracked SaveChanges is needed and other users stay untouched.
         Assert.Equal(2, result);
-        Assert.True(n1.IsRead);
-        Assert.True(n2.IsRead);
-        Assert.False(n4.IsRead); // untouched
-        _context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _context.Verify(c => c.MarkAllNotificationsAsReadAsync(_student.Id, It.IsAny<CancellationToken>()), Times.Once);
+        _context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

@@ -1,7 +1,18 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Search, UserPlus } from "lucide-react";
-import { Badge, Button, DataTable } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  DataTable,
+  Field,
+  Modal,
+  fieldControlClassName,
+} from "@/components/ui";
+import { classesApi } from "@/features/coordinator/api/classesApi";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { toast } from "sonner";
 import {
   EmptyState,
   ErrorState,
@@ -23,6 +34,54 @@ export default function ClassStudentsTab({
 }: ClassStudentsTabProps) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const queryClient = useQueryClient();
+  const [transferRow, setTransferRow] = useState<ClassEnrollment | null>(null);
+  const [targetId, setTargetId] = useState("");
+  const [targetPage, setTargetPage] = useState(1);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferError, setTransferError] = useState("");
+  const transferPending = useRef(false);
+  const targets = useApiResource(
+    (signal) =>
+      classesApi.list(
+        {
+          courseId: classDetail.courseId,
+          pageNumber: targetPage,
+          pageSize: 20,
+        },
+        { signal },
+      ),
+    [classDetail.courseId, targetPage],
+    { enabled: transferRow !== null },
+  );
+  const transfer = async () => {
+    if (!transferRow || !targetId || transferPending.current) return;
+    transferPending.current = true;
+    setTransferBusy(true);
+    setTransferError("");
+    try {
+      await enrollmentsApi.transfer(
+        transferRow.studentId,
+        classDetail.id,
+        Number(targetId),
+      );
+      setTransferRow(null);
+      toast.success("Student transferred successfully.");
+      await queryClient.invalidateQueries({
+        predicate: (query) =>
+          query.queryKey.some(
+            (key) =>
+              typeof key === "string" &&
+              (key.includes("class") || key.includes("enrollment")),
+          ),
+      });
+    } catch (error) {
+      setTransferError(normalizeApiError(error).message);
+    } finally {
+      transferPending.current = false;
+      setTransferBusy(false);
+    }
+  };
 
   const resource = useApiResource(
     (signal) =>
@@ -83,14 +142,14 @@ export default function ClassStudentsTab({
             <span>Occupancy</span>
             <span>{occupancyPercent}%</span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
                 occupancyPercent >= 100
-                  ? "bg-danger"
+                  ? "bg-destructive"
                   : occupancyPercent >= 80
-                    ? "bg-warning"
-                    : "bg-brand-primary"
+                    ? "bg-amber-500"
+                    : "bg-brand-700"
               }`}
               style={{ width: `${occupancyPercent}%` }}
             />
@@ -110,7 +169,7 @@ export default function ClassStudentsTab({
               setSearch(e.target.value);
               setPage(1);
             }}
-            className="w-full rounded-md border border-line bg-white py-2 pl-9 pr-3 text-sm text-ink focus:border-brand-primary focus:outline-none"
+            className="w-full rounded-md border border-line bg-white py-2 pl-9 pr-3 text-base md:text-sm text-ink placeholder:text-ink-muted focus:border-brand-700 focus:outline-none"
           />
         </div>
       </div>
@@ -137,6 +196,25 @@ export default function ClassStudentsTab({
             rows={items}
             rowKey="id"
             columns={[
+              {
+                key: "actions",
+                label: "Actions",
+                render: (row: ClassEnrollment) =>
+                  row.status === "Active" ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setTransferRow(row);
+                        setTargetId("");
+                        setTargetPage(1);
+                        setTransferError("");
+                      }}
+                    >
+                      Transfer
+                    </Button>
+                  ) : null,
+              },
               {
                 key: "studentName",
                 label: "Student name",
@@ -193,6 +271,82 @@ export default function ClassStudentsTab({
             />
           )}
         </div>
+      )}
+      {transferRow && (
+        <Modal
+          open
+          title={`Transfer ${transferRow.studentName}`}
+          description="Transfers close when the first session of either class starts."
+          onClose={() => {
+            if (!transferPending.current) setTransferRow(null);
+          }}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                disabled={transferBusy}
+                onClick={() => setTransferRow(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={
+                  transferBusy ||
+                  !targetId ||
+                  targets.loading ||
+                  !!targets.error
+                }
+                onClick={() => void transfer()}
+              >
+                Transfer student
+              </Button>
+            </>
+          }
+        >
+          {targets.error ? (
+            <ErrorState error={targets.error} onRetry={targets.reload} />
+          ) : (
+            <Field label="Target class">
+              <select
+                className={fieldControlClassName}
+                value={targetId}
+                disabled={transferBusy || targets.loading}
+                onChange={(event) => setTargetId(event.target.value)}
+              >
+                <option value="">Select a class</option>
+                {(targets.data?.items ?? [])
+                  .filter(
+                    (item) =>
+                      item.id !== classDetail.id &&
+                      item.status !== "Completed" &&
+                      item.status !== "Archived",
+                  )
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          )}
+          {targets.data && (
+            <Pagination
+              page={targetPage}
+              totalPages={targets.data.totalPages}
+              totalCount={targets.data.totalCount}
+              pageSize={20}
+              onChange={(value) => {
+                setTargetPage(value);
+                setTargetId("");
+              }}
+            />
+          )}
+          {transferError && (
+            <p role="alert" className="text-danger">
+              {transferError}
+            </p>
+          )}
+        </Modal>
       )}
     </div>
   );

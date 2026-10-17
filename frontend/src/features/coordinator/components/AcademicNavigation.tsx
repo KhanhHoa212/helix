@@ -22,7 +22,9 @@ export function WorkspaceBackLink() {
     state && typeof state === "object" && "backTo" in state
       ? state.backTo
       : null;
-  const isOverview = backTo === "/coordinator";
+  const isOverview =
+    typeof backTo === "string" &&
+    /^\/coordinator(\?[^#]*)?(#action-center)?$/.test(backTo);
   const isMonitoring =
     typeof backTo === "string" &&
     /^\/coordinator\/monitoring(\/(operations|learning|students))?(\?[^#]*)?(#[a-z-]+)?$/.test(
@@ -43,11 +45,11 @@ export function WorkspaceBackLink() {
     ? "Back to overview"
     : isMonitoring
       ? "Back to monitoring"
-        : /^\/coordinator\/programs\/\d+$/.test(pathname)
-          ? "Back to program"
-          : /^\/coordinator\/courses\/\d+$/.test(pathname)
-            ? "Back to course"
-            : "Back to results";
+      : /^\/coordinator\/programs\/\d+$/.test(pathname)
+        ? "Back to program"
+        : /^\/coordinator\/courses\/\d+$/.test(pathname)
+          ? "Back to course"
+          : "Back to results";
   return (
     <Link
       to={backTo}

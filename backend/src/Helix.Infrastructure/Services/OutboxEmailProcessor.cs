@@ -62,43 +62,64 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         if (dueJobs.Count == 0)
             return 0;
 
-        foreach (var job in dueJobs)
+        try
         {
-            try
+            foreach (var job in dueJobs)
             {
-                await emailService.SendEmailAsync(job.ToEmail, job.Subject, job.Body, cancellationToken);
-                job.Status = OutboxEmailStatus.Sent;
-                job.SentAt = DateTimeOffset.UtcNow;
-                job.LastError = null;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                job.RetryCount++;
-                job.LastError = ex.Message.Length > 1000 ? ex.Message[..1000] : ex.Message;
-                if (job.RetryCount >= 3)
+                try
                 {
-                    job.Status = OutboxEmailStatus.Failed;
+                    await emailService.SendEmailAsync(job.ToEmail, job.Subject, job.Body, cancellationToken);
+                    job.Status = OutboxEmailStatus.Sent;
+                    job.SentAt = DateTimeOffset.UtcNow;
+                    job.LastError = null;
                 }
-                _logger.LogWarning(ex, "Failed to send outbox email job #{JobId} to {ToEmail}. Attempt {RetryCount}/3.",
-                    job.Id, job.ToEmail, job.RetryCount);
-            }
-            job.UpdatedAt = DateTimeOffset.UtcNow;
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    job.RetryCount++;
+                    job.LastError = ex.Message.Length > 1000 ? ex.Message[..1000] : ex.Message;
+                    if (job.RetryCount >= 3)
+                    {
+                        job.Status = OutboxEmailStatus.Failed;
+                    }
+                    _logger.LogWarning(ex, "Failed to send outbox email job #{JobId} to {ToEmail}. Attempt {RetryCount}/3.",
+                        job.Id, job.ToEmail, job.RetryCount);
+                }
+                job.UpdatedAt = DateTimeOffset.UtcNow;
 
-            // Polite delay between outbound SMTP emails to avoid connection floods and SMTP throttling
-            if (!cancellationToken.IsCancellationRequested)
-            {
-                await Task.Delay(50, cancellationToken);
+                // Polite delay between outbound SMTP emails to avoid connection floods and SMTP throttling
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    await Task.Delay(50, cancellationToken);
+                }
             }
         }
-
-        // Single batch persist instead of one roundtrip per job.
-        await context.SaveChangesAsync(cancellationToken);
+        finally
+        {
+            // Single batch persist for the whole cycle, but guaranteed even when the batch
+            // is aborted by a shutdown signal: a successful SMTP send whose status was not
+            // persisted would be re-sent on the next start (duplicate activation emails).
+            await PersistProcessedJobsAsync(context);
+        }
 
         return dueJobs.Count;
+    }
+
+    private async Task PersistProcessedJobsAsync(IApplicationDbContext context)
+    {
+        try
+        {
+            await context.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another processor instance persisted an overlapping job first. Remaining
+            // jobs stay pending and are picked up on the next cycle.
+            _logger.LogInformation("Outbox job state was concurrently updated by another processor instance.");
+        }
     }
 
     internal static bool IsDue(OutboxEmailJob job, DateTimeOffset now)

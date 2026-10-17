@@ -38,6 +38,9 @@ public class AttendanceRecordConfiguration : IEntityTypeConfiguration<Attendance
         builder.Property(a => a.UpdatedAt)
             .HasColumnName("updated_at")
             .HasDefaultValueSql("CURRENT_TIMESTAMP")
+            // PostgreSQL's existing BEFORE UPDATE trigger owns the stored version.
+            // RETURNING must refresh it before the handler returns the next token.
+            .ValueGeneratedOnAddOrUpdate()
             .IsConcurrencyToken();
 
         builder.HasIndex(a => new { a.SessionId, a.StudentId })

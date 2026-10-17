@@ -57,6 +57,16 @@ export const materialsApi = {
   delete: async (id: number, config: ApiRequestConfig = {}): Promise<void> => {
     await client.delete(`/materials/${id}`, config);
   },
+  download: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<AccessUrlResponse> =>
+    (
+      await client.get<AccessUrlResponse>(`/materials/${id}/access-url`, {
+        ...config,
+        params: { download: true },
+      })
+    ).data,
   library: async (
     params: MaterialLibraryParams,
     config: ApiRequestConfig = {},

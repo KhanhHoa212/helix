@@ -30,6 +30,7 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
             .Select(item => new
             {
                 item.FileType,
+                item.Title,
                 item.FileUrl,
                 item.UploadedBy,
                 item.LibraryOwnerId,
@@ -58,8 +59,13 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
             throw new ForbiddenAccessException("The material is outside the user's allowed scope.");
         }
 
-        return material.FileType == FileType.Link
-            ? material.FileUrl
-            : await _storage.GetPresignedUrlAsync(material.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
+        if (material.FileType == FileType.Link) return material.FileUrl;
+        if (!request.Download)
+            return await _storage.GetPresignedUrlAsync(material.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
+
+        var extension = material.FileType switch { FileType.Pdf => ".pdf", FileType.Docx => ".docx", FileType.Video => ".mp4", _ => "" };
+        var filename = material.Title.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+            ? material.Title : material.Title + extension;
+        return await _storage.GetPresignedDownloadUrlAsync(material.FileUrl, filename, TimeSpan.FromMinutes(15), cancellationToken);
     }
 }

@@ -720,7 +720,8 @@ try {
     fullPage: true,
   });
   await quick
-    .getByRole("link", { name: "Explore Monitoring", exact: true })
+    .getByRole("region", { name: "Quick access", exact: true })
+    .getByRole("link", { name: "Monitoring", exact: true })
     .click();
   await quick
     .getByRole("heading", { name: "Monitoring", exact: true })

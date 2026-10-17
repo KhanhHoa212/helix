@@ -166,11 +166,11 @@ export default function ClassWorkspacePane({
     <div className="flex h-full flex-col overflow-hidden">
       {/* ─── Sticky header ─── */}
       <div className="shrink-0 border-b border-line bg-white pt-4">
-        <div className="px-6">
+        <div className="px-4 sm:px-6">
           <WorkspaceBackLink />
           {/* 1. Subtle breadcrumbs */}
           <nav
-            className="mb-3 flex items-center gap-1.5 text-[11px] font-medium text-ink-subtle"
+            className="mb-3 flex min-w-0 items-center gap-1.5 overflow-x-auto text-[11px] font-medium text-ink-muted [&>a]:shrink-0 [&>a]:min-h-8 [&>a]:inline-flex [&>a]:items-center [&>svg]:shrink-0"
             aria-label="Breadcrumb"
           >
             <Link
@@ -205,14 +205,14 @@ export default function ClassWorkspacePane({
           </nav>
 
           {/* 2. Clear title hierarchy & 4. De-emphasized action */}
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col items-start justify-between gap-3 min-[1000px]:flex-row">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                 <Users size={22} strokeWidth={2} />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-[22px] font-extrabold leading-none text-brand-950">
+                  <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] text-[22px] font-extrabold leading-tight text-brand-950">
                     {classDetail.name}
                   </h1>
                   <StatusBadge status={classDetail.status} />
@@ -285,9 +285,9 @@ export default function ClassWorkspacePane({
           </div>
 
           {/* 3. Compact metadata */}
-          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-ink-dark">
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-ink">
             <div className="flex items-center gap-1.5">
-              <Users size={14} className="text-ink-subtle" />
+              <Users size={14} className="text-ink-muted" />
               <span>
                 <strong className="font-bold text-brand-950">
                   {classDetail.activeEnrollmentsCount}/{classDetail.capacity}
@@ -296,7 +296,7 @@ export default function ClassWorkspacePane({
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <CalendarDays size={14} className="text-ink-subtle" />
+              <CalendarDays size={14} className="text-ink-muted" />
               <span>
                 <strong className="font-bold text-brand-950">
                   {classDetail.sessionsCount}
@@ -305,7 +305,7 @@ export default function ClassWorkspacePane({
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <CalendarClock size={14} className="text-ink-subtle" />
+              <CalendarClock size={14} className="text-ink-muted" />
               {classDetail.startDate ? (
                 <span className="font-medium">
                   {formatDate(classDetail.startDate, "DD MMM YYYY")}
@@ -320,7 +320,7 @@ export default function ClassWorkspacePane({
               )}
             </div>
             <div className="flex items-center gap-1.5">
-              <UserRound size={14} className="text-ink-subtle" />
+              <UserRound size={14} className="text-ink-muted" />
               {classDetail.mentor ? (
                 <span className="font-medium">
                   {classDetail.mentor.fullName}
@@ -333,7 +333,10 @@ export default function ClassWorkspacePane({
         </div>
 
         {/* 5. Clear tab separation */}
-        <nav className="mt-4 flex gap-2 px-6" aria-label="Class workspace">
+        <nav
+          className="mt-4 flex min-w-0 gap-2 overflow-x-auto px-4 sm:px-6"
+          aria-label="Class workspace"
+        >
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
@@ -346,7 +349,7 @@ export default function ClassWorkspacePane({
                 }}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "relative flex items-center gap-2 px-3 py-3 text-[13px] font-semibold transition-colors",
+                  "relative flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-3 text-[13px] font-semibold transition-colors",
                   "after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full",
                   isActive
                     ? "text-brand-700 after:bg-brand-600"

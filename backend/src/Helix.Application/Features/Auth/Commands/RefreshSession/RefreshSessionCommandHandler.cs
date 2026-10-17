@@ -62,7 +62,16 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
                     token.RevokedReason = "compromised";
                 }
 
-                await _context.SaveChangesAsync(cancellationToken);
+                try
+                {
+                    await _context.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // A concurrent request already revoked part of the family (e.g. the
+                    // legitimate client rotated while this replay was in flight). The reuse
+                    // is still refused below; the winner's request owns the final state.
+                }
             }
 
             throw new UnauthorizedAccessException("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.");
@@ -73,7 +82,15 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             storedToken.IsRevoked = true;
             storedToken.RevokedAt = now;
             storedToken.RevokedReason = "expired";
-            await _context.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Another request already consumed this token concurrently — same outcome.
+            }
+
             throw new UnauthorizedAccessException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
         }
 
@@ -105,7 +122,18 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
         };
 
         _context.RefreshTokens.Add(newRefreshToken);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Two requests raced with the same refresh token and the other one rotated first.
+            // The loser must not mint a second live session; the client retries with the
+            // winner's cookie (or re-authenticates). A later replay of the stale token is
+            // still caught by the reuse detection above.
+            throw new UnauthorizedAccessException("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.");
+        }
 
         var roleString = user.Role.ToString();
         var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);

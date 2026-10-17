@@ -41,6 +41,7 @@ public class GetProgramsQueryHandler : IRequestHandler<GetProgramsQuery, PagedRe
 
         var items = await query
             .OrderByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.Id)
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
             .Select(p => new ProgramDto(
@@ -58,8 +59,15 @@ public class GetProgramsQueryHandler : IRequestHandler<GetProgramsQuery, PagedRe
                 p.Courses.SelectMany(c => c.Classes).Sum(c => (int)c.Capacity),
                 p.Courses.SelectMany(c => c.Classes).Sum(c => c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)),
                 p.Courses.SelectMany(c => c.Classes).Sum(c => c.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
-                p.Courses.SelectMany(c => c.Classes).Count(c => c.MentorId == null),
-                p.Courses.SelectMany(c => c.Classes).Count(c => c.SchedulePattern == null),
+                p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft
+                    ? p.Courses.Where(course => course.Status == CourseStatus.Active).SelectMany(course => course.Classes)
+                        .Count(c => (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress) && c.MentorId == null)
+                    : 0,
+                p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft
+                    ? p.Courses.Where(course => course.Status == CourseStatus.Active).SelectMany(course => course.Classes)
+                        .Count(c => (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
+                            && c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern))
+                    : 0,
                 p.CreatedAt,
                 p.UpdatedAt
             ))

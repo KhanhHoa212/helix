@@ -1,6 +1,9 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Materials.Queries.GetMaterials;
+using Helix.API.Controllers;
+using Microsoft.AspNetCore.Authorization;
+using System.Reflection;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
@@ -10,6 +13,47 @@ namespace Helix.UnitTests.Features.Materials;
 
 public class MaterialOwnershipTests
 {
+    [Fact]
+    public async Task GetMaterials_Coordinator_GeneralResourceScopeIsAppliedBeforePaging()
+    {
+        var actor = new User { Id = 50, Role = UserRole.Coordinator, Status = UserStatus.Active };
+        var classEntity = new Class { Id = 10, MentorId = 2 };
+        var skill = new SkillArea { Id = 1, Name = "Reading" };
+        var materials = Enumerable.Range(1, 25).Select(id => CreateMaterial(id, 2, 10, skill)).ToList();
+        var sessionOnly = CreateMaterial(80, 2, 10, skill);
+        sessionOnly.ClassId = null;
+        AttachToClass(sessionOnly, classEntity);
+        materials.Add(sessionOnly);
+        var privateUnlinked = CreateMaterial(81, 2, 10, skill);
+        privateUnlinked.ClassId = null;
+        materials.Add(privateUnlinked);
+        materials.Add(CreateMaterial(82, 2, 11, skill));
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(x => x.Users).Returns(MockDbSetFactory.Create<User>([actor]).Object);
+        context.SetupGet(x => x.Classes).Returns(MockDbSetFactory.Create<Class>([classEntity]).Object);
+        context.SetupGet(x => x.Materials).Returns(MockDbSetFactory.Create(materials).Object);
+        var current = new Mock<ICurrentUserService>();
+        current.SetupGet(x => x.IsAuthenticated).Returns(true);
+        current.SetupGet(x => x.UserId).Returns("50");
+        var handler = new GetMaterialsQueryHandler(context.Object, current.Object);
+
+        var all = await handler.Handle(new(10), default);
+        var general = await handler.Handle(new(10, PageNumber: 2, UnassignedOnly: true), default);
+
+        Assert.Equal(26, all.TotalCount);
+        Assert.Equal(25, general.TotalCount);
+        Assert.Equal(5, general.Items.Count);
+        Assert.All(general.Items, item => Assert.InRange(item.Id, 1, 25));
+    }
+
+    [Fact]
+    public void GetMaterials_HttpBoundary_AllowsCoordinatorRead()
+    {
+        var attributes = typeof(MaterialsController).GetMethod(nameof(MaterialsController.GetMaterials))!
+            .GetCustomAttributes<AuthorizeAttribute>();
+        Assert.Contains(attributes, attribute => attribute.Roles?.Split(',').Contains(Helix.Shared.Constants.Roles.Coordinator) == true);
+    }
+
     [Fact]
     public async Task GetMaterials_ForMentor_ReturnsAllMaterialsAssignedToRequestedClass()
     {

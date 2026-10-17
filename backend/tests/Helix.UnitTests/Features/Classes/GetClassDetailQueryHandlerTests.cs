@@ -52,6 +52,13 @@ public class GetClassDetailQueryHandlerTests
             }
         };
 
+        targetClass.Mentor = new User { Id = 7, FullName = "Default mentor" };
+        targetClass.MentorId = 7;
+        var nextSession = targetClass.Sessions.Single(s => s.Id == 2);
+        nextSession.MentorId = 8;
+        nextSession.Mentor = new User { Id = 8, FullName = "Covering mentor" };
+        nextSession.Title = "Reading strategies";
+
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(item => item.Classes)
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
@@ -70,6 +77,10 @@ public class GetClassDetailQueryHandlerTests
         Assert.Equal(1, result.CancelledSessionsCount);
         Assert.Equal(5, result.NonCancelledSessionsCount);
         Assert.Equal(new long[] { 2, 4, 3 }, result.UpcomingSessions.Select(session => session.Id));
+        Assert.Equal("Default mentor", result.Mentor!.FullName);
+        Assert.Equal(8, result.UpcomingSessions[0].MentorId);
+        Assert.Equal("Covering mentor", result.UpcomingSessions[0].MentorName);
+        Assert.Equal("Reading strategies", result.UpcomingSessions[0].Title);
         Assert.NotNull(result.ScheduleSlots);
         Assert.Equal(2, result.ScheduleSlots!.Count);
         Assert.Equal(DayOfWeek.Monday, result.ScheduleSlots[0].DayOfWeek);

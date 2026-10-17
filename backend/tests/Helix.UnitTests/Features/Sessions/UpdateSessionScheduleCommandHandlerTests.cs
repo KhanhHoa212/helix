@@ -78,7 +78,8 @@ public class UpdateSessionScheduleCommandHandlerTests
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
         currentUser.SetupGet(item => item.UserId).Returns(coordinator.Id.ToString());
-        var handler = new UpdateSessionScheduleCommandHandler(context.Object, currentUser.Object);
+        Classes.AcademicTestData.Prepare(context);
+        var handler = new UpdateSessionScheduleCommandHandler(context.Object, currentUser.Object, Classes.AcademicTestData.Clock);
         var command = new UpdateSessionScheduleCommand(
             session.Id,
             selectedMentor.Id,

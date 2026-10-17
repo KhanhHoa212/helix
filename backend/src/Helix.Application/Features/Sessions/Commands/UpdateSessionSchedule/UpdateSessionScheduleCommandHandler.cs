@@ -15,14 +15,27 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
 
-    public UpdateSessionScheduleCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    public UpdateSessionScheduleCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock)
     {
         _context = context;
         _currentUser = currentUser;
+        _clock = clock;
     }
 
     public async Task<SessionDto> Handle(UpdateSessionScheduleCommand request, CancellationToken cancellationToken)
+    {
+        var classId = await _context.Sessions.AsNoTracking().Where(s => s.Id == request.SessionId)
+            .Select(s => (long?)s.ClassId).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException(nameof(Session), request.SessionId);
+        SessionDto result = null!;
+        await _context.ExecuteClassScheduleAsync(classId, async token =>
+            result = await UpdateLockedAsync(request, token), cancellationToken);
+        return result;
+    }
+
+    private async Task<SessionDto> UpdateLockedAsync(UpdateSessionScheduleCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions
@@ -46,6 +59,11 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
         {
             throw new ConflictException("The session was changed by another request. Refresh and try again.");
         }
+
+        var hasAttendance = await _context.AttendanceRecords.AsNoTracking()
+            .AnyAsync(a => a.SessionId == session.Id, cancellationToken);
+        AcademicDeliveryPolicy.RequireUnstartedSession(session, hasAttendance, _clock.UtcNow);
+        AcademicDeliveryPolicy.RequireFutureSession(request.SessionDate, request.StartTime, _clock.UtcNow);
 
         if (session.Class.StartDate.HasValue && request.SessionDate < session.Class.StartDate.Value
             || session.Class.EndDate.HasValue && request.SessionDate > session.Class.EndDate.Value)

@@ -46,7 +46,7 @@ public class MaterialsController : BaseApiController
     }
 
     [HttpGet]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetMaterials(
         [FromQuery] GetMaterialsQuery query,
         CancellationToken cancellationToken) =>

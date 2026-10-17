@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   useNavigate,
   useParams,
@@ -17,22 +17,23 @@ import { coordinatorRoutes } from "@/features/coordinator/routes";
 /**
  * ClassesPage — 2-column workspace layout:
  *  Left (ClassNavigatorPane): searchable, filterable list of classes
- *  Right (ClassWorkspacePane): class detail with Overview / Setup / Sessions tabs
+ *  Right (ClassWorkspacePane): Overview / Sessions / Students / Settings
  *
  * Active class ID is taken from :classId URL param.
- * Sub-routes (/sessions, /schedule, /mentor) are mapped to the correct workspace tab.
+ * Legacy Setup links normalize to Settings; switching classes retains the current tab.
  */
 function getInitialTab(
   pathname: string,
-): "overview" | "setup" | "sessions" | "students" {
+): "overview" | "sessions" | "students" | "settings" {
   if (pathname.endsWith("/sessions")) return "sessions";
+  if (pathname.endsWith("/students")) return "students";
   if (
+    pathname.endsWith("/settings") ||
     pathname.endsWith("/setup") ||
     pathname.endsWith("/schedule") ||
     pathname.endsWith("/mentor")
   )
-    return "setup";
-  if (pathname.endsWith("/students")) return "students";
+    return "settings";
   return "overview";
 }
 
@@ -46,8 +47,34 @@ export default function ClassesPage() {
 
   const [creatingNew, setCreatingNew] = useState(false);
 
+  useEffect(() => {
+    if (selectedClassId && location.pathname.endsWith("/setup")) {
+      navigate(
+        `${coordinatorRoutes.classSettings(selectedClassId)}${location.search}${location.hash}`,
+        { replace: true, state: location.state },
+      );
+    }
+  }, [
+    selectedClassId,
+    location.pathname,
+    location.search,
+    location.hash,
+    location.state,
+    navigate,
+  ]);
+
   const handleSelect = (id: number) => {
-    navigate(`${coordinatorRoutes.class(id)}${location.search}`, {
+    if (id === selectedClassId) return;
+    const tab = getInitialTab(location.pathname);
+    const path =
+      tab === "sessions"
+        ? coordinatorRoutes.classSessions(id)
+        : tab === "students"
+          ? coordinatorRoutes.classStudents(id)
+          : tab === "settings"
+            ? coordinatorRoutes.classSettings(id)
+            : coordinatorRoutes.class(id);
+    navigate(`${path}${location.search}`, {
       state: location.state,
     });
   };

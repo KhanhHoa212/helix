@@ -12,4 +12,12 @@ public static class RateLimitingPolicies
     /// Drops brute-force floods at the HTTP pipeline level before reaching database or BCrypt.
     /// </summary>
     public const string Auth = "AuthRateLimit";
+
+    /// <summary>
+    /// Lenient sliding-window rate limit partitioned by the hashed refresh-token cookie
+    /// (IP fallback) for silent session endpoints (refresh, logout). Sessions behind a shared
+    /// NAT IP (e.g. one school) keep independent quotas while replay floods from a single
+    /// stolen cookie stay bounded before reaching the database.
+    /// </summary>
+    public const string AuthSession = "AuthSessionRateLimit";
 }

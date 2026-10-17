@@ -24,7 +24,9 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
         builder.Property(r => r.Token).HasColumnName("token").IsRequired().HasMaxLength(500);
         builder.Property(r => r.ExpiresAt).HasColumnName("expires_at").IsRequired();
         builder.Property(r => r.IsRevoked).HasColumnName("is_revoked").HasDefaultValue(false);
-        builder.Property(r => r.RevokedAt).HasColumnName("revoked_at");
+        // Concurrency token: every revocation UPDATE carries `WHERE revoked_at IS NULL (original)`,
+        // so two requests racing on the same refresh token cannot both rotate it successfully.
+        builder.Property(r => r.RevokedAt).HasColumnName("revoked_at").IsConcurrencyToken();
         builder.Property(r => r.ReplacedByToken).HasColumnName("replaced_by_token").HasMaxLength(500);
         builder.Property(r => r.RevokedReason).HasColumnName("revoked_reason").HasMaxLength(20);
         builder.Property(r => r.IpAddress).HasColumnName("ip_address").HasMaxLength(45);  // supports IPv6

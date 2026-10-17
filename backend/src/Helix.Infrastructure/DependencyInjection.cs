@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -22,7 +23,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructureServices(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         // Database
         var connectionString = configuration.GetConnectionString("DefaultConnection");
@@ -35,20 +37,23 @@ public static class DependencyInjection
 
         services.AddScoped<ApplicationDbContextInitializer>();
 
-        // JWT Authentication
-        var jwtSecret = configuration["Jwt:Secret"]
-            ?? throw new InvalidOperationException("JWT Secret is not configured.");
-
-        // Fail-fast ở Production: secret mẫu công khai trong appsettings.json
-        // mà lọt lên prod thì toàn bộ token bị giả mạo. R2 đã fail-fast, JWT làm tương tự.
-        var environment = configuration["ASPNETCORE_ENVIRONMENT"]
-            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-        if (string.Equals(environment, "Production", StringComparison.OrdinalIgnoreCase)
-            && (jwtSecret.Contains("YourSuperSecretKeyHere", StringComparison.OrdinalIgnoreCase)
-                || Encoding.UTF8.GetByteCount(jwtSecret) < 32))
+        // JWT Authentication.
+        // Fail-closed: every environment except Development must provide a real secret.
+        // The old guard only reacted to the literal "Production" string, so deploying with
+        // DOTNET_ENVIRONMENT=Production (or any custom env name) silently signed tokens with
+        // the committed placeholder. R2 already fails fast; JWT now does the same.
+        var jwtSecret = configuration["Jwt:Secret"];
+        if (string.IsNullOrWhiteSpace(jwtSecret))
         {
             throw new InvalidOperationException(
-                "JWT Secret is not configured for Production. Set a random secret of at least 32 bytes via Jwt__Secret.");
+                "JWT Secret is not configured. Set a random secret of at least 32 bytes via Jwt__Secret.");
+        }
+
+        if (!environment.IsDevelopment()
+            && (IsPlaceholderSecret(jwtSecret) || Encoding.UTF8.GetByteCount(jwtSecret) < 32))
+        {
+            throw new InvalidOperationException(
+                "JWT Secret is not configured for this environment. Set a random secret of at least 32 bytes via Jwt__Secret.");
         }
 
         services.AddAuthentication(options =>
@@ -149,4 +154,8 @@ public static class DependencyInjection
 
         return services;
     }
+
+    private static bool IsPlaceholderSecret(string secret) =>
+        secret.Contains("YourSuperSecretKeyHere", StringComparison.OrdinalIgnoreCase)
+        || secret.Contains("YourDevelopmentSecretKeyHere", StringComparison.OrdinalIgnoreCase);
 }

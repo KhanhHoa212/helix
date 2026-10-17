@@ -99,6 +99,57 @@ public class RateLimitingExtensionsTests
     }
 
     [Fact]
+    public void CreateSessionPartition_PartitionsByHashedRefreshCookie_NeverStoresRawToken()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.50");
+        context.Request.Headers.Cookie = "refreshToken=plaintext-secret-token";
+
+        // Act
+        var partition = RateLimitingExtensions.CreateSessionPartition(context, 30, 60, 3);
+
+        // Assert — a stolen cookie must not appear verbatim in limiter memory.
+        Assert.StartsWith("session:", partition.PartitionKey);
+        Assert.DoesNotContain("plaintext-secret-token", partition.PartitionKey);
+    }
+
+    [Fact]
+    public void CreateSessionPartition_SameCookieProducesSameKey_DifferentCookiesDiffer()
+    {
+        // Arrange
+        var contextA = new DefaultHttpContext();
+        contextA.Request.Headers.Cookie = "refreshToken=token-a";
+        var contextB = new DefaultHttpContext();
+        contextB.Request.Headers.Cookie = "refreshToken=token-a";
+        var contextC = new DefaultHttpContext();
+        contextC.Request.Headers.Cookie = "refreshToken=token-b";
+
+        // Act
+        var keyA = RateLimitingExtensions.CreateSessionPartition(contextA, 30, 60, 3).PartitionKey;
+        var keyB = RateLimitingExtensions.CreateSessionPartition(contextB, 30, 60, 3).PartitionKey;
+        var keyC = RateLimitingExtensions.CreateSessionPartition(contextC, 30, 60, 3).PartitionKey;
+
+        // Assert — stable per session; independent quotas across sessions (shared NAT safe).
+        Assert.Equal(keyA, keyB);
+        Assert.NotEqual(keyA, keyC);
+    }
+
+    [Fact]
+    public void CreateSessionPartition_WhenCookieMissing_FallsBackToClientIp()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("10.20.30.40");
+
+        // Act
+        var partition = RateLimitingExtensions.CreateSessionPartition(context, 30, 60, 3);
+
+        // Assert
+        Assert.Equal("ip:10.20.30.40", partition.PartitionKey);
+    }
+
+    [Fact]
     public async Task HandleOnRejected_WritesStandardHelixErrorEnvelope()
     {
         // Arrange

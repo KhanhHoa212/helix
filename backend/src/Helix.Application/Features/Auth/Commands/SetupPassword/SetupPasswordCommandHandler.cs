@@ -61,11 +61,25 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
             return new SetupPasswordResult(false, "This account has already been activated. Please log in with your password.");
         }
 
-        // ── Set password & activate ───────────────────────────────────
-        user.PasswordHash = _identityService.HashPassword(request.Password);
-        user.Status = UserStatus.Active;
-        user.ActivationToken = null;
-        user.ActivationTokenExpiresAt = null;
+        // ── Atomic single-use consume & activate (BR-03) ─────────────
+        // The conditional UPDATE inside ConsumeActivationTokenAsync is the gate: two
+        // concurrent submissions with the same link can only activate the account once.
+        var consumed = await _context.ConsumeActivationTokenAsync(
+            request.Token,
+            _identityService.HashPassword(request.Password),
+            nowOffset,
+            cancellationToken);
+
+        if (!consumed)
+        {
+            _logger.LogWarning(
+                "Activation token for user {UserId} could not be consumed (already used or expired concurrently).",
+                user.Id);
+
+            return new SetupPasswordResult(
+                false,
+                "Invalid or expired activation link. Please contact your administrator.");
+        }
 
         var welcomeLink = user.Role switch
         {

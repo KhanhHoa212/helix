@@ -4,10 +4,12 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Download,
   FileText,
   LayoutGrid,
   List,
   MapPin,
+  Paperclip,
   Plus,
   Table as TableIcon,
   Video,
@@ -23,7 +25,9 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
+import { materialsApi } from "@/features/materials/api/materialsApi";
 import type { Attendance } from "@/features/attendance/types";
+import type { SessionMaterial } from "@/features/materials/types";
 import type { Session, SessionOptions } from "@/features/sessions/types";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { useQueryClient } from "@tanstack/react-query";
@@ -459,27 +463,46 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [sessionAttendance, setSessionAttendance] = useState<Attendance | null>(null);
   const [loadingAttendance, setLoadingAttendance] = useState(false);
+  const [sessionMaterials, setSessionMaterials] = useState<SessionMaterial[]>([]);
+  const [loadingMaterials, setLoadingMaterials] = useState(false);
 
   useEffect(() => {
-    if (!selectedSession || role !== "Student") {
+    if (!selectedSession) {
       setSessionAttendance(null);
+      setSessionMaterials([]);
       return;
     }
     let cancelled = false;
-    setLoadingAttendance(true);
-    attendanceApi
-      .list(selectedSession.id, { pageSize: 1 })
-      .then((res) => {
-        if (!cancelled) {
-          const items = pageItems<Attendance>(res);
-          setSessionAttendance(items[0] || null);
-        }
+
+    if (role === "Student") {
+      setLoadingAttendance(true);
+      attendanceApi
+        .list(selectedSession.id, { pageSize: 1 })
+        .then((res) => {
+          if (!cancelled) {
+            const items = pageItems<Attendance>(res);
+            setSessionAttendance(items[0] || null);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setSessionAttendance(null);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingAttendance(false);
+        });
+    }
+
+    setLoadingMaterials(true);
+    sessionsApi
+      .materials(selectedSession.id)
+      .then((mats) => {
+        if (!cancelled) setSessionMaterials(mats);
       })
       .catch(() => {
-        if (!cancelled) setSessionAttendance(null);
+        if (!cancelled) setSessionMaterials([]);
       })
       .finally(() => {
-        if (!cancelled) setLoadingAttendance(false);
+        if (!cancelled) setLoadingMaterials(false);
       });
 
     return () => {
@@ -1649,6 +1672,55 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 </p>
               </div>
             )}
+
+            {/* Lesson Materials & Documents */}
+            <div className="rounded-lg border border-line p-3 text-xs">
+              <span className="text-[10px] font-bold uppercase text-ink-subtle block mb-2 flex items-center gap-1.5">
+                <Paperclip size={13} className="text-brand-600" />
+                Lesson Materials & Handouts ({sessionMaterials.length})
+              </span>
+              {loadingMaterials ? (
+                <span className="text-xs text-ink-muted italic">Loading attached materials…</span>
+              ) : sessionMaterials.length > 0 ? (
+                <div className="grid gap-2">
+                  {sessionMaterials.map((item) => (
+                    <div
+                      key={item.material.id}
+                      className="flex items-center justify-between gap-3 p-2 rounded-md bg-slate-50 border border-line/60"
+                    >
+                      <div className="min-w-0 flex items-center gap-2">
+                        <FileText size={15} className="text-brand-700 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-ink truncate m-0">{item.material.title}</p>
+                          <span className="text-[10px] text-ink-subtle">
+                            {item.material.fileType} · {item.material.fileSize ? `${Math.round(item.material.fileSize / 1024)} KB` : "File"}
+                          </span>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={Download}
+                        onClick={async () => {
+                          try {
+                            const access = await materialsApi.access(item.material.id);
+                            window.open(access.url, "_blank", "noopener,noreferrer");
+                          } catch (err) {
+                            setFeedback({ tone: "danger", text: normalizeApiError(err).message });
+                          }
+                        }}
+                      >
+                        Download
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="m-0 text-ink-muted italic text-[11px]">
+                  No slides or documents attached to this session yet.
+                </p>
+              )}
+            </div>
 
             {selectedSession.meetingLink ? (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">

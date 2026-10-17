@@ -107,6 +107,8 @@ const routes = [
   "/student/ai",
   "/student/assessments",
   "/hope-school-rep",
+  "/hope-school-rep/students",
+  "/hope-school-rep/programs",
   "/hope-school-rep/import",
   "/hope-school-rep/import/history",
   "/hope-school-rep/import/history/1",

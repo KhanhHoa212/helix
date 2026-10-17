@@ -20,10 +20,12 @@ public record ResetPasswordRequest(string Token, string NewPassword);
 public class AuthController : BaseApiController
 {
     private readonly IMediator _mediator;
+    private readonly IHostEnvironment _environment;
 
-    public AuthController(IMediator mediator)
+    public AuthController(IMediator mediator, IHostEnvironment environment)
     {
         _mediator = mediator;
+        _environment = environment;
     }
 
     /// <summary>
@@ -55,6 +57,7 @@ public class AuthController : BaseApiController
     /// Returns 200 with isAuthenticated = false if session is missing or expired to prevent browser console 401 noise.
     /// </summary>
     [HttpPost("refresh")]
+    [EnableRateLimiting(RateLimitingPolicies.AuthSession)]
     public async Task<IActionResult> RefreshToken()
     {
         var refreshToken = Request.Cookies["refreshToken"];
@@ -91,6 +94,7 @@ public class AuthController : BaseApiController
     /// Logs out current session, revokes refresh token in database and clears the HttpOnly cookie.
     /// </summary>
     [HttpPost("logout")]
+    [EnableRateLimiting(RateLimitingPolicies.AuthSession)]
     public async Task<IActionResult> Logout()
     {
         var refreshToken = Request.Cookies["refreshToken"];
@@ -110,7 +114,14 @@ public class AuthController : BaseApiController
     [EnableRateLimiting(RateLimitingPolicies.Auth)]
     public async Task<IActionResult> Login([FromBody] LoginCommand command)
     {
-        var result = await _mediator.Send(command);
+        // Client-supplied body values are ignored: identity metadata comes from the connection.
+        var commandWithMetadata = command with
+        {
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            UserAgent = Request.Headers.UserAgent.ToString()
+        };
+
+        var result = await _mediator.Send(commandWithMetadata);
         SetRefreshTokenCookie(result.RefreshToken, result.ExpiresAt);
         return Ok(new
         {
@@ -185,7 +196,7 @@ public class AuthController : BaseApiController
         var cookieOptions = new CookieOptions
         {
             HttpOnly = true,
-            Secure = Request.IsHttps,
+            Secure = IsSecureCookieRequired(),
             SameSite = SameSiteMode.Lax,
             Expires = expiresAt.UtcDateTime,
             Path = "/"
@@ -199,9 +210,14 @@ public class AuthController : BaseApiController
         Response.Cookies.Delete("refreshToken", new CookieOptions
         {
             HttpOnly = true,
-            Secure = Request.IsHttps,
+            Secure = IsSecureCookieRequired(),
             SameSite = SameSiteMode.Lax,
             Path = "/"
         });
     }
+
+    // Production (any non-Development environment) always marks the refresh cookie Secure —
+    // even if a TLS-terminating proxy drops/misconfigures X-Forwarded-Proto. Local development
+    // falls back to the request scheme so plain-HTTP LAN testing keeps working.
+    private bool IsSecureCookieRequired() => !_environment.IsDevelopment() || Request.IsHttps;
 }

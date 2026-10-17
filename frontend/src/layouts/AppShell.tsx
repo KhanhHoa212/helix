@@ -277,6 +277,8 @@ const navByRole: Record<PortalKey, NavItem[]> = {
   ],
   "hope-school": [
     { to: "/hope-school-rep", label: "Overview", icon: LayoutDashboard },
+    { to: "/hope-school-rep/students", label: "Students", icon: Users },
+    { to: "/hope-school-rep/programs", label: "Programs", icon: BookOpen },
     {
       to: "/hope-school-rep/import/history",
       label: "Student imports",
@@ -308,6 +310,267 @@ const roleKeys: Record<UserRole, PortalKey> = {
   Student: "student",
   HopeSchoolRepresentative: "hope-school",
 };
+
+// Keep pointer-driven navigation updates local; they must not rerender the page shell.
+function DesktopNavigation({ nav }: { nav: NavItem[] }) {
+  const location = useLocation();
+  const rootPath = nav[0]?.to;
+  const navRef = useRef<HTMLElement>(null);
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [hoveredItem, setHoveredItem] = useState<string | null>(null);
+  const dropdownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearDropdownTimer = () => {
+    if (dropdownTimerRef.current) {
+      clearTimeout(dropdownTimerRef.current);
+      dropdownTimerRef.current = null;
+    }
+  };
+  const closeDropdown = () => {
+    clearDropdownTimer();
+    setActiveDropdown(null);
+    setHoveredItem(null);
+  };
+  const handleDropdownEnter = (to: string, open = true) => {
+    clearDropdownTimer();
+    setHoveredItem(to);
+    setActiveDropdown(open ? to : null);
+  };
+  const handleDropdownLeave = () => {
+    clearDropdownTimer();
+    dropdownTimerRef.current = setTimeout(() => {
+      if (!navRef.current?.contains(document.activeElement)) {
+        setActiveDropdown(null);
+        setHoveredItem(null);
+      }
+    }, 150);
+  };
+  useEffect(() => {
+    const dismiss = (event: globalThis.KeyboardEvent | PointerEvent) => {
+      if (
+        event.type === "keydown" &&
+        (event as globalThis.KeyboardEvent).key !== "Escape"
+      )
+        return;
+      if (
+        event.type === "pointerdown" &&
+        event.target instanceof Node &&
+        navRef.current?.contains(event.target)
+      )
+        return;
+      if (
+        event.type === "keydown" &&
+        navRef.current?.contains(document.activeElement)
+      ) {
+        const group = document.activeElement?.closest("[data-nav-item]");
+        group
+          ?.querySelector<HTMLButtonElement>("button[data-nav-trigger]")
+          ?.focus();
+      }
+      if (dropdownTimerRef.current) clearTimeout(dropdownTimerRef.current);
+      setActiveDropdown(null);
+      setHoveredItem(null);
+    };
+    window.addEventListener("keydown", dismiss);
+    window.addEventListener("pointerdown", dismiss);
+    return () => {
+      window.removeEventListener("keydown", dismiss);
+      window.removeEventListener("pointerdown", dismiss);
+      if (dropdownTimerRef.current) clearTimeout(dropdownTimerRef.current);
+    };
+  }, []);
+  return (
+    <nav
+      className="max-[1280px]:hidden flex h-full items-stretch gap-6 xl:gap-8"
+      ref={navRef}
+      onMouseLeave={handleDropdownLeave}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) closeDropdown();
+      }}
+      aria-label="Primary navigation"
+    >
+      {nav.map((item, index) => {
+        const hasChildren = Boolean(item.children && item.children.length > 0);
+        const isRoot = item.to === rootPath;
+        const isItemActive =
+          location.pathname === item.to ||
+          (!isRoot && location.pathname.startsWith(item.to)) ||
+          ((item.to === "/student/timetable" ||
+            item.to === "/student/sessions") &&
+            (location.pathname === "/student/timetable" ||
+              location.pathname === "/student/sessions")) ||
+          Boolean(
+            hasChildren &&
+              item.children?.some(
+                (child) =>
+                  location.pathname === child.to ||
+                  location.pathname.startsWith(child.to),
+              ),
+          );
+        const isOpen = hasChildren && activeDropdown === item.to;
+        const shouldHighlight =
+          (hoveredItem ?? activeDropdown) === item.to ||
+          (hoveredItem === null && activeDropdown === null && isItemActive);
+
+        if (hasChildren) {
+          return (
+            <div
+              key={item.to}
+              data-nav-item="true"
+              className="group relative flex h-full items-stretch"
+              onMouseEnter={() => handleDropdownEnter(item.to)}
+            >
+              <button
+                type="button"
+                data-nav-trigger={item.to}
+                aria-expanded={isOpen}
+                aria-controls={`desktop-navigation-${index}`}
+                onFocus={() => {
+                  clearDropdownTimer();
+                  setHoveredItem(item.to);
+                  setActiveDropdown((open) => (open === item.to ? open : null));
+                }}
+                onKeyDown={(event) => {
+                  if (["ArrowDown", "Enter", " "].includes(event.key)) {
+                    event.preventDefault();
+                    handleDropdownEnter(item.to);
+                    requestAnimationFrame(() =>
+                      document
+                        .getElementById(`desktop-navigation-${index}`)
+                        ?.querySelector<HTMLAnchorElement>("a")
+                        ?.focus(),
+                    );
+                  }
+                }}
+                onClick={() => {
+                  clearDropdownTimer();
+                  setActiveDropdown(isOpen ? null : item.to);
+                }}
+                className={cn(
+                  "relative flex h-full items-center gap-1.5 px-0.5 text-xs font-semibold tracking-wide uppercase no-underline transition-colors select-none",
+                  shouldHighlight
+                    ? "text-brand-700"
+                    : "text-slate-600 hover:text-brand-700",
+                )}
+              >
+                <span>{item.label}</span>
+                <ChevronDown
+                  size={12}
+                  className={cn(
+                    "shrink-0 transition-transform duration-200",
+                    isOpen
+                      ? "text-brand-700"
+                      : "rotate-180 text-slate-400 group-hover:text-brand-700",
+                  )}
+                />
+
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute bottom-0 inset-x-0 h-[2.5px] bg-brand-700 rounded-t-sm transition-opacity motion-reduce:transition-none",
+                    shouldHighlight ? "opacity-100" : "opacity-0",
+                  )}
+                />
+              </button>
+
+              {/* Clean Human-Crafted Dropdown Popover (Flush drawer, zero rainbow clutter) */}
+              <div
+                id={`desktop-navigation-${index}`}
+                aria-hidden={!isOpen}
+                inert={!isOpen}
+                className={cn(
+                  "absolute left-0 top-full z-50 pt-0 origin-top-left transition-[opacity,transform] duration-150 ease-out motion-reduce:transform-none motion-reduce:transition-none",
+                  isOpen
+                    ? "opacity-100 scale-100 translate-y-0 pointer-events-auto visible"
+                    : "opacity-0 scale-95 -translate-y-1 pointer-events-none invisible",
+                )}
+                onMouseEnter={() => handleDropdownEnter(item.to)}
+              >
+                {/* Visible Card Container - clean, restrained, professional */}
+                <div className="relative w-[300px] rounded-b-xl rounded-t-none border border-slate-200/90 border-t-0 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5">
+                  <div className="space-y-0.5">
+                    {item.children?.map((child) => {
+                      const isChildActive =
+                        location.pathname === child.to ||
+                        location.pathname.startsWith(`${child.to}/`);
+                      const ChildIcon = child.icon || item.icon;
+
+                      return (
+                        <NavLink
+                          key={child.to}
+                          to={child.to}
+                          end={
+                            child.to === "/hope-school-rep/import" ||
+                            child.to === "/coordinator/assessments"
+                          }
+                          onClick={closeDropdown}
+                          className={cn(
+                            "group/item flex items-start gap-2.5 rounded-lg p-2 text-xs no-underline transition-colors",
+                            isChildActive
+                              ? "bg-slate-50 text-brand-900 font-semibold"
+                              : "text-slate-700 hover:bg-slate-50",
+                          )}
+                        >
+                          <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 transition-colors group-hover/item:bg-brand-50 group-hover/item:text-brand-700">
+                            <ChildIcon size={14} />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-semibold text-slate-800 group-hover/item:text-brand-700 transition-colors">
+                                {child.label}
+                              </span>
+                              {isChildActive && (
+                                <span className="h-1.5 w-1.5 rounded-full bg-brand-600 shrink-0" />
+                              )}
+                            </div>
+                            {child.description && (
+                              <div className="mt-0.5 text-[11px] font-normal leading-snug text-slate-500">
+                                {child.description}
+                              </div>
+                            )}
+                          </div>
+                        </NavLink>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div
+            key={item.to}
+            data-nav-item="true"
+            className="group relative flex h-full items-stretch"
+            onMouseEnter={() => handleDropdownEnter(item.to, false)}
+          >
+            <NavLink
+              to={item.to}
+              end={isRoot}
+              onFocus={() => handleDropdownEnter(item.to, false)}
+              className={cn(
+                "relative flex h-full items-center gap-1.5 px-0.5 text-xs font-semibold tracking-wide uppercase no-underline transition-colors select-none",
+                shouldHighlight
+                  ? "text-brand-700"
+                  : "text-slate-600 hover:text-brand-700",
+              )}
+            >
+              <span>{item.label}</span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "absolute bottom-0 inset-x-0 h-[2.5px] bg-brand-700 rounded-t-sm transition-opacity motion-reduce:transition-none",
+                  shouldHighlight ? "opacity-100" : "opacity-0",
+                )}
+              />
+            </NavLink>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
 
 export default function AppShell({
   children,
@@ -350,26 +613,6 @@ export default function AppShell({
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
-  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
-  const dropdownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const handleDropdownEnter = (to: string) => {
-    if (dropdownTimerRef.current) {
-      clearTimeout(dropdownTimerRef.current);
-      dropdownTimerRef.current = null;
-    }
-    setActiveDropdown(to);
-  };
-
-  const handleDropdownLeave = () => {
-    if (dropdownTimerRef.current) {
-      clearTimeout(dropdownTimerRef.current);
-    }
-    dropdownTimerRef.current = setTimeout(() => {
-      setActiveDropdown(null);
-    }, 300);
-  };
-
   const roleMenuRef = useRef<HTMLDivElement>(null);
   const rootPath = nav[0]?.to;
   const activeItem = useMemo(
@@ -378,7 +621,8 @@ export default function AppShell({
         (item) =>
           location.pathname === item.to ||
           (item.to !== rootPath && location.pathname.startsWith(item.to)) ||
-          ((item.to === "/student/timetable" || item.to === "/student/sessions") &&
+          ((item.to === "/student/timetable" ||
+            item.to === "/student/sessions") &&
             (location.pathname === "/student/timetable" ||
               location.pathname === "/student/sessions")) ||
           Boolean(
@@ -387,7 +631,7 @@ export default function AppShell({
                 location.pathname === child.to ||
                 location.pathname.startsWith(child.to),
             ),
-          )
+          ),
       ) || nav[0],
     [location.pathname, nav, rootPath],
   );
@@ -455,7 +699,6 @@ export default function AppShell({
       if (event.key === "Escape") {
         setMobileOpen(false);
         setRoleMenu(false);
-        setActiveDropdown(null);
         setSearchFocused(false);
         searchInputRef.current?.blur();
       }
@@ -467,13 +710,6 @@ export default function AppShell({
         !roleMenuRef.current?.contains(event.target)
       ) {
         setRoleMenu(false);
-      }
-      if (
-        activeDropdown &&
-        event.target instanceof Element &&
-        !event.target.closest("[data-nav-item]")
-      ) {
-        setActiveDropdown(null);
       }
       if (
         searchFocused &&
@@ -489,12 +725,11 @@ export default function AppShell({
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("pointerdown", handlePointerDown);
     };
-  }, [roleMenu, role, activeDropdown, searchFocused]);
+  }, [roleMenu, role, searchFocused]);
 
   const [previousPath, setPreviousPath] = useState(location.pathname);
   if (previousPath !== location.pathname) {
     setPreviousPath(location.pathname);
-    setActiveDropdown(null);
     setSearchFocused(false);
     setSearchQuery("");
   }
@@ -502,14 +737,6 @@ export default function AppShell({
   useEffect(() => {
     if (searchFocused) searchInputRef.current?.focus();
   }, [searchFocused]);
-
-  useEffect(() => {
-    return () => {
-      if (dropdownTimerRef.current) {
-        clearTimeout(dropdownTimerRef.current);
-      }
-    };
-  }, []);
 
   return (
     <div
@@ -525,7 +752,7 @@ export default function AppShell({
           {/* Left: Mobile trigger, Brand Logo & Role Pill */}
           <div className="flex items-center gap-3 shrink-0">
             <button
-              className="hidden h-8 w-8 place-items-center rounded-lg border border-line/70 bg-surface-2 text-ink hover:bg-surface max-[1080px]:grid transition-colors"
+              className="hidden h-8 w-8 place-items-center rounded-lg border border-line/70 bg-surface-2 text-ink hover:bg-surface max-[1280px]:grid transition-colors"
               onClick={() => setMobileOpen((v) => !v)}
               aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
               aria-expanded={mobileOpen}
@@ -554,172 +781,7 @@ export default function AppShell({
           </div>
 
           {/* Center: Clean Modern Text Navigation with Active Brand-Blue Underline Bar */}
-          <nav
-            className="max-[1080px]:hidden flex h-full items-stretch gap-6 xl:gap-8"
-            aria-label="Primary navigation"
-          >
-            {nav.map((item) => {
-              const hasChildren = Boolean(
-                item.children && item.children.length > 0,
-              );
-              const isRoot = item.to === rootPath;
-              const isItemActive =
-                location.pathname === item.to ||
-                (!isRoot && location.pathname.startsWith(item.to)) ||
-                ((item.to === "/student/timetable" || item.to === "/student/sessions") &&
-                  (location.pathname === "/student/timetable" ||
-                    location.pathname === "/student/sessions")) ||
-                Boolean(
-                  hasChildren &&
-                    item.children?.some(
-                      (child) =>
-                        location.pathname === child.to ||
-                        location.pathname.startsWith(child.to),
-                    ),
-                );
-              const isOpen = hasChildren && activeDropdown === item.to;
-              const isAnyOpen = Boolean(activeDropdown);
-              const shouldHighlight = isAnyOpen ? isOpen : isItemActive;
-
-              if (hasChildren) {
-                return (
-                  <div
-                    key={item.to}
-                    data-nav-item="true"
-                    className="group relative flex h-full items-stretch"
-                    onMouseEnter={() => handleDropdownEnter(item.to)}
-                    onMouseLeave={handleDropdownLeave}
-                  >
-                    <NavLink
-                      to={item.to}
-                      end={false}
-                      onClick={() => {
-                        if (!isOpen) {
-                          setActiveDropdown(item.to);
-                        }
-                      }}
-                      className={cn(
-                        "relative flex h-full items-center gap-1.5 px-0.5 text-xs font-semibold tracking-wide uppercase no-underline transition-colors select-none",
-                        shouldHighlight
-                          ? "text-brand-700 font-bold"
-                          : "text-slate-600 hover:text-brand-700",
-                      )}
-                    >
-                      <span>{item.label}</span>
-                      <ChevronDown
-                        size={12}
-                        className={cn(
-                          "transition-transform duration-200",
-                          shouldHighlight
-                            ? "rotate-180 text-brand-700"
-                            : "text-slate-400 group-hover:text-brand-700",
-                        )}
-                      />
-
-                      {/* Active Underline Bar - HELIX Brand Blue */}
-                      {shouldHighlight && (
-                        <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-brand-700 rounded-t-sm shadow-[0_1px_4px_rgba(13,102,173,0.35)]" />
-                      )}
-                      {!shouldHighlight && (
-                        <span className="absolute bottom-0 inset-x-0 h-[2px] bg-brand-300 opacity-0 group-hover:opacity-70 transition-opacity rounded-t-sm" />
-                      )}
-                    </NavLink>
-
-                    {/* Clean Human-Crafted Dropdown Popover (Flush drawer, zero rainbow clutter) */}
-                    <div
-                      className={cn(
-                        "absolute left-0 top-full z-50 pt-0 transition-all duration-150 ease-out",
-                        // Invisible hover bridge covers 16px above and 32px on sides so mouse never drops hover
-                        "before:absolute before:-top-4 before:-inset-x-8 before:h-5 before:content-['']",
-                        "opacity-0 -translate-y-1 pointer-events-none invisible group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-hover:visible",
-                        isOpen &&
-                          "opacity-100 translate-y-0 pointer-events-auto visible",
-                      )}
-                      onMouseEnter={() => handleDropdownEnter(item.to)}
-                      onMouseLeave={handleDropdownLeave}
-                    >
-                      {/* Visible Card Container - clean, restrained, professional */}
-                      <div className="relative w-[300px] rounded-b-xl rounded-t-none border border-slate-200/90 border-t-0 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5">
-                        <div className="space-y-0.5">
-                          {item.children?.map((child) => {
-                            const isChildActive =
-                              location.pathname === child.to ||
-                              location.pathname.startsWith(`${child.to}/`);
-                            const ChildIcon = child.icon || item.icon;
-
-                            return (
-                              <NavLink
-                                key={child.to}
-                                to={child.to}
-                                end={
-                                  child.to === "/hope-school-rep/import" ||
-                                  child.to === "/coordinator/assessments"
-                                }
-                                onClick={() => setActiveDropdown(null)}
-                                className={cn(
-                                  "group/item flex items-start gap-2.5 rounded-lg p-2 text-xs no-underline transition-colors",
-                                  isChildActive
-                                    ? "bg-slate-50 text-brand-900 font-semibold"
-                                    : "text-slate-700 hover:bg-slate-50",
-                                )}
-                              >
-                                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 transition-colors group-hover/item:bg-brand-50 group-hover/item:text-brand-700">
-                                  <ChildIcon size={14} />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="text-xs font-semibold text-slate-800 group-hover/item:text-brand-700 transition-colors">
-                                      {child.label}
-                                    </span>
-                                    {isChildActive && (
-                                      <span className="h-1.5 w-1.5 rounded-full bg-brand-600 shrink-0" />
-                                    )}
-                                  </div>
-                                  {child.description && (
-                                    <div className="mt-0.5 text-[11px] font-normal leading-snug text-slate-500">
-                                      {child.description}
-                                    </div>
-                                  )}
-                                </div>
-                              </NavLink>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
-
-              return (
-                <div
-                  key={item.to}
-                  data-nav-item="true"
-                  className="group relative flex h-full items-stretch"
-                >
-                  <NavLink
-                    to={item.to}
-                    end={isRoot}
-                    className={cn(
-                      "relative flex h-full items-center gap-1.5 px-0.5 text-xs font-semibold tracking-wide uppercase no-underline transition-colors select-none",
-                      shouldHighlight
-                        ? "text-brand-700 font-bold"
-                        : "text-slate-600 hover:text-brand-700",
-                    )}
-                  >
-                    <span>{item.label}</span>
-                    {/* Active Underline Bar */}
-                    {shouldHighlight && (
-                      <span className="absolute bottom-0 inset-x-0 h-[2.5px] bg-brand-700 rounded-t-sm shadow-[0_1px_4px_rgba(13,102,173,0.35)]" />
-                    )}
-                    {!shouldHighlight && (
-                      <span className="absolute bottom-0 inset-x-0 h-[2px] bg-brand-300 opacity-0 group-hover:opacity-70 transition-opacity rounded-t-sm" />
-                    )}
-                  </NavLink>
-                </div>
-              );
-            })}
-          </nav>
+          <DesktopNavigation key={`${role}:${location.pathname}`} nav={nav} />
 
           {/* Right: Direct In-Place Search, Notifications, Profile */}
           <div className="flex items-center gap-2.5 shrink-0">
@@ -764,7 +826,7 @@ export default function AppShell({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onFocus={() => setSearchFocused(true)}
                     placeholder="Quick search..."
-                    className="w-full h-full bg-transparent border-0 px-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0"
+                    className="w-full h-full bg-transparent border-0 px-2 text-xs text-slate-800 placeholder:text-ink-muted focus:outline-none focus:ring-0"
                     aria-label="Direct search"
                   />
                   {searchQuery && (
@@ -963,15 +1025,17 @@ export default function AppShell({
 
         <div
           className={cn(
-            "absolute inset-x-0 top-[52px] hidden max-h-0 overflow-hidden border-b border-line bg-white opacity-0 shadow-md transition-[max-height,opacity] duration-200 max-[1080px]:block",
+            "absolute inset-x-0 top-[52px] hidden max-h-0 overflow-hidden border-b border-line bg-white opacity-0 shadow-md transition-[max-height,opacity] duration-200 max-[1280px]:block",
             mobileOpen &&
               "max-h-[calc(100vh-52px)] overflow-y-auto opacity-100",
           )}
           id="mobile-navigation"
           hidden={!mobileOpen}
+          aria-hidden={!mobileOpen}
+          inert={!mobileOpen}
         >
           <div className="grid gap-1 bg-brand-700 px-[22px] py-[17px] text-white">
-            <span className="text-[10px] uppercase tracking-[0.1em] text-white/70">
+            <span className="text-[10px] uppercase tracking-[0.1em] text-white">
               {meta.role}
             </span>
             <strong>{activeItem.label}</strong>

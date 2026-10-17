@@ -142,14 +142,14 @@ export default function ClassStudentsTab({
             <span>Occupancy</span>
             <span>{occupancyPercent}%</span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
                 occupancyPercent >= 100
-                  ? "bg-danger"
+                  ? "bg-destructive"
                   : occupancyPercent >= 80
-                    ? "bg-warning"
-                    : "bg-brand-primary"
+                    ? "bg-amber-500"
+                    : "bg-brand-700"
               }`}
               style={{ width: `${occupancyPercent}%` }}
             />
@@ -169,7 +169,7 @@ export default function ClassStudentsTab({
               setSearch(e.target.value);
               setPage(1);
             }}
-            className="w-full rounded-md border border-line bg-white py-2 pl-9 pr-3 text-sm text-ink focus:border-brand-primary focus:outline-none"
+            className="w-full rounded-md border border-line bg-white py-2 pl-9 pr-3 text-base md:text-sm text-ink placeholder:text-ink-muted focus:border-brand-700 focus:outline-none"
           />
         </div>
       </div>

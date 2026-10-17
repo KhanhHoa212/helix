@@ -84,7 +84,7 @@ export default {
         md: "var(--shadow-md)",
       },
       fontFamily: {
-        sans: ['"Segoe UI"', "Arial", "Helvetica", "sans-serif"],
+        sans: ["var(--app-font)"],
       },
       screens: {
         xs: "360px",

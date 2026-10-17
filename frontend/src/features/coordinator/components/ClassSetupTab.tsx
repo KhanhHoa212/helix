@@ -254,7 +254,7 @@ export default function ClassSetupTab({
     .toUpperCase();
 
   return (
-    <div ref={sectionRef} className="p-6 pb-20">
+    <div ref={sectionRef} className="min-w-0 p-4 pb-20 sm:p-6 sm:pb-20">
       {classDetail.hasDeliveryStarted && operational && (
         <p
           role="status"
@@ -283,12 +283,12 @@ export default function ClassSetupTab({
           <StepIndicator num={1} state={step1State} />
           <div
             className={cn(
-              "flex-1 rounded-2xl border bg-white p-5 transition-colors",
+              "min-w-0 flex-1 rounded-2xl border bg-white p-4 sm:p-5 transition-colors",
               step1State === "done"
                 ? "border-emerald-100 shadow-sm"
                 : step1State === "current"
                   ? "border-brand-200 shadow-md ring-1 ring-brand-100"
-                  : "border-line opacity-60",
+                  : "border-line",
             )}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -302,10 +302,10 @@ export default function ClassSetupTab({
               )}
             </div>
 
-            <div className="grid grid-cols-[1.5fr_1fr_1.5fr] gap-x-8 gap-y-4">
+            <div className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-4 min-[1200px]:grid-cols-[1.5fr_1fr_1.5fr]">
               {/* Identity */}
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                   Class identity
                 </div>
                 <div className="mt-1.5 text-[14px] font-bold text-brand-950">
@@ -318,7 +318,7 @@ export default function ClassSetupTab({
 
               {/* Capacity / Status */}
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                   Capacity & Status
                 </div>
                 <div className="mt-1.5 text-[14px] font-semibold text-brand-950">
@@ -331,7 +331,7 @@ export default function ClassSetupTab({
 
               {/* Delivery period */}
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                   Delivery period
                 </div>
                 {hasBasicInfo ? (
@@ -370,12 +370,12 @@ export default function ClassSetupTab({
           <StepIndicator num={2} state={step2State} />
           <div
             className={cn(
-              "flex-1 rounded-2xl border bg-white p-5 transition-colors",
+              "min-w-0 flex-1 rounded-2xl border bg-white p-4 sm:p-5 transition-colors",
               step2State === "done"
                 ? "border-emerald-100 shadow-sm"
                 : step2State === "current"
                   ? "border-brand-200 shadow-md ring-1 ring-brand-100"
-                  : "border-line bg-surface-muted/30 opacity-70",
+                  : "border-line bg-surface-muted",
             )}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -387,7 +387,7 @@ export default function ClassSetupTab({
               )}
             </div>
             {hasMentor ? (
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex min-w-0 flex-col gap-4 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between">
                 <div className="flex items-center gap-3">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e3f3ee] text-[13px] font-extrabold text-[#176b5b]">
                     {initials}
@@ -399,14 +399,14 @@ export default function ClassSetupTab({
                     <div className="mt-0.5 flex flex-wrap gap-3 text-[12px] text-ink-muted">
                       <a
                         href={`mailto:${classDetail.mentor!.email}`}
-                        className="flex items-center gap-1 hover:text-brand-700"
+                        className="flex min-h-8 min-w-0 items-center gap-1 [overflow-wrap:anywhere] hover:text-brand-700"
                       >
                         <Mail size={12} /> {classDetail.mentor!.email}
                       </a>
                       {classDetail.mentor!.phone && (
                         <a
                           href={`tel:${classDetail.mentor!.phone}`}
-                          className="flex items-center gap-1 hover:text-brand-700"
+                          className="flex min-h-8 min-w-0 items-center gap-1 [overflow-wrap:anywhere] hover:text-brand-700"
                         >
                           <Phone size={12} /> {classDetail.mentor!.phone}
                         </a>
@@ -436,7 +436,7 @@ export default function ClassSetupTab({
                           setRemovingMentor(true);
                         }}
                         aria-label="Remove mentor"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-subtle disabled:cursor-not-allowed"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-muted disabled:cursor-not-allowed"
                       >
                         <Trash2 size={15} />
                       </button>
@@ -452,9 +452,9 @@ export default function ClassSetupTab({
                 )}
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-dashed border-line bg-surface-muted/50 px-5 py-4">
+              <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-dashed border-line bg-surface-muted px-4 py-4 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between">
                 <div>
-                  <div className="text-[13px] font-semibold text-ink-dark">
+                  <div className="text-[13px] font-semibold text-ink">
                     No mentor assigned
                   </div>
                   <div className="mt-0.5 text-[12px] text-ink-muted">
@@ -489,12 +489,12 @@ export default function ClassSetupTab({
           <StepIndicator num={3} state={step3State} />
           <div
             className={cn(
-              "flex-1 rounded-2xl border bg-white p-5 transition-colors",
+              "min-w-0 flex-1 rounded-2xl border bg-white p-4 sm:p-5 transition-colors",
               step3State === "done"
                 ? "border-emerald-100 shadow-sm"
                 : step3State === "current"
                   ? "border-brand-200 shadow-md ring-1 ring-brand-100"
-                  : "border-line bg-surface-muted/30 opacity-70",
+                  : "border-line bg-surface-muted",
             )}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -516,7 +516,7 @@ export default function ClassSetupTab({
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-line bg-surface-muted/50 px-5 py-4">
-                <div className="text-[13px] font-semibold text-ink-dark">
+                <div className="text-[13px] font-semibold text-ink">
                   No weekly schedule configured
                 </div>
                 <div className="mt-0.5 text-[12px] text-ink-muted">
@@ -554,12 +554,12 @@ export default function ClassSetupTab({
           <StepIndicator num={4} state={step4State} />
           <div
             className={cn(
-              "flex-1 rounded-2xl border bg-white p-5 transition-colors",
+              "min-w-0 flex-1 rounded-2xl border bg-white p-4 sm:p-5 transition-colors",
               step4State === "done"
                 ? "border-emerald-100 shadow-sm"
                 : step4State === "current"
                   ? "border-brand-200 shadow-md ring-1 ring-brand-100"
-                  : "border-line bg-surface-muted/30 opacity-70",
+                  : "border-line bg-surface-muted",
             )}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
@@ -575,7 +575,7 @@ export default function ClassSetupTab({
 
             {hasSessions ? (
               <div className="rounded-xl bg-surface-muted p-4">
-                <div className="text-[13px] font-semibold text-ink-dark">
+                <div className="text-[13px] font-semibold text-ink">
                   {classDetail.nonCancelledSessionsCount} non-cancelled sessions
                 </div>
                 <div className="mt-1 text-[12px] text-ink-muted">
@@ -588,7 +588,7 @@ export default function ClassSetupTab({
                     <button
                       type="button"
                       onClick={onOpenSessions}
-                      className="flex items-center gap-1.5 text-[12px] font-semibold text-brand-600 hover:underline"
+                      className="flex min-h-8 items-center gap-1.5 text-[12px] font-semibold text-brand-700 hover:underline"
                     >
                       <CalendarPlus size={13} /> Manage sessions
                     </button>
@@ -596,10 +596,10 @@ export default function ClassSetupTab({
                 )}
               </div>
             ) : (
-              <div className="flex items-start gap-8">
+              <div className="flex min-w-0 flex-col items-start gap-4 min-[1200px]:flex-row min-[1200px]:gap-8">
                 {/* Dependency Checklist */}
                 <div className="flex-1 min-w-0">
-                  <div className="text-[12px] font-semibold text-ink-subtle uppercase tracking-wider mb-3">
+                  <div className="text-[12px] font-semibold text-ink-muted uppercase tracking-wider mb-3">
                     Prerequisites
                   </div>
                   <ul className="space-y-2.5">
@@ -612,7 +612,7 @@ export default function ClassSetupTab({
                       <span
                         className={
                           hasBasicInfo
-                            ? "text-ink-dark font-medium"
+                            ? "text-ink font-medium"
                             : "text-red-700 font-semibold"
                         }
                       >
@@ -628,7 +628,7 @@ export default function ClassSetupTab({
                       <span
                         className={
                           hasMentor
-                            ? "text-ink-dark font-medium"
+                            ? "text-ink font-medium"
                             : "text-red-700 font-semibold"
                         }
                       >
@@ -644,7 +644,7 @@ export default function ClassSetupTab({
                       <span
                         className={
                           hasSchedule
-                            ? "text-ink-dark font-medium"
+                            ? "text-ink font-medium"
                             : "text-red-700 font-semibold"
                         }
                       >
@@ -655,7 +655,7 @@ export default function ClassSetupTab({
                 </div>
 
                 {/* Action Area */}
-                <div className="w-[240px] shrink-0 rounded-xl border border-line bg-surface-muted/40 p-5 text-center">
+                <div className="w-full shrink-0 min-[1200px]:w-[240px] rounded-xl border border-line bg-surface-muted/40 p-5 text-center">
                   {!allReadyForGeneration ? (
                     <>
                       <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-line text-ink-muted/50">
@@ -679,7 +679,7 @@ export default function ClassSetupTab({
                       <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-brand-600">
                         <CalendarPlus size={18} />
                       </div>
-                      <div className="text-[12px] text-ink-dark font-medium">
+                      <div className="text-[12px] text-ink font-medium">
                         All set! Sessions will be scheduled based on the
                         delivery period and weekly schedule.
                       </div>

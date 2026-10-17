@@ -44,18 +44,58 @@ public class SetupPasswordCommandHandlerTests
         };
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _contextMock.Setup(c => c.ConsumeActivationTokenAsync(
+                "valid_token", "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var command = new SetupPasswordCommand("valid_token", "MyNewPassword123!");
 
         // Act
         var result = await _handler.Handle(command, CancellationToken.None);
 
-        // Assert
+        // Assert — password, activation and token consumption happen inside the atomic
+        // conditional UPDATE (single-use gate, BR-03).
         Assert.True(result.Success);
-        Assert.Equal(UserStatus.Active, user.Status);
-        Assert.Equal("HASHED_PW", user.PasswordHash);
-        Assert.Null(user.ActivationToken);
-        Assert.Null(user.ActivationTokenExpiresAt);
+        _contextMock.Verify(c => c.ConsumeActivationTokenAsync(
+            "valid_token", "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenAtomicConsumeLosesRace_ReturnsFailureWithoutWelcomeNotification()
+    {
+        // Arrange — a concurrent submission consumed the activation token first; the
+        // conditional UPDATE matches 0 rows, so the loser must not activate or notify.
+        var user = new User
+        {
+            Id = 4,
+            FullName = "Raced Student",
+            Email = "raced@helix.local",
+            Role = UserRole.Student,
+            Status = UserStatus.Pending,
+            ActivationToken = "raced_token",
+            ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+        };
+        var notifications = new List<Notification>();
+        var notifDbSetMock = notifications.BuildMockDbSet();
+        notifDbSetMock.Setup(d => d.Add(It.IsAny<Notification>()))
+            .Callback<Notification>(n => notifications.Add(n));
+
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
+        _contextMock.Setup(c => c.ConsumeActivationTokenAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var command = new SetupPasswordCommand("raced_token", "MyNewPassword123!");
+
+        // Act
+        var result = await _handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.False(result.Success);
+        Assert.Contains("Invalid or expired", result.Message);
+        Assert.Empty(notifications);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -80,6 +120,9 @@ public class SetupPasswordCommandHandlerTests
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _contextMock.Setup(c => c.ConsumeActivationTokenAsync(
+                It.IsAny<string>(), "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var command = new SetupPasswordCommand("valid_token", "MyNewPassword123!");
 
@@ -119,6 +162,9 @@ public class SetupPasswordCommandHandlerTests
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _contextMock.Setup(c => c.ConsumeActivationTokenAsync(
+                It.IsAny<string>(), "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var command = new SetupPasswordCommand("mentor_token", "MyNewPassword123!");
 
@@ -153,6 +199,9 @@ public class SetupPasswordCommandHandlerTests
         _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
         _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _contextMock.Setup(c => c.ConsumeActivationTokenAsync(
+                It.IsAny<string>(), "HASHED_PW", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var command = new SetupPasswordCommand("rep_token", "MyNewPassword123!");
 

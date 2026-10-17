@@ -166,7 +166,7 @@ export default function TeachingWorkspacePage() {
     : (classes[0]?.id ?? null);
 
   // Fallback query if classId in URL is not among the loaded classes list
-  const { data: directClass } = useQuery({
+  const directClassResource = useQuery({
     queryKey: ["class-direct", paramClassId],
     queryFn: () => classesApi.get(Number(paramClassId)),
     enabled:
@@ -174,6 +174,7 @@ export default function TeachingWorkspacePage() {
       !loadingClasses &&
       !classes.some((c) => c.id === Number(paramClassId)),
   });
+  const directClass = directClassResource.data;
 
   const currentClass = useMemo(
     () => classes.find((c) => c.id === selectedClassId) || directClass || null,
@@ -335,6 +336,27 @@ export default function TeachingWorkspacePage() {
     );
   }
 
+  if (paramClassId && !currentClass) {
+    return (
+      <div className="mx-auto w-full max-w-lg space-y-4 p-4 sm:p-8">
+        <Button variant="outline" onClick={() => navigate("/mentor/classes")}>
+          Back to My Classes
+        </Button>
+        {directClassResource.isLoading ? (
+          <SkeletonState />
+        ) : (
+          <ErrorState
+            error={normalizeApiError(
+              directClassResource.error,
+              "Unable to load this class.",
+            )}
+            onRetry={() => void directClassResource.refetch()}
+          />
+        )}
+      </div>
+    );
+  }
+
   if (
     !loadingClasses &&
     classes.length === 0 &&
@@ -372,7 +394,8 @@ export default function TeachingWorkspacePage() {
             <button
               type="button"
               onClick={() => navigate("/mentor/classes")}
-              className="inline-flex items-center gap-0.5 text-xs font-semibold text-ink-3 hover:text-ink transition-colors shrink-0 group cursor-pointer"
+              className="inline-flex min-h-8 min-w-8 items-center justify-center gap-0.5 text-xs font-semibold text-ink-muted hover:text-ink transition-colors shrink-0 group cursor-pointer"
+              aria-label="Back to My Classes"
               title="Back to My Classes"
             >
               <ChevronLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5" />
@@ -567,7 +590,7 @@ export default function TeachingWorkspacePage() {
                 type="button"
                 onClick={() => handleSelectView("session")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer",
+                  "inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap border border-transparent px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer",
                   activeView === "session"
                     ? "bg-white text-brand-800 shadow-2xs border border-line/60"
                     : "text-ink-2 hover:text-ink",
@@ -591,7 +614,7 @@ export default function TeachingWorkspacePage() {
                 type="button"
                 onClick={() => handleSelectView("materials")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer",
+                  "inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap border border-transparent px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer",
                   activeView === "materials"
                     ? "bg-white text-brand-800 shadow-2xs border border-line/60"
                     : "text-ink-2 hover:text-ink",
@@ -615,7 +638,7 @@ export default function TeachingWorkspacePage() {
                 type="button"
                 onClick={() => handleSelectView("assignments")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer",
+                  "inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap border border-transparent px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer",
                   activeView === "assignments"
                     ? "bg-white text-brand-800 shadow-2xs border border-line/60"
                     : "text-ink-2 hover:text-ink",
@@ -641,7 +664,7 @@ export default function TeachingWorkspacePage() {
             <button
               type="button"
               onClick={handleRefreshAll}
-              className="inline-flex h-7 items-center gap-1 px-2 rounded-lg border border-line/80 bg-white text-xs font-semibold text-ink-2 hover:bg-slate-50 hover:text-ink transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex h-8 min-w-8 items-center justify-center gap-1 px-2 rounded-lg border border-line/80 bg-white text-xs font-semibold text-ink-2 hover:bg-slate-50 hover:text-ink transition-colors shadow-2xs cursor-pointer"
               title="Refresh workspace data"
             >
               <RotateCcw className="w-3 h-3 text-brand-700 shrink-0" />
@@ -893,7 +916,7 @@ export default function TeachingWorkspacePage() {
                         </div>
 
                         {/* Session Sub-Tabs Bar */}
-                        <div className="mt-2.5 flex items-center gap-6 border-b border-line -mb-2.5 pt-0.5 bg-white text-xs font-semibold">
+                        <div className="mt-2.5 flex min-w-0 items-center gap-3 overflow-x-auto border-b border-line -mb-2.5 pt-0.5 bg-white text-xs font-semibold sm:gap-6 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:min-h-8">
                           <button
                             type="button"
                             onClick={() => handleSetSessionTab("students")}

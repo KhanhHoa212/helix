@@ -300,4 +300,28 @@ public class CloudflareR2StorageServiceTests
         await Assert.ThrowsAsync<ArgumentException>(() =>
             _service.GetPresignedUrlAsync(emptyKey));
     }
+
+    [Fact]
+    public async Task GetPresignedDownloadUrlAsync_UnicodeFilename_SignsSafeAttachmentOverride()
+    {
+        GetPreSignedUrlRequest? captured = null;
+        _s3ClientMock.Setup(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()))
+            .Callback<GetPreSignedUrlRequest>(r => captured = r).Returns("https://signed.example/file");
+
+        await _service.GetPresignedDownloadUrlAsync("uploads/file.pdf", "Tài liệu\r\n/\".pdf");
+
+        Assert.NotNull(captured);
+        Assert.Equal("uploads/file.pdf", captured.Key);
+        Assert.Contains("attachment;", captured.ResponseHeaderOverrides.ContentDisposition);
+        Assert.Contains("filename*=utf-8''", captured.ResponseHeaderOverrides.ContentDisposition);
+        Assert.DoesNotContain("\r", captured.ResponseHeaderOverrides.ContentDisposition);
+        Assert.DoesNotContain("\n", captured.ResponseHeaderOverrides.ContentDisposition);
+    }
+
+    [Fact]
+    public async Task GetPresignedDownloadUrlAsync_EmptyFilename_RejectsBeforeSigning()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.GetPresignedDownloadUrlAsync("uploads/file.pdf", "\r\n"));
+        _s3ClientMock.Verify(x => x.GetPreSignedURL(It.IsAny<GetPreSignedUrlRequest>()), Times.Never);
+    }
 }

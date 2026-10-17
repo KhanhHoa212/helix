@@ -192,7 +192,9 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
       <div className="flex flex-wrap gap-2" aria-label="Attendance view">
         <Button
           variant="secondary"
-          className={!overview ? "bg-brand-50" : ""}
+          className={
+            !overview ? "bg-brand-700 text-white hover:bg-brand-800" : ""
+          }
           aria-pressed={!overview}
           disabled={busyStudentId !== null}
           onClick={() => setOverview(false)}
@@ -201,7 +203,9 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
         </Button>
         <Button
           variant="secondary"
-          className={overview ? "bg-brand-50" : ""}
+          className={
+            overview ? "bg-brand-700 text-white hover:bg-brand-800" : ""
+          }
           aria-pressed={overview}
           disabled={busyStudentId !== null}
           onClick={() => setOverview(true)}

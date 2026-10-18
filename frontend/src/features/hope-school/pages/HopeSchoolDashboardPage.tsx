@@ -180,13 +180,13 @@ export default function HopeSchoolDashboardPage() {
         eyebrow="HOPE SCHOOL · OVERVIEW"
         title={<>Support every learner </>}
         accent="from the first step."
-        description="Track your students from import through enrollment. Monitor placements, explore programs, and manage your student lists."
+        description="Track Hope School students from import through enrollment. Monitor placements, explore programs, and manage the shared student lists."
         image="/assets/page-headers/people.jpg"
         imageAlt="Hope School learners working together"
         meta={[
           { icon: School, label: "School representative" },
           { icon: Users, label: "Student intake" },
-          { icon: ShieldCheck, label: "Your submitted lists" },
+          { icon: ShieldCheck, label: "Hope School submissions" },
         ]}
       />
 
@@ -242,7 +242,7 @@ export default function HopeSchoolDashboardPage() {
                 </div>
                 <div className="mt-3">
                   <p className="text-3xl font-extrabold tracking-tight text-ink">{totalStudents}</p>
-                  <p className="mt-1 text-xs text-ink-muted">Imported through your batches</p>
+                  <p className="mt-1 text-xs text-ink-muted">Imported through Hope School batches</p>
                 </div>
               </div>
               <div className="mt-4 border-t border-line/60 pt-2.5">

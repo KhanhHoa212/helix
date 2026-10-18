@@ -2,6 +2,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Common.Exceptions;
 using Helix.Domain.Common;
 using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -262,6 +263,96 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             WHERE user_id = {userId}
               AND is_read = FALSE
             """, cancellationToken);
+    }
+
+    // Outbox claiming is one atomic UPDATE per step, so two processor instances can never
+    // hold the same job. FOR UPDATE SKIP LOCKED lets competing claimants take other rows
+    // instead of queueing behind the same batch; the lease releases jobs abandoned by a
+    // crashed instance, and the retry backoff is evaluated in the claim so a backlog of
+    // failing jobs cannot delay fresh mail.
+    public async Task<IReadOnlyList<OutboxEmailJob>> ClaimPendingOutboxJobsAsync(string claimantId,
+        int batchSize, TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'pending', claimed_at = NULL, claimed_by = NULL
+            WHERE status = 'processing'
+              AND claimed_at < {timestamp} - make_interval(secs => {lease.TotalSeconds})
+            """, cancellationToken);
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'processing', claimed_at = {timestamp}, claimed_by = {claimantId}
+            WHERE outbox_email_job_id IN (
+                SELECT outbox_email_job_id
+                FROM outbox_email_jobs
+                WHERE status = 'pending'
+                  AND retry_count < 3
+                  AND (retry_count = 0 OR updated_at <= {timestamp} - CASE
+                          WHEN retry_count = 1 THEN interval '1 minute'
+                          ELSE interval '5 minutes' END)
+                ORDER BY retry_count, created_at, outbox_email_job_id
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """, cancellationToken);
+
+        return await OutboxEmailJobs
+            .Where(job => job.ClaimedBy == claimantId && job.Status == OutboxEmailStatus.Processing)
+            .OrderBy(job => job.RetryCount)
+            .ThenBy(job => job.CreatedAt)
+            .ThenBy(job => job.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> HeartbeatOutboxClaimsAsync(string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET claimed_at = {timestamp}
+            WHERE claimed_by = {claimantId}
+              AND status = 'processing'
+            """, cancellationToken);
+    }
+
+    public Task<int> ReleaseOutboxClaimsAsync(string claimantId, CancellationToken cancellationToken = default)
+    {
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'pending', claimed_at = NULL, claimed_by = NULL
+            WHERE claimed_by = {claimantId}
+              AND status = 'processing'
+            """, cancellationToken);
+    }
+
+    // The claim is the UPDATE itself: pushing RetryAt forward by the lease gives every row
+    // a visibility timeout, and the read-back matches the exact claimed timestamp so an
+    // instance only ever processes rows it just won.
+    public async Task<IReadOnlyList<AssignmentFileDeletion>> ClaimAssignmentFileDeletionsAsync(int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var claimedUntil = PersistenceTimestamp.ToDatabasePrecision(now.Add(lease).ToUniversalTime());
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE assignment_file_deletions
+            SET retry_at = {claimedUntil}
+            WHERE id IN (
+                SELECT id
+                FROM assignment_file_deletions
+                WHERE retry_at <= {timestamp}
+                ORDER BY retry_at, id
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """, cancellationToken);
+
+        return await AssignmentFileDeletions
+            .Where(job => job.RetryAt == claimedUntil)
+            .OrderBy(job => job.Id)
+            .ToListAsync(cancellationToken);
     }
 
     private async Task ExecuteLockedAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken)

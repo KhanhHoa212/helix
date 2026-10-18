@@ -48,10 +48,11 @@ The backend `UserRole` enum and frontend `UserRole` union use the same five valu
 | Coordinator | `Coordinator` | Programs, courses, classes, mentors, sessions |
 | Mentor | `Mentor` | Assigned classes, sessions, attendance, materials, assignments, grading |
 | Student | `Student` | Learning profile, sessions, assignments, submissions, grades |
-| Hope School Representative | `HopeSchoolRepresentative` | Dashboard shell; import/enrollment workflow is not implemented yet |
+| Hope School Representative | `HopeSchoolRepresentative` | Student import submission with shared batch history/cancel; dashboard, program, and student-tracking views |
 
-AI is a planned supporting module, not a user role. Risk scoring, class health,
-placement testing, and class matching do not currently exist in source code.
+AI is a planned supporting module, not a user role. Risk scoring, class health, and
+class matching do not currently exist in source code; placement/assessment workflows
+exist as a separate module.
 
 ---
 
@@ -200,12 +201,13 @@ Current routing and state facts:
 - `shared/api/client.ts` is the only general Axios client. It stores access tokens in
   memory, sends cookies, serializes concurrent refresh through one promise, retries a
   request once, and normalizes failures through `apiError.ts`.
-- `useApiResource` wraps TanStack `useQuery`. Mutations are currently ordinary async
-  calls followed by targeted `queryClient.invalidateQueries`; `useMutation` is not in
-  current use.
-- Forms currently use controlled React state and server error normalization. React Hook
-  Form and Zod are not installed; do not assume them or add them without an explicit
-  architecture decision.
+- `useApiResource` wraps TanStack `useQuery`. Mutations are usually ordinary async
+  calls followed by targeted `queryClient.invalidateQueries`; newer screens
+  (assessments, placement, learning profile) use TanStack `useMutation`. Follow the
+  nearest working pattern.
+- Forms usually use controlled React state with server error normalization. React Hook
+  Form, Zod, and `@hookform/resolvers` are installed and already used in some admin
+  modals; follow the nearest working pattern instead of assuming either approach.
 - Shared UI lives in `components/ui/index.tsx` and structural components in
   `components/common/`.
 - Styling is primarily Tailwind. `index.css` defines Tailwind layers and design tokens.
@@ -240,12 +242,14 @@ users → audit_logs (optional actor)
 
 Current implementation status:
 
-- Implemented backend flows: auth/session rotation, users, audit query, programs,
-  courses, classes, mentor assignment, session scheduling, attendance, materials/files,
-  assignments, submissions, grading/history, learning profile, skill/lookups.
-- Placeholder backend controllers: enrollments and notifications.
-- Not implemented: password reset/activation, account lockout, CSV enrollment approval,
-  placement tests, AI matching/grading, risk snapshots, class health, reporting.
+- Implemented backend flows: auth/session rotation (including lockout and
+  reset/activation), users, audit query, programs, courses, classes, mentor assignment,
+  session scheduling, attendance, materials/files, assignments, exercises, submissions,
+  grading/history, learning profile, skill/lookups, student import approval (shared
+  representative dataset), batch class enrollment/transfer, notifications (REST +
+  SignalR), Hope School dashboard reads, and placement/assessment workflows.
+- Not implemented: CSV import, AI matching/grading, risk snapshots, class health,
+  reporting.
 - Frontend routes exist for all five roles, but screens without backend support display
   an explicit unavailable state rather than fake data.
 
@@ -288,7 +292,8 @@ Known implementation gaps that require explicit attention:
   not a 24-hour grace period.
 - Assignment validation/database constraints currently disable late submissions and
   require a zero penalty.
-- Risk, class-health, placement, and matching models do not exist yet.
+- Risk, class-health, and matching models do not exist yet; placement/assessment
+  workflows are implemented as a separate module.
 - Material deletion currently removes the database row and R2 object.
 
 Do not silently resolve these gaps while working on an unrelated task.

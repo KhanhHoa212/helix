@@ -461,7 +461,9 @@ function ExerciseForm({
               </h2>
               <p className="text-sm text-ink-muted">
                 {question?.options.length
-                  ? "Choose one answer"
+                  ? question.kind === "MultipleChoice"
+                    ? "Choose all answers that apply"
+                    : "Choose one answer"
                   : "Write your answer"}
               </p>
             </div>

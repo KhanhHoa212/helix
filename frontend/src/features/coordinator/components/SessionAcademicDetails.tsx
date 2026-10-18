@@ -1,0 +1,425 @@
+import { useState } from "react";
+import {
+  ClipboardList,
+  Download,
+  ExternalLink,
+  FileText,
+  Loader2,
+  Paperclip,
+  Video,
+  FolderOpen,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
+import { Button, Tabs } from "@/components/ui";
+import { ErrorState } from "@/components/common/AsyncStates";
+import Pagination from "@/components/common/Pagination";
+import ReadOnlyAssignmentList from "@/features/coordinator/components/ReadOnlyAssignmentList";
+import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import { materialsApi } from "@/features/materials/api/materialsApi";
+import {
+  MaterialTypeBadge,
+  MaterialTypeIcon,
+} from "@/features/materials/components/MaterialTable";
+import {
+  downloadMaterial,
+  materialDownloadName,
+} from "@/features/materials/utils/downloadMaterial";
+import { useApiResource } from "@/shared/hooks/useApiResource";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import type { Session } from "@/features/sessions/types";
+import type { Material, SessionMaterial } from "@/features/materials/types";
+import type { FeedbackMessage } from "@/shared/types/api";
+
+export function formatFileSize(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function accessMaterial(material: Material): Promise<void> {
+  if (material.fileType !== "Link") {
+    const result = await materialsApi.download(material.id);
+    await downloadMaterial(
+      result.url,
+      materialDownloadName(material.title, material.fileType),
+    );
+    return;
+  }
+
+  // Reserve the tab in the click event so async authorization is not blocked as a popup.
+  const tab = window.open("about:blank", "_blank");
+  if (!tab) throw new Error("Allow pop-ups to open this material.");
+  tab.opener = null;
+  try {
+    const result = await materialsApi.access(material.id);
+    const url = new URL(result.url);
+    if (url.protocol !== "https:" && url.protocol !== "http:")
+      throw new Error("The material link is unavailable.");
+    tab.location.href = url.href;
+  } catch (error) {
+    tab.close();
+    throw error;
+  }
+}
+
+interface SessionMaterialsListProps {
+  sessionId: number;
+  onFeedback: (msg: FeedbackMessage) => void;
+}
+
+export function SessionMaterialsList({
+  sessionId,
+  onFeedback,
+}: SessionMaterialsListProps) {
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+
+  const materialsResource = useApiResource(
+    (signal) => sessionsApi.materials(sessionId, { signal }),
+    [sessionId],
+    {
+      queryKey: ["sessions", sessionId, "materials"],
+    },
+  );
+
+  const handleDownload = async (material: Material) => {
+    try {
+      setDownloadingId(material.id);
+      await accessMaterial(material);
+    } catch (error) {
+      onFeedback({
+        tone: "danger",
+        text: normalizeApiError(error).message,
+      });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  if (materialsResource.loading) {
+    return (
+      <div className="flex items-center justify-center py-6 text-xs text-ink-muted">
+        <Loader2 size={16} className="animate-spin mr-2" />
+        Loading materials…
+      </div>
+    );
+  }
+
+  if (materialsResource.error) {
+    return (
+      <ErrorState
+        error={materialsResource.error}
+        onRetry={materialsResource.reload}
+      />
+    );
+  }
+
+  const items = materialsResource.data || [];
+
+  if (items.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-surface-muted/30 py-6 text-center">
+        <FileText size={20} className="text-ink-muted/50 mb-1.5" />
+        <p className="text-[12px] font-medium text-ink-muted">
+          No materials attached to this session.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {items.map((item: SessionMaterial) => {
+        const mat = item.material;
+        const isDownloading = downloadingId === mat.id;
+        const isLink = mat.fileType === "Link";
+
+        return (
+          <div
+            key={mat.id}
+            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-xs hover:border-brand-200 transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <MaterialTypeIcon type={mat.fileType} />
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-ink-dark truncate">
+                  {mat.title}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-ink-muted">
+                  <MaterialTypeBadge type={mat.fileType} />
+                  <span>{mat.skillAreaName}</span>
+                  {!isLink && mat.fileSize && (
+                    <span>· {formatFileSize(mat.fileSize)}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isDownloading}
+                icon={
+                  isDownloading ? Loader2 : isLink ? ExternalLink : Download
+                }
+                onClick={() => handleDownload(mat)}
+              >
+                {isDownloading ? "Downloading…" : isLink ? "Open" : "Download"}
+              </Button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface SessionAssignmentsListProps {
+  sessionId: number;
+  classId: number;
+  onFeedback: (msg: FeedbackMessage) => void;
+}
+
+export function SessionAssignmentsList(props: SessionAssignmentsListProps) {
+  return <ReadOnlyAssignmentList {...props} />;
+}
+
+interface SessionAcademicDetailsProps {
+  session: Session;
+  classId: number;
+  onFeedback: (msg: FeedbackMessage) => void;
+}
+
+export function SessionAcademicDetails({
+  session,
+  classId,
+  onFeedback,
+}: SessionAcademicDetailsProps) {
+  return (
+    <div className="mt-3 rounded-2xl border border-line/80 bg-surface-muted/30 p-4 space-y-4">
+      <p className="text-xs text-ink-muted">
+        Read-only teaching content · maintained by the mentor. Class-wide
+        resources are listed separately in the resource bank.
+      </p>
+      {/* Session Notes / Topic / Recording Bar */}
+      {(session.notes || session.recordingLink) && (
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border border-line bg-white p-3 text-[12px]">
+          {session.notes && (
+            <div className="text-ink-muted min-w-0">
+              <strong className="font-semibold text-ink-dark">
+                Mentor notes:{" "}
+              </strong>
+              <span>{session.notes}</span>
+            </div>
+          )}
+          {session.recordingLink && (
+            <a
+              href={session.recordingLink}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-brand-700 hover:underline"
+            >
+              <Video size={14} /> Class recording <ExternalLink size={12} />
+            </a>
+          )}
+        </div>
+      )}
+
+      {/* Academic Resources Grid */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Materials Column */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs font-bold text-ink-dark">
+            <span className="flex items-center gap-1.5">
+              <Paperclip size={14} className="text-brand-600" />
+              Session Materials
+            </span>
+          </div>
+          <SessionMaterialsList
+            sessionId={session.id}
+            onFeedback={onFeedback}
+          />
+        </div>
+
+        {/* Assignments Column */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs font-bold text-ink-dark">
+            <span className="flex items-center gap-1.5">
+              <ClipboardList size={14} className="text-amber-600" />
+              Linked Assignments
+            </span>
+          </div>
+          <SessionAssignmentsList
+            sessionId={session.id}
+            classId={classId}
+            onFeedback={onFeedback}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ClassResourceBankProps {
+  classId: number;
+  onFeedback: (msg: FeedbackMessage) => void;
+}
+
+function ClassMaterials({ classId, onFeedback }: ClassResourceBankProps) {
+  const [page, setPage] = useState(1);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const resource = useApiResource(
+    (signal) =>
+      materialsApi.list(
+        classId,
+        { pageNumber: page, pageSize: DEFAULT_PAGE_SIZE, unassignedOnly: true },
+        { signal },
+      ),
+    [classId, page],
+    { queryKey: ["materials", "class-unassigned", classId, page] },
+  );
+  const open = async (material: Material) => {
+    setDownloadingId(material.id);
+    try {
+      await accessMaterial(material);
+    } catch (error) {
+      onFeedback({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+  if (resource.loading)
+    return (
+      <p role="status" className="py-4 text-xs text-ink-muted">
+        Loading class materials…
+      </p>
+    );
+  if (resource.error)
+    return <ErrorState error={resource.error} onRetry={resource.reload} />;
+  const data = resource.data;
+  return (
+    <section aria-label="Class-wide materials" className="space-y-3">
+      <p className="text-xs text-ink-muted">
+        {data?.totalCount ?? 0} materials not linked to a session.
+      </p>
+      {data?.items.length ? (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {data.items.map((material) => (
+            <div
+              key={material.id}
+              className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-line bg-white p-3"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <MaterialTypeIcon type={material.fileType} />
+                <div className="min-w-0">
+                  <div
+                    className="truncate text-[13px] font-semibold text-ink-dark"
+                    title={material.title}
+                  >
+                    {material.title}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
+                    <MaterialTypeBadge type={material.fileType} />
+                    <span>{material.skillAreaName}</span>
+                  </div>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={downloadingId !== null}
+                icon={
+                  downloadingId === material.id
+                    ? Loader2
+                    : material.fileType === "Link"
+                      ? ExternalLink
+                      : Download
+                }
+                onClick={() => void open(material)}
+              >
+                {downloadingId === material.id
+                  ? "…"
+                  : material.fileType === "Link"
+                    ? "Open"
+                    : "Download"}
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="py-5 text-center text-xs text-ink-muted">
+          No general class materials uploaded.
+        </p>
+      )}
+      <Pagination
+        page={page}
+        totalPages={data?.totalPages}
+        totalCount={data?.totalCount}
+        pageSize={DEFAULT_PAGE_SIZE}
+        onChange={setPage}
+        disabled={resource.refreshing}
+        hideOnSinglePage
+      />
+    </section>
+  );
+}
+
+function ResourceBank({ classId, onFeedback }: ClassResourceBankProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"materials" | "assignments">(
+    "materials",
+  );
+  return (
+    <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-xs">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen(!isOpen)}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-muted/40 sm:px-5"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <FolderOpen size={18} className="shrink-0 text-brand-700" />
+          <div>
+            <div className="text-[13px] font-bold text-brand-950">
+              General Class Resource Bank
+            </div>
+            <p className="text-[11px] text-ink-muted">
+              Class-wide materials and assignments · not linked to a session
+            </p>
+          </div>
+        </div>
+        <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-brand-700">
+          {isOpen ? "Collapse" : "Explore"}
+          {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </span>
+      </button>
+      {isOpen && (
+        <div className="space-y-4 border-t border-line bg-surface-muted/20 p-4 sm:p-5">
+          <Tabs
+            label="Class-wide resources"
+            items={[
+              { key: "materials", label: "Class materials" },
+              { key: "assignments", label: "Class-wide assignments" },
+            ]}
+            active={activeTab}
+            onChange={(value) =>
+              setActiveTab(value as "materials" | "assignments")
+            }
+          />
+          {activeTab === "materials" ? (
+            <ClassMaterials classId={classId} onFeedback={onFeedback} />
+          ) : (
+            <ReadOnlyAssignmentList classId={classId} onFeedback={onFeedback} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ClassResourceBank(props: ClassResourceBankProps) {
+  return <ResourceBank key={props.classId} {...props} />;
+}

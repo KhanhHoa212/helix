@@ -5,13 +5,14 @@ import { Button, Field, InlineNotice, Modal, Toast } from "@/components/ui";
 import Breadcrumbs, {
   type BreadcrumbItem,
 } from "@/components/common/Breadcrumbs";
-import ConfirmDialog from "@/components/common/ConfirmDialog";
+import CancelSessionDialog from "@/features/sessions/components/CancelSessionDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import type { Session, SessionOptions } from "@/features/sessions/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { useQueryClient } from "@tanstack/react-query";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { dayjs } from "@/shared/utils/date";
 
 type PortalRole = "Admin" | "Coordinator" | "Mentor" | "Student";
 
@@ -231,7 +232,10 @@ function SessionCard({
       : session.status === "Cancelled"
         ? "absent"
         : "upcoming";
-  const editable = role === "Coordinator" && session.status === "Upcoming";
+  const editable =
+    role === "Coordinator" &&
+    session.status === "Upcoming" &&
+    dayjs(`${session.sessionDate}T${session.startTime}+07:00`).isAfter(dayjs());
   const clickable = editable || Boolean(onSelect);
   const statusLabel =
     session.status === "Done"
@@ -513,6 +517,13 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   };
 
   const openEdit = (session: Session) => {
+    if (
+      session.status !== "Upcoming" ||
+      !dayjs(`${session.sessionDate}T${session.startTime}+07:00`).isAfter(
+        dayjs(),
+      )
+    )
+      return;
     setEditing(session);
     setForm({
       classId: String(session.classId),
@@ -578,11 +589,11 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     }
   };
 
-  const cancelSession = async () => {
+  const cancelSession = async (reason: string) => {
     if (!cancelling || busy) return;
     setBusy(true);
     try {
-      await sessionsApi.cancel(cancelling.id, cancelling.updatedAt);
+      await sessionsApi.cancel(cancelling.id, cancelling.updatedAt, reason);
       setCancelling(null);
       setFeedback({ tone: "success", text: "Session cancelled." });
       resource.reload();
@@ -1268,11 +1279,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         </div>
       </Modal>
 
-      <ConfirmDialog
+      <CancelSessionDialog
+        key={cancelling?.id ?? "no-cancellation"}
         open={Boolean(cancelling)}
-        title="Cancel session?"
-        description="The session will remain in history with a cancelled status."
-        confirmLabel="Cancel session"
         busy={busy}
         error={feedback?.tone === "danger" ? feedback.text : null}
         onCancel={() => setCancelling(null)}

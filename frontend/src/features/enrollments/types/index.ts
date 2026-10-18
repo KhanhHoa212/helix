@@ -1,5 +1,27 @@
 import type { UserStatus } from "@/features/auth/types";
 
+export interface TransferTarget {
+  id: number;
+  name: string;
+  mentorName: string | null;
+  capacity: number;
+  activeEnrollmentsCount: number;
+  startDate: string | null;
+  endDate: string | null;
+  schedulePattern: string | null;
+  scheduleSlots:
+    | { dayOfWeek: string; startTime: string; endTime: string }[]
+    | null;
+}
+
+export interface TransferTargetsParams {
+  sourceClassId: number;
+  studentId: number;
+  search?: string;
+  pageNumber: number;
+  pageSize: number;
+}
+
 export type EnrollmentStatus = "Active" | "Transferred" | "Dropped";
 
 export interface ClassEnrollment {
@@ -16,6 +38,16 @@ export interface ClassEnrollment {
   unenrolledAt?: string | null;
   transferredToClassId?: number | null;
   transferredToClassName?: string | null;
+  attendedSessionsCount?: number;
+  totalRecordedSessionsCount?: number;
+  submittedAssignmentsCount?: number;
+  totalClassAssignmentsCount?: number;
+  averageScore?: number | null;
+  unrecordedSessionsCount?: number;
+  legacyAttendanceRecordsCount?: number;
+  missingAssignmentsCount?: number;
+  upcomingAssignmentsCount?: number;
+  returnedAssignmentsCount?: number;
 }
 
 export interface BatchEnrollmentResult {

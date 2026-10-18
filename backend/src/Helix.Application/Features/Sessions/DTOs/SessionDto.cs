@@ -17,4 +17,6 @@ public record SessionDto(
     string? Notes,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? Title = null);
+    string? Title = null,
+    int MaterialsCount = 0,
+    int AssignmentsCount = 0);

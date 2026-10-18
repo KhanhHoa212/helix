@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import CancelSessionDialog from "@/features/sessions/components/CancelSessionDialog";
 import Pagination from "@/components/common/Pagination";
 import Breadcrumbs from "@/components/common/Breadcrumbs";
 import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
@@ -274,13 +275,14 @@ export default function ClassDetailPage() {
       setBusy(false);
     }
   };
-  const cancelSession = async () => {
+  const cancelSession = async (reason: string) => {
     if (!cancellingSession || busy) return;
     setBusy(true);
     try {
       await sessionsApi.cancel(
         cancellingSession.id,
         cancellingSession.updatedAt,
+        reason,
       );
       setCancellingSession(null);
       setFeedback({ tone: "success", text: "Session cancelled." });
@@ -802,11 +804,10 @@ export default function ClassDetailPage() {
           </div>
         </div>
       </Modal>
-      <ConfirmDialog
+      <CancelSessionDialog
+        key={cancellingSession?.id ?? "no-cancellation"}
         open={Boolean(cancellingSession)}
-        title="Cancel session?"
-        description="The session will remain in class history with a cancelled status."
-        confirmLabel="Cancel session"
+        error={feedback?.tone === "danger" ? feedback.text : null}
         busy={busy}
         onCancel={() => setCancellingSession(null)}
         onConfirm={cancelSession}
@@ -861,6 +862,7 @@ export default function ClassDetailPage() {
           open
           classId={classDetail.id}
           className={classDetail.name}
+          expectedClassUpdatedAt={classDetail.updatedAt}
           startDate={classDetail.startDate}
           endDate={classDetail.endDate}
           scheduleSlots={classDetail.scheduleSlots}

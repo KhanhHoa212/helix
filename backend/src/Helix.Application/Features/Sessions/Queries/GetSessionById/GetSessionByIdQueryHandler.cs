@@ -52,7 +52,9 @@ public class GetSessionByIdQueryHandler : IRequestHandler<GetSessionByIdQuery, S
                     item.Notes,
                     item.CreatedAt,
                     item.UpdatedAt,
-                    item.Title),
+                    item.Title,
+                    item.SessionMaterials.Count,
+                    item.Assignments.Count(a => actor.Role != UserRole.Student || a.Status != AssignmentStatus.Draft)),
                 item.MentorId
             })
             .SingleOrDefaultAsync(cancellationToken);

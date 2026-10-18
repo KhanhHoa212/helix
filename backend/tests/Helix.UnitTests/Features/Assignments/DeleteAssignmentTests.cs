@@ -88,6 +88,9 @@ public class DeleteAssignmentTests
         var jobs = MockDbSetFactory.Create(new List<AssignmentFileDeletion> { job });
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(x => x.AssignmentFileDeletions).Returns(jobs.Object);
+        context.Setup(x => x.ClaimAssignmentFileDeletionsAsync(It.IsAny<int>(), It.IsAny<TimeSpan>(),
+                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<AssignmentFileDeletion> { job });
         var storage = new Mock<IFileStorageService>();
         storage.Setup(x => x.DeleteFileAsync(job.StorageKey, It.IsAny<CancellationToken>())).ReturnsAsync(success);
         await new ProcessAssignmentFileDeletionsCommandHandler(context.Object, storage.Object,
@@ -95,6 +98,21 @@ public class DeleteAssignmentTests
         jobs.Verify(x => x.Remove(job), success ? Times.Once() : Times.Never());
         if (!success) Assert.True(job.RetryAt > DateTimeOffset.UtcNow);
         context.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Cleanup_WhenNothingClaimed_DoesNotTouchStorageOrSave()
+    {
+        // Another instance won the batch; the loser must not delete or persist anything.
+        var context = new Mock<IApplicationDbContext>();
+        context.Setup(x => x.ClaimAssignmentFileDeletionsAsync(It.IsAny<int>(), It.IsAny<TimeSpan>(),
+                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<AssignmentFileDeletion>());
+        var storage = new Mock<IFileStorageService>();
+        await new ProcessAssignmentFileDeletionsCommandHandler(context.Object, storage.Object,
+            NullLogger<ProcessAssignmentFileDeletionsCommandHandler>.Instance).Handle(new(), default);
+        storage.Verify(x => x.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        context.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private static TestFixture Fixture(AssignmentStatus status = AssignmentStatus.Draft)

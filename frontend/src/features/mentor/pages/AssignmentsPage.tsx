@@ -1,38 +1,33 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useMemo, useEffect } from "react";
 import { toDateTimeInput } from "@/shared/utils/dateTimeInput";
 import { useNavigate } from "react-router-dom";
 import {
-  FilePlus2,
-  ArrowRight,
+  Plus,
   BookOpen,
-  Users,
-  Target,
-  CalendarClock,
   SlidersHorizontal,
-  ArrowLeft,
-  Paperclip,
-  Pencil,
-  Play,
-  RotateCcw,
-  Square,
   Trash2,
+  Copy,
+  Search,
+  X,
   FileText,
+  FileDown,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 import {
   Button,
   Field,
   Modal,
-  PageHeader,
-  Section,
-  StatusBadge,
   Toast,
   UploadZone,
-  filterControlClassName,
+  fieldControlClassName,
 } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { exercisesApi } from "@/features/exercises/api/exercisesApi";
 import {
   pageCount,
   pageItems,
@@ -42,12 +37,14 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type {
   Assignment,
-  AssignmentAttachment,
   AssignmentInput,
   AssignmentListParams,
   AssignmentStatus,
 } from "@/features/assignments/types";
 import type { FeedbackMessage } from "@/shared/types/api";
+import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
+import { AssignmentCard } from "@/features/mentor/components/AssignmentCard";
+import AssignmentFilesModal from "@/features/mentor/components/AssignmentFilesModal";
 
 interface AssignmentForm {
   classId: string;
@@ -62,6 +59,7 @@ interface AssignmentForm {
   maxResubmissionCount: string;
   maxSubmissionFiles: string;
 }
+
 const blank: AssignmentForm = {
   classId: "",
   title: "",
@@ -75,53 +73,120 @@ const blank: AssignmentForm = {
   maxResubmissionCount: "0",
   maxSubmissionFiles: "1",
 };
+
+// Default deadline: 7 days from now at 23:59
+function getDefaultDeadline(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 7);
+  d.setHours(23, 59, 0, 0);
+  return toDateTimeInput(d.toISOString());
+}
+
 export default function AssignmentsPage() {
   const navigate = useNavigate();
-  const [filters, setFilters] = useState<
-    AssignmentListParams & {
-      status: AssignmentStatus | "";
-    }
-  >({
-    status: "",
-    pageNumber: 1,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
-  const [editing, setEditing] = useState<Assignment | "new" | null>(null);
-  const [form, setForm] = useState<AssignmentForm>(blank);
-  const [creationMode, setCreationMode] = useState<"online" | "files">(
-    "online",
+
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<AssignmentStatus | "">("");
+  const [pageNumber, setPageNumber] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  // Debounce search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const filters = useMemo<AssignmentListParams>(
+    () => ({
+      search: debouncedSearch.trim() || undefined,
+      status: statusFilter || undefined,
+      pageNumber,
+      pageSize,
+    }),
+    [debouncedSearch, statusFilter, pageNumber, pageSize],
   );
+
+  const [editing, setEditing] = useState<Assignment | "new" | null>(null);
+  const [reuse, setReuse] = useState<Assignment | "pick" | null>(null);
+  const [attachmentFor, setAttachmentFor] = useState<Assignment | null>(null);
+  const [form, setForm] = useState<AssignmentForm>(blank);
+  const [selectedExerciseFile, setSelectedExerciseFile] = useState<File | null>(
+    null,
+  );
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [formError, setFormError] = useState("");
   const formElement = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
+
+  interface FileProcessingState {
+    status: "idle" | "uploading" | "processing" | "review" | "error";
+    progress: number;
+    questionCount: number;
+    error?: string;
+  }
+
+  const [fileProcessing, setFileProcessing] = useState<FileProcessingState>({
+    status: "idle",
+    progress: 0,
+    questionCount: 0,
+  });
+  const autoCreatedAssignmentRef = useRef<Assignment | null>(null);
+  const pollingTimerRef = useRef<number | null>(null);
+  const importing = useRef(false);
+  const pollGeneration = useRef(0);
+
+  // Clear polling interval when component unmounts
+  useEffect(() => {
+    return () => {
+      // This is a request-generation counter, not a DOM ref captured by the effect.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      pollGeneration.current++;
+      if (pollingTimerRef.current) {
+        window.clearInterval(pollingTimerRef.current);
+      }
+    };
+  }, []);
+
   const [transition, setTransition] = useState<{
     item: Assignment;
     action: "open" | "close" | "reopen";
   } | null>(null);
   const [newDeadline, setNewDeadline] = useState("");
-  const [attachmentFor, setAttachmentFor] = useState<Assignment | null>(null);
-  const [attachment, setAttachment] = useState<File | null>(null);
-  const [removingAttachment, setRemovingAttachment] =
-    useState<AssignmentAttachment | null>(null);
+
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<Assignment | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const deletingNow = useRef(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+
   const resource = useApiResource(
     (signal) => assignmentsApi.list(filters, { signal }),
-    [filters.status, filters.pageNumber, filters.pageSize],
+    [filters.status, filters.search, filters.pageNumber, filters.pageSize],
   );
+
   const options = useApiResource(
     (signal) => assignmentsApi.options({ signal }),
     [],
   );
+
   const isNew = editing === "new";
+
+  // Pre-select defaults when creating new
   const classId =
     form.classId ||
-    (isNew && options.data?.classes.length === 1
+    (isNew && options.data?.classes.length
       ? String(options.data.classes[0].id)
       : "");
+
+  const skillAreaId =
+    form.skillAreaId ||
+    (isNew && options.data?.skillAreas.length
+      ? String(options.data.skillAreas[0].id)
+      : "");
+
   const optionsBlocked =
     options.loading ||
     options.refreshing ||
@@ -129,65 +194,366 @@ export default function AssignmentsPage() {
     !options.data ||
     (isNew &&
       (!options.data.classes.length || !options.data.skillAreas.length));
-  if (resource.data && (filters.pageNumber ?? 1) > pageCount(resource.data))
-    setFilters((current) => ({
-      ...current,
-      pageNumber: pageCount(resource.data),
-    }));
-  const attachments = useApiResource(
-    (signal) =>
-      attachmentFor
-        ? assignmentsApi.attachments(attachmentFor.id, { signal })
-        : Promise.resolve([]),
-    [attachmentFor?.id],
-  );
+
+  if (resource.data && (filters.pageNumber ?? 1) > pageCount(resource.data)) {
+    setPageNumber(pageCount(resource.data) || 1);
+  }
+
   const openForm = (item?: Assignment) => {
-    setCreationMode("online");
+    pollGeneration.current++;
+    if (pollingTimerRef.current) {
+      window.clearInterval(pollingTimerRef.current);
+      pollingTimerRef.current = null;
+    }
+    autoCreatedAssignmentRef.current = null;
     setFormError("");
+    setSelectedExerciseFile(null);
+    setFileProcessing({ status: "idle", progress: 0, questionCount: 0 });
     setEditing(item ?? "new");
-    setForm(
-      item
-        ? {
-            classId: String(item.classId),
-            title: item.title,
-            instructions: item.instructions || "",
-            skillAreaId: String(item.skillAreaId),
-            deadline: toDateTimeInput(item.deadline),
-            maxScore: String(item.maxScore),
-            allowLateSubmission: item.allowLateSubmission,
-            latePenaltyPercent: String(item.latePenaltyPercent),
-            allowResubmission: item.allowResubmission,
-            maxResubmissionCount: String(item.maxResubmissionCount),
-            maxSubmissionFiles: String(item.maxSubmissionFiles),
-          }
-        : blank,
-    );
+    if (item) {
+      setForm({
+        classId: String(item.classId),
+        title: item.title,
+        instructions: item.instructions || "",
+        skillAreaId: String(item.skillAreaId),
+        deadline: toDateTimeInput(item.deadline),
+        maxScore: String(item.maxScore),
+        allowLateSubmission: item.allowLateSubmission,
+        latePenaltyPercent: String(item.latePenaltyPercent),
+        allowResubmission: item.allowResubmission,
+        maxResubmissionCount: String(item.maxResubmissionCount),
+        maxSubmissionFiles: String(item.maxSubmissionFiles),
+      });
+      setShowAdvanced(
+        Boolean(
+          item.instructions ||
+            item.allowResubmission ||
+            item.maxScore !== 10 ||
+            item.maxSubmissionFiles !== 1,
+        ),
+      );
+    } else {
+      const firstClass = options.data?.classes[0]
+        ? String(options.data.classes[0].id)
+        : "";
+      const firstSkill = options.data?.skillAreas[0]
+        ? String(options.data.skillAreas[0].id)
+        : "";
+      setForm({
+        ...blank,
+        classId: firstClass,
+        skillAreaId: firstSkill,
+        deadline: getDefaultDeadline(),
+      });
+      setShowAdvanced(false);
+    }
     setFeedback(null);
   };
+
+  const closeModal = async () => {
+    if (busy || importing.current || saving.current) return;
+    pollGeneration.current++;
+    if (pollingTimerRef.current) {
+      window.clearInterval(pollingTimerRef.current);
+      pollingTimerRef.current = null;
+    }
+
+    if (autoCreatedAssignmentRef.current) {
+      const draftToDelete = autoCreatedAssignmentRef.current;
+      setBusy(true);
+      try {
+        await assignmentsApi.delete(draftToDelete.id, draftToDelete.updatedAt);
+        autoCreatedAssignmentRef.current = null;
+      } catch (error) {
+        setFormError(
+          `The draft could not be removed. Your work is preserved. ${normalizeApiError(error).message}`,
+        );
+        return;
+      } finally {
+        setBusy(false);
+      }
+      resource.reload();
+    }
+
+    setEditing(null);
+    setSelectedExerciseFile(null);
+    setFileProcessing({ status: "idle", progress: 0, questionCount: 0 });
+  };
+
+  const startBackgroundImport = async (file: File, autoTitle: string) => {
+    if (importing.current || saving.current) return;
+    importing.current = true;
+    setBusy(true);
+    const generation = ++pollGeneration.current;
+    setFileProcessing({ status: "uploading", progress: 10, questionCount: 0 });
+    setFormError("");
+
+    try {
+      let targetAssignment: Assignment | null = null;
+
+      if (autoCreatedAssignmentRef.current) {
+        targetAssignment = autoCreatedAssignmentRef.current;
+      } else if (editing && editing !== "new") {
+        targetAssignment = editing;
+      } else {
+        const effectiveClassId =
+          classId ||
+          (options.data?.classes[0] ? String(options.data.classes[0].id) : "");
+        const effectiveSkillAreaId =
+          skillAreaId ||
+          (options.data?.skillAreas[0]
+            ? String(options.data.skillAreas[0].id)
+            : "");
+        const effectiveDeadline = form.deadline
+          ? new Date(form.deadline).toISOString()
+          : new Date(Date.now() + 7 * 86400000).toISOString();
+
+        if (!effectiveClassId || !effectiveSkillAreaId) {
+          setFileProcessing({
+            status: "error",
+            progress: 0,
+            questionCount: 0,
+            error:
+              "Please wait for classes to load, or select a class and skill area.",
+          });
+          return;
+        }
+
+        const draftInput: AssignmentInput = {
+          ...form,
+          title: form.title.trim() || autoTitle || "Untitled Exercise",
+          classId: Number(effectiveClassId),
+          skillAreaId: Number(effectiveSkillAreaId),
+          deadline: effectiveDeadline,
+          maxScore: Number(form.maxScore || "10"),
+          latePenaltyPercent: 0,
+          allowLateSubmission: false,
+          allowResubmission: form.allowResubmission,
+          maxResubmissionCount: Number(form.maxResubmissionCount || "0"),
+          maxSubmissionFiles: Number(form.maxSubmissionFiles || "1"),
+          instructions: form.instructions || null,
+        };
+
+        const created = await assignmentsApi.create(draftInput);
+        autoCreatedAssignmentRef.current = created;
+        targetAssignment = created;
+      }
+
+      // Replacements require the exercise version, not its parent's timestamp.
+      const currentReview = await exercisesApi.review(targetAssignment.id);
+      // Immediately upload the file to start conversion
+      const uploadResult = await exercisesApi.import(
+        targetAssignment.id,
+        file,
+        (percent) => {
+          setFileProcessing((prev) => ({
+            ...prev,
+            status: percent < 100 ? "uploading" : "processing",
+            progress: percent,
+          }));
+        },
+        currentReview.updatedAt ?? undefined,
+      );
+
+      // Keep target assignment updated with fresh timestamp returned from import
+      if (uploadResult?.updatedAt) {
+        if (autoCreatedAssignmentRef.current) {
+          autoCreatedAssignmentRef.current = {
+            ...autoCreatedAssignmentRef.current,
+            updatedAt: uploadResult.updatedAt,
+          };
+        }
+        setEditing((prev) =>
+          prev && prev !== "new"
+            ? { ...prev, updatedAt: uploadResult.updatedAt }
+            : prev,
+        );
+      }
+
+      // Upload finished, queued/processing in background!
+      setFileProcessing({
+        status: "processing",
+        progress: 100,
+        questionCount: 0,
+      });
+
+      // Poll review endpoint every 1.5s until questions ready
+      const targetId = targetAssignment.id;
+      if (pollingTimerRef.current) {
+        window.clearInterval(pollingTimerRef.current);
+      }
+
+      let attempts = 0;
+      const poll = async () => {
+        if (generation !== pollGeneration.current) return;
+        attempts++;
+        if (attempts > 40) {
+          pollingTimerRef.current = null;
+          setFileProcessing({
+            status: "error",
+            progress: 100,
+            questionCount: 0,
+            error:
+              "Conversion is taking longer than expected. Save the draft to continue monitoring it in the editor.",
+          });
+          return;
+        }
+
+        try {
+          const review = await exercisesApi.review(targetId);
+          if (generation !== pollGeneration.current) return;
+          if (review.status === "review" || review.status === "approved") {
+            if (pollingTimerRef.current) {
+              window.clearInterval(pollingTimerRef.current);
+              pollingTimerRef.current = null;
+            }
+            const count = review.draft?.questions?.length ?? 0;
+            setFileProcessing({
+              status: "review",
+              progress: 100,
+              questionCount: count,
+            });
+            return;
+          } else if (review.status === "failed") {
+            if (pollingTimerRef.current) {
+              window.clearInterval(pollingTimerRef.current);
+              pollingTimerRef.current = null;
+            }
+            setFileProcessing({
+              status: "error",
+              progress: 100,
+              questionCount: 0,
+              error: review.failure || "Processing failed.",
+            });
+            return;
+          }
+        } catch {
+          // Retry transient errors serially; the bounded timeout above remains visible.
+        }
+        if (generation === pollGeneration.current)
+          pollingTimerRef.current = window.setTimeout(() => void poll(), 1500);
+      };
+      pollingTimerRef.current = window.setTimeout(() => void poll(), 1500);
+    } catch (err) {
+      setFileProcessing({
+        status: "error",
+        progress: 0,
+        questionCount: 0,
+        error: normalizeApiError(err).message,
+      });
+    } finally {
+      importing.current = false;
+      setBusy(false);
+    }
+  };
+
+  const handleFileSelect = (file: File | null) => {
+    if (importing.current || saving.current || busy) return;
+    if (!file) {
+      // Removing the selection must also remove its automatically created server draft.
+      if (autoCreatedAssignmentRef.current) {
+        const draft = autoCreatedAssignmentRef.current;
+        setBusy(true);
+        void assignmentsApi
+          .delete(draft.id, draft.updatedAt)
+          .then(() => {
+            autoCreatedAssignmentRef.current = null;
+            pollGeneration.current++;
+            if (pollingTimerRef.current)
+              window.clearTimeout(pollingTimerRef.current);
+            setSelectedExerciseFile(null);
+            setFileProcessing({
+              status: "idle",
+              progress: 0,
+              questionCount: 0,
+            });
+            resource.reload();
+          })
+          .catch((error: unknown) => {
+            setFormError(
+              `The file could not be removed. ${normalizeApiError(error).message}`,
+            );
+          })
+          .finally(() => setBusy(false));
+        return;
+      }
+      pollGeneration.current++;
+      if (pollingTimerRef.current) {
+        window.clearInterval(pollingTimerRef.current);
+        pollingTimerRef.current = null;
+      }
+      setSelectedExerciseFile(null);
+      setFileProcessing({ status: "idle", progress: 0, questionCount: 0 });
+      return;
+    }
+
+    if (
+      !/\.(docx|doc|pdf)$/i.test(file.name) ||
+      file.size > 50 * 1024 * 1024 ||
+      file.size === 0
+    ) {
+      setFormError(
+        "Choose a nonempty Word (.docx, .doc) or PDF file up to 50 MB.",
+      );
+      return;
+    }
+
+    setSelectedExerciseFile(file);
+    const nameWithoutExt = file.name.replace(/\.[^/.]+$/, "");
+    if (!form.title.trim()) {
+      setForm((prev) => ({ ...prev, title: nameWithoutExt }));
+    }
+
+    void startBackgroundImport(file, nameWithoutExt);
+  };
+
   const save = async () => {
     if (
       optionsBlocked ||
+      importing.current ||
       saving.current ||
       !formElement.current?.reportValidity()
     )
       return;
-    if (!form.title.trim()) {
-      setFormError("Enter a title that is not only spaces.");
+
+    const trimmedTitle = form.title.trim();
+    if (!trimmedTitle) {
+      setFormError("Please enter an assignment title.");
       return;
     }
-    if (busy || !classId || !form.skillAreaId || !form.deadline) return;
+
+    const effectiveClassId = classId;
+    const effectiveSkillAreaId = skillAreaId;
+
+    if (!effectiveClassId) {
+      setFormError("Please select a class for this assignment.");
+      return;
+    }
+
+    if (!effectiveSkillAreaId) {
+      setFormError("Please select a skill area.");
+      return;
+    }
+
+    if (!form.deadline) {
+      setFormError("Please select a deadline.");
+      return;
+    }
+
     saving.current = true;
     setBusy(true);
     setFormError("");
+
     try {
       const input: AssignmentInput = {
         ...form,
-        classId: Number(classId),
-        skillAreaId: Number(form.skillAreaId),
-        maxScore: Number(form.maxScore),
-        latePenaltyPercent: Number(form.latePenaltyPercent),
-        maxResubmissionCount: Number(form.maxResubmissionCount),
-        maxSubmissionFiles: Number(form.maxSubmissionFiles),
+        title: trimmedTitle,
+        classId: Number(effectiveClassId),
+        skillAreaId: Number(effectiveSkillAreaId),
+        maxScore: Number(form.maxScore || "10"),
+        latePenaltyPercent: Number(form.latePenaltyPercent || "0"),
+        maxResubmissionCount: Number(form.maxResubmissionCount || "0"),
+        maxSubmissionFiles: Number(form.maxSubmissionFiles || "1"),
         deadline:
           editing &&
           editing !== "new" &&
@@ -196,41 +562,63 @@ export default function AssignmentsPage() {
             : new Date(form.deadline).toISOString(),
         instructions: form.instructions || null,
       };
-      if (editing !== "new" && editing?.id)
+
+      if (autoCreatedAssignmentRef.current) {
+        const draft = autoCreatedAssignmentRef.current;
+        await assignmentsApi.update(draft.id, {
+          ...input,
+          expectedUpdatedAt: draft.updatedAt,
+        });
+        autoCreatedAssignmentRef.current = null;
+        pollGeneration.current++;
+        if (pollingTimerRef.current)
+          window.clearTimeout(pollingTimerRef.current);
+
+        setEditing(null);
+        setSelectedExerciseFile(null);
+        setFileProcessing({ status: "idle", progress: 0, questionCount: 0 });
+        resource.reload();
+        navigate(`/mentor/assignments/${draft.id}/exercise`);
+        return;
+      } else if (editing !== "new" && editing?.id) {
         await assignmentsApi.update(editing.id, {
           ...input,
           expectedUpdatedAt: editing.updatedAt,
         });
-      else {
+        setEditing(null);
+        setSelectedExerciseFile(null);
+        setFileProcessing({ status: "idle", progress: 0, questionCount: 0 });
+        setFeedback({
+          tone: "success",
+          text: "Assignment details updated.",
+        });
+        resource.reload();
+      } else {
         const created = await assignmentsApi.create(input);
-        if (creationMode === "online") {
-          setEditing(null);
-          navigate(`/mentor/assignments/${created.id}/exercise`);
-          return;
-        }
+        setEditing(null);
+        setSelectedExerciseFile(null);
+        setFileProcessing({ status: "idle", progress: 0, questionCount: 0 });
+        resource.reload();
+        navigate(`/mentor/assignments/${created.id}/exercise`);
+        return;
       }
-      setEditing(null);
-      setFeedback({
-        tone: "success",
-        text:
-          editing !== "new" && editing?.id
-            ? "Assignment updated."
-            : "Assignment created as a draft.",
-      });
-      resource.reload();
     } catch (error) {
       const value = normalizeApiError(error);
       setFormError(
-        [value.message, ...Object.values(value.fieldErrors).flat()].join("\n"),
+        [value.message, ...Object.values(value.fieldErrors).flat()]
+          .filter(Boolean)
+          .join("\n"),
       );
     } finally {
       saving.current = false;
       setBusy(false);
     }
   };
+
   const applyTransition = async () => {
     if (!transition || busy || (transition.action === "reopen" && !newDeadline))
       return;
+
     setBusy(true);
     try {
       if (transition.action === "open")
@@ -249,14 +637,15 @@ export default function AssignmentsPage() {
           new Date(newDeadline).toISOString(),
           transition.item.updatedAt,
         );
+
       setFeedback({
         tone: "success",
         text:
           transition.action === "open"
-            ? "Assignment opened."
+            ? "Assignment published to class."
             : transition.action === "close"
               ? "Assignment closed."
-              : "Assignment reopened.",
+              : "Assignment reopened with new deadline.",
       });
       setTransition(null);
       resource.reload();
@@ -272,235 +661,224 @@ export default function AssignmentsPage() {
       setBusy(false);
     }
   };
-  const uploadAttachment = async () => {
-    if (!attachmentFor || !attachment || busy) return;
-    setBusy(true);
-    try {
-      await assignmentsApi.addAttachment(attachmentFor.id, attachment);
-      setAttachment(null);
-      setFeedback({ tone: "success", text: "Attachment uploaded." });
-      attachments.reload();
-    } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const deleteAttachment = async () => {
-    if (!attachmentFor || !removingAttachment || busy) return;
-    setBusy(true);
-    try {
-      await assignmentsApi.deleteAttachment(
-        attachmentFor.id,
-        removingAttachment.id,
-      );
-      setRemovingAttachment(null);
-      setFeedback({ tone: "success", text: "Attachment deleted." });
-      attachments.reload();
-    } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const assignmentActions = (row: Assignment) => (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 [&_button]:min-h-10">
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={Pencil}
-        disabled={row.status !== "Draft" || busy}
-        onClick={() => openForm(row)}
-      >
-        Edit details & deadline
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={Paperclip}
-        onClick={() => setAttachmentFor(row)}
-      >
-        Files
-      </Button>
-      {row.status === "Draft" ? (
-        <Button
-          size="sm"
-          icon={Play}
-          onClick={() => setTransition({ item: row, action: "open" })}
-        >
-          Publish to class
-        </Button>
-      ) : null}
-      {row.status === "Published" || row.status === "PastDue" ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={Square}
-          onClick={() => setTransition({ item: row, action: "close" })}
-        >
-          Close
-        </Button>
-      ) : null}
-      {row.status === "Closed" || row.status === "PastDue" ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={RotateCcw}
-          onClick={() => {
-            setTransition({ item: row, action: "reopen" });
-            setNewDeadline("");
-          }}
-        >
-          Reopen
-        </Button>
-      ) : null}
-      <span className="sm:ml-auto">
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={Trash2}
-          className="text-red-700 hover:bg-red-50 hover:text-red-800"
-          disabled={busy}
-          onClick={() => {
-            setDeleteError("");
-            setDeleting(row);
-          }}
-        >
-          Delete
-        </Button>
-      </span>
-    </div>
-  );
+
+  const assignmentsList: Assignment[] = pageItems(resource.data);
+  const totalCount = resource.data?.totalCount ?? assignmentsList.length;
+
   return (
-    <>
-      <PageHeader
-        title="Assignments"
-        actions={
-          <Button icon={FilePlus2} onClick={() => openForm()}>
-            Create assignment
-          </Button>
-        }
-      />
-      <Section>
-        <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
-          <select
-            className={filterControlClassName}
-            aria-label="Filter assignments by status"
-            value={filters.status}
-            onChange={(event) =>
-              setFilters((current) => ({
-                ...current,
-                status: event.target.value as AssignmentStatus | "",
-                pageNumber: 1,
-              }))
-            }
-          >
-            <option value="">All statuses</option>
-            {["Draft", "Published", "PastDue", "Closed"].map((status) => (
-              <option key={status}>{status}</option>
-            ))}
-          </select>
+    <div className="space-y-5">
+      {/* 1. Header with Class-Like Brand Blue Styling */}
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-1 border-b border-line/60">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight text-ink">
+              Assignments
+            </h1>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-800 border border-brand-200/70">
+              {totalCount} {totalCount === 1 ? "Assignment" : "Assignments"}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            Create, manage quizzes, homework tasks, and interactive exercises
+            for your classes.
+          </p>
         </div>
-        {resource.loading ? (
-          <SkeletonState />
-        ) : resource.error ? (
-          <ErrorState error={resource.error} onRetry={resource.reload} />
-        ) : (
-          <>
-            {pageItems(resource.data).length === 0 ? (
-              <div className="grid justify-items-center gap-3 py-12 text-center">
-                <FileText
-                  size={32}
-                  aria-hidden="true"
-                  className="text-ink-muted"
-                />
-                <h2 className="text-lg font-semibold">No assignments found</h2>
-                <p className="text-sm text-ink-muted">
-                  Create an assignment or change the filter.
-                </p>
-              </div>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setReuse("pick")}
+            className="inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-brand-800 bg-brand-50 hover:bg-brand-100 hover:border-brand-300 border border-brand-200/80 rounded-xl shadow-2xs transition-all"
+          >
+            <Copy className="h-3.5 w-3.5 text-brand-700" />
+            <span>Reuse assignment</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openForm()}
+            className="group/btn inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Create assignment</span>
+          </button>
+        </div>
+      </header>
+
+      {/* 2. Control Bar: Filter Tabs + Search Box */}
+      <div className="flex min-w-0 flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        {/* Status Filter Tabs */}
+        <div className="inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs">
+          {[
+            { id: "", label: "All" },
+            { id: "Draft", label: "Drafts" },
+            { id: "Published", label: "Published" },
+            { id: "PastDue", label: "Past Due" },
+            { id: "Closed", label: "Closed" },
+          ].map((tab) => {
+            const isSelected = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(tab.id as AssignmentStatus | "");
+                  setPageNumber(1);
+                }}
+                className={`min-h-8 shrink-0 whitespace-nowrap px-3 py-1 rounded-lg text-xs font-bold transition-all duration-150 ${
+                  isSelected
+                    ? "bg-white text-brand-900 shadow-xs border border-line/60"
+                    : "text-ink-muted hover:text-ink hover:bg-white/60"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Search Input */}
+        <div className="relative min-w-0 sm:w-72">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPageNumber(1);
+            }}
+            placeholder="Search by title..."
+            className="h-9 w-full pl-8 pr-8 text-xs rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all shadow-2xs"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setPageNumber(1);
+              }}
+              className="absolute inset-y-0 right-1 my-auto inline-flex h-7 w-7 items-center justify-center text-ink-muted hover:text-ink"
+              aria-label="Clear search"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Main Content: Full-Width Cards List */}
+      {resource.loading ? (
+        <SkeletonState />
+      ) : resource.error ? (
+        <ErrorState error={resource.error} onRetry={resource.reload} />
+      ) : assignmentsList.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-line bg-white p-12 text-center shadow-2xs">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 mb-3">
+            <BookOpen className="h-6 w-6" />
+          </div>
+          <h3 className="text-base font-bold text-ink">No assignments found</h3>
+          <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
+            {search || statusFilter
+              ? "No assignments match your current search query or filter selection."
+              : "No assignments have been created yet. Click below to create your first assignment."}
+          </p>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            {search || statusFilter ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("");
+                  setPageNumber(1);
+                }}
+              >
+                Reset filters
+              </Button>
             ) : (
-              <ul className="space-y-3" aria-label="Assignments">
-                {pageItems(resource.data).map((row) => (
-                  <li
-                    key={row.id}
-                    className="min-w-0 rounded-xl border border-line border-l-4 border-l-brand-600 bg-surface shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-brand-100 hover:shadow-md"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3 sm:px-4">
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
-                        <span className="hidden shrink-0 rounded-lg bg-brand-50 p-2.5 text-brand-700 sm:block">
-                          <FileText size={20} aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="min-w-0 break-words text-base font-semibold leading-6 text-ink">
-                              {row.title}
-                            </h2>
-                            <StatusBadge status={row.status || "Unknown"} />
-                          </div>
-                          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
-                            <span className="inline-flex items-center gap-2">
-                              <Users size={16} aria-hidden="true" />
-                              {row.className}
-                            </span>
-                            <span className="inline-flex items-center gap-2">
-                              <CalendarClock size={16} aria-hidden="true" />
-                              Due{" "}
-                              {new Date(row.deadline).toLocaleString(
-                                undefined,
-                                { dateStyle: "medium", timeStyle: "short" },
-                              )}
-                            </span>
-                            <span className="inline-flex items-center gap-2">
-                              <Target size={16} aria-hidden="true" />
-                              {row.skillAreaName} · {row.maxScore} points
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="min-h-10 shrink-0 bg-brand-50"
-                        icon={row.status === "Draft" ? Pencil : BookOpen}
-                        onClick={() =>
-                          navigate(`/mentor/assignments/${row.id}/exercise`)
-                        }
-                      >
-                        {row.status === "Draft"
-                          ? "Edit questions"
-                          : "View questions"}
-                      </Button>
-                    </div>
-                    <div className="rounded-br-xl border-t border-line bg-surface-muted px-2 py-1.5 sm:px-3">
-                      {assignmentActions(row)}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <button
+                type="button"
+                onClick={() => openForm()}
+                className="inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Create assignment</span>
+              </button>
             )}
-            <Pagination
-              page={filters.pageNumber}
-              totalPages={pageCount(resource.data)}
-              totalCount={resource.data?.totalCount}
-              pageSize={filters.pageSize}
-              onChange={(pageNumber) =>
-                setFilters((current) => ({ ...current, pageNumber }))
+          </div>
+        </div>
+      ) : (
+        /* Class-like Compact Cards Grid */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {assignmentsList.map((assignment) => (
+            <AssignmentCard
+              key={assignment.id}
+              assignment={assignment}
+              busy={busy}
+              onEdit={openForm}
+              onFiles={setAttachmentFor}
+              onReuse={setReuse}
+              onPublish={(item) => setTransition({ item, action: "open" })}
+              onClose={(item) => setTransition({ item, action: "close" })}
+              onReopen={(item) => {
+                setTransition({ item, action: "reopen" });
+                setNewDeadline(getDefaultDeadline());
+              }}
+              onDelete={(item) => {
+                setDeleteError("");
+                setDeleting(item);
+              }}
+              onNavigateQuestions={(id) =>
+                navigate(`/mentor/assignments/${id}/exercise`)
               }
-              onPageSizeChange={(pageSize) =>
-                setFilters((current) => ({
-                  ...current,
-                  pageSize,
-                  pageNumber: 1,
-                }))
+              onPractice={(item) =>
+                navigate(
+                  `/mentor/assignments/${item.id}/exercise?mode=practice`,
+                )
               }
             />
-          </>
-        )}
-      </Section>
+          ))}
+        </div>
+      )}
+
+      {/* 4. Pagination */}
+      {pageCount(resource.data) > 1 && (
+        <Pagination
+          page={pageNumber}
+          totalPages={pageCount(resource.data)}
+          totalCount={resource.data?.totalCount}
+          pageSize={pageSize}
+          onChange={(newPage) => setPageNumber(newPage)}
+          onPageSizeChange={(newSize) => {
+            setPageSize(newSize);
+            setPageNumber(1);
+          }}
+        />
+      )}
+
+      {attachmentFor && (
+        <AssignmentFilesModal
+          key={attachmentFor.id}
+          assignment={attachmentFor}
+          onClose={() => setAttachmentFor(null)}
+        />
+      )}
+      {/* Reuse Modal */}
+      {reuse && (
+        <ReuseAssignmentModal
+          sourceAssignment={reuse === "pick" ? null : reuse}
+          onClose={() => setReuse(null)}
+          onSuccess={(assignment) => {
+            setReuse(null);
+            resource.reload();
+            navigate(`/mentor/assignments/${assignment.id}/exercise`);
+          }}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
       <Modal
         open={deleting !== null}
-        title="Permanently delete assignment?"
+        title="Delete assignment permanently?"
         onClose={busy ? undefined : () => setDeleting(null)}
         footer={
           <>
@@ -525,7 +903,7 @@ export default function AssignmentsPage() {
                   setDeleting(null);
                   setFeedback({
                     tone: "success",
-                    text: "Assignment deleted. Stored files are being removed.",
+                    text: "Assignment deleted successfully.",
                   });
                   resource.reload();
                 } catch (error) {
@@ -536,54 +914,62 @@ export default function AssignmentsPage() {
                 }
               }}
             >
-              {busy ? "Deleting…" : "Delete permanently"}
+              {busy ? "Deleting…" : "Delete"}
             </Button>
           </>
         }
       >
-        <p className="break-words font-semibold">{deleting?.title}</p>
-        <p className="mt-3 text-sm leading-6">
-          This permanently deletes the assignment, all student submissions,
-          answers, grades and attached files. It cannot be undone.
+        <p className="font-semibold text-ink break-words">{deleting?.title}</p>
+        <p className="mt-2 text-xs leading-5 text-ink-muted">
+          This will permanently delete this assignment, all student submissions,
+          scores, and uploaded attachments. This action cannot be undone.
         </p>
         {deleteError && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
+          <p role="alert" className="mt-3 text-xs text-red-700 font-medium">
             {deleteError}
           </p>
         )}
       </Modal>
+
+      {/* Professional Direct-Upload Create / Edit Modal */}
       <Modal
         open={editing !== null}
-        onClose={busy ? undefined : () => setEditing(null)}
+        onClose={busy ? undefined : () => void closeModal()}
         size="lg"
-        title={isNew ? "Create assignment" : "Edit assignment"}
+        title={isNew ? "Create assignment" : "Edit assignment details"}
         footer={
-          <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <span className="text-sm text-ink-muted">
-              {isNew ? "Draft only" : ""}
+          <div className="flex w-full items-center justify-between gap-3">
+            <span className="text-xs text-ink-muted font-medium">
+              {isNew || selectedExerciseFile
+                ? "Click 'Save & Ready' to review questions and publish"
+                : "Updates assignment settings"}
             </span>
-            <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
+            <div className="flex items-center gap-2">
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() => setEditing(null)}
+                onClick={() => void closeModal()}
               >
                 Cancel
               </Button>
-              <Button
+              <button
                 type="submit"
                 form="assignment-details"
-                disabled={busy || optionsBlocked}
-                icon={isNew && creationMode === "online" ? ArrowRight : null}
+                disabled={
+                  busy ||
+                  optionsBlocked ||
+                  fileProcessing.status === "uploading"
+                }
+                className="group/btn inline-flex min-h-8 items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
               >
-                {busy
-                  ? "Saving…"
-                  : !isNew
-                    ? "Save assignment"
-                    : creationMode === "online"
-                      ? "Next: upload file"
-                      : "Create draft"}
-              </Button>
+                <span>
+                  {busy
+                    ? "Saving…"
+                    : isNew || selectedExerciseFile
+                      ? "Save & Ready"
+                      : "Save changes"}
+                </span>
+              </button>
             </div>
           </div>
         }
@@ -591,119 +977,244 @@ export default function AssignmentsPage() {
         <form
           id="assignment-details"
           ref={formElement}
-          className="space-y-6"
+          className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
-          }}
-          onInvalidCapture={(event) => {
-            const firstInvalid = event.currentTarget.querySelector(
-              "input:invalid, select:invalid, textarea:invalid",
-            );
-            const details = (
-              firstInvalid ?? (event.target as HTMLElement)
-            ).closest("details");
-            if (details) details.open = true;
-            else
-              event.currentTarget
-                .querySelectorAll("details")
-                .forEach((item) => {
-                  item.open = false;
-                });
           }}
         >
           {formError && (
             <p
               role="alert"
-              className="whitespace-pre-wrap rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+              className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 font-medium whitespace-pre-wrap"
             >
               {formError}
             </p>
           )}
+
           {options.loading || options.refreshing ? (
-            <p
-              role="status"
-              className="rounded-xl border border-line bg-canvas p-5 text-sm"
-            >
+            <p className="rounded-xl border border-line bg-surface-muted p-4 text-xs text-ink-muted">
               Loading your classes and skill areas…
             </p>
           ) : options.error ? (
-            <div
-              role="alert"
-              className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-5"
-            >
-              <h3 className="font-bold">Could not load assignment options</h3>
-              <p className="text-sm">
-                {options.error.message} Your entries have been kept.
-              </p>
-              <Button variant="secondary" onClick={options.reload}>
-                Retry loading options
+            <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-4">
+              <h4 className="text-xs font-bold text-red-900">
+                Could not load options
+              </h4>
+              <p className="text-xs text-red-700">{options.error.message}</p>
+              <Button size="sm" variant="secondary" onClick={options.reload}>
+                Retry
               </Button>
             </div>
           ) : isNew && !options.data?.classes.length ? (
-            <div
-              role="status"
-              className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-5"
-            >
-              <BookOpen
-                size={28}
-                className="text-amber-700"
-                aria-hidden="true"
-              />
-              <h3 className="font-bold">No eligible classes assigned</h3>
-              <p className="text-sm leading-6">
-                Ask your Coordinator to assign you to a class that is not
-                completed or archived. You can create an assignment once that
-                class appears here.
+            <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <h4 className="text-xs font-bold text-amber-900">
+                No eligible classes assigned
+              </h4>
+              <p className="text-xs text-amber-800">
+                You need an active assigned class to create assignments.
               </p>
-              <Button variant="secondary" onClick={options.reload}>
-                Refresh classes
-              </Button>
-            </div>
-          ) : isNew && !options.data?.skillAreas.length ? (
-            <div
-              role="alert"
-              className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-5"
-            >
-              <h3 className="font-bold">No skill areas available</h3>
-              <p className="text-sm">
-                Ask your administrator to configure skill areas before creating
-                an assignment.
-              </p>
-              <Button variant="secondary" onClick={options.reload}>
-                Refresh options
-              </Button>
             </div>
           ) : null}
+
           {!optionsBlocked && (
-            <fieldset
-              disabled={busy}
-              className="group/assignment min-w-0 space-y-4"
-            >
-              <div className="grid items-start gap-4 sm:grid-cols-2 group-has-[details[open]]/assignment:hidden">
-                <Field
-                  label={
-                    <span className="inline-flex items-center gap-2">
-                      <Users size={18} aria-hidden="true" />
-                      Class
-                    </span>
-                  }
+            <fieldset disabled={busy} className="space-y-4">
+              {/* Direct File Upload Area on Form (Eliminates awkward separate page upload!) */}
+              {isNew && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-ink">
+                    Exercise document (Word .docx, .doc or PDF)
+                  </label>
+
+                  {!selectedExerciseFile ? (
+                    <div className="space-y-3">
+                      <UploadZone
+                        title="Drop a file here"
+                        description="Or choose a Word (.docx) or PDF file from your device"
+                        accept=".docx,.doc,.pdf"
+                        maxSizeMb={50}
+                        disabled={busy || fileProcessing.status === "uploading"}
+                        onChange={handleFileSelect}
+                      />
+
+                      <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-muted">
+                        <a
+                          href="/templates/helix-exercise-template.docx"
+                          download
+                          className="inline-flex items-center gap-1.5 font-bold text-brand-700 hover:text-brand-800 underline transition-colors"
+                        >
+                          <FileDown className="h-4 w-4 shrink-0" />
+                          <span>Download sample Word template (.docx)</span>
+                        </a>
+
+                        <span className="text-[11px] text-ink-subtle">
+                          Supports single or multiple answers (e.g. Answer: A,
+                          C)
+                        </span>
+                      </div>
+
+                      <details className="rounded-xl border border-line bg-surface-muted/60 p-3 text-xs text-ink-muted">
+                        <summary className="cursor-pointer font-bold text-ink hover:text-brand-700">
+                          Template format & multi-answer guide
+                        </summary>
+                        <div className="mt-2 space-y-1 text-xs leading-relaxed text-ink-muted">
+                          <p>
+                            • <strong>Single choice:</strong> Write{" "}
+                            <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
+                              Answer: B
+                            </code>{" "}
+                            after the choices.
+                          </p>
+                          <p>
+                            • <strong>Multiple correct answers:</strong> Write{" "}
+                            <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
+                              Answer: A and C
+                            </code>{" "}
+                            or{" "}
+                            <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
+                              Answer: A, C
+                            </code>
+                            .
+                          </p>
+                          <p>
+                            • <strong>Explanations:</strong> Optional private
+                            mentor notes with{" "}
+                            <code className="bg-white px-1.5 py-0.5 rounded border border-line font-mono text-[11px]">
+                              Explanation: ...
+                            </code>
+                            .
+                          </p>
+                        </div>
+                      </details>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-3.5 shadow-2xs space-y-2.5">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white border border-brand-200 text-brand-700 shrink-0 shadow-2xs">
+                            <FileText className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-ink truncate">
+                              {selectedExerciseFile.name}
+                            </div>
+                            <div className="text-[11px] text-ink-muted">
+                              {(
+                                selectedExerciseFile.size /
+                                (1024 * 1024)
+                              ).toFixed(2)}{" "}
+                              MB
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleFileSelect(null)}
+                            className="p-1.5 rounded-lg hover:bg-white text-ink-muted hover:text-red-700 transition-colors cursor-pointer"
+                            title="Remove file"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Real-time Status - Clean, calm and subtle */}
+                      {fileProcessing.status === "uploading" && (
+                        <div className="space-y-1.5 pt-1 border-t border-brand-100">
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-brand-900">
+                            <span className="flex items-center gap-1.5">
+                              <Loader2 className="h-3 w-3 animate-spin text-brand-700" />
+                              Uploading document...
+                            </span>
+                            <span>{fileProcessing.progress}%</span>
+                          </div>
+                          <div className="h-1.5 w-full bg-brand-100 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-brand-700 transition-all duration-200 rounded-full"
+                              style={{ width: `${fileProcessing.progress}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {fileProcessing.status === "processing" && (
+                        <div className="flex items-center gap-2 pt-1 border-t border-brand-100 text-[11px] font-medium text-brand-800">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-700 shrink-0" />
+                          <span>
+                            Document attached · Extracting questions in
+                            background...
+                          </span>
+                        </div>
+                      )}
+
+                      {fileProcessing.status === "review" && (
+                        <div className="flex items-center justify-between pt-1 border-t border-brand-100 text-[11px]">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            Document attached · Questions ready for review upon
+                            saving
+                          </span>
+                        </div>
+                      )}
+
+                      {fileProcessing.status === "error" && (
+                        <div className="flex items-center justify-between pt-1 border-t border-red-200 text-xs text-red-700">
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />
+                            {fileProcessing.error || "Could not parse file."}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void startBackgroundImport(
+                                selectedExerciseFile,
+                                form.title,
+                              )
+                            }
+                            className="font-bold underline hover:text-red-900 text-[11px] cursor-pointer"
+                          >
+                            Retry
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Assignment Title */}
+              <Field
+                label="Assignment title"
+                required
+                hint="Auto-filled from file name, or customize freely."
+              >
+                <input
                   required
-                >
+                  autoFocus={!selectedExerciseFile}
+                  maxLength={255}
+                  placeholder="Enter a descriptive title..."
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  className={fieldControlClassName}
+                />
+              </Field>
+
+              {/* Class & Skill Area Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <Field label="Class" required>
                   <select
                     required
                     value={classId}
-                    disabled={!isNew}
-                    onChange={(event) =>
-                      setForm({ ...form, classId: event.target.value })
+                    disabled={!isNew || Boolean(selectedExerciseFile)}
+                    onChange={(e) =>
+                      setForm({ ...form, classId: e.target.value })
                     }
+                    className={fieldControlClassName}
                   >
                     <option value="">Select a class</option>
-                    {!isNew &&
-                      editing &&
-                      !options.data?.classes.some(
-                        (item) => String(item.id) === classId,
-                      ) && <option value={classId}>{editing.className}</option>}
                     {(options.data?.classes || []).map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -711,32 +1222,17 @@ export default function AssignmentsPage() {
                     ))}
                   </select>
                 </Field>
-                <Field
-                  label={
-                    <span className="inline-flex items-center gap-2">
-                      <Target size={18} aria-hidden="true" />
-                      Skill area
-                    </span>
-                  }
-                  required
-                >
+
+                <Field label="Skill area" required>
                   <select
                     required
-                    value={form.skillAreaId}
-                    onChange={(event) =>
-                      setForm({ ...form, skillAreaId: event.target.value })
+                    value={skillAreaId}
+                    onChange={(e) =>
+                      setForm({ ...form, skillAreaId: e.target.value })
                     }
+                    className={fieldControlClassName}
                   >
-                    <option value="">Select a skill area</option>
-                    {!isNew &&
-                      editing &&
-                      !options.data?.skillAreas.some(
-                        (item) => String(item.id) === form.skillAreaId,
-                      ) && (
-                        <option value={form.skillAreaId}>
-                          {editing.skillAreaName}
-                        </option>
-                      )}
+                    <option value="">Select a skill</option>
                     {(options.data?.skillAreas || []).map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -744,231 +1240,168 @@ export default function AssignmentsPage() {
                     ))}
                   </select>
                 </Field>
-                <Field
-                  label={
-                    <span className="inline-flex items-center gap-2">
-                      <Pencil size={18} aria-hidden="true" />
-                      Title
-                    </span>
-                  }
-                  required
-                >
-                  <input
-                    required
-                    maxLength={255}
-                    placeholder="e.g. Grade 4 · Unit 2 practice"
-                    value={form.title}
-                    onChange={(event) =>
-                      setForm({ ...form, title: event.target.value })
-                    }
-                  />
-                </Field>
-                <Field
-                  label={
-                    <span className="inline-flex items-center gap-2">
-                      <CalendarClock size={18} aria-hidden="true" />
-                      Deadline
-                    </span>
-                  }
-                  required
-                >
-                  <input
-                    required
-                    type="datetime-local"
-                    value={form.deadline}
-                    onChange={(event) =>
-                      setForm({ ...form, deadline: event.target.value })
-                    }
-                  />
-                </Field>
               </div>
-              <details
-                className="group border-t border-line pt-2 open:border-0 open:pt-0"
-                key={editing === "new" ? "new" : editing?.id}
+
+              {/* Due Date & Time */}
+              <Field
+                label="Due date & time (Deadline)"
+                required
+                hint="Students must submit their work before this deadline."
               >
-                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-sm font-semibold text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700 [&::-webkit-details-marker]:hidden">
-                  <SlidersHorizontal
-                    size={18}
-                    aria-hidden="true"
-                    className="group-open:hidden"
-                  />
-                  <ArrowLeft
-                    size={18}
-                    aria-hidden="true"
-                    className="hidden group-open:block"
-                  />
-                  <span className="group-open:hidden">More options</span>
-                  <span className="hidden group-open:inline">
-                    Back to details
+                <input
+                  required
+                  type="datetime-local"
+                  value={form.deadline}
+                  onChange={(e) =>
+                    setForm({ ...form, deadline: e.target.value })
+                  }
+                  className={fieldControlClassName}
+                />
+              </Field>
+
+              {/* Progressive Disclosure: Additional Settings */}
+              <div className="pt-2 border-t border-line/60">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>
+                    {showAdvanced
+                      ? "Hide additional options"
+                      : "Additional options (Max score, instructions, resubmissions)"}
                   </span>
-                </summary>
-                <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                  {isNew && (
-                    <fieldset>
-                      <legend className="mb-2 text-sm font-bold">
-                        Students answer by
-                      </legend>
-                      <div className="flex flex-wrap gap-4">
-                        {(
-                          [
-                            ["online", "Online exercise"],
-                            ["files", "File submission"],
-                          ] as const
-                        ).map(([value, label]) => (
-                          <label
-                            key={value}
-                            className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
-                          >
-                            <input
-                              type="radio"
-                              name="creation-mode"
-                              value={value}
-                              checked={creationMode === value}
-                              onChange={() => setCreationMode(value)}
-                            />
-                            {label}
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                  )}
-                  <div className="grid items-start gap-4 sm:grid-cols-2">
-                    <Field
-                      label="Maximum score"
-                      hint="Question points must match this total."
-                    >
-                      <input
-                        required
-                        type="number"
-                        min="0.01"
-                        max="9999.99"
-                        step="0.01"
-                        value={form.maxScore}
-                        onChange={(event) =>
-                          setForm({ ...form, maxScore: event.target.value })
-                        }
-                      />
-                    </Field>
-                    <Field label="Maximum files" hint="For student uploads.">
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        max="5"
-                        step="1"
-                        value={form.maxSubmissionFiles}
-                        onChange={(event) =>
-                          setForm({
-                            ...form,
-                            maxSubmissionFiles: event.target.value,
-                          })
-                        }
-                      />
-                    </Field>
-                  </div>
-                  <Field label="Instructions">
-                    <textarea
-                      rows={2}
-                      placeholder="What should students focus on?"
-                      value={form.instructions || ""}
-                      onChange={(event) =>
-                        setForm({ ...form, instructions: event.target.value })
-                      }
-                    />
-                  </Field>
-                  <div className="space-y-3 border-t border-line pt-4">
-                    <label className="flex cursor-pointer items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={form.allowResubmission}
-                        onChange={(event) =>
-                          setForm({
-                            ...form,
-                            allowResubmission: event.target.checked,
-                            maxResubmissionCount: event.target.checked
-                              ? "1"
-                              : "0",
-                          })
-                        }
-                      />
-                      Allow resubmissions
-                    </label>
-                    <p className="text-sm text-ink-muted">
-                      Before the deadline only.
-                    </p>
-                    {form.allowResubmission && (
-                      <Field label="Maximum resubmissions">
-                        <select
-                          value={form.maxResubmissionCount}
-                          onChange={(event) =>
+                </button>
+
+                {showAdvanced && (
+                  <div className="mt-3 space-y-3.5 p-3.5 rounded-xl border border-line bg-surface-muted animate-in fade-in">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Field
+                        label="Maximum score"
+                        hint="Question points will scale to this total."
+                      >
+                        <input
+                          required
+                          type="number"
+                          min="0.01"
+                          max="9999.99"
+                          step="0.01"
+                          value={form.maxScore}
+                          onChange={(e) =>
+                            setForm({ ...form, maxScore: e.target.value })
+                          }
+                          className={fieldControlClassName}
+                        />
+                      </Field>
+
+                      <Field
+                        label="Max submission files"
+                        hint="Limit files students can upload (1-5)."
+                      >
+                        <input
+                          required
+                          type="number"
+                          min="1"
+                          max="5"
+                          step="1"
+                          value={form.maxSubmissionFiles}
+                          onChange={(e) =>
                             setForm({
                               ...form,
-                              maxResubmissionCount: event.target.value,
+                              maxSubmissionFiles: e.target.value,
                             })
                           }
-                        >
-                          <option value="1">1 resubmission</option>
-                          <option value="2">2 resubmissions</option>
-                        </select>
+                          className={fieldControlClassName}
+                        />
                       </Field>
-                    )}
+                    </div>
+
+                    <Field
+                      label="Instructions (Optional)"
+                      hint="General guidance or notes for students."
+                    >
+                      <textarea
+                        rows={2}
+                        placeholder="What should students focus on?"
+                        value={form.instructions || ""}
+                        onChange={(e) =>
+                          setForm({ ...form, instructions: e.target.value })
+                        }
+                        className={fieldControlClassName}
+                      />
+                    </Field>
+
+                    <div className="space-y-2 pt-2 border-t border-line/60">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
+                        <input
+                          type="checkbox"
+                          checked={form.allowResubmission}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              allowResubmission: e.target.checked,
+                              maxResubmissionCount: e.target.checked
+                                ? "1"
+                                : "0",
+                            })
+                          }
+                          className="rounded border-line text-brand-600 focus:ring-brand-500"
+                        />
+                        <span>Allow resubmission before deadline</span>
+                      </label>
+
+                      {form.allowResubmission && (
+                        <Field label="Maximum resubmissions">
+                          <select
+                            value={form.maxResubmissionCount}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                maxResubmissionCount: e.target.value,
+                              })
+                            }
+                            className={fieldControlClassName}
+                          >
+                            <option value="1">1 resubmission</option>
+                            <option value="2">2 resubmissions</option>
+                          </select>
+                        </Field>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </details>
+                )}
+              </div>
             </fieldset>
           )}
         </form>
       </Modal>
-      <Modal
-        open={Boolean(attachmentFor)}
-        onClose={busy ? undefined : () => setAttachmentFor(null)}
-        title="Assignment attachments"
-        footer={
-          <Button variant="secondary" onClick={() => setAttachmentFor(null)}>
-            Close
-          </Button>
-        }
-      >
-        <UploadZone maxSizeMb={10} onChange={setAttachment} />
-        <Button disabled={!attachment || busy} onClick={uploadAttachment}>
-          {busy ? "Uploading…" : "Upload attachment"}
-        </Button>
-        <div className="grid gap-2">
-          {(attachments.data || []).map((item) => (
-            <div key={item.id}>
-              <span>{item.fileName}</span>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setRemovingAttachment(item)}
-              >
-                Delete
-              </Button>
-            </div>
-          ))}
-        </div>
-      </Modal>
+
+      {/* Publish & Close Confirmation */}
       <ConfirmDialog
         open={Boolean(transition && transition.action !== "reopen")}
-        title={`${transition?.action === "open" ? "Publish to class" : "Close"} assignment?`}
+        title={`${
+          transition?.action === "open" ? "Publish to class" : "Close"
+        } assignment?`}
         description={
           transition?.action === "open"
-            ? "Students will see the saved assignment and questions."
-            : "Students will no longer be able to submit work."
+            ? "Students in this class will immediately see this assignment and can begin working on it."
+            : "Students will no longer be able to submit their work for this assignment."
         }
         confirmLabel={
           transition?.action === "open" ? "Publish" : "Close assignment"
         }
-        helpText=""
         busy={busy}
         onCancel={() => setTransition(null)}
         onConfirm={applyTransition}
       />
+
+      {/* Reopen Modal */}
       <Modal
         open={transition?.action === "reopen"}
         onClose={busy ? undefined : () => setTransition(null)}
         title="Reopen assignment"
-        description="Choose a new deadline before reopening this assignment."
+        description="Choose a new deadline before reopening this assignment for students."
         footer={
           <>
             <Button
@@ -978,9 +1411,14 @@ export default function AssignmentsPage() {
             >
               Cancel
             </Button>
-            <Button disabled={busy || !newDeadline} onClick={applyTransition}>
+            <button
+              type="button"
+              disabled={busy || !newDeadline}
+              onClick={applyTransition}
+              className="inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all disabled:opacity-50"
+            >
               {busy ? "Reopening…" : "Reopen assignment"}
-            </Button>
+            </button>
           </>
         }
       >
@@ -989,23 +1427,17 @@ export default function AssignmentsPage() {
             type="datetime-local"
             value={newDeadline}
             onChange={(event) => setNewDeadline(event.target.value)}
+            className={fieldControlClassName}
           />
         </Field>
       </Modal>
-      <ConfirmDialog
-        open={Boolean(removingAttachment)}
-        title="Delete attachment?"
-        description="The attachment will be permanently removed from this assignment."
-        confirmLabel="Delete attachment"
-        busy={busy}
-        onCancel={() => setRemovingAttachment(null)}
-        onConfirm={deleteAttachment}
-      />
+
+      {/* Toast Feedback */}
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
           {feedback.text}
         </Toast>
       ) : null}
-    </>
+    </div>
   );
 }

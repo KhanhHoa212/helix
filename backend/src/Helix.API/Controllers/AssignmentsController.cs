@@ -128,6 +128,16 @@ public class AssignmentsController : BaseApiController
             new ChangeAssignmentStatusCommand(assignmentId, AssignmentStatus.Published, request.ExpectedUpdatedAt),
             cancellationToken));
 
+    [HttpPost("{assignmentId:long}/unpublish")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> Unpublish(
+        long assignmentId,
+        [FromBody] AssignmentStatusRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(
+            new ChangeAssignmentStatusCommand(assignmentId, AssignmentStatus.Draft, request.ExpectedUpdatedAt),
+            cancellationToken));
+
     [HttpPost("{assignmentId:long}/close")]
     [Authorize(Roles = Roles.Mentor)]
     public async Task<IActionResult> Close(

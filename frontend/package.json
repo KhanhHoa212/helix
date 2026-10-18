@@ -41,6 +41,7 @@
     "test:header-navigation": "node scripts/header-navigation.browser.mjs",
     "test:class-pages": "node scripts/class-pages-regression.browser.mjs",
     "test:header-assignment": "node scripts/header-assignment-regression.browser.mjs",
+    "test:reuse-assignments": "node scripts/reuse-assignment.browser.mjs",
     "test": "npm run test:security && npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e"
   },
   "dependencies": {

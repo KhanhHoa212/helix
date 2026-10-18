@@ -21,7 +21,7 @@ public static class ExerciseRules
     public const int MaxPages = 60;
     public const long MaxPdfBytes = 50 * 1024 * 1024;
     public static readonly IReadOnlySet<string> Kinds =
-        new HashSet<string>(["SingleChoice", "TrueFalse", "ShortAnswer", "Essay", "FillBlank"], StringComparer.Ordinal);
+        new HashSet<string>(["SingleChoice", "MultipleChoice", "TrueFalse", "ShortAnswer", "Essay", "FillBlank"], StringComparer.Ordinal);
 
     public static ExerciseDraftDto BalancePoints(ExerciseDraftDto draft, decimal maxScore)
     {
@@ -67,7 +67,7 @@ public static class ExerciseRules
             if (question.AcceptedAnswers.Any(a => string.IsNullOrWhiteSpace(a) || a.Length > 2000) || question.AcceptedAnswers.Count > 20)
                 errors.Add(prefix + "answer keys must be nonempty and bounded.");
 
-            if (question.Kind is "SingleChoice" or "TrueFalse")
+            if (question.Kind is "SingleChoice" or "MultipleChoice" or "TrueFalse")
             {
                 var minimum = 2;
                 var maximum = question.Kind == "TrueFalse" ? 2 : 8;
@@ -75,8 +75,20 @@ public static class ExerciseRules
                     question.Options.Any(o => string.IsNullOrWhiteSpace(o.Id) || o.Id.Length > 64 || string.IsNullOrWhiteSpace(o.Text) || o.Text.Length > 5000) ||
                     question.Options.Select(o => o.Id).Distinct(StringComparer.Ordinal).Count() != question.Options.Count)
                     errors.Add(prefix + "provide unique, nonempty options (two for true/false).");
-                if (question.AcceptedAnswers.Count != 1 || !question.Options.Any(o => o.Id == question.AcceptedAnswers.FirstOrDefault()))
-                    errors.Add(prefix + "select exactly one existing correct option.");
+
+                if (question.Kind is "SingleChoice" or "TrueFalse")
+                {
+                    if (question.AcceptedAnswers.Count != 1 || !question.Options.Any(o => o.Id == question.AcceptedAnswers.FirstOrDefault()))
+                        errors.Add(prefix + "select exactly one existing correct option.");
+                }
+                else if (question.Kind == "MultipleChoice")
+                {
+                    if (question.Options.Any(o => o.Id.Contains(',') || o.Id != o.Id.Trim()) ||
+                        question.AcceptedAnswers.Count < 1 ||
+                        question.AcceptedAnswers.Distinct(StringComparer.Ordinal).Count() != question.AcceptedAnswers.Count ||
+                        !question.AcceptedAnswers.All(a => question.Options.Any(o => o.Id == a)))
+                        errors.Add(prefix + "select distinct existing correct options with IDs containing no commas or surrounding whitespace.");
+                }
             }
             else
             {
@@ -104,6 +116,14 @@ public static class ExerciseRules
             if (question.Kind is "SingleChoice" or "TrueFalse" && answer.Value.Length > 0 &&
                 !question.Options.Any(o => o.Id == answer.Value))
                 throw new ValidationException("Answers", "An answer refers to an unknown option.");
+            if (question.Kind == "MultipleChoice" && answer.Value.Length > 0)
+            {
+                var selectedOptions = answer.Value.Split(',', StringSplitOptions.TrimEntries);
+                if (selectedOptions.Length > question.Options.Count ||
+                    selectedOptions.Distinct(StringComparer.Ordinal).Count() != selectedOptions.Length ||
+                    selectedOptions.Any(sel => !question.Options.Any(o => o.Id == sel)))
+                    throw new ValidationException("Answers", "Choose distinct existing options.");
+            }
         }
     }
 
@@ -117,9 +137,20 @@ public static class ExerciseRules
             if (!values.TryGetValue(question.Id, out var value) || string.IsNullOrWhiteSpace(value)) continue;
             // Preserve case/punctuation/internal whitespace in language exercises. Only trim and NFC;
             // teachers explicitly add variants. Never use fuzzy matching or OCR confidence as a grade.
-            var correct = question.Kind == "ShortAnswer"
-                ? question.AcceptedAnswers.Any(a => Normalize(a) == Normalize(value))
-                : question.AcceptedAnswers.Contains(value, StringComparer.Ordinal);
+            bool correct;
+            if (question.Kind == "ShortAnswer")
+            {
+                correct = question.AcceptedAnswers.Any(a => Normalize(a) == Normalize(value));
+            }
+            else if (question.Kind == "MultipleChoice")
+            {
+                correct = value.Split(',', StringSplitOptions.TrimEntries)
+                    .ToHashSet(StringComparer.Ordinal).SetEquals(question.AcceptedAnswers);
+            }
+            else
+            {
+                correct = question.AcceptedAnswers.Contains(value, StringComparer.Ordinal);
+            }
             if (correct) earned += question.Points;
         }
         return new(earned, questions.Sum(q => q.Points), questions.Any(q => q.Kind is "Essay" or "FillBlank"));

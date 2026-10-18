@@ -15,14 +15,16 @@ export const exercisesApi = {
     file: File,
     onProgress: (percent: number) => void,
     expectedUpdatedAt?: string,
-  ) => {
+  ): Promise<{ updatedAt: string }> => {
     const data = new FormData();
     data.append("file", file);
     if (expectedUpdatedAt) data.append("expectedUpdatedAt", expectedUpdatedAt);
-    await client.post(`${path(id)}/import`, data, {
-      onUploadProgress: (e) =>
-        onProgress(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
-    });
+    return (
+      await client.post<{ updatedAt: string }>(`${path(id)}/import`, data, {
+        onUploadProgress: (e) =>
+          onProgress(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
+      })
+    ).data;
   },
   save: async (
     id: number,

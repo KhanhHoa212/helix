@@ -154,6 +154,17 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await ExecuteInTransactionAsync(SaveWithPolicyLocks, cancellationToken);
     }
 
+    public Task ExecuteAssignmentRevisionAsync(long assignmentId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            // Serialize unpublishing with the FOR SHARE gate used by student submissions.
+            // Read the submission count only after obtaining the parent lock.
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM assignments WHERE assignment_id = {assignmentId} FOR UPDATE", token);
+            await operation(token);
+        }, cancellationToken);
+
     public Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
         ExecuteLockedAsync(async token =>

@@ -133,15 +133,16 @@ public class GradeSubmissionTests
     }
 
     [Fact]
-    public async Task Grade_BeforeDeadline_ThrowsConflict()
+    public async Task Grade_SubmittedBeforeDeadline_CreatesGrade()
     {
         var fixture = CreateFixture(deadline: new DateTimeOffset(2026, 9, 13, 0, 0, 0, TimeSpan.Zero));
 
-        var exception = await Record.ExceptionAsync(() => fixture.CreateGradeHandler().Handle(
-            new GradeSubmissionCommand(1, 80, "Good", null, fixture.Submission.UpdatedAt), CancellationToken.None));
+        var grade = await fixture.CreateGradeHandler().Handle(
+            new GradeSubmissionCommand(1, 80, "Good", null, fixture.Submission.UpdatedAt), CancellationToken.None);
 
-        Assert.IsType<ConflictException>(exception);
-        Assert.Empty(fixture.Grades);
+        Assert.Equal(80, grade.Score);
+        Assert.Equal(SubmissionStatus.Graded, fixture.Submission.Status);
+        Assert.Single(fixture.Grades);
     }
 
     [Fact]

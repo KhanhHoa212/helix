@@ -1,4 +1,5 @@
 using FluentValidation;
+using Helix.Application.Features.Classes.DTOs;
 
 namespace Helix.Application.Features.Classes.Commands.UpdateClass;
 
@@ -22,6 +23,15 @@ public class UpdateClassCommandValidator : AbstractValidator<UpdateClassCommand>
 
         RuleFor(x => x.SchedulePattern)
             .MaximumLength(255).WithMessage("Mô tả lịch học không được vượt quá 255 ký tự.");
+
+        RuleForEach(x => x.ScheduleSlots).NotNull().ChildRules(slot =>
+        {
+            slot.RuleFor(x => x.DayOfWeek).IsInEnum();
+            slot.RuleFor(x => x.EndTime).GreaterThan(x => x.StartTime);
+        });
+        When(x => string.IsNullOrWhiteSpace(x.SchedulePattern), () =>
+            RuleFor(x => x.ScheduleSlots).Must(ClassScheduleConfigurationValidator.SummaryFits)
+                .WithMessage("The weekly schedule summary exceeds 255 characters. Use fewer distinct time slots."));
 
         RuleFor(x => x)
             .Must(x => !x.StartDate.HasValue || !x.EndDate.HasValue || x.EndDate >= x.StartDate)

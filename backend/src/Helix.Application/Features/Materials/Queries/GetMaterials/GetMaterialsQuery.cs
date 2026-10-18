@@ -5,5 +5,5 @@ using MediatR;
 namespace Helix.Application.Features.Materials.Queries.GetMaterials;
 
 public record GetMaterialsQuery(long ClassId, int PageNumber = 1, int PageSize = 20,
-    string? Search = null, int? SkillAreaId = null)
+    string? Search = null, int? SkillAreaId = null, bool UnassignedOnly = false)
     : IRequest<PagedResponse<MaterialDto>>;

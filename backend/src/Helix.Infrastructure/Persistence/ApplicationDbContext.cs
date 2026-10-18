@@ -285,7 +285,54 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         }
     }
 
+    public async Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await ExecuteLockedAsync(async token =>
+            {
+                // No key changes: allow child FK KEY SHARE locks while serializing setup/bulk writes.
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM classes WHERE class_id = {classId} FOR NO KEY UPDATE", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM courses WHERE course_id = (SELECT course_id FROM classes WHERE class_id = {classId}) FOR SHARE", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM programs WHERE program_id = (SELECT program_id FROM courses WHERE course_id = (SELECT course_id FROM classes WHERE class_id = {classId})) FOR SHARE", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = (SELECT mentor_id FROM classes WHERE class_id = {classId}) FOR SHARE", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE class_id = {classId} ORDER BY session_id FOR UPDATE", token);
+                await operation(token);
+            }, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException error)
+        {
+            throw new ConflictException("The class or sessions changed concurrently. Refresh and review the plan again.", error);
+        }
+    }
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        // Serialize every attachment path (including library bulk attach) with schedule replacement.
+        // FK checks alone are insufficient: an insert can otherwise resume after a session was cancelled.
+        var sessionIds = ChangeTracker.Entries<SessionMaterial>()
+            .Where(e => e.State == EntityState.Added).Select(e => e.Entity.SessionId)
+            .Concat(ChangeTracker.Entries<Assignment>()
+                .Where(e => e.Entity.SessionId.HasValue && (e.State == EntityState.Added
+                    || e.State == EntityState.Modified && e.Property(nameof(Assignment.SessionId)).IsModified))
+                .Select(e => e.Entity.SessionId!.Value))
+            .Distinct().OrderBy(id => id).ToArray();
+        if (sessionIds.Length == 0) return await SaveCoreAsync(cancellationToken);
+
+        var affected = 0;
+        await ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = ANY({sessionIds}) ORDER BY session_id FOR SHARE", token);
+            if (await Sessions.AsNoTracking().CountAsync(s => sessionIds.Contains(s.Id)
+                    && s.Status != Helix.Domain.Enums.SessionStatus.Cancelled, token) != sessionIds.Length)
+                throw new ConflictException("This session was cancelled or replaced. Refresh and attach content to an available session instead.");
+            affected = await SaveCoreAsync(token);
+        }, cancellationToken);
+        return affected;
+    }
+
+    private async Task<int> SaveCoreAsync(CancellationToken cancellationToken)
     {
         var now = PersistenceTimestamp.ToDatabasePrecision(DateTimeOffset.UtcNow);
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())

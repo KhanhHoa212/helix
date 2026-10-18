@@ -93,7 +93,7 @@ public class SessionsController : BaseApiController
         [FromBody] ChangeSessionStatusRequest request,
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(
-            new ChangeSessionStatusCommand(sessionId, SessionStatus.Cancelled, request.ExpectedUpdatedAt),
+            new ChangeSessionStatusCommand(sessionId, SessionStatus.Cancelled, request.ExpectedUpdatedAt, request.Reason),
             cancellationToken));
 
     [HttpPost("{sessionId:long}/complete")]
@@ -128,7 +128,7 @@ public class SessionsController : BaseApiController
     }
 
     [HttpGet("{sessionId:long}/materials")]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetMaterials(long sessionId, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetSessionMaterialsQuery(sessionId), cancellationToken));
 }
@@ -148,5 +148,5 @@ public record UpdateSessionTeachingDetailsRequest(
     DateTimeOffset ExpectedUpdatedAt,
     string? Title = null);
 
-public record ChangeSessionStatusRequest(DateTimeOffset ExpectedUpdatedAt);
+public record ChangeSessionStatusRequest(DateTimeOffset ExpectedUpdatedAt, string? Reason = null);
 public record AttachSessionMaterialRequest(short DisplayOrder = 0);

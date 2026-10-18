@@ -16,6 +16,8 @@ export interface Session {
   meetingLink?: string | null;
   recordingLink?: string | null;
   notes?: string | null;
+  materialsCount?: number;
+  assignmentsCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -29,6 +31,7 @@ export interface SessionListParams extends PaginationParams {
   toDate?: string;
   status?: SessionStatus | "";
   notStartedOnly?: boolean;
+  notEndedOnly?: boolean;
 }
 
 export interface SessionInput {

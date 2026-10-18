@@ -440,6 +440,7 @@ function AppRoutes() {
         "/coordinator/classes",
         "/coordinator/classes/:classId",
         "/coordinator/classes/:classId/sessions",
+        "/coordinator/classes/:classId/settings",
         "/coordinator/classes/:classId/setup",
         "/coordinator/classes/:classId/schedule",
         "/coordinator/classes/:classId/mentor",

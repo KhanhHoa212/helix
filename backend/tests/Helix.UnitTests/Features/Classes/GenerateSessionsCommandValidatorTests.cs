@@ -29,7 +29,7 @@ public class GenerateSessionsCommandValidatorTests
             ]);
 
         // Act
-        var result = _validator.Validate(command);
+        var result = _validator.Validate(command with { ExpectedClassUpdatedAt = DateTimeOffset.UtcNow });
 
         // Assert
         Assert.True(result.IsValid);
@@ -53,7 +53,7 @@ public class GenerateSessionsCommandValidatorTests
             ]);
 
         // Act
-        var result = _validator.Validate(command);
+        var result = _validator.Validate(command with { ExpectedClassUpdatedAt = DateTimeOffset.UtcNow });
 
         // Assert
         Assert.False(result.IsValid);
@@ -61,7 +61,7 @@ public class GenerateSessionsCommandValidatorTests
     }
 
     [Fact]
-    public void Validate_WithoutSlotsOrLegacySchedule_IsInvalid()
+    public void Validate_WithoutCurrentClassVersion_IsInvalid()
     {
         // Arrange
         var command = new GenerateSessionsCommand(
@@ -75,6 +75,20 @@ public class GenerateSessionsCommandValidatorTests
 
         // Assert
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, error => error.PropertyName == "Slots");
+        Assert.Contains(result.Errors, error => error.PropertyName == "ExpectedClassUpdatedAt");
+    }
+
+    [Fact]
+    public void Validate_SavedPlanRequest_DoesNotRequireClientScheduleFields()
+    {
+        Assert.True(_validator.Validate(new GenerateSessionsCommand(1, ExpectedClassUpdatedAt: DateTimeOffset.UtcNow)).IsValid);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("http://example.test/room")]
+    public void Validate_UnsafeMeetingLink_IsInvalid(string link)
+    {
+        Assert.False(_validator.Validate(new GenerateSessionsCommand(1, MeetingLink: link, ExpectedClassUpdatedAt: DateTimeOffset.UtcNow)).IsValid);
     }
 }

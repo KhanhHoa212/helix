@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Plus, Trash2 } from "lucide-react";
 import { Button, Field, InlineNotice, Modal } from "@/components/ui";
 import { classesApi } from "@/features/coordinator/api/classesApi";
+import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import type {
   ClassScheduleSlot,
   RecurringScheduleInput,
+  RebuildSessionsResult,
 } from "@/features/coordinator/types";
+import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { dayjs, formatDate } from "@/shared/utils/date";
 
@@ -106,9 +110,10 @@ function initialForm(
 
 interface ClassScheduleDialogProps {
   open: boolean;
-  mode?: "schedule" | "generate";
+  mode?: "schedule" | "generate" | "rebuild";
   classId: number;
   className: string;
+  expectedClassUpdatedAt: string;
   startDate?: string | null;
   endDate?: string | null;
   scheduleSlots?: ClassScheduleSlot[] | null;
@@ -119,6 +124,7 @@ interface ClassScheduleDialogProps {
     slots: ClassScheduleSlot[];
   }) => void | Promise<void>;
   onGenerated: (sessionsCount: number) => void | Promise<void>;
+  onRebuilt?: (result: RebuildSessionsResult) => void | Promise<void>;
 }
 
 export default function ClassScheduleDialog({
@@ -126,18 +132,26 @@ export default function ClassScheduleDialog({
   mode = "generate",
   classId,
   className,
+  expectedClassUpdatedAt,
   startDate,
   endDate,
   scheduleSlots,
   onClose,
   onSaveSchedule,
   onGenerated,
+  onRebuilt,
 }: ClassScheduleDialogProps) {
-  const [form, setForm] = useState(() =>
-    initialForm(startDate, endDate, scheduleSlots),
-  );
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState(() => ({
+    ...initialForm(startDate, endDate, scheduleSlots),
+    ...(mode === "generate" && !scheduleSlots?.length ? { slots: [] } : {}),
+  }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const submitting = useRef(false);
+  const [reviewedVersion] = useState(expectedClassUpdatedAt);
+  const setupChanged =
+    mode !== "schedule" && reviewedVersion !== expectedClassUpdatedAt;
 
   const updateSlot = (
     index: number,
@@ -191,11 +205,71 @@ export default function ClassScheduleDialog({
     slotsValid ? form.slots : [],
   );
 
+  const proposedInput = {
+    schedule: {
+      startDate: form.startDate,
+      endDate: form.endDate,
+      slots: form.slots,
+    },
+    meetingLink: form.meetingLink || null,
+    notes: form.notes || null,
+  };
+  const planKey = JSON.stringify(proposedInput);
+  const serverPreview = useApiResource(
+    (signal) =>
+      classesApi.previewScheduleChange(classId, proposedInput, { signal }),
+    [classId, planKey, expectedClassUpdatedAt],
+    {
+      queryKey: [
+        "coordinator",
+        "classes",
+        "schedule-preview",
+        classId,
+        planKey,
+        expectedClassUpdatedAt,
+      ],
+      enabled:
+        open &&
+        mode === "rebuild" &&
+        dateRangeValid &&
+        slotsValid &&
+        preview.count > 0,
+    },
+  );
+  const rebuildReady =
+    mode !== "rebuild" ||
+    Boolean(
+      serverPreview.data?.canRebuild &&
+        !serverPreview.loading &&
+        !serverPreview.refreshing &&
+        !serverPreview.error &&
+        serverPreview.data.expectedClassUpdatedAt === reviewedVersion,
+    );
+
   const submit = async () => {
-    if (busy || !dateRangeValid || !slotsValid || preview.count === 0) return;
+    if (
+      submitting.current ||
+      setupChanged ||
+      !rebuildReady ||
+      !dateRangeValid ||
+      !slotsValid ||
+      preview.count === 0
+    )
+      return;
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
+      if (mode === "rebuild") {
+        if (!serverPreview.data || !onRebuilt) return;
+        const result = await classesApi.rebuildSessions(classId, {
+          ...proposedInput,
+          expectedClassUpdatedAt: serverPreview.data.expectedClassUpdatedAt,
+          expectedSessionsVersion: serverPreview.data.expectedSessionsVersion,
+        });
+        await onRebuilt(result);
+        return;
+      }
       if (mode === "schedule") {
         if (!onSaveSchedule) return;
         await onSaveSchedule({
@@ -207,16 +281,19 @@ export default function ClassScheduleDialog({
       }
 
       const input: RecurringScheduleInput = {
-        ...form,
-        daysOfWeek: [...new Set(form.slots.map((slot) => slot.dayOfWeek))],
+        expectedClassUpdatedAt: reviewedVersion,
         meetingLink: form.meetingLink || null,
         notes: form.notes || null,
       };
       const generated = await classesApi.generateSessions(classId, input);
       await onGenerated(generated.length);
     } catch (caught) {
-      setError(normalizeApiError(caught).message);
+      const failure = normalizeApiError(caught);
+      setError(failure.message);
+      if (failure.status === 409)
+        void invalidateAcademicOperations(queryClient);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -227,33 +304,46 @@ export default function ClassScheduleDialog({
       onClose={busy ? undefined : onClose}
       size="lg"
       title={
-        mode === "schedule"
-          ? "Configure recurring schedule"
-          : "Generate sessions from recurring schedule"
+        mode === "rebuild"
+          ? "Review and replace timetable"
+          : mode === "schedule"
+            ? "Configure recurring schedule"
+            : "Generate sessions from recurring schedule"
       }
       description={
-        mode === "schedule"
-          ? `Set the weekly delivery pattern for ${className}. Saving this schedule does not create or change dated sessions.`
-          : `Review the generation plan for ${className}, then create dated sessions. Existing sessions are not replaced and overlaps are rejected by the server.`
+        mode === "rebuild"
+          ? "Before teaching starts, review a new period and weekly pattern, then replace unused sessions together."
+          : mode === "schedule"
+            ? `Set the weekly delivery pattern for ${className}. Saving this schedule does not create or change dated sessions.`
+            : `Review the saved delivery period and weekly schedule for ${className}. To change this plan, cancel and edit it in Settings. Existing sessions are not replaced.`
       }
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={onClose}>
-            Cancel
+            {mode === "rebuild" ? "Keep current timetable" : "Cancel"}
           </Button>
           <Button
             disabled={
-              busy || !dateRangeValid || !slotsValid || preview.count === 0
+              busy ||
+              setupChanged ||
+              !rebuildReady ||
+              !dateRangeValid ||
+              !slotsValid ||
+              preview.count === 0
             }
             onClick={submit}
           >
-            {busy
-              ? mode === "schedule"
-                ? "Saving…"
-                : "Generating…"
-              : mode === "schedule"
-                ? "Save schedule"
-                : "Generate sessions"}
+            {mode === "rebuild"
+              ? busy
+                ? "Replacing…"
+                : "Replace timetable"
+              : busy
+                ? mode === "schedule"
+                  ? "Saving…"
+                  : "Generating…"
+                : mode === "schedule"
+                  ? "Save schedule"
+                  : "Generate sessions"}
           </Button>
         </>
       }
@@ -264,17 +354,79 @@ export default function ClassScheduleDialog({
           title={
             mode === "schedule"
               ? "Schedule could not be saved"
-              : "Sessions could not be generated"
+              : mode === "rebuild"
+                ? "Timetable could not be replaced"
+                : "Sessions could not be generated"
           }
         >
           {error}
         </InlineNotice>
       ) : null}
+      {setupChanged && (
+        <InlineNotice tone="danger" title="Class setup changed">
+          Close this dialog and review the latest class configuration before
+          changing its timetable.
+        </InlineNotice>
+      )}
+      {mode === "rebuild" && (
+        <div className="mb-4 space-y-3" aria-live="polite">
+          {dateRangeValid &&
+            slotsValid &&
+            preview.count > 0 &&
+            (serverPreview.loading || serverPreview.refreshing) && (
+              <p role="status" className="text-sm text-ink-muted">
+                Checking the proposed timetable and linked content…
+              </p>
+            )}
+          {serverPreview.error && (
+            <InlineNotice tone="danger" title="Preview unavailable">
+              <p>{serverPreview.error.message}</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={serverPreview.reload}
+              >
+                Retry preview
+              </Button>
+            </InlineNotice>
+          )}
+          {serverPreview.data && !serverPreview.error && (
+            <>
+              {serverPreview.data.preservesSessionIds ? (
+                <InlineNotice tone="info" title="Session dates are unchanged">
+                  Only timetable configuration needs updating. Existing session
+                  IDs and links will be preserved.
+                </InlineNotice>
+              ) : (
+                <InlineNotice tone="warning" title="Replacement impact">
+                  {serverPreview.data.replacedSessionsCount} upcoming sessions
+                  will be deleted and {serverPreview.data.plannedSessionsCount}{" "}
+                  new sessions created. This includes individually added
+                  upcoming sessions. Existing cancelled history is kept; class
+                  enrollments and class-level resources are unchanged. Old
+                  session links will no longer work.
+                </InlineNotice>
+              )}
+              {serverPreview.data.blockedReason && (
+                <InlineNotice tone="danger" title="Replacement blocked">
+                  {serverPreview.data.blockedReason}
+                </InlineNotice>
+              )}
+              {serverPreview.data.hasChanges === false && (
+                <p className="text-sm text-ink-muted">
+                  The timetable already matches this plan. No replacement is
+                  needed.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
         <Field label="Start date" required>
           <input
             type="date"
-            disabled={mode === "schedule"}
+            disabled={mode === "generate" || busy}
             value={form.startDate}
             onChange={(event) =>
               setForm({ ...form, startDate: event.target.value })
@@ -292,7 +444,7 @@ export default function ClassScheduleDialog({
         >
           <input
             type="date"
-            disabled={mode === "schedule"}
+            disabled={mode === "generate" || busy}
             value={form.endDate}
             onChange={(event) =>
               setForm({ ...form, endDate: event.target.value })
@@ -303,19 +455,27 @@ export default function ClassScheduleDialog({
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
               <h3 className="m-0 text-sm font-bold text-ink">
-                {mode === "schedule"
+                {mode !== "generate"
                   ? "Weekly schedule slots"
-                  : "Generation slots"}
+                  : "Saved weekly schedule"}
               </h3>
               <p className="mb-0 mt-1 text-xs text-ink-muted">
-                {mode === "schedule"
+                {mode !== "generate"
                   ? "Each day can use a different time. Overlapping slots on the same day are not allowed."
-                  : "Each day can use a different time. Changes here apply to this generation run only."}
+                  : "Read-only plan from Settings. The server rechecks the saved version before generating."}
               </p>
             </div>
-            <Button variant="secondary" size="sm" icon={Plus} onClick={addSlot}>
-              Add slot
-            </Button>
+            {mode !== "generate" && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={Plus}
+                disabled={busy}
+                onClick={addSlot}
+              >
+                Add slot
+              </Button>
+            )}
           </div>
           <div className="grid gap-3">
             {form.slots.map((slot, index) => (
@@ -325,6 +485,7 @@ export default function ClassScheduleDialog({
               >
                 <Field label="Day" required>
                   <select
+                    disabled={mode === "generate" || busy}
                     value={slot.dayOfWeek}
                     onChange={(event) =>
                       updateSlot(index, "dayOfWeek", event.target.value)
@@ -340,6 +501,7 @@ export default function ClassScheduleDialog({
                 <Field label="Start" required>
                   <input
                     type="time"
+                    disabled={mode === "generate" || busy}
                     value={slot.startTime}
                     onChange={(event) =>
                       updateSlot(index, "startTime", event.target.value)
@@ -359,22 +521,25 @@ export default function ClassScheduleDialog({
                 >
                   <input
                     type="time"
+                    disabled={mode === "generate" || busy}
                     value={slot.endTime}
                     onChange={(event) =>
                       updateSlot(index, "endTime", event.target.value)
                     }
                   />
                 </Field>
-                <Button
-                  className="max-sm:justify-self-start"
-                  variant="ghost"
-                  size="sm"
-                  icon={Trash2}
-                  disabled={form.slots.length === 1}
-                  onClick={() => removeSlot(index)}
-                >
-                  Remove
-                </Button>
+                {mode !== "generate" && (
+                  <Button
+                    className="max-sm:justify-self-start"
+                    variant="ghost"
+                    size="sm"
+                    icon={Trash2}
+                    disabled={busy || form.slots.length === 1}
+                    onClick={() => removeSlot(index)}
+                  >
+                    Remove
+                  </Button>
+                )}
               </div>
             ))}
           </div>
@@ -384,11 +549,13 @@ export default function ClassScheduleDialog({
             </p>
           ) : null}
         </div>
-        {mode === "generate" ? (
+        {mode !== "schedule" ? (
           <>
             <Field label="Meeting link">
               <input
                 type="url"
+                disabled={busy}
+                maxLength={500}
                 value={form.meetingLink}
                 onChange={(event) =>
                   setForm({ ...form, meetingLink: event.target.value })
@@ -397,6 +564,7 @@ export default function ClassScheduleDialog({
             </Field>
             <Field label="Notes">
               <textarea
+                disabled={busy}
                 value={form.notes}
                 onChange={(event) =>
                   setForm({ ...form, notes: event.target.value })
@@ -424,8 +592,10 @@ export default function ClassScheduleDialog({
                       session occurrence{preview.count === 1 ? "" : "s"} in this
                       delivery period.
                       {mode === "generate"
-                        ? " Existing sessions remain unchanged."
-                        : " No dated session is created by saving."}
+                        ? " Existing cancelled history is kept."
+                        : mode === "rebuild"
+                          ? " Configuration and unused sessions change together after confirmation."
+                          : " No dated session is created by saving."}
                     </p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {preview.firstSessions.map((session, index) => (

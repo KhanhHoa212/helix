@@ -36,6 +36,17 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
 
     public async Task<AssignmentDto> Handle(ChangeAssignmentStatusCommand request, CancellationToken cancellationToken)
     {
+        if (request.Status != AssignmentStatus.Draft)
+            return await ChangeAsync(request, cancellationToken);
+
+        AssignmentDto result = null!;
+        await _context.ExecuteAssignmentRevisionAsync(request.AssignmentId,
+            async token => result = await ChangeAsync(request, token), cancellationToken);
+        return result;
+    }
+
+    private async Task<AssignmentDto> ChangeAsync(ChangeAssignmentStatusCommand request, CancellationToken cancellationToken)
+    {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var assignment = await _context.Assignments
             .Include(item => item.Class)
@@ -58,6 +69,7 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         var validTransition = request.Status switch
         {
             AssignmentStatus.Published => assignment.Status == AssignmentStatus.Draft,
+            AssignmentStatus.Draft => assignment.Status == AssignmentStatus.Published && !await _context.Submissions.AnyAsync(s => s.AssignmentId == assignment.Id, cancellationToken),
             AssignmentStatus.Closed => assignment.Status is AssignmentStatus.Published or AssignmentStatus.PastDue,
             _ => false
         };

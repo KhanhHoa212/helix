@@ -1,5 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { matchesExerciseAnswer } from "../src/components/common/exerciseAnswerFeedback.ts";
+
+test("PracticeFeedback_MatchesServerCaseAndManualGradingRules", () => {
+  assert.equal(matchesExerciseAnswer("ShortAnswer", " Cat ", ["Cat"]), true);
+  assert.equal(matchesExerciseAnswer("ShortAnswer", "cat", ["Cat"]), false);
+  assert.equal(matchesExerciseAnswer("ShortAnswer", "e\u0301", ["é"]), true);
+  assert.equal(
+    matchesExerciseAnswer("MultipleChoice", "C,A", ["A", "C"]),
+    true,
+  );
+  assert.equal(
+    matchesExerciseAnswer("MultipleChoice", "A,A", ["A", "C"]),
+    false,
+  );
+  assert.equal(matchesExerciseAnswer("MultipleChoice", "A", ["A", "C"]), false);
+  assert.equal(
+    matchesExerciseAnswer("MultipleChoice", "A,B,C", ["A", "C"]),
+    false,
+  );
+  assert.equal(matchesExerciseAnswer("FillBlank", "a", []), null);
+  assert.equal(matchesExerciseAnswer("Essay", "a", []), null);
+});
 import { toDateTimeInput } from "../src/shared/utils/dateTimeInput.ts";
 
 test("Deadline_LocalInput_RoundTripsInstantInUtcAndVietnam", () => {
@@ -25,7 +47,16 @@ import {
   cropRegion,
   editQuestion,
   pendingQuestionImages,
+  nextChoiceOptionId,
 } from "../src/features/exercises/model.ts";
+
+test("ChoiceOption_AfterDeletingMiddleOption_AddsUnusedId", () => {
+  assert.equal(nextChoiceOptionId([{ id: "A" }, { id: "C" }]), "B");
+  assert.equal(
+    nextChoiceOptionId(Array.from("ABCDEFGH", (id) => ({ id }))),
+    null,
+  );
+});
 
 test("EditQuestion_ContentChanges_AppliesUpdatesWithoutInjectingReviewFlags", () => {
   const question = { id: "q1", prompt: "Original", points: 1 };

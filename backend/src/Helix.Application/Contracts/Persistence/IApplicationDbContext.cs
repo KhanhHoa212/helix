@@ -66,6 +66,8 @@ public interface IApplicationDbContext
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task ExecuteAssignmentRevisionAsync(long assignmentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Atomically consumes a password reset token (single-use, BR-02): the conditional UPDATE

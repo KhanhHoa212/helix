@@ -273,10 +273,23 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
-    public async Task Save_PublishedAssignment_IsImmutable()
+    public async Task Save_PublishedAssignmentWithSubmissions_IsImmutable()
     {
         var f = new Fixture(); f.Assignment.Status = AssignmentStatus.Published;
+        f.Submissions.Add(new() { AssignmentId = 10, StudentId = 2, AttemptNumber = 1 });
         await Assert.ThrowsAsync<ConflictException>(() => f.Save().Handle(new(10, f.Version, f.Draft, false), CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(AssignmentStatus.Published)]
+    [InlineData(AssignmentStatus.PastDue)]
+    [InlineData(AssignmentStatus.Closed)]
+    public async Task Save_NonDraftWithoutSubmissions_RejectsWithoutRevokingApproval(AssignmentStatus status)
+    {
+        var f = new Fixture(); f.Publish(); f.Assignment.Status = status;
+        await Assert.ThrowsAsync<ConflictException>(() => f.Save().Handle(new(10, f.Version, f.Draft, false), CancellationToken.None));
+        Assert.Equal("approved", f.Exercise.Status);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

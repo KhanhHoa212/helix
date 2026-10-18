@@ -10,7 +10,7 @@ import {
   Trash2,
   Lock,
   RotateCcw,
-  Bookmark,
+  Copy,
   ChevronDown,
   ChevronRight,
   FileCheck,
@@ -19,14 +19,13 @@ import {
   Loader2,
 } from "lucide-react";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
-import { exerciseTemplatesApi } from "@/features/exercises/api/exerciseTemplatesApi";
 import type {
   Assignment,
   AssignmentStatus,
 } from "@/features/assignments/types";
 import { CreateExerciseModal } from "./CreateExerciseModal";
 import { EditDeadlineModal } from "./EditDeadlineModal";
-import { ExerciseLibraryPickerModal } from "./ExerciseLibraryPickerModal";
+import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { toast } from "sonner";
 import { normalizeApiError } from "@/shared/api/apiError";
@@ -50,6 +49,7 @@ export function SessionExercisesTab({
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [libraryModalOpen, setLibraryModalOpen] = useState(false);
+  const [reuseSource, setReuseSource] = useState<Assignment | null>(null);
   const [deadlineModalAssignment, setDeadlineModalAssignment] =
     useState<Assignment | null>(null);
   const [reopeningAssignment, setReopeningAssignment] =
@@ -169,24 +169,6 @@ export function SessionExercisesTab({
     }
   };
 
-  // Save assignment as template
-  const handleSaveAsTemplate = async (assignment: Assignment) => {
-    setActionLoadingId(assignment.id);
-    try {
-      const template = await exerciseTemplatesApi.fromAssignment(
-        assignment.id,
-        `${assignment.title} (Template)`,
-      );
-      toast.success(`Saved "${template.title}" to template library!`);
-    } catch (err) {
-      toast.error(
-        normalizeApiError(err, "Unable to save as template.").message,
-      );
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
   // Assign unassigned draft to this session
   const handleAssignDraftToSession = async (assignment: Assignment) => {
     setActionLoadingId(assignment.id);
@@ -266,7 +248,7 @@ export function SessionExercisesTab({
             className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted transition-colors"
           >
             <BookOpen className="h-4 w-4 text-brand-600" />
-            <span>Template Library</span>
+            <span>Reuse assignment</span>
           </button>
           <button
             type="button"
@@ -296,7 +278,7 @@ export function SessionExercisesTab({
             </p>
             <p className="text-[11px] text-ink-muted max-w-sm mt-0.5 mb-4">
               Create assignments from Word/PDF, compose questions manually, or
-              choose from the template library.
+              reuse an existing assignment.
             </p>
             <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
               <button
@@ -305,7 +287,7 @@ export function SessionExercisesTab({
                 className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted transition-colors"
               >
                 <BookOpen className="h-3.5 w-3.5 text-brand-600" />
-                Browse Library
+                Reuse assignment
               </button>
               <button
                 type="button"
@@ -437,15 +419,21 @@ export function SessionExercisesTab({
                       </>
                     )}
 
-                    {/* Bookmark as template */}
+                    {/* Reuse this exercise without opening a separate library. */}
                     <button
                       type="button"
-                      onClick={() => handleSaveAsTemplate(assignment)}
-                      disabled={isProcessing}
+                      onClick={() => {
+                        setReuseSource(assignment);
+                        setLibraryModalOpen(true);
+                      }}
+                      disabled={
+                        isProcessing || !assignment.hasInteractiveExercise
+                      }
                       className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-muted hover:text-brand-600 transition-colors"
-                      title="Save as library template"
+                      title="Reuse assignment"
+                      aria-label={`Reuse ${assignment.title}`}
                     >
-                      <Bookmark className="h-4 w-4" />
+                      <Copy className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
@@ -587,14 +575,22 @@ export function SessionExercisesTab({
         sessionTitle={sessionTitle}
       />
 
-      <ExerciseLibraryPickerModal
-        isOpen={libraryModalOpen}
-        onClose={() => setLibraryModalOpen(false)}
-        onSuccess={handleRefresh}
-        classId={classId}
-        sessionId={sessionId}
-        sessionTitle={sessionTitle}
-      />
+      {libraryModalOpen && (
+        <ReuseAssignmentModal
+          sourceAssignment={reuseSource}
+          onClose={() => {
+            setLibraryModalOpen(false);
+            setReuseSource(null);
+          }}
+          onSuccess={() => {
+            setLibraryModalOpen(false);
+            setReuseSource(null);
+            handleRefresh();
+          }}
+          classId={classId}
+          sessionId={sessionId}
+        />
+      )}
 
       {deadlineModalAssignment && (
         <EditDeadlineModal

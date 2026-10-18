@@ -58,7 +58,7 @@ const paged = (items, pageNumber = 1, totalPages = 1) => ({
   totalPages,
 });
 let browser;
-async function open(width, route = "/mentor/assignments") {
+async function open(width, route = "/mentor/assignments", role = "Mentor") {
   const page = await browser.newPage({
     viewport: { width, height: 950 },
     timezoneId: "Asia/Ho_Chi_Minh",
@@ -75,6 +75,8 @@ async function open(width, route = "/mentor/assignments") {
     failUpdate: false,
     failList: false,
     noClasses: false,
+    studentAnswers: [],
+    studentSubmitted: false,
   };
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*microsoft_signalr*.js*", (r) =>
@@ -95,14 +97,57 @@ async function open(width, route = "/mentor/assignments") {
         accessToken: "synthetic",
         user: {
           id: 7,
-          role: "Mentor",
+          role,
           status: "Active",
           fullName: "Reuse Review",
           email: "review@example.invalid",
         },
       };
     else if (endpoint.endsWith("unread-count")) json = { count: 0 };
-    else if (endpoint === "/api/assignments/options")
+    else if (endpoint === "/api/learningprofiles/me")
+      json = { isCompleted: true };
+    else if (endpoint === "/api/assessments/active") json = [];
+    else if (role === "Student" && endpoint === "/api/assignments/11/exercise")
+      json = {
+        assignmentId: 11,
+        title: source.title,
+        instructions: source.instructions,
+        deadline: source.deadline,
+        acceptingAnswers: !behavior.studentSubmitted,
+        questions: [
+          {
+            id: "q1",
+            kind: "MultipleChoice",
+            prompt: "Select the pets",
+            context: "",
+            points: 10,
+            hasImage: false,
+            options: [
+              { id: "A", text: "Cat" },
+              { id: "B", text: "Tiger" },
+              { id: "C", text: "Dog" },
+            ],
+          },
+        ],
+        imageUrls: {},
+        answers: behavior.studentAnswers,
+        draftUpdatedAt: stamp,
+        submissionId: behavior.studentSubmitted ? 90 : null,
+        submissionStatus: behavior.studentSubmitted ? "Submitted" : null,
+        submissionUpdatedAt: behavior.studentSubmitted ? stamp : null,
+        serverNow: new Date().toISOString(),
+        canWithdraw: false,
+      };
+    else if (role === "Student" && endpoint.endsWith("/exercise/response")) {
+      updates.push(req.postDataJSON());
+      behavior.studentAnswers = req.postDataJSON().answers;
+      json = { updatedAt: stamp };
+    } else if (role === "Student" && endpoint.endsWith("/exercise/submit")) {
+      copies.push(req.postDataJSON());
+      behavior.studentAnswers = req.postDataJSON().answers;
+      behavior.studentSubmitted = true;
+      json = null;
+    } else if (endpoint === "/api/assignments/options")
       json = {
         classes: behavior.noClasses
           ? []
@@ -252,6 +297,51 @@ try {
       "C:/Program Files/Google/Chrome/Application/chrome.exe",
     headless: true,
   });
+  for (const width of [375, 1440]) {
+    const { page, errors, updates, copies } = await open(
+      width,
+      "/student/assignments/11/exercise",
+      "Student",
+    );
+    await page
+      .getByText("Choose all answers that apply", { exact: true })
+      .waitFor();
+    const choices = page.locator("#question-q1").getByRole("checkbox");
+    assert.equal(await choices.count(), 3);
+    await choices.nth(2).check();
+    await choices.nth(0).check();
+    await choices.nth(1).check();
+    await choices.nth(1).uncheck();
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.getByText("Draft saved", { exact: true }).waitFor();
+    assert.deepEqual(updates.at(-1).answers, [
+      { questionId: "q1", value: "A,C" },
+    ]);
+    await page.reload();
+    await choices.nth(0).waitFor();
+    assert.equal(await choices.nth(0).isChecked(), true);
+    assert.equal(await choices.nth(1).isChecked(), false);
+    assert.equal(await choices.nth(2).isChecked(), true);
+    assert.equal(
+      await page.getByText(/Answer key|Check answer|Show answer/).count(),
+      0,
+    );
+    await page
+      .getByRole("button", { name: "Submit exercise", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Confirm submission", exact: true })
+      .click();
+    await page.getByText("Submission received", { exact: true }).waitFor();
+    assert.deepEqual(copies[0].answers, [{ questionId: "q1", value: "A,C" }]);
+    assert.ok(copies[0].idempotencyKey);
+    assert.equal(await choices.nth(0).isDisabled(), true);
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(
+      `PASS ${width}px: Student multi-answer selection, saved draft reload and confirmed submission`,
+    );
+  }
   {
     const { page, errors } = await open(375);
     const created = { ...source, id: 88, status: "Draft", updatedAt: stamp };
@@ -347,14 +437,12 @@ try {
       name: "Create assignment",
       exact: true,
     });
-    await dialog
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name: "exercise.docx",
-        mimeType:
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        buffer: Buffer.from("synthetic Word fixture"),
-      });
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "exercise.docx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      buffer: Buffer.from("synthetic Word fixture"),
+    });
     await page.waitForFunction(
       () => document.querySelector('[form="assignment-details"]')?.disabled,
     );
@@ -368,6 +456,12 @@ try {
     await dialog
       .getByText("Synthetic upload unavailable", { exact: true })
       .waitFor();
+    assert.equal(
+      await dialog
+        .getByRole("radio", { name: "File submission", exact: true })
+        .isDisabled(),
+      true,
+    );
     failImport = false;
     await dialog.getByRole("button", { name: "Retry", exact: true }).click();
     await dialog

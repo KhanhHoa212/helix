@@ -113,6 +113,9 @@ export default function AssignmentsPage() {
   const [reuse, setReuse] = useState<Assignment | "pick" | null>(null);
   const [attachmentFor, setAttachmentFor] = useState<Assignment | null>(null);
   const [form, setForm] = useState<AssignmentForm>(blank);
+  const [creationMode, setCreationMode] = useState<"online" | "files">(
+    "online",
+  );
   const [selectedExerciseFile, setSelectedExerciseFile] = useState<File | null>(
     null,
   );
@@ -200,6 +203,7 @@ export default function AssignmentsPage() {
   }
 
   const openForm = (item?: Assignment) => {
+    setCreationMode("online");
     pollGeneration.current++;
     if (pollingTimerRef.current) {
       window.clearInterval(pollingTimerRef.current);
@@ -281,7 +285,8 @@ export default function AssignmentsPage() {
   };
 
   const startBackgroundImport = async (file: File, autoTitle: string) => {
-    if (importing.current || saving.current) return;
+    if (importing.current || saving.current || creationMode !== "online")
+      return;
     importing.current = true;
     setBusy(true);
     const generation = ++pollGeneration.current;
@@ -599,7 +604,11 @@ export default function AssignmentsPage() {
         setSelectedExerciseFile(null);
         setFileProcessing({ status: "idle", progress: 0, questionCount: 0 });
         resource.reload();
-        navigate(`/mentor/assignments/${created.id}/exercise`);
+        if (creationMode === "online") {
+          navigate(`/mentor/assignments/${created.id}/exercise`);
+        } else {
+          setFeedback({ tone: "success", text: "Assignment draft created." });
+        }
         return;
       }
     } catch (error) {
@@ -841,7 +850,7 @@ export default function AssignmentsPage() {
       )}
 
       {/* 4. Pagination */}
-      {pageCount(resource.data) > 1 && (
+      {resource.data && resource.data.totalCount > 0 && (
         <Pagination
           page={pageNumber}
           totalPages={pageCount(resource.data)}
@@ -940,9 +949,11 @@ export default function AssignmentsPage() {
         footer={
           <div className="flex w-full items-center justify-between gap-3">
             <span className="text-xs text-ink-muted font-medium">
-              {isNew || selectedExerciseFile
-                ? "Click 'Save & Ready' to review questions and publish"
-                : "Updates assignment settings"}
+              {isNew && creationMode === "files"
+                ? "Create a draft for students to submit their files."
+                : isNew || selectedExerciseFile
+                  ? "Click 'Save & Ready' to review questions and publish"
+                  : "Updates assignment settings"}
             </span>
             <div className="flex items-center gap-2">
               <Button
@@ -965,9 +976,11 @@ export default function AssignmentsPage() {
                 <span>
                   {busy
                     ? "Saving…"
-                    : isNew || selectedExerciseFile
-                      ? "Save & Ready"
-                      : "Save changes"}
+                    : isNew && creationMode === "files"
+                      ? "Create draft"
+                      : isNew || selectedExerciseFile
+                        ? "Save & Ready"
+                        : "Save changes"}
                 </span>
               </button>
             </div>
@@ -1019,8 +1032,47 @@ export default function AssignmentsPage() {
 
           {!optionsBlocked && (
             <fieldset disabled={busy} className="space-y-4">
-              {/* Direct File Upload Area on Form (Eliminates awkward separate page upload!) */}
               {isNew && (
+                <fieldset
+                  className="space-y-1"
+                  disabled={Boolean(selectedExerciseFile)}
+                >
+                  <legend className="text-xs font-bold text-ink">
+                    Submission format
+                  </legend>
+                  <div className="flex flex-col gap-1 sm:flex-row sm:gap-6">
+                    {(
+                      [
+                        ["online", "Online exercise"],
+                        ["files", "File submission"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <label
+                        key={value}
+                        className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm"
+                      >
+                        <input
+                          type="radio"
+                          name="creation-mode"
+                          value={value}
+                          checked={creationMode === value}
+                          onChange={() => setCreationMode(value)}
+                          className="h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-full border-[1.5px] border-line bg-surface transition-colors checked:border-[6px] checked:border-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                  {selectedExerciseFile && (
+                    <p className="text-xs text-ink-muted">
+                      Remove the imported document before changing the
+                      submission format.
+                    </p>
+                  )}
+                </fieldset>
+              )}
+              {/* Direct File Upload Area on Form (Eliminates awkward separate page upload!) */}
+              {isNew && creationMode === "online" && (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-ink">
                     Exercise document (Word .docx, .doc or PDF)

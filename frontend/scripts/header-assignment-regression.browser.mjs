@@ -127,6 +127,17 @@ try {
           ],
           skillAreas: [{ id: 2, name: "Reading" }],
         };
+      else if (url.pathname.endsWith("/exercise/review"))
+        json = {
+          assignmentId: 11,
+          title: row.title,
+          assignmentStatus: "Draft",
+          status: "none",
+          maxScore: 10,
+          configured: true,
+          pages: [],
+          draft: { questions: [], reviewedPages: [], coverageNotes: "" },
+        };
       else if (url.pathname === "/api/assignments" && req.method() === "GET")
         json = paged([row]);
       else if (
@@ -147,6 +158,9 @@ try {
     });
     await page.goto(`${origin}/mentor/assignments`);
     await page
+      .getByRole("combobox", { name: "Items per page", exact: true })
+      .waitFor();
+    await page
       .getByRole("button", { name: "Create assignment", exact: true })
       .click();
     const dialog = page.getByRole("dialog", {
@@ -160,7 +174,7 @@ try {
       .getByRole("combobox", { name: "Skill area", exact: true })
       .selectOption("2");
     await dialog
-      .getByRole("textbox", { name: "Title", exact: true })
+      .getByRole("textbox", { name: "Assignment title", exact: true })
       .fill("Preserve typed assignment");
     await dialog
       .locator('input[type="datetime-local"]')
@@ -171,16 +185,16 @@ try {
         `helix-assignment-${baseline ? "before" : "after"}-${width}.png`,
       ),
     });
-    const toggle = dialog.locator("summary");
+    const toggle = dialog.getByRole("button", { name: /additional options/i });
     for (let repeat = 0; repeat < 3; repeat++) {
       await toggle.click();
       await dialog
-        .getByRole("textbox", { name: "Instructions", exact: true })
+        .getByRole("textbox", { name: "Instructions (Optional)", exact: true })
         .fill("Keep these instructions too");
       await toggle.click();
       assert.equal(
         await dialog
-          .getByRole("textbox", { name: "Title", exact: true })
+          .getByRole("textbox", { name: "Assignment title", exact: true })
           .inputValue(),
         "Preserve typed assignment",
       );
@@ -204,20 +218,18 @@ try {
     await toggle.focus();
     await toggle.press("Enter");
     await dialog
-      .getByRole("textbox", { name: "Instructions", exact: true })
+      .getByRole("textbox", { name: "Instructions (Optional)", exact: true })
       .waitFor();
     await toggle.press("Enter");
     assert.equal(
       await dialog
-        .getByRole("textbox", { name: "Title", exact: true })
+        .getByRole("textbox", { name: "Assignment title", exact: true })
         .inputValue(),
       "Preserve typed assignment",
     );
-    await toggle.click();
     await dialog
       .getByRole("radio", { name: "File submission", exact: true })
       .check();
-    await toggle.click();
     await dialog
       .getByRole("button", { name: "Create draft", exact: true })
       .click();
@@ -229,7 +241,7 @@ try {
     assert.equal(writes[0].instructions, "Keep these instructions too");
     assert.equal(
       await dialog
-        .getByRole("textbox", { name: "Title", exact: true })
+        .getByRole("textbox", { name: "Assignment title", exact: true })
         .inputValue(),
       writes[0].title,
     );
@@ -238,6 +250,7 @@ try {
       .getByRole("button", { name: "Create draft", exact: true })
       .click();
     await dialog.waitFor({ state: "hidden" });
+    await page.waitForURL("**/mentor/assignments");
     assert.deepEqual(
       writes[1],
       writes[0],
@@ -248,24 +261,27 @@ try {
       .click();
     assert.equal(
       await dialog
-        .getByRole("textbox", { name: "Title", exact: true })
+        .getByRole("textbox", { name: "Assignment title", exact: true })
         .inputValue(),
       "",
       "A new assignment must not reuse a submitted draft",
     );
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await page
-      .getByRole("button", { name: "Edit details & deadline", exact: true })
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Edit details & deadline", exact: true })
       .click();
     const edit = page.getByRole("dialog", {
-      name: "Edit assignment",
+      name: "Edit assignment details",
       exact: true,
     });
-    await edit.locator("summary").click();
-    await edit.locator("summary").click();
+    await edit.getByRole("button", { name: /additional options/i }).click();
+    await edit.getByRole("button", { name: /additional options/i }).click();
     assert.equal(
       await edit
-        .getByRole("textbox", { name: "Title", exact: true })
+        .getByRole("textbox", { name: "Assignment title", exact: true })
         .inputValue(),
       row.title,
     );

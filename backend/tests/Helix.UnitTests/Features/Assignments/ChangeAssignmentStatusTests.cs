@@ -13,6 +13,55 @@ namespace Helix.UnitTests.Features.Assignments;
 public class ChangeAssignmentStatusTests
 {
     [Fact]
+    public void Validator_RevertToDraft_IsAnAllowedAction()
+    {
+        var validator = new ChangeAssignmentStatusCommandValidator();
+        Assert.True(validator.Validate(new ChangeAssignmentStatusCommand(20, AssignmentStatus.Draft, DateTimeOffset.UtcNow)).IsValid);
+        Assert.False(validator.Validate(new ChangeAssignmentStatusCommand(20, AssignmentStatus.PastDue, DateTimeOffset.UtcNow)).IsValid);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_RevertToDraft_ChecksSubmissionsInsideRevisionLock(bool submitted)
+    {
+        var version = DateTimeOffset.UtcNow;
+        var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
+        var assignment = new Assignment { Id = 20, Class = new Class { MentorId = 2, Name = "Class" },
+            SkillArea = new SkillArea { Name = "Grammar" }, Title = "Quiz", MaxScore = 10,
+            Deadline = version.AddDays(1), UpdatedAt = version, Status = AssignmentStatus.Published };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
+        context.SetupGet(c => c.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { assignment }).Object);
+        var insideLock = false;
+        context.SetupGet(c => c.Submissions).Returns(() => {
+            Assert.True(insideLock);
+            return MockDbSetFactory.Create(submitted ? new List<Submission> { new() { AssignmentId = 20 } } : []).Object;
+        });
+        context.Setup(c => c.ExecuteAssignmentRevisionAsync(20, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (long _, Func<CancellationToken, Task> operation, CancellationToken token) => {
+                insideLock = true;
+                try { await operation(token); } finally { insideLock = false; }
+            });
+        var user = new Mock<ICurrentUserService>();
+        user.SetupGet(u => u.IsAuthenticated).Returns(true);
+        user.SetupGet(u => u.UserId).Returns("2");
+        var clock = new Mock<IDateTimeService>(); clock.SetupGet(c => c.UtcNow).Returns(version.UtcDateTime);
+        var handler = new ChangeAssignmentStatusCommandHandler(context.Object, user.Object, clock.Object,
+            Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>());
+        if (submitted) {
+            await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(new(20, AssignmentStatus.Draft, version), CancellationToken.None));
+            Assert.Equal(AssignmentStatus.Published, assignment.Status);
+            context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        } else {
+            var result = await handler.Handle(new(20, AssignmentStatus.Draft, version), CancellationToken.None);
+            Assert.Equal(AssignmentStatus.Draft, result.Status);
+            context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        }
+        context.Verify(c => c.ExecuteAssignmentRevisionAsync(20, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_PublishWithExpiredDeadline_ThrowsConflictWithoutSaving()
     {
         var now = new DateTime(2026, 9, 13, 0, 0, 0, DateTimeKind.Utc);

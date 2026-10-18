@@ -375,6 +375,11 @@ try {
   );
   const titleBounds = await coordinator.locator("h1").boundingBox();
   assert.ok(titleBounds.x >= 0 && titleBounds.x + titleBounds.width <= 375);
+  // The current Class workspace keeps the occupancy meter in Students, not Overview.
+  await coordinator
+    .getByRole("button", { name: "Review students", exact: true })
+    .click();
+  await coordinator.getByText("Occupancy", { exact: true }).waitFor();
   const fills = await coordinator
     .locator('div[style*="width:"]')
     .evaluateAll((nodes) =>

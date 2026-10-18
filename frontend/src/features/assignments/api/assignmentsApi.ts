@@ -48,6 +48,18 @@ export const assignmentsApi = {
         config,
       )
     ).data,
+  unpublish: async (
+    id: number,
+    expectedUpdatedAt: string,
+    config: ApiRequestConfig = {},
+  ): Promise<Assignment> =>
+    (
+      await client.post<Assignment>(
+        `/assignments/${id}/unpublish`,
+        { expectedUpdatedAt },
+        config,
+      )
+    ).data,
   close: async (
     id: number,
     expectedUpdatedAt: string,

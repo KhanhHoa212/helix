@@ -25,8 +25,8 @@ public class ExercisesController(IMediator mediator) : BaseApiController
     public async Task<IActionResult> Import(long assignmentId, [FromForm] ImportExerciseFileRequest request, CancellationToken cancellationToken)
     {
         await using var stream = request.File.OpenReadStream();
-        await mediator.Send(new ImportExerciseCommand(assignmentId, request.File.FileName, request.File.Length, stream, request.ExpectedUpdatedAt), cancellationToken);
-        return Accepted();
+        var updatedAt = await mediator.Send(new ImportExerciseCommand(assignmentId, request.File.FileName, request.File.Length, stream, request.ExpectedUpdatedAt), cancellationToken);
+        return Accepted(new { updatedAt });
     }
 
     [HttpPut("draft")]

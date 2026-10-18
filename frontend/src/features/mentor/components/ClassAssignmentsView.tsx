@@ -9,16 +9,16 @@ import {
   Trash2,
   Lock,
   RotateCcw,
-  Bookmark,
+  Copy,
   Plus,
   Search,
   MoreVertical,
   Eye,
   FileCheck,
+  Tv,
 } from "lucide-react";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import { exerciseTemplatesApi } from "@/features/exercises/api/exerciseTemplatesApi";
 import type {
   Assignment,
   AssignmentStatus,
@@ -26,7 +26,7 @@ import type {
 import type { ClassRecord } from "@/features/coordinator/types";
 import { CreateExerciseModal } from "./CreateExerciseModal";
 import { EditDeadlineModal } from "./EditDeadlineModal";
-import { ExerciseLibraryPickerModal } from "./ExerciseLibraryPickerModal";
+import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
 import { ExercisePreviewModal } from "./ExercisePreviewModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { StatusBadge, Button } from "@/components/ui";
@@ -91,6 +91,7 @@ export function ClassAssignmentsView({
   // Modals state
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [libraryModalOpen, setLibraryModalOpen] = useState(false);
+  const [reuseSource, setReuseSource] = useState<Assignment | null>(null);
   const [previewAssignment, setPreviewAssignment] = useState<Assignment | null>(
     null,
   );
@@ -260,21 +261,6 @@ export function ClassAssignmentsView({
     }
   };
 
-  const handleSaveAsTemplate = async (assignment: Assignment) => {
-    setActionLoadingId(assignment.id);
-    try {
-      await exerciseTemplatesApi.fromAssignment(
-        assignment.id,
-        assignment.title,
-      );
-      toast.success("Saved to Exercise Library as a template.");
-    } catch (err) {
-      toast.error(normalizeApiError(err, "Failed to save template.").message);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
   return (
     <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-canvas p-4 sm:p-6">
       {/* 1. Header & Actions Bar */}
@@ -308,7 +294,7 @@ export function ClassAssignmentsView({
             icon={BookOpen}
             onClick={() => setLibraryModalOpen(true)}
           >
-            Pick from Library
+            Reuse assignment
           </Button>
           <Button
             size="sm"
@@ -456,7 +442,7 @@ export function ClassAssignmentsView({
             <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
               {search || statusFilter || selectedSessionFilter
                 ? "Try adjusting your search query or selecting a different filter."
-                : "Create a quiz or import an interactive exercise from the library to get started."}
+                : "Create an assignment or reuse an existing exercise to get started."}
             </p>
             <div className="mt-4 flex items-center justify-center gap-2">
               <Button
@@ -464,7 +450,7 @@ export function ClassAssignmentsView({
                 variant="secondary"
                 onClick={() => setLibraryModalOpen(true)}
               >
-                Pick from Library
+                Reuse assignment
               </Button>
               <Button
                 size="sm"
@@ -592,10 +578,27 @@ export function ClassAssignmentsView({
                       title="Preview as Student"
                       aria-label={`Preview ${assignment.title} as Student`}
                       onClick={() => setPreviewAssignment(assignment)}
-                      className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                      className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
                     >
                       <Eye className="h-4 w-4" />
                     </button>
+
+                    {/* Practice Mode Button */}
+                    {assignment.hasInteractiveExercise && (
+                      <button
+                        type="button"
+                        title="Practice together in class"
+                        aria-label={`Practice ${assignment.title} in class`}
+                        onClick={() =>
+                          navigate(
+                            `/mentor/assignments/${assignment.id}/exercise?mode=practice`,
+                          )
+                        }
+                        className="p-2 rounded-lg border border-brand-200/80 bg-brand-50 hover:bg-brand-100 text-brand-700 hover:text-brand-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
+                      >
+                        <Tv className="h-4 w-4" />
+                      </button>
+                    )}
 
                     {/* Secondary Actions Dropdown (···) */}
                     <div className="relative">
@@ -679,13 +682,17 @@ export function ClassAssignmentsView({
                             type="button"
                             onClick={() => {
                               setActiveMenuId(null);
-                              void handleSaveAsTemplate(assignment);
+                              setReuseSource(assignment);
+                              setLibraryModalOpen(true);
                             }}
-                            disabled={actionLoadingId === assignment.id}
+                            disabled={
+                              actionLoadingId === assignment.id ||
+                              !assignment.hasInteractiveExercise
+                            }
                             className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
                           >
-                            <Bookmark className="h-3.5 w-3.5 text-ink-muted" />
-                            Save as Template
+                            <Copy className="h-3.5 w-3.5 text-ink-muted" />
+                            Reuse assignment
                           </button>
 
                           <div className="my-1 border-t border-line" />
@@ -742,15 +749,19 @@ export function ClassAssignmentsView({
       )}
 
       {libraryModalOpen && (
-        <ExerciseLibraryPickerModal
-          isOpen={libraryModalOpen}
-          onClose={() => setLibraryModalOpen(false)}
+        <ReuseAssignmentModal
+          sourceAssignment={reuseSource}
+          onClose={() => {
+            setLibraryModalOpen(false);
+            setReuseSource(null);
+          }}
           classId={currentClass.id}
           sessionId={
             selectedSessionFilter ? Number(selectedSessionFilter) : null
           }
           onSuccess={() => {
             setLibraryModalOpen(false);
+            setReuseSource(null);
             void refetch();
           }}
         />

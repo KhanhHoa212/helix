@@ -93,4 +93,38 @@ public interface IApplicationDbContext
     /// (no per-row loading/tracking). Returns the number of rows flipped.
     /// </summary>
     Task<int> MarkAllNotificationsAsReadAsync(long userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically claims up to <paramref name="batchSize"/> due email jobs for one processor
+    /// instance. Expired leases are released first, then due rows are marked 'processing'
+    /// with FOR UPDATE SKIP LOCKED, so two instances can never hold the same job. The retry
+    /// backoff (first failure 1 minute, later failures 5 minutes) is applied inside the
+    /// claim; returns only the rows owned by <paramref name="claimantId"/>.
+    /// </summary>
+    Task<IReadOnlyList<OutboxEmailJob>> ClaimPendingOutboxJobsAsync(string claimantId, int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Extends the claim timestamp of every job still held by <paramref name="claimantId"/>.
+    /// Called between sends so a slow SMTP server cannot let another instance reclaim jobs
+    /// that are still being processed.
+    /// </summary>
+    Task<int> HeartbeatOutboxClaimsAsync(string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns every unfinished job of <paramref name="claimantId"/> to 'pending' so a
+    /// graceful shutdown does not leave mail waiting for the lease to expire. Sent and
+    /// failed jobs are untouched.
+    /// </summary>
+    Task<int> ReleaseOutboxClaimsAsync(string claimantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically claims up to <paramref name="batchSize"/> due file-deletion rows by pushing
+    /// their RetryAt forward by <paramref name="lease"/> (visibility timeout). Competing
+    /// instances skip locked rows, and a crashed batch becomes eligible again once the
+    /// lease elapses.
+    /// </summary>
+    Task<IReadOnlyList<AssignmentFileDeletion>> ClaimAssignmentFileDeletionsAsync(int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
 }

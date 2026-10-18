@@ -27,12 +27,12 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
             throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view student tracking.");
         }
 
-        long? submittedById = actor.Role == UserRole.HopeSchoolRepresentative ? actor.Id : null;
-
-        var countQuery = BuildCountQuery(context, submittedById, request);
+        // All Hope School accounts share one dataset: representatives see the students
+        // imported through every Hope School batch, not only their own submissions.
+        var countQuery = BuildCountQuery(context, request);
         var totalCount = await countQuery.CountAsync(cancellationToken);
 
-        var pagedQuery = BuildPagedTrackingQuery(context, submittedById, request);
+        var pagedQuery = BuildPagedTrackingQuery(context, request);
         var items = await pagedQuery.ToListAsync(cancellationToken);
 
         return new PagedResponse<HopeSchoolStudentTrackingDto>
@@ -46,17 +46,11 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
 
     public static IQueryable<long> BuildCountQuery(
         IApplicationDbContext context,
-        long? submittedById,
         GetHopeSchoolStudentsTrackingQuery request)
     {
         var importedStudentsQuery = context.ImportBatchRows.AsNoTracking()
             .Where(r => r.CreatedUserId != null
                 && r.ImportBatch.Status == ImportBatchStatus.Approved);
-
-        if (submittedById.HasValue)
-        {
-            importedStudentsQuery = importedStudentsQuery.Where(r => r.ImportBatch.SubmittedById == submittedById.Value);
-        }
 
         var query = importedStudentsQuery
             .Join(
@@ -105,17 +99,11 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
 
     public static IQueryable<HopeSchoolStudentTrackingDto> BuildPagedTrackingQuery(
         IApplicationDbContext context,
-        long? submittedById,
         GetHopeSchoolStudentsTrackingQuery request)
     {
         var importedStudentsQuery = context.ImportBatchRows.AsNoTracking()
             .Where(r => r.CreatedUserId != null
                 && r.ImportBatch.Status == ImportBatchStatus.Approved);
-
-        if (submittedById.HasValue)
-        {
-            importedStudentsQuery = importedStudentsQuery.Where(r => r.ImportBatch.SubmittedById == submittedById.Value);
-        }
 
         var query = importedStudentsQuery
             .Join(

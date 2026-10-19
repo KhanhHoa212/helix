@@ -63,9 +63,22 @@ internal static class AuditLogCsvBuilder
     private static readonly Dictionary<string, string> AuditActionLabels = new()
     {
         ["User.Created"] = "Create account",
-        ["User.Updated"] = "Update info",
+        ["User.Updated"] = "Update account",
         ["User.RoleChanged"] = "Change role",
         ["User.StatusChanged"] = "Change status",
+        ["User.BulkImported"] = "Bulk import accounts",
+        ["User.ActivationResent"] = "Resend activation",
+        ["Attendance.Recorded"] = "Record attendance",
+        ["Course.AttendanceLimitChanged"] = "Change attendance limit",
+        ["Enrollment.Transferred"] = "Transfer student",
+        ["StudentImport.EnrolledToClass"] = "Enroll students into class",
+        ["StudentImport.Submitted"] = "Submit import",
+        ["StudentImport.Approved"] = "Approve import",
+        ["StudentImport.Rejected"] = "Reject import",
+        ["StudentImport.Cancelled"] = "Cancel import",
+        ["Class.TimetableRebuilt"] = "Rebuild class timetable",
+        ["Session.Cancelled"] = "Cancel session",
+        ["Session.Completed"] = "Complete session",
         ["Audit.Exported"] = "Export report",
     };
 

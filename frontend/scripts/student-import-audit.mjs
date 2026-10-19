@@ -194,7 +194,7 @@ async function openPage(role, routePath, width = 1440) {
     if (endpoint === "/api/student-imports") {
       listRequests.push(Object.fromEntries(url.searchParams));
       const pageNumber = Number(url.searchParams.get("pageNumber") || 1);
-      const pageSize = Number(url.searchParams.get("pageSize") || 20);
+      const pageSize = Number(url.searchParams.get("pageSize") || 10);
       const status = url.searchParams.get("status");
       const search = (url.searchParams.get("searchTerm") || "").toLowerCase();
       const matching = [...batches.values()]
@@ -481,7 +481,7 @@ try {
   );
   await history.page.getByText("corrected-students.xlsx").waitFor();
   await screenshot(history.page, "history-mobile");
-  assert.ok(listRequests.some((request) => Number(request.pageSize) === 20));
+  assert.ok(listRequests.some((request) => Number(request.pageSize) === 10));
   checks.push(
     "Representative history shows actual decisions with server paging on mobile",
   );
@@ -491,7 +491,7 @@ try {
     batches.set(id, batch(id, `batch-${id}.xlsx`));
   const paged = await openPage(
     "Coordinator",
-    "/coordinator/import-reviews?page=2",
+    "/coordinator/import-reviews?page=2&pageSize=20",
   );
   await paged.page
     .getByRole("link", { name: "batch-4.xlsx", exact: true })

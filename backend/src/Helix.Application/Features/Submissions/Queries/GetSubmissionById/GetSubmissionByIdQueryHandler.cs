@@ -69,6 +69,9 @@ public class GetSubmissionByIdQueryHandler : IRequestHandler<GetSubmissionByIdQu
             row.Files,
             visibleGrade,
             row.Submission.CreatedAt,
-            row.Submission.UpdatedAt);
+            row.Submission.UpdatedAt)
+        {
+            ExerciseSuggestedScore = isAssignedMentor ? row.Submission.ExerciseSuggestedScore : null
+        };
     }
 }

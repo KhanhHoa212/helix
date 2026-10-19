@@ -314,7 +314,7 @@ public class RebuildSessionsCommandHandlerTests
         targetClass.Course = new Course
         {
             Status = courseStatus,
-            Program = new Program { Status = programStatus }
+            Program = new Helix.Domain.Entities.Program { Status = programStatus }
         };
         ConfigureContext(targetClass);
 

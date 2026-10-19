@@ -7,6 +7,16 @@ import type {
   StudentAiContextSummary,
 } from "../types";
 
+export interface StartAiPracticeSessionInput {
+  scenarioId: string;
+  scenarioTitle: string;
+  aiRole?: string;
+  cefrLevel?: string;
+  targetSkillName?: string;
+  openingPrompt?: string;
+  suggestedStarters?: string[];
+}
+
 export const aiPracticeApi = {
   getContextSummary: async (
     config: ApiRequestConfig = {},
@@ -14,22 +24,21 @@ export const aiPracticeApi = {
     (await client.get<StudentAiContextSummary>("/student/ai-practice/context", config))
       .data,
 
-  startSession: async (input: {
-    scenarioId: string;
-    customTopic?: string;
-  }): Promise<AiPracticeSession> =>
+  startSession: async (
+    input: StartAiPracticeSessionInput,
+  ): Promise<AiPracticeSession> =>
     (await client.post<AiPracticeSession>("/student/ai-practice/sessions", input))
       .data,
 
   sendTurn: async (
     sessionId: number,
     input: { text?: string; audioBlob?: Blob },
-  ): Promise<AiConversationTurn> => {
+  ): Promise<AiConversationTurn[]> => {
     const form = new FormData();
     if (input.text) form.append("Text", input.text);
     if (input.audioBlob) form.append("Audio", input.audioBlob, "speech.webm");
     return (
-      await client.post<AiConversationTurn>(
+      await client.post<AiConversationTurn[]>(
         `/student/ai-practice/sessions/${sessionId}/turns`,
         form,
       )

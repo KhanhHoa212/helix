@@ -11,8 +11,8 @@ export interface StudentAiContextSummary {
   effectiveCourseLevel: CourseLevel;
   learningGoals: string[];
   deviceAvailability: string[];
-  strongestSkill?: { name: string; percent: number } | null;
-  weakestSkill?: { id: number; name: string; percent: number } | null;
+  strongestSkill?: { id?: number; name: string; percent: number } | null;
+  weakestSkill?: { id?: number; name: string; percent: number } | null;
   activeWeaknesses: string[];
   lastMentorFeedback?: string | null;
 }

@@ -44,14 +44,40 @@ const authPaths = [
 const isAuthRequest = (url = "") =>
   authPaths.some((path) => url.includes(path));
 
-async function refreshAccessToken(): Promise<RefreshSession> {
+const REFRESH_RETRY_DELAY_MS = 300;
+
+async function postRefresh(
+  config: AxiosRequestConfig = {},
+): Promise<RefreshSession> {
+  const { data } = await client.post<RefreshSession>(
+    "/auth/refresh",
+    {},
+    config,
+  );
+  return data;
+}
+
+export async function refreshSession(
+  config: AxiosRequestConfig = {},
+): Promise<RefreshSession> {
+  const first = await postRefresh(config);
+  if (first.isAuthenticated && first.accessToken) return first;
+
+  // Tabs share one HttpOnly refresh cookie. If another tab rotated it between
+  // this request and its response, give that Set-Cookie time to land and retry
+  // once instead of dropping a session the winner just renewed.
+  await new Promise((resolve) => setTimeout(resolve, REFRESH_RETRY_DELAY_MS));
+  const retry = await postRefresh(config);
+  if (!retry.isAuthenticated || !retry.accessToken) {
+    throw new Error("Session could not be restored.");
+  }
+  return retry;
+}
+
+function refreshAccessToken(): Promise<RefreshSession> {
   if (!refreshPromise) {
-    refreshPromise = axios
-      .post<RefreshSession>("/api/auth/refresh", {}, { withCredentials: true })
-      .then(({ data }) => {
-        if (!data.isAuthenticated || !data.accessToken) {
-          throw new Error("Session could not be restored.");
-        }
+    refreshPromise = refreshSession()
+      .then((data) => {
         setAccessToken(data.accessToken);
         return data;
       })

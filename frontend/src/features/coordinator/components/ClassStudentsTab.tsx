@@ -25,6 +25,7 @@ import type {
 } from "@/features/enrollments/types";
 import type { ClassDetail } from "@/features/coordinator/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { formatDate } from "@/shared/utils/date";
 
 interface ClassStudentsTabProps {
@@ -36,6 +37,7 @@ export default function ClassStudentsTab({
 }: ClassStudentsTabProps) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300);
   const [statusFilter, setStatusFilter] = useState<
     "Active" | "All" | "Transferred"
   >("Active");
@@ -53,18 +55,18 @@ export default function ClassStudentsTab({
               : (statusFilter as EnrollmentStatus),
           pageNumber: page,
           pageSize: 20,
-          search: search.trim() || undefined,
+          search: debouncedSearch.trim() || undefined,
         },
         { signal },
       ),
-    [classDetail.id, statusFilter, page, search],
+    [classDetail.id, statusFilter, page, debouncedSearch],
     {
       queryKey: [
         "class-enrollments",
         classDetail.id,
         statusFilter,
         page,
-        search,
+        debouncedSearch.trim(),
       ],
     },
   );

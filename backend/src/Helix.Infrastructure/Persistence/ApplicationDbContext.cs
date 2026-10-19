@@ -81,6 +81,11 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
     public DbSet<AssessmentResult> AssessmentResults => Set<AssessmentResult>();
 
+    // Module 8: AI Practice & Personalization
+    public DbSet<StudentAiMemory> StudentAiMemories => Set<StudentAiMemory>();
+    public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
+    public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

@@ -10,6 +10,7 @@ import {
   UnavailableState,
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
+import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage";
 
 const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
 const SetupPasswordPage = lazy(
@@ -722,9 +723,9 @@ function AppRoutes() {
       <Route
         path="/student/ai/*"
         element={
-          <Guarded allow={roles.student} view="student-ai">
-            <UnavailableState title="AI Practice is unavailable" />
-          </Guarded>
+          <AppShell containedContent>
+            <AiPracticePage />
+          </AppShell>
         }
       />
       <Route

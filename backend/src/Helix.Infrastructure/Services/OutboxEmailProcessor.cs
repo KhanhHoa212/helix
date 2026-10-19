@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,13 +21,14 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
 {
     private const int BatchSize = 20;
 
-    // Longer than the worst single SMTP attempt (SmtpOptions.TimeoutSeconds, default 30s)
-    // because the lease is refreshed after every job; on a hard crash the unfinished
-    // batch is re-queued within this window.
+    // A send can legitimately take as long as SmtpOptions.TimeoutSeconds (up to 5 minutes),
+    // so the claim is heartbeated while the SMTP call is in flight, not only between jobs.
+    // On a hard crash the unfinished batch is re-queued within this window.
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxEmailProcessor> _logger;
+    private readonly TimeSpan _heartbeatInterval;
     private readonly string _claimantId = $"{Environment.MachineName}:{Environment.ProcessId}";
     private readonly Channel<bool> _signal = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
@@ -36,9 +38,18 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
     });
 
     public OutboxEmailProcessor(IServiceScopeFactory scopeFactory, ILogger<OutboxEmailProcessor> logger)
+        : this(scopeFactory, logger, TimeSpan.FromSeconds(30))
+    {
+    }
+
+    internal OutboxEmailProcessor(
+        IServiceScopeFactory scopeFactory,
+        ILogger<OutboxEmailProcessor> logger,
+        TimeSpan heartbeatInterval)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _heartbeatInterval = heartbeatInterval;
     }
 
     public void Trigger()
@@ -66,7 +77,7 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
             {
                 try
                 {
-                    await emailService.SendEmailAsync(job.ToEmail, job.Subject, job.Body, cancellationToken);
+                    await SendWithHeartbeatAsync(context, emailService, job, cancellationToken);
                     job.Status = OutboxEmailStatus.Sent;
                     job.SentAt = DateTimeOffset.UtcNow;
                     job.LastError = null;
@@ -115,6 +126,41 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         return claimedJobs.Count;
     }
 
+    private async Task SendWithHeartbeatAsync(
+        IApplicationDbContext context,
+        IEmailService emailService,
+        OutboxEmailJob job,
+        CancellationToken cancellationToken)
+    {
+        using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var heartbeat = KeepLeaseAliveAsync(context, heartbeatCts.Token);
+        try
+        {
+            await emailService.SendEmailAsync(job.ToEmail, job.Subject, job.Body, cancellationToken);
+        }
+        finally
+        {
+            heartbeatCts.Cancel();
+            try
+            {
+                await heartbeat;
+            }
+            catch (OperationCanceledException) when (heartbeatCts.IsCancellationRequested)
+            {
+                // Expected: the send finished or was cancelled.
+            }
+        }
+    }
+
+    private async Task KeepLeaseAliveAsync(IApplicationDbContext context, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            await Task.Delay(_heartbeatInterval, cancellationToken);
+            await HeartbeatQuietlyAsync(context, cancellationToken);
+        }
+    }
+
     private async Task PersistProcessedJobsAsync(IApplicationDbContext context)
     {
         try
@@ -129,11 +175,13 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         }
     }
 
-    private async Task HeartbeatQuietlyAsync(IApplicationDbContext context)
+    private async Task HeartbeatQuietlyAsync(
+        IApplicationDbContext context,
+        CancellationToken cancellationToken = default)
     {
         try
         {
-            await context.HeartbeatOutboxClaimsAsync(_claimantId, DateTimeOffset.UtcNow, CancellationToken.None);
+            await context.HeartbeatOutboxClaimsAsync(_claimantId, DateTimeOffset.UtcNow, cancellationToken);
         }
         catch (Exception ex)
         {

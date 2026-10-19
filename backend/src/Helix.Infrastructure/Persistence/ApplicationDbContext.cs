@@ -235,6 +235,22 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         return affected == 1;
     }
 
+    // Set-based revocation: no tracked rows means the revoked_at concurrency token cannot
+    // fail the password reset when a refresh request rotates a token in parallel.
+    public Task<int> RevokeUserRefreshTokensAsync(long userId, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE refresh_tokens
+            SET is_revoked = TRUE,
+                revoked_reason = {reason},
+                revoked_at = {timestamp}
+            WHERE user_id = {userId}
+              AND is_revoked = FALSE
+            """, cancellationToken);
+    }
+
     public async Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {

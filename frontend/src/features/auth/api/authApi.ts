@@ -1,6 +1,6 @@
-import client, { setAccessToken } from "@/shared/api/client";
+import client, { refreshSession, setAccessToken } from "@/shared/api/client";
 import type { ApiRequestConfig } from "@/shared/types/api";
-import type { AuthSession, RefreshSession } from "@/features/auth/types";
+import type { AuthSession } from "@/features/auth/types";
 
 function acceptSession(data: AuthSession) {
   setAccessToken(data.accessToken);
@@ -29,14 +29,8 @@ export const authApi = {
     return acceptSession(data);
   },
   async refresh(config: ApiRequestConfig = {}) {
-    const { data } = await client.post<RefreshSession>(
-      "/auth/refresh",
-      {},
-      config,
-    );
-    setAccessToken(
-      data.isAuthenticated && data.accessToken ? data.accessToken : null,
-    );
+    const data = await refreshSession(config);
+    setAccessToken(data.accessToken);
     return data;
   },
   async logout(config: ApiRequestConfig = {}) {

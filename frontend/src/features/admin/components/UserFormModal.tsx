@@ -136,16 +136,26 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
     const numbers = '23456789'
     const symbols = '@#$!%*?&'
     const all = upper + lower + numbers + symbols
-    let pwd = ''
-    pwd += upper[Math.floor(Math.random() * upper.length)]
-    pwd += lower[Math.floor(Math.random() * lower.length)]
-    pwd += numbers[Math.floor(Math.random() * numbers.length)]
-    pwd += symbols[Math.floor(Math.random() * symbols.length)]
-    for (let i = pwd.length; i < 12; i++) {
-      pwd += all[Math.floor(Math.random() * all.length)]
+    const randomIndex = (max: number) => {
+      const limit = Math.floor(0xffffffff / max) * max
+      const value = new Uint32Array(1)
+      do {
+        crypto.getRandomValues(value)
+      } while (value[0] >= limit)
+      return value[0] % max
     }
-    const shuffled = pwd.split('').sort(() => 0.5 - Math.random()).join('')
-    setValue('password', shuffled, { shouldValidate: true })
+    const pick = (source: string) => source[randomIndex(source.length)]
+
+    let pwd = pick(upper) + pick(lower) + pick(numbers) + pick(symbols)
+    while (pwd.length < 12) pwd += pick(all)
+
+    const chars = pwd.split('')
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = randomIndex(i + 1)
+      ;[chars[i], chars[j]] = [chars[j], chars[i]]
+    }
+
+    setValue('password', chars.join(''), { shouldValidate: true })
     setHasGeneratedPassword(true)
     setShowPassword(true)
   }

@@ -239,8 +239,10 @@ export default function ImportBatchDetailView({
   );
 
   const enrollableCount = useMemo(
-    () => (createdCount > 0 ? createdCount : (batch?.totalRecords ?? 0)),
-    [createdCount, batch?.totalRecords],
+    // Approved batches enroll every row: newly created accounts plus rows that
+    // matched an existing Student. Counting only created rows understates capacity.
+    () => (batch?.rows.length ?? batch?.totalRecords ?? 0),
+    [batch?.rows.length, batch?.totalRecords],
   );
 
   const filteredRows = useMemo(() => {

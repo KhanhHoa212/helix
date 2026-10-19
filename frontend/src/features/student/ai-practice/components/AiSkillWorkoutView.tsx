@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   CheckCircle2,
+  Loader2,
   RefreshCw,
   Sparkles,
   Target,
@@ -71,6 +72,46 @@ export function AiSkillWorkoutView({
             {isGenerating ? "Generating..." : "New 5-Question Set"}
           </Button>
         </div>
+
+        {isGenerating && questions.length === 0 && (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-white p-12 text-center shadow-2xs">
+            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-900 text-white">
+              <Loader2 size={24} className="animate-spin" />
+            </div>
+            <div className="space-y-1">
+              <h4 className="text-sm font-extrabold text-brand-950">
+                AI is crafting your tailored practice questions...
+              </h4>
+              <p className="text-xs text-ink-muted">
+                Analyzing your CEFR level and common errors to build 5 customized questions.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {!isGenerating && questions.length === 0 && (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line bg-white/70 p-12 text-center">
+            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-800">
+              <Sparkles size={24} />
+            </div>
+            <div className="space-y-1">
+              <h4 className="text-sm font-extrabold text-brand-950">
+                Ready to strengthen {context.weakestSkill?.name || "your skills"}?
+              </h4>
+              <p className="text-xs text-ink-muted">
+                Click below to have HELIX AI generate a targeted 5-question workout set.
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              icon={RefreshCw}
+              onClick={onRegenerate}
+              className="mt-2"
+            >
+              Generate Practice Questions
+            </Button>
+          </div>
+        )}
 
         {/* Question Cards (Matches PlacementTakePage style) */}
         {questions.map((q, index) => {

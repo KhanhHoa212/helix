@@ -56,10 +56,7 @@ export function AiRoleplayWorkspace({
   }, [turns, isSending]);
 
   useEffect(() => {
-    if (!isRecording) {
-      setRecordingSeconds(0);
-      return;
-    }
+    if (!isRecording) return;
     const timer = setInterval(() => setRecordingSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
   }, [isRecording]);
@@ -93,17 +90,20 @@ export function AiRoleplayWorkspace({
         }
       };
       mediaRecorderRef.current = recorder;
+      setRecordingSeconds(0);
       recorder.start();
       setIsRecording(true);
     } catch {
       // Nếu thiết bị không có micro, học sinh vẫn dùng ô nhập văn bản bình thường
       setIsRecording(false);
+      setRecordingSeconds(0);
     }
   };
 
   const stopRecording = () => {
     mediaRecorderRef.current?.stop();
     setIsRecording(false);
+    setRecordingSeconds(0);
   };
 
   const handleSubmitText = (e: React.FormEvent) => {

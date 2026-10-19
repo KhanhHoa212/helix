@@ -1,0 +1,193 @@
+using System.Text.Json;
+using FluentValidation;
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
+using Helix.Domain.Entities;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.AiPractice.Commands.SendAiPracticeTurn;
+
+public sealed record SendAiPracticeTurnCommand(
+    long SessionId,
+    string? Text,
+    Stream? AudioStream,
+    string? AudioFileName,
+    string? AudioContentType,
+    long? AudioFileSize) : IRequest<IReadOnlyList<AiConversationTurnDto>>;
+
+public sealed class SendAiPracticeTurnCommandValidator : AbstractValidator<SendAiPracticeTurnCommand>
+{
+    public SendAiPracticeTurnCommandValidator()
+    {
+        RuleFor(x => x.SessionId).GreaterThan(0);
+        RuleFor(x => x)
+            .Must(x => !string.IsNullOrWhiteSpace(x.Text) || (x.AudioStream is not null && x.AudioFileSize > 0))
+            .WithMessage("Please provide either a spoken recording or a text message.");
+        RuleFor(x => x.Text).MaximumLength(1000);
+        RuleFor(x => x.AudioFileSize)
+            .LessThanOrEqualTo(10 * 1024 * 1024)
+            .When(x => x.AudioFileSize.HasValue)
+            .WithMessage("Audio recording exceeds the 10 MB limit.");
+    }
+}
+
+public sealed class SendAiPracticeTurnCommandHandler
+    : IRequestHandler<SendAiPracticeTurnCommand, IReadOnlyList<AiConversationTurnDto>>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
+    private readonly IFileStorageService _storage;
+    private readonly IAiPersonalizationService _aiService;
+    private readonly ISender _sender;
+
+    public SendAiPracticeTurnCommandHandler(
+        IApplicationDbContext context,
+        ICurrentUserService currentUser,
+        IDateTimeService clock,
+        IFileStorageService storage,
+        IAiPersonalizationService aiService,
+        ISender sender)
+    {
+        _context = context;
+        _currentUser = currentUser;
+        _clock = clock;
+        _storage = storage;
+        _aiService = aiService;
+        _sender = sender;
+    }
+
+    public async Task<IReadOnlyList<AiConversationTurnDto>> Handle(
+        SendAiPracticeTurnCommand request,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId))
+            throw new UnauthorizedAccessException();
+
+        var session = await _context.AiPracticeSessions
+            .Include(s => s.Turns.OrderBy(t => t.CreatedAt))
+            .FirstOrDefaultAsync(s => s.Id == request.SessionId && s.StudentId == studentId, cancellationToken)
+            ?? throw new NotFoundException("AI practice session not found.");
+
+        // 1. Lấy ngữ cảnh cá nhân hóa hiện tại của học sinh
+        var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
+
+        // 2. Đọc bytes âm thanh (để truyền trực tiếp cho Gemini 2.5 Flash) và upload lên Cloudflare R2
+        byte[]? audioBytes = null;
+        string? uploadedStorageKey = null;
+
+        if (request.AudioStream is not null)
+        {
+            using var memoryStream = new MemoryStream();
+            await request.AudioStream.CopyToAsync(memoryStream, cancellationToken);
+            audioBytes = memoryStream.ToArray();
+
+            using var uploadStream = new MemoryStream(audioBytes);
+            uploadedStorageKey = await _storage.UploadFileAsync(
+                uploadStream,
+                request.AudioFileName ?? "speech.webm",
+                request.AudioContentType ?? "audio/webm",
+                cancellationToken);
+        }
+
+        // 3. Chuẩn bị lịch sử 8 lượt hội thoại gần nhất để giữ mạch đối thoại
+        var recentHistory = session.Turns
+            .TakeLast(8)
+            .Select(t => (t.Role, t.Content))
+            .ToList();
+
+        var promptContext = new AiRoleplayPromptContext(
+            CefrLevel: studentContext.EffectiveCefrLevel,
+            ScenarioTitle: session.ScenarioTitle,
+            AiRole: session.AiRole,
+            WeakSkillName: studentContext.WeakestSkill?.Name ?? "Speaking",
+            LearningGoals: studentContext.LearningGoals,
+            ActiveWeaknesses: studentContext.ActiveWeaknesses,
+            RecentTurns: recentHistory);
+
+        // 4. Gọi Gemini 2.5 Flash chấm lỗi + sinh câu trả lời tiếp theo
+        var evaluation = await _aiService.EvaluateAndReplyTurnAsync(
+            promptContext,
+            request.Text?.Trim(),
+            audioBytes,
+            request.AudioContentType ?? "audio/webm",
+            cancellationToken);
+
+        var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
+
+        var userTurn = new AiPracticeTurn
+        {
+            SessionId = session.Id,
+            Role = "user",
+            Content = evaluation.StudentTranscript,
+            AudioStorageKey = uploadedStorageKey,
+            FeedbackJson = JsonSerializer.Serialize(evaluation.Feedback),
+            CreatedAt = now
+        };
+
+        var assistantTurn = new AiPracticeTurn
+        {
+            SessionId = session.Id,
+            Role = "assistant",
+            Content = evaluation.AiReplyText,
+            SuggestedRepliesJson = JsonSerializer.Serialize(evaluation.SuggestedReplies),
+            CreatedAt = now.AddMilliseconds(100)
+        };
+
+        _context.AiPracticeTurns.AddRange(userTurn, assistantTurn);
+        session.UpdatedAt = now;
+
+        // 5. Cập nhật cuốn chiếu vào StudentAiMemory nếu phát hiện lỗi sai mới cần theo dõi
+        if (!string.IsNullOrWhiteSpace(evaluation.DetectedWeaknessToTrack))
+        {
+            var memory = await _context.StudentAiMemories
+                .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);
+
+            if (memory is not null)
+            {
+                var updatedWeaknesses = studentContext.ActiveWeaknesses
+                    .Prepend(evaluation.DetectedWeaknessToTrack.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(8)
+                    .ToList();
+
+                memory.LearningMemoryJson = JsonSerializer.Serialize(new
+                {
+                    ActiveWeaknesses = updatedWeaknesses,
+                    LastMentorFeedback = studentContext.LastMentorFeedback
+                });
+                memory.UpdatedAt = now;
+            }
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        string? presignedAudioUrl = uploadedStorageKey is not null
+            ? await _storage.GetPresignedUrlAsync(uploadedStorageKey, TimeSpan.FromMinutes(15), cancellationToken)
+            : null;
+
+        return
+        [
+            new AiConversationTurnDto(
+                userTurn.Id.ToString(),
+                "user",
+                userTurn.Content,
+                userTurn.CreatedAt,
+                presignedAudioUrl,
+                evaluation.Feedback,
+                null),
+            new AiConversationTurnDto(
+                assistantTurn.Id.ToString(),
+                "assistant",
+                assistantTurn.Content,
+                assistantTurn.CreatedAt,
+                null,
+                null,
+                evaluation.SuggestedReplies)
+        ];
+    }
+}

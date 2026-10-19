@@ -47,14 +47,20 @@ import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import type { FeedbackMessage } from "@/shared/types/api";
 
-function toDayStartIso(date: string): string | undefined {
+function toLocalDayIso(date: string, endOfDay = false): string | undefined {
   if (!date) return undefined;
-  return `${date}T00:00:00.000Z`;
-}
-
-function toDayEndIso(date: string): string | undefined {
-  if (!date) return undefined;
-  return `${date}T23:59:59.999Z`;
+  const [year, month, day] = date.split("-").map(Number);
+  if (!year || !month || !day) return undefined;
+  const boundary = new Date(
+    year,
+    month - 1,
+    day,
+    endOfDay ? 23 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 999 : 0,
+  );
+  return boundary.toISOString();
 }
 
 export default function UserManagementPage() {
@@ -103,10 +109,10 @@ export default function UserManagementPage() {
     role: filters.role || undefined,
     status: filters.status || undefined,
     searchTerm: filters.searchTerm.trim() || undefined,
-    createdFrom: toDayStartIso(filters.createdFrom),
+    createdFrom: toLocalDayIso(filters.createdFrom),
     createdTo: dateRangeInvalid
       ? undefined
-      : toDayEndIso(filters.createdTo),
+      : toLocalDayIso(filters.createdTo, true),
     pageNumber: filters.pageNumber,
     pageSize: filters.pageSize,
   });
@@ -451,12 +457,14 @@ export default function UserManagementPage() {
           </>
         )}
       </Section>
-      <UserFormModal
-        isOpen={isCreateOpen}
-        isSubmitting={createUser.isPending}
-        onClose={closeCreate}
-        onSubmit={handleCreate}
-      />
+      {isCreateOpen && (
+        <UserFormModal
+          isOpen
+          isSubmitting={createUser.isPending}
+          onClose={closeCreate}
+          onSubmit={handleCreate}
+        />
+      )}
       <EditUserModal
         isOpen={Boolean(editingUser)}
         isSubmitting={updateUser.isPending}

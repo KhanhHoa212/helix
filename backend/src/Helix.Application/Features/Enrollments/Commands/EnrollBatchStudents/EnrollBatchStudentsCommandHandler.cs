@@ -171,6 +171,7 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
                 Type = NotificationType.Enrollment,
                 Title = $"Enrolled in {targetClass.Name}",
                 Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
+                LinkUrl = "/student/courses",
                 CreatedAt = now,
                 IsRead = false
             });
@@ -187,7 +188,7 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
             Type = NotificationType.Enrollment,
             Title = $"Enrolled in {targetClass.Name}",
             Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
-            LinkUrl = $"/student/courses/{targetClass.CourseId}",
+            LinkUrl = "/student/courses",
             CreatedAt = now,
             IsRead = false
         };

@@ -121,6 +121,7 @@ public class EnrollBatchStudentsCommandHandlerTests
         {
             Assert.Equal(NotificationType.Enrollment, n.Type);
             Assert.Contains("ENG101-01", n.Title);
+            Assert.Equal("/student/courses", n.LinkUrl);
         });
     }
 

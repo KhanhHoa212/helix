@@ -38,6 +38,12 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 
+function csvCell(value: string): string {
+  const text = value ?? "";
+  const guarded = /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${guarded.replace(/"/g, '""')}"`;
+}
+
 export default function ImportBatchDetailView({
   basePath,
   review = false,
@@ -109,9 +115,9 @@ export default function ImportBatchDetailView({
 
     const rows = batch.rows.map((row) => [
       row.sourceRowNumber,
-      `"${(row.fullName || "").replace(/"/g, '""')}"`,
-      `"${(row.email || "").replace(/"/g, '""')}"`,
-      `"${(row.phone || "").replace(/"/g, '""')}"`,
+      csvCell(row.fullName || ""),
+      csvCell(row.email || ""),
+      csvCell(row.phone || ""),
       row.createdUserId
         ? "New Account Created"
         : batch.status === "Approved"

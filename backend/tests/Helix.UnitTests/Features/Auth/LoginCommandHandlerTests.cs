@@ -34,6 +34,30 @@ public class LoginCommandHandlerTests
             Mock.Of<ILogger<LoginCommandHandler>>());
     }
 
+    private void SetupAtomicFailedLogin(User user)
+    {
+        DateTimeOffset? lockoutUntil = null;
+        _contextMock
+            .Setup(c => c.RegisterFailedLoginAttemptAsync(
+                user.Id,
+                LoginCommandHandler.MaxFailedAccessAttempts,
+                It.IsAny<DateTimeOffset>(),
+                It.IsAny<DateTimeOffset>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<long, int, DateTimeOffset, DateTimeOffset, CancellationToken>(
+                (_, _, until, _, _) => lockoutUntil = until)
+            .ReturnsAsync(() =>
+            {
+                user.FailedLoginAttempts++;
+                if (user.FailedLoginAttempts >= LoginCommandHandler.MaxFailedAccessAttempts)
+                {
+                    user.LockoutEnd = lockoutUntil;
+                }
+
+                return new FailedLoginAttemptState(user.FailedLoginAttempts, user.LockoutEnd);
+            });
+    }
+
     [Fact]
     public async Task Handle_WhenUserNotFound_ThrowsGenericUnauthorizedAccessException()
     {
@@ -94,6 +118,7 @@ public class LoginCommandHandlerTests
         _identityServiceMock
             .Setup(s => s.VerifyPassword("valid-hash", "wrong-password"))
             .Returns(false);
+        SetupAtomicFailedLogin(user);
 
         var handler = CreateHandler();
         var command = new LoginCommand("victim@helix.com", "wrong-password");
@@ -125,6 +150,7 @@ public class LoginCommandHandlerTests
         _identityServiceMock
             .Setup(s => s.VerifyPassword("valid-hash", "wrong-password"))
             .Returns(false);
+        SetupAtomicFailedLogin(user);
 
         var handler = CreateHandler();
         var command = new LoginCommand("active@helix.com", "wrong-password");
@@ -135,7 +161,7 @@ public class LoginCommandHandlerTests
         Assert.Equal("Invalid email or password.", ex.Message);
         Assert.Equal(3, user.FailedLoginAttempts);
         Assert.Null(user.LockoutEnd);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -160,6 +186,7 @@ public class LoginCommandHandlerTests
         _identityServiceMock
             .Setup(s => s.VerifyPassword("target-hash", "wrong-password"))
             .Returns(false);
+        SetupAtomicFailedLogin(user);
 
         var handler = CreateHandler();
         var command = new LoginCommand("brute-target@helix.com", "wrong-password");
@@ -171,7 +198,7 @@ public class LoginCommandHandlerTests
         Assert.Equal("Invalid email or password.", ex.Message);
         Assert.Equal(5, user.FailedLoginAttempts);
         Assert.Equal(new DateTimeOffset(now).AddMinutes(30), user.LockoutEnd);
-        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

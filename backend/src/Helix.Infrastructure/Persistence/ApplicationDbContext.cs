@@ -247,10 +247,46 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 activation_token_expires_at = NULL,
                 updated_at = {timestamp}
             WHERE activation_token = {token}
+              AND status = 'pending'
               AND (activation_token_expires_at IS NULL OR activation_token_expires_at >= {timestamp})
             """, cancellationToken);
 
         return affected == 1;
+    }
+
+    public async Task<FailedLoginAttemptState?> RegisterFailedLoginAttemptAsync(long userId,
+        int maxFailedAttempts, DateTimeOffset lockoutUntil, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var lockoutTimestamp = PersistenceTimestamp.ToDatabasePrecision(lockoutUntil.ToUniversalTime());
+
+        var affected = await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE users
+            SET failed_login_attempts = CASE
+                    WHEN lockout_end IS NOT NULL AND lockout_end <= {timestamp} THEN 1
+                    ELSE failed_login_attempts + 1
+                END,
+                lockout_end = CASE
+                    WHEN (CASE WHEN lockout_end IS NOT NULL AND lockout_end <= {timestamp}
+                               THEN 1 ELSE failed_login_attempts + 1 END) >= {maxFailedAttempts}
+                        THEN {lockoutTimestamp}
+                    WHEN lockout_end IS NOT NULL AND lockout_end <= {timestamp} THEN NULL
+                    ELSE lockout_end
+                END,
+                updated_at = {timestamp}
+            WHERE user_id = {userId}
+            """, cancellationToken);
+
+        if (affected == 0)
+        {
+            return null;
+        }
+
+        return await Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new FailedLoginAttemptState(u.FailedLoginAttempts, u.LockoutEnd))
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
     // Set-based update: bounded DTO-facing mutation should cost one roundtrip even when

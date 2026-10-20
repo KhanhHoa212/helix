@@ -23,7 +23,33 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         var page = Math.Max(1, request.PageNumber);
         var size = Math.Clamp(request.PageSize, 1, 100);
 
-        var studentsQuery = _context.Users.AsNoTracking()
+        var rows = BuildRowsQuery(_context, request);
+
+        var summary = await rows.GroupBy(row => 1).Select(group => new PlacementOverviewSummary(
+            group.Count(),
+            group.Count(row => row.Status == PlacementProgressStatus.NotStarted),
+            group.Count(row => row.Status == PlacementProgressStatus.InProgress),
+            group.Count(row => row.Status == PlacementProgressStatus.Completed),
+            group.Count(row => row.Status == PlacementProgressStatus.Expired),
+            group.Count(row => row.SuggestedLevel == CourseLevel.Beginner),
+            group.Count(row => row.SuggestedLevel == CourseLevel.Elementary),
+            group.Count(row => row.SuggestedLevel == CourseLevel.Intermediate),
+            group.Average(row => row.Percent) ?? 0)).SingleOrDefaultAsync(cancellationToken);
+        if (summary is null) return EmptyResponse(page, size);
+
+        var items = await rows.OrderByDescending(row => row.TestedAt.HasValue)
+            .ThenByDescending(row => row.TestedAt).ThenBy(row => row.FullName).ThenBy(row => row.StudentId)
+            .Skip((page - 1) * size).Take(size)
+            .Select(row => new PlacementOverviewRow(row.StudentId, row.FullName, row.Email, row.Status,
+                row.AttemptId, row.AssessmentId, row.AssessmentTitle, row.Percent,
+                row.SuggestedLevel, row.CefrLevel, row.TestedAt)).ToListAsync(cancellationToken);
+        return new(items, summary, page, size, summary.TotalStudents,
+            (int)Math.Ceiling(summary.TotalStudents / (double)size));
+    }
+
+    internal static IQueryable<PlacementOverviewProjection> BuildRowsQuery(IApplicationDbContext context, GetPlacementOverviewQuery request)
+    {
+        var studentsQuery = context.Users.AsNoTracking()
             .Where(u => u.Role == UserRole.Student && u.Status == UserStatus.Active);
 
         if (!string.IsNullOrWhiteSpace(request.Search))
@@ -37,117 +63,38 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         {
             var pid = request.ProgramId.Value;
             studentsQuery = studentsQuery.Where(u =>
-                _context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active && e.Class.Course.ProgramId == pid)
-                || _context.AssessmentAttempts.Any(t => t.StudentId == u.Id && t.Assessment.ProgramId == pid));
+                context.Enrollments.Any(e => e.StudentId == u.Id && e.Status == EnrollmentStatus.Active && e.Class.Course.ProgramId == pid)
+                || context.AssessmentAttempts.Any(t => t.StudentId == u.Id && t.Assessment.ProgramId == pid));
         }
 
-        var students = await studentsQuery
-            .Select(u => new { u.Id, u.FullName, u.Email })
-            .OrderBy(u => u.FullName)
-            .ToListAsync(cancellationToken);
+        var attempts = context.AssessmentAttempts.AsNoTracking()
+            .Where(t => t.Assessment.Purpose == AssessmentPurpose.Placement
+                && (!request.ProgramId.HasValue || t.Assessment.ProgramId == request.ProgramId));
+        // Latest attempt per student is a bounded correlated subquery, not an in-memory history graph.
+        var rows = from student in studentsQuery
+                   from attempt in attempts.Where(t => t.StudentId == student.Id)
+                       .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).Take(1).DefaultIfEmpty()
+                   from result in context.AssessmentResults.AsNoTracking()
+                       .Where(r => attempt != null && r.AttemptId == attempt.Id).DefaultIfEmpty()
+                   select new PlacementOverviewProjection
+                   {
+                       StudentId = student.Id, FullName = student.FullName, Email = student.Email,
+                       Status = attempt == null ? PlacementProgressStatus.NotStarted
+                           : attempt.Status == AttemptStatus.InProgress ? PlacementProgressStatus.InProgress
+                           : attempt.Status == AttemptStatus.Expired ? PlacementProgressStatus.Expired : PlacementProgressStatus.Completed,
+                       AttemptId = attempt == null ? (long?)null : attempt.Id,
+                       AssessmentId = attempt == null ? (long?)null : attempt.AssessmentId,
+                       AssessmentTitle = attempt == null ? null : attempt.Assessment.Title,
+                       Percent = result == null ? (decimal?)null : result.Percent,
+                       SuggestedLevel = result == null ? (CourseLevel?)null : result.SuggestedLevel,
+                       CefrLevel = result == null ? (CefrLevel?)null : result.CefrLevel,
+                       TestedAt = result != null ? (DateTimeOffset?)result.CreatedAt
+                           : attempt != null ? attempt.SubmittedAt ?? attempt.StartedAt : null
+                   };
+        if (request.Level.HasValue) rows = rows.Where(row => row.SuggestedLevel == request.Level);
+        if (request.Status.HasValue) rows = rows.Where(row => row.Status == request.Status);
 
-        if (students.Count == 0)
-        {
-            return EmptyResponse(page, size);
-        }
-
-        var studentIds = students.Select(s => s.Id).ToList();
-        var attemptsQuery = _context.AssessmentAttempts.AsNoTracking()
-            .Where(t => studentIds.Contains(t.StudentId)
-                && t.Assessment.Purpose == AssessmentPurpose.Placement);
-
-        if (request.ProgramId.HasValue)
-        {
-            attemptsQuery = attemptsQuery.Where(t => t.Assessment.ProgramId == request.ProgramId.Value);
-        }
-
-        var attempts = await attemptsQuery
-            .Select(t => new
-            {
-                t.Id,
-                t.StudentId,
-                t.AssessmentId,
-                AssessmentTitle = t.Assessment.Title,
-                t.Status,
-                t.StartedAt,
-                t.SubmittedAt,
-                t.CreatedAt
-            })
-            .OrderByDescending(t => t.CreatedAt)
-            .ToListAsync(cancellationToken);
-
-        var latestAttemptByStudent = attempts
-            .GroupBy(t => t.StudentId)
-            .ToDictionary(g => g.Key, g => g.First());
-
-        var attemptIds = attempts.Select(t => t.Id).ToList();
-        var results = await _context.AssessmentResults.AsNoTracking()
-            .Where(r => attemptIds.Contains(r.AttemptId))
-            .Select(r => new
-            {
-                r.AttemptId,
-                r.Percent,
-                r.SuggestedLevel,
-                r.CefrLevel,
-                r.CreatedAt
-            })
-            .ToListAsync(cancellationToken);
-        var resultByAttempt = results.ToDictionary(r => r.AttemptId);
-
-        var allRows = students
-            .Select(student =>
-            {
-                if (!latestAttemptByStudent.TryGetValue(student.Id, out var attempt))
-                {
-                    return new PlacementOverviewRow(
-                        student.Id, student.FullName, student.Email,
-                        PlacementProgressStatus.NotStarted, null, null, null,
-                        null, null, null, null);
-                }
-
-                var status = attempt.Status switch
-                {
-                    AttemptStatus.InProgress => PlacementProgressStatus.InProgress,
-                    AttemptStatus.Expired => PlacementProgressStatus.Expired,
-                    _ => PlacementProgressStatus.Completed
-                };
-
-                resultByAttempt.TryGetValue(attempt.Id, out var result);
-                return new PlacementOverviewRow(
-                    student.Id, student.FullName, student.Email,
-                    status, attempt.Id, attempt.AssessmentId, attempt.AssessmentTitle,
-                    result?.Percent,
-                    result?.SuggestedLevel,
-                    result?.CefrLevel,
-                    result?.CreatedAt ?? attempt.SubmittedAt ?? attempt.StartedAt);
-            })
-            .Where(row => !request.Level.HasValue || row.SuggestedLevel == request.Level.Value)
-            .Where(row => !request.Status.HasValue || row.Status == request.Status.Value)
-            .ToList();
-
-        var summary = new PlacementOverviewSummary(
-            TotalStudents: allRows.Count,
-            NotStartedCount: allRows.Count(x => x.Status == PlacementProgressStatus.NotStarted),
-            InProgressCount: allRows.Count(x => x.Status == PlacementProgressStatus.InProgress),
-            CompletedCount: allRows.Count(x => x.Status == PlacementProgressStatus.Completed),
-            ExpiredCount: allRows.Count(x => x.Status == PlacementProgressStatus.Expired),
-            BeginnerCount: allRows.Count(x => x.SuggestedLevel == CourseLevel.Beginner),
-            ElementaryCount: allRows.Count(x => x.SuggestedLevel == CourseLevel.Elementary),
-            IntermediateCount: allRows.Count(x => x.SuggestedLevel == CourseLevel.Intermediate),
-            AveragePercent: allRows.Where(x => x.Percent.HasValue).Select(x => x.Percent!.Value).DefaultIfEmpty().Average());
-
-        var total = allRows.Count;
-        var items = allRows
-            .OrderByDescending(x => x.TestedAt.HasValue)
-            .ThenByDescending(x => x.TestedAt)
-            .ThenBy(x => x.FullName)
-            .Skip((page - 1) * size)
-            .Take(size)
-            .ToList();
-
-        return new PlacementOverviewResponse(
-            items, summary, page, size, total,
-            (int)Math.Ceiling(total / (double)size));
+        return rows;
     }
 
     private static PlacementOverviewResponse EmptyResponse(int page, int size) =>

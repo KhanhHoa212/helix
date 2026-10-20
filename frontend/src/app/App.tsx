@@ -10,6 +10,7 @@ import {
   UnavailableState,
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
+import ScrollToHash from "@/components/common/ScrollToHash";
 
 const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
 const SetupPasswordPage = lazy(
@@ -877,6 +878,7 @@ export default function App({
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
+        <ScrollToHash />
         <Suspense fallback={<LoadingState label="Loading page…" />}>
           <AppRoutes />
         </Suspense>

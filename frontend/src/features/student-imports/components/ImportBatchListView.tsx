@@ -84,7 +84,7 @@ export default function ImportBatchListView({
         if (resetPage) next.delete("page");
         return next;
       },
-      { replace: true },
+      { replace: true, preventScrollReset: true },
     );
   }
 
@@ -190,7 +190,7 @@ export default function ImportBatchListView({
                           }
                           return next;
                         },
-                        { replace: true },
+                        { replace: true, preventScrollReset: true },
                       );
                     }}
                   >

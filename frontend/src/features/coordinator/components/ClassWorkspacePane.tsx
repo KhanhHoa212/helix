@@ -377,7 +377,7 @@ export default function ClassWorkspacePane({
 
       {/* ─── Tab content area ─── */}
       <div
-        key={activeTab}
+        key={`${activeTab}-${classDetail.id}`}
         className="min-h-0 flex-1 overflow-y-auto bg-[#f5f7fa]"
       >
         {activeTab === "overview" && (

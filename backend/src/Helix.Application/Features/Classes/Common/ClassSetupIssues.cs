@@ -14,13 +14,21 @@ public static class ClassSetupIssues
 
     public static IQueryable<Class> Filter(IQueryable<Class> classes, ClassSetupIssueFilter filter) => filter switch
     {
-        ClassSetupIssueFilter.Mentor => classes.Where(c => c.MentorId == null),
+        ClassSetupIssueFilter.Mentor => classes.Where(c => c.MentorId == null || c.Mentor == null
+            || c.Mentor.Role != UserRole.Mentor || c.Mentor.Status != UserStatus.Active),
         // ScheduleSlots is text-converted: collection Count cannot be translated to SQL.
         // Current writers normalize an empty collection to null; retain legacy schedule support.
-        ClassSetupIssueFilter.Schedule => classes.Where(c => c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern)),
-        ClassSetupIssueFilter.Period => classes.Where(c => c.StartDate == null || c.EndDate == null),
-        _ => classes.Where(c => c.MentorId == null
-            || (c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern))
-            || c.StartDate == null || c.EndDate == null)
+        ClassSetupIssueFilter.Schedule => classes.Where(c => c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern)
+            && !c.Sessions.Any(s => s.Status != SessionStatus.Cancelled)),
+        ClassSetupIssueFilter.Period => classes.Where(c => c.StartDate == null || c.EndDate == null
+            || c.EndDate < c.StartDate || c.Course.Program.StartDate == null || c.Course.Program.EndDate == null
+            || c.StartDate < c.Course.Program.StartDate || c.EndDate > c.Course.Program.EndDate),
+        _ => classes.Where(c => c.MentorId == null || c.Mentor == null
+            || c.Mentor.Role != UserRole.Mentor || c.Mentor.Status != UserStatus.Active
+            || (c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern)
+                && !c.Sessions.Any(s => s.Status != SessionStatus.Cancelled))
+            || c.StartDate == null || c.EndDate == null || c.EndDate < c.StartDate
+            || c.Course.Program.StartDate == null || c.Course.Program.EndDate == null
+            || c.StartDate < c.Course.Program.StartDate || c.EndDate > c.Course.Program.EndDate)
     };
 }

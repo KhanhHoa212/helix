@@ -12,6 +12,12 @@ using Program = Helix.Domain.Entities.Program;
 
 public class CreateClassCommandHandlerTests
 {
+    public CreateClassCommandHandlerTests()
+    {
+        _contextMock.Setup(c => c.ExecuteProgramConfigurationAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
+    }
+
     private readonly Mock<IApplicationDbContext> _contextMock = new();
 
     [Fact]
@@ -23,7 +29,7 @@ public class CreateClassCommandHandlerTests
             Id = 1,
             Name = "English A1",
             ProgramId = 10,
-            Program = new Program { Id = 10, Name = "Hope Program" },
+            Program = new Program { Id = 10, Name = "Hope Program", StartDate = new(2026, 9, 1), EndDate = new(2026, 12, 31) },
             Status = CourseStatus.Active
         };
 

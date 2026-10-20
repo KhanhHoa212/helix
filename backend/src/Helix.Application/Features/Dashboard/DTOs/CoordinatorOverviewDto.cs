@@ -20,7 +20,8 @@ public record CoordinatorOverviewDto(
     List<ClassSetupIssueDto> Attention,
     int PreparationClassesCount,
     List<ClassSetupIssueDto> Preparation,
-    ClassSetupIssueCountsDto AttentionCounts);
+    ClassSetupIssueCountsDto AttentionCounts,
+    int TotalProgramsCount = 0);
 
 // Counts are overlapping categories of distinct classes, not additive issue totals.
 public record ClassSetupIssueCountsDto(int All, int Mentor, int Schedule, int Period);
@@ -31,4 +32,4 @@ public record ProgramPulseDto(long Id, string Name, int Classes, int Enrolled, i
 public record ClassSetupIssueDto(long ClassId, string ClassName, string CourseName,
     bool MissingMentor, bool MissingSchedule, bool MissingPeriod,
     string ProgramName, ProgramStatus ProgramStatus,
-    ClassStatus Status, bool HasDeliveryStarted);
+    ClassStatus Status, bool HasDeliveryStarted, bool MentorUnavailable = false, bool PeriodInvalid = false);

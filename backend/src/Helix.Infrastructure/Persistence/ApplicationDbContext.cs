@@ -274,6 +274,14 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         }
     }
 
+    public Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) => ExecuteLockedAsync(async token =>
+    {
+        // Conflicts with the parent SHARE lock taken by every class timetable mutation.
+        await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM programs WHERE program_id = {programId} FOR NO KEY UPDATE", token);
+        await operation(token);
+    }, cancellationToken);
+
     public async Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default)
     {

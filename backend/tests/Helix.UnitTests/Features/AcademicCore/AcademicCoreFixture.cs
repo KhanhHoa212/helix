@@ -25,6 +25,8 @@ internal sealed class AcademicCoreFixture
 
     public AcademicCoreFixture()
     {
+        Db.Setup(c => c.ExecuteProgramConfigurationAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
         Db.SetupGet(c => c.Programs).Returns(Programs.BuildMockDbSet().Object);
         var courses = Courses.BuildMockDbSet();
         courses.Setup(c => c.Add(It.IsAny<Course>())).Callback<Course>(Courses.Add);
@@ -44,7 +46,8 @@ internal sealed class AcademicCoreFixture
 
     public Program AddProgram(ProgramStatus status = ProgramStatus.Active)
     {
-        var program = new Program { Id = 1, Name = "Program", Status = status };
+        var program = new Program { Id = 1, Name = "Program", Status = status,
+            StartDate = new(2026, 1, 1), EndDate = new(2027, 12, 31) };
         Programs.Add(program);
         return program;
     }

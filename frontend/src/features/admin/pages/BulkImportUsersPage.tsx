@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2, UserCheck } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { PageHeader, InlineNotice, Button } from "@/components/ui";
 import { ImportDropZone } from "@/components/common/ImportWizard/ImportDropZone";
 import { ImportPreviewTable } from "@/components/common/ImportWizard/ImportPreviewTable";

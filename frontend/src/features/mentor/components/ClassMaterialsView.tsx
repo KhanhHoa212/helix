@@ -31,7 +31,7 @@ import { Button, Modal } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 
@@ -240,7 +240,7 @@ export function ClassMaterialsView({
   };
 
   return (
-    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-canvas p-4 sm:p-6">
+    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-transparent p-4 sm:p-6">
       {/* 1. Header Bar */}
       <div className="flex min-w-0 flex-col gap-4 border-b border-line pb-4 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0">

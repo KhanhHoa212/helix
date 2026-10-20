@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -27,7 +28,7 @@ import { CreateExerciseModal } from "./CreateExerciseModal";
 import { EditDeadlineModal } from "./EditDeadlineModal";
 import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { normalizeApiError } from "@/shared/api/apiError";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState } from "@/components/common/AsyncStates";
@@ -45,6 +46,7 @@ export function SessionExercisesTab({
   sessionTitle,
 }: SessionExercisesTabProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -231,33 +233,32 @@ export function SessionExercisesTab({
   return (
     <div className="space-y-6">
       {/* Header action bar */}
-      <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-sm">
+      <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-surface p-5 xl:flex-row xl:items-center xl:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-ink">
+          <h2 className="text-base font-semibold text-ink">
             Session Exercises & Assignments
           </h2>
-          <p className="text-xs text-ink-muted">
+          <p className="mt-1 text-sm text-ink-muted">
             Prepare, manage interactive exercises, and assign tasks to learners
             in this session.
           </p>
         </div>
-        <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
-          <button
+        <div className="flex flex-wrap gap-2 xl:shrink-0">
+          <Button
             type="button"
             onClick={() => setLibraryModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted transition-colors"
+            variant="secondary"
+            icon={BookOpen}
           >
-            <BookOpen className="h-4 w-4 text-brand-600" />
             <span>Reuse assignment</span>
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             onClick={() => setCreateModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-md bg-brand-700 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-brand-800 transition-colors"
+            icon={Plus}
           >
-            <Plus className="h-4 w-4" />
-            <span>Create Assignment</span>
-          </button>
+            <span>Create assignment</span>
+          </Button>
         </div>
       </div>
 
@@ -268,36 +269,23 @@ export function SessionExercisesTab({
             <Loader2 className="h-5 w-5 animate-spin mr-2 text-brand-500" />
             Loading assignments...
           </div>
+        ) : sessionAssignmentsError ? (
+          <ErrorState
+            error={normalizeApiError(sessionAssignmentsError)}
+            onRetry={() => void refetchSessionAssignments()}
+          />
         ) : sessionAssignments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line bg-surface-muted/40 p-8 text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand-600 mb-2">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white p-8 text-center sm:py-12">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
               <FileCheck className="h-5 w-5" />
             </div>
-            <p className="text-xs font-semibold text-ink">
+            <p className="text-sm font-semibold text-ink">
               No exercises assigned to this session yet
             </p>
-            <p className="text-[11px] text-ink-muted max-w-sm mt-0.5 mb-4">
+            <p className="mt-2 max-w-md text-sm leading-6 text-ink-muted">
               Create assignments from Word/PDF, compose questions manually, or
               reuse an existing assignment.
             </p>
-            <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
-              <button
-                type="button"
-                onClick={() => setLibraryModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted transition-colors"
-              >
-                <BookOpen className="h-3.5 w-3.5 text-brand-600" />
-                Reuse assignment
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreateModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-md bg-brand-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800 transition-colors"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Create New Exercise
-              </button>
-            </div>
           </div>
         ) : (
           sessionAssignments.map((assignment) => {
@@ -351,76 +339,95 @@ export function SessionExercisesTab({
                   <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
                     {assignment.status === "Draft" ? (
                       <>
-                        <button
+                        <Button
                           type="button"
                           onClick={() =>
                             navigate(
                               `/mentor/assignments/${assignment.id}/exercise`,
+                              {
+                                state: {
+                                  returnTo: location.pathname + location.search,
+                                },
+                              },
                             )
                           }
-                          className="flex items-center gap-1 rounded-md bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-100 transition-colors"
+                          variant="secondary"
+                          size="sm"
                         >
                           <Edit className="h-3.5 w-3.5" />
                           <span>Edit Exercise</span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
                           onClick={() => handleDeleteDraft(assignment)}
                           disabled={isProcessing}
-                          className="rounded-md p-1.5 text-danger-600 hover:bg-danger-50 transition-colors"
+                          variant="danger"
+                          size="sm"
+                          className="h-9 w-9 p-0"
                           title="Delete draft"
+                          aria-label="Delete draft"
                         >
                           <Trash2 className="h-4 w-4" />
-                        </button>
+                        </Button>
                       </>
                     ) : (
                       <>
-                        <button
+                        <Button
                           type="button"
                           onClick={() =>
                             navigate(
                               `/mentor/grading?assignmentId=${assignment.id}&classId=${classId}`,
                             )
                           }
-                          className="flex items-center gap-1 rounded-md bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-brand-800 transition-colors shadow-sm"
+                          variant="primary"
+                          size="sm"
                         >
                           <CheckCircle className="h-3.5 w-3.5" />
                           <span>Grade</span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
                           onClick={() => setDeadlineModalAssignment(assignment)}
-                          className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+                          variant="ghost"
+                          size="sm"
+                          className="h-9 w-9 p-0"
                           title="Extend deadline"
+                          aria-label="Extend deadline"
                         >
                           <Calendar className="h-4 w-4" />
-                        </button>
+                        </Button>
                         {assignment.status === "Closed" ? (
-                          <button
+                          <Button
                             type="button"
                             onClick={() => handleReopenAssignment(assignment)}
                             disabled={isProcessing}
-                            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+                            variant="ghost"
+                            size="sm"
+                            className="h-9 w-9 p-0"
                             title="Reopen assignment"
+                            aria-label="Reopen assignment"
                           >
                             <RotateCcw className="h-4 w-4" />
-                          </button>
+                          </Button>
                         ) : (
-                          <button
+                          <Button
                             type="button"
                             onClick={() => handleCloseAssignment(assignment)}
                             disabled={isProcessing}
-                            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+                            variant="ghost"
+                            size="sm"
+                            className="h-9 w-9 p-0"
                             title="Close assignment"
+                            aria-label="Close assignment"
                           >
                             <Lock className="h-4 w-4" />
-                          </button>
+                          </Button>
                         )}
                       </>
                     )}
 
                     {/* Reuse this exercise without opening a separate library. */}
-                    <button
+                    <Button
                       type="button"
                       onClick={() => {
                         setReuseSource(assignment);
@@ -429,12 +436,14 @@ export function SessionExercisesTab({
                       disabled={
                         isProcessing || !assignment.hasInteractiveExercise
                       }
-                      className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-muted hover:text-brand-600 transition-colors"
+                      variant="ghost"
+                      size="sm"
+                      className="h-9 w-9 p-0"
                       title="Reuse assignment"
                       aria-label={`Reuse ${assignment.title}`}
                     >
                       <Copy className="h-4 w-4" />
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -531,15 +540,16 @@ export function SessionExercisesTab({
 
                   <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
                     {assignment.status === "Draft" ? (
-                      <button
+                      <Button
                         type="button"
                         onClick={() => handleAssignDraftToSession(assignment)}
                         disabled={actionLoadingId === assignment.id}
-                        className="flex items-center gap-1 rounded-md border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100 transition-colors"
+                        variant="secondary"
+                        size="sm"
                       >
                         <span>Assign to this session</span>
                         <ArrowRight className="h-3 w-3" />
-                      </button>
+                      </Button>
                     ) : (
                       <span className="text-[11px] text-ink-muted italic">
                         Published (session locked)

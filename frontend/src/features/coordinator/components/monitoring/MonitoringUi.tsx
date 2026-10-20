@@ -5,8 +5,8 @@ import { SourceTag } from "@/features/coordinator/components/dashboard-preview/P
 export type Tone = "brand" | "success" | "warning" | "danger" | "neutral";
 
 export const palette = {
-  brand: "#0d66ad",
-  brandSoft: "#8db5d4",
+  brand: "#1392ec",
+  brandSoft: "#93c5fd",
   success: "#237a47",
   warning: "#e0952a",
   danger: "#f3703f",
@@ -23,7 +23,7 @@ const toneStyle: Record<
     chip: "bg-brand-50 text-brand-700",
     bar: "bg-brand-600",
     text: "text-brand-700",
-    ring: "#0d66ad",
+    ring: "#1392ec",
   },
   success: {
     chip: "bg-[#e5f4ea] text-[#237a47]",

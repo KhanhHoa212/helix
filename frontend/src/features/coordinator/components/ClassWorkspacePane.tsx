@@ -12,7 +12,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, StatusBadge, Toast } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -378,7 +378,7 @@ export default function ClassWorkspacePane({
       {/* ─── Tab content area ─── */}
       <div
         key={activeTab}
-        className="min-h-0 flex-1 overflow-y-auto bg-[#f5f7fa]"
+        className="min-h-0 flex-1 overflow-y-auto bg-transparent"
       >
         {activeTab === "overview" && (
           <ClassOverviewTab

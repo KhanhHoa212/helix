@@ -11,7 +11,7 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
-import { Button, Field, Modal } from "@/components/ui";
+import { Button, Field, Modal, InlineNotice } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
 import { ScheduleSummary } from "@/features/coordinator/components/ClassDirectoryCells";
@@ -322,7 +322,13 @@ export default function ClassSetupTab({
               : `Delivery period not set · ${classDetail.capacity} seats`
           }
           status={
-            workspace.closed ? "Reference" : hasBasicInfo ? "Set" : "Not set"
+            workspace.closed
+              ? "Reference"
+              : hasBasicInfo
+                ? "Set"
+                : classDetail.startDate || classDetail.endDate
+                  ? "Needs review"
+                  : "Not set"
           }
           open={expanded.has("period")}
           onToggle={() => toggleSection("period")}
@@ -367,13 +373,22 @@ export default function ClassSetupTab({
               ? "Reference"
               : workspace.started
                 ? "Locked"
-                : hasMentor
-                  ? "Assigned"
-                  : "Not assigned"
+                : classDetail.mentor && classDetail.mentorAvailable === false
+                  ? "Unavailable"
+                  : hasMentor
+                    ? "Assigned"
+                    : "Not assigned"
           }
           open={expanded.has("mentor")}
           onToggle={() => toggleSection("mentor")}
         >
+          {classDetail.mentor && classDetail.mentorAvailable === false && (
+            <InlineNotice tone="warning" title="Assigned mentor unavailable">
+              {workspace.started
+                ? "Teaching has started. Review the instructors of individual future sessions; the class mentor is locked."
+                : "This account is not an active mentor. Select an available mentor before generating sessions."}
+            </InlineNotice>
+          )}
           {classDetail.mentor ? (
             <div className="flex min-w-0 items-start gap-3">
               <UserRound size={18} className="mt-1 shrink-0 text-brand-600" />
@@ -419,7 +434,7 @@ export default function ClassSetupTab({
                     setMentorDialogOpen(true);
                   }}
                 >
-                  {hasMentor ? "Reassign" : "Assign mentor"}
+                  {classDetail.mentor ? "Reassign" : "Assign mentor"}
                 </Button>
                 {hasMentor && (
                   <Button
@@ -734,6 +749,8 @@ export default function ClassSetupTab({
           classId={classDetail.id}
           className={classDetail.name}
           expectedClassUpdatedAt={classDetail.updatedAt}
+          programStartDate={classDetail.programStartDate}
+          programEndDate={classDetail.programEndDate}
           startDate={classDetail.startDate}
           endDate={classDetail.endDate}
           scheduleSlots={classDetail.scheduleSlots}

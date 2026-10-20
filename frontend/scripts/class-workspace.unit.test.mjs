@@ -41,6 +41,16 @@ test("Legacy text is not a saved template for bulk generation", () => {
   assert.equal(state.nextSection, "schedule");
   assert.equal(state.canGenerate, false);
 });
+
+test("A stored MentorId does not make an unavailable mentor ready for generation", () => {
+  const state = getClassWorkspaceState({
+    ...configured,
+    mentorAvailable: false,
+  });
+  assert.equal(state.hasMentor, false);
+  assert.equal(state.nextSection, "mentor");
+  assert.equal(state.canGenerate, false);
+});
 test("Actual individually-added sessions do not require a weekly template", () => {
   const state = getClassWorkspaceState({
     ...configured,

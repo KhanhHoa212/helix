@@ -275,7 +275,7 @@ export default function CourseInspector({
 
         {/* Primary Action Buttons */}
         <div className="mt-1 flex items-center gap-2">
-          {course.status !== "Archived" && (
+          {
             <button
               type="button"
               onClick={() => onEdit(course)}
@@ -284,7 +284,7 @@ export default function CourseInspector({
               <Pencil size={12} className="text-slate-500" />
               <span>Edit course</span>
             </button>
-          )}
+          }
 
           {course.status !== "Archived" && (
             <button

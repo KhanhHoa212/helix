@@ -19,6 +19,7 @@ import { useApiResource } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import { StatusBadge } from "@/components/ui";
+import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriodHint";
 import { useWorkspaceSection } from "@/features/coordinator/hooks/useWorkspaceSection";
 import type { ProgramDetail } from "@/features/coordinator/types";
 import { useLocation } from "react-router-dom";
@@ -200,7 +201,7 @@ export default function ProgramInspector({
             onSelect: () => onRestore(program),
           },
         ]),
-    ...(program.courses.length === 0
+    ...((program.coursesCount ?? program.courses.length) === 0
       ? [
           {
             label: "Delete permanently",
@@ -225,6 +226,10 @@ export default function ProgramInspector({
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <InspectorStatusPill status={program.status} />
+            <AcademicPeriodHint
+              progress={program.timeProgress}
+              status={program.status}
+            />
             <span className="text-[12px] font-semibold text-slate-500">
               📅 {period}
             </span>
@@ -275,7 +280,7 @@ export default function ProgramInspector({
         <div className="grid grid-cols-3 divide-x divide-slate-100">
           <div className="pr-3">
             <div className="text-[15px] font-black text-brand-950 tabular-nums">
-              {program.courses.length}
+              {program.coursesCount ?? program.courses.length}
             </div>
             <div className="text-[11px] font-medium text-slate-500 mt-0.5">
               Courses
@@ -326,7 +331,7 @@ export default function ProgramInspector({
                   program.classesMissingScheduleCount > 0
                     ? `${program.classesMissingMentorCount} mentor gaps · ${program.classesMissingScheduleCount} schedule gaps`
                     : program.classesMissingMentorCount > 0
-                      ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class without mentor" : "classes without mentor"}`
+                      ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
                       : `${program.classesMissingScheduleCount} ${program.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`}
                 </span>
               </span>
@@ -373,7 +378,8 @@ export default function ProgramInspector({
       <div id="courses" className="flex scroll-mt-24 flex-col gap-2">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-            Courses in Program ({program.courses.length})
+            Courses in Program ({program.coursesCount ?? program.courses.length}
+            )
           </span>
           {program.status !== "Archived" && program.status !== "Completed" && (
             <button
@@ -388,7 +394,7 @@ export default function ProgramInspector({
         </div>
 
         <div className="divide-y divide-slate-100 border-t border-slate-100">
-          {program.courses.length === 0 ? (
+          {(program.coursesCount ?? program.courses.length) === 0 ? (
             <div className="py-4 text-center text-xs text-slate-400">
               No courses created in this program yet.
             </div>
@@ -433,7 +439,7 @@ export default function ProgramInspector({
                               course.classesMissingScheduleCount > 0
                                 ? `${course.classesMissingMentorCount} mentor gaps · ${course.classesMissingScheduleCount} schedule gaps`
                                 : course.classesMissingMentorCount > 0
-                                  ? `${course.classesMissingMentorCount} ${course.classesMissingMentorCount === 1 ? "class without a mentor" : "classes without a mentor"}`
+                                  ? `${course.classesMissingMentorCount} ${course.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
                                   : `${course.classesMissingScheduleCount} ${course.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`}
                             </span>
                           </>
@@ -453,13 +459,15 @@ export default function ProgramInspector({
       </div>
 
       {/* ── 4. Operational Gateways ───────────────────────────────────────── */}
-      {program.courses.length > visibleCourses.length && (
+      {(program.coursesCount ?? program.courses.length) >
+        visibleCourses.length && (
         <AcademicEntityLink
           to={`${coordinatorRoutes.courses}?programId=${program.id}`}
           className="text-xs font-semibold text-brand-700 hover:underline"
         >
-          Showing {visibleCourses.length} of {program.courses.length} courses ·
-          View all courses →
+          Showing {visibleCourses.length} of{" "}
+          {program.coursesCount ?? program.courses.length} courses · View all
+          courses →
         </AcademicEntityLink>
       )}
       <div className="flex flex-col gap-2.5 pt-2 border-t border-slate-100">

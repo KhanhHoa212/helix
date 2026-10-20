@@ -28,6 +28,8 @@ const base = {
   courseId: 2,
   courseName: "English Foundation",
   programId: 1,
+  programStartDate: "2026-01-01",
+  programEndDate: "2027-12-31",
   programName: "Hope English",
   status: "Upcoming",
   programStatus: "Draft",

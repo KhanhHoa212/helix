@@ -37,7 +37,7 @@ var sourceConnection = configuration.GetConnectionString("DefaultConnection") ??
 var source = new NpgsqlConnectionStringBuilder(sourceConnection);
 var database = "helix_grading_verify_" + Guid.NewGuid().ToString("N")[..12];
 var isolated = new NpgsqlConnectionStringBuilder(sourceConnection) { Database = database, MaxPoolSize = 3, Pooling = true }.ConnectionString;
-var ownedKeys = new List<string>();
+var ownedKeys = new HashSet<string>(StringComparer.Ordinal);
 var created = false;
 var storageClean = true;
 WebApplication? app = null;
@@ -67,7 +67,7 @@ try
     app = builder.Build();
     var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)) + "a!";
     User mentor, outsider, student;
-    Assignment assignment, editable, racing;
+    Assignment assignment, editable, racing, replaceable;
     Submission submission;
     byte[] fileBytes = Encoding.ASCII.GetBytes("%PDF-1.4\n% HELIX disposable grading acceptance file\n%%EOF");
     using (var scope = app.Services.CreateScope())
@@ -88,7 +88,10 @@ try
         if (skill is null) { skill = new SkillArea { Name = "Reading" }; db.SkillAreas.Add(skill); }
         Assignment Task(string title) => new() { Title = title, Class = classroom, SkillArea = skill, Creator = mentor, Deadline = DateTimeOffset.UtcNow.AddDays(1), Status = AssignmentStatus.Published, MaxScore = 10 };
         assignment = Task("Review and grade a submitted response"); editable = Task("Safe revert without submissions"); racing = Task("Submission and revert locking");
-        db.Assignments.AddRange(assignment, editable, racing);
+        replaceable = Task("Owned file submission and replacement verification");
+        replaceable.AllowResubmission = true;
+        replaceable.MaxResubmissionCount = 1;
+        db.Assignments.AddRange(assignment, editable, racing, replaceable);
         submission = new Submission { Assignment = assignment, Student = student, Status = SubmissionStatus.Submitted, SubmittedAt = DateTimeOffset.UtcNow, TextResponse = "My favourite animal is a cat. It is friendly.", ExerciseSuggestedScore = 5 };
         db.Submissions.Add(submission);
         await db.SaveChangesAsync();
@@ -187,7 +190,101 @@ try
         await transaction.CommitAsync(); await pending;
         Require(true, "Revert rechecks committed submissions after acquiring the parent lock and rejects safely");
     }
-    Console.WriteLine("GRADING_DATABASE_ACCEPTANCE_PASSED (real PostgreSQL, migrations, JWT/controllers, R2, grade history/privacy/concurrency and assignment locks)");
+    async Task<JsonNode> SubmitFile(Guid retryKey)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/submissions");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", studentToken);
+        request.Headers.Add("Idempotency-Key", retryKey.ToString());
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(replaceable.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), "AssignmentId");
+        form.Add(new StringContent("Owned multipart answer."), "TextResponse");
+        var file = new ByteArrayContent(fileBytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(file, "Files", "replacement-verification.pdf");
+        request.Content = form;
+        using var response = await http.SendAsync(request);
+        Require(response.StatusCode == HttpStatusCode.OK, "Student multipart submission/replay succeeds through actual HTTP and R2");
+        return (await response.Content.ReadFromJsonAsync<JsonNode>())!;
+    }
+
+    var retryKey = Guid.NewGuid();
+    var firstUpload = await SubmitFile(retryKey);
+    var uploadId = firstUpload["id"]!.GetValue<long>();
+    var uploadVersion = firstUpload["updatedAt"]!.GetValue<string>();
+    var replayedUpload = await SubmitFile(retryKey);
+    Require(replayedUpload["id"]!.GetValue<long>() == uploadId, "Retry returns the same committed file submission");
+    var uploadFileId = firstUpload["files"]![0]!["id"]!.GetValue<long>();
+    var uploadedAccess = await Request(HttpMethod.Get, $"/api/submissions/{uploadId}/files/{uploadFileId}/access-url", studentToken);
+    Require((await http.GetByteArrayAsync(uploadedAccess!["url"]!.GetValue<string>())).SequenceEqual(fileBytes), "Actual Student-uploaded R2 file round-trips byte-for-byte");
+
+    // A closure committed while withdrawal waits must be observed after taking its policy locks.
+    await using (var blocker = new NpgsqlConnection(isolated))
+    {
+        await blocker.OpenAsync(); await using var transaction = await blocker.BeginTransactionAsync();
+        await using var command = new NpgsqlCommand("UPDATE assignments SET status='closed' WHERE assignment_id=@id", blocker, transaction);
+        command.Parameters.AddWithValue("id", replaceable.Id); await command.ExecuteNonQueryAsync();
+        var pending = Request(HttpMethod.Delete, $"/api/submissions/{uploadId}", studentToken,
+            new { expectedUpdatedAt = uploadVersion }, HttpStatusCode.Conflict);
+        await System.Threading.Tasks.Task.Delay(400);
+        Require(!pending.IsCompleted, "Withdrawal waits for a concurrent assignment closure lock");
+        await transaction.CommitAsync(); await pending;
+    }
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var intact = await db.Submissions.AsNoTracking().Include(s => s.Files).SingleAsync(s => s.Id == uploadId);
+        Require(intact.Status == SubmissionStatus.Submitted && intact.Files.Count == 1 && intact.TextResponse == "Owned multipart answer.",
+            "Concurrent closure rejects withdrawal without erasing submitted work");
+        var task = await db.Assignments.SingleAsync(a => a.Id == replaceable.Id);
+        task.Status = AssignmentStatus.Published;
+        var enrollment = await db.Enrollments.SingleAsync(e => e.ClassId == task.ClassId && e.StudentId == student.Id);
+        enrollment.Status = EnrollmentStatus.Dropped;
+        await db.SaveChangesAsync();
+    }
+    await Request(HttpMethod.Delete, $"/api/submissions/{uploadId}", studentToken,
+        new { expectedUpdatedAt = uploadVersion }, HttpStatusCode.Forbidden);
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var enrollment = await db.Enrollments.SingleAsync(e => e.ClassId == replaceable.ClassId && e.StudentId == student.Id);
+        enrollment.Status = EnrollmentStatus.Active; await db.SaveChangesAsync();
+        // Fail after EF has staged file-reference removal and durable cleanup work.
+        await db.Database.ExecuteSqlRawAsync("CREATE FUNCTION verify_reject_withdraw() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.status='not_submitted' THEN RAISE EXCEPTION 'injected withdrawal failure' USING ERRCODE='23514'; END IF; RETURN NEW; END $$; CREATE TRIGGER verify_reject_withdraw BEFORE UPDATE ON submissions FOR EACH ROW EXECUTE FUNCTION verify_reject_withdraw();");
+    }
+    await Request(HttpMethod.Delete, $"/api/submissions/{uploadId}", studentToken,
+        new { expectedUpdatedAt = uploadVersion }, HttpStatusCode.InternalServerError);
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var intact = await db.Submissions.AsNoTracking().Include(s => s.Files).SingleAsync(s => s.Id == uploadId);
+        Require(intact.Status == SubmissionStatus.Submitted && intact.Files.Count == 1 && intact.TextResponse == "Owned multipart answer." &&
+            !await db.AssignmentFileDeletions.AnyAsync(d => d.StorageKey == intact.Files.Single().FileUrl),
+            "Injected withdrawal failure rolls content, file references and cleanup queue back together");
+        await db.Database.ExecuteSqlRawAsync("DROP TRIGGER verify_reject_withdraw ON submissions; DROP FUNCTION verify_reject_withdraw();");
+    }
+    await Request(HttpMethod.Delete, $"/api/submissions/{uploadId}", studentToken, new { expectedUpdatedAt = uploadVersion });
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var withdrawn = await db.Submissions.AsNoTracking().Include(s => s.Files).SingleAsync(s => s.Id == uploadId);
+        Require(withdrawn.Status == SubmissionStatus.NotSubmitted && withdrawn.TextResponse is null && withdrawn.Files.Count == 0 &&
+            await db.AssignmentFileDeletions.CountAsync() == 1,
+            "Allowed file withdrawal persists consumed attempt and durable file cleanup atomically");
+    }
+    var lastUpload = await SubmitFile(Guid.NewGuid());
+    var lastId = lastUpload["id"]!.GetValue<long>();
+    await Request(HttpMethod.Delete, $"/api/submissions/{lastId}", studentToken,
+        new { expectedUpdatedAt = lastUpload["updatedAt"]!.GetValue<string>() }, HttpStatusCode.Conflict);
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var last = await db.Submissions.AsNoTracking().Include(s => s.Files).SingleAsync(s => s.Id == lastId);
+        Require(last.AttemptNumber == 2 && last.Status == SubmissionStatus.Submitted && last.Files.Count == 1 && last.TextResponse == "Owned multipart answer." &&
+            await db.Submissions.CountAsync(s => s.AssignmentId == replaceable.Id) == 2 &&
+            !await db.AssignmentFileDeletions.AnyAsync(d => d.StorageKey == last.Files.Single().FileUrl),
+            "Last permitted file attempt cannot be withdrawn; answer, file and cleanup queue stay intact");
+    }
+    Console.WriteLine("GRADING_DATABASE_ACCEPTANCE_PASSED (real PostgreSQL, JWT/controllers, R2 multipart round-trip, grade history/privacy/concurrency, withdrawal rollback and policy locks)");
     if (args.Contains("--serve"))
     {
         Console.WriteLine("GRADING_ACCEPTANCE_READY http://127.0.0.1:4254 (loopback disposable fixtures; expires after 60 minutes)");
@@ -208,6 +305,18 @@ finally
     {
         using var scope = app.Services.CreateScope();
         var storage = scope.ServiceProvider.GetRequiredService<IFileStorageService>();
+        if (created)
+        {
+            // Discover multipart uploads even if their response/assertion failed.
+            // These keys can only come from this freshly owned disposable DB.
+            try
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                ownedKeys.UnionWith(await db.SubmissionFiles.AsNoTracking().Select(f => f.FileUrl).ToListAsync());
+                ownedKeys.UnionWith(await db.AssignmentFileDeletions.AsNoTracking().Select(f => f.StorageKey).ToListAsync());
+            }
+            catch { storageClean = false; Environment.ExitCode = 1; Console.Error.WriteLine("Cannot inventory owned files; disposable DB retained for recovery."); }
+        }
         foreach (var key in ownedKeys)
         {
             try { if (!await storage.DeleteFileAsync(key)) throw new InvalidOperationException(); await using var remaining = await storage.DownloadFileAsync(key); if (remaining is not null) throw new InvalidOperationException(); }

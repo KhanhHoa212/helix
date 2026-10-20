@@ -759,6 +759,7 @@ public class ExerciseWorkflowTests
 
         Assert.Equal(AssignmentStatus.Published, result.Status);
         f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        Assert.True(result.HasInteractiveExercise);
         realtime.Verify(r => r.PushNotificationsAsync(It.IsAny<IEnumerable<long>>(),
             It.IsAny<Helix.Application.Features.Notifications.DTOs.NotificationDto>(), It.IsAny<CancellationToken>()), Times.Once);
     }

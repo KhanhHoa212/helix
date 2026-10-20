@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Assignments.DTOs;
+using Helix.Application.Features.Exercises;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -35,6 +36,8 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
         var assignment = await _context.Assignments
             .Include(item => item.Class)
             .Include(item => item.SkillArea)
+            .Include(item => item.Session)
+            .Include(item => item.Exercise)
             .SingleOrDefaultAsync(item => item.Id == request.AssignmentId, cancellationToken);
         if (assignment is null)
         {
@@ -57,6 +60,14 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
         if (assignment.UpdatedAt != request.ExpectedUpdatedAt)
         {
             throw new ConflictException("The assignment changed. Refresh and try again.");
+        }
+
+        if (assignment.Exercise is { } exercise &&
+            (exercise.Status != "approved" || exercise.ApprovedAt is null ||
+             ExerciseRules.PublicationErrors(ExerciseJson.Draft(exercise.DraftJson),
+                 ExerciseJson.Pages(exercise.PagesJson).Count, assignment.MaxScore).Count > 0))
+        {
+            throw new ConflictException("Only an approved, valid exercise can be reopened. Review it before publishing.");
         }
 
         assignment.Deadline = request.NewDeadline.ToUniversalTime();

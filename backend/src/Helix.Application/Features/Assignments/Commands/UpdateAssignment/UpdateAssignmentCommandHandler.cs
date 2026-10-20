@@ -128,9 +128,6 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
             throw new ConflictException("The assignment was changed by another request. Refresh and try again.", exception);
         }
 
-        return AssignmentMapping.ToDto(assignment, assignment.Class.Name, skillArea.Name, now, sessionTitle) with
-        {
-            HasInteractiveExercise = assignment.Exercise != null
-        };
+        return AssignmentMapping.ToDto(assignment, assignment.Class.Name, skillArea.Name, now, sessionTitle);
     }
 }

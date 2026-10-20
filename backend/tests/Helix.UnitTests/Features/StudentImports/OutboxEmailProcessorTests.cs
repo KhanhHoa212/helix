@@ -68,6 +68,32 @@ public class OutboxEmailProcessorTests
     }
 
     [Fact]
+    public async Task ProcessPendingJobs_WhenSendIsSlow_HeartbeatsWhileWaiting()
+    {
+        // A slow SMTP call must not let the 2-minute lease expire mid-send and hand the
+        // same job to another instance. The fake send blocks until a heartbeat is observed.
+        var job = ClaimedJob(1);
+        var (processor, emailService, context) = CreateProcessor([job], TimeSpan.FromMilliseconds(15));
+        var heartbeatSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        context.Setup(c => c.HeartbeatOutboxClaimsAsync(
+                It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Callback(() => heartbeatSeen.TrySetResult())
+            .ReturnsAsync(1);
+        emailService.Setup(service => service.SendEmailAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(() => heartbeatSeen.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        var count = await processor.ProcessPendingJobsAsync();
+
+        Assert.Equal(1, count);
+        Assert.Equal(OutboxEmailStatus.Sent, job.Status);
+        // One heartbeat during the send and one after the job was confirmed.
+        context.Verify(c => c.HeartbeatOutboxClaimsAsync(
+            It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.AtLeast(2));
+    }
+
+    [Fact]
     public async Task ProcessPendingJobs_WhenNoJobsClaimed_ReturnsZeroWithoutSending()
     {
         // A competing instance won the whole batch: the loser must not send anything
@@ -143,7 +169,7 @@ public class OutboxEmailProcessorTests
     };
 
     private static (OutboxEmailProcessor Processor, Mock<IEmailService> EmailService, Mock<IApplicationDbContext> Context)
-        CreateProcessor(List<OutboxEmailJob> claimedJobs)
+        CreateProcessor(List<OutboxEmailJob> claimedJobs, TimeSpan? heartbeatInterval = null)
     {
         var emailService = new Mock<IEmailService>();
         var context = new Mock<IApplicationDbContext>();
@@ -167,7 +193,10 @@ public class OutboxEmailProcessorTests
         var scopeFactory = new Mock<IServiceScopeFactory>();
         scopeFactory.Setup(f => f.CreateScope()).Returns(serviceScope.Object);
 
-        var processor = new OutboxEmailProcessor(scopeFactory.Object, NullLogger<OutboxEmailProcessor>.Instance);
+        var processor = new OutboxEmailProcessor(
+            scopeFactory.Object,
+            NullLogger<OutboxEmailProcessor>.Instance,
+            heartbeatInterval ?? TimeSpan.FromSeconds(30));
         return (processor, emailService, context);
     }
 }

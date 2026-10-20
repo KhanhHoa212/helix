@@ -77,25 +77,16 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
                 "Invalid or expired password reset link. Please request a new link.");
         }
 
-        // Invalidate active sessions for security
-        var activeTokens = await _context.RefreshTokens
-            .Where(r => r.UserId == user.Id && !r.IsRevoked)
-            .ToListAsync(cancellationToken);
-
-        foreach (var refreshToken in activeTokens)
-        {
-            refreshToken.IsRevoked = true;
-            // Phải nằm trong ck_refresh_tokens_revoked_reason
-            // ('logout','rotated','compromised','expired') và MaxLength(20).
-            refreshToken.RevokedReason = "compromised";
-            refreshToken.RevokedAt = now;
-        }
-
-        await _context.SaveChangesAsync(cancellationToken);
+        // Invalidate active sessions for security. Set-based UPDATE on purpose: loading the
+        // rows would race the revoked_at concurrency token against a parallel refresh and
+        // return 500 after the password was already changed.
+        // Reason must stay inside ck_refresh_tokens_revoked_reason + MaxLength(20).
+        var revokedSessions = await _context.RevokeUserRefreshTokensAsync(
+            user.Id, "compromised", now, cancellationToken);
 
         _logger.LogInformation(
-            "Password successfully reset for user {UserId} ({Email}). All active sessions revoked.",
-            user.Id, user.Email);
+            "Password successfully reset for user {UserId} ({Email}). {RevokedSessions} active session(s) revoked.",
+            user.Id, user.Email, revokedSessions);
 
         return new ResetPasswordResult(
             true,

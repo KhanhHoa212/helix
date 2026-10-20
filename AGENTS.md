@@ -305,7 +305,7 @@ Do not silently resolve these gaps while working on an unrelated task.
 - Every unbounded business collection accepts `PageNumber` and `PageSize`, validates
   `PageNumber > 0` and `1 <= PageSize <= 100`, orders deterministically before
   `Skip`/`Take`, and returns `PagedResponse<T>`.
-- Frontend list screens request one server page at a time, default to 20, and render the
+- Frontend list screens request one server page at a time, default to 10, and render the
   shared `Pagination` component.
 - Reset page number to 1 when search, filters, parent resource, or page size changes.
 - After mutation, invalidate/refetch the relevant query and clamp the current page if it

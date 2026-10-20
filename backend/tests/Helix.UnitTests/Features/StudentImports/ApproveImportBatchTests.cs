@@ -338,6 +338,32 @@ public class ApproveImportBatchTests
         fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
     }
 
+    [Fact]
+    public async Task Handle_UpdateExistingProfilesEnabled_DoesNotOverwriteNonStudentAccount()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var batch = fixture.AddBatch(ownerId: 42);
+        var row = Assert.Single(batch.Rows);
+        var existing = new User
+        {
+            Id = 90, Email = row.Email, FullName = "Mentor name", Phone = "0911111111",
+            Role = UserRole.Mentor, Status = UserStatus.Active,
+            UpdatedAt = StudentImportTestFixture.Now.AddDays(-2)
+        };
+        fixture.Users.Add(existing);
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt, true), CancellationToken.None);
+
+        Assert.Equal("Mentor name", existing.FullName);
+        Assert.Equal("0911111111", existing.Phone);
+        Assert.Equal(StudentImportTestFixture.Now.AddDays(-2), existing.UpdatedAt);
+        Assert.Null(row.CreatedUserId);
+        Assert.Null(row.PendingEmail);
+        Assert.Equal(ImportBatchStatus.Approved, batch.Status);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

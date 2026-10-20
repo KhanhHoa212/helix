@@ -13,7 +13,7 @@ export default function EnrollmentPage() {
   const classesResource = useApiResource(
     (signal) => classesApi.list({ pageSize: 100 }, { signal }),
     [],
-    { queryKey: ["coordinator-enrollment-classes"] },
+    { queryKey: ["coordinator", "enrollment-classes"] },
   );
 
   const classList = classesResource.data?.items ?? [];
@@ -30,7 +30,7 @@ export default function EnrollmentPage() {
         : Promise.resolve(null),
     [currentClassId],
     {
-      queryKey: ["coordinator-enrollment-detail", currentClassId],
+      queryKey: ["coordinator", "enrollment-detail", currentClassId],
       enabled: currentClassId !== null,
     },
   );
@@ -43,9 +43,7 @@ export default function EnrollmentPage() {
         description="Inspect class occupancy, capacity, and active student rosters across programs."
         actions={
           <Link to="/coordinator/import-reviews">
-            <Button icon={UserPlus}>
-              Review import batches
-            </Button>
+            <Button icon={UserPlus}>Review import batches</Button>
           </Link>
         }
       />
@@ -64,7 +62,8 @@ export default function EnrollmentPage() {
             No active classes found
           </h3>
           <p className="mt-1 text-sm text-ink-muted">
-            Create classes in the Classes workspace before managing student enrollments.
+            Create classes in the Classes workspace before managing student
+            enrollments.
           </p>
           <div className="mt-6 flex justify-center">
             <Link to="/coordinator/classes">
@@ -85,7 +84,8 @@ export default function EnrollmentPage() {
                 >
                   {activeClassList.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} — {c.courseName} ({c.activeEnrollmentsCount}/{c.capacity})
+                      {c.name} — {c.courseName} ({c.activeEnrollmentsCount}/
+                      {c.capacity})
                     </option>
                   ))}
                 </select>
@@ -111,7 +111,10 @@ export default function EnrollmentPage() {
               onRetry={detailResource.reload}
             />
           ) : detailResource.data ? (
-            <ClassStudentsTab classDetail={detailResource.data} />
+            <ClassStudentsTab
+              key={detailResource.data.id}
+              classDetail={detailResource.data}
+            />
           ) : null}
         </div>
       )}

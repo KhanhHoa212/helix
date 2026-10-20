@@ -89,6 +89,24 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Atomically counts one failed password attempt (BR-01). The increment, lockout threshold
+    /// and expired-lockout reset happen in one UPDATE, so parallel attempts cannot each read
+    /// the same pre-increment counter. Returns the state after the update, or null when the
+    /// user no longer exists.
+    /// </summary>
+    Task<FailedLoginAttemptState?> RegisterFailedLoginAttemptAsync(long userId, int maxFailedAttempts,
+        DateTimeOffset lockoutUntil, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Revokes every active refresh token of one user in a single set-based UPDATE.
+    /// Password reset must not load the rows and save them one by one: a refresh rotating
+    /// at the same time owns the revoked_at concurrency token and would turn the reset
+    /// into a 500 even though the password was already changed. Returns the rows revoked.
+    /// </summary>
+    Task<int> RevokeUserRefreshTokensAsync(long userId, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Marks every unread notification of one user as read in a single set-based UPDATE
     /// (no per-row loading/tracking). Returns the number of rows flipped.
     /// </summary>
@@ -128,3 +146,5 @@ public interface IApplicationDbContext
     Task<IReadOnlyList<AssignmentFileDeletion>> ClaimAssignmentFileDeletionsAsync(int batchSize,
         TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
 }
+
+public sealed record FailedLoginAttemptState(int FailedLoginAttempts, DateTimeOffset? LockoutEnd);

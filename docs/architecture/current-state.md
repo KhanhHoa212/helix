@@ -124,8 +124,9 @@ Important implemented constraints:
   accounts, row links, reservation releases, and the decision atomically.
 - Outbox email delivery and assignment-file deletion use claim-based leases
   (`outbox_email_jobs.claimed_at`/`claimed_by` with `FOR UPDATE SKIP LOCKED`;
-  `assignment_file_deletions.retry_at` as a visibility timeout). Workers are safe to
-  run on multiple API instances, and outbox delivery is at-least-once.
+  `assignment_file_deletions.retry_at` as a visibility timeout). The outbox lease is
+  heartbeated while a slow SMTP send is in flight. Workers are safe to run on multiple
+  API instances, and outbox delivery is at-least-once.
 
 Model exceptions that older documentation described incorrectly:
 
@@ -172,7 +173,9 @@ Frontend behavior and conventions:
 - Routes currently live in `App.tsx`, not a separate `routes.tsx`.
 - The shared Axios singleton is `shared/api/client.ts`, not `axiosInstance.ts`.
 - Access tokens remain in memory; refresh tokens are cookie-managed. One refresh promise
-  prevents parallel refresh storms and each failed request is retried once.
+  per tab plus a single retry reduces parallel refresh storms. The API treats an
+  immediate replay of a just-rotated token as a benign multi-tab race, and refresh
+  failure no longer clears the shared cookie so a winning tab keeps its session.
 - `useApiResource` is a common query wrapper. Both direct async calls with explicit
   query invalidation and TanStack `useMutation` are used (for example in coordinator
   assessments, placement, and learning-profile screens).

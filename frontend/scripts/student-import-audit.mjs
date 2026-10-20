@@ -95,11 +95,14 @@ async function openPage(role, routePath, width = 1440) {
   });
   const page = await context.newPage();
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.route("**/hubs/**", (route) => route.abort());
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const endpoint = url.pathname;
     if (!endpoint.startsWith("/api/")) return route.continue();
+    if (endpoint.startsWith("/api/notifications"))
+      return route.fulfill({ json: { count: 0, unreadCount: 0, items: [] } });
     if (endpoint === "/api/auth/refresh")
       return route.fulfill({
         json: {
@@ -132,12 +135,29 @@ async function openPage(role, routePath, width = 1440) {
           totalCount: 1,
           totalPages: 1,
           pageNumber: 1,
-          pageSize: 100,
+          pageSize: 20,
+        },
+      });
+    }
+    if (endpoint === "/api/student-imports/1/enrollment-preview") {
+      assert.equal(url.searchParams.get("classId"), "9");
+      return route.fulfill({
+        json: {
+          className: "Test Class",
+          candidateCount: 2,
+          alreadyEnrolledCount: enrolledCount,
+          toEnrollCount: 2 - enrolledCount,
+          activeCount: enrolledCount,
+          capacity: 30,
+          canEnroll: enrolledCount === 0,
+          blockedReason: enrolledCount ? "Already enrolled." : null,
+          version: `preview-${enrolledCount}`,
         },
       });
     }
     if (endpoint === "/api/student-imports/1/enroll") {
       assert.equal(request.postDataJSON().classId, 9);
+      assert.equal(request.postDataJSON().expectedPreviewVersion, "preview-0");
       enrolledCount = 2;
       return route.fulfill({
         json: {
@@ -325,14 +345,15 @@ try {
   };
   await representative.page.locator('input[type="file"]').setInputFiles(file);
   await representative.page
-    .getByRole("button", { name: "Validate file", exact: true })
+    .getByRole("button", { name: /^Validate data/ })
     .click();
   await representative.page
     .getByText("Correct the duplicate student email.")
     .waitFor();
   assert.equal(
     await representative.page
-      .getByRole("button", { name: "Submit for review", exact: true })
+      .getByRole("button", { name: /^Submit for review/ })
+      .first()
       .isEnabled(),
     false,
   );
@@ -341,15 +362,19 @@ try {
 
   validPreview = true;
   await representative.page
+    .getByRole("button", { name: "Choose another file", exact: true })
+    .click();
+  await representative.page
     .locator('input[type="file"]')
     .setInputFiles({ ...file, name: "corrected-students.xlsx" });
   await representative.page
-    .getByRole("button", { name: "Validate file", exact: true })
+    .getByRole("button", { name: /^Validate data/ })
     .click();
-  const submit = representative.page.getByRole("button", {
-    name: "Submit for review",
-    exact: true,
-  });
+  const submit = representative.page
+    .getByRole("button", {
+      name: /^Submit for review/,
+    })
+    .first();
   await submit.waitFor();
   await submit.click();
   await representative.page
@@ -357,7 +382,9 @@ try {
     .first()
     .waitFor();
   await submit.click();
-  await representative.page.waitForURL("**/hope-school/import/history**");
+  await representative.page.waitForURL((url) =>
+    /^\/hope-school(?:-rep)?\/import\/history(?:\/|$)/.test(url.pathname),
+  );
   assert.equal(submissions.length, 2);
   assert.equal(submissions[0].clientRequestId, submissions[1].clientRequestId);
   assert.equal(submissions[0].rows.length, 2);

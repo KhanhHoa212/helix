@@ -97,7 +97,7 @@ export default function CoordinatorDashboardPage() {
                   else next.set("setupIssue", filter);
                   return next;
                 },
-                { replace: true, preventScrollReset: true },
+                { replace: true },
               )
             }
             intakeBatches={imports.data?.items}

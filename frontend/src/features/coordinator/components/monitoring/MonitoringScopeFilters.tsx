@@ -20,7 +20,7 @@ export function MonitoringScopeFilters({
     else next.delete(key);
     next.delete("page");
     if (key === "programId") next.delete("courseId");
-    setParams(next, { replace: true, preventScrollReset: true });
+    setParams(next, { replace: true });
   };
   return (
     <section
@@ -60,7 +60,7 @@ export function MonitoringScopeFilters({
         onClick={() => {
           const next = new URLSearchParams(params);
           ["programId", "courseId", "page"].forEach((key) => next.delete(key));
-          setParams(next, { replace: true, preventScrollReset: true });
+          setParams(next, { replace: true });
         }}
       >
         Clear scope

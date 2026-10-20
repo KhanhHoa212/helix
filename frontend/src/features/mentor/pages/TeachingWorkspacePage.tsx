@@ -319,7 +319,10 @@ export default function TeachingWorkspacePage() {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("tab", tab);
     nextParams.set("view", "session");
-    setSearchParams(nextParams, { replace: true });
+    setSearchParams(nextParams, {
+      replace: true,
+      preventScrollReset: true,
+    });
   };
 
   if (isClassesError) {

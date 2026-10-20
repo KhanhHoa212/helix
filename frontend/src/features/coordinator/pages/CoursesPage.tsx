@@ -140,6 +140,7 @@ export default function CoursesPage() {
       params.set("pageSize", String(next.pageSize));
     navigate(`${coordinatorRoutes.courses}${params.size ? `?${params}` : ""}`, {
       replace: true,
+      preventScrollReset: true,
       state: location.state,
     });
   };
@@ -226,7 +227,12 @@ export default function CoursesPage() {
 
   const closeInspector = () => {
     if (location.state?.courseDirectoryOrigin === directoryUrl) navigate(-1);
-    else navigate(directoryUrl, { replace: true, state: location.state });
+    else
+      navigate(directoryUrl, {
+        replace: true,
+        preventScrollReset: true,
+        state: location.state,
+      });
     requestAnimationFrame(() => {
       const trigger = document.getElementById(
         `course-select-${selectedCourseId}`,
@@ -259,7 +265,7 @@ export default function CoursesPage() {
       else params.set("page", String(page));
       navigate(
         `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`,
-        { replace: true, state: location.state },
+        { replace: true, preventScrollReset: true, state: location.state },
       );
     }
   });
@@ -304,7 +310,7 @@ export default function CoursesPage() {
       next.delete("create");
       next.delete("edit");
       next.delete("returnTo");
-      setSearchParams(next, { replace: true });
+      setSearchParams(next, { replace: true, preventScrollReset: true });
     }
   };
 
@@ -339,7 +345,11 @@ export default function CoursesPage() {
           (filters.status && filters.status !== nextStatus))
       ) {
         returningToDirectory.current = true;
-        navigate(directoryUrl, { replace: true, state: location.state });
+        navigate(directoryUrl, {
+          replace: true,
+          preventScrollReset: true,
+          state: location.state,
+        });
       }
       if (completedAction === "delete") {
         pendingDeletedCourse.current = targetId;

@@ -142,6 +142,7 @@ export default function HopeSchoolStudentsPage() {
         : "/hope-school-rep/students",
       {
         replace: true,
+        preventScrollReset: true,
       },
     );
     setPageNumber(1);
@@ -161,6 +162,7 @@ export default function HopeSchoolStudentsPage() {
           : "/hope-school-rep/students",
         {
           replace: true,
+          preventScrollReset: true,
         },
       );
     }
@@ -181,7 +183,7 @@ export default function HopeSchoolStudentsPage() {
       query
         ? `/hope-school-rep/students?${query}`
         : "/hope-school-rep/students",
-      { replace: true },
+      { replace: true, preventScrollReset: true },
     );
     setPageNumber(1);
   };
@@ -191,7 +193,10 @@ export default function HopeSchoolStudentsPage() {
     setPlacementStatus("All");
     setProgramId(undefined);
     setCourseId(undefined);
-    navigate("/hope-school-rep/students", { replace: true });
+    navigate("/hope-school-rep/students", {
+      replace: true,
+      preventScrollReset: true,
+    });
     setPageNumber(1);
   };
 
@@ -389,6 +394,7 @@ export default function HopeSchoolStudentsPage() {
                       : "/hope-school-rep/students",
                     {
                       replace: true,
+                      preventScrollReset: true,
                     },
                   );
                   setPageNumber(1);

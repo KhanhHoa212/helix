@@ -23,15 +23,34 @@ function getScrollParent(node: HTMLElement | null): HTMLElement | Window {
 }
 
 /**
+ * Returns the element rect only when the element is rendered and not hidden.
+ * `visibility: hidden` keeps a non-empty rect, so rect checks alone are not enough.
+ */
+function getVisibleRect(el: HTMLElement): DOMRect | null {
+  if (!el.getClientRects().length) return null;
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return null;
+
+  const style = window.getComputedStyle(el);
+  if (
+    style.display === "none" ||
+    style.visibility === "hidden" ||
+    style.visibility === "collapse"
+  ) {
+    return null;
+  }
+
+  return rect;
+}
+
+/**
  * Checks whether an element is truly rendered, visible, and already aligned near
  * the top of its scrolling container (to avoid double-scroll when ScrollRestoration
  * has already handled it).
  */
 function isElementVisibleAndAligned(el: HTMLElement): boolean {
-  // 1. If element is not rendered or display: none / hidden, it is not positioned
-  if (!el.getClientRects().length) return false;
-  const rect = el.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) return false;
+  const rect = getVisibleRect(el);
+  if (!rect) return false;
 
   const scrollParent = getScrollParent(el);
 
@@ -40,12 +59,16 @@ function isElementVisibleAndAligned(el: HTMLElement): boolean {
     // An element positioned near top is typically within [45px, 110px] below header,
     // or [0, 60px] if no sticky header / has scroll-margin-top.
     return rect.top >= 0 && rect.top <= 110;
-  } else {
-    // For contained scroll container: check relative offset to parent container top
-    const parentRect = (scrollParent as HTMLElement).getBoundingClientRect();
-    const relativeTop = rect.top - parentRect.top;
-    return relativeTop >= 0 && relativeTop <= 60;
   }
+
+  // The nearest scroll container may itself be outside the viewport (nested
+  // scrolling). In that case, scrollIntoView must also move the outer page.
+  if (rect.bottom <= 0 || rect.top >= window.innerHeight) return false;
+
+  // For contained scroll container: check relative offset to parent container top
+  const parentRect = (scrollParent as HTMLElement).getBoundingClientRect();
+  const relativeTop = rect.top - parentRect.top;
+  return relativeTop >= 0 && relativeTop <= 60;
 }
 
 /**
@@ -80,10 +103,8 @@ export default function ScrollToHash() {
       const element = document.getElementById(targetId);
       if (!element) return false;
 
-      // If element is display: none or hidden, don't consider it scrolled
-      if (!element.getClientRects().length) return false;
-      const rect = element.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) return false;
+      // If element is not rendered or is visibility: hidden, wait for it to appear.
+      if (!getVisibleRect(element)) return false;
 
       // If element is already properly visible and aligned at top, avoid duplicate scroll
       if (!isElementVisibleAndAligned(element)) {

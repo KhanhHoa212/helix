@@ -68,7 +68,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
             {
                 row.CreatedUser = null;
                 row.CreatedUserId = null;
-                if (request.UpdateExistingProfiles)
+                if (request.UpdateExistingProfiles && existingUser.Role == UserRole.Student)
                 {
                     if (!string.IsNullOrWhiteSpace(row.FullName)) existingUser.FullName = row.FullName;
                     if (!string.IsNullOrWhiteSpace(row.Phone)) existingUser.Phone = row.Phone;

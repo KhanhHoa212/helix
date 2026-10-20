@@ -53,18 +53,46 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             }
         }
 
-        // Guard status changes
+        // Guard status changes. Status is part of account access, so the edit form
+        // must enforce the same rules as the dedicated status endpoint.
         if (user.Status != request.Status)
         {
-            if (request.Status == UserStatus.Inactive && isSelf)
+            if (isSelf)
             {
-                throw new ConflictException("You cannot deactivate your own account.");
+                throw new ConflictException(request.Status == UserStatus.Inactive
+                    ? "You cannot deactivate your own account."
+                    : "You cannot change your own account status.");
             }
 
-            if (user.Role == UserRole.Admin && request.Status == UserStatus.Inactive)
+            if (user.Status == UserStatus.Active
+                && request.Status != UserStatus.Active
+                && user.Role == UserRole.Admin)
             {
                 await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(
                     _context, request.Id, "deactivate", cancellationToken);
+            }
+
+            // Pending accounts have no password yet; setting Active manually would leave
+            // them unable to sign in or consume the activation link (BR-03).
+            if (user.Status == UserStatus.Pending
+                && request.Status == UserStatus.Active
+                && string.IsNullOrEmpty(user.PasswordHash)
+                && string.IsNullOrEmpty(user.GoogleId))
+            {
+                throw new ConflictException(
+                    "The account has not set a password yet. Resend the activation email instead of activating it manually.");
+            }
+
+            if (request.Status != UserStatus.Pending)
+            {
+                user.ActivationToken = null;
+                user.ActivationTokenExpiresAt = null;
+            }
+
+            if (request.Status == UserStatus.Active)
+            {
+                user.FailedLoginAttempts = 0;
+                user.LockoutEnd = null;
             }
         }
 

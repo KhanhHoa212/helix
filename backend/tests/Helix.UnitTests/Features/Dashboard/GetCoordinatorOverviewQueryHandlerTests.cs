@@ -77,9 +77,11 @@ public class GetCoordinatorOverviewQueryHandlerTests
         var target = new Class
         {
             Id = 3,
-            Course = new Course { Name = "English", Program = new() { Status = ProgramStatus.Active } },
+            Course = new Course { Name = "English", Program = new() { Status = ProgramStatus.Active,
+                StartDate = new(2026, 1, 1), EndDate = new(2026, 12, 31) } },
             Status = ClassStatus.Upcoming,
             MentorId = 7,
+            Mentor = new User { Id = 7, Role = UserRole.Mentor, Status = UserStatus.Active },
             StartDate = new(2026, 9, 17),
             EndDate = new(2026, 12, 31),
             ScheduleSlots = [new(DayOfWeek.Monday, new(19, 0), new(20, 0))]
@@ -159,10 +161,12 @@ public class GetCoordinatorOverviewQueryHandlerTests
     public async Task Handle_WithMoreThanFiveAffectedClasses_FiltersFullScopeAndKeepsOverlappingCounts()
     {
         var (context, actor) = Context(UserRole.Coordinator);
-        var course = new Course { Program = new() { Status = ProgramStatus.Active } };
+        var course = new Course { Program = new() { Status = ProgramStatus.Active,
+            StartDate = new(2026, 1, 1), EndDate = new(2026, 12, 31) } };
         var classes = Enumerable.Range(1, 9).Select(id => new Class
         {
             Id = id, Name = $"Class {id}", Course = course, MentorId = id <= 6 ? null : 7,
+            Mentor = id <= 6 ? null : new User { Id = 7, Role = UserRole.Mentor, Status = UserStatus.Active },
             StartDate = id == 9 ? null : new(2026, 10, 1), EndDate = new(2026, 12, 31),
             SchedulePattern = id >= 7 ? null : "Monday 19:00-20:00"
         }).ToList();

@@ -23,7 +23,7 @@ public class DuplicateProgramCommandHandlerTests
     {
         var source = CreateSourceProgram();
         source.Status = ProgramStatus.Archived;
-        ConfigureContext([source], [new User { Id = 77, FullName = "Current coordinator" }]);
+        ConfigureContext([source], [new User { Id = 77, FullName = "Current coordinator", Role = UserRole.Coordinator }]);
         _currentUserMock.Setup(service => service.UserId).Returns("77");
         Program? addedProgram = null;
         _contextMock.Setup(context => context.Programs.Add(It.IsAny<Program>()))

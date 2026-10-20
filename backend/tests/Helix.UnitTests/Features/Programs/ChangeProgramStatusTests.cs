@@ -16,6 +16,12 @@ using Program = Helix.Domain.Entities.Program;
 /// <summary>The ten core scenarios reported in UT-ACAD-03, in UTCID order.</summary>
 public class ChangeProgramStatusTests
 {
+    public ChangeProgramStatusTests()
+    {
+        _context.Setup(c => c.ExecuteProgramConfigurationAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
+    }
+
     private static readonly DateTime Now = new(2026, 10, 6, 12, 0, 0, DateTimeKind.Utc);
     private readonly Mock<IApplicationDbContext> _context = new();
     private readonly IDateTimeService _clock = Mock.Of<IDateTimeService>(c => c.UtcNow == Now);
@@ -110,7 +116,7 @@ public class ChangeProgramStatusTests
     }
 
     [Fact]
-    public async Task Complete_WhenActiveEnrollmentRemains_RejectsWithoutSaving()
+    public async Task Complete_WhenOnlyHistoricalMembershipRemains_PreservesStudentAccess()
     {
         // Arrange
         var program = CreateProgram(ProgramStatus.Active);
@@ -120,13 +126,12 @@ public class ChangeProgramStatusTests
         ConfigureContext(program);
 
         // Act
-        await Assert.ThrowsAsync<ConflictException>(() =>
-            UpdateHandler().Handle(Command(program, ProgramStatus.Completed), default));
+        await UpdateHandler().Handle(Command(program, ProgramStatus.Completed), default);
 
         // Assert
-        Assert.Equal(ProgramStatus.Active, program.Status);
+        Assert.Equal(ProgramStatus.Completed, program.Status);
         Assert.Equal(EnrollmentStatus.Active, enrollment.Status);
-        VerifyNotSaved();
+        VerifySaved();
     }
 
     [Fact]
@@ -223,7 +228,8 @@ public class ChangeProgramStatusTests
         VerifyNotSaved();
     }
 
-    private static Program CreateProgram(ProgramStatus status) => new() { Id = 1, Name = "Program", Status = status };
+    private static Program CreateProgram(ProgramStatus status) => new() { Id = 1, Name = "Program", Status = status,
+        StartDate = new(2026, 1, 1), EndDate = new(2027, 12, 31) };
 
     private static Class AddClass(Program program, ClassStatus status)
     {
@@ -260,7 +266,7 @@ public class ChangeProgramStatusTests
     private UpdateProgramCommandHandler UpdateHandler() => new(_context.Object, _clock);
 
     private static UpdateProgramCommand Command(Program program, ProgramStatus status) =>
-        new(program.Id, program.Name, null, status, null, null, null);
+        new(program.Id, program.Name, null, status, program.StartDate, program.EndDate, null);
 
     private void VerifySaved() => _context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
 

@@ -26,7 +26,7 @@ public class GetCourseByIdQueryHandlerTests
             Level = CourseLevel.Elementary,
             Status = CourseStatus.Active
         };
-        var mentor = new User { Id = 2, FullName = "Mentor A" };
+        var mentor = new User { Id = 2, FullName = "Mentor A", Role = UserRole.Mentor, Status = UserStatus.Active };
         var classEntity = new Class
         {
             Id = 100,
@@ -120,6 +120,7 @@ public class GetCourseByIdQueryHandlerTests
                 Capacity = 20,
                 Status = index == 6 ? ClassStatus.Completed : ClassStatus.Upcoming,
                 MentorId = index == 1 ? 20 : null,
+                Mentor = index == 1 ? new User { Id = 20, Role = UserRole.Mentor, Status = UserStatus.Active } : null,
                 SchedulePattern = index == 2 ? "Mon 18:00" : null
             })
             .ToList();

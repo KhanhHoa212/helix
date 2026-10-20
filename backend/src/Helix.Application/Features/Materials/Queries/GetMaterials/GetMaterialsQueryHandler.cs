@@ -46,7 +46,8 @@ public class GetMaterialsQueryHandler : IRequestHandler<GetMaterialsQuery, Paged
                 .Where(item => item.ClassId == request.ClassId || item.ClassMaterials.Any(link => link.ClassId == request.ClassId)
                     || item.SessionMaterials.Any(link => link.Session.ClassId == request.ClassId))
             : _context.Materials.AsNoTracking()
-                .Where(item => item.ClassMaterials.Any(link => link.ClassId == request.ClassId)
+                .Where(item => item.LibraryOwnerId == null && item.ClassId == request.ClassId
+                    || item.ClassMaterials.Any(link => link.ClassId == request.ClassId)
                     || item.SessionMaterials.Any(link =>
                     link.Session.ClassId == request.ClassId
                     && link.Session.Class.Enrollments.Any(enrollment =>

@@ -83,6 +83,28 @@ public class GetProgramByIdQueryHandlerTests
         Assert.False(readinessIssue.MissingSchedule);
     }
 
+    [Fact]
+    public async Task Handle_WhenProgramHasMoreThanFiveCourses_BoundsPreviewWithoutTruncatingTotals()
+    {
+        var program = new Program { Id = 1, Status = ProgramStatus.Active };
+        var courses = Enumerable.Range(1, 7).Select(id => new Course
+        { Id = id, ProgramId = 1, Program = program, Name = $"Course {id}" }).ToList();
+        foreach (var course in courses)
+            course.Classes.Add(new Class { Id = course.Id, CourseId = course.Id, Course = course, Capacity = 10 });
+        program.Courses = courses;
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Programs).Returns(new List<Program> { program }.BuildMockDbSet().Object);
+        context.SetupGet(c => c.Courses).Returns(courses.BuildMockDbSet().Object);
+
+        var result = await new GetProgramByIdQueryHandler(context.Object, new FrozenClock()).Handle(new(1), default);
+
+        Assert.Equal(7, result.CoursesCount);
+        Assert.Equal(7, result.ClassesCount);
+        Assert.Equal(70, result.TotalCapacity);
+        Assert.Equal(5, result.Courses.Count);
+        Assert.Equal(3, result.ReadinessIssues.Count);
+    }
+
     private static Class CreateClass(long id, Course course, ClassStatus status) => new()
     {
         Id = id,

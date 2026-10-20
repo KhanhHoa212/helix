@@ -41,6 +41,8 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
                 c.Course.ProgramId,
                 ProgramName = c.Course.Program.Name,
                 ProgramStatus = c.Course.Program.Status,
+                ProgramStartDate = c.Course.Program.StartDate,
+                ProgramEndDate = c.Course.Program.EndDate,
                 CourseStatus = c.Course.Status,
                 SessionStarted = c.Sessions.Any(s => s.Status == SessionStatus.Done
                     || (s.Status != SessionStatus.Cancelled
@@ -65,13 +67,6 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
                 CompletedSessionsCount = c.Sessions.Count(s => s.Status == SessionStatus.Done),
                 CancelledSessionsCount = c.Sessions.Count(s => s.Status == SessionStatus.Cancelled),
                 NonCancelledSessionsCount = c.Sessions.Count(s => s.Status != SessionStatus.Cancelled),
-                CanDeletePermanently =
-                    (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.Archived)
-                    && !c.Enrollments.Any()
-                    && !_context.Enrollments.Any(e => e.TransferredToClassId == c.Id)
-                    && !c.Sessions.Any()
-                    && !c.Assignments.Any()
-                    && !c.Materials.Any(),
                 c.CreatedAt,
                 c.UpdatedAt,
                 UpcomingSessions = c.Sessions
@@ -115,7 +110,8 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
             && targetClass.CourseStatus == CourseStatus.Active
             && targetClass.ProgramStatus != ProgramStatus.Completed && targetClass.ProgramStatus != ProgramStatus.Archived;
         var canGenerateSessions = canConfigureDelivery && targetClass.MentorActive
-            && targetClass.StartDate.HasValue && targetClass.EndDate.HasValue && scheduleSlots?.Count > 0;
+            && AcademicPeriodPolicy.IsWithinProgram(targetClass.StartDate, targetClass.EndDate,
+                targetClass.ProgramStartDate, targetClass.ProgramEndDate) && scheduleSlots?.Count > 0;
 
         return new ClassDetailDto(
             targetClass.Id,
@@ -154,12 +150,18 @@ public class GetClassDetailQueryHandler : IRequestHandler<GetClassDetailQuery, C
                 }).ToList()
                 : targetClass.UpcomingSessions,
             scheduleSlots,
-            canManageClass && targetClass.CanDeletePermanently,
+            canManageClass && await AcademicDeletionPolicy.DeletableClasses(_context)
+                .AsNoTracking().AnyAsync(c => c.Id == request.Id, cancellationToken),
             targetClass.ProgramStatus,
             targetClass.CourseStatus,
             hasDeliveryStarted,
             canConfigureDelivery && targetClass.MentorActive && targetClass.NonCancelledSessionsCount > 0,
             canConfigureDelivery,
-            canGenerateSessions && targetClass.NonCancelledSessionsCount == 0);
+            canGenerateSessions && targetClass.NonCancelledSessionsCount == 0,
+            targetClass.ProgramStartDate,
+            targetClass.ProgramEndDate,
+            targetClass.MentorActive,
+            AcademicPeriodPolicy.Progress(targetClass.StartDate, targetClass.EndDate, _clock.UtcNow),
+            AcademicPeriodPolicy.IsWithinProgram(targetClass.StartDate, targetClass.EndDate, targetClass.ProgramStartDate, targetClass.ProgramEndDate));
     }
 }

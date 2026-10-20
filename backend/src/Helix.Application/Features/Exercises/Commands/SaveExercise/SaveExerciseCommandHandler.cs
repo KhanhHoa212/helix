@@ -57,6 +57,7 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
             await FileStorageCleanup.DeleteBestEffortAsync(storage, newImages.Values);
             throw;
         }
-        await FileStorageCleanup.DeleteBestEffortAsync(storage, oldImages);
+        // The existing durable queue deletes old images after the enclosing unit
+        // of work commits. Immediate deletion here would break a rolled-back publish.
     }
 }

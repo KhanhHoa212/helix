@@ -4,16 +4,35 @@ import { ArrowRight, UserPlus, Users } from "lucide-react";
 import { Button, Field, PageHeader } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ClassStudentsTab from "@/features/coordinator/components/ClassStudentsTab";
+import Pagination from "@/components/common/Pagination";
 import { classesApi } from "@/features/coordinator/api/classesApi";
+import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 
 export default function EnrollmentPage() {
   const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
 
   const classesResource = useApiResource(
-    (signal) => classesApi.list({ pageSize: 100 }, { signal }),
-    [],
-    { queryKey: ["coordinator", "enrollment-classes"] },
+    (signal) =>
+      classesApi.list(
+        {
+          pageNumber: page,
+          pageSize: DEFAULT_PAGE_SIZE,
+          search: search.trim() || undefined,
+        },
+        { signal },
+      ),
+    [page, search],
+    {
+      queryKey: coordinatorQueryKeys.classes.list([
+        "enrollment-options",
+        page,
+        search,
+      ]),
+    },
   );
 
   const classList = classesResource.data?.items ?? [];
@@ -30,7 +49,7 @@ export default function EnrollmentPage() {
         : Promise.resolve(null),
     [currentClassId],
     {
-      queryKey: ["coordinator", "enrollment-detail", currentClassId],
+      queryKey: coordinatorQueryKeys.classes.detail(currentClassId ?? 0),
       enabled: currentClassId !== null,
     },
   );
@@ -48,6 +67,28 @@ export default function EnrollmentPage() {
         }
       />
 
+      <Field label="Search classes">
+        <input
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+          placeholder="Search class, course or program…"
+        />
+      </Field>
+      {classesResource.data && (
+        <Pagination
+          page={page}
+          totalPages={classesResource.data.totalPages}
+          totalCount={classesResource.data.totalCount}
+          pageSize={DEFAULT_PAGE_SIZE}
+          onChange={setPage}
+          disabled={classesResource.refreshing}
+          hideOnSinglePage
+        />
+      )}
+
       {classesResource.loading ? (
         <LoadingState label="Loading classes…" />
       ) : classesResource.error ? (
@@ -59,7 +100,7 @@ export default function EnrollmentPage() {
         <div className="rounded-xl border border-line bg-white p-8 text-center shadow-xs">
           <Users className="mx-auto h-12 w-12 text-ink-muted" />
           <h3 className="mt-4 text-base font-bold text-ink">
-            No active classes found
+            No eligible classes on this page
           </h3>
           <p className="mt-1 text-sm text-ink-muted">
             Create classes in the Classes workspace before managing student
@@ -82,6 +123,14 @@ export default function EnrollmentPage() {
                   onChange={(e) => setSelectedClassId(Number(e.target.value))}
                   className="w-full rounded-md border border-line bg-white p-2.5 text-sm text-ink focus:border-brand-primary focus:outline-none"
                 >
+                  {currentClassId &&
+                    !activeClassList.some((c) => c.id === currentClassId) && (
+                      <option value={currentClassId}>
+                        {detailResource.data?.name ??
+                          `Class #${currentClassId}`}{" "}
+                        · selected
+                      </option>
+                    )}
                   {activeClassList.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} — {c.courseName} ({c.activeEnrollmentsCount}/

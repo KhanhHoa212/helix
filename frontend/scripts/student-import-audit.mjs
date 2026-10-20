@@ -95,11 +95,14 @@ async function openPage(role, routePath, width = 1440) {
   });
   const page = await context.newPage();
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.route("**/hubs/**", (route) => route.abort());
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const endpoint = url.pathname;
     if (!endpoint.startsWith("/api/")) return route.continue();
+    if (endpoint.startsWith("/api/notifications"))
+      return route.fulfill({ json: { count: 0, unreadCount: 0, items: [] } });
     if (endpoint === "/api/auth/refresh")
       return route.fulfill({
         json: {
@@ -132,12 +135,29 @@ async function openPage(role, routePath, width = 1440) {
           totalCount: 1,
           totalPages: 1,
           pageNumber: 1,
-          pageSize: 100,
+          pageSize: 20,
+        },
+      });
+    }
+    if (endpoint === "/api/student-imports/1/enrollment-preview") {
+      assert.equal(url.searchParams.get("classId"), "9");
+      return route.fulfill({
+        json: {
+          className: "Test Class",
+          candidateCount: 2,
+          alreadyEnrolledCount: enrolledCount,
+          toEnrollCount: 2 - enrolledCount,
+          activeCount: enrolledCount,
+          capacity: 30,
+          canEnroll: enrolledCount === 0,
+          blockedReason: enrolledCount ? "Already enrolled." : null,
+          version: `preview-${enrolledCount}`,
         },
       });
     }
     if (endpoint === "/api/student-imports/1/enroll") {
       assert.equal(request.postDataJSON().classId, 9);
+      assert.equal(request.postDataJSON().expectedPreviewVersion, "preview-0");
       enrolledCount = 2;
       return route.fulfill({
         json: {
@@ -325,14 +345,15 @@ try {
   };
   await representative.page.locator('input[type="file"]').setInputFiles(file);
   await representative.page
-    .getByRole("button", { name: "Validate file", exact: true })
+    .getByRole("button", { name: /^Validate data/ })
     .click();
   await representative.page
     .getByText("Correct the duplicate student email.")
     .waitFor();
   assert.equal(
     await representative.page
-      .getByRole("button", { name: "Submit for review", exact: true })
+      .getByRole("button", { name: /^Submit for review/ })
+      .first()
       .isEnabled(),
     false,
   );
@@ -341,15 +362,19 @@ try {
 
   validPreview = true;
   await representative.page
+    .getByRole("button", { name: "Choose another file", exact: true })
+    .click();
+  await representative.page
     .locator('input[type="file"]')
     .setInputFiles({ ...file, name: "corrected-students.xlsx" });
   await representative.page
-    .getByRole("button", { name: "Validate file", exact: true })
+    .getByRole("button", { name: /^Validate data/ })
     .click();
-  const submit = representative.page.getByRole("button", {
-    name: "Submit for review",
-    exact: true,
-  });
+  const submit = representative.page
+    .getByRole("button", {
+      name: /^Submit for review/,
+    })
+    .first();
   await submit.waitFor();
   await submit.click();
   await representative.page
@@ -357,7 +382,9 @@ try {
     .first()
     .waitFor();
   await submit.click();
-  await representative.page.waitForURL("**/hope-school/import/history**");
+  await representative.page.waitForURL((url) =>
+    /^\/hope-school(?:-rep)?\/import\/history(?:\/|$)/.test(url.pathname),
+  );
   assert.equal(submissions.length, 2);
   assert.equal(submissions[0].clientRequestId, submissions[1].clientRequestId);
   assert.equal(submissions[0].rows.length, 2);
@@ -398,6 +425,46 @@ try {
   checks.push(
     "Coordinator approval sends the version and shows committed account creation",
   );
+  await coordinator.page.goto(
+    `${origin}/coordinator/import-reviews?status=Approved&search=corrected&classId=9&pageSize=10`,
+  );
+  const batchLink = coordinator.page.getByRole("link", {
+    name: "corrected-students.xlsx",
+    exact: true,
+  });
+  await batchLink.waitFor();
+  assert.equal(
+    await coordinator.page
+      .getByRole("columnheader", { name: "Submitted By", exact: true })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await coordinator.page
+      .getByRole("columnheader", { name: "Review Decision", exact: true })
+      .count(),
+    1,
+  );
+  assert.equal(
+    new URL(await batchLink.getAttribute("href"), origin).searchParams.get(
+      "classId",
+    ),
+    "9",
+  );
+  assert.equal(
+    new URL(
+      await coordinator.page
+        .getByRole("link", { name: "Details", exact: true })
+        .getAttribute("href"),
+      origin,
+    ).searchParams.get("classId"),
+    "9",
+  );
+  await batchLink.click();
+  assert.equal(
+    new URL(coordinator.page.url()).searchParams.get("classId"),
+    "9",
+  );
   await coordinator.page
     .getByRole("button", { name: "Enroll into class", exact: true })
     .first()
@@ -405,7 +472,14 @@ try {
   await coordinator.page
     .getByRole("dialog")
     .getByRole("combobox", { name: /^Choose Destination Class/ })
-    .selectOption("9");
+    .waitFor();
+  assert.equal(
+    await coordinator.page
+      .getByRole("dialog")
+      .getByRole("combobox", { name: /^Choose Destination Class/ })
+      .inputValue(),
+    "9",
+  );
   await coordinator.page
     .getByRole("dialog")
     .getByRole("button", {
@@ -421,6 +495,16 @@ try {
   );
   checks.push(
     "Approved batch enrollment updates Class capacity options instead of leaving the cached count stale",
+  );
+  await coordinator.page
+    .getByRole("link", { name: "Back to import list", exact: true })
+    .click();
+  const restoredList = new URL(coordinator.page.url());
+  assert.equal(restoredList.searchParams.get("status"), "Approved");
+  assert.equal(restoredList.searchParams.get("search"), "corrected");
+  assert.equal(restoredList.searchParams.get("classId"), "9");
+  checks.push(
+    "Merge preserves submitter/review columns, both class-context links, preselected enrollment and list return filters",
   );
   await coordinator.context.close();
 
@@ -498,15 +582,15 @@ try {
     .waitFor();
   for (let id = 4; id <= 7; id += 1) batches.get(id).status = "Rejected";
   await paged.page
-    .getByRole("button", { name: "Refresh list", exact: true })
+    .getByRole("button", { name: "Refresh", exact: true })
     .click();
   await paged.page
     .getByRole("link", { name: "batch-27.xlsx", exact: true })
     .waitFor();
   assert.equal(new URL(paged.page.url()).searchParams.get("page"), "1");
   await paged.page
-    .getByLabel("Status", { exact: true })
-    .selectOption("Approved");
+    .getByRole("button", { name: "Approved", exact: true })
+    .click();
   await paged.page
     .getByRole("link", { name: "corrected-students.xlsx", exact: true })
     .waitFor();

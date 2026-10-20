@@ -237,6 +237,8 @@ public class GenerateSessionsCommandHandlerTests
         private readonly Mock<ICurrentUserService> _current = new();
         public Fixture()
         {
+            Item.Course.Program.StartDate = new(2026, 1, 1);
+            Item.Course.Program.EndDate = new(2027, 12, 31);
             Classes.Add(Item);
             Db.SetupGet(c => c.Classes).Returns(MockDbSetFactory.Create(Classes).Object);
             Db.SetupGet(c => c.Sessions).Returns(MockDbSetFactory.Create(Sessions).Object);

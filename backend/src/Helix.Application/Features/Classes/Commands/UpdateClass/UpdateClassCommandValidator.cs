@@ -33,6 +33,8 @@ public class UpdateClassCommandValidator : AbstractValidator<UpdateClassCommand>
             RuleFor(x => x.ScheduleSlots).Must(ClassScheduleConfigurationValidator.SummaryFits)
                 .WithMessage("The weekly schedule summary exceeds 255 characters. Use fewer distinct time slots."));
 
+        RuleFor(x => x).Must(x => x.StartDate.HasValue == x.EndDate.HasValue)
+            .WithMessage("Set both start and end dates.").WithName("EndDate");
         RuleFor(x => x)
             .Must(x => !x.StartDate.HasValue || !x.EndDate.HasValue || x.EndDate >= x.StartDate)
             .WithMessage("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.")

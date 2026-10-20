@@ -215,7 +215,7 @@ public class EnrollmentReportCoverageTests
         public Class Target { get; } = new()
         {
             Id = 5, Name = "Class A", Capacity = 30, Status = ClassStatus.Upcoming,
-            CourseId = 1, Course = new Course { Id = 1, Name = "English" }
+            CourseId = 1, Course = new Course { Id = 1, Name = "English", Program = new Helix.Domain.Entities.Program { Status = ProgramStatus.Active } }
         };
         public ImportBatch Batch { get; } = new()
         {

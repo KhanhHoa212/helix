@@ -13,6 +13,12 @@ using Program = Helix.Domain.Entities.Program;
 
 public class UpdateProgramCommandHandlerTests
 {
+    public UpdateProgramCommandHandlerTests()
+    {
+        _contextMock.Setup(c => c.ExecuteProgramConfigurationAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
+    }
+
     private readonly Mock<IApplicationDbContext> _contextMock = new();
 
     [Fact]
@@ -126,7 +132,7 @@ public class UpdateProgramCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WithNullOptionalFields_ClearsFieldsAndPreservesCoordinator()
+    public async Task Handle_WithNullOptionalTextFields_PreservesPeriodAndCoordinator()
     {
         var program = Existing();
         var (handler, context) = Arrange(program);
@@ -134,12 +140,12 @@ public class UpdateProgramCommandHandlerTests
         var result = await handler.Handle(Command(), CancellationToken.None);
 
         Assert.Null(program.Description);
-        Assert.Null(program.StartDate);
-        Assert.Null(program.EndDate);
+        Assert.Equal(new DateOnly(2026, 1, 1), program.StartDate);
+        Assert.Equal(new DateOnly(2026, 6, 30), program.EndDate);
         Assert.Null(program.HopeSchoolLink);
         Assert.Null(result.Description);
-        Assert.Null(result.StartDate);
-        Assert.Null(result.EndDate);
+        Assert.Equal(program.StartDate, result.StartDate);
+        Assert.Equal(program.EndDate, result.EndDate);
         Assert.Null(result.HopeSchoolLink);
         Assert.Equal(10L, program.CoordinatorId);
         Assert.Equal(10L, result.CoordinatorId);
@@ -150,7 +156,7 @@ public class UpdateProgramCommandHandlerTests
     public async Task Handle_WithExistingCoordinator_ReassignsCoordinatorId()
     {
         var program = Existing();
-        var (handler, context) = Arrange(program, new User { Id = 20, FullName = "New Coordinator" });
+        var (handler, context) = Arrange(program, new User { Id = 20, FullName = "New Coordinator", Role = UserRole.Coordinator });
 
         var result = await handler.Handle(Command() with { CoordinatorId = 20 }, CancellationToken.None);
 
@@ -160,17 +166,14 @@ public class UpdateProgramCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WithMissingCoordinator_PreservesPreviousCoordinatorId()
+    public async Task Handle_WithMissingCoordinator_RejectsWithoutSaving()
     {
         var program = Existing();
         var (handler, context) = Arrange(program);
 
-        var result = await handler.Handle(Command() with { CoordinatorId = 999 }, CancellationToken.None);
-
-        Assert.Equal(10L, program.CoordinatorId);
-        Assert.Equal(10L, result.CoordinatorId);
-        Assert.Equal("Program", program.Name);
-        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(Command() with { CoordinatorId = 999 }, CancellationToken.None));
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -235,12 +238,14 @@ public class UpdateProgramCommandHandlerTests
     };
 
     private static UpdateProgramCommand Command() =>
-        new(5, "Program", null, ProgramStatus.Draft, null, null, null);
+        new(5, "Program", null, ProgramStatus.Draft, new(2026, 1, 1), new(2026, 6, 30), null);
 
     private static (UpdateProgramCommandHandler Handler, Mock<IApplicationDbContext> Context)
         Arrange(Program program, params User[] users)
     {
         var context = new Mock<IApplicationDbContext>();
+        context.Setup(c => c.ExecuteProgramConfigurationAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
         context.SetupGet(c => c.Programs)
             .Returns(new List<Program> { program }.BuildMockDbSet().Object);
         context.SetupGet(c => c.Users).Returns(users.ToList().BuildMockDbSet().Object);

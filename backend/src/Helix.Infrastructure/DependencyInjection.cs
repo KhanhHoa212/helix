@@ -76,6 +76,7 @@ public static class DependencyInjection
             };
             options.Events = new JwtBearerEvents
             {
+                OnTokenValidated = CurrentAccountTokenValidator.ValidateAsync,
                 OnMessageReceived = context =>
                 {
                     var accessToken = context.Request.Query["access_token"];

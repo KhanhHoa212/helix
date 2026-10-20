@@ -170,7 +170,7 @@ try {
   await page.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
-      body: "export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: "export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
     }),
   );
   await page.route("**/api/**", async (route) => {
@@ -322,7 +322,7 @@ try {
     name: "Session assignments",
   });
   await linkedList.getByRole("button", { name: /Writing task 101/ }).waitFor();
-  assert.equal(await linkedList.getByRole("article").count(), 20);
+  assert.equal(await linkedList.getByRole("article").count(), 10);
   assert.equal(attachmentReads, 0);
   assert.equal(detailReads, 0);
   await linkedList.getByRole("button", { name: /Writing task 101/ }).click();
@@ -378,7 +378,7 @@ try {
     await page.evaluate(() => window.__attachmentTabs[1].opener),
     null,
   );
-  await linkedList.getByRole("button", { name: "Go to page 4" }).click();
+  await linkedList.getByRole("button", { name: "Go to page 7" }).click();
   await linkedList.getByRole("button", { name: /Writing task 161/ }).waitFor();
   checks.push(
     "Assignment instructions, VN deadline, Draft notice and authorized attachment access are read-only; errors retry and all 61 assignments are reachable",
@@ -388,7 +388,7 @@ try {
     .getByRole("button", { name: /General Class Resource Bank/ })
     .click();
   const bank = page.getByRole("region", { name: "Class-wide materials" });
-  await bank.getByRole("button", { name: "Go to page 4" }).click();
+  await bank.getByRole("button", { name: "Go to page 7" }).click();
   await bank.getByText("Reading material 2061", { exact: true }).waitFor();
   await page
     .getByRole("tab", { name: "Class-wide assignments", exact: true })
@@ -396,7 +396,7 @@ try {
   const generalList = page.getByRole("region", {
     name: "Class-wide assignments",
   });
-  await generalList.getByRole("button", { name: "Go to page 4" }).click();
+  await generalList.getByRole("button", { name: "Go to page 7" }).click();
   await generalList.getByRole("button", { name: /Writing task 1061/ }).click();
   await generalList
     .getByText("Class-wide assignment · not linked to a session", {

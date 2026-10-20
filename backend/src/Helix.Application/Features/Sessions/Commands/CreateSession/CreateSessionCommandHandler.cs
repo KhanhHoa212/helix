@@ -52,6 +52,8 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
                 classEntity.Status,
                 CourseStatus = classEntity.Course.Status,
                 ProgramStatus = classEntity.Course.Program.Status
+                , ProgramStartDate = classEntity.Course.Program.StartDate
+                , ProgramEndDate = classEntity.Course.Program.EndDate
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -84,6 +86,10 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
         {
             throw new ConflictException("Sessions cannot be scheduled for a completed or archived class.");
         }
+
+        if (!AcademicPeriodPolicy.IsWithinProgram(targetClass.StartDate, targetClass.EndDate,
+                targetClass.ProgramStartDate, targetClass.ProgramEndDate))
+            throw new ConflictException("Set valid class dates within the program period before adding sessions.");
 
         if (targetClass.StartDate.HasValue && request.SessionDate < targetClass.StartDate.Value
             || targetClass.EndDate.HasValue && request.SessionDate > targetClass.EndDate.Value)

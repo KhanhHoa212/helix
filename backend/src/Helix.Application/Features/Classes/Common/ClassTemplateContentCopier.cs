@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Exercises;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Classes.Common;
 
@@ -113,10 +114,13 @@ internal static class ClassTemplateContentCopier
             assignmentsCopiedCount = assignments.Count;
         }
 
-        if (copyMaterials && sourceClass.Materials.Count > 0)
+        if (copyMaterials)
         {
+            var attached = await context.Materials.AsNoTracking()
+                .Where(material => material.ClassMaterials.Any(link => link.ClassId == sourceClass.Id))
+                .ToListAsync(cancellationToken);
             var materials = new List<Material>();
-            foreach (var sourceMaterial in sourceClass.Materials)
+            foreach (var sourceMaterial in sourceClass.Materials.Concat(attached).DistinctBy(material => material.Id))
             {
                 var copiedFileUrl = sourceMaterial.FileUrl;
                 if (sourceMaterial.FileType != FileType.Link)
@@ -128,7 +132,7 @@ internal static class ClassTemplateContentCopier
                     copiedStorageKeys.Add(copiedFileUrl);
                 }
 
-                materials.Add(new Material
+                var duplicateMaterial = new Material
                 {
                     Title = sourceMaterial.Title,
                     Description = sourceMaterial.Description,
@@ -139,7 +143,14 @@ internal static class ClassTemplateContentCopier
                     Level = sourceMaterial.Level,
                     ClassId = targetClassId,
                     UploadedBy = sourceMaterial.UploadedBy
+                };
+                duplicateMaterial.ClassMaterials.Add(new ClassMaterial
+                {
+                    ClassId = targetClassId,
+                    Material = duplicateMaterial,
+                    AttachedBy = sourceMaterial.UploadedBy
                 });
+                materials.Add(duplicateMaterial);
             }
 
             context.Materials.AddRange(materials);

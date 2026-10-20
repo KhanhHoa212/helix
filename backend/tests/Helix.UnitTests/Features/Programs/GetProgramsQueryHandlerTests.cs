@@ -27,7 +27,7 @@ public class GetProgramsQueryHandlerTests
         var programsMock = programList.BuildMockDbSet();
         _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
 
-        var handler = new GetProgramsQueryHandler(_contextMock.Object);
+        var handler = new GetProgramsQueryHandler(_contextMock.Object, Moq.Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(c => c.UtcNow == new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc)));
         var query = new GetProgramsQuery(Status: ProgramStatus.Active, PageNumber: 1, PageSize: 10);
 
         // Act
@@ -53,7 +53,7 @@ public class GetProgramsQueryHandlerTests
         var programsMock = programList.BuildMockDbSet();
         _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
 
-        var handler = new GetProgramsQueryHandler(_contextMock.Object);
+        var handler = new GetProgramsQueryHandler(_contextMock.Object, Moq.Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(c => c.UtcNow == new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc)));
         var query = new GetProgramsQuery(SearchTerm: "ielts", PageNumber: 1, PageSize: 10);
 
         // Act
@@ -90,6 +90,7 @@ public class GetProgramsQueryHandlerTests
                                 Name = "ELE-01",
                                 Capacity = 20,
                                 MentorId = 7,
+                                Mentor = new User { Id = 7, Role = UserRole.Mentor, Status = UserStatus.Active },
                                 SchedulePattern = "Mon 18:00",
                                 Enrollments = new List<Enrollment>
                                 {
@@ -119,7 +120,7 @@ public class GetProgramsQueryHandlerTests
         var programsMock = programList.BuildMockDbSet();
         _contextMock.Setup(c => c.Programs).Returns(programsMock.Object);
 
-        var handler = new GetProgramsQueryHandler(_contextMock.Object);
+        var handler = new GetProgramsQueryHandler(_contextMock.Object, Moq.Mock.Of<Helix.Application.Contracts.Services.IDateTimeService>(c => c.UtcNow == new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc)));
 
         // Act
         var result = await handler.Handle(

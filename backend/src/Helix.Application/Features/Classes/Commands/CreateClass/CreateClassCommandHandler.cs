@@ -20,6 +20,17 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
 
     public async Task<ClassDto> Handle(CreateClassCommand request, CancellationToken cancellationToken)
     {
+        var programId = await _context.Courses.AsNoTracking().Where(c => c.Id == request.CourseId)
+            .Select(c => (long?)c.ProgramId).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException(nameof(Course), request.CourseId);
+        ClassDto result = null!;
+        await _context.ExecuteProgramConfigurationAsync(programId, async token =>
+            result = await CreateLockedAsync(request, token), cancellationToken);
+        return result;
+    }
+
+    private async Task<ClassDto> CreateLockedAsync(CreateClassCommand request, CancellationToken cancellationToken)
+    {
         var course = await _context.Courses
             .AsNoTracking()
             .Include(c => c.Program)
@@ -36,6 +47,7 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
         }
 
         AcademicDeliveryPolicy.RequireOpenCourse(course.Status, course.Program.Status);
+        AcademicPeriodPolicy.RequireClassPeriod(new Class { Course = course }, request.StartDate, request.EndDate);
 
         string? mentorName = null;
         if (request.MentorId.HasValue)

@@ -44,7 +44,7 @@ try {
     headless: true,
   });
   for (const [role, path] of [
-    ["Mentor", "/mentor/exercise-library"],
+    ["Mentor", "/mentor/assignments"],
     ["Admin", "/admin/users"],
     ["Coordinator", "/coordinator/programs"],
     ["HopeSchoolRepresentative", "/hope-school-rep/import/history"],
@@ -76,7 +76,7 @@ try {
     await page.route("**/*microsoft_signalr*.js*", (r) =>
       r.fulfill({
         contentType: "text/javascript",
-        body: "export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+        body: "export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
       }),
     );
     await page.route("**/api/**", (r) => {
@@ -179,8 +179,8 @@ try {
             .evaluate((n) => n === document.activeElement),
           true,
         );
-        await page.keyboard.press("Tab");
-        if ((await panel.locator("a").count()) > 1)
+        if ((await panel.locator("a").count()) > 1) {
+          await page.keyboard.press("Tab");
           assert.equal(
             await panel
               .locator("a")
@@ -188,6 +188,7 @@ try {
               .evaluate((n) => n === document.activeElement),
             true,
           );
+        }
         await page.keyboard.press("Escape");
         assert.equal(
           await trigger.evaluate((n) => n === document.activeElement),

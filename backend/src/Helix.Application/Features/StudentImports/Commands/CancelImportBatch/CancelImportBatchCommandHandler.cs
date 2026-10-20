@@ -35,9 +35,8 @@ public class CancelImportBatchCommandHandler : IRequestHandler<CancelImportBatch
             .SingleOrDefaultAsync(item => item.Id == request.BatchId, cancellationToken)
             ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId);
 
-        if (batch.SubmittedById != actor.Id)
-            throw new ForbiddenAccessException("You can only cancel import batches submitted by yourself.");
-
+        // All Hope School accounts share one dataset: any representative may cancel
+        // any pending Hope School batch, regardless of who submitted it.
         if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
             throw new ConflictException("The batch has already been processed or changed. Refresh and try again.");
 
@@ -45,7 +44,7 @@ public class CancelImportBatchCommandHandler : IRequestHandler<CancelImportBatch
         foreach (var row in batch.Rows)
             row.PendingEmail = null;
 
-        _auditScope.Enrich(batch.Id.ToString(), $"Student rows: {batch.TotalRecords}; status: Cancelled by submitter.");
+        _auditScope.Enrich(batch.Id.ToString(), $"Student rows: {batch.TotalRecords}; status: Cancelled by Hope School representative.");
 
         try
         {

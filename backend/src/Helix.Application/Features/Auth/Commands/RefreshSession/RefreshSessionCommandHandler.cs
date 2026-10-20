@@ -11,6 +11,12 @@ namespace Helix.Application.Features.Auth.Commands.RefreshSession;
 
 public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionCommand, AuthResult>
 {
+    // Two tabs sharing one HttpOnly cookie refresh at the same time: the loser reaches this
+    // handler after the winner committed the rotation. Treating that immediate replay as a
+    // theft would revoke the winner's fresh token and log every tab out. A replay outside
+    // this short window is still handled as a compromise.
+    private static readonly TimeSpan RotationReplayGracePeriod = TimeSpan.FromSeconds(5);
+
     private readonly IApplicationDbContext _context;
     private readonly ITokenService _tokenService;
     private readonly IDateTimeService _clock;
@@ -47,30 +53,39 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
         // it indicates a replay/compromise attack. Revoke entire token family for this user.)
         if (storedToken.IsRevoked)
         {
-            var activeTokens = await _context.RefreshTokens
-                .Where(rt => rt.UserId == storedToken.UserId && !rt.IsRevoked)
-                .ToListAsync(cancellationToken);
+            var isBenignRotationRace =
+                storedToken.RevokedReason == "rotated"
+                && storedToken.RevokedAt.HasValue
+                && now - storedToken.RevokedAt.Value <= RotationReplayGracePeriod
+                && !string.IsNullOrEmpty(storedToken.ReplacedByToken);
 
-            if (activeTokens.Count > 0)
+            if (!isBenignRotationRace)
             {
-                foreach (var token in activeTokens)
-                {
-                    token.IsRevoked = true;
-                    token.RevokedAt = now;
-                    // Phải nằm trong ck_refresh_tokens_revoked_reason
-                    // ('logout','rotated','compromised','expired') và MaxLength(20).
-                    token.RevokedReason = "compromised";
-                }
+                var activeTokens = await _context.RefreshTokens
+                    .Where(rt => rt.UserId == storedToken.UserId && !rt.IsRevoked)
+                    .ToListAsync(cancellationToken);
 
-                try
+                if (activeTokens.Count > 0)
                 {
-                    await _context.SaveChangesAsync(cancellationToken);
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    // A concurrent request already revoked part of the family (e.g. the
-                    // legitimate client rotated while this replay was in flight). The reuse
-                    // is still refused below; the winner's request owns the final state.
+                    foreach (var token in activeTokens)
+                    {
+                        token.IsRevoked = true;
+                        token.RevokedAt = now;
+                        // Phải nằm trong ck_refresh_tokens_revoked_reason
+                        // ('logout','rotated','compromised','expired') và MaxLength(20).
+                        token.RevokedReason = "compromised";
+                    }
+
+                    try
+                    {
+                        await _context.SaveChangesAsync(cancellationToken);
+                    }
+                    catch (DbUpdateConcurrencyException)
+                    {
+                        // A concurrent request already revoked part of the family (e.g. the
+                        // legitimate client rotated while this replay was in flight). The reuse
+                        // is still refused below; the winner's request owns the final state.
+                    }
                 }
             }
 

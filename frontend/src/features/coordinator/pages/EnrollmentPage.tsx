@@ -8,6 +8,7 @@ import Pagination from "@/components/common/Pagination";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 
 export default function EnrollmentPage() {
   const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
@@ -17,7 +18,11 @@ export default function EnrollmentPage() {
   const classesResource = useApiResource(
     (signal) =>
       classesApi.list(
-        { pageNumber: page, pageSize: 20, search: search.trim() || undefined },
+        {
+          pageNumber: page,
+          pageSize: DEFAULT_PAGE_SIZE,
+          search: search.trim() || undefined,
+        },
         { signal },
       ),
     [page, search],
@@ -77,7 +82,7 @@ export default function EnrollmentPage() {
           page={page}
           totalPages={classesResource.data.totalPages}
           totalCount={classesResource.data.totalCount}
-          pageSize={20}
+          pageSize={DEFAULT_PAGE_SIZE}
           onChange={setPage}
           disabled={classesResource.refreshing}
           hideOnSinglePage
@@ -155,7 +160,10 @@ export default function EnrollmentPage() {
               onRetry={detailResource.reload}
             />
           ) : detailResource.data ? (
-            <ClassStudentsTab classDetail={detailResource.data} />
+            <ClassStudentsTab
+              key={detailResource.data.id}
+              classDetail={detailResource.data}
+            />
           ) : null}
         </div>
       )}

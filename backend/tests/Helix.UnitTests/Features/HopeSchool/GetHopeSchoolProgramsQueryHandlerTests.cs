@@ -60,7 +60,8 @@ public class GetHopeSchoolProgramsQueryHandlerTests
         var allUsers = new List<User> { repUser, student1 };
         _contextMock.Setup(c => c.Users).Returns(allUsers.BuildMockDbSet().Object);
 
-        var batch1 = new ImportBatch { Id = 1, SubmittedById = repId, Status = ImportBatchStatus.Approved };
+        // Batch submitted by another representative — the shared dataset counts it anyway.
+        var batch1 = new ImportBatch { Id = 1, SubmittedById = 999, Status = ImportBatchStatus.Approved };
         var rows = new List<ImportBatchRow>
         {
             new() { Id = 1, ImportBatchId = 1, ImportBatch = batch1, CreatedUserId = 101 },

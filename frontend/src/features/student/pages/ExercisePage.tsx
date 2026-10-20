@@ -461,7 +461,9 @@ function ExerciseForm({
               </h2>
               <p className="text-sm text-ink-muted">
                 {question?.options.length
-                  ? "Choose one answer"
+                  ? question.kind === "MultipleChoice"
+                    ? "Choose all answers that apply"
+                    : "Choose one answer"
                   : "Write your answer"}
               </p>
             </div>
@@ -675,8 +677,7 @@ function ExerciseForm({
                   Question {selected + 1} of {data.questions.length}
                 </span>
                 <span className="text-xs font-semibold text-ink-muted">
-                  {question.points}{" "}
-                  {question.points === 1 ? "point" : "points"}
+                  {question.points} {question.points === 1 ? "point" : "points"}
                 </span>
               </div>
               <button
@@ -714,6 +715,7 @@ function ExerciseForm({
               number={data.questions.indexOf(question) + 1}
               multiline={question.kind === "Essay"}
               fillBlank={question.kind === "FillBlank"}
+              multipleChoice={question.kind === "MultipleChoice"}
               imageUrl={data.imageUrls[question.id]}
               onImageLoad={() =>
                 setLoadedImages((images) => ({

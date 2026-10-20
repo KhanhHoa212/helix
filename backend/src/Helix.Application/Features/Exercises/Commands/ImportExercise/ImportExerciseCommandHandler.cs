@@ -9,9 +9,10 @@ using System.Security.Cryptography;
 namespace Helix.Application.Features.Exercises.Commands.ImportExercise;
 
 public class ImportExerciseCommandHandler(IApplicationDbContext context, ICurrentUserService user,
-    IFileStorageService storage, IExerciseSourceStorage sourceStorage, IExercisePdfService pdf, IExerciseWordService word) : IRequestHandler<ImportExerciseCommand>
+    IFileStorageService storage, IExerciseSourceStorage sourceStorage, IExercisePdfService pdf, IExerciseWordService word,
+    IExerciseImportQueueNotifier? notifier = null) : IRequestHandler<ImportExerciseCommand, DateTimeOffset>
 {
-    public async Task Handle(ImportExerciseCommand request, CancellationToken cancellationToken)
+    public async Task<DateTimeOffset> Handle(ImportExerciseCommand request, CancellationToken cancellationToken)
     {
         var assignment = await ExerciseAccess.MentorAsync(context, user, request.AssignmentId, false, cancellationToken);
         ExerciseAccess.RequireDraft(assignment);
@@ -81,5 +82,7 @@ public class ImportExerciseCommandHandler(IApplicationDbContext context, ICurren
             throw;
         }
         await FileStorageCleanup.DeleteBestEffortAsync(storage, oldKeys.Where(k => k != key));
+        notifier?.Notify();
+        return assignment.UpdatedAt;
     }
 }

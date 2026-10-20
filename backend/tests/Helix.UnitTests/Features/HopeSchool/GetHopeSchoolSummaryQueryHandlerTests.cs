@@ -47,9 +47,10 @@ public class GetHopeSchoolSummaryQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_HopeSchoolRepresentative_ReturnsMetricsScopedToActorBatches()
+    public async Task Handle_HopeSchoolRepresentative_ReturnsMetricsAcrossAllRepresentativeBatches()
     {
-        // Arrange
+        // Arrange — shared dataset: the representative sees every Hope School batch,
+        // including batches submitted by other representative accounts.
         const long repId = 10;
         const long otherRepId = 20;
 
@@ -100,13 +101,13 @@ public class GetHopeSchoolSummaryQueryHandlerTests
 
         // Assert
         Assert.NotNull(result);
-        Assert.Equal(2, result.TotalStudentsImported); // student1 and student2 from rep's approved batch
-        Assert.Equal(1, result.ActiveStudentsCount); // student1 is Active
+        Assert.Equal(3, result.TotalStudentsImported); // students from batch1 and the other rep's batch3
+        Assert.Equal(2, result.ActiveStudentsCount); // student1 and student3 are Active
         Assert.Equal(1, result.PendingStudentsCount); // student2 is Pending
         Assert.Equal(1, result.AssignedStudentsCount); // student1 is enrolled
-        Assert.Equal(1, result.UnassignedStudentsCount); // student2 is unassigned
-        Assert.Equal(2, result.TotalBatchesSubmitted); // batch1 and batch2
-        Assert.Equal(1, result.ApprovedBatchesCount);
+        Assert.Equal(2, result.UnassignedStudentsCount); // student2 and student3 are unassigned
+        Assert.Equal(3, result.TotalBatchesSubmitted); // batch1, batch2 and batch3
+        Assert.Equal(2, result.ApprovedBatchesCount);
         Assert.Equal(1, result.PendingBatchesCount);
         Assert.Equal(0, result.RejectedBatchesCount);
         Assert.Equal(2, result.TotalClassesCount);

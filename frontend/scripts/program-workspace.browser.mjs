@@ -598,7 +598,7 @@ try {
   programs.clear();
   for (let id = 100; id <= 120; id++)
     programs.set(id, program(id, `Program ${id}`, "Active"));
-  const pagination = await open("/coordinator/programs/100?page=2");
+  const pagination = await open("/coordinator/programs/100?page=2&pageSize=20");
   await inspector(pagination).waitFor();
   await inspector(pagination)
     .getByRole("button", { name: "Actions for Program 100", exact: true })

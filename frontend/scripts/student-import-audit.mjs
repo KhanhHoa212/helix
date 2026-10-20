@@ -214,7 +214,7 @@ async function openPage(role, routePath, width = 1440) {
     if (endpoint === "/api/student-imports") {
       listRequests.push(Object.fromEntries(url.searchParams));
       const pageNumber = Number(url.searchParams.get("pageNumber") || 1);
-      const pageSize = Number(url.searchParams.get("pageSize") || 20);
+      const pageSize = Number(url.searchParams.get("pageSize") || 10);
       const status = url.searchParams.get("status");
       const search = (url.searchParams.get("searchTerm") || "").toLowerCase();
       const matching = [...batches.values()]
@@ -425,6 +425,46 @@ try {
   checks.push(
     "Coordinator approval sends the version and shows committed account creation",
   );
+  await coordinator.page.goto(
+    `${origin}/coordinator/import-reviews?status=Approved&search=corrected&classId=9&pageSize=10`,
+  );
+  const batchLink = coordinator.page.getByRole("link", {
+    name: "corrected-students.xlsx",
+    exact: true,
+  });
+  await batchLink.waitFor();
+  assert.equal(
+    await coordinator.page
+      .getByRole("columnheader", { name: "Submitted By", exact: true })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await coordinator.page
+      .getByRole("columnheader", { name: "Review Decision", exact: true })
+      .count(),
+    1,
+  );
+  assert.equal(
+    new URL(await batchLink.getAttribute("href"), origin).searchParams.get(
+      "classId",
+    ),
+    "9",
+  );
+  assert.equal(
+    new URL(
+      await coordinator.page
+        .getByRole("link", { name: "Details", exact: true })
+        .getAttribute("href"),
+      origin,
+    ).searchParams.get("classId"),
+    "9",
+  );
+  await batchLink.click();
+  assert.equal(
+    new URL(coordinator.page.url()).searchParams.get("classId"),
+    "9",
+  );
   await coordinator.page
     .getByRole("button", { name: "Enroll into class", exact: true })
     .first()
@@ -432,7 +472,14 @@ try {
   await coordinator.page
     .getByRole("dialog")
     .getByRole("combobox", { name: /^Choose Destination Class/ })
-    .selectOption("9");
+    .waitFor();
+  assert.equal(
+    await coordinator.page
+      .getByRole("dialog")
+      .getByRole("combobox", { name: /^Choose Destination Class/ })
+      .inputValue(),
+    "9",
+  );
   await coordinator.page
     .getByRole("dialog")
     .getByRole("button", {
@@ -448,6 +495,16 @@ try {
   );
   checks.push(
     "Approved batch enrollment updates Class capacity options instead of leaving the cached count stale",
+  );
+  await coordinator.page
+    .getByRole("link", { name: "Back to import list", exact: true })
+    .click();
+  const restoredList = new URL(coordinator.page.url());
+  assert.equal(restoredList.searchParams.get("status"), "Approved");
+  assert.equal(restoredList.searchParams.get("search"), "corrected");
+  assert.equal(restoredList.searchParams.get("classId"), "9");
+  checks.push(
+    "Merge preserves submitter/review columns, both class-context links, preselected enrollment and list return filters",
   );
   await coordinator.context.close();
 
@@ -508,7 +565,7 @@ try {
   );
   await history.page.getByText("corrected-students.xlsx").waitFor();
   await screenshot(history.page, "history-mobile");
-  assert.ok(listRequests.some((request) => Number(request.pageSize) === 20));
+  assert.ok(listRequests.some((request) => Number(request.pageSize) === 10));
   checks.push(
     "Representative history shows actual decisions with server paging on mobile",
   );
@@ -518,22 +575,22 @@ try {
     batches.set(id, batch(id, `batch-${id}.xlsx`));
   const paged = await openPage(
     "Coordinator",
-    "/coordinator/import-reviews?page=2",
+    "/coordinator/import-reviews?page=2&pageSize=20",
   );
   await paged.page
     .getByRole("link", { name: "batch-4.xlsx", exact: true })
     .waitFor();
   for (let id = 4; id <= 7; id += 1) batches.get(id).status = "Rejected";
   await paged.page
-    .getByRole("button", { name: "Refresh list", exact: true })
+    .getByRole("button", { name: "Refresh", exact: true })
     .click();
   await paged.page
     .getByRole("link", { name: "batch-27.xlsx", exact: true })
     .waitFor();
   assert.equal(new URL(paged.page.url()).searchParams.get("page"), "1");
   await paged.page
-    .getByLabel("Status", { exact: true })
-    .selectOption("Approved");
+    .getByRole("button", { name: "Approved", exact: true })
+    .click();
   await paged.page
     .getByRole("link", { name: "corrected-students.xlsx", exact: true })
     .waitFor();

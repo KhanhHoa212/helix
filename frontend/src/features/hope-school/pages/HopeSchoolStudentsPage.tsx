@@ -23,12 +23,20 @@ import {
 } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
 
+function parseCourseId(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 export default function HopeSchoolStudentsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const courseParam = searchParams.get("courseId");
   const statusParam = searchParams.get("status");
+  const [pageNumber, setPageNumber] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   // Local state initialized and synced with URL
   const [placementStatus, setPlacementStatus] = useState<string>(() => {
@@ -44,23 +52,23 @@ export default function HopeSchoolStudentsPage() {
         ? statusParam
         : "All",
     );
+    setPageNumber(1);
   }
 
-  const [courseId, setCourseId] = useState<number | undefined>(() => {
-    return courseParam ? Number(courseParam) : undefined;
-  });
+  const [courseId, setCourseId] = useState<number | undefined>(() =>
+    parseCourseId(courseParam),
+  );
   const [prevCourseParam, setPrevCourseParam] = useState(courseParam);
   if (courseParam !== prevCourseParam) {
     setPrevCourseParam(courseParam);
-    setCourseId(courseParam ? Number(courseParam) : undefined);
+    setCourseId(parseCourseId(courseParam));
+    setPageNumber(1);
   }
 
   const [searchTerm, setSearchTerm] = useState("");
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
   const [programId, setProgramId] = useState<number | undefined>(undefined);
-  const [pageNumber, setPageNumber] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
 
   const searchInputId = useId();
   const placementFilterId = useId();
@@ -103,7 +111,8 @@ export default function HopeSchoolStudentsPage() {
       hopeSchoolApi.getStudents(
         {
           searchTerm: debouncedSearchTerm.trim() || undefined,
-          placementStatus: placementStatus === "All" ? undefined : placementStatus,
+          placementStatus:
+            placementStatus === "All" ? undefined : placementStatus,
           programId,
           courseId,
           pageNumber,
@@ -127,9 +136,14 @@ export default function HopeSchoolStudentsPage() {
       next.set("status", val);
     }
     const query = next.toString();
-    navigate(query ? `/hope-school-rep/students?${query}` : "/hope-school-rep/students", {
-      replace: true,
-    });
+    navigate(
+      query
+        ? `/hope-school-rep/students?${query}`
+        : "/hope-school-rep/students",
+      {
+        replace: true,
+      },
+    );
     setPageNumber(1);
   };
 
@@ -141,16 +155,34 @@ export default function HopeSchoolStudentsPage() {
       const next = new URLSearchParams(searchParams);
       next.delete("courseId");
       const query = next.toString();
-      navigate(query ? `/hope-school-rep/students?${query}` : "/hope-school-rep/students", {
-        replace: true,
-      });
+      navigate(
+        query
+          ? `/hope-school-rep/students?${query}`
+          : "/hope-school-rep/students",
+        {
+          replace: true,
+        },
+      );
     }
     setPageNumber(1);
   };
 
   const handleCourseChange = (val: string) => {
-    const nextCourseId = val ? Number(val) : undefined;
+    const nextCourseId = parseCourseId(val || null);
     setCourseId(nextCourseId);
+    const next = new URLSearchParams(searchParams);
+    if (nextCourseId) {
+      next.set("courseId", String(nextCourseId));
+    } else {
+      next.delete("courseId");
+    }
+    const query = next.toString();
+    navigate(
+      query
+        ? `/hope-school-rep/students?${query}`
+        : "/hope-school-rep/students",
+      { replace: true },
+    );
     setPageNumber(1);
   };
 
@@ -192,8 +224,8 @@ export default function HopeSchoolStudentsPage() {
               Student Tracking & Placements
             </h1>
             <p className="mt-1 text-sm text-ink-muted">
-              Monitor student enrollment and class placement status for all students
-              imported through Hope School batches.
+              Monitor student enrollment and class placement status for all
+              students imported through Hope School batches.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -339,7 +371,9 @@ export default function HopeSchoolStudentsPage() {
         {/* Active Course Filter Pill (when set from URL/course click) */}
         {courseId && !programId && (
           <div className="flex items-center gap-2 pt-1 border-t border-line-light">
-            <span className="text-xs text-ink-muted">Active course filter:</span>
+            <span className="text-xs text-ink-muted">
+              Active course filter:
+            </span>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-200 px-3 py-1 text-xs font-semibold text-brand-800">
               <span>Course #{courseId}</span>
               <button
@@ -349,9 +383,14 @@ export default function HopeSchoolStudentsPage() {
                   const next = new URLSearchParams(searchParams);
                   next.delete("courseId");
                   const query = next.toString();
-                  navigate(query ? `/hope-school-rep/students?${query}` : "/hope-school-rep/students", {
-                    replace: true,
-                  });
+                  navigate(
+                    query
+                      ? `/hope-school-rep/students?${query}`
+                      : "/hope-school-rep/students",
+                    {
+                      replace: true,
+                    },
+                  );
                   setPageNumber(1);
                 }}
                 className="hover:text-brand-900 transition-colors"
@@ -384,10 +423,14 @@ export default function HopeSchoolStudentsPage() {
           </div>
         )}
 
-        {!isLoading && !error && studentsData?.items && studentsData.items.length === 0 && (
+        {!isLoading && !error && totalCount === 0 && (
           <div className="py-12">
             <EmptyState
-              title={hasActiveFilters ? "No matching students" : "No students imported yet"}
+              title={
+                hasActiveFilters
+                  ? "No matching students"
+                  : "No students imported yet"
+              }
               description={
                 hasActiveFilters
                   ? "Try adjusting your search criteria or resetting filters."
@@ -417,8 +460,10 @@ export default function HopeSchoolStudentsPage() {
           </div>
         )}
 
-        {!isLoading && !error && studentsData?.items && studentsData.items.length > 0 && (
-          <>
+        {!isLoading &&
+          !error &&
+          studentsData?.items &&
+          studentsData.items.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-line bg-slate-50/75 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
@@ -442,7 +487,8 @@ export default function HopeSchoolStudentsPage() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {studentsData.items.map((student) => {
-                    const hasPlacements = student.placements && student.placements.length > 0;
+                    const hasPlacements =
+                      student.placements && student.placements.length > 0;
 
                     return (
                       <tr
@@ -451,14 +497,23 @@ export default function HopeSchoolStudentsPage() {
                       >
                         {/* Student Name & Contact */}
                         <td className="px-5 py-4 max-w-[220px]">
-                          <div className="font-semibold text-ink truncate" title={student.fullName}>
+                          <div
+                            className="font-semibold text-ink truncate"
+                            title={student.fullName}
+                          >
                             {student.fullName}
                           </div>
-                          <div className="text-xs text-ink-muted truncate" title={student.email}>
+                          <div
+                            className="text-xs text-ink-muted truncate"
+                            title={student.email}
+                          >
                             {student.email}
                           </div>
                           {student.phone && (
-                            <div className="mt-0.5 text-xs text-ink-subtle truncate" title={student.phone}>
+                            <div
+                              className="mt-0.5 text-xs text-ink-subtle truncate"
+                              title={student.phone}
+                            >
                               {student.phone}
                             </div>
                           )}
@@ -481,8 +536,13 @@ export default function HopeSchoolStudentsPage() {
                                   className="inline-flex max-w-[190px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200"
                                   title={`Class: ${p.className} · Enrolled: ${new Date(p.enrolledAt).toLocaleDateString()}`}
                                 >
-                                  <CheckCircle2 size={12} className="shrink-0" />
-                                  <span className="truncate">{p.className}</span>
+                                  <CheckCircle2
+                                    size={12}
+                                    className="shrink-0"
+                                  />
+                                  <span className="truncate">
+                                    {p.className}
+                                  </span>
                                 </span>
                               ))}
                             </div>
@@ -499,9 +559,18 @@ export default function HopeSchoolStudentsPage() {
                           {hasPlacements ? (
                             <div className="space-y-1.5 max-w-full">
                               {student.placements.map((p) => (
-                                <div key={p.classId} className="text-xs truncate" title={`${p.courseName} · ${p.programName}`}>
-                                  <span className="font-semibold text-ink">{p.courseName}</span>
-                                  <span className="text-ink-subtle"> · {p.programName}</span>
+                                <div
+                                  key={p.classId}
+                                  className="text-xs truncate"
+                                  title={`${p.courseName} · ${p.programName}`}
+                                >
+                                  <span className="font-semibold text-ink">
+                                    {p.courseName}
+                                  </span>
+                                  <span className="text-ink-subtle">
+                                    {" "}
+                                    · {p.programName}
+                                  </span>
                                 </div>
                               ))}
                             </div>
@@ -531,20 +600,19 @@ export default function HopeSchoolStudentsPage() {
                 </tbody>
               </table>
             </div>
-
-            {/* Pagination Controls */}
-            <Pagination
-              page={pageNumber}
-              totalPages={totalPages}
-              totalCount={totalCount}
-              pageSize={pageSize}
-              onChange={setPageNumber}
-              onPageSizeChange={(newSize) => {
-                setPageSize(newSize);
-                setPageNumber(1);
-              }}
-            />
-          </>
+          )}
+        {!isLoading && !error && totalCount > 0 && (
+          <Pagination
+            page={pageNumber}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={pageSize}
+            onChange={setPageNumber}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setPageNumber(1);
+            }}
+          />
         )}
       </div>
     </div>

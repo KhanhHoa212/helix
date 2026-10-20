@@ -85,7 +85,10 @@ public class AuthController : BaseApiController
         }
         catch (UnauthorizedAccessException)
         {
-            DeleteRefreshTokenCookie();
+            // Deliberately do not delete the cookie here. In a multi-tab race this request
+            // lost the rotation after another tab set a fresh cookie; deleting it would
+            // destroy the winner's session. The stale cookie is harmless, overwritten on
+            // the next login and expires on its own.
             return Ok(new { isAuthenticated = false });
         }
     }

@@ -37,13 +37,13 @@ public class HopeSchoolQuerySqlTranslationTests
             PageSize: 20);
 
         // 1. Verify production count query translates to SQL
-        var countQuery = GetHopeSchoolStudentsTrackingQueryHandler.BuildCountQuery(context, submittedById: 1, request);
+        var countQuery = GetHopeSchoolStudentsTrackingQueryHandler.BuildCountQuery(context, request);
         var countSql = countQuery.ToQueryString();
         Assert.NotNull(countSql);
         Assert.Contains("SELECT", countSql);
 
         // 2. Verify production paged tracking query translates to SQL
-        var pagedQuery = GetHopeSchoolStudentsTrackingQueryHandler.BuildPagedTrackingQuery(context, submittedById: 1, request);
+        var pagedQuery = GetHopeSchoolStudentsTrackingQueryHandler.BuildPagedTrackingQuery(context, request);
         var pagedSql = pagedQuery.ToQueryString();
         Assert.NotNull(pagedSql);
         Assert.Contains("SELECT", pagedSql);
@@ -67,13 +67,13 @@ public class HopeSchoolQuerySqlTranslationTests
             PageSize: 10);
 
         // 1. Verify production count query translates to SQL
-        var countQuery = GetHopeSchoolProgramsQueryHandler.BuildCountQuery(context, submittedById: 1, request);
+        var countQuery = GetHopeSchoolProgramsQueryHandler.BuildCountQuery(context, request);
         var countSql = countQuery.ToQueryString();
         Assert.NotNull(countSql);
         Assert.Contains("SELECT", countSql);
 
         // 2. Verify production paged programs query translates to SQL
-        var pagedQuery = GetHopeSchoolProgramsQueryHandler.BuildPagedProgramsQuery(context, submittedById: 1, request);
+        var pagedQuery = GetHopeSchoolProgramsQueryHandler.BuildPagedProgramsQuery(context, request);
         var pagedSql = pagedQuery.ToQueryString();
         Assert.NotNull(pagedSql);
         Assert.Contains("SELECT", pagedSql);

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'sonner'
+import { toast } from '@/shared/utils/toast'
 import { ArrowDown, ArrowLeft, ArrowUp, Pencil, Plus, Send, AlertCircle, RotateCcw, CheckCircle2, Headphones, XCircle, Trash2 } from 'lucide-react'
 import { Button, Card, ConfirmDialog, Input, Modal } from '@/components/ui'
 import { assessmentAdminApi } from '../api/assessmentAdminApi'

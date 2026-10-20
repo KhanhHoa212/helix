@@ -2,6 +2,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Files;
+using Helix.Domain.Entities;
 using MediatR;
 
 namespace Helix.Application.Features.Exercises.Commands.SaveExercise;
@@ -13,9 +14,22 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
     {
         var assignment = await ExerciseAccess.MentorAsync(context, user, request.AssignmentId, false, cancellationToken);
         ExerciseAccess.RequireDraft(assignment);
-        var exercise = ExerciseAccess.Required(assignment);
-        ExerciseAccess.RequireVersion(exercise, request.ExpectedUpdatedAt);
-        if (exercise.Status is not ("review" or "approved")) throw new ConflictException("Wait for conversion to finish before editing.");
+        var exercise = assignment.Exercise;
+        var isNew = exercise is null;
+        if (isNew)
+        {
+            if (assignment.UpdatedAt != request.ExpectedUpdatedAt)
+                throw new ConflictException("The assignment changed. Refresh before creating its exercise.");
+            exercise = new AssignmentExercise
+            {
+                Assignment = assignment,
+                AssignmentId = assignment.Id,
+                Status = "review",
+                PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "", "manual", [], "") })
+            };
+        }
+        else ExerciseAccess.RequireVersion(exercise!, request.ExpectedUpdatedAt);
+        if (exercise!.Status is not ("review" or "approved")) throw new ConflictException("Wait for conversion to finish before editing.");
         var pages = ExerciseJson.Pages(exercise.PagesJson);
         // Keep teacher-entered weighting when it totals the assignment score; otherwise
         // distribute the score automatically so a valid worksheet needs no points setup.
@@ -48,6 +62,11 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
             exercise.Status = request.Approve ? "approved" : "review";
             exercise.ApprovedAt = request.Approve ? DateTimeOffset.UtcNow : null;
             exercise.ApprovedBy = request.Approve ? assignment.Class.MentorId : null;
+            if (isNew)
+            {
+                assignment.Exercise = exercise;
+                context.AssignmentExercises.Add(exercise);
+            }
             assignment.UpdatedAt = DateTimeOffset.UtcNow;
             FileStorageCleanup.EnqueueAssignmentFiles(context, oldImages);
             await ExerciseAccess.SaveAsync(context, cancellationToken);

@@ -11,7 +11,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, Field, Modal } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import {

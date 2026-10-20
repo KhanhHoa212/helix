@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, Field, InlineNotice, Modal } from "@/components/ui";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";

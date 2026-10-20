@@ -852,12 +852,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               className="grid min-w-[1260px] grid-cols-[96px_repeat(7,minmax(158px,1fr))]"
               aria-label={roleContent[role].title}
             >
-              <div className="sticky left-0 top-0 z-[5] grid min-h-[52px] place-content-center border-r border-white/25 bg-gradient-to-b from-[#118ee4] to-[#0665cf] text-center text-[9px] text-white">
+              <div className="hero-blue sticky left-0 top-0 z-[5] grid min-h-[52px] place-content-center border-r border-white/25 text-center text-[9px] text-white">
                 <span>SLOT / WEEK</span>
               </div>
               {days.map((day) => (
                 <div
-                  className="sticky top-0 z-[3] grid min-h-[52px] place-content-center border-l border-white/20 bg-gradient-to-b from-[#118ee4] to-[#0665cf] text-center text-white"
+                  className="hero-blue sticky top-0 z-[3] grid min-h-[52px] place-content-center border-l border-white/20 text-center text-white"
                   key={day.key}
                 >
                   <strong className="text-[10px] tracking-[0.04em]">

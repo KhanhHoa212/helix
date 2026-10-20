@@ -438,27 +438,27 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
                   setActiveDropdown(isOpen ? null : item.to);
                 }}
                 className={cn(
-                  "relative flex h-full items-center gap-1.5 px-0.5 text-xs font-semibold tracking-wide uppercase no-underline transition-colors select-none",
+                  "relative flex h-full items-center gap-1.5 px-1 text-sm font-semibold no-underline transition-colors select-none",
                   shouldHighlight
                     ? "text-brand-700"
-                    : "text-slate-600 hover:text-brand-700",
+                    : "text-slate-700 hover:text-brand-700",
                 )}
               >
                 <span>{item.label}</span>
                 <ChevronDown
-                  size={12}
+                  size={13}
                   className={cn(
                     "shrink-0 transition-transform duration-200",
                     isOpen
-                      ? "text-brand-700"
-                      : "rotate-180 text-slate-400 group-hover:text-brand-700",
+                      ? "text-brand-600"
+                      : "rotate-180 text-slate-400 group-hover:text-brand-600",
                   )}
                 />
 
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "absolute bottom-0 inset-x-0 h-[2.5px] bg-brand-700 rounded-t-sm transition-opacity motion-reduce:transition-none",
+                    "absolute bottom-0 inset-x-0 h-0.5 bg-brand-500 rounded-full transition-opacity motion-reduce:transition-none",
                     shouldHighlight ? "opacity-100" : "opacity-0",
                   )}
                 />
@@ -478,7 +478,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
                 onMouseEnter={() => handleDropdownEnter(item.to)}
               >
                 {/* Visible Card Container - clean, restrained, professional */}
-                <div className="relative w-[300px] rounded-b-xl rounded-t-none border border-slate-200/90 border-t-0 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5">
+                <div className="relative w-[300px] rounded-xl border border-slate-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl ring-1 ring-slate-900/5">
                   <div className="space-y-0.5">
                     {item.children?.map((child) => {
                       const isChildActive =
@@ -542,17 +542,17 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
               end={isRoot}
               onFocus={() => handleDropdownEnter(item.to, false)}
               className={cn(
-                "relative flex h-full items-center gap-1.5 px-0.5 text-xs font-semibold tracking-wide uppercase no-underline transition-colors select-none",
+                "relative flex h-full items-center gap-1.5 px-1 text-sm font-semibold no-underline transition-colors select-none",
                 shouldHighlight
                   ? "text-brand-700"
-                  : "text-slate-600 hover:text-brand-700",
+                  : "text-slate-700 hover:text-brand-700",
               )}
             >
               <span>{item.label}</span>
               <span
                 aria-hidden="true"
                 className={cn(
-                  "absolute bottom-0 inset-x-0 h-[2.5px] bg-brand-700 rounded-t-sm transition-opacity motion-reduce:transition-none",
+                  "absolute bottom-0 inset-x-0 h-0.5 bg-brand-500 rounded-full transition-opacity motion-reduce:transition-none",
                   shouldHighlight ? "opacity-100" : "opacity-0",
                 )}
               />
@@ -689,6 +689,10 @@ export default function AppShell({
         return;
       }
       if (event.key === "Escape") {
+        if (roleMenu)
+          roleMenuRef.current
+            ?.querySelector<HTMLButtonElement>("button")
+            ?.focus();
         setMobileOpen(false);
         setRoleMenu(false);
         setSearchFocused(false);
@@ -733,13 +737,13 @@ export default function AppShell({
   return (
     <div
       className={cn(
-        "bg-canvas",
+        "app-canvas",
         containedContent
           ? "flex h-dvh flex-col overflow-hidden"
           : "min-h-screen",
       )}
     >
-      <header className="sticky top-0 z-[60] shrink-0 border-b border-line/70 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <header className="sticky top-0 z-[60] shrink-0 border-b border-slate-200/60 glass">
         <div className="mx-auto flex h-[52px] w-full max-w-[min(1530px,100vw)] items-center justify-between gap-3 px-4 sm:px-6">
           {/* Left: Mobile trigger, Brand Logo & Role Pill */}
           <div className="flex items-center gap-3 shrink-0">
@@ -885,7 +889,7 @@ export default function AppShell({
 
             {/* Notifications */}
             <button
-              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-brand-100 hover:text-slate-900 transition-colors cursor-pointer"
               onClick={() => navigateShared("/notifications")}
               aria-label={`Notifications${unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount} unread)` : ""}`}
             >
@@ -899,118 +903,130 @@ export default function AppShell({
             <div className="relative" ref={roleMenuRef}>
               <button
                 className={cn(
-                  "flex items-center gap-2 rounded-full border border-slate-200/90 bg-white pl-1 pr-2.5 py-1 text-left transition-all hover:border-slate-300 hover:shadow-xs cursor-pointer",
-                  roleMenu &&
-                    "border-brand-500 ring-2 ring-brand-500/10 shadow-xs",
+                  "relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700 ring-1 ring-line transition-colors hover:bg-brand-100",
+                  roleMenu && "ring-2 ring-brand-500",
                 )}
                 type="button"
                 onClick={() => setRoleMenu((v) => !v)}
                 aria-expanded={roleMenu}
                 aria-haspopup="menu"
                 aria-controls="role-menu"
+                aria-label={`Account menu: ${meta.name}`}
+                title={meta.name}
               >
                 {/* Modern Gradient Avatar with Status Indicator */}
-                <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-brand-800 via-brand-700 to-sky-500 text-[10px] font-bold text-white shadow-2xs">
+                <span
+                  aria-hidden="true"
+                  className="grid h-full w-full place-items-center overflow-hidden rounded-full"
+                >
                   {meta.initials}
-                  <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-1.5 ring-white" />
-                </div>
-
-                {/* User Name */}
-                <span className="hidden md:inline max-w-[110px] overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold text-slate-800">
-                  {meta.name}
+                  {user?.avatarUrl ? (
+                    <img
+                      key={user.avatarUrl}
+                      src={user.avatarUrl}
+                      alt=""
+                      className="absolute inset-0 h-full w-full rounded-full object-cover"
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                    />
+                  ) : null}
                 </span>
-
-                <ChevronDown
-                  size={12}
-                  className={cn(
-                    "text-slate-400 transition-transform duration-200",
-                    roleMenu && "rotate-180 text-brand-700",
-                  )}
-                />
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 right-0 grid h-3.5 w-3.5 place-items-center rounded-full border border-line bg-white"
+                >
+                  <ChevronDown
+                    size={10}
+                    className={cn(
+                      "text-slate-400 transition-transform duration-200",
+                      roleMenu && "rotate-180 text-brand-700",
+                    )}
+                  />
+                </span>
               </button>
 
-              {roleMenu && (
-                <div
-                  className="absolute right-0 top-full mt-1.5 w-[270px] rounded-2xl border border-slate-200/90 bg-white p-2 text-slate-800 shadow-2xl z-50 ring-1 ring-slate-900/5 animate-in fade-in slide-in-from-top-1 duration-150"
-                  id="role-menu"
-                  role="menu"
-                >
-                  {/* User Profile Header Card */}
-                  <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100 mb-1.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-brand-800 via-brand-700 to-sky-500 text-xs font-bold text-white shadow-xs">
-                      {meta.initials}
+              <div
+                className={cn(
+                  "absolute right-0 top-full z-50 mt-3 w-[280px] max-w-[calc(100vw-32px)] rounded-2xl border border-line bg-white p-2 text-ink shadow-lg transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
+                  roleMenu
+                    ? "visible opacity-100"
+                    : "invisible pointer-events-none opacity-0",
+                )}
+                id="role-menu"
+                role="menu"
+                aria-hidden={!roleMenu}
+                inert={!roleMenu}
+              >
+                {/* User Profile Header Card */}
+                <div className="mb-2 border-b border-line px-3 pb-4 pt-3">
+                  <div className="min-w-0">
+                    <div className="break-words text-sm font-semibold text-ink">
+                      {meta.name}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold text-slate-900 truncate">
-                        {meta.name}
-                      </div>
-                      <div className="text-[11px] text-slate-400 truncate">
-                        {user?.email || "user@helix.edu"}
-                      </div>
-                      <div className="mt-1 flex items-center gap-1.5">
-                        <span className="inline-flex items-center rounded-md bg-brand-50 px-1.5 py-0.5 text-[9px] font-bold text-brand-700 border border-brand-200/60 uppercase tracking-wide">
-                          {meta.role}
-                        </span>
-                        <span className="flex items-center gap-1 text-[9px] font-medium text-emerald-600">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          Online
-                        </span>
-                      </div>
+                    <div
+                      className="mt-1 truncate text-xs text-ink-muted"
+                      title={user?.email}
+                    >
+                      {user?.email || "user@helix.edu"}
                     </div>
-                  </div>
-
-                  {/* Menu Action Items */}
-                  <div className="space-y-0.5">
-                    <button
-                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
-                      onClick={() => navigateShared("/profile")}
-                    >
-                      <UserRound size={15} className="text-slate-400" />
-                      <span className="flex-1 text-left">Profile settings</span>
-                    </button>
-
-                    {accountRole === "Student" && (
-                      <button
-                        className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
-                        onClick={() =>
-                          navigateShared("/student/learning-profile")
-                        }
-                      >
-                        <BookOpen size={15} className="text-slate-400" />
-                        <span className="flex-1 text-left">
-                          Learning profile
-                        </span>
-                      </button>
-                    )}
-
-                    <button
-                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
-                      onClick={() => navigateShared("/notifications")}
-                    >
-                      <Bell size={15} className="text-slate-400" />
-                      <span className="flex-1 text-left">Notifications</span>
-                      {unreadNotificationsCount > 0 && (
-                        <span className="rounded-full bg-rose-50 px-1.5 py-0.2 text-[10px] font-bold text-rose-600 border border-rose-200/60">
-                          {unreadNotificationsCount}
-                        </span>
-                      )}
-                    </button>
-
-                    <div className="my-1 border-t border-slate-100" />
-
-                    <button
-                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      onClick={async () => {
-                        await logout();
-                        navigate("/login", { replace: true });
-                      }}
-                    >
-                      <LogOut size={15} className="text-rose-500" />
-                      <span className="flex-1 text-left">Sign out</span>
-                    </button>
+                    <div className="mt-2">
+                      <span className="text-xs font-medium text-brand-700">
+                        {meta.role}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              )}
+
+                {/* Menu Action Items */}
+                <div className="space-y-0.5">
+                  <button
+                    className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
+                    onClick={() => navigateShared("/profile")}
+                  >
+                    <UserRound size={15} className="text-slate-400" />
+                    <span className="flex-1 text-left">Profile settings</span>
+                  </button>
+
+                  {accountRole === "Student" && (
+                    <button
+                      className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
+                      onClick={() =>
+                        navigateShared("/student/learning-profile")
+                      }
+                    >
+                      <BookOpen size={15} className="text-slate-400" />
+                      <span className="flex-1 text-left">Learning profile</span>
+                    </button>
+                  )}
+
+                  <button
+                    className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-brand-700 transition-colors cursor-pointer"
+                    onClick={() => navigateShared("/notifications")}
+                  >
+                    <Bell size={15} className="text-slate-400" />
+                    <span className="flex-1 text-left">Notifications</span>
+                    {unreadNotificationsCount > 0 && (
+                      <span className="rounded-full bg-rose-50 px-1.5 py-0.2 text-[10px] font-bold text-rose-600 border border-rose-200/60">
+                        {unreadNotificationsCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="my-1 border-t border-slate-100" />
+
+                  <button
+                    className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                    onClick={async () => {
+                      await logout();
+                      navigate("/login", { replace: true });
+                    }}
+                  >
+                    <LogOut size={15} className="text-rose-500" />
+                    <span className="flex-1 text-left">Sign out</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

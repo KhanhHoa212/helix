@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { useAuth } from "@/features/auth/AuthContext";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import {

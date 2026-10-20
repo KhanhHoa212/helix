@@ -49,6 +49,8 @@
     "test:reuse-assignments": "node scripts/reuse-assignment.browser.mjs",
     "test:grading": "node scripts/grading.browser.mjs",
     "test:grading:live": "node scripts/grading-live.browser.mjs",
+    "test:toasts": "node --experimental-strip-types --test scripts/toast.unit.test.mjs && node scripts/toast.browser.mjs",
+    "test:mentor-workflow": "node --experimental-strip-types --test scripts/exercise-navigation.unit.test.mjs && node scripts/mentor-workflow.browser.mjs",
     "test": "npm run test:security && npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e"
   },
   "dependencies": {

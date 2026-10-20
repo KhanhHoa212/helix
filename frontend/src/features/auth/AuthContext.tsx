@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@/features/auth/api/authApi";
 import type { AuthSession, AuthUser, UserRole } from "@/features/auth/types";
 import { setAuthenticationFailureHandler } from "@/shared/api/client";
+import { toast } from "@/shared/utils/toast";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -53,6 +54,7 @@ export function AuthProvider({
   const [isRestoring, setIsRestoring] = useState(restore && !initialSession);
 
   const clearSession = useCallback(() => {
+    toast.dismiss();
     queryClient.clear();
     setUser(null);
   }, [queryClient]);
@@ -93,6 +95,7 @@ export function AuthProvider({
       } catch {
         // Ignore storage errors
       }
+      toast.dismiss();
       queryClient.clear();
       setUser(result.user);
       return result.user;
@@ -119,6 +122,7 @@ export function AuthProvider({
       } catch {
         // Ignore storage errors
       }
+      toast.dismiss();
       queryClient.clear();
       setUser(null);
     }

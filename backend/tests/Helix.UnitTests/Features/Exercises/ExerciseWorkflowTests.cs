@@ -257,6 +257,50 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
+    public async Task Save_WithoutImportedSource_CreatesManualExerciseInOneSave()
+    {
+        var f = new Fixture(); f.Assignment.Exercise = null; f.Assignment.UpdatedAt = f.Version;
+
+        await f.Save().Handle(new(10, f.Version, f.Draft, false), CancellationToken.None);
+
+        var exercise = Assert.Single(f.Exercises);
+        Assert.Same(exercise, f.Assignment.Exercise);
+        Assert.Equal("review", exercise.Status);
+        Assert.Equal("", exercise.SourceKey);
+        var page = Assert.Single(ExerciseJson.Pages(exercise.PagesJson));
+        Assert.Equal("manual", page.Method);
+        Assert.Equal("", page.ImageKey);
+        Assert.Single(ExerciseJson.Draft(exercise.DraftJson).Questions);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        f.Pdf.Verify(p => p.CropAsync(It.IsAny<string>(), It.IsAny<SourceRegionDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Save_NewManualExerciseWithStaleAssignmentVersion_DoesNotWrite()
+    {
+        var f = new Fixture(); f.Assignment.Exercise = null; f.Assignment.UpdatedAt = f.Version;
+
+        await Assert.ThrowsAsync<ConflictException>(() => f.Save().Handle(new(10, f.Version.AddSeconds(-1), f.Draft, false), CancellationToken.None));
+
+        Assert.Empty(f.Exercises);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Review_ManualExerciseWithoutSource_DoesNotRequestAnEmptyStorageKey()
+    {
+        var f = new Fixture(); f.Exercise.SourceKey = "";
+        f.Exercise.PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "", "manual", [], "") });
+
+        var result = await new GetExerciseReviewQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Pdf.Object)
+            .Handle(new(10), CancellationToken.None);
+
+        Assert.Null(result.SourceUrl);
+        Assert.Equal("", Assert.Single(result.Pages).ImageUrl);
+        f.Storage.Verify(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Save_ReviewedDraft_ApprovesButDoesNotPublishAssignment()
     {
         var f = new Fixture();

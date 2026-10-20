@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -32,7 +32,7 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { StatusBadge, Button } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 interface ClassAssignmentsViewProps {
@@ -43,6 +43,7 @@ export function ClassAssignmentsView({
   currentClass,
 }: ClassAssignmentsViewProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -262,7 +263,7 @@ export function ClassAssignmentsView({
   };
 
   return (
-    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-canvas p-4 sm:p-6">
+    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-transparent p-4 sm:p-6">
       {/* 1. Header & Actions Bar */}
       <div className="flex min-w-0 flex-col gap-4 pb-4 xl:flex-row xl:items-start xl:justify-between border-b border-line">
         <div className="min-w-0">
@@ -302,7 +303,7 @@ export function ClassAssignmentsView({
             icon={Plus}
             onClick={() => setCreateModalOpen(true)}
           >
-            Create Exercise
+            Create assignment
           </Button>
         </div>
       </div>
@@ -457,7 +458,7 @@ export function ClassAssignmentsView({
                 variant="primary"
                 onClick={() => setCreateModalOpen(true)}
               >
-                + Create Assignment
+                Create assignment
               </Button>
             </div>
           </div>
@@ -538,6 +539,11 @@ export function ClassAssignmentsView({
                         onClick={() =>
                           navigate(
                             `/mentor/assignments/${assignment.id}/exercise`,
+                            {
+                              state: {
+                                returnTo: location.pathname + location.search,
+                              },
+                            },
                           )
                         }
                       >
@@ -592,6 +598,11 @@ export function ClassAssignmentsView({
                         onClick={() =>
                           navigate(
                             `/mentor/assignments/${assignment.id}/exercise?mode=practice`,
+                            {
+                              state: {
+                                returnTo: location.pathname + location.search,
+                              },
+                            },
                           )
                         }
                         className="p-2 rounded-lg border border-brand-200/80 bg-brand-50 hover:bg-brand-100 text-brand-700 hover:text-brand-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"

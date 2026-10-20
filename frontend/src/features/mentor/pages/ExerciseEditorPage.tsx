@@ -1,6 +1,13 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import { exerciseReturnTo } from "@/features/exercises/navigation";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import {
@@ -19,7 +26,7 @@ import {
   Tv,
   RotateCcw,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, Field, Modal, UploadZone } from "@/components/ui";
 import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
@@ -57,6 +64,10 @@ const kinds: { value: QuestionKind; label: string }[] = [
 export default function ExerciseEditorPage() {
   const { assignmentId } = useParams();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const returnTo = exerciseReturnTo(
+    location.state?.returnTo ?? searchParams.get("returnTo"),
+  );
   const id = Number(assignmentId);
   const initialPractice =
     searchParams.get("mode") === "practice" ||
@@ -110,6 +121,10 @@ export default function ExerciseEditorPage() {
       />
     );
   const data = query.data;
+  const manualAuthoring =
+    data.status === "none" &&
+    data.assignmentStatus === "Draft" &&
+    !data.hasSubmissions;
   return (
     <div className="space-y-6">
       <ConfirmDialog
@@ -128,10 +143,10 @@ export default function ExerciseEditorPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-line">
         <div className="space-y-1">
           <Link
-            to="/mentor/assignments"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:text-brand-800 transition-colors"
+            to={returnTo}
+            className="inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-brand-700 hover:text-brand-800 transition-colors"
           >
-            <ArrowLeft size={14} /> Back to Assignments
+            <ArrowLeft size={14} /> Back to assignments
           </Link>
           <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight break-words">
             {data.title}
@@ -143,7 +158,7 @@ export default function ExerciseEditorPage() {
           Unable to refresh status. Your edits have been preserved.
         </p>
       )}
-      {!data.configured && data.status === "none" && (
+      {!data.configured && data.status === "none" && !manualAuthoring && (
         <p
           role="alert"
           className="rounded-xl border border-amber-300 bg-amber-50 p-4"
@@ -151,7 +166,7 @@ export default function ExerciseEditorPage() {
           Word import is available. PDF conversion is currently unavailable.
         </p>
       )}
-      {data.status === "none" && (
+      {data.status === "none" && !manualAuthoring && (
         <div className="space-y-4 max-w-2xl mx-auto">
           <UploadZone
             title="Drop your exercise file here"
@@ -266,11 +281,27 @@ export default function ExerciseEditorPage() {
           )}
         </div>
       )}
-      {["review", "approved"].includes(data.status) && (
+      {(["review", "approved"].includes(data.status) || manualAuthoring) && (
         <Editor
           key={id}
-          data={data}
+          data={
+            manualAuthoring
+              ? {
+                  ...data,
+                  pages: [
+                    {
+                      number: 1,
+                      text: "",
+                      method: "manual",
+                      warnings: [],
+                      imageUrl: "",
+                    },
+                  ],
+                }
+              : data
+          }
           initialPractice={initialPractice}
+          returnTo={returnTo}
           onReplace={setReplacement}
           onSaved={async () => {
             const result = await query.refetch({ throwOnError: true });
@@ -287,14 +318,23 @@ function Editor({
   initialPractice = false,
   onReplace,
   onSaved,
+  returnTo,
 }: {
   data: ExerciseReview;
   initialPractice?: boolean;
   onReplace: (file: File) => void;
   onSaved: () => Promise<ExerciseReview>;
+  returnTo: string;
 }) {
+  const navigate = useNavigate();
+  const cache = useQueryClient();
   const [draft, setDraft] = useState<ExerciseDraft>(data.draft);
-  const [baseVersion, setBaseVersion] = useState(data.updatedAt);
+  const [baseVersion, setBaseVersion] = useState(
+    data.updatedAt ?? data.assignmentUpdatedAt,
+  );
+  const [assignmentVersion, setAssignmentVersion] = useState(
+    data.assignmentUpdatedAt,
+  );
   const [pageNumber, setPageNumber] = useState(1);
   const [selected, setSelected] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -305,10 +345,12 @@ function Editor({
   const [confirmReload, setConfirmReload] = useState(false);
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [publishComplete, setPublishComplete] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [unpublishing, setUnpublishing] = useState(false);
   const [message, setMessage] = useState("");
   const [syncError, setSyncError] = useState(false);
+  const [versionConflict, setVersionConflict] = useState(false);
   const [previewValues, setPreviewValues] = useState<Record<string, string>>(
     {},
   );
@@ -320,6 +362,13 @@ function Editor({
   const hasSubmissions = Boolean(data.hasSubmissions);
   const isPublished = data.assignmentStatus === "Published";
   const readOnly = data.assignmentStatus !== "Draft" || hasSubmissions;
+  const staleVersion =
+    versionConflict ||
+    (data.updatedAt ?? data.assignmentUpdatedAt) !== baseVersion;
+  const writeBlocked = syncError || staleVersion;
+  const hasSource = Boolean(
+    data.sourceUrl || data.pages.some((p) => p.method !== "manual"),
+  );
 
   const manualWordLayout = ["docx-manual", "doc-manual"].includes(
     data.pages[0]?.method ?? "",
@@ -330,6 +379,12 @@ function Editor({
   const question = draft.questions[selected];
   const page = data.pages.find((p) => p.number === pageNumber);
   const navigation = useUnsavedChanges(dirty || busy);
+  // Let the blocker see the committed, idle state before leaving the editor.
+  useEffect(() => {
+    if (publishComplete && !busy && !dirty) {
+      navigate(returnTo, { replace: true });
+    }
+  }, [publishComplete, busy, dirty, navigate, returnTo]);
   function change(next: ExerciseDraft) {
     setDraft(next);
     setDirty(true);
@@ -370,7 +425,7 @@ function Editor({
     setSelected(draft.questions.length);
   }
   async function save() {
-    if (busy || readOnly || syncError) return;
+    if (busy || readOnly || preview || writeBlocked) return;
     setBusy(true);
     setMessage("");
     try {
@@ -378,6 +433,7 @@ function Editor({
       setDirty(false);
     } catch (error) {
       const normalized = normalizeApiError(error);
+      if (normalized.status === 409) setVersionConflict(true);
       setMessage(
         [
           ...new Set(
@@ -397,7 +453,8 @@ function Editor({
 
     try {
       const refreshed = await onSaved();
-      setBaseVersion(refreshed.updatedAt);
+      setBaseVersion(refreshed.updatedAt ?? refreshed.assignmentUpdatedAt);
+      setAssignmentVersion(refreshed.assignmentUpdatedAt);
       setDraft(refreshed.draft);
       setSyncError(false);
       toast.success("Draft saved successfully.");
@@ -415,7 +472,7 @@ function Editor({
   }
 
   async function handlePublish() {
-    if (busy || publishing) return;
+    if (busy || publishing || preview || writeBlocked || readOnly) return;
     if (draft.questions.length === 0) {
       toast.error("Please add at least one question before publishing.");
       return;
@@ -426,12 +483,19 @@ function Editor({
     setMessage("");
 
     try {
-      let currentAssignmentVersion = data.assignmentUpdatedAt;
+      let currentAssignmentVersion = assignmentVersion;
       if (dirty) {
         await exercisesApi.save(data.assignmentId, baseVersion!, draft, false);
         setDirty(false);
-        const refreshed = await onSaved();
-        setBaseVersion(refreshed.updatedAt);
+        let refreshed: ExerciseReview;
+        try {
+          refreshed = await onSaved();
+        } catch (error) {
+          setSyncError(true);
+          throw error;
+        }
+        setBaseVersion(refreshed.updatedAt ?? refreshed.assignmentUpdatedAt);
+        setAssignmentVersion(refreshed.assignmentUpdatedAt);
         setDraft(refreshed.draft);
         currentAssignmentVersion = refreshed.assignmentUpdatedAt;
       }
@@ -440,17 +504,34 @@ function Editor({
         const refreshed = await onSaved();
         currentAssignmentVersion = refreshed.assignmentUpdatedAt;
       }
+      if (!currentAssignmentVersion)
+        throw new Error(
+          "The latest assignment version is unavailable. Reload before publishing.",
+        );
 
       await assignmentsApi.open(data.assignmentId, currentAssignmentVersion!);
-      const refreshed = await onSaved();
-      setBaseVersion(refreshed.updatedAt);
-      setDraft(refreshed.draft);
+      setDirty(false);
       setConfirmPublish(false);
+      // Publishing is committed. A failed background refresh must not report it as failed.
+      void cache
+        .invalidateQueries({ queryKey: ["assignments"] })
+        .catch(() => {});
+      void cache
+        .invalidateQueries({ queryKey: ["class-assignments"] })
+        .catch(() => {});
+      void cache
+        .invalidateQueries({ queryKey: ["class-assignment-count"] })
+        .catch(() => {});
+      setPublishComplete(true);
       toast.success(
         "Assignment published to class! Students can now access this exercise.",
       );
     } catch (error) {
       const normalized = normalizeApiError(error);
+      if (normalized.status === 409) {
+        setVersionConflict(true);
+        setConfirmPublish(false);
+      }
       const errorMsg = [
         ...new Set(
           [normalized.message, ...Object.values(normalized.fieldErrors).flat()]
@@ -468,11 +549,19 @@ function Editor({
   }
 
   async function handleUnpublish() {
-    if (busy || unpublishing || hasSubmissions) return;
+    if (
+      busy ||
+      preview ||
+      writeBlocked ||
+      unpublishing ||
+      !isPublished ||
+      hasSubmissions
+    )
+      return;
     setUnpublishing(true);
     setBusy(true);
     try {
-      let currentAssignmentVersion = data.assignmentUpdatedAt;
+      let currentAssignmentVersion = assignmentVersion;
       if (!currentAssignmentVersion) {
         const refreshed = await onSaved();
         currentAssignmentVersion = refreshed.assignmentUpdatedAt;
@@ -481,15 +570,29 @@ function Editor({
         data.assignmentId,
         currentAssignmentVersion!,
       );
-      const refreshed = await onSaved();
-      setBaseVersion(refreshed.updatedAt);
-      setDraft(refreshed.draft);
       setConfirmUnpublish(false);
       toast.success(
         "Assignment reverted to Draft. You can now revise questions freely.",
       );
+      try {
+        const refreshed = await onSaved();
+        setBaseVersion(refreshed.updatedAt ?? refreshed.assignmentUpdatedAt);
+        setAssignmentVersion(refreshed.assignmentUpdatedAt);
+        setDraft(refreshed.draft);
+      } catch {
+        setSyncError(true);
+        setMessage(
+          "The assignment was reverted to draft, but refreshing its status failed. Reload to sync before editing.",
+        );
+        toast.warning("Reverted to draft. Reload to sync the latest status.");
+      }
     } catch (error) {
-      toast.error(normalizeApiError(error).message);
+      const normalized = normalizeApiError(error);
+      if (normalized.status === 409) {
+        setVersionConflict(true);
+        setConfirmUnpublish(false);
+      }
+      toast.error(normalized.message);
     } finally {
       setUnpublishing(false);
       setBusy(false);
@@ -502,10 +605,12 @@ function Editor({
     try {
       const refreshed = await onSaved();
       setDraft(refreshed.draft);
-      setBaseVersion(refreshed.updatedAt);
+      setBaseVersion(refreshed.updatedAt ?? refreshed.assignmentUpdatedAt);
+      setAssignmentVersion(refreshed.assignmentUpdatedAt);
       setSelected(0);
       setDirty(false);
       setSyncError(false);
+      setVersionConflict(false);
       setMessage("");
       setConfirmReload(false);
       toast.success("Editor synchronized with latest saved version.");
@@ -561,15 +666,16 @@ function Editor({
             >
               Keep reviewing
             </Button>
-            <button
+            <Button
               type="button"
-              disabled={publishing || busy}
+              disabled={publishing || busy || writeBlocked || preview}
               onClick={() => void handlePublish()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+              isLoading={publishing}
+              icon={Send}
+              aria-disabled={writeBlocked || preview || undefined}
             >
-              <Send className="h-3.5 w-3.5" />
               <span>{publishing ? "Publishing…" : "Publish to Class"}</span>
-            </button>
+            </Button>
           </div>
         }
       >
@@ -594,14 +700,14 @@ function Editor({
             >
               Cancel
             </Button>
-            <button
+            <Button
               type="button"
-              disabled={unpublishing || busy}
+              disabled={unpublishing || busy || writeBlocked || preview}
               onClick={() => void handleUnpublish()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 active:bg-amber-800 rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+              isLoading={unpublishing}
             >
               <span>{unpublishing ? "Reverting…" : "Revert to Draft"}</span>
-            </button>
+            </Button>
           </div>
         }
       >
@@ -636,7 +742,12 @@ function Editor({
               </span>
             </div>
             <p className="text-xs mt-0.5">
-              {isPublished ? (
+              {preview ? (
+                <span className="font-medium text-ink-muted">
+                  {practiceMode ? "Practice mode" : "Preview"} · Answers are not
+                  saved
+                </span>
+              ) : isPublished ? (
                 hasSubmissions ? (
                   <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{" "}
@@ -660,38 +771,31 @@ function Editor({
               ) : (
                 <span className="inline-flex items-center gap-1 font-medium text-ink-muted bg-surface-muted px-2 py-0.5 rounded-full border border-line">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{" "}
-                  Saved draft · Ready to publish
+                  {draft.questions.length
+                    ? "Saved draft · Review before publishing"
+                    : "Saved draft · Add questions to continue"}
                 </span>
               )}
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {/* Practice Mode Button */}
-          <button
-            type="button"
-            onClick={() => {
-              if (preview && practiceMode) {
-                setPreview(false);
-                setPracticeMode(false);
-              } else {
+          {!preview && (
+            <Button
+              type="button"
+              onClick={() => {
                 setPreview(true);
                 setPracticeMode(true);
-              }
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer shadow-2xs",
-              preview && practiceMode
-                ? "bg-brand-700 text-white border border-brand-700 hover:bg-brand-800"
-                : "text-brand-800 bg-brand-50 hover:bg-brand-100 border border-brand-200",
-            )}
-            title="Practice together in class with instant feedback"
-          >
-            <Tv className="h-3.5 w-3.5" />
-            <span>
-              {preview && practiceMode ? "Practice mode" : "Practice mode"}
-            </span>
-          </button>
+              }}
+              size="sm"
+              variant="secondary"
+              disabled={busy || draft.questions.length === 0}
+              title="Practice together in class with instant feedback"
+            >
+              <Tv className="h-3.5 w-3.5" />
+              <span>Practice mode</span>
+            </Button>
+          )}
 
           {!readOnly && !preview && (
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-xs font-bold text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors">
@@ -710,68 +814,76 @@ function Editor({
             </label>
           )}
           <Button
-            variant={preview && !practiceMode ? "primary" : "secondary"}
+            variant="secondary"
             size="sm"
-            icon={Eye}
+            icon={preview ? ArrowLeft : Eye}
             onClick={() => {
-              if (preview && !practiceMode) {
+              if (preview) {
                 setPreview(false);
+                setPracticeMode(false);
               } else {
                 setPreview(true);
                 setPracticeMode(false);
               }
             }}
+            disabled={busy || (!preview && draft.questions.length === 0)}
           >
             {preview ? "Back to editor" : "Preview"}
           </Button>
-          {!readOnly && (
+          {!readOnly && !preview && (
             <Button
               icon={Save}
               variant="secondary"
               size="sm"
-              disabled={busy || syncError}
+              disabled={busy || writeBlocked}
               onClick={() => void save()}
             >
               {isPublished ? "Save changes" : "Save draft"}
             </Button>
           )}
-          {data.assignmentStatus === "Draft" ? (
-            <button
-              type="button"
-              disabled={busy || syncError || draft.questions.length === 0}
-              onClick={() => setConfirmPublish(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span>Publish to Class</span>
-            </button>
-          ) : (
-            isPublished &&
-            !hasSubmissions && (
+          {!preview &&
+            (data.assignmentStatus === "Draft" && !hasSubmissions ? (
               <Button
-                variant="ghost"
+                type="button"
+                disabled={busy || writeBlocked || draft.questions.length === 0}
+                onClick={() => setConfirmPublish(true)}
                 size="sm"
-                disabled={busy}
-                onClick={() => setConfirmUnpublish(true)}
-                className="text-xs text-amber-800 hover:bg-amber-50 hover:text-amber-900 font-bold"
-                title="Revert to draft before revising the question set"
               >
-                Revert to Draft
+                <Send className="h-3.5 w-3.5" />
+                <span>Publish to Class</span>
               </Button>
-            )
-          )}
+            ) : (
+              isPublished &&
+              !hasSubmissions && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy || writeBlocked}
+                  onClick={() => setConfirmUnpublish(true)}
+                  className="text-xs text-amber-800 hover:bg-amber-50 hover:text-amber-900 font-bold"
+                  title="Revert to draft before revising the question set"
+                >
+                  Revert to Draft
+                </Button>
+              )
+            ))}
         </div>
       </div>
-      {syncError && (
+      {(syncError || staleVersion) && (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
         >
           <div>
-            <strong>Saved to server, but status refresh failed.</strong>
+            <strong>
+              {staleVersion
+                ? "The saved version has changed."
+                : "Update saved, but status refresh failed."}
+            </strong>
             <p className="mt-0.5">
-              Your edits were stored on the server. Please reload before saving
-              again to ensure you have the latest version.
+              {staleVersion
+                ? "Your current questions are preserved. Reload and review the latest version before saving or publishing."
+                : "Your changes were saved on the server. Reload before making further changes to ensure you have the latest version."}
             </p>
           </div>
           <Button
@@ -813,34 +925,35 @@ function Editor({
           {message}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        {!preview && (
+      {!preview && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          {!preview && hasSource && (
+            <Button
+              variant="ghost"
+              aria-expanded={showSource}
+              aria-controls="exercise-source"
+              onClick={() => setShowSource(!showSource)}
+            >
+              {showSource ? "Hide source" : "Compare with source"}
+            </Button>
+          )}
           <Button
             variant="ghost"
-            aria-expanded={showSource}
-            aria-controls="exercise-source"
-            onClick={() => setShowSource(!showSource)}
+            disabled={busy}
+            onClick={() =>
+              dirty ? setConfirmReload(true) : void reloadDraft()
+            }
           >
-            {showSource ? "Hide source" : "Compare with source"}
+            Reload saved version
           </Button>
-        )}
-        {data.updatedAt !== baseVersion && (
-          <p role="alert">
-            The saved version has changed. Your edits are preserved; compare
-            before reloading.
-          </p>
-        )}
-        <Button
-          variant="ghost"
-          disabled={busy}
-          onClick={() => (dirty ? setConfirmReload(true) : void reloadDraft())}
-        >
-          Reload saved version
-        </Button>
-      </div>
+        </div>
+      )}
       {readOnly && (
         <p className="rounded-xl bg-brand-50 p-4">
-          This exercise is published. Questions and answer keys are read-only.
+          {isPublished
+            ? "This exercise is published."
+            : `This assignment is ${data.assignmentStatus.toLowerCase()}.`}{" "}
+          Questions and answer keys are read-only.
         </p>
       )}
       {preview ? (
@@ -869,13 +982,14 @@ function Editor({
                     </>
                   )}
                 </span>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setPracticeMode(!practiceMode)}
-                  className="text-xs text-brand-700 hover:text-brand-800 font-semibold cursor-pointer underline underline-offset-2"
                 >
-                  {practiceMode ? "Normal preview" : "Reveal answers"}
-                </button>
+                  {practiceMode ? "Normal preview" : "Practice mode"}
+                </Button>
               </div>
               <h2 className="text-base font-bold pt-1 text-ink">
                 {question
@@ -925,22 +1039,29 @@ function Editor({
             {/* Quick action buttons for practice mode */}
             {practiceMode && question && (
               <div className="flex flex-col gap-1.5 pt-1 border-t border-line/60">
-                <button
+                <Button
                   type="button"
-                  onClick={() =>
+                  variant="secondary"
+                  onClick={() => {
                     setPreviewValues((prev) => {
                       const next = { ...prev };
                       delete next[question.id];
                       return next;
-                    })
-                  }
-                  className="inline-flex items-center justify-center gap-1.5 w-full h-8 px-3 text-xs font-semibold text-ink-muted bg-surface-muted hover:bg-surface-2 hover:text-ink border border-line rounded-lg transition-colors cursor-pointer"
+                    });
+                    setRevealedQuestions((prev) => {
+                      const next = { ...prev };
+                      delete next[question.id];
+                      return next;
+                    });
+                  }}
+                  className="w-full"
                   title="Clear this answer to try again"
                 >
                   <RotateCcw size={13} /> Reset question {selected + 1}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() =>
                     setRevealedQuestions((prev) => ({
                       ...prev,
@@ -948,7 +1069,7 @@ function Editor({
                     }))
                   }
                   className={cn(
-                    "inline-flex items-center justify-center gap-1.5 w-full h-8 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer border",
+                    "w-full",
                     revealedQuestions[question.id]
                       ? "text-emerald-800 bg-emerald-50 border-emerald-300"
                       : "text-brand-700 bg-brand-50 hover:bg-brand-100 border-brand-200",
@@ -960,7 +1081,7 @@ function Editor({
                       ? "Answer revealed"
                       : "Reveal this answer"}
                   </span>
-                </button>
+                </Button>
               </div>
             )}
 
@@ -1003,7 +1124,7 @@ function Editor({
                       setPageNumber(q.sourcePage);
                     }}
                     className={cn(
-                      "grid h-8.5 w-full place-items-center rounded-lg border text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700 transition-colors cursor-pointer",
+                      "grid min-h-10 w-full place-items-center rounded-xl border text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700 transition-colors cursor-pointer",
                       badgeClass,
                     )}
                   >
@@ -1012,20 +1133,6 @@ function Editor({
                 );
               })}
             </nav>
-            <div className="border-t border-line/60 pt-3 flex flex-col gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={ArrowLeft}
-                onClick={() => {
-                  setPreview(false);
-                  setPracticeMode(false);
-                }}
-                className="h-8.5 text-xs font-semibold justify-center"
-              >
-                Back to editor
-              </Button>
-            </div>
             <p className="text-[11px] text-ink-muted text-center leading-tight">
               {practiceMode
                 ? "Practice mode · Instant feedback"
@@ -1159,9 +1266,9 @@ function Editor({
           >
             {!question ? (
               <p className="rounded-xl bg-surface-muted p-5 text-sm leading-6">
-                No structured questions were detected. Check the original and
-                add each question. Images remain available in the source
-                document.
+                {hasSource
+                  ? "No structured questions were detected. Check the original and add each question. Images remain available in the source document."
+                  : "Add your first question to start writing this exercise. You can also import a Word or PDF file."}
               </p>
             ) : (
               <fieldset

@@ -11,7 +11,6 @@ import {
   Sparkles,
   Upload,
   Tv,
-  Paperclip,
 } from "lucide-react";
 import { Button, StatusBadge } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
@@ -139,7 +138,7 @@ export function AssignmentCard({
             >
               {assignment.hasInteractiveExercise
                 ? "Edit questions"
-                : "Edit details"}
+                : "Edit details & deadline"}
             </Button>
             <Button
               size="sm"
@@ -172,19 +171,17 @@ export function AssignmentCard({
           size="sm"
           triggerClassName="h-9 w-9 rounded-xl"
           items={[
-            {
-              label: "Edit details & deadline",
-              icon: Pencil,
-              disabled: busy || assignment.status !== "Draft",
-              onSelect: () => onEdit(assignment),
-            },
-            ...(onFiles
+            ...(assignment.status !== "Closed" &&
+            !(
+              assignment.status === "Draft" &&
+              !assignment.hasInteractiveExercise
+            )
               ? [
                   {
-                    label: "Files",
-                    icon: Paperclip,
+                    label: "Edit details & deadline",
+                    icon: Pencil,
                     disabled: busy,
-                    onSelect: () => onFiles(assignment),
+                    onSelect: () => onEdit(assignment),
                   },
                 ]
               : []),

@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Clock, Save, X } from "lucide-react";
 import { Button, Toast } from "@/components/ui";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Assignment } from "@/features/assignments/types";
 import type { FeedbackMessage } from "@/shared/types/api";
+import { toDateTimeInput } from "@/shared/utils/dateTimeInput";
 
 interface EditDeadlineModalProps {
   assignment: Assignment;
@@ -33,17 +34,18 @@ export const EditDeadlineModal: React.FC<EditDeadlineModalProps> = ({
         .toISOString()
         .slice(0, 16);
     }
-    return assignment.deadline.slice(0, 16);
+    return toDateTimeInput(assignment.deadline);
   });
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!deadline) return;
+    if (!deadline || saving.current) return;
 
     const parsed = new Date(deadline);
-    if (parsed <= new Date()) {
+    if (!Number.isFinite(parsed.getTime()) || parsed <= new Date()) {
       setFeedback({
         tone: "danger",
         text: "New deadline must be in the future.",
@@ -51,6 +53,7 @@ export const EditDeadlineModal: React.FC<EditDeadlineModalProps> = ({
       return;
     }
 
+    saving.current = true;
     setBusy(true);
     setFeedback(null);
     try {
@@ -72,6 +75,7 @@ export const EditDeadlineModal: React.FC<EditDeadlineModalProps> = ({
     } catch (err) {
       setFeedback({ tone: "danger", text: normalizeApiError(err).message });
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
@@ -88,6 +92,8 @@ export const EditDeadlineModal: React.FC<EditDeadlineModalProps> = ({
           </div>
           <button
             type="button"
+            aria-label="Close deadline dialog"
+            disabled={busy}
             onClick={onClose}
             className="text-slate-400 hover:text-slate-600"
           >
@@ -115,6 +121,7 @@ export const EditDeadlineModal: React.FC<EditDeadlineModalProps> = ({
             <input
               type="datetime-local"
               required
+              disabled={busy}
               value={deadline}
               onChange={(e) => setDeadline(e.target.value)}
               className="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"

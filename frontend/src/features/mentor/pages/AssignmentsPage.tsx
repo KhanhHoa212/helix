@@ -139,7 +139,7 @@ export default function AssignmentsPage() {
   const totalCount = resource.data?.totalCount ?? assignmentsList.length;
 
   return (
-    <div className="space-y-5">
+    <div className="flex min-h-[calc(100dvh-170px)] flex-col gap-5">
       {/* 1. Header with Class-Like Brand Blue Styling */}
       <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-1 border-b border-line/60">
         <div>
@@ -201,7 +201,7 @@ export default function AssignmentsPage() {
                 className={`min-h-8 shrink-0 whitespace-nowrap px-3 py-1 rounded-lg text-xs font-bold transition-all duration-150 ${
                   isSelected
                     ? "bg-white text-brand-900 shadow-xs border border-line/60"
-                    : "text-ink-muted hover:text-ink hover:bg-white/60"
+                    : "text-ink-muted hover:text-ink hover:bg-slate-200/70"
                 }`}
               >
                 {tab.label}
@@ -240,85 +240,81 @@ export default function AssignmentsPage() {
       </div>
 
       {/* 3. Main Content: Full-Width Cards List */}
-      {resource.loading ? (
-        <SkeletonState />
-      ) : resource.error ? (
-        <ErrorState error={resource.error} onRetry={resource.reload} />
-      ) : assignmentsList.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line bg-white p-12 text-center shadow-2xs">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 mb-3">
-            <BookOpen className="h-6 w-6" />
-          </div>
-          <h3 className="text-base font-bold text-ink">No assignments found</h3>
-          <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
-            {search || statusFilter
-              ? "No assignments match your current search query or filter selection."
-              : "No assignments have been created yet. Click below to create your first assignment."}
-          </p>
-          <div className="mt-4 flex items-center justify-center gap-2">
-            {search || statusFilter ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setSearch("");
-                  setStatusFilter("");
-                  setPageNumber(1);
-                }}
-              >
-                Reset filters
-              </Button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => openForm()}
-                className="inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Create assignment</span>
-              </button>
+      <div className="min-w-0 flex-1">
+        {resource.loading ? (
+          <SkeletonState />
+        ) : resource.error ? (
+          <ErrorState error={resource.error} onRetry={resource.reload} />
+        ) : assignmentsList.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-line bg-white p-12 text-center shadow-2xs">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 mb-3">
+              <BookOpen className="h-6 w-6" />
+            </div>
+            <h3 className="text-base font-bold text-ink">
+              No assignments found
+            </h3>
+            <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
+              {search || statusFilter
+                ? "No assignments match your current search query or filter selection."
+                : "Create an assignment or reuse an existing exercise to get started."}
+            </p>
+            {(search || statusFilter) && (
+              <div className="mt-4 flex items-center justify-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSearch("");
+                    setStatusFilter("");
+                    setPageNumber(1);
+                  }}
+                >
+                  Reset filters
+                </Button>
+              </div>
             )}
           </div>
-        </div>
-      ) : (
-        /* Class-like Compact Cards Grid */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {assignmentsList.map((assignment) => (
-            <AssignmentCard
-              key={assignment.id}
-              assignment={assignment}
-              busy={busy}
-              onEdit={openForm}
-              onFiles={setAttachmentFor}
-              onReuse={setReuse}
-              onPublish={(item) => setTransition({ item, action: "open" })}
-              onClose={(item) => setTransition({ item, action: "close" })}
-              onReopen={(item) => {
-                setTransition({ item, action: "reopen" });
-                setNewDeadline(getDefaultDeadline());
-              }}
-              onDelete={(item) => {
-                setDeleteError("");
-                setDeleting(item);
-              }}
-              onNavigateQuestions={(id) =>
-                navigate(`/mentor/assignments/${id}/exercise`, {
-                  state: { returnTo: location.pathname + location.search },
-                })
-              }
-              onPractice={(item) =>
-                navigate(
-                  `/mentor/assignments/${item.id}/exercise?mode=practice`,
-                  { state: { returnTo: location.pathname + location.search } },
-                )
-              }
-            />
-          ))}
-        </div>
-      )}
-
-      {/* 4. Pagination */}
-      {resource.data && resource.data.totalCount > 0 && (
+        ) : (
+          /* Class-like Compact Cards Grid */
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {assignmentsList.map((assignment) => (
+              <AssignmentCard
+                key={assignment.id}
+                assignment={assignment}
+                busy={busy}
+                onEdit={openForm}
+                onFiles={setAttachmentFor}
+                onReuse={setReuse}
+                onPublish={(item) => setTransition({ item, action: "open" })}
+                onClose={(item) => setTransition({ item, action: "close" })}
+                onReopen={(item) => {
+                  setTransition({ item, action: "reopen" });
+                  setNewDeadline(getDefaultDeadline());
+                }}
+                onDelete={(item) => {
+                  setDeleteError("");
+                  setDeleting(item);
+                }}
+                onNavigateQuestions={(id) =>
+                  navigate(`/mentor/assignments/${id}/exercise`, {
+                    state: { returnTo: location.pathname + location.search },
+                  })
+                }
+                onPractice={(item) =>
+                  navigate(
+                    `/mentor/assignments/${item.id}/exercise?mode=practice`,
+                    {
+                      state: { returnTo: location.pathname + location.search },
+                    },
+                  )
+                }
+              />
+            ))}
+          </div>
+        )}
+      </div>
+      {/* Footer follows the list and stays at the bottom on short pages. */}
+      {resource.data && resource.data.totalCount > 10 && (
         <Pagination
           page={pageNumber}
           totalPages={pageCount(resource.data)}

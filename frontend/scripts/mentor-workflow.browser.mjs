@@ -45,6 +45,10 @@ async function setup(width) {
     failSave: false,
     conflictSave: false,
     failRefresh: false,
+    failReview: false,
+    reviewDelay: 0,
+    details: {},
+    failDetails: false,
     empty: false,
     failOverview: false,
     status: "Draft",
@@ -64,6 +68,11 @@ async function setup(width) {
     updatedAt: state.saved ? fresh : stamp,
     sessionId: 3,
     maxSubmissionFiles: 1,
+    allowLateSubmission: false,
+    latePenaltyPercent: 0,
+    allowResubmission: false,
+    maxResubmissionCount: 0,
+    ...state.details,
   });
   let draft = {
     questions: [
@@ -173,7 +182,9 @@ async function setup(width) {
                 : 1,
         );
     } else if (path.endsWith("/exercise/review")) {
-      if (state.saved && state.failRefresh)
+      if (state.reviewDelay)
+        await new Promise((resolve) => setTimeout(resolve, state.reviewDelay));
+      if (state.failReview || (state.saved && state.failRefresh))
         return r.fulfill({
           status: 503,
           json: { message: "Cannot refresh saved version" },
@@ -199,6 +210,18 @@ async function setup(width) {
         ],
         draft,
       };
+    } else if (path === "/api/assignments/88" && req.method() === "PUT") {
+      writes.push({ path, body: req.postDataJSON() });
+      if (state.failDetails)
+        return r.fulfill({
+          status: 409,
+          json: {
+            message: "Assignment details changed. Refresh and try again.",
+          },
+        });
+      state.details = req.postDataJSON();
+      state.saved = true;
+      json = assignment();
     } else if (path.endsWith("/exercise/draft")) {
       writes.push({ path, body: req.postDataJSON() });
       if (state.conflictSave)
@@ -419,6 +442,37 @@ try {
       .waitFor();
     await publish(page);
     await page.waitForURL(origin + list);
+    const reviewReads = reads.filter((p) =>
+      p.endsWith("/exercise/review"),
+    ).length;
+    await page
+      .getByRole("button", { name: "View questions", exact: true })
+      .click();
+    await page
+      .getByText("Published to class · Revert to draft to edit", {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Publish to Class", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Save draft", exact: true })
+        .count(),
+      0,
+    );
+    assert.ok(
+      reads.filter((p) => p.endsWith("/exercise/review")).length > reviewReads,
+      "reopening questions verifies the server status, not the cached Draft",
+    );
+    await page
+      .getByRole("link", { name: "Back to assignments", exact: true })
+      .click();
+    await page.waitForURL(origin + list);
     assert.equal(
       writes.filter((w) => w.path.endsWith("/exercise/draft")).length,
       1,
@@ -439,6 +493,129 @@ try {
       `PASS ${width}: live-API-shaped overview, account menu, single CTA group, save/publish failure retention, retry and contextual return (synthetic API).`,
     );
     await page.close();
+  }
+  for (const width of [375, 1440]) {
+    const { page, state, reads, writes, errors } = await setup(width);
+    await page.goto(origin + "/mentor/assignments/88/exercise");
+    await page
+      .getByRole("button", { name: "Publish to Class", exact: true })
+      .waitFor();
+    await page
+      .getByRole("link", { name: "Back to assignments", exact: true })
+      .click();
+    // Model a publish from the list/another tab while the editor's Draft is cached.
+    await page
+      .getByRole("button", { name: "Edit questions", exact: true })
+      .waitFor();
+    state.status = "Published";
+    state.reviewDelay = 250;
+    await page
+      .getByRole("button", { name: "Edit questions", exact: true })
+      .click();
+    await page
+      .getByText("Published to class · Revert to draft to edit", {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Publish to Class", exact: true })
+        .count(),
+      0,
+    );
+    await page
+      .getByRole("link", { name: "Back to assignments", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Edit details & deadline", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: "Edit assignment details",
+    });
+    await dialog
+      .getByLabel("Assignment title", { exact: false })
+      .fill("Updated published title");
+    await dialog
+      .getByLabel("Due date & time (Deadline)", { exact: false })
+      .fill("2030-10-25T18:00");
+    await dialog
+      .getByLabel("Instructions (Optional)", { exact: false })
+      .fill("Read the revised instructions.");
+    assert.equal(
+      await dialog.getByLabel("Maximum score", { exact: false }).count(),
+      0,
+    );
+    state.failDetails = true;
+    await dialog
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await dialog
+      .getByText("Assignment details changed. Refresh and try again.", {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await dialog
+        .getByLabel("Assignment title", { exact: false })
+        .inputValue(),
+      "Updated published title",
+    );
+    state.failDetails = false;
+    await dialog
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await dialog.waitFor({ state: "detached" });
+    await page
+      .getByRole("heading", { name: "Updated published title", exact: true })
+      .waitFor();
+    assert.equal(writes.at(-1).body.maxScore, 10);
+    assert.equal(writes.at(-1).body.maxSubmissionFiles, 1);
+    assert.equal(writes.at(-1).body.expectedUpdatedAt, stamp);
+    await page.screenshot({
+      path: join(output, `published-details-${width}.png`),
+      fullPage: true,
+    });
+    assert.deepEqual(errors, []);
+    await page
+      .getByRole("button", { name: "View questions", exact: true })
+      .click();
+    await page
+      .getByText("Published to class · Revert to draft to edit", {
+        exact: true,
+      })
+      .waitFor();
+    await page
+      .getByRole("link", { name: "Back to assignments", exact: true })
+      .click();
+    state.failReview = true;
+    await page
+      .getByRole("button", { name: "View questions", exact: true })
+      .click();
+    await page
+      .getByText("Unable to refresh status. Your edits have been preserved.", {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Publish to Class", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Revert to Draft", exact: true })
+        .count(),
+      0,
+    );
+    assert.ok(reads.filter((p) => p.endsWith("/exercise/review")).length >= 4);
+    await page.close();
+    console.log(
+      `PASS ${width}: cached Draft revalidated, failed refresh blocks writes, Published metadata/deadline retry retains input and immutable settings`,
+    );
   }
   for (const target of [
     "/mentor/classes/1/sessions/3?tab=exercises",
@@ -495,8 +672,8 @@ try {
       assert.equal(
         await page
           .getByRole("button", { name: "Publish to Class", exact: true })
-          .isDisabled(),
-        true,
+          .count(),
+        0,
       );
     }
     await page.close();
@@ -534,8 +711,8 @@ try {
     assert.equal(
       await page
         .getByRole("button", { name: "Revert to Draft", exact: true })
-        .isDisabled(),
-      true,
+        .count(),
+      0,
     );
     state.failRefresh = false;
     await page

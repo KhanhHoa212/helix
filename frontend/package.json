@@ -47,9 +47,12 @@
     "test:class-pages": "node scripts/class-pages-regression.browser.mjs",
     "test:header-assignment": "node scripts/header-assignment-regression.browser.mjs",
     "test:reuse-assignments": "node scripts/reuse-assignment.browser.mjs",
-    "test:grading": "node scripts/grading.browser.mjs",
+    "test:grading": "node scripts/grading-directory.browser.mjs && node scripts/grading.browser.mjs",
+    "test:session-workflow": "node --experimental-strip-types --test scripts/student-assignment-navigation.unit.test.mjs && node scripts/session-workflow.browser.mjs",
+    "test:task-review": "node --experimental-strip-types --test scripts/file-submission-state.unit.test.mjs && node scripts/task-review.browser.mjs",
     "test:grading:live": "node scripts/grading-live.browser.mjs",
     "test:toasts": "node --experimental-strip-types --test scripts/toast.unit.test.mjs && node scripts/toast.browser.mjs",
+    "test:pagination": "node scripts/pagination.browser.mjs",
     "test:mentor-workflow": "node --experimental-strip-types --test scripts/exercise-navigation.unit.test.mjs && node scripts/mentor-workflow.browser.mjs",
     "test": "npm run test:security && npm run typecheck && npm run test:quality && npm run test:routes && npm run test:e2e"
   },

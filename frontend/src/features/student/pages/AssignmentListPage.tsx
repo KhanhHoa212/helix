@@ -39,6 +39,7 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { Assignment } from "@/features/assignments/types";
+import { studentAssignmentEntry } from "@/features/student/assignmentNavigation";
 import type { Session } from "@/features/sessions/types";
 
 type StatusTab = "all" | "pending" | "submitted" | "graded" | "overdue";
@@ -182,7 +183,9 @@ export default function AssignmentListPage() {
       }
     }
 
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+    return Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
   }, [rawAssignments, rawSessions]);
 
   // The currently active class if a class is selected
@@ -212,7 +215,9 @@ export default function AssignmentListPage() {
   // Filter assignments for the selected class (or all if selectedClassId === "all")
   const classAssignments = useMemo(() => {
     if (!selectedClassId || selectedClassId === "all") return rawAssignments;
-    return rawAssignments.filter((a) => a.classId.toString() === selectedClassId);
+    return rawAssignments.filter(
+      (a) => a.classId.toString() === selectedClassId,
+    );
   }, [rawAssignments, selectedClassId]);
 
   // Unique skills for the selected view
@@ -234,19 +239,25 @@ export default function AssignmentListPage() {
       if (activeTab === "overdue" && !isAssignmentOverdue(a)) return false;
 
       // 2. Assignment Type filter
-      if (selectedType === "interactive" && !a.hasInteractiveExercise) return false;
+      if (selectedType === "interactive" && !a.hasInteractiveExercise)
+        return false;
       if (selectedType === "written" && a.hasInteractiveExercise) return false;
 
       // 3. Skill filter
-      if (selectedSkill !== "all" && a.skillAreaName !== selectedSkill) return false;
+      if (selectedSkill !== "all" && a.skillAreaName !== selectedSkill)
+        return false;
 
       // 4. Search query
       if (searchTerm.trim()) {
         const query = searchTerm.toLowerCase();
         const matchesTitle = a.title.toLowerCase().includes(query);
         const matchesClass = (a.className || "").toLowerCase().includes(query);
-        const matchesSkill = (a.skillAreaName || "").toLowerCase().includes(query);
-        const matchesInst = (a.instructions || "").toLowerCase().includes(query);
+        const matchesSkill = (a.skillAreaName || "")
+          .toLowerCase()
+          .includes(query);
+        const matchesInst = (a.instructions || "")
+          .toLowerCase()
+          .includes(query);
         if (!matchesTitle && !matchesClass && !matchesSkill && !matchesInst) {
           return false;
         }
@@ -254,13 +265,7 @@ export default function AssignmentListPage() {
 
       return true;
     });
-  }, [
-    classAssignments,
-    activeTab,
-    selectedType,
-    selectedSkill,
-    searchTerm,
-  ]);
+  }, [classAssignments, activeTab, selectedType, selectedSkill, searchTerm]);
 
   const totalFiltered = filteredAssignments.length;
   const totalPages = Math.ceil(totalFiltered / pageSize) || 1;
@@ -311,11 +316,7 @@ export default function AssignmentListPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               <strong
                 className="text-sm font-bold text-ink hover:text-brand-700 cursor-pointer"
-                onClick={() =>
-                  navigate(
-                    `/student/assignments/${row.id}${isInteractive ? "/exercise" : ""}`,
-                  )
-                }
+                onClick={() => navigate(studentAssignmentEntry(row))}
               >
                 {row.title}
               </strong>
@@ -324,18 +325,21 @@ export default function AssignmentListPage() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {isInteractive ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
-                  <Sparkles size={11} className="text-sky-600" /> Daily Quiz & Practice
+                  <Sparkles size={11} className="text-sky-600" /> Daily Quiz &
+                  Practice
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                  <FileText size={11} className="text-amber-600" /> Written Homework / Essay
+                  <FileText size={11} className="text-amber-600" /> Written
+                  Homework / Essay
                 </span>
               )}
 
               {/* Show class name if viewing all classes */}
               {(!selectedClassId || selectedClassId === "all") && (
                 <span className="inline-flex items-center gap-1 text-ink-muted">
-                  <GraduationCap size={12} className="text-brand-700" /> {row.className}
+                  <GraduationCap size={12} className="text-brand-700" />{" "}
+                  {row.className}
                 </span>
               )}
             </div>
@@ -427,7 +431,9 @@ export default function AssignmentListPage() {
           return (
             <div className="grid gap-0.5">
               <StatusBadge status={sub.status} />
-              <span className="text-[11px] text-ink-muted">Awaiting grading</span>
+              <span className="text-[11px] text-ink-muted">
+                Awaiting grading
+              </span>
             </div>
           );
         }
@@ -445,7 +451,9 @@ export default function AssignmentListPage() {
             <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
               Not submitted
             </span>
-            <span className="text-[11px] text-ink-subtle">{row.maxScore} pts max</span>
+            <span className="text-[11px] text-ink-subtle">
+              {row.maxScore} pts max
+            </span>
           </div>
         );
       },
@@ -465,11 +473,7 @@ export default function AssignmentListPage() {
               size="sm"
               variant="secondary"
               icon={Award}
-              onClick={() =>
-                navigate(
-                  `/student/assignments/${row.id}${isInteractive ? "/exercise" : ""}`,
-                )
-              }
+              onClick={() => navigate(studentAssignmentEntry(row))}
             >
               Review feedback
             </Button>
@@ -482,11 +486,7 @@ export default function AssignmentListPage() {
               size="sm"
               variant="secondary"
               icon={FileCheck}
-              onClick={() =>
-                navigate(
-                  `/student/assignments/${row.id}${isInteractive ? "/exercise" : ""}`,
-                )
-              }
+              onClick={() => navigate(studentAssignmentEntry(row))}
             >
               View submission
             </Button>
@@ -498,11 +498,7 @@ export default function AssignmentListPage() {
             size="sm"
             variant="primary"
             icon={ArrowRight}
-            onClick={() =>
-              navigate(
-                `/student/assignments/${row.id}${isInteractive ? "/exercise" : ""}`,
-              )
-            }
+            onClick={() => navigate(studentAssignmentEntry(row))}
           >
             {isInteractive ? "Start quiz" : "Submit work"}
           </Button>
@@ -614,7 +610,8 @@ export default function AssignmentListPage() {
                 <span>Các lớp học hiện tại ({classSummaries.length} lớp)</span>
               </h2>
               <p className="text-xs text-ink-muted mt-0.5">
-                Chọn một lớp học bên dưới để vào xem chi tiết danh sách bài tập, tiến độ nộp bài và nhận xét của Mentor.
+                Chọn một lớp học bên dưới để vào xem chi tiết danh sách bài tập,
+                tiến độ nộp bài và nhận xét của Mentor.
               </p>
             </div>
 
@@ -654,7 +651,8 @@ export default function AssignmentListPage() {
                     <div className="flex items-center gap-2 text-xs text-ink-muted">
                       <User size={15} className="text-brand-700" />
                       <span>
-                        Mentor phụ trách: <strong className="text-ink">{item.mentorName}</strong>
+                        Mentor phụ trách:{" "}
+                        <strong className="text-ink">{item.mentorName}</strong>
                       </span>
                     </div>
 
@@ -716,7 +714,10 @@ export default function AssignmentListPage() {
               title="Chưa tham gia lớp học nào"
               description="Bạn chưa được xếp vào lớp học. Vui lòng hoàn thành bài kiểm tra phân loại (Placement Test) để hệ thống xếp lớp."
               action={
-                <Button variant="primary" onClick={() => navigate("/student/courses")}>
+                <Button
+                  variant="primary"
+                  onClick={() => navigate("/student/courses")}
+                >
                   Khám phá khóa học
                 </Button>
               }
@@ -745,7 +746,10 @@ export default function AssignmentListPage() {
 
             {/* Quick Class Switcher Dropdown */}
             <div className="flex items-center gap-2">
-              <label htmlFor="quick-class" className="text-xs text-ink-muted font-bold">
+              <label
+                htmlFor="quick-class"
+                className="text-xs text-ink-muted font-bold"
+              >
                 Chuyển lớp:
               </label>
               <select
@@ -775,9 +779,12 @@ export default function AssignmentListPage() {
                   Mentor: <strong>{currentClass.mentorName}</strong>
                 </span>
               </div>
-              <h2 className="text-2xl font-black text-ink">{currentClass.name}</h2>
+              <h2 className="text-2xl font-black text-ink">
+                {currentClass.name}
+              </h2>
               <p className="text-xs text-ink-muted">
-                Theo dõi hạn chót, hoàn thành các bài tập trắc nghiệm hàng ngày và bài tự luận của lớp.
+                Theo dõi hạn chót, hoàn thành các bài tập trắc nghiệm hàng ngày
+                và bài tự luận của lớp.
               </p>
             </div>
 
@@ -891,7 +898,9 @@ export default function AssignmentListPage() {
             <div className="flex flex-wrap items-center gap-3">
               {/* Dạng bài tập */}
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-ink mr-0.5">Dạng bài:</span>
+                <span className="text-xs font-bold text-ink mr-0.5">
+                  Dạng bài:
+                </span>
                 <div className="inline-flex rounded-lg border border-line bg-surface p-0.5">
                   <button
                     type="button"
@@ -943,7 +952,10 @@ export default function AssignmentListPage() {
               {/* Kỹ năng */}
               {availableSkills.length > 0 && (
                 <div className="flex items-center gap-2 border-l border-line pl-3">
-                  <label htmlFor="skill-select-inner" className="text-xs font-bold text-ink flex items-center gap-1">
+                  <label
+                    htmlFor="skill-select-inner"
+                    className="text-xs font-bold text-ink flex items-center gap-1"
+                  >
                     <BookOpen size={14} className="text-brand-700" />
                     <span>Kỹ năng:</span>
                   </label>
@@ -988,7 +1000,10 @@ export default function AssignmentListPage() {
               <input
                 type="text"
                 className={filterControlClassName}
-                style={{ paddingLeft: "32px", paddingRight: searchTerm ? "28px" : "12px" }}
+                style={{
+                  paddingLeft: "32px",
+                  paddingRight: searchTerm ? "28px" : "12px",
+                }}
                 placeholder="Tìm bài tập..."
                 maxLength={200}
                 value={searchTerm}
@@ -1042,7 +1057,11 @@ export default function AssignmentListPage() {
               }
               action={
                 isSubFiltered ? (
-                  <Button variant="secondary" icon={RotateCcw} onClick={handleResetSubFilters}>
+                  <Button
+                    variant="secondary"
+                    icon={RotateCcw}
+                    onClick={handleResetSubFilters}
+                  >
                     Xóa bộ lọc
                   </Button>
                 ) : (

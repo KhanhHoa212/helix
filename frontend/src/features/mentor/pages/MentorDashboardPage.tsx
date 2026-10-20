@@ -2,7 +2,6 @@ import {
   ArrowRight,
   BookOpenCheck,
   CalendarDays,
-  ClipboardCheck,
   Clock3,
   FolderOpen,
   Layers,
@@ -20,12 +19,6 @@ import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 const quickActions = [
-  {
-    icon: ClipboardCheck,
-    title: "Take attendance",
-    detail: "Record attendance for your assigned sessions.",
-    path: "/mentor/attendance",
-  },
   {
     icon: BookOpenCheck,
     title: "Open assignments",

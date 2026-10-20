@@ -25,10 +25,21 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { studentSlotPath } from "@/features/student/assignmentNavigation";
 
 export default function ExercisePage() {
   const { assignmentId } = useParams();
   const id = Number(assignmentId);
+  const context = useQuery({
+    queryKey: ["student-assignment-context", id],
+    queryFn: ({ signal }) =>
+      assignmentsApi.list({ assignmentId: id, pageSize: 1 }, { signal }),
+  });
+  const assignment = context.data?.items.find((item) => item.id === id);
+  const slotPath = assignment?.sessionId
+    ? studentSlotPath(assignment.classId, assignment.sessionId)
+    : undefined;
   const query = useQuery({
     queryKey: ["student-exercise", id],
     queryFn: ({ signal }) => exercisesApi.student(id, signal),
@@ -45,6 +56,7 @@ export default function ExercisePage() {
     <ExerciseForm
       key={`${id}-${query.data.submissionId ?? "draft"}`}
       data={query.data}
+      slotPath={slotPath}
       onSubmitted={async () => {
         const result = await query.refetch({ throwOnError: true });
         return result.data!;
@@ -56,9 +68,11 @@ export default function ExercisePage() {
 function ExerciseForm({
   data,
   onSubmitted,
+  slotPath,
 }: {
   data: StudentExercise;
   onSubmitted: () => Promise<StudentExercise>;
+  slotPath?: string;
 }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(data.answers.map((a) => [a.questionId, a.value])),
@@ -334,10 +348,10 @@ function ExerciseForm({
         onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
       />
       <Link
-        to="/student/assignments"
+        to={slotPath || "/student/assignments"}
         className="inline-flex items-center gap-2 text-sm text-brand-700"
       >
-        <ArrowLeft size={16} /> My assignments
+        <ArrowLeft size={16} /> {slotPath ? "Back to slot" : "My assignments"}
       </Link>
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">

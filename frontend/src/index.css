@@ -246,3 +246,37 @@ a {
 .app-toaster[data-sonner-toaster] [data-sonner-toast] [data-button]:hover {
   background: var(--blue-100);
 }
+
+/* Adapt to the available panel width, not only the browser viewport. */
+.pagination-shell {
+  container: pagination / inline-size;
+}
+@container pagination (max-width: 799px) {
+  .pagination-pages,
+  .pagination-step-label,
+  .pagination-size-label {
+    display: none;
+  }
+  .pagination-position {
+    display: inline;
+  }
+  .pagination-step {
+    min-width: 32px;
+    padding-inline: 6px;
+  }
+}
+@container pagination (max-width: 479px) {
+  .pagination-layout {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .pagination-controls {
+    gap: 8px;
+  }
+  .pagination-range {
+    display: none;
+  }
+  .pagination-size select {
+    max-width: 64px;
+  }
+}

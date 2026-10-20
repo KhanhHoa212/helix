@@ -327,12 +327,19 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         ? `/coordinator/classes/${classId}/sessions`
         : "/coordinator/classes";
   const [calendar, setCalendar] = useState(() =>
-    coordinator
-      ? calendarFromWeek(searchParams.get("week"))
-      : initialCalendar(),
+    calendarFromWeek(searchParams.get("week")),
   );
   const [open, setOpen] = useState(false);
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
+  const openSession = (session: Session) => {
+    if (role === "Mentor") {
+      navigate(
+        `/mentor/classes/${session.classId}/sessions/${session.id}?view=session&tab=exercises`,
+      );
+    } else if (role === "Student") {
+      navigate(`/student/classes/${session.classId}/sessions/${session.id}`);
+    } else setSelectedSession(session);
+  };
   const [editing, setEditing] = useState<Session | null>(null);
   const [form, setForm] = useState<SessionForm>(() => blankForm());
   const [cancelling, setCancelling] = useState<Session | null>(null);
@@ -914,7 +921,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                                   session={session}
                                   role={role}
                                   onEdit={openEdit}
-                                  onSelect={setSelectedSession}
+                                  onSelect={openSession}
                                   key={session.id}
                                 />
                               ))}
@@ -982,7 +989,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                           session={session}
                           role={role}
                           onEdit={openEdit}
-                          onSelect={setSelectedSession}
+                          onSelect={openSession}
                           key={session.id}
                         />
                       ))

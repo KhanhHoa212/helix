@@ -76,6 +76,7 @@ export default function ExerciseEditorPage() {
   const query = useQuery({
     queryKey: ["exercise-review", id],
     queryFn: ({ signal }) => exercisesApi.review(id, signal),
+    refetchOnMount: "always",
     refetchInterval: (q) =>
       ["queued", "processing"].includes(q.state.data?.status ?? "")
         ? 1500
@@ -112,7 +113,8 @@ export default function ExerciseEditorPage() {
       setBusy(false);
     }
   }
-  if (query.isPending) return <LoadingState label="Loading exercise editor…" />;
+  if (query.isPending || (query.isFetching && !query.isFetchedAfterMount))
+    return <LoadingState label="Loading exercise editor…" />;
   if (!query.data)
     return (
       <ErrorState
@@ -301,6 +303,7 @@ export default function ExerciseEditorPage() {
               : data
           }
           initialPractice={initialPractice}
+          statusVerified={query.isFetchedAfterMount && !query.error}
           returnTo={returnTo}
           onReplace={setReplacement}
           onSaved={async () => {
@@ -315,12 +318,14 @@ export default function ExerciseEditorPage() {
 }
 function Editor({
   data,
+  statusVerified,
   initialPractice = false,
   onReplace,
   onSaved,
   returnTo,
 }: {
   data: ExerciseReview;
+  statusVerified: boolean;
   initialPractice?: boolean;
   onReplace: (file: File) => void;
   onSaved: () => Promise<ExerciseReview>;
@@ -365,7 +370,7 @@ function Editor({
   const staleVersion =
     versionConflict ||
     (data.updatedAt ?? data.assignmentUpdatedAt) !== baseVersion;
-  const writeBlocked = syncError || staleVersion;
+  const writeBlocked = !statusVerified || syncError || staleVersion;
   const hasSource = Boolean(
     data.sourceUrl || data.pages.some((p) => p.method !== "manual"),
   );
@@ -509,7 +514,21 @@ function Editor({
           "The latest assignment version is unavailable. Reload before publishing.",
         );
 
-      await assignmentsApi.open(data.assignmentId, currentAssignmentVersion!);
+      const published = await assignmentsApi.open(
+        data.assignmentId,
+        currentAssignmentVersion!,
+      );
+      cache.setQueryData<ExerciseReview>(
+        ["exercise-review", data.assignmentId],
+        (current) =>
+          current
+            ? {
+                ...current,
+                assignmentStatus: published.status,
+                assignmentUpdatedAt: published.updatedAt,
+              }
+            : current,
+      );
       setDirty(false);
       setConfirmPublish(false);
       // Publishing is committed. A failed background refresh must not report it as failed.
@@ -797,7 +816,7 @@ function Editor({
             </Button>
           )}
 
-          {!readOnly && !preview && (
+          {statusVerified && !readOnly && !preview && (
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-xs font-bold text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors">
               <Upload size={14} /> Replace Word/PDF
               <input
@@ -830,7 +849,7 @@ function Editor({
           >
             {preview ? "Back to editor" : "Preview"}
           </Button>
-          {!readOnly && !preview && (
+          {statusVerified && !readOnly && !preview && (
             <Button
               icon={Save}
               variant="secondary"
@@ -841,7 +860,8 @@ function Editor({
               {isPublished ? "Save changes" : "Save draft"}
             </Button>
           )}
-          {!preview &&
+          {statusVerified &&
+            !preview &&
             (data.assignmentStatus === "Draft" && !hasSubmissions ? (
               <Button
                 type="button"

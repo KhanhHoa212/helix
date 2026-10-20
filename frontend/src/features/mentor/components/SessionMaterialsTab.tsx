@@ -183,6 +183,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
               size="sm"
               variant="outline"
               icon={FolderPlus}
+              className="hover:bg-slate-100"
               onClick={() => setLibraryOpen(true)}
             >
               From library
@@ -208,28 +209,9 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
           <p className="text-sm font-bold text-ink">
             No materials attached yet
           </p>
-          <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
+          <p className="text-pretty text-xs text-ink-muted mt-1 max-w-sm mx-auto">
             Attach class materials or handouts for students in this session.
           </p>
-          {isSessionMentor && (
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <Button
-                size="sm"
-                variant="outline"
-                icon={FolderPlus}
-                onClick={() => setLibraryOpen(true)}
-              >
-                From library
-              </Button>
-              <Button
-                size="sm"
-                icon={Plus}
-                onClick={() => setShowAttachModal(true)}
-              >
-                Attach material
-              </Button>
-            </div>
-          )}
         </div>
       ) : (
         <MaterialTable

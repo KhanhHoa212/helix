@@ -8,12 +8,15 @@ import {
 import { Toaster } from "sonner";
 
 export default function AppToaster() {
+  // The app header is 53px including its border. Keep a clear gap below it,
+  // including on notched mobile screens, without changing queue/expiry behavior.
+  const top = "calc(72px + env(safe-area-inset-top, 0px))";
   return (
     <Toaster
       className="app-toaster"
       position="top-right"
-      offset={{ top: 16, right: 24 }}
-      mobileOffset={{ top: 12, right: 12, left: 12 }}
+      offset={{ top, right: 24 }}
+      mobileOffset={{ top, right: 12, left: 12 }}
       expand
       visibleToasts={3}
       gap={8}

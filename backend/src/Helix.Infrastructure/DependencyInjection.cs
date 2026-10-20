@@ -137,6 +137,7 @@ public static class DependencyInjection
         services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
         services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
         services.AddScoped<IAssetReconciliationService, AssetReconciliationService>();
+        services.AddSingleton<IExerciseImportQueueNotifier, ExerciseImportQueueNotifier>();
         services.AddHostedService<ExerciseImportWorker>();
         services.AddHostedService<ExerciseTemplateImportWorker>();
         services.AddHostedService<AssignmentFileDeletionWorker>();

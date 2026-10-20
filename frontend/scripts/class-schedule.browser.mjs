@@ -117,7 +117,7 @@ async function open(mode) {
   await page.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
-      body: "export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: "export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
     }),
   );
   await page.route("**/api/**", async (route) => {

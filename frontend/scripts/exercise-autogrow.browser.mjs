@@ -167,11 +167,11 @@ try {
       exact: true,
     });
     const prompt = editor.getByRole("textbox", {
-      name: "Question",
+      name: "Question prompt / stem *",
       exact: true,
     });
     const option = editor.getByRole("textbox", {
-      name: "Option text 1",
+      name: "Option A text",
       exact: true,
     });
     await option.waitFor();
@@ -253,11 +253,9 @@ try {
       ),
       false,
     );
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
     await page
-      .getByRole("button", { name: "Save questions", exact: true })
-      .click();
-    await page
-      .getByText("Questions saved. Publish from Assignments when ready.", {
+      .getByText("Draft saved successfully.", {
         exact: true,
       })
       .first()

@@ -27,12 +27,12 @@ public class GetHopeSchoolProgramsQueryHandler(
             throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view programs.");
         }
 
-        long? submittedById = actor.Role == UserRole.HopeSchoolRepresentative ? actor.Id : null;
-
-        var countQuery = BuildCountQuery(context, submittedById, request);
+        // All Hope School accounts share one dataset: enrollment counts cover students
+        // imported through every Hope School batch, not only the actor's submissions.
+        var countQuery = BuildCountQuery(context, request);
         var totalCount = await countQuery.CountAsync(cancellationToken);
 
-        var pagedQuery = BuildPagedProgramsQuery(context, submittedById, request);
+        var pagedQuery = BuildPagedProgramsQuery(context, request);
         var items = await pagedQuery.ToListAsync(cancellationToken);
 
         return new PagedResponse<HopeSchoolProgramDto>
@@ -46,20 +46,18 @@ public class GetHopeSchoolProgramsQueryHandler(
 
     public static IQueryable<long> BuildCountQuery(
         IApplicationDbContext context,
-        long? submittedById,
         GetHopeSchoolProgramsQuery request)
     {
-        return BuildFilteredProgramsQuery(context, submittedById, request)
+        return BuildFilteredProgramsQuery(context, request)
             .Select(p => p.Id);
     }
 
     public static IQueryable<HopeSchoolProgramDto> BuildPagedProgramsQuery(
         IApplicationDbContext context,
-        long? submittedById,
         GetHopeSchoolProgramsQuery request)
     {
-        var studentIdQuery = GetHopeSchoolStudentIdsQuery(context, submittedById);
-        var query = BuildFilteredProgramsQuery(context, submittedById, request);
+        var studentIdQuery = GetHopeSchoolStudentIdsQuery(context);
+        var query = BuildFilteredProgramsQuery(context, request);
 
         // Consolidate DISTINCT COUNT and collection aggregations into a single projected expression
         var queryWithCounts = query.Select(p => new
@@ -142,30 +140,20 @@ public class GetHopeSchoolProgramsQueryHandler(
     }
 
     private static IQueryable<long> GetHopeSchoolStudentIdsQuery(
-        IApplicationDbContext context,
-        long? submittedById)
+        IApplicationDbContext context)
     {
-        var hopeSchoolStudentIds = context.ImportBatchRows.AsNoTracking()
+        return context.ImportBatchRows.AsNoTracking()
             .Where(r => r.CreatedUserId != null
-                && r.ImportBatch.Status == ImportBatchStatus.Approved);
-
-        if (submittedById.HasValue)
-        {
-            hopeSchoolStudentIds = hopeSchoolStudentIds
-                .Where(r => r.ImportBatch.SubmittedById == submittedById.Value);
-        }
-
-        return hopeSchoolStudentIds
+                && r.ImportBatch.Status == ImportBatchStatus.Approved)
             .Select(r => r.CreatedUserId!.Value)
             .Distinct();
     }
 
     private static IQueryable<Helix.Domain.Entities.Program> BuildFilteredProgramsQuery(
         IApplicationDbContext context,
-        long? submittedById,
         GetHopeSchoolProgramsQuery request)
     {
-        var studentIdQuery = GetHopeSchoolStudentIdsQuery(context, submittedById);
+        var studentIdQuery = GetHopeSchoolStudentIdsQuery(context);
         var query = context.Programs.AsNoTracking();
 
         // Status filter

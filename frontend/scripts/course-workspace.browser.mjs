@@ -572,7 +572,7 @@ try {
   courses.clear();
   for (let id = 101; id <= 121; id++)
     courses.set(id, makeCourse(id, "Course " + id));
-  const last = await open("/coordinator/courses/101?page=2");
+  const last = await open("/coordinator/courses/101?page=2&pageSize=20");
   await inspector(last).waitFor();
   await inspector(last)
     .getByRole("button", { name: "Actions for Course 101" })

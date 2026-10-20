@@ -11,7 +11,7 @@ public class OutboxEmailJobConfiguration : IEntityTypeConfiguration<OutboxEmailJ
     {
         builder.ToTable("outbox_email_jobs", table =>
         {
-            table.HasCheckConstraint("ck_outbox_email_jobs_status", "status IN ('pending', 'sent', 'failed')");
+            table.HasCheckConstraint("ck_outbox_email_jobs_status", "status IN ('pending', 'processing', 'sent', 'failed')");
         });
 
         builder.HasKey(job => job.Id);
@@ -25,6 +25,8 @@ public class OutboxEmailJobConfiguration : IEntityTypeConfiguration<OutboxEmailJ
         builder.Property(job => job.RetryCount).HasColumnName("retry_count").HasDefaultValue(0);
         builder.Property(job => job.LastError).HasColumnName("last_error").HasMaxLength(1000);
         builder.Property(job => job.SentAt).HasColumnName("sent_at");
+        builder.Property(job => job.ClaimedAt).HasColumnName("claimed_at");
+        builder.Property(job => job.ClaimedBy).HasColumnName("claimed_by").HasMaxLength(128);
         builder.Property(job => job.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
         builder.Property(job => job.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP").IsConcurrencyToken();
 

@@ -82,9 +82,6 @@ const MyClassesPage = lazy(
 const TeachingWorkspacePage = lazy(
   () => import("@/features/mentor/pages/TeachingWorkspacePage"),
 );
-const ExerciseLibraryPage = lazy(
-  () => import("@/features/mentor/pages/ExerciseLibraryPage"),
-);
 const SessionDetailPage = lazy(
   () => import("@/features/mentor/pages/SessionDetailPage"),
 );
@@ -567,8 +564,8 @@ function AppRoutes() {
       <Route
         path="/mentor/exercise-library"
         element={
-          <Guarded allow={roles.mentor} view="mentor-exercise-library">
-            <ExerciseLibraryPage />
+          <Guarded allow={roles.mentor} view="mentor-assignments">
+            <Navigate to="/mentor/assignments" replace />
           </Guarded>
         }
       />

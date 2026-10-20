@@ -16,14 +16,16 @@ public static partial class WordExerciseParser
     private static partial Regex OptionStart();
     [GeneratedRegex(@"^(?:Giải\s*Thích|Lời\s*giải|Tạm\s*Dịch|Explanation)(?:\s*[:：]|\s*$|\s+Bài\b)", RegexOptions.IgnoreCase)]
     private static partial Regex TeacherText();
-    [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*(?:[:：]|\bis\b|\blà\b)\s*([A-H])\s*[.]?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*(?:[:：]|\bis\b|\blà\b)\s*([A-H](?:\s*(?:[,;&+]|\band\b|\bvà\b)\s*[A-H])*)\s*[.]?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex ExplicitAnswer();
     [GeneratedRegex(@"^(?:Đáp\s*án(?:\s*đúng)?|(?:Correct\s+)?Answer)\s*(?:[:：]|\bis\b|\blà\b)", RegexOptions.IgnoreCase)]
     private static partial Regex AnswerLine();
     [GeneratedRegex(@"^(?:ANSWER\s*KEY|ANSWERS|KEY|ĐÁP\s*ÁN)\s*[:：]?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex KeyHeading();
-    [GeneratedRegex(@"(\d{1,3})\s*[.):\-]\s*([A-H])\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(\d{1,3})\s*[.):\-]\s*([A-H](?:\s*(?:[,;&+]|\band\b|\bvà\b)\s*[A-H])*)\b", RegexOptions.IgnoreCase)]
     private static partial Regex KeyPair();
+    [GeneratedRegex(@"[,;&+]|\band\b|\bvà\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AnswerSeparator();
     [GeneratedRegex(@"<answer-mark>(.*?)</answer-mark>")]
     private static partial Regex Highlight();
     [GeneratedRegex(@"^\s*([A-H])[.)](?:\s|$)")]
@@ -89,12 +91,23 @@ public static partial class WordExerciseParser
     {
         var questions = new List<ExerciseQuestionDto>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var candidates = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var explicitAnswers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var cyanAnswers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var evidence = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var invalid = new HashSet<string>(StringComparer.Ordinal);
-        void Candidate(string n, string key, string reason)
+        void AddExplicit(string n, string keys, string reason)
         {
-            if (!candidates.TryGetValue(n, out var values)) candidates[n] = values = [];
+            var values = AnswerSeparator().Split(keys).Select(key => key.Trim().ToUpperInvariant())
+                .ToHashSet(StringComparer.Ordinal);
+            if (explicitAnswers.TryGetValue(n, out var previous) && !previous.SetEquals(values))
+                invalid.Add(n); // Separate, disagreeing keys are not a multi-answer question.
+            else explicitAnswers[n] = values;
+            if (!evidence.TryGetValue(n, out var notes)) evidence[n] = notes = [];
+            if (notes.Count < 20) notes.Add(reason);
+        }
+        void AddCyan(string n, string key, string reason)
+        {
+            if (!cyanAnswers.TryGetValue(n, out var values)) cyanAnswers[n] = values = [];
             values.Add(key.ToUpperInvariant());
             if (!evidence.TryGetValue(n, out var notes)) evidence[n] = notes = [];
             if (notes.Count < 20) notes.Add(reason);
@@ -146,7 +159,7 @@ public static partial class WordExerciseParser
                     (prompt.Count > 0 ? "\n" + string.Join("\n", prompt) : " Choose the best answer."),
                     string.Join("\n", context), options, [], 1, section.Number, false));
                 foreach (var key in FullyHighlightedOptions(studentLines))
-                    Candidate(number, key, "Entire choice highlighted cyan: " + key);
+                    AddCyan(number, key, "Entire choice highlighted cyan: " + key);
                 body.Clear();
                 studentLines.Clear();
             }
@@ -161,7 +174,11 @@ public static partial class WordExerciseParser
                     var pairs = KeyPair().Matches(semantic);
                     if (pairs.Count == 0 || !KeyPair().Replace(semantic, "").All(c => char.IsWhiteSpace(c) || c is ',' or ';' or '|'))
                         throw new InvalidDataException("Answer key must contain only numbered key pairs, for example 1. B; 2. A.");
-                    foreach (Match pair in pairs) Candidate(pair.Groups[1].Value, pair.Groups[2].Value, "Bảng đáp án: " + pair.Value);
+                    foreach (Match pair in pairs)
+                    {
+                        var qNum = pair.Groups[1].Value;
+                        AddExplicit(qNum, pair.Groups[2].Value, "Bảng đáp án: " + pair.Value);
+                    }
                     continue;
                 }
                 var match = QuestionStart().Match(plain);
@@ -179,7 +196,10 @@ public static partial class WordExerciseParser
                 {
                     if (number is null) throw new InvalidDataException("Answer has no question.");
                     var answer = ExplicitAnswer().Match(semantic);
-                    if (answer.Success) Candidate(number, answer.Groups[1].Value, "Dòng đáp án: " + semantic);
+                    if (answer.Success)
+                    {
+                        AddExplicit(number, answer.Groups[1].Value, "Dòng đáp án: " + semantic);
+                    }
                     else invalid.Add(number);
                     // An explicit answer terminates student content; subsequent prose stays private.
                     explanation = true;
@@ -198,10 +218,10 @@ public static partial class WordExerciseParser
                         var markedText = marked.Groups[1].Value.Replace("<u>", "").Replace("</u>", "");
                         // A whole highlighted row may cover several choices; never silently take the first.
                         foreach (Match label in OptionStart().Matches(markedText))
-                            Candidate(number, label.Groups[1].Value, "Nhãn lựa chọn tô cyan: " + label.Groups[1].Value);
+                            AddCyan(number, label.Groups[1].Value, "Nhãn lựa chọn tô cyan: " + label.Groups[1].Value);
                         // Some Word runs end immediately after the label, before its following space.
                         if (markedText.Trim().Length == 2 && HighlightLabel().Match(markedText) is { Success: true } shortLabel)
-                            Candidate(number, shortLabel.Groups[1].Value, "Nhãn lựa chọn tô cyan: " + shortLabel.Groups[1].Value);
+                            AddCyan(number, shortLabel.Groups[1].Value, "Nhãn lựa chọn tô cyan: " + shortLabel.Groups[1].Value);
                     }
                 }
             }
@@ -209,17 +229,52 @@ public static partial class WordExerciseParser
         }
         if (questions.Count is < 1 or > ExerciseRules.MaxQuestions)
             throw new InvalidDataException("Word import requires 1–200 explicitly numbered multiple-choice questions.");
-        if (candidates.Keys.Any(n => !seen.Contains(n))) throw new InvalidDataException("Answer key refers to a missing question.");
+        if (explicitAnswers.Keys.Concat(cyanAnswers.Keys).Any(n => !seen.Contains(n))) throw new InvalidDataException("Answer key refers to a missing question.");
         for (var i = 0; i < questions.Count; i++)
         {
             var q = questions[i];
             var n = q.Id[1..];
-            candidates.TryGetValue(n, out var values);
-            var valid = !invalid.Contains(n) && values?.Count == 1 && q.Options.Any(o => values.Contains(o.Id));
+            explicitAnswers.TryGetValue(n, out var exp);
+            cyanAnswers.TryGetValue(n, out var cyan);
+
+            HashSet<string>? chosen = null;
+            var hasConflict = false;
+
+            if (exp is not null && exp.Count > 0)
+            {
+                if (cyan is not null && cyan.Count > 0 && !exp.SetEquals(cyan))
+                {
+                    hasConflict = true;
+                }
+                else
+                {
+                    chosen = exp;
+                }
+            }
+            else if (cyan is not null && cyan.Count > 0)
+            {
+                if (cyan.Count > 1)
+                {
+                    hasConflict = true;
+                }
+                else
+                {
+                    chosen = cyan;
+                }
+            }
+
+            var valid = !invalid.Contains(n) && !hasConflict && chosen is not null && chosen.Count >= 1 && chosen.All(val => q.Options.Any(o => o.Id == val));
             var note = evidence.TryGetValue(n, out var notes) ? string.Join("; ", notes.Distinct()) : "Không tìm thấy dấu hiệu đáp án được hỗ trợ.";
-            if (invalid.Contains(n) || values?.Count > 1 || (values?.Count == 1 && !valid))
+            if (invalid.Contains(n) || hasConflict || chosen is null || !valid)
                 note = "CẢNH BÁO: đáp án mâu thuẫn/không hợp lệ. Giáo viên phải xác nhận lại. " + note;
-            questions[i] = q with { AcceptedAnswers = valid ? values!.ToArray() : [], SourceAnswerEvidence = note };
+
+            var kind = (chosen?.Count ?? 0) > 1 ? "MultipleChoice" : "SingleChoice";
+            questions[i] = q with
+            {
+                Kind = kind,
+                AcceptedAnswers = valid ? chosen!.OrderBy(v => v).ToArray() : [],
+                SourceAnswerEvidence = note
+            };
         }
         return new(questions, [], "");
     }

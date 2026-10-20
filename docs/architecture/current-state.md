@@ -7,6 +7,9 @@
 > Student import approval sections were updated on **2026-09-29**. See the
 > [workflow contract](../development/student-import-approval.md) for its exact scope.
 
+> Background-worker claims, enrollment/notification endpoints, and the shared Hope
+> School dataset were updated on **2026-10-18**.
+
 ## Repository map
 
 ```text
@@ -60,9 +63,9 @@ PostgreSQL and external services
 
 | Feature | Current server capability |
 |---|---|
-| Auth | Credential login, Google login, refresh rotation, logout |
+| Auth | Credential login, Google login, refresh rotation, logout; failed-login lockout and reset/activation tokens |
 | Users | Paged list/detail, create, edit, role and status changes |
-| Student imports | Representative `.xlsx` preview/submit/history; Coordinator/Admin approve or reject whole batches; approval creates pending Student accounts |
+| Student imports | Shared representative `.xlsx` preview/submit/history/cancel; Coordinator/Admin approve or reject whole batches; approval creates pending Student accounts and queues activation email in the outbox |
 | Audit | Admin-only paged audit-log query; writes through `AuditBehavior` |
 | Programs | Paged list/detail, create, update, archive |
 | Courses | Paged list/detail, create, update, archive |
@@ -76,25 +79,32 @@ PostgreSQL and external services
 | Grades | Grade/revise, return, history |
 | Student profile | Get/update current student's learning profile |
 | Lookups/skills | Learning profile options and skill-area list |
-| Enrollments | Placeholder `GET` returning a text message |
-| Notifications | Placeholder `GET` returning a text message |
+| Enrollments | Paged class enrollments, transfer targets, transfer; capacity-checked batch enrollment from approved import batches |
+| Notifications | Paged list with category/read filters, unread count, mark read/all read; SignalR realtime push |
+| Hope School | Dashboard summary, student tracking, and program views for representatives |
+
+Additional modules landed after the 2026-09-17 verification (exercises, assessments
+and placement, coordinator dashboard, and material library); their own feature
+documentation is authoritative for those contracts.
 
 Password reset/activation, failed-login lockout, and Admin direct `.xlsx` import are
-also implemented. CSV import, official enrollment approval, placement tests, AI
-matching/grading, risk snapshots, class health, and reporting remain separate work.
+also implemented. CSV import, AI matching/grading, risk snapshots, class health, and
+reporting remain separate work.
 
 ## Database model
 
-The current EF model contains 22 mapped tables:
+The current EF model contains 40 mapped tables:
 
 | Group | Tables |
 |---|---|
 | Identity | `users`, `learning_profiles`, `refresh_tokens` |
-| Academic | `programs`, `courses`, `classes`, `sessions` |
+| Academic | `programs`, `courses`, `classes`, `sessions`, `course_attendance_policies` |
 | Enrollment | `enrollments`, `attendance_records` |
-| Learning content | `skill_areas`, `materials`, `session_materials` |
-| Assessment | `assignments`, `assignment_attachments`, `submissions`, `submission_files`, `grades`, `grade_comments` |
-| Operations | `notifications`, `audit_logs` |
+| Learning content | `skill_areas`, `materials`, `material_folders`, `session_materials`, `class_materials` |
+| Exercises | `assignment_exercises`, `exercise_templates`, `exercise_response_drafts` |
+| Assignments & grading | `assignments`, `assignment_attachments`, `submissions`, `submission_files`, `grades`, `grade_comments` |
+| Assessments & placement | `question_banks`, `questions`, `question_options`, `assessments`, `assessment_questions`, `assessment_attempts`, `attempt_answers`, `assessment_results` |
+| Operations | `notifications`, `audit_logs`, `outbox_email_jobs`, `assignment_file_deletions`, `asset_operation_logs`, `bulk_import_requests` |
 | Student intake | `import_batches`, `import_batch_rows` |
 
 Important implemented constraints:
@@ -112,6 +122,11 @@ Important implemented constraints:
 - import batches have submitter/request-key uniqueness and optimistic review
   concurrency; pending email reservations are unique across batches. Approval saves
   accounts, row links, reservation releases, and the decision atomically.
+- Outbox email delivery and assignment-file deletion use claim-based leases
+  (`outbox_email_jobs.claimed_at`/`claimed_by` with `FOR UPDATE SKIP LOCKED`;
+  `assignment_file_deletions.retry_at` as a visibility timeout). The outbox lease is
+  heartbeated while a slow SMTP send is in flight. Workers are safe to run on multiple
+  API instances, and outbox delivery is at-least-once.
 
 Model exceptions that older documentation described incorrectly:
 
@@ -158,9 +173,12 @@ Frontend behavior and conventions:
 - Routes currently live in `App.tsx`, not a separate `routes.tsx`.
 - The shared Axios singleton is `shared/api/client.ts`, not `axiosInstance.ts`.
 - Access tokens remain in memory; refresh tokens are cookie-managed. One refresh promise
-  prevents parallel refresh storms and each failed request is retried once.
+  per tab plus a single retry reduces parallel refresh storms. The API treats an
+  immediate replay of a just-rotated token as a benign multi-tab race, and refresh
+  failure no longer clears the shared cookie so a winning tab keeps its session.
 - `useApiResource` is a common query wrapper. Both direct async calls with explicit
-  query invalidation and TanStack `useMutation` are used (including import workflows).
+  query invalidation and TanStack `useMutation` are used (for example in coordinator
+  assessments, placement, and learning-profile screens).
 - Forms include controlled state; React Hook Form, Zod, and resolvers are installed.
 - Tailwind classes are primary. `index.css` defines tokens/base rules; limited inline
   styles are used for runtime values.
@@ -170,13 +188,15 @@ Frontend behavior and conventions:
 
 Live API-backed areas include authentication, admin users/audit, coordinator academic
 structure and sessions, mentor teaching workflows, and student learning-profile,
-session, assignment/submission, and grade workflows. Representative student import
-and Coordinator/Admin batch review are also backed by real API endpoints.
+session, assignment/submission, and grade workflows. Representative student import,
+batch review/cancel, batch class enrollment, notifications (REST + SignalR), and the
+Hope School dashboard and program/student-tracking views are also backed by real API
+endpoints.
 
 The UI intentionally renders unavailable states for capabilities without server support,
-including enrollment management, notifications, profile editing, system
-configuration, student enrolled-course view, AI practice, assessments, payments, and
-meeting workspace. These states must not be replaced with mock success data.
+including profile editing, system configuration, student enrolled-course view,
+payments, and meeting workspace. These states must not be replaced with mock success
+data.
 
 ## Known requirement gaps
 

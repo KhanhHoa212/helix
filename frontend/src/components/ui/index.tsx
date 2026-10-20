@@ -1012,19 +1012,23 @@ export function UploadZone({
   description = "Or choose a file from your device",
   accept = ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.mp4,.png,.jpg,.jpeg",
   maxSizeMb = 10,
+  disabled = false,
+  className,
   onChange,
 }: {
   title?: string;
   description?: string;
   accept?: string;
   maxSizeMb?: number;
+  disabled?: boolean;
+  className?: string;
   onChange?: (file: File | null) => void;
 }) {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<File | null>(null);
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  const [isDragging, setIsDragging] = useState(false);
+
+  const processFile = (file: File) => {
     const extensions = accept
       .split(",")
       .map((value) => value.trim().toLowerCase())
@@ -1036,44 +1040,93 @@ export function UploadZone({
       setError("Choose a file that is not empty.");
       setSelected(null);
       onChange?.(null);
-      event.target.value = "";
       return;
     }
     if (extensions.length && !extensions.includes(extension)) {
       setError(`Choose one of these file types: ${extensions.join(", ")}.`);
       setSelected(null);
       onChange?.(null);
-      event.target.value = "";
       return;
     }
     if (file.size > maxSizeMb * 1024 * 1024) {
       setError(`File must be ${maxSizeMb} MB or smaller.`);
       setSelected(null);
       onChange?.(null);
-      event.target.value = "";
       return;
     }
     setError("");
     setSelected(file);
     onChange?.(file);
   };
+
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    processFile(file);
+    event.target.value = "";
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!disabled) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (disabled) return;
+    const file = e.dataTransfer.files?.[0];
+    if (file) processFile(file);
+  };
+
   return (
-    <label className="flex min-h-[190px] cursor-pointer flex-col items-center justify-center gap-[7px] rounded-sm border border-dashed border-[#aebdc5] bg-surface-muted p-7 text-center text-brand-700 hover:border-brand-600 hover:bg-brand-50">
-      <UploadCloud size={28} />
-      <strong className="text-ink">{title}</strong>
-      <span className="text-ink-subtle">{description}</span>
-      <small className="text-ink-subtle">
+    <label
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={cn(
+        "relative flex min-h-[190px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-6 text-center transition-all duration-150",
+        isDragging
+          ? "border-brand-600 bg-brand-50/80 scale-[1.01]"
+          : "border-brand-200/90 bg-surface-muted/60 hover:border-brand-500 hover:bg-brand-50/40",
+        disabled && "opacity-50 cursor-not-allowed",
+        "focus-within:ring-2 focus-within:ring-brand-600 focus-within:ring-offset-2",
+        className,
+      )}
+    >
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-100/70 text-brand-700 mb-1 transition-transform">
+        <UploadCloud size={24} />
+      </div>
+      <strong className="text-sm font-bold text-ink">{title}</strong>
+      <span className="text-xs text-ink-muted">{description}</span>
+      <small className="text-[11px] text-ink-subtle">
         Supported formats: {accept} · Max {maxSizeMb} MB
       </small>
       <input
         className="pointer-events-none absolute opacity-0"
         type="file"
         accept={accept}
+        disabled={disabled}
         onChange={handleChange}
       />
-      {selected ? <small role="status">Selected: {selected.name}</small> : null}
+      {selected ? (
+        <div
+          className="mt-1 inline-flex max-w-full items-center gap-1.5 break-all rounded-lg bg-brand-100/70 px-2.5 py-1 text-xs font-semibold text-brand-900"
+          role="status"
+        >
+          Selected: {selected.name}
+        </div>
+      ) : null}
       {error ? (
-        <small className="text-[var(--red-700)]" role="alert">
+        <small className="text-xs font-medium text-red-700" role="alert">
           {error}
         </small>
       ) : null}

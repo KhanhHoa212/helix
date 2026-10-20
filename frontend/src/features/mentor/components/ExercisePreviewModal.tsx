@@ -1,11 +1,16 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { X, Eye, BookOpen, AlertCircle, Sparkles } from "lucide-react";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
+import SourceCropPreview from "@/components/common/SourceCropPreview";
+import { Modal } from "@/components/ui";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import { normalizeApiError } from "@/shared/api/apiError";
-import type { QuestionKind, ExerciseQuestion } from "@/features/exercises/types";
+import type {
+  QuestionKind,
+  ExerciseQuestion,
+} from "@/features/exercises/types";
 
 interface ExercisePreviewModalProps {
   assignmentId: number;
@@ -29,17 +34,6 @@ export function ExercisePreviewModal({
     setAnswers({});
   }
 
-  // Handle ESC key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
   const {
     data: review,
     isLoading,
@@ -57,11 +51,13 @@ export function ExercisePreviewModal({
   const questions: ExerciseQuestion[] = review?.draft?.questions || [];
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="preview-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+    <Modal
+      open
+      title={title || "Exercise Preview"}
+      onClose={onClose}
+      size="lg"
+      hideHeader
+      contentClassName="p-0"
     >
       <div className="relative flex flex-col w-full max-w-4xl max-h-[90vh] rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Modal Header */}
@@ -105,7 +101,8 @@ export function ExercisePreviewModal({
           <Sparkles className="h-4 w-4 text-brand-600 shrink-0" />
           <span>
             This simulates the student test-taking interface. Mentors can test
-            selecting choices and entering answers without submitting real grades.
+            selecting choices and entering answers without submitting real
+            grades.
           </span>
         </div>
 
@@ -135,12 +132,26 @@ export function ExercisePreviewModal({
                 const qKind = (q.kind || "SingleChoice") as QuestionKind;
                 const isFillBlank = qKind === "FillBlank";
                 const isEssay = qKind === "Essay";
+                const isMultipleChoice = qKind === "MultipleChoice";
 
                 return (
                   <div
                     key={q.id || idx}
                     className="p-5 rounded-xl border border-line bg-surface shadow-2xs hover:border-brand-200 transition-colors"
                   >
+                    {q.image &&
+                      review?.pages.find(
+                        (page) => page.number === q.image?.page,
+                      )?.imageUrl && (
+                        <SourceCropPreview
+                          src={
+                            review.pages.find(
+                              (page) => page.number === q.image?.page,
+                            )!.imageUrl
+                          }
+                          {...q.image}
+                        />
+                      )}
                     <AnswerQuestion
                       id={q.id || String(idx)}
                       number={idx + 1}
@@ -150,16 +161,13 @@ export function ExercisePreviewModal({
                       options={q.options || []}
                       multiline={isEssay}
                       fillBlank={isFillBlank}
+                      multipleChoice={isMultipleChoice}
                       value={answers[q.id || String(idx)] || ""}
                       onChange={(val) =>
                         setAnswers((prev) => ({
                           ...prev,
                           [q.id || String(idx)]: val,
                         }))
-                      }
-                      imageUrl={
-                        review?.pages?.find((p) => p.number === q.sourcePage)
-                          ?.imageUrl
                       }
                     />
 
@@ -195,6 +203,6 @@ export function ExercisePreviewModal({
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

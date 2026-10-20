@@ -10,6 +10,15 @@ export function editQuestion(
 ): ExerciseQuestion {
   return { ...question, ...changes };
 }
+export function nextChoiceOptionId(
+  options: readonly { id: string }[],
+): string | null {
+  return (
+    Array.from("ABCDEFGH").find(
+      (id) => !options.some((option) => option.id === id),
+    ) ?? null
+  );
+}
 export function answerPayload(
   values: Record<string, string>,
 ): ExerciseAnswer[] {

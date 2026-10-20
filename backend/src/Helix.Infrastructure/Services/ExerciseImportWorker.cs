@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace Helix.Infrastructure.Services;
 
 public class ExerciseImportWorker(IServiceScopeFactory scopes,
+    IExerciseImportQueueNotifier notifier,
     ILogger<ExerciseImportWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -21,7 +22,7 @@ public class ExerciseImportWorker(IServiceScopeFactory scopes,
             try { await ProcessNextAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception) { logger.LogError(exception, "Exercise import worker iteration failed."); }
-            try { await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken); }
+            try { await notifier.WaitForNotificationAsync(TimeSpan.FromSeconds(5), stoppingToken); }
             catch (OperationCanceledException) { break; }
         }
     }

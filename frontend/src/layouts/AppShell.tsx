@@ -225,18 +225,10 @@ const navByRole: Record<PortalKey, NavItem[]> = {
       ],
     },
     {
-      to: "/mentor/exercise-library",
+      to: "/mentor/materials",
       label: "Curriculum",
       icon: BookOpen,
       children: [
-        {
-          to: "/mentor/exercise-library",
-          label: "Exercise Library",
-          icon: BookOpen,
-          description: "Question bank with CEFR levels & multi-skill tasks",
-          tags: ["Reading", "Writing", "Listening", "Speaking"],
-          accent: "indigo",
-        },
         {
           to: "/mentor/materials",
           label: "Class Materials",

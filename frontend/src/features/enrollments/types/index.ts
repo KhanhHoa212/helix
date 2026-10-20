@@ -61,8 +61,21 @@ export interface BatchEnrollmentResult {
 }
 
 export interface EnrollBatchRequest {
+  expectedPreviewVersion?: string;
   classId: number;
   studentUserIds?: number[];
+}
+
+export interface BatchEnrollmentPreview {
+  className: string;
+  candidateCount: number;
+  alreadyEnrolledCount: number;
+  toEnrollCount: number;
+  activeCount: number;
+  capacity: number;
+  canEnroll: boolean;
+  blockedReason: string | null;
+  version: string;
 }
 
 export interface GetEnrollmentsParams {

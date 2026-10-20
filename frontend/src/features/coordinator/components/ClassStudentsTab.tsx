@@ -24,6 +24,7 @@ import type {
   EnrollmentStatus,
 } from "@/features/enrollments/types";
 import type { ClassDetail } from "@/features/coordinator/types";
+import { getClassWorkspaceState } from "@/features/coordinator/utils/classWorkspaceState";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 
@@ -41,6 +42,7 @@ export default function ClassStudentsTab({
   >("Active");
   const [transferRow, setTransferRow] = useState<ClassEnrollment | null>(null);
   const classTransferBlock = classTransferUnavailableReason(classDetail);
+  const closed = getClassWorkspaceState(classDetail).closed;
 
   const resource = useApiResource(
     (signal) =>
@@ -90,20 +92,22 @@ export default function ClassStudentsTab({
           <div>
             <h3 className="text-base font-bold text-ink">Class roster</h3>
             <p className="text-sm text-ink-muted">
-              {classDetail.activeEnrollmentsCount} active student
+              {classDetail.activeEnrollmentsCount} student
               {classDetail.activeEnrollmentsCount === 1 ? "" : "s"} enrolled out
               of {classDetail.capacity} capacity (
               {classDetail.capacity - classDetail.activeEnrollmentsCount} seats
               remaining)
             </p>
           </div>
-          <Link
-            to="/coordinator/import-reviews"
-            className={buttonClassName({ variant: "secondary", size: "sm" })}
-          >
-            <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Enroll from import batch
-          </Link>
+          {!closed && (
+            <Link
+              to={`/coordinator/import-reviews?classId=${classDetail.id}`}
+              className={buttonClassName({ variant: "secondary", size: "sm" })}
+            >
+              <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              Enroll from import batch
+            </Link>
+          )}
         </div>
 
         {/* Progress bar */}

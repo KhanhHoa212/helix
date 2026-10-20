@@ -40,7 +40,9 @@ public class GetMaterialAccessUrlQueryHandler : IRequestHandler<GetMaterialAcces
                 MentorCanAccess = item.Class != null && item.Class.MentorId == actor.Id
                     || item.ClassMaterials.Any(link => link.Class.MentorId == actor.Id)
                     || item.SessionMaterials.Any(link => link.Session.MentorId == actor.Id),
-                StudentCanAccess = item.ClassMaterials.Any(link => link.Class.Enrollments.Any(enrollment =>
+                StudentCanAccess = item.LibraryOwnerId == null && item.Class != null
+                    && item.Class.Enrollments.Any(enrollment => enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)
+                    || item.ClassMaterials.Any(link => link.Class.Enrollments.Any(enrollment =>
                     enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)) || item.SessionMaterials.Any(link =>
                     link.Session.Class.Enrollments.Any(enrollment =>
                         enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active))

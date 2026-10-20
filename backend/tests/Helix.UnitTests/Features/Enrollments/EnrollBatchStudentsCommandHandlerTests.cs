@@ -44,7 +44,8 @@ public class EnrollBatchStudentsCommandHandlerTests
         _course = new Course
         {
             Id = 1,
-            Name = "English Level 1"
+            Name = "English Level 1",
+            Program = new Helix.Domain.Entities.Program { Status = ProgramStatus.Active }
         };
 
         _currentUser.Setup(s => s.UserId).Returns(_coordinator.Id.ToString());

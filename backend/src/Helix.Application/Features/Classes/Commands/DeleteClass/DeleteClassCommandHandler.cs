@@ -1,5 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Classes.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -32,18 +33,7 @@ public class DeleteClassCommandHandler : IRequestHandler<DeleteClassCommand, boo
                 "Chỉ có thể xóa vĩnh viễn lớp học đang ở trạng thái Upcoming hoặc Archived và chưa từng được sử dụng.");
         }
 
-        var hasEnrollmentHistory = await _context.Enrollments
-            .AnyAsync(
-                e => e.ClassId == request.Id || e.TransferredToClassId == request.Id,
-                cancellationToken);
-        var hasSessions = await _context.Sessions
-            .AnyAsync(s => s.ClassId == request.Id, cancellationToken);
-        var hasAssignments = await _context.Assignments
-            .AnyAsync(a => a.ClassId == request.Id, cancellationToken);
-        var hasMaterials = await _context.Materials
-            .AnyAsync(m => m.ClassId == request.Id, cancellationToken);
-
-        if (hasEnrollmentHistory || hasSessions || hasAssignments || hasMaterials)
+        if (!await AcademicDeletionPolicy.DeletableClasses(_context).AnyAsync(c => c.Id == request.Id, cancellationToken))
         {
             throw new ConflictException(
                 "Không thể xóa vĩnh viễn lớp học đã có dữ liệu vận hành hoặc lịch sử học tập. Hãy lưu trữ lớp học thay vì xóa.");

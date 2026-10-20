@@ -7,7 +7,7 @@ namespace Helix.UnitTests.Features.AcademicCore;
 [Trait("Report", "UT-ACAD-06")]
 public class CreateClassCoreTests
 {
-    private static CreateClassCommand Command() => new(2, "  Class  ", 30);
+    private static CreateClassCommand Command() => new(2, "  Class  ", 30, StartDate: new(2026, 10, 1), EndDate: new(2026, 12, 31));
 
     [Fact]
     public async Task Create_WithEligibleCourse_CreatesUpcomingClassWithoutMentorOrSessions()

@@ -2,6 +2,7 @@ import client from "@/shared/api/client";
 import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
   ClassEnrollment,
+  BatchEnrollmentPreview,
   BatchEnrollmentResult,
   EnrollBatchRequest,
   GetEnrollmentsParams,
@@ -12,6 +13,17 @@ import type {
 const root = "/enrollments";
 
 export const enrollmentsApi = {
+  previewBatch: async (
+    batchId: number,
+    classId: number,
+    config: ApiRequestConfig = {},
+  ): Promise<BatchEnrollmentPreview> =>
+    (
+      await client.get<BatchEnrollmentPreview>(
+        `/student-imports/${batchId}/enrollment-preview`,
+        { ...config, params: { classId } },
+      )
+    ).data,
   transferTargets: async (
     params: TransferTargetsParams,
     config: ApiRequestConfig = {},

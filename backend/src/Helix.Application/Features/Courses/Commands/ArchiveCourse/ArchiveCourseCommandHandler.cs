@@ -44,7 +44,8 @@ public class ArchiveCourseCommandHandler : IRequestHandler<ArchiveCourseCommand,
 
         var hasActiveStudents = await _context.Enrollments
             .AnyAsync(
-                e => e.Class.CourseId == request.Id && e.Status == EnrollmentStatus.Active,
+                e => e.Class.CourseId == request.Id && e.Status == EnrollmentStatus.Active
+                    && (e.Class.Status == ClassStatus.Upcoming || e.Class.Status == ClassStatus.InProgress),
                 cancellationToken);
 
         if (hasActiveStudents)

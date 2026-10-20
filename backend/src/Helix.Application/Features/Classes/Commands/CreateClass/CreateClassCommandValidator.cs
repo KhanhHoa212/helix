@@ -30,6 +30,8 @@ public class CreateClassCommandValidator : AbstractValidator<CreateClassCommand>
             RuleFor(x => x.ScheduleSlots).Must(ClassScheduleConfigurationValidator.SummaryFits)
                 .WithMessage("The weekly schedule summary exceeds 255 characters. Use fewer distinct time slots."));
 
+        RuleFor(x => x.StartDate).NotNull().WithMessage("Start date is required.");
+        RuleFor(x => x.EndDate).NotNull().WithMessage("End date is required.");
         RuleFor(x => x)
             .Must(x => !x.StartDate.HasValue || !x.EndDate.HasValue || x.EndDate >= x.StartDate)
             .WithMessage("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.")

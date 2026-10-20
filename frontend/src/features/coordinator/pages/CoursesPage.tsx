@@ -22,6 +22,10 @@ import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDi
 import DuplicateCourseDialog from "@/features/coordinator/components/DuplicateCourseDialog";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import {
+  CoordinatorSelectDropdown,
+  type DropdownOption,
+} from "@/features/coordinator/components/CoordinatorSelectDropdown";
+import {
   Button,
   EmptyState,
   Modal,
@@ -73,6 +77,13 @@ const courseStatuses = [
   { value: "", label: "All courses" },
   { value: "Active", label: "Active" },
   { value: "Archived", label: "Archived" },
+];
+
+const courseLevelOptions: DropdownOption<CourseLevel | "">[] = [
+  { value: "", label: "All levels" },
+  { value: "Beginner", label: "Beginner" },
+  { value: "Elementary", label: "Elementary" },
+  { value: "Intermediate", label: "Intermediate" },
 ];
 
 function positiveId(raw: string | null | undefined) {
@@ -452,67 +463,62 @@ export default function CoursesPage() {
                   />
                 </div>
 
-                <div className="w-full sm:w-auto min-w-[160px]">
-                  <select
-                    className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
-                    aria-label="Filter by program"
-                    disabled={
-                      programResource.loading || Boolean(programResource.error)
-                    }
-                    value={filters.programId || ""}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setFilters((c) => ({
-                        ...c,
-                        programId: v ? Number(v) : undefined,
-                        pageNumber: 1,
-                      }));
-                    }}
-                  >
-                    <option value="">
-                      {programResource.loading
+                <CoordinatorSelectDropdown<string>
+                  ariaLabel="Filter by program"
+                  disabled={
+                    programResource.loading || Boolean(programResource.error)
+                  }
+                  value={filters.programId ? String(filters.programId) : ""}
+                  onChange={(val) => {
+                    setFilters((c) => ({
+                      ...c,
+                      programId: val ? Number(val) : undefined,
+                      pageNumber: 1,
+                    }));
+                  }}
+                  options={[
+                    {
+                      value: "",
+                      label: programResource.loading
                         ? "Loading programs…"
                         : programResource.error
                           ? "Programs unavailable"
-                          : "All programs"}
-                    </option>
-                    {filters.programId &&
-                      !(programResource.data ?? []).some(
-                        (p) => p.id === filters.programId,
-                      ) && (
-                        <option value={filters.programId}>
-                          Program #{filters.programId}
-                        </option>
-                      )}
-                    {(programResource.data ?? []).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                          : "All programs",
+                    },
+                    ...(filters.programId &&
+                    !(programResource.data ?? []).some(
+                      (p) => p.id === filters.programId,
+                    )
+                      ? [
+                          {
+                            value: String(filters.programId),
+                            label: `Program #${filters.programId}`,
+                          },
+                        ]
+                      : []),
+                    ...(programResource.data ?? []).map((p) => ({
+                      value: String(p.id),
+                      label: p.name,
+                    })),
+                  ]}
+                  size="md"
+                  className="w-full sm:w-auto min-w-[160px]"
+                />
 
-                <div className="w-full sm:w-auto min-w-[130px]">
-                  <select
-                    className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
-                    aria-label="Filter by level"
-                    value={filters.level}
-                    onChange={(e) =>
-                      setFilters((c) => ({
-                        ...c,
-                        level: e.target.value as CourseLevel | "",
-                        pageNumber: 1,
-                      }))
-                    }
-                  >
-                    <option value="">All levels</option>
-                    {["Beginner", "Elementary", "Intermediate"].map((l) => (
-                      <option key={l} value={l}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <CoordinatorSelectDropdown<CourseLevel | "">
+                  ariaLabel="Filter by level"
+                  value={filters.level}
+                  onChange={(val) =>
+                    setFilters((c) => ({
+                      ...c,
+                      level: val,
+                      pageNumber: 1,
+                    }))
+                  }
+                  options={courseLevelOptions}
+                  size="md"
+                  className="w-full sm:w-auto min-w-[130px]"
+                />
               </div>
             </div>
 

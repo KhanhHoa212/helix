@@ -93,7 +93,7 @@ export default function ImportBatchListView({
   );
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       {/* ─── Page Header (Standard Coordinator / Portal layout) ─── */}
       <div className="flex flex-wrap items-center justify-between gap-4 px-1">
         <div>
@@ -222,7 +222,7 @@ export default function ImportBatchListView({
                       <div className="min-w-0">
                         <Link
                           className="block truncate font-semibold text-brand-800 transition-colors hover:text-brand-600 hover:underline"
-                          to={`${basePath}/${batch.id}`}
+                          to={`${basePath}/${batch.id}${params.get("classId") ? `?classId=${encodeURIComponent(params.get("classId")!)}` : ""}`}
                           state={{ importListSearch: location.search }}
                         >
                           {batch.fileName || `Student Import #${batch.id}`}
@@ -310,7 +310,7 @@ export default function ImportBatchListView({
                     return (
                       <div className="flex items-center justify-end">
                         <Link
-                          to={`${basePath}/${batch.id}`}
+                          to={`${basePath}/${batch.id}${params.get("classId") ? `?classId=${encodeURIComponent(params.get("classId")!)}` : ""}`}
                           state={{ importListSearch: location.search }}
                           className={cn(
                             "group inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-xs transition-all duration-150 active:scale-[0.98]",

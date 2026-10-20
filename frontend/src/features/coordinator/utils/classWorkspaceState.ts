@@ -22,8 +22,9 @@ export function getClassWorkspaceState(detail: ClassDetail) {
               : null;
   const closed = closedReason !== null;
   const started = detail.hasDeliveryStarted || detail.status === "InProgress";
-  const hasPeriod = Boolean(detail.startDate && detail.endDate);
-  const hasMentor = Boolean(detail.mentor);
+  const hasPeriod =
+    Boolean(detail.startDate && detail.endDate) && detail.periodValid !== false;
+  const hasMentor = Boolean(detail.mentor) && detail.mentorAvailable !== false;
   // Legacy text is not a structured template accepted by Generate Sessions.
   const hasTemplate = Boolean(detail.scheduleSlots?.length);
   const hasSessions = detail.nonCancelledSessionsCount > 0;

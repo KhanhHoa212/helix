@@ -83,6 +83,8 @@ const makeCourse = (
   programId,
   programName: "Program " + programId,
   programStatus,
+  programStartDate: "2026-01-01",
+  programEndDate: "2027-12-31",
   level: "Beginner",
   goal: "Learn to communicate clearly",
   description: "Reusable curriculum description",
@@ -412,6 +414,14 @@ try {
   await page.getByRole("textbox", { name: /^Class name/ }).fill("New class");
   await page
     .getByRole("dialog")
+    .getByLabel(/^Start date/)
+    .fill("2026-11-01");
+  await page
+    .getByRole("dialog")
+    .getByLabel(/^End date/)
+    .fill("2026-12-31");
+  await page
+    .getByRole("dialog")
     .getByRole("button", { name: "Create class", exact: true })
     .click();
   await page.waitForURL(
@@ -498,8 +508,19 @@ try {
     await inspector(lifecycle)
       .getByRole("button", { name: "Edit course", exact: true })
       .count(),
-    0,
+    1,
   );
+  await inspector(lifecycle)
+    .getByRole("button", { name: "Edit course", exact: true })
+    .click();
+  assert.equal(
+    await lifecycle
+      .getByRole("dialog")
+      .getByRole("combobox", { name: /Level/ })
+      .isDisabled(),
+    true,
+  );
+  await lifecycle.getByRole("button", { name: "Cancel", exact: true }).click();
   await inspector(lifecycle)
     .getByRole("button", { name: "Actions for Archived course", exact: true })
     .click();
@@ -551,7 +572,7 @@ try {
   courses.clear();
   for (let id = 101; id <= 121; id++)
     courses.set(id, makeCourse(id, "Course " + id));
-  const last = await open("/coordinator/courses/101?page=2");
+  const last = await open("/coordinator/courses/101?page=2&pageSize=20");
   await inspector(last).waitFor();
   await inspector(last)
     .getByRole("button", { name: "Actions for Course 101" })

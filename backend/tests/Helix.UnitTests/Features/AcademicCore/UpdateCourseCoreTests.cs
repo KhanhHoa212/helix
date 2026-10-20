@@ -14,11 +14,11 @@ public class UpdateCourseCoreTests
     {
         var f = new AcademicCoreFixture();
         var course = f.AddCourse(CourseStatus.Archived);
-        var result = await new UpdateCourseCommandHandler(f.Db.Object).Handle(Command(), default);
+        var result = await new UpdateCourseCommandHandler(f.Db.Object).Handle(Command() with { Level = course.Level }, default);
         Assert.Equal("Updated Course", course.Name);
         Assert.Equal("Updated Goal", course.Goal);
         Assert.Equal("Updated Description", course.Description);
-        Assert.Equal(CourseLevel.Elementary, course.Level);
+        Assert.Equal(CourseLevel.Beginner, course.Level);
         Assert.Equal(1, course.ProgramId);
         Assert.Equal(CourseStatus.Archived, course.Status);
         Assert.Equal(course.Name, result.Name);

@@ -85,7 +85,7 @@ public class CreateProgramCommandValidatorTests
     [Fact]
     public void Validate_WhenNameHas200Characters_ShouldBeValid()
     {
-        var command = new CreateProgramCommand(new string('a', 200), null, null, null, null);
+        var command = new CreateProgramCommand(new string('a', 200), null, new(2026, 9, 1), new(2026, 12, 31), null);
 
         var result = _validator.Validate(command);
 
@@ -107,7 +107,7 @@ public class CreateProgramCommandValidatorTests
     [Fact]
     public void Validate_WhenDescriptionHas2000Characters_ShouldBeValid()
     {
-        var command = new CreateProgramCommand("Valid Program", new string('a', 2000), null, null, null);
+        var command = new CreateProgramCommand("Valid Program", new string('a', 2000), new(2026, 9, 1), new(2026, 12, 31), null);
 
         var result = _validator.Validate(command);
 
@@ -139,36 +139,36 @@ public class CreateProgramCommandValidatorTests
     }
 
     [Fact]
-    public void Validate_WhenOnlyStartDateIsProvided_ShouldBeValid()
+    public void Validate_WhenOnlyStartDateIsProvided_ShouldHaveValidationError()
     {
         var command = new CreateProgramCommand("Valid Program", null, new DateOnly(2026, 9, 1), null, null);
 
         var result = _validator.Validate(command);
 
-        Assert.True(result.IsValid);
-        Assert.Empty(result.Errors);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == "EndDate");
     }
 
     [Fact]
-    public void Validate_WhenOnlyEndDateIsProvided_ShouldBeValid()
+    public void Validate_WhenOnlyEndDateIsProvided_ShouldHaveValidationError()
     {
         var command = new CreateProgramCommand("Valid Program", null, null, new DateOnly(2026, 12, 31), null);
 
         var result = _validator.Validate(command);
 
-        Assert.True(result.IsValid);
-        Assert.Empty(result.Errors);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == "StartDate");
     }
 
     [Fact]
-    public void Validate_WhenAllOptionalFieldsAreNull_ShouldBeValid()
+    public void Validate_WhenAllOptionalFieldsAreNull_ShouldHaveValidationError()
     {
         var command = new CreateProgramCommand("Valid Program", null, null, null, null);
 
         var result = _validator.Validate(command);
 
-        Assert.True(result.IsValid);
-        Assert.Empty(result.Errors);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == "StartDate");
     }
 
     [Fact]

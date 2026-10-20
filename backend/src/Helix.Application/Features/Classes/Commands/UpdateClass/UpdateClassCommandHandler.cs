@@ -58,9 +58,20 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
         var patternChanged = request.SchedulePattern is not null
             && request.SchedulePattern.Trim() != (targetClass.SchedulePattern ?? "").Trim();
         var periodChanged = request.StartDate != targetClass.StartDate || request.EndDate != targetClass.EndDate;
+        if (periodChanged)
+            AcademicPeriodPolicy.RequireClassPeriod(targetClass, request.StartDate, request.EndDate);
+        if (request.Status == ClassStatus.Completed && targetClass.Status != ClassStatus.Completed)
+        {
+            var (today, time) = AcademicDeliveryPolicy.LocalTime(_clock.UtcNow);
+            if (targetClass.Sessions.Any(s => s.Status != SessionStatus.Cancelled
+                && (s.SessionDate > today || s.SessionDate == today && s.EndTime > time)))
+                throw new ConflictException("Cannot complete this class while ongoing or future sessions remain. Resolve these sessions first; no sessions will be cancelled automatically.");
+        }
+        if (targetClass.Status == ClassStatus.Completed && request.Status != ClassStatus.Completed)
+            throw new ConflictException("A completed class cannot be reopened through general update. Duplicate its structure for a new delivery.");
         if (started)
         {
-            if (slotsChanged || patternChanged || request.StartDate != targetClass.StartDate
+            if (slotsChanged || patternChanged || targetClass.StartDate.HasValue && request.StartDate != targetClass.StartDate
                 || request.EndDate is null && targetClass.EndDate.HasValue
                 || request.EndDate < targetClass.EndDate
                 || targetClass.Status != ClassStatus.Upcoming && request.Status == ClassStatus.Upcoming)

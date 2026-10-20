@@ -104,7 +104,7 @@ export default function CoordinatorMonitoringPage() {
     if (demo) next.delete("demo");
     else next.set("demo", "1");
     next.delete("page");
-    setParams(next, { replace: true });
+    setParams(next, { replace: true, preventScrollReset: true });
   };
   const operations = useApiResource(
     (signal) => dashboardApi.operations(liveScope, { signal }),
@@ -179,7 +179,7 @@ export default function CoordinatorMonitoringPage() {
       if (value) next.set(key, value);
       else next.delete(key);
     }
-    setParams(next, { replace: true });
+    setParams(next, { replace: true, preventScrollReset: true });
   };
   const selectClass =
     "h-9 rounded-lg border border-line bg-white px-3 text-xs text-brand-950 focus-visible:outline-brand-600";

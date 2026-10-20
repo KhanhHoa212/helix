@@ -110,7 +110,7 @@ export default function UserManagementPage() {
     if (searchParams.get("create")) {
       const next = new URLSearchParams(searchParams);
       next.delete("create");
-      setSearchParams(next, { replace: true });
+      setSearchParams(next, { replace: true, preventScrollReset: true });
     }
   };
 

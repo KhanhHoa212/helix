@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useLayoutEffect } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -95,6 +95,7 @@ export default function TeachingWorkspacePage() {
   const [classSwitcherOpen, setClassSwitcherOpen] = useState(false);
   const [classSearch, setClassSearch] = useState("");
   const classSwitcherRef = useRef<HTMLDivElement>(null);
+  const subTabContentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -231,6 +232,13 @@ export default function TeachingWorkspacePage() {
     queryFn: () => sessionsApi.get(selectedSessionId!),
     enabled: !!selectedSessionId,
   });
+
+  useLayoutEffect(() => {
+    if (subTabContentRef.current) {
+      subTabContentRef.current.scrollTop = 0;
+      subTabContentRef.current.scrollLeft = 0;
+    }
+  }, [sessionActiveTab, activeSession?.id]);
 
   // 4. Fetch Assignment and Material Summary counts for the class
   const { data: assignmentSummary, refetch: refetchAssignments } = useQuery({
@@ -680,7 +688,10 @@ export default function TeachingWorkspacePage() {
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden w-full bg-canvas">
         {/* VIEW 1: Full-Width Class Materials */}
         {activeView === "materials" && currentClass && (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 bg-canvas">
+          <div
+            key={currentClass.id}
+            className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 bg-canvas"
+          >
             <ClassMaterialsView
               key={currentClass.id}
               currentClass={currentClass}
@@ -691,7 +702,10 @@ export default function TeachingWorkspacePage() {
 
         {/* VIEW 2: Full-Width Class Assignments */}
         {activeView === "assignments" && currentClass && (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 bg-canvas">
+          <div
+            key={currentClass.id}
+            className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 bg-canvas"
+          >
             <ClassAssignmentsView
               key={currentClass.id}
               currentClass={currentClass}
@@ -969,7 +983,10 @@ export default function TeachingWorkspacePage() {
                       </div>
 
                       {/* Sub-Tab Content Area */}
-                      <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 bg-canvas min-h-0">
+                      <div
+                        ref={subTabContentRef}
+                        className="flex-1 overflow-y-auto p-3.5 sm:p-5 bg-canvas min-h-0"
+                      >
                         {sessionActiveTab === "overview" && (
                           <SessionOverviewTab
                             key={activeSession.id}

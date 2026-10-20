@@ -744,7 +744,7 @@ export default function AppShell({
       )}
     >
       <header className="sticky top-0 z-[60] shrink-0 border-b border-slate-200/60 glass">
-        <div className="mx-auto flex h-[52px] w-full max-w-[min(1530px,100vw)] items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="flex h-[52px] w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           {/* Left: Mobile trigger, Brand Logo & Role Pill */}
           <div className="flex items-center gap-3 shrink-0">
             <button

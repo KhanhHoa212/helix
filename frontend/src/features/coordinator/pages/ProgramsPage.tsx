@@ -131,7 +131,6 @@ export default function ProgramsPage() {
       `${coordinatorRoutes.programs}${params.size ? `?${params}` : ""}`,
       {
         replace: true,
-        preventScrollReset: true,
         state: location.state,
       },
     );
@@ -212,7 +211,7 @@ export default function ProgramsPage() {
       else next.set("page", String(page));
       navigate(
         `${location.pathname}${next.size ? `?${next}` : ""}${location.hash}`,
-        { replace: true, preventScrollReset: true, state: location.state },
+        { replace: true, state: location.state },
       );
     }
   });
@@ -265,7 +264,7 @@ export default function ProgramsPage() {
       const next = new URLSearchParams(searchParams);
       next.delete("edit");
       next.delete("returnTo");
-      setSearchParams(next, { replace: true, preventScrollReset: true });
+      setSearchParams(next, { replace: true });
     }
   };
 
@@ -289,11 +288,7 @@ export default function ProgramsPage() {
     if (location.state?.programDirectoryOrigin === directoryUrl) {
       navigate(-1);
     } else {
-      navigate(directoryUrl, {
-        replace: true,
-        preventScrollReset: true,
-        state: location.state,
-      });
+      navigate(directoryUrl, { replace: true, state: location.state });
     }
     requestAnimationFrame(() => {
       const trigger = document.getElementById(
@@ -338,11 +333,7 @@ export default function ProgramsPage() {
           (filters.status && filters.status !== nextStatus))
       ) {
         returningToDirectory.current = true;
-        navigate(directoryUrl, {
-          replace: true,
-          preventScrollReset: true,
-          state: location.state,
-        });
+        navigate(directoryUrl, { replace: true, state: location.state });
       }
       if (completedAction === "delete") {
         queryClient.removeQueries({

@@ -346,7 +346,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     if (searchParams.get("week") === week) return;
     const next = new URLSearchParams(searchParams);
     next.set("week", week);
-    setSearchParams(next, { replace: true, preventScrollReset: true });
+    setSearchParams(next, { replace: true });
   }, [coordinator, searchParams, setSearchParams, weekStart]);
   const days = useMemo<CalendarDay[]>(
     () =>

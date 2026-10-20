@@ -126,7 +126,7 @@ export default function ClassNavigatorPane({
         next.delete("page");
         return next;
       },
-      { replace: true, preventScrollReset: true, state: location.state },
+      { replace: true, state: location.state },
     );
   };
 
@@ -252,11 +252,7 @@ export default function ClassNavigatorPane({
                     next.delete("page");
                     return next;
                   },
-                  {
-                    replace: true,
-                    preventScrollReset: true,
-                    state: location.state,
-                  },
+                  { replace: true, state: location.state },
                 );
               }}
               className="shrink-0 hover:underline"

@@ -110,7 +110,7 @@ export function LiveLearning({
     const next = new URLSearchParams(params);
     next.set("page", String(number));
     next.set("pageSize", String(size));
-    setParams(next, { replace: true, preventScrollReset: true });
+    setParams(next, { replace: true });
   };
   const maxQueue = Math.max(
     ...value.mentorQueue.map((m) => m.awaitingGrade + m.unreleased),

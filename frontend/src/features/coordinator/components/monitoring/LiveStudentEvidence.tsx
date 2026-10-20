@@ -57,7 +57,7 @@ export function LiveStudentEvidence({
     const next = new URLSearchParams(params);
     next.set("page", String(number));
     next.set("pageSize", String(size));
-    setParams(next, { replace: true, preventScrollReset: true });
+    setParams(next, { replace: true });
   };
   const onPage = page.items.reduce(
     (sum, item) => ({

@@ -348,26 +348,6 @@ export function ClassMaterialsView({
                 ? "No materials matched your search query or skill filter."
                 : "No learning resources have been added to this class yet."}
             </p>
-            {isMentor && !search && !skillAreaId && (
-              <div className="mt-4 flex flex-col items-stretch justify-center gap-2 sm:flex-row">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={FolderOpen}
-                  onClick={() => setLibraryOpen(true)}
-                >
-                  From library
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  icon={Upload}
-                  onClick={() => setUploadModalOpen(true)}
-                >
-                  Upload First Material
-                </Button>
-              </div>
-            )}
           </div>
         ) : (
           <MaterialTable

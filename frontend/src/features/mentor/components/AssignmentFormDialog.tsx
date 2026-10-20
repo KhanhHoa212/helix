@@ -18,6 +18,9 @@ import {
   fieldControlClassName,
 } from "@/components/ui";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import Pagination from "@/components/common/Pagination";
+import { ErrorState } from "@/components/common/AsyncStates";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
@@ -165,6 +168,11 @@ export default function AssignmentFormDialog({
   );
 
   const isNew = editing === "new";
+  const [selectedSessionId, setSelectedSessionId] = useState(
+    initialSessionId ? String(initialSessionId) : "",
+  );
+  const [sessionPage, setSessionPage] = useState(1);
+  const publishedEditing = editing !== "new" && editing.status !== "Draft";
 
   // Pre-select defaults when creating new
   const classId =
@@ -179,6 +187,25 @@ export default function AssignmentFormDialog({
     (isNew && options.data?.skillAreas.length
       ? String(options.data.skillAreas[0].id)
       : "");
+
+  const slotOptions = useApiResource(
+    (signal) =>
+      sessionsApi.list(
+        { classId: Number(classId), pageNumber: sessionPage, pageSize: 20 },
+        { signal },
+      ),
+    [classId, sessionPage],
+    { enabled: isNew && Boolean(classId) && !initialSessionId },
+  );
+  const effectiveSessionId =
+    initialSessionId ?? (selectedSessionId ? Number(selectedSessionId) : null);
+  const slotBlocked =
+    isNew &&
+    !initialSessionId &&
+    (slotOptions.loading ||
+      slotOptions.refreshing ||
+      Boolean(slotOptions.error) ||
+      !effectiveSessionId);
 
   const unavailableContext =
     isNew &&
@@ -255,13 +282,13 @@ export default function AssignmentFormDialog({
           ? new Date(form.deadline).toISOString()
           : new Date(Date.now() + 7 * 86400000).toISOString();
 
-        if (!effectiveClassId || !effectiveSkillAreaId) {
+        if (!effectiveClassId || !effectiveSkillAreaId || !effectiveSessionId) {
           setFileProcessing({
             status: "error",
             progress: 0,
             questionCount: 0,
             error:
-              "Please wait for classes to load, or select a class and skill area.",
+              "Select a class, slot and skill area before importing a file.",
           });
           return;
         }
@@ -270,7 +297,7 @@ export default function AssignmentFormDialog({
           ...form,
           title: form.title.trim() || autoTitle || "Untitled Exercise",
           classId: Number(effectiveClassId),
-          sessionId: initialSessionId ?? null,
+          sessionId: effectiveSessionId,
           skillAreaId: Number(effectiveSkillAreaId),
           deadline: effectiveDeadline,
           maxScore: Number(form.maxScore || "10"),
@@ -397,6 +424,10 @@ export default function AssignmentFormDialog({
 
   const handleFileSelect = (file: File | null) => {
     if (importing.current || saving.current || busy) return;
+    if (file && isNew && !effectiveSessionId) {
+      setFormError("Choose the class and slot before uploading an exercise.");
+      return;
+    }
     if (!file) {
       // Removing the selection must also remove its automatically created server draft.
       if (autoCreatedAssignmentRef.current) {
@@ -458,6 +489,7 @@ export default function AssignmentFormDialog({
   const save = async () => {
     if (
       optionsBlocked ||
+      slotBlocked ||
       importing.current ||
       saving.current ||
       !formElement.current?.reportValidity()
@@ -465,6 +497,10 @@ export default function AssignmentFormDialog({
       return;
 
     const trimmedTitle = form.title.trim();
+    if (isNew && !effectiveSessionId) {
+      setFormError("Choose a slot for this assignment.");
+      return;
+    }
     if (!trimmedTitle) {
       setFormError("Please enter an assignment title.");
       return;
@@ -500,7 +536,7 @@ export default function AssignmentFormDialog({
         sessionId:
           editing !== "new"
             ? (editing.sessionId ?? initialSessionId ?? null)
-            : (initialSessionId ?? null),
+            : effectiveSessionId,
         skillAreaId: Number(effectiveSkillAreaId),
         maxScore: Number(form.maxScore || "10"),
         latePenaltyPercent: Number(form.latePenaltyPercent || "0"),
@@ -580,7 +616,7 @@ export default function AssignmentFormDialog({
       compact
       description={sessionTitle ? `Session: ${sessionTitle}` : undefined}
       closeOnBackdrop={false}
-      contentClassName="p-4 sm:p-5"
+      contentClassName="p-4 sm:px-5"
       title={isNew ? "Create assignment" : "Edit assignment details"}
       footer={
         <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -603,7 +639,10 @@ export default function AssignmentFormDialog({
               type="submit"
               form="assignment-details"
               disabled={
-                busy || optionsBlocked || fileProcessing.status === "uploading"
+                busy ||
+                optionsBlocked ||
+                slotBlocked ||
+                fileProcessing.status === "uploading"
               }
               isLoading={busy}
             >
@@ -676,7 +715,118 @@ export default function AssignmentFormDialog({
         ) : null}
 
         {!optionsBlocked && (
-          <fieldset disabled={busy} className="space-y-4">
+          <fieldset disabled={busy} className="space-y-3">
+            {/* Class & Skill Area Selection */}
+            {!publishedEditing && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <Field label="Class" required>
+                  <select
+                    required
+                    value={classId}
+                    disabled={
+                      !isNew ||
+                      Boolean(selectedExerciseFile) ||
+                      Boolean(initialClassId)
+                    }
+                    onChange={(e) => {
+                      setForm({ ...form, classId: e.target.value });
+                      setSelectedSessionId("");
+                      setSessionPage(1);
+                    }}
+                    className={assignmentControlClassName}
+                  >
+                    <option value="">Select a class</option>
+                    {(options.data?.classes || []).map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <Field label="Skill area" required>
+                  <select
+                    required
+                    value={skillAreaId}
+                    onChange={(e) =>
+                      setForm({ ...form, skillAreaId: e.target.value })
+                    }
+                    className={assignmentControlClassName}
+                  >
+                    <option value="">Select a skill</option>
+                    {(options.data?.skillAreas || []).map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            )}
+            {isNew && !initialSessionId && (
+              <div className="space-y-2">
+                <Field label="Slot" required>
+                  <select
+                    required
+                    aria-label="Slot"
+                    value={selectedSessionId}
+                    disabled={
+                      slotOptions.loading ||
+                      Boolean(selectedExerciseFile) ||
+                      !classId
+                    }
+                    className={assignmentControlClassName}
+                    onChange={(event) =>
+                      setSelectedSessionId(event.target.value)
+                    }
+                  >
+                    <option value="">
+                      {slotOptions.loading ? "Loading slots…" : "Select a slot"}
+                    </option>
+                    {selectedSessionId &&
+                      !slotOptions.data?.items.some(
+                        (item) => String(item.id) === selectedSessionId,
+                      ) && (
+                        <option value={selectedSessionId}>
+                          Selected session #{selectedSessionId}
+                        </option>
+                      )}
+                    {slotOptions.data?.items
+                      .filter((item) => item.status !== "Cancelled")
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.sessionDate} · {item.startTime.slice(0, 5)}–
+                          {item.endTime.slice(0, 5)}
+                          {item.title ? ` · ${item.title}` : ""}
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+                {slotOptions.error ? (
+                  <ErrorState
+                    error={slotOptions.error}
+                    onRetry={slotOptions.reload}
+                  />
+                ) : slotOptions.data?.items.length === 0 ? (
+                  <p className="text-sm text-ink-muted">
+                    No slots scheduled for this class. Schedule a session before
+                    creating an assignment.
+                  </p>
+                ) : null}
+                {(slotOptions.data?.totalPages ?? 0) > 1 && (
+                  <Pagination
+                    page={sessionPage}
+                    totalPages={slotOptions.data?.totalPages}
+                    totalCount={slotOptions.data?.totalCount}
+                    pageSize={20}
+                    onChange={setSessionPage}
+                    disabled={
+                      Boolean(selectedExerciseFile) || slotOptions.loading
+                    }
+                  />
+                )}
+              </div>
+            )}
             {isNew && (
               <fieldset
                 className="space-y-1"
@@ -898,50 +1048,6 @@ export default function AssignmentFormDialog({
               />
             </Field>
 
-            {/* Class & Skill Area Selection */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Field label="Class" required>
-                <select
-                  required
-                  value={classId}
-                  disabled={
-                    !isNew ||
-                    Boolean(selectedExerciseFile) ||
-                    Boolean(initialClassId)
-                  }
-                  onChange={(e) =>
-                    setForm({ ...form, classId: e.target.value })
-                  }
-                  className={assignmentControlClassName}
-                >
-                  <option value="">Select a class</option>
-                  {(options.data?.classes || []).map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field label="Skill area" required>
-                <select
-                  required
-                  value={skillAreaId}
-                  onChange={(e) =>
-                    setForm({ ...form, skillAreaId: e.target.value })
-                  }
-                  className={assignmentControlClassName}
-                >
-                  <option value="">Select a skill</option>
-                  {(options.data?.skillAreas || []).map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-
             {/* Due Date & Time */}
             <Field label="Due date & time (Deadline)" required>
               <input
@@ -953,118 +1059,143 @@ export default function AssignmentFormDialog({
               />
             </Field>
 
+            {publishedEditing && (
+              <>
+                <Field
+                  label="Instructions (Optional)"
+                  hint="General guidance or notes for students."
+                >
+                  <textarea
+                    rows={3}
+                    value={form.instructions || ""}
+                    onChange={(e) =>
+                      setForm({ ...form, instructions: e.target.value })
+                    }
+                    className={assignmentControlClassName}
+                  />
+                </Field>
+                <p className="text-xs text-ink-muted">
+                  Questions, maximum score, and submission settings stay
+                  unchanged. A changed deadline must be in the future.
+                </p>
+              </>
+            )}
             {/* Progressive Disclosure: Additional Settings */}
-            <div className="pt-2 border-t border-line/60">
-              <button
-                type="button"
-                aria-expanded={showAdvanced}
-                onClick={() => setShowAdvanced((v) => !v)}
-                className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span>
-                  {showAdvanced
-                    ? "Hide additional options"
-                    : "Additional options"}
-                </span>
-              </button>
+            {!publishedEditing && (
+              <div className="pt-2 border-t border-line/60">
+                <button
+                  type="button"
+                  aria-expanded={showAdvanced}
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>
+                    {showAdvanced
+                      ? "Hide additional options"
+                      : "Additional options"}
+                  </span>
+                </button>
 
-              {showAdvanced && (
-                <div className="mt-3 space-y-3.5 p-3.5 rounded-xl border border-line bg-surface-muted animate-in fade-in">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <Field
-                      label="Maximum score"
-                      hint="Question points will scale to this total."
-                    >
-                      <input
-                        required
-                        type="number"
-                        min="0.01"
-                        max="9999.99"
-                        step="0.01"
-                        value={form.maxScore}
-                        onChange={(e) =>
-                          setForm({ ...form, maxScore: e.target.value })
-                        }
-                        className={assignmentControlClassName}
-                      />
-                    </Field>
+                {showAdvanced && (
+                  <div className="mt-3 space-y-3.5 p-3.5 rounded-xl border border-line bg-surface-muted animate-in fade-in">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Field
+                        label="Maximum score"
+                        hint="Question points will scale to this total."
+                      >
+                        <input
+                          required
+                          type="number"
+                          min="0.01"
+                          max="9999.99"
+                          step="0.01"
+                          value={form.maxScore}
+                          onChange={(e) =>
+                            setForm({ ...form, maxScore: e.target.value })
+                          }
+                          className={assignmentControlClassName}
+                        />
+                      </Field>
 
-                    <Field
-                      label="Max submission files"
-                      hint="Limit files students can upload (1-5)."
-                    >
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        max="5"
-                        step="1"
-                        value={form.maxSubmissionFiles}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            maxSubmissionFiles: e.target.value,
-                          })
-                        }
-                        className={assignmentControlClassName}
-                      />
-                    </Field>
-                  </div>
-
-                  <Field
-                    label="Instructions (Optional)"
-                    hint="General guidance or notes for students."
-                  >
-                    <textarea
-                      rows={2}
-                      placeholder="What should students focus on?"
-                      value={form.instructions || ""}
-                      onChange={(e) =>
-                        setForm({ ...form, instructions: e.target.value })
-                      }
-                      className={assignmentControlClassName}
-                    />
-                  </Field>
-
-                  <div className="space-y-2 pt-2 border-t border-line/60">
-                    <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
-                      <input
-                        type="checkbox"
-                        checked={form.allowResubmission}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            allowResubmission: e.target.checked,
-                            maxResubmissionCount: e.target.checked ? "1" : "0",
-                          })
-                        }
-                        className="rounded border-line text-brand-600 focus:ring-brand-500"
-                      />
-                      <span>Allow resubmission before deadline</span>
-                    </label>
-
-                    {form.allowResubmission && (
-                      <Field label="Maximum resubmissions">
-                        <select
-                          value={form.maxResubmissionCount}
+                      <Field
+                        label="Max submission files"
+                        hint="Limit files students can upload (1-5)."
+                      >
+                        <input
+                          required
+                          type="number"
+                          min="1"
+                          max="5"
+                          step="1"
+                          value={form.maxSubmissionFiles}
                           onChange={(e) =>
                             setForm({
                               ...form,
-                              maxResubmissionCount: e.target.value,
+                              maxSubmissionFiles: e.target.value,
                             })
                           }
                           className={assignmentControlClassName}
-                        >
-                          <option value="1">1 resubmission</option>
-                          <option value="2">2 resubmissions</option>
-                        </select>
+                        />
                       </Field>
-                    )}
+                    </div>
+
+                    <Field
+                      label="Instructions (Optional)"
+                      hint="General guidance or notes for students."
+                    >
+                      <textarea
+                        rows={2}
+                        placeholder="What should students focus on?"
+                        value={form.instructions || ""}
+                        onChange={(e) =>
+                          setForm({ ...form, instructions: e.target.value })
+                        }
+                        className={assignmentControlClassName}
+                      />
+                    </Field>
+
+                    <div className="space-y-2 pt-2 border-t border-line/60">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
+                        <input
+                          type="checkbox"
+                          checked={form.allowResubmission}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              allowResubmission: e.target.checked,
+                              maxResubmissionCount: e.target.checked
+                                ? "1"
+                                : "0",
+                            })
+                          }
+                          className="rounded border-line text-brand-600 focus:ring-brand-500"
+                        />
+                        <span>Allow resubmission before deadline</span>
+                      </label>
+
+                      {form.allowResubmission && (
+                        <Field label="Maximum resubmissions">
+                          <select
+                            value={form.maxResubmissionCount}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                maxResubmissionCount: e.target.value,
+                              })
+                            }
+                            className={assignmentControlClassName}
+                          >
+                            <option value="1">1 resubmission</option>
+                            <option value="2">2 resubmissions</option>
+                          </select>
+                        </Field>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </fieldset>
         )}
       </form>

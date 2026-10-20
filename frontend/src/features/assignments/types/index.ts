@@ -40,6 +40,7 @@ export interface Assignment {
 
 export interface AssignmentSubmission {
   id: number;
+  attemptNumber: number;
   status: "NotSubmitted" | "Submitted" | "Late" | "Graded" | "Returned";
   submittedAt?: string | null;
   textResponse?: string | null;

@@ -38,7 +38,7 @@ export const submissionsApi = {
         ...config,
         headers: {
           ...config.headers,
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": input.idempotencyKey ?? crypto.randomUUID(),
         },
         onUploadProgress,
       })

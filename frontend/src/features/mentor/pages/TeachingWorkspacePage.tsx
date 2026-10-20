@@ -815,6 +815,11 @@ export default function TeachingWorkspacePage() {
                   isSessionsError={isSessionsError}
                   onRetrySessions={() => void refetchSessions()}
                   selectedSessionId={selectedSessionId}
+                  selectedSession={
+                    activeSession?.classId === selectedClassId
+                      ? activeSession
+                      : undefined
+                  }
                   onSelectSession={handleSelectSession}
                   sessionStatusFilter={sessionStatusFilter}
                   onStatusFilterChange={setSessionStatusFilter}

@@ -251,7 +251,8 @@ async function open(width, route = "/mentor/assignments", role = "Mentor") {
     } else if (endpoint === "/api/sessions" || endpoint === "/api/sessions/3") {
       const session = {
         id: 3,
-        classId: 1,
+        mentorId: 7,
+        classId: Number(url.searchParams.get("classId") || 1),
         className: "Foundation B2",
         title: "Reading lesson",
         sessionDate: "2030-10-10",
@@ -271,6 +272,8 @@ async function configure(dialog, classId = "2") {
   const select = dialog.getByRole("combobox", { name: "Class", exact: true });
   await select.waitFor();
   if (await select.isEnabled()) await select.selectOption(classId);
+  const slot = dialog.getByRole("combobox", { name: "Slot", exact: true });
+  if (await slot.count()) await slot.selectOption("3");
   await dialog
     .getByRole("textbox", { name: "Assignment title", exact: true })
     .fill("Reused grammar practice");
@@ -437,6 +440,9 @@ try {
       name: "Create assignment",
       exact: true,
     });
+    await dialog
+      .getByRole("combobox", { name: "Slot", exact: true })
+      .selectOption("3");
     await dialog.locator('input[type="file"]').setInputFiles({
       name: "exercise.docx",
       mimeType:
@@ -524,7 +530,13 @@ try {
       .getByRole("button", { name: "More options", exact: true })
       .first()
       .click();
-    await page.getByRole("menuitem", { name: "Files", exact: true }).waitFor();
+    await page
+      .getByRole("menuitem", { name: "Edit details & deadline", exact: true })
+      .waitFor();
+    assert.equal(
+      await page.getByRole("menuitem", { name: "Files", exact: true }).count(),
+      0,
+    );
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("menu").count(), 0);
@@ -532,6 +544,60 @@ try {
     await page.close();
     console.log(
       "PASS: file-only assignments retain read-only attachments and keyboard menu/focus return",
+    );
+  }
+  for (const route of [
+    "/mentor/assignments",
+    "/mentor/classes/1?view=assignments",
+    "/mentor/classes/1/sessions/3?tab=exercises",
+  ]) {
+    const { page, errors } = await open(375, route);
+    const fileDraft = {
+      ...source,
+      id: 12,
+      title: "File-only draft",
+      status: "Draft",
+      sessionId: 3,
+      hasInteractiveExercise: false,
+    };
+    await page.route("**/api/assignments?*", (r) =>
+      r.fulfill({
+        json: paged(
+          new URL(r.request().url()).searchParams.has("unassignedOnly")
+            ? []
+            : [fileDraft],
+        ),
+      }),
+    );
+    await page.reload();
+    const edit = page.getByRole("button", {
+      name: "Edit details & deadline",
+      exact: true,
+    });
+    await edit.waitFor();
+    assert.equal(
+      await edit.count(),
+      1,
+      "file submission has one metadata action, not an online question editor",
+    );
+    await edit.click();
+    const dialog = page.getByRole("dialog", {
+      name: "Edit assignment details",
+      exact: true,
+    });
+    await dialog.waitFor();
+    assert.equal(
+      await dialog
+        .getByLabel("Assignment title", { exact: false })
+        .inputValue(),
+      "File-only draft",
+    );
+    assert.equal(await dialog.locator("input[type=file]").count(), 0);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(
+      `PASS file-only draft metadata action, no duplicate and no question/import workflow: ${route}`,
     );
   }
   for (const width of [375, 768, 1440]) {
@@ -579,7 +645,7 @@ try {
       page.waitForResponse(
         (r) => new URL(r.url()).searchParams.get("pageNumber") === "2",
       ),
-      dialog.getByRole("button", { name: "Go to page 2", exact: true }).click(),
+      dialog.getByRole("button", { name: "Next page", exact: true }).click(),
     ]);
     await dialog
       .getByText("Another saved assignment", { exact: true })
@@ -812,7 +878,7 @@ try {
       .click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(copies[0].classId, 1);
-    assert.equal(copies[0].sessionId, sessionId);
+    assert.equal(copies[0].sessionId, sessionId ?? 3);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
@@ -906,6 +972,11 @@ try {
           `compact dialog height ${bounds.height}`,
         );
       if (width === 375 || width === 1440) {
+        const slot = dialog.getByRole("combobox", {
+          name: "Slot",
+          exact: true,
+        });
+        if (await slot.count()) await slot.selectOption("3");
         await dialog
           .getByRole("radio", { name: "File submission", exact: true })
           .check();
@@ -917,7 +988,7 @@ try {
         await dialog.waitFor({ state: "hidden" });
         assert.equal(created.length, 1);
         assert.equal(created[0].classId, 1);
-        assert.equal(created[0].sessionId, expectedSessionId);
+        assert.equal(created[0].sessionId, expectedSessionId ?? 3);
         assert.equal(
           new URL(page.url()).pathname,
           new URL(origin + route).pathname,
@@ -1012,13 +1083,15 @@ try {
       await dialog
         .getByRole("textbox", { name: "Assignment title", exact: true })
         .fill("Manual authoring");
+      const slot = dialog.getByRole("combobox", { name: "Slot", exact: true });
+      if (await slot.count()) await slot.selectOption("3");
       await dialog
         .getByRole("button", { name: "Save & continue", exact: true })
         .click();
       await page.waitForURL("**/mentor/assignments/88/exercise");
       assert.equal(creates.length, 1);
       assert.equal(creates[0].classId, 1);
-      assert.equal(creates[0].sessionId, sessionId);
+      assert.equal(creates[0].sessionId, sessionId ?? 3);
       await page
         .getByRole("button", { name: "Add question", exact: true })
         .click();

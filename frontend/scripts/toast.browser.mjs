@@ -126,7 +126,12 @@ try {
         .sort((a, b) => a.top - b.top),
     );
     assert.equal(boxes.length, 3);
-    assert.equal(Math.round(boxes[0].top), width <= 600 ? 12 : 16);
+    const header = await page.locator("header").first().boundingBox();
+    assert.ok(header, "app header exists for the overlap regression");
+    assert.ok(
+      boxes[0].top >= header.y + header.height + 16,
+      `toast clears the entire app header by at least 16px at ${width}px`,
+    );
     for (let i = 0; i < boxes.length; i++) {
       assert.ok(
         boxes[i].left >= 0 && boxes[i].right <= width,

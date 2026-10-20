@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ import {
   CheckCircle,
   ArrowRight,
   Loader2,
+  Send,
 } from "lucide-react";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import type {
@@ -26,6 +27,7 @@ import type {
 } from "@/features/assignments/types";
 import { CreateExerciseModal } from "./CreateExerciseModal";
 import { EditDeadlineModal } from "./EditDeadlineModal";
+import AssignmentFormDialog from "@/features/mentor/components/AssignmentFormDialog";
 import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { toast } from "@/shared/utils/toast";
@@ -61,11 +63,14 @@ export function SessionExercisesTab({
   );
   const [deletingAssignment, setDeletingAssignment] =
     useState<Assignment | null>(null);
+  const [publishingAssignment, setPublishingAssignment] =
+    useState<Assignment | null>(null);
   const [unassignedExpanded, setUnassignedExpanded] = useState(false);
 
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
   const [sessionPage, setSessionPage] = useState(1);
   const [unassignedPage, setUnassignedPage] = useState(1);
+  const mutationLock = useRef(false);
 
   // 1. Fetch exercises assigned to this session
   const {
@@ -74,7 +79,7 @@ export function SessionExercisesTab({
     error: sessionAssignmentsError,
     refetch: refetchSessionAssignments,
   } = useQuery({
-    queryKey: ["assignments", "session", sessionId, sessionPage],
+    queryKey: ["assignments", "session", classId, sessionId, sessionPage],
     queryFn: () =>
       assignmentsApi.list({
         sessionId,
@@ -105,11 +110,19 @@ export function SessionExercisesTab({
 
   const sessionAssignments = sessionAssignmentsPage?.items || [];
   const unassignedAssignments = unassignedAssignmentsPage?.items || [];
+  if (
+    sessionAssignmentsPage &&
+    sessionPage > Math.max(1, sessionAssignmentsPage.totalPages)
+  )
+    setSessionPage(Math.max(1, sessionAssignmentsPage.totalPages));
+  if (
+    unassignedAssignmentsPage &&
+    unassignedPage > Math.max(1, unassignedAssignmentsPage.totalPages)
+  )
+    setUnassignedPage(Math.max(1, unassignedAssignmentsPage.totalPages));
 
   const handleRefresh = () => {
-    refetchSessionAssignments();
-    refetchUnassigned();
-    queryClient.invalidateQueries({ queryKey: ["assignments"] });
+    void queryClient.invalidateQueries({ queryKey: ["assignments"] });
     void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
     void queryClient.invalidateQueries({
       queryKey: ["class-assignment-count", classId],
@@ -117,12 +130,35 @@ export function SessionExercisesTab({
   };
 
   // Close assignment
+  const handleConfirmPublish = async () => {
+    if (!publishingAssignment || mutationLock.current) return;
+    mutationLock.current = true;
+    setActionLoadingId(publishingAssignment.id);
+    try {
+      await assignmentsApi.open(
+        publishingAssignment.id,
+        publishingAssignment.updatedAt,
+      );
+      setPublishingAssignment(null);
+      toast.success("Assignment published to class.");
+      handleRefresh();
+    } catch (error) {
+      toast.error(
+        normalizeApiError(error, "Unable to publish assignment.").message,
+      );
+    } finally {
+      mutationLock.current = false;
+      setActionLoadingId(null);
+    }
+  };
+
   const handleCloseAssignment = (assignment: Assignment) => {
     setClosingAssignment(assignment);
   };
 
   const handleConfirmClose = async () => {
-    if (!closingAssignment) return;
+    if (!closingAssignment || mutationLock.current) return;
+    mutationLock.current = true;
     setActionLoadingId(closingAssignment.id);
     try {
       await assignmentsApi.close(
@@ -137,6 +173,7 @@ export function SessionExercisesTab({
         normalizeApiError(err, "Unable to close assignment.").message,
       );
     } finally {
+      mutationLock.current = false;
       setActionLoadingId(null);
     }
   };
@@ -152,7 +189,8 @@ export function SessionExercisesTab({
   };
 
   const handleConfirmDeleteDraft = async () => {
-    if (!deletingAssignment) return;
+    if (!deletingAssignment || mutationLock.current) return;
+    mutationLock.current = true;
     setActionLoadingId(deletingAssignment.id);
     try {
       await assignmentsApi.delete(
@@ -167,12 +205,15 @@ export function SessionExercisesTab({
         normalizeApiError(err, "Unable to delete assignment.").message,
       );
     } finally {
+      mutationLock.current = false;
       setActionLoadingId(null);
     }
   };
 
   // Assign unassigned draft to this session
   const handleAssignDraftToSession = async (assignment: Assignment) => {
+    if (mutationLock.current) return;
+    mutationLock.current = true;
     setActionLoadingId(assignment.id);
     try {
       await assignmentsApi.update(assignment.id, {
@@ -197,6 +238,7 @@ export function SessionExercisesTab({
         normalizeApiError(err, "Unable to link assignment to session.").message,
       );
     } finally {
+      mutationLock.current = false;
       setActionLoadingId(null);
     }
   };
@@ -336,27 +378,58 @@ export function SessionExercisesTab({
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                  <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 self-end sm:self-center">
                     {assignment.status === "Draft" ? (
                       <>
                         <Button
                           type="button"
+                          aria-label={
+                            assignment.hasInteractiveExercise
+                              ? "Edit questions"
+                              : "Edit details & deadline"
+                          }
                           onClick={() =>
-                            navigate(
-                              `/mentor/assignments/${assignment.id}/exercise`,
-                              {
-                                state: {
-                                  returnTo: location.pathname + location.search,
-                                },
-                              },
-                            )
+                            assignment.hasInteractiveExercise
+                              ? navigate(
+                                  `/mentor/assignments/${assignment.id}/exercise`,
+                                  {
+                                    state: {
+                                      returnTo:
+                                        location.pathname + location.search,
+                                    },
+                                  },
+                                )
+                              : setDeadlineModalAssignment(assignment)
                           }
                           variant="secondary"
                           size="sm"
                         >
                           <Edit className="h-3.5 w-3.5" />
-                          <span>Edit Exercise</span>
+                          <span>
+                            {assignment.hasInteractiveExercise ? (
+                              "Edit questions"
+                            ) : (
+                              <>
+                                Edit details
+                                <span className="hidden sm:inline">
+                                  {" "}
+                                  & deadline
+                                </span>
+                              </>
+                            )}
+                          </span>
                         </Button>
+                        {!assignment.hasInteractiveExercise && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            icon={Send}
+                            disabled={actionLoadingId !== null}
+                            onClick={() => setPublishingAssignment(assignment)}
+                          >
+                            Publish
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           onClick={() => handleDeleteDraft(assignment)}
@@ -385,17 +458,21 @@ export function SessionExercisesTab({
                           <CheckCircle className="h-3.5 w-3.5" />
                           <span>Grade</span>
                         </Button>
-                        <Button
-                          type="button"
-                          onClick={() => setDeadlineModalAssignment(assignment)}
-                          variant="ghost"
-                          size="sm"
-                          className="h-9 w-9 p-0"
-                          title="Extend deadline"
-                          aria-label="Extend deadline"
-                        >
-                          <Calendar className="h-4 w-4" />
-                        </Button>
+                        {assignment.status !== "Closed" && (
+                          <Button
+                            type="button"
+                            onClick={() =>
+                              setDeadlineModalAssignment(assignment)
+                            }
+                            variant="ghost"
+                            size="sm"
+                            className="h-9 w-9 p-0"
+                            title="Edit details & deadline"
+                            aria-label="Edit details & deadline"
+                          >
+                            <Calendar className="h-4 w-4" />
+                          </Button>
+                        )}
                         {assignment.status === "Closed" ? (
                           <Button
                             type="button"
@@ -427,23 +504,25 @@ export function SessionExercisesTab({
                     )}
 
                     {/* Reuse this exercise without opening a separate library. */}
-                    <Button
-                      type="button"
-                      onClick={() => {
-                        setReuseSource(assignment);
-                        setLibraryModalOpen(true);
-                      }}
-                      disabled={
-                        isProcessing || !assignment.hasInteractiveExercise
-                      }
-                      variant="ghost"
-                      size="sm"
-                      className="h-9 w-9 p-0"
-                      title="Reuse assignment"
-                      aria-label={`Reuse ${assignment.title}`}
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
+                    {assignment.hasInteractiveExercise && (
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          setReuseSource(assignment);
+                          setLibraryModalOpen(true);
+                        }}
+                        disabled={
+                          isProcessing || !assignment.hasInteractiveExercise
+                        }
+                        variant="ghost"
+                        size="sm"
+                        className="h-9 w-9 p-0"
+                        title="Reuse assignment"
+                        aria-label={`Reuse ${assignment.title}`}
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -453,12 +532,6 @@ export function SessionExercisesTab({
       </div>
 
       {/* Unassigned Class Assignments Collapsible Section */}
-      {sessionAssignmentsError && (
-        <ErrorState
-          error={normalizeApiError(sessionAssignmentsError)}
-          onRetry={() => void refetchSessionAssignments()}
-        />
-      )}
       {sessionAssignmentsPage && (
         <Pagination
           page={sessionPage}
@@ -474,13 +547,13 @@ export function SessionExercisesTab({
         <button
           type="button"
           onClick={() => setUnassignedExpanded(!unassignedExpanded)}
-          className="flex w-full items-center justify-between p-3.5 text-left bg-surface hover:bg-surface-muted/50 transition-colors"
+          className="flex w-full items-center justify-between gap-3 p-3.5 text-left bg-surface hover:bg-surface-muted/50 transition-colors"
         >
-          <div className="flex w-full flex-col gap-2 min-[900px]:w-auto min-[900px]:flex-row [&>button]:justify-center [&>button]:min-h-9 [&>button>svg]:shrink-0">
+          <div className="flex min-w-0 items-center gap-2">
             {unassignedExpanded ? (
-              <ChevronDown className="h-4 w-4 text-ink-muted" />
+              <ChevronDown className="h-4 w-4 shrink-0 text-ink-muted" />
             ) : (
-              <ChevronRight className="h-4 w-4 text-ink-muted" />
+              <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" />
             )}
             <span className="text-xs font-semibold text-ink">
               Unassigned Class Assignments
@@ -489,7 +562,7 @@ export function SessionExercisesTab({
               {unassignedAssignmentsPage?.totalCount ?? 0}
             </span>
           </div>
-          <span className="text-[11px] text-ink-muted">
+          <span className="shrink-0 text-[11px] text-ink-muted">
             {unassignedExpanded ? "Collapse" : "Expand"}
           </span>
         </button>
@@ -603,10 +676,10 @@ export function SessionExercisesTab({
       )}
 
       {deadlineModalAssignment && (
-        <EditDeadlineModal
+        <AssignmentFormDialog
           assignment={deadlineModalAssignment}
           onClose={() => setDeadlineModalAssignment(null)}
-          onSuccess={() => {
+          onSaved={() => {
             setDeadlineModalAssignment(null);
             handleRefresh();
           }}
@@ -626,6 +699,15 @@ export function SessionExercisesTab({
       )}
 
       {/* Close Assignment Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(publishingAssignment)}
+        title="Publish assignment?"
+        description={`Students in this class will be able to submit work for "${publishingAssignment?.title ?? "this assignment"}" in this slot.`}
+        confirmLabel="Publish"
+        busy={actionLoadingId === publishingAssignment?.id}
+        onCancel={() => setPublishingAssignment(null)}
+        onConfirm={handleConfirmPublish}
+      />
       <ConfirmDialog
         open={!!closingAssignment}
         title="Close Assignment"

@@ -29,6 +29,7 @@ import { TakePlacementDialog } from "@/features/student/components/TakePlacement
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import type { Session } from "@/features/sessions/types";
 import type { Assignment } from "@/features/assignments/types";
+import { studentAssignmentEntry } from "@/features/student/assignmentNavigation";
 
 export default function StudentDashboardPage() {
   const navigate = useNavigate();
@@ -495,7 +496,7 @@ export default function StudentDashboardPage() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => navigate(`/student/assignments/${item.id}`)}
+                onClick={() => navigate(studentAssignmentEntry(item))}
                 className="group grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-[#f0dc9d] bg-[#fffaf0] p-4 text-left transition hover:border-accent-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 max-sm:grid-cols-[40px_minmax(0,1fr)] cursor-pointer"
               >
                 <span className="grid h-11 w-11 place-items-center rounded-md bg-white text-accent-700 max-sm:h-10 max-sm:w-10">

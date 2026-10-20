@@ -291,9 +291,13 @@ try {
   check("Back/Forward and close/reload agree with the URL");
   await page.getByRole("button", { name: "Draft Alpha", exact: true }).click();
   await inspector(page).waitFor();
-  await page
-    .getByRole("combobox", { name: "Program status", exact: true })
-    .selectOption("Active");
+  const statusFilter = page.getByRole("button", {
+    name: "Program status",
+    exact: true,
+  });
+  await statusFilter.focus();
+  await statusFilter.press("ArrowDown");
+  await page.getByRole("option", { name: "Active", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/coordinator/programs");
   await inspector(page).waitFor({ state: "hidden" });
   assert.equal(await inspector(page).count(), 0);
@@ -368,15 +372,15 @@ try {
   await dialog
     .getByRole("textbox", { name: "Program name", exact: true })
     .fill("New program");
-  await dialog.getByLabel("Start date", { exact: true }).fill("2026-11-20");
-  await dialog.getByLabel("End date", { exact: true }).fill("2026-11-01");
+  await dialog.getByLabel(/^Start date/).fill("2026-11-20");
+  await dialog.getByLabel(/^End date/).fill("2026-11-01");
   assert.equal(
     await dialog
       .getByRole("button", { name: "Create program", exact: true })
       .isEnabled(),
     false,
   );
-  await dialog.getByLabel("End date", { exact: true }).fill("2026-11-30");
+  await dialog.getByLabel(/^End date/).fill("2026-11-30");
   check("Editor validates dates and lengths without nested headings");
   failSave = true;
   await dialog

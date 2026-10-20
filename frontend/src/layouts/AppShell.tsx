@@ -32,6 +32,7 @@ import { useQuery } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { useAuth } from "@/features/auth/AuthContext";
+import { useAcademicCalendarRefresh } from "@/features/coordinator/hooks/useAcademicCalendarRefresh";
 import type { UserRole } from "@/features/auth/types";
 import { StudentLearningProfileGate } from "@/features/student/components/LearningProfileDialog";
 import { cn } from "@/shared/utils/cn";
@@ -582,6 +583,7 @@ export default function AppShell({
   const location = useLocation();
   const navigate = useNavigate();
   const { user, role: accountRole, logout, getDefaultRouteForRole } = useAuth();
+  useAcademicCalendarRefresh(accountRole === "Coordinator");
   const role: PortalKey = accountRole ? roleKeys[accountRole] : "student";
   const nav = useMemo(
     () => [

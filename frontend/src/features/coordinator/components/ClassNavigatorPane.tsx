@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
 import { EmptyState, Button } from "@/components/ui";
@@ -13,6 +13,11 @@ import { cn } from "@/shared/utils/cn";
 import type { ClassRecord, ClassStatus } from "@/features/coordinator/types";
 import { parseSetupFilter } from "@/features/coordinator/types/dashboard";
 
+import {
+  CoordinatorSelectDropdown,
+  type DropdownOption,
+} from "@/features/coordinator/components/CoordinatorSelectDropdown";
+
 const STATUS_DOT: Record<string, string> = {
   Upcoming: "bg-blue-400",
   InProgress: "bg-emerald-400",
@@ -26,6 +31,14 @@ const STATUS_LABEL: Record<string, string> = {
   Completed: "Completed",
   Archived: "Archived",
 };
+
+const STATUS_OPTIONS: DropdownOption<string>[] = [
+  { value: "", label: "All status" },
+  { value: "Upcoming", label: "Upcoming" },
+  { value: "InProgress", label: "In progress" },
+  { value: "Completed", label: "Completed" },
+  { value: "Archived", label: "Archived" },
+];
 
 function ClassNavItem({
   item,
@@ -116,6 +129,14 @@ export default function ClassNavigatorPane({
     : "";
   const courseFilter = params.get("courseId") || "";
   const programId = Number(params.get("programId")) || undefined;
+  const [courseScope, setCourseScope] = useState({
+    programId,
+    page: 1,
+    search: "",
+  });
+  const coursePage = courseScope.programId === programId ? courseScope.page : 1;
+  const courseSearch =
+    courseScope.programId === programId ? courseScope.search : "";
   const setupIssue = parseSetupFilter(params.get("setupIssue"));
   const updateFilter = (key: string, value: string) => {
     setParams(
@@ -169,12 +190,22 @@ export default function ClassNavigatorPane({
 
   const coursesQuery = useApiResource(
     (signal) =>
-      coursesApi.list({ programId, pageNumber: 1, pageSize: 100 }, { signal }),
-    [programId],
+      coursesApi.list(
+        {
+          programId,
+          pageNumber: coursePage,
+          pageSize: 20,
+          search: courseSearch || undefined,
+        },
+        { signal },
+      ),
+    [programId, coursePage, courseSearch],
     {
       queryKey: coordinatorQueryKeys.courses.list([
         "navigator-filter",
         programId,
+        coursePage,
+        courseSearch,
       ]),
     },
   );
@@ -221,7 +252,11 @@ export default function ClassNavigatorPane({
               <span className="font-semibold">
                 {setupIssue === "All"
                   ? "Setup attention"
-                  : `Missing ${setupIssue.toLowerCase()}`}
+                  : setupIssue === "Mentor"
+                    ? "Mentor issues"
+                    : setupIssue === "Period"
+                      ? "Delivery dates need attention"
+                      : "Missing schedule"}
               </span>
               <button
                 type="button"
@@ -276,35 +311,35 @@ export default function ClassNavigatorPane({
           />
         </div>
         <div className="flex gap-2">
-          <select
+          <CoordinatorSelectDropdown<string>
             value={courseFilter}
-            onChange={(e) => updateFilter("courseId", e.target.value)}
-            aria-label="Filter classes by course"
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2 text-[11px] text-ink focus:border-brand-700 focus:outline-none"
-          >
-            <option value="">All courses</option>
-            {courseFilter &&
+            onChange={(val) => updateFilter("courseId", val)}
+            ariaLabel="Filter classes by course"
+            options={[
+              { value: "", label: "All courses" },
+              ...(courseFilter &&
               !pageItems(coursesQuery.data).some(
                 (course) => String(course.id) === courseFilter,
-              ) && <option value={courseFilter}>Course #{courseFilter}</option>}
-            {pageItems(coursesQuery.data).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select
+              )
+                ? [{ value: courseFilter, label: `Course #${courseFilter}` }]
+                : []),
+              ...pageItems(coursesQuery.data).map((c) => ({
+                value: String(c.id),
+                label: c.name,
+              })),
+            ]}
+            size="sm"
+            className="min-w-0 flex-1"
+          />
+          <CoordinatorSelectDropdown<string>
             value={statusFilter}
-            onChange={(e) => updateFilter("status", e.target.value)}
-            aria-label="Filter classes by status"
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2 text-[11px] text-ink focus:border-brand-700 focus:outline-none"
-          >
-            <option value="">All status</option>
-            <option value="Upcoming">Upcoming</option>
-            <option value="InProgress">In progress</option>
-            <option value="Completed">Completed</option>
-            <option value="Archived">Archived</option>
-          </select>
+            onChange={(val) => updateFilter("status", val)}
+            ariaLabel="Filter classes by status"
+            options={STATUS_OPTIONS}
+            size="sm"
+            align="right"
+            className="min-w-0 flex-1"
+          />
         </div>
         {coursesQuery.error && (
           <ErrorState
@@ -312,11 +347,59 @@ export default function ClassNavigatorPane({
             onRetry={coursesQuery.reload}
           />
         )}
-        {(coursesQuery.data?.totalCount || 0) > 100 && (
-          <p className="text-[11px] text-ink-muted">
-            First 100 courses shown. Search classes by course name to find
-            others.
-          </p>
+        {((coursesQuery.data?.totalPages || 1) > 1 ||
+          coursePage > 1 ||
+          courseSearch) && (
+          <div className="space-y-2">
+            <input
+              type="search"
+              aria-label="Search course filter options"
+              value={courseSearch}
+              onChange={(event) =>
+                setCourseScope({
+                  programId,
+                  page: 1,
+                  search: event.target.value,
+                })
+              }
+              placeholder="Find a course…"
+              className="w-full text-xs"
+            />
+            <div className="flex items-center justify-between text-[11px] text-ink-muted">
+              <button
+                type="button"
+                disabled={coursePage <= 1 || coursesQuery.refreshing}
+                onClick={() =>
+                  setCourseScope({
+                    programId,
+                    page: coursePage - 1,
+                    search: courseSearch,
+                  })
+                }
+              >
+                Previous courses
+              </button>
+              <span>
+                {coursePage} / {coursesQuery.data?.totalPages || 1}
+              </span>
+              <button
+                type="button"
+                disabled={
+                  coursePage >= (coursesQuery.data?.totalPages || 1) ||
+                  coursesQuery.refreshing
+                }
+                onClick={() =>
+                  setCourseScope({
+                    programId,
+                    page: coursePage + 1,
+                    search: courseSearch,
+                  })
+                }
+              >
+                More courses
+              </button>
+            </div>
+          </div>
         )}
       </div>
 

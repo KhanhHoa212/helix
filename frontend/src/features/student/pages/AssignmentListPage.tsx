@@ -18,18 +18,15 @@ import {
   Layers,
   LayoutGrid,
   List,
-  ListChecks,
   RotateCcw,
   Search,
   Sparkles,
-  User,
   X,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   DataTable,
-  PageHeader,
   StatusBadge,
   filterControlClassName,
   type DataTableColumn,
@@ -45,6 +42,7 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { Assignment } from "@/features/assignments/types";
+import { studentAssignmentEntry } from "@/features/student/assignmentNavigation";
 import type { Session } from "@/features/sessions/types";
 import { cn } from "@/shared/utils/cn";
 
@@ -61,6 +59,19 @@ interface ClassCardSummary {
   gradedCount: number;
   overdueCount: number;
 }
+
+const isSubmissionGraded = (a: Assignment) =>
+  a.currentSubmission?.status === "Returned";
+const isSubmissionAwaiting = (a: Assignment) => {
+  const st = a.currentSubmission?.status;
+  return Boolean(st && st !== "NotSubmitted" && st !== "Returned");
+};
+const isSubmissionUnsubmitted = (a: Assignment) => {
+  const st = a.currentSubmission?.status;
+  return !st || st === "NotSubmitted";
+};
+const isAssignmentOverdue = (a: Assignment) =>
+  isSubmissionUnsubmitted(a) && a.isPastDue;
 
 function getSkillBadgeStyle(skillName?: string) {
   switch (skillName?.toLowerCase()) {
@@ -94,7 +105,9 @@ export default function AssignmentListPage() {
   const [selectedSkill, setSelectedSkill] = useState<string>("all");
   const [selectedSessionId, setSelectedSessionId] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"session" | "table">("session");
-  const [expandedSessionKeys, setExpandedSessionKeys] = useState<Record<string, boolean>>({});
+  const [expandedSessionKeys, setExpandedSessionKeys] = useState<
+    Record<string, boolean>
+  >({});
   const [searchTerm, setSearchTerm] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
   const pageSize = DEFAULT_PAGE_SIZE;
@@ -120,28 +133,6 @@ export default function AssignmentListPage() {
     () => resource.data?.sessions || [],
     [resource.data?.sessions],
   );
-
-  // Helper classification functions matching StudentGradesPage & backend
-  const isSubmissionGraded = (a: Assignment) =>
-    a.currentSubmission?.status === "Returned";
-
-  const isSubmissionAwaiting = (a: Assignment) => {
-    const st = a.currentSubmission?.status;
-    return Boolean(st && st !== "NotSubmitted" && st !== "Returned");
-  };
-
-  const isSubmissionUnsubmitted = (a: Assignment) => {
-    const st = a.currentSubmission?.status;
-    return !st || st === "NotSubmitted";
-  };
-
-  const isAssignmentOverdue = (a: Assignment) => {
-    return isSubmissionUnsubmitted(a) && a.isPastDue;
-  };
-
-  const isAssignmentPending = (a: Assignment) => {
-    return isSubmissionUnsubmitted(a) && !a.isPastDue;
-  };
 
   // Compile list of classes with metrics
   const classSummaries = useMemo<ClassCardSummary[]>(() => {
@@ -191,7 +182,9 @@ export default function AssignmentListPage() {
       }
     }
 
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+    return Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
   }, [rawAssignments, rawSessions]);
 
   // The currently active class if a class is selected
@@ -214,7 +207,9 @@ export default function AssignmentListPage() {
   // Filter assignments for the selected class (or all if selectedClassId === "all")
   const classAssignments = useMemo(() => {
     if (!selectedClassId || selectedClassId === "all") return rawAssignments;
-    return rawAssignments.filter((a) => a.classId.toString() === selectedClassId);
+    return rawAssignments.filter(
+      (a) => a.classId.toString() === selectedClassId,
+    );
   }, [rawAssignments, selectedClassId]);
 
   // Counts computed directly on the active classAssignments matching StudentGradesPage
@@ -243,7 +238,10 @@ export default function AssignmentListPage() {
       return s.classId.toString() === selectedClassId;
     });
 
-    const sessionMap = new Map<number, { id: number; title: string; date?: string; className: string }>();
+    const sessionMap = new Map<
+      number,
+      { id: number; title: string; date?: string; className: string }
+    >();
     for (const s of relevantSessions) {
       sessionMap.set(s.id, {
         id: s.id,
@@ -277,11 +275,13 @@ export default function AssignmentListPage() {
       if (activeTab === "overdue" && !isAssignmentOverdue(a)) return false;
 
       // 2. Assignment Type filter
-      if (selectedType === "interactive" && !a.hasInteractiveExercise) return false;
+      if (selectedType === "interactive" && !a.hasInteractiveExercise)
+        return false;
       if (selectedType === "written" && a.hasInteractiveExercise) return false;
 
       // 3. Skill filter
-      if (selectedSkill !== "all" && a.skillAreaName !== selectedSkill) return false;
+      if (selectedSkill !== "all" && a.skillAreaName !== selectedSkill)
+        return false;
 
       // 4. Session / Slot filter
       if (selectedSessionId !== "all") {
@@ -297,10 +297,22 @@ export default function AssignmentListPage() {
         const query = searchTerm.toLowerCase();
         const matchesTitle = a.title.toLowerCase().includes(query);
         const matchesClass = (a.className || "").toLowerCase().includes(query);
-        const matchesSession = (a.sessionTitle || "").toLowerCase().includes(query);
-        const matchesSkill = (a.skillAreaName || "").toLowerCase().includes(query);
-        const matchesInst = (a.instructions || "").toLowerCase().includes(query);
-        if (!matchesTitle && !matchesClass && !matchesSession && !matchesSkill && !matchesInst) {
+        const matchesSession = (a.sessionTitle || "")
+          .toLowerCase()
+          .includes(query);
+        const matchesSkill = (a.skillAreaName || "")
+          .toLowerCase()
+          .includes(query);
+        const matchesInst = (a.instructions || "")
+          .toLowerCase()
+          .includes(query);
+        if (
+          !matchesTitle &&
+          !matchesClass &&
+          !matchesSession &&
+          !matchesSkill &&
+          !matchesInst
+        ) {
           return false;
         }
       }
@@ -358,7 +370,8 @@ export default function AssignmentListPage() {
     return Array.from(map.values()).sort((a, b) => {
       if (a.sessionId === null) return 1;
       if (b.sessionId === null) return -1;
-      if (a.sessionDate && b.sessionDate) return a.sessionDate.localeCompare(b.sessionDate);
+      if (a.sessionDate && b.sessionDate)
+        return a.sessionDate.localeCompare(b.sessionDate);
       return (a.sessionId || 0) - (b.sessionId || 0);
     });
   }, [filteredAssignments, rawSessions]);
@@ -415,11 +428,7 @@ export default function AssignmentListPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               <strong
                 className="text-sm font-bold text-ink hover:text-brand-700 cursor-pointer"
-                onClick={() =>
-                  navigate(
-                    `/student/assignments/${row.id}${isInteractive ? "/exercise" : ""}`,
-                  )
-                }
+                onClick={() => navigate(studentAssignmentEntry(row))}
               >
                 {row.title}
               </strong>
@@ -428,11 +437,13 @@ export default function AssignmentListPage() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {isInteractive ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
-                  <Sparkles size={11} className="text-sky-600" /> Daily Quiz & Practice
+                  <Sparkles size={11} className="text-sky-600" /> Daily Quiz &
+                  Practice
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                  <FileText size={11} className="text-amber-600" /> Written Homework / Essay
+                  <FileText size={11} className="text-amber-600" /> Written
+                  Homework / Essay
                 </span>
               )}
 
@@ -440,7 +451,8 @@ export default function AssignmentListPage() {
               {/* Show class name if viewing all classes */}
               {(!selectedClassId || selectedClassId === "all") && (
                 <span className="inline-flex items-center gap-1 text-ink-muted">
-                  <GraduationCap size={12} className="text-brand-700" /> {row.className}
+                  <GraduationCap size={12} className="text-brand-700" />{" "}
+                  {row.className}
                 </span>
               )}
             </div>
@@ -554,7 +566,9 @@ export default function AssignmentListPage() {
           return (
             <div className="grid gap-0.5">
               <StatusBadge status={sub.status} />
-              <span className="text-[11px] text-ink-muted">Awaiting grading</span>
+              <span className="text-[11px] text-ink-muted">
+                Awaiting grading
+              </span>
             </div>
           );
         }
@@ -572,7 +586,9 @@ export default function AssignmentListPage() {
             <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
               Not submitted
             </span>
-            <span className="text-[11px] text-ink-subtle">{row.maxScore} pts max</span>
+            <span className="text-[11px] text-ink-subtle">
+              {row.maxScore} pts max
+            </span>
           </div>
         );
       },
@@ -592,11 +608,7 @@ export default function AssignmentListPage() {
               size="sm"
               variant="secondary"
               icon={Award}
-              onClick={() =>
-                navigate(
-                  `/student/assignments/${row.id}${isInteractive ? "/exercise" : ""}`,
-                )
-              }
+              onClick={() => navigate(studentAssignmentEntry(row))}
             >
               Review feedback
             </Button>
@@ -609,11 +621,7 @@ export default function AssignmentListPage() {
               size="sm"
               variant="secondary"
               icon={FileCheck}
-              onClick={() =>
-                navigate(
-                  `/student/assignments/${row.id}${isInteractive ? "/exercise" : ""}`,
-                )
-              }
+              onClick={() => navigate(studentAssignmentEntry(row))}
             >
               View submission
             </Button>
@@ -625,11 +633,7 @@ export default function AssignmentListPage() {
             size="sm"
             variant="primary"
             icon={ArrowRight}
-            onClick={() =>
-              navigate(
-                `/student/assignments/${row.id}${isInteractive ? "/exercise" : ""}`,
-              )
-            }
+            onClick={() => navigate(studentAssignmentEntry(row))}
           >
             {isInteractive ? "Start quiz" : "Submit work"}
           </Button>
@@ -665,7 +669,9 @@ export default function AssignmentListPage() {
               Assignments & Interactive Exercises
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-slate-600 max-w-2xl">
-              Select your class to track coursework, submit homework essays, take daily interactive quizzes, and receive mentor grading feedback.
+              Select your class to track coursework, submit homework essays,
+              take daily interactive quizzes, and receive mentor grading
+              feedback.
             </p>
           </div>
 
@@ -766,7 +772,9 @@ export default function AssignmentListPage() {
           <div className="text-xs text-slate-500 flex items-center gap-1.5 px-1 self-end sm:self-auto">
             <span>Class:</span>
             <strong className="text-slate-900">{currentClass.name}</strong>
-            <span className="text-slate-400">· Mentor {currentClass.mentorName}</span>
+            <span className="text-slate-400">
+              · Mentor {currentClass.mentorName}
+            </span>
           </div>
         )}
       </div>
@@ -814,77 +822,80 @@ export default function AssignmentListPage() {
             badgeColor: "bg-rose-50 text-rose-700 border-rose-200",
             iconColor: "bg-rose-50 text-rose-700",
           },
-        ].map(({ label, value, icon: Icon, key, badge, badgeColor, iconColor }) => {
-          const isActive = activeTab === key;
-          return (
-            <button
-              type="button"
-              key={label}
-              onClick={() => {
-                setActiveTab(key);
-                setPageNumber(1);
-              }}
-              className={`group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] text-left transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
-                isActive
-                  ? "border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20 shadow-md"
-                  : "border-slate-200/80 bg-white hover:border-brand-300 hover:shadow-md"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5">
+        ].map(
+          ({ label, value, icon: Icon, key, badge, badgeColor, iconColor }) => {
+            const isActive = activeTab === key;
+            return (
+              <button
+                type="button"
+                key={label}
+                onClick={() => {
+                  setActiveTab(key);
+                  setPageNumber(1);
+                }}
+                className={`group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] text-left transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
+                  isActive
+                    ? "border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20 shadow-md"
+                    : "border-slate-200/80 bg-white hover:border-brand-300 hover:shadow-md"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ring-1 ring-slate-900/5 transition-colors ${
+                        isActive ? "bg-brand-600 text-white" : iconColor
+                      }`}
+                    >
+                      <Icon size={16} aria-hidden="true" />
+                    </span>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {label}
+                    </span>
+                  </div>
                   <span
-                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ring-1 ring-slate-900/5 transition-colors ${
-                      isActive ? "bg-brand-600 text-white" : iconColor
-                    }`}
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badgeColor}`}
                   >
-                    <Icon size={16} aria-hidden="true" />
-                  </span>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {label}
+                    {badge}
                   </span>
                 </div>
+
+                <strong className="mt-4 block text-[2.25rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+                  {value ?? "—"}
+                </strong>
+
+                <div className="mt-2 space-y-0.5 text-xs text-slate-500">
+                  <p className="font-medium text-slate-600">
+                    {key === "pending" && counts.overdue > 0
+                      ? `${counts.pending - counts.overdue} due soon · ${counts.overdue} overdue`
+                      : isActive
+                        ? "Filtered view active"
+                        : "Click to filter"}
+                  </p>
+                </div>
+
                 <span
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badgeColor}`}
-                >
-                  {badge}
-                </span>
-              </div>
-
-              <strong className="mt-4 block text-[2.25rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
-                {value ?? "—"}
-              </strong>
-
-              <div className="mt-2 space-y-0.5 text-xs text-slate-500">
-                <p className="font-medium text-slate-600">
-                  {key === "pending" && counts.overdue > 0
-                    ? `${counts.pending - counts.overdue} due soon · ${counts.overdue} overdue`
-                    : isActive
-                      ? "Filtered view active"
-                      : "Click to filter"}
-                </p>
-              </div>
-
-              <span
-                className={`absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl transition-colors ${
-                  isActive
-                    ? "bg-brand-600"
-                    : "bg-slate-100 group-hover:bg-brand-400"
-                }`}
-              />
-            </button>
-          );
-        })}
+                  className={`absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl transition-colors ${
+                    isActive
+                      ? "bg-brand-600"
+                      : "bg-slate-100 group-hover:bg-brand-400"
+                  }`}
+                />
+              </button>
+            );
+          },
+        )}
       </div>
 
       {/* Main Assignments Content Area */}
       <div className="space-y-5">
-
         {/* Sub-Filters: Type + Skill + Search */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
           <div className="flex flex-wrap items-center gap-3">
             {/* Assignment Type */}
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold text-slate-700 mr-0.5">Type:</span>
+              <span className="text-xs font-bold text-slate-700 mr-0.5">
+                Type:
+              </span>
               <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50/70 p-0.5">
                 <button
                   type="button"
@@ -936,7 +947,10 @@ export default function AssignmentListPage() {
             {/* Skill */}
             {availableSkills.length > 0 && (
               <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-                <label htmlFor="skill-select-inner" className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                <label
+                  htmlFor="skill-select-inner"
+                  className="text-xs font-bold text-slate-700 flex items-center gap-1"
+                >
                   <BookOpen size={14} className="text-brand-700" />
                   <span>Skill:</span>
                 </label>
@@ -962,7 +976,10 @@ export default function AssignmentListPage() {
             {/* Session / Slot Filter */}
             {availableSessions.length > 0 && (
               <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-                <label htmlFor="session-select-inner" className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                <label
+                  htmlFor="session-select-inner"
+                  className="text-xs font-bold text-slate-700 flex items-center gap-1"
+                >
                   <CalendarDays size={14} className="text-purple-600" />
                   <span>Slot:</span>
                 </label>
@@ -992,7 +1009,9 @@ export default function AssignmentListPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveTab((curr) => (curr === "overdue" ? "all" : "overdue"));
+                    setActiveTab((curr) =>
+                      curr === "overdue" ? "all" : "overdue",
+                    );
                     setPageNumber(1);
                   }}
                   className={cn(
@@ -1002,7 +1021,14 @@ export default function AssignmentListPage() {
                       : "bg-white text-slate-600 border-slate-200 hover:border-rose-200 hover:text-rose-600",
                   )}
                 >
-                  <AlertTriangle size={12} className={activeTab === "overdue" ? "text-rose-600" : "text-slate-400"} />
+                  <AlertTriangle
+                    size={12}
+                    className={
+                      activeTab === "overdue"
+                        ? "text-rose-600"
+                        : "text-slate-400"
+                    }
+                  />
                   <span>Overdue only ({counts.overdue})</span>
                 </button>
               </div>
@@ -1035,7 +1061,12 @@ export default function AssignmentListPage() {
                     : "text-slate-500 hover:text-slate-800",
                 )}
               >
-                <LayoutGrid size={13} className={viewMode === "session" ? "text-brand-700" : "text-slate-400"} />
+                <LayoutGrid
+                  size={13}
+                  className={
+                    viewMode === "session" ? "text-brand-700" : "text-slate-400"
+                  }
+                />
                 <span>Edunext Slots</span>
               </button>
               <button
@@ -1049,7 +1080,12 @@ export default function AssignmentListPage() {
                     : "text-slate-500 hover:text-slate-800",
                 )}
               >
-                <List size={13} className={viewMode === "table" ? "text-brand-700" : "text-slate-400"} />
+                <List
+                  size={13}
+                  className={
+                    viewMode === "table" ? "text-brand-700" : "text-slate-400"
+                  }
+                />
                 <span>Table View</span>
               </button>
             </div>
@@ -1063,7 +1099,10 @@ export default function AssignmentListPage() {
               <input
                 type="text"
                 className={`${filterControlClassName} rounded-xl border-slate-200 bg-slate-50/70 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
-                style={{ paddingLeft: "32px", paddingRight: searchTerm ? "28px" : "12px" }}
+                style={{
+                  paddingLeft: "32px",
+                  paddingRight: searchTerm ? "28px" : "12px",
+                }}
                 placeholder="Search assignments..."
                 maxLength={200}
                 value={searchTerm}
@@ -1094,14 +1133,21 @@ export default function AssignmentListPage() {
             /* Edunext Slot View Mode */
             <div className="space-y-4">
               {sessionGroups.map((group, groupIdx) => {
-                const groupKey = group.sessionId ? `s-${group.sessionId}` : "general";
+                const groupKey = group.sessionId
+                  ? `s-${group.sessionId}`
+                  : "general";
                 const isExpanded = expandedSessionKeys[groupKey] ?? true;
                 const toggleExpanded = () => {
-                  setExpandedSessionKeys((prev) => ({ ...prev, [groupKey]: !isExpanded }));
+                  setExpandedSessionKeys((prev) => ({
+                    ...prev,
+                    [groupKey]: !isExpanded,
+                  }));
                 };
 
-                const groupCompleted = group.items.filter(isSubmissionGraded).length;
-                const groupOverdue = group.items.filter(isAssignmentOverdue).length;
+                const groupCompleted =
+                  group.items.filter(isSubmissionGraded).length;
+                const groupOverdue =
+                  group.items.filter(isAssignmentOverdue).length;
                 const groupTotal = group.items.length;
                 const allDone = groupCompleted === groupTotal;
 
@@ -1139,29 +1185,41 @@ export default function AssignmentListPage() {
                                 Slot #{groupIdx + 1}
                               </span>
                             )}
-                            {group.className && (!selectedClassId || selectedClassId === "all") && (
-                              <span className="inline-flex items-center gap-1 text-xs text-brand-700 font-bold">
-                                <GraduationCap size={12} /> {group.className}
-                              </span>
-                            )}
+                            {group.className &&
+                              (!selectedClassId ||
+                                selectedClassId === "all") && (
+                                <span className="inline-flex items-center gap-1 text-xs text-brand-700 font-bold">
+                                  <GraduationCap size={12} /> {group.className}
+                                </span>
+                              )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-0.5">
                             {group.sessionDate && (
                               <span className="inline-flex items-center gap-1">
-                                <Calendar size={12} className="text-slate-400" />
-                                {new Date(group.sessionDate).toLocaleDateString(undefined, {
-                                  weekday: "short",
-                                  month: "short",
-                                  day: "numeric",
-                                  year: "numeric",
-                                })}
-                                {group.startTime && ` · ${group.startTime} - ${group.endTime}`}
+                                <Calendar
+                                  size={12}
+                                  className="text-slate-400"
+                                />
+                                {new Date(group.sessionDate).toLocaleDateString(
+                                  undefined,
+                                  {
+                                    weekday: "short",
+                                    month: "short",
+                                    day: "numeric",
+                                    year: "numeric",
+                                  },
+                                )}
+                                {group.startTime &&
+                                  ` · ${group.startTime} - ${group.endTime}`}
                               </span>
                             )}
                             {group.mentorName && (
                               <span className="inline-flex items-center gap-1 text-slate-400">
-                                · Mentor: <strong className="text-slate-700 font-semibold">{group.mentorName}</strong>
+                                · Mentor:{" "}
+                                <strong className="text-slate-700 font-semibold">
+                                  {group.mentorName}
+                                </strong>
                               </span>
                             )}
                           </div>
@@ -1186,9 +1244,15 @@ export default function AssignmentListPage() {
                         <button
                           type="button"
                           className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                          aria-label={isExpanded ? "Collapse session" : "Expand session"}
+                          aria-label={
+                            isExpanded ? "Collapse session" : "Expand session"
+                          }
                         >
-                          {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                          {isExpanded ? (
+                            <ChevronUp size={16} />
+                          ) : (
+                            <ChevronDown size={16} />
+                          )}
                         </button>
                       </div>
                     </div>
@@ -1197,14 +1261,20 @@ export default function AssignmentListPage() {
                     {isExpanded && (
                       <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-3.5 bg-slate-50/30">
                         {group.items.map((a) => {
-                          const isInteractive = Boolean(a.hasInteractiveExercise);
+                          const isInteractive = Boolean(
+                            a.hasInteractiveExercise,
+                          );
                           const sub = a.currentSubmission;
                           const isGraded = sub?.status === "Returned";
-                          const hasSubmitted = Boolean(sub && sub.status !== "NotSubmitted");
+                          const hasSubmitted = Boolean(
+                            sub && sub.status !== "NotSubmitted",
+                          );
                           const grade = sub?.currentGrade;
                           const d = new Date(a.deadline);
                           const diffMs = d.getTime() - Date.now();
-                          const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+                          const diffDays = Math.ceil(
+                            diffMs / (1000 * 60 * 60 * 24),
+                          );
 
                           return (
                             <div
@@ -1216,11 +1286,19 @@ export default function AssignmentListPage() {
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     {isInteractive ? (
                                       <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
-                                        <Sparkles size={11} className="text-sky-600" /> Daily Quiz
+                                        <Sparkles
+                                          size={11}
+                                          className="text-sky-600"
+                                        />{" "}
+                                        Daily Quiz
                                       </span>
                                     ) : (
                                       <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                                        <FileText size={11} className="text-amber-600" /> Written Essay
+                                        <FileText
+                                          size={11}
+                                          className="text-amber-600"
+                                        />{" "}
+                                        Written Essay
                                       </span>
                                     )}
                                     <span
@@ -1235,7 +1313,8 @@ export default function AssignmentListPage() {
                                   {/* Status badge */}
                                   {isGraded && grade ? (
                                     <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                                      <Award size={12} /> {grade.score} / {a.maxScore} pts
+                                      <Award size={12} /> {grade.score} /{" "}
+                                      {a.maxScore} pts
                                     </span>
                                   ) : hasSubmitted ? (
                                     <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
@@ -1254,9 +1333,7 @@ export default function AssignmentListPage() {
 
                                 <h4
                                   onClick={() =>
-                                    navigate(
-                                      `/student/assignments/${a.id}${isInteractive ? "/exercise" : ""}`,
-                                    )
+                                    navigate(studentAssignmentEntry(a))
                                   }
                                   className="text-sm font-bold text-slate-900 hover:text-brand-700 cursor-pointer line-clamp-2 leading-snug"
                                   title={a.title}
@@ -1273,13 +1350,24 @@ export default function AssignmentListPage() {
 
                               <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                                 <div className="text-xs text-slate-500 flex items-center gap-1">
-                                  <Calendar size={12} className="text-slate-400" />
-                                  <span>Due {d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
-                                  {!hasSubmitted && !a.isPastDue && diffDays <= 1 && (
-                                    <span className="text-[10px] font-extrabold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
-                                      Due soon
-                                    </span>
-                                  )}
+                                  <Calendar
+                                    size={12}
+                                    className="text-slate-400"
+                                  />
+                                  <span>
+                                    Due{" "}
+                                    {d.toLocaleDateString(undefined, {
+                                      month: "short",
+                                      day: "numeric",
+                                    })}
+                                  </span>
+                                  {!hasSubmitted &&
+                                    !a.isPastDue &&
+                                    diffDays <= 1 && (
+                                      <span className="text-[10px] font-extrabold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
+                                        Due soon
+                                      </span>
+                                    )}
                                 </div>
 
                                 <div>
@@ -1289,9 +1377,7 @@ export default function AssignmentListPage() {
                                       variant="secondary"
                                       icon={Award}
                                       onClick={() =>
-                                        navigate(
-                                          `/student/assignments/${a.id}${isInteractive ? "/exercise" : ""}`,
-                                        )
+                                        navigate(studentAssignmentEntry(a))
                                       }
                                       className="h-8 text-xs font-bold"
                                     >
@@ -1303,9 +1389,7 @@ export default function AssignmentListPage() {
                                       variant="secondary"
                                       icon={FileCheck}
                                       onClick={() =>
-                                        navigate(
-                                          `/student/assignments/${a.id}${isInteractive ? "/exercise" : ""}`,
-                                        )
+                                        navigate(studentAssignmentEntry(a))
                                       }
                                       className="h-8 text-xs font-bold"
                                     >
@@ -1317,13 +1401,13 @@ export default function AssignmentListPage() {
                                       variant="primary"
                                       icon={ArrowRight}
                                       onClick={() =>
-                                        navigate(
-                                          `/student/assignments/${a.id}${isInteractive ? "/exercise" : ""}`,
-                                        )
+                                        navigate(studentAssignmentEntry(a))
                                       }
                                       className="h-8 text-xs font-bold shadow-xs"
                                     >
-                                      {isInteractive ? "Start quiz" : "Submit work"}
+                                      {isInteractive
+                                        ? "Start quiz"
+                                        : "Submit work"}
                                     </Button>
                                   )}
                                 </div>
@@ -1370,7 +1454,11 @@ export default function AssignmentListPage() {
             }
             action={
               isSubFiltered ? (
-                <Button variant="secondary" icon={RotateCcw} onClick={handleResetSubFilters}>
+                <Button
+                  variant="secondary"
+                  icon={RotateCcw}
+                  onClick={handleResetSubFilters}
+                >
                   Clear filters
                 </Button>
               ) : (

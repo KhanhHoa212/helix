@@ -76,7 +76,9 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             throw new ForbiddenAccessException("The student is not actively enrolled in the assignment's class.");
         }
 
-        var fingerprintParts = new List<string> { request.TextResponse?.Trim() ?? string.Empty };
+        var text = request.TextResponse?.Trim() ?? string.Empty;
+        var answersForFingerprint = request.ExerciseAnswers?.OrderBy(a => a.QuestionId, StringComparer.Ordinal).ToList();
+        var filesForFingerprint = new List<FileFingerprint>();
         IReadOnlyList<ExerciseQuestionDto>? exerciseQuestions = null;
         ExerciseEvaluationDto? evaluation = null;
         if (assignment.Exercise is { } exercise)
@@ -85,7 +87,6 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
                 throw new ConflictException("Use the approved interactive exercise form to submit this assignment.");
             exerciseQuestions = ExerciseJson.Draft(exercise.DraftJson).Questions;
             evaluation = ExerciseRules.Evaluate(exerciseQuestions, request.ExerciseAnswers);
-            fingerprintParts.Add(ExerciseJson.Write(request.ExerciseAnswers.OrderBy(a => a.QuestionId, StringComparer.Ordinal)));
         }
         else if (request.ExerciseAnswers is not null)
             throw new ConflictException("This assignment has no interactive exercise.");
@@ -97,14 +98,21 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             }
 
             var originalPosition = file.Stream.Position;
-            var contentHash = Convert.ToHexString(
-                await SHA256.HashDataAsync(file.Stream, cancellationToken));
-            file.Stream.Position = originalPosition;
-            fingerprintParts.Add($"{file.FileName}|{file.ContentType}|{file.FileSize}|{contentHash}");
+            try
+            {
+                var contentHash = Convert.ToHexString(await SHA256.HashDataAsync(file.Stream, cancellationToken));
+                filesForFingerprint.Add(new(file.FileName, file.ContentType, file.FileSize, contentHash));
+            }
+            finally
+            {
+                file.Stream.Position = originalPosition;
+            }
         }
 
-        var fingerprintSource = string.Join('\n', fingerprintParts);
-        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprintSource)));
+        // Structured fields cannot absorb text/file separators. A version tag plus a full
+        // base64 SHA-256 digest fits the existing 64-character column without a migration.
+        var fingerprintSource = ExerciseJson.Write(new { Text = text, Answers = answersForFingerprint, Files = filesForFingerprint });
+        var fingerprint = "v2:" + Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprintSource)));
         var replay = await _context.Submissions.AsNoTracking()
             .Where(item => item.AssignmentId == assignment.Id
                 && item.StudentId == actor.Id
@@ -121,14 +129,17 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             .SingleOrDefaultAsync(cancellationToken);
         if (replay is not null)
         {
-            if (replay.Submission.RequestFingerprint != fingerprint)
+            if (replay.Submission.RequestFingerprint != fingerprint &&
+                !MatchesLegacyFingerprint(replay.Submission, replay.Files, text, answersForFingerprint, filesForFingerprint))
             {
                 throw new ConflictException("The idempotency key was already used with different submission content.");
             }
 
             return new SubmissionDto(
                 replay.Submission.Id, assignment.Id, assignment.Title, actor.Id, string.Empty,
-                replay.Submission.AttemptNumber, replay.Submission.TextResponse, replay.Submission.SubmittedAt,
+                replay.Submission.AttemptNumber,
+                SubmissionAnswerText.ForRead(replay.Submission.TextResponse, replay.Submission.ExerciseAnswersJson, assignment.Exercise?.DraftJson),
+                replay.Submission.SubmittedAt,
                 replay.Submission.Status, replay.Files,
                 replay.Submission.Status == SubmissionStatus.Returned ? replay.CurrentGrade : null,
                 replay.Submission.CreatedAt, replay.Submission.UpdatedAt);
@@ -237,16 +248,8 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
                 {
                     await ExerciseResponseState.StageAsync(_context, assignment.Id, actor.Id,
                         submission.ExerciseAnswersJson!, token);
-                    var answers = request.ExerciseAnswers!.ToDictionary(a => a.QuestionId, a => a.Value, StringComparer.Ordinal);
                     // Human-readable submission for the existing Mentor grading screen, without keys or suggested score.
-                    submission.TextResponse = string.Join("\n\n", exerciseQuestions.Select((q, index) =>
-                    {
-                        var value = answers.GetValueOrDefault(q.Id, "");
-                        var display = q.Kind == "FillBlank"
-                            ? string.Join("; ", value.Split('\n').Select((answer, blank) => $"Blank {blank + 1}: {answer}"))
-                            : q.Options.FirstOrDefault(o => o.Id == value)?.Text ?? value;
-                        return $"{index + 1}. {q.Prompt}\nAnswer: {display}";
-                    }));
+                    submission.TextResponse = SubmissionAnswerText.Format(exerciseQuestions, request.ExerciseAnswers!);
                 }
 
                 _context.Submissions.Add(submission);
@@ -269,5 +272,35 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             submission.AttemptNumber, submission.TextResponse, submission.SubmittedAt, submission.Status,
             submission.Files.Select(file => new SubmissionFileDto(file.Id, file.FileName, file.FileSize)).ToList(),
             null, submission.CreatedAt, submission.UpdatedAt);
+    }
+
+    private sealed record FileFingerprint(string FileName, string ContentType, long FileSize, string ContentHash);
+
+    private static bool MatchesLegacyFingerprint(
+        Submission submission, IReadOnlyList<SubmissionFileDto> savedFiles, string text,
+        IReadOnlyList<ExerciseAnswerDto>? answers, IReadOnlyList<FileFingerprint> files)
+    {
+        // Never fall back on a v2 mismatch. The old delimiter hash alone is NOT proof
+        // of equality: also verify the persisted payload shape and reject ambiguous metadata.
+        if (submission.RequestFingerprint is not { Length: 64 } legacy ||
+            !legacy.All(Uri.IsHexDigit) || savedFiles.Count != files.Count ||
+            files.Any(file => file.FileName.IndexOfAny(['|', '\r', '\n']) >= 0 ||
+                file.ContentType.IndexOfAny(['|', '\r', '\n']) >= 0))
+            return false;
+
+        if (answers is null)
+        {
+            if (submission.ExerciseAnswersJson is not null || (submission.TextResponse?.Trim() ?? "") != text)
+                return false;
+        }
+        else if (submission.ExerciseAnswersJson is null ||
+            ExerciseJson.Write(ExerciseJson.Read<List<ExerciseAnswerDto>>(submission.ExerciseAnswersJson)
+                .OrderBy(a => a.QuestionId, StringComparer.Ordinal)) != ExerciseJson.Write(answers))
+            return false;
+
+        var parts = new List<string> { text };
+        if (answers is not null) parts.Add(ExerciseJson.Write(answers));
+        parts.AddRange(files.Select(file => $"{file.FileName}|{file.ContentType}|{file.FileSize}|{file.ContentHash}"));
+        return legacy == Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', parts))));
     }
 }

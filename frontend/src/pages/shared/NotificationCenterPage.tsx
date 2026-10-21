@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, PageHeader } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";

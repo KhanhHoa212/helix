@@ -7,7 +7,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock3,
-  Flame,
   GraduationCap,
   Headphones,
   ListChecks,
@@ -30,6 +29,7 @@ import { TakePlacementDialog } from "@/features/student/components/TakePlacement
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import type { Session } from "@/features/sessions/types";
 import type { Assignment } from "@/features/assignments/types";
+import { studentAssignmentEntry } from "@/features/student/assignmentNavigation";
 
 export default function StudentDashboardPage() {
   const navigate = useNavigate();
@@ -51,12 +51,13 @@ export default function StudentDashboardPage() {
     : false;
 
   const dashboardResource = useApiResource(async (signal) => {
-    const [sessionsPage, assignmentsPage, profileData, skillAreas] = await Promise.all([
-      sessionsApi.list({ pageSize: 50 }, { signal }).catch(() => null),
-      assignmentsApi.list({ pageSize: 50 }, { signal }).catch(() => null),
-      learningProfilesApi.getMine({ signal }).catch(() => null),
-      lookupsApi.skillAreas({ signal }).catch(() => []),
-    ]);
+    const [sessionsPage, assignmentsPage, profileData, skillAreas] =
+      await Promise.all([
+        sessionsApi.list({ pageSize: 50 }, { signal }).catch(() => null),
+        assignmentsApi.list({ pageSize: 50 }, { signal }).catch(() => null),
+        learningProfilesApi.getMine({ signal }).catch(() => null),
+        lookupsApi.skillAreas({ signal }).catch(() => []),
+      ]);
 
     const sessions = pageItems<Session>(sessionsPage);
     const assignments = pageItems<Assignment>(assignmentsPage);
@@ -64,22 +65,30 @@ export default function StudentDashboardPage() {
     // Find next upcoming session
     const upcomingSessions = sessions
       .filter((s) => s.status === "Upcoming")
-      .sort((a, b) => new Date(a.sessionDate).getTime() - new Date(b.sessionDate).getTime());
-    const nextSession = upcomingSessions.length > 0 ? upcomingSessions[0] : null;
+      .sort(
+        (a, b) =>
+          new Date(a.sessionDate).getTime() - new Date(b.sessionDate).getTime(),
+      );
+    const nextSession =
+      upcomingSessions.length > 0 ? upcomingSessions[0] : null;
 
     // Filter pending vs completed assignments
     const pendingAssignments = assignments.filter(
-      (a) => !a.currentSubmission || a.currentSubmission.status === "NotSubmitted",
+      (a) =>
+        !a.currentSubmission || a.currentSubmission.status === "NotSubmitted",
     );
     const submittedAssignments = assignments.filter(
-      (a) => a.currentSubmission && a.currentSubmission.status !== "NotSubmitted",
+      (a) =>
+        a.currentSubmission && a.currentSubmission.status !== "NotSubmitted",
     );
 
     const targetSkillIds = profileData?.targetSkills
       ? (() => {
           try {
             const parsed = JSON.parse(profileData.targetSkills);
-            return Array.isArray(parsed) ? parsed.map(String) : [String(profileData.targetSkills)];
+            return Array.isArray(parsed)
+              ? parsed.map(String)
+              : [String(profileData.targetSkills)];
           } catch {
             return [String(profileData.targetSkills)];
           }
@@ -125,18 +134,26 @@ export default function StudentDashboardPage() {
 
   const totalAssignments = assignments.length;
   const completedCount = submittedAssignments.length;
-  const progressPercent = totalAssignments > 0 ? Math.round((completedCount / totalAssignments) * 100) : 0;
+  const progressPercent =
+    totalAssignments > 0
+      ? Math.round((completedCount / totalAssignments) * 100)
+      : 0;
 
   // Session & Class statistics
   const completedSessions = sessions.filter((s) => s.status === "Done").length;
   const totalSessions = sessions.length;
-  const attendanceRate = totalSessions > 0 ? Math.round((completedSessions / totalSessions) * 100) : null;
+  const attendanceRate =
+    totalSessions > 0
+      ? Math.round((completedSessions / totalSessions) * 100)
+      : null;
   const enrolledClassIds = new Set(sessions.map((s) => s.classId));
   const enrolledClassesCount = enrolledClassIds.size;
 
   // Grade statistics
   const gradedAssignments = assignments.filter(
-    (a) => a.currentSubmission?.status === "Returned" && a.currentSubmission?.currentGrade,
+    (a) =>
+      a.currentSubmission?.status === "Returned" &&
+      a.currentSubmission?.currentGrade,
   );
   let averageScore: number | null = null;
   if (gradedAssignments.length > 0) {
@@ -157,16 +174,20 @@ export default function StudentDashboardPage() {
     currentHour < 12
       ? "Good morning"
       : currentHour < 18
-      ? "Good afternoon"
-      : "Good evening";
+        ? "Good afternoon"
+        : "Good evening";
 
   // Format date helper for next session
   const nextSessionDate = nextSession
     ? new Date(nextSession.sessionDate)
     : new Date();
-  const monthStr = nextSessionDate.toLocaleDateString(undefined, { month: "short" }).toUpperCase();
+  const monthStr = nextSessionDate
+    .toLocaleDateString(undefined, { month: "short" })
+    .toUpperCase();
   const dayStr = nextSessionDate.getDate();
-  const weekdayStr = nextSessionDate.toLocaleDateString(undefined, { weekday: "long" }).toUpperCase();
+  const weekdayStr = nextSessionDate
+    .toLocaleDateString(undefined, { weekday: "long" })
+    .toUpperCase();
 
   return (
     <main className="grid gap-6">
@@ -206,12 +227,15 @@ export default function StudentDashboardPage() {
                   {nextSession
                     ? `Next lesson: ${nextSession.className} (${nextSession.startTime})`
                     : isNewStudent
-                    ? "Welcome to Hope English Initiative"
-                    : "All caught up on scheduled live classes"}
+                      ? "Welcome to Hope English Initiative"
+                      : "All caught up on scheduled live classes"}
                 </span>
               </span>
 
-              <span className="hidden text-slate-200 sm:inline" aria-hidden="true">
+              <span
+                className="hidden text-slate-200 sm:inline"
+                aria-hidden="true"
+              >
                 |
               </span>
 
@@ -252,9 +276,12 @@ export default function StudentDashboardPage() {
               <GraduationCap size={20} />
             </div>
             <div>
-              <h4 className="font-bold text-slate-900 text-sm m-0">Initial Placement Test Pending</h4>
+              <h4 className="font-bold text-slate-900 text-sm m-0">
+                Initial Placement Test Pending
+              </h4>
               <p className="text-xs text-slate-600 m-0 mt-0.5">
-                Take the assessment so mentors can understand your starting English proficiency level.
+                Take the assessment so mentors can understand your starting
+                English proficiency level.
               </p>
             </div>
           </div>
@@ -263,7 +290,10 @@ export default function StudentDashboardPage() {
             className="bg-sky-600 hover:bg-sky-700 text-white shrink-0 self-start sm:self-auto"
             onClick={() => setShowPlacementModal(true)}
           >
-            {placementTest.studentAttemptStatus === "InProgress" ? "Continue test" : "Take test now"} <ArrowRight size={14} />
+            {placementTest.studentAttemptStatus === "InProgress"
+              ? "Continue test"
+              : "Take test now"}{" "}
+            <ArrowRight size={14} />
           </Button>
         </section>
       )}
@@ -299,7 +329,9 @@ export default function StudentDashboardPage() {
 
           <div className="mt-2 space-y-0.5 text-xs text-slate-500">
             <p className="font-medium text-slate-600">
-              {enrolledClassesCount === 1 ? "1 active class" : `${enrolledClassesCount} active classes`}
+              {enrolledClassesCount === 1
+                ? "1 active class"
+                : `${enrolledClassesCount} active classes`}
             </p>
           </div>
 
@@ -426,13 +458,17 @@ export default function StudentDashboardPage() {
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-brand-100 pb-5">
             <div className="space-y-1.5 max-w-2xl">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold tracking-widest uppercase text-brand-700">
-                <Sparkles size={14} /> Welcome to Helix · Hope English Initiative
+                <Sparkles size={14} /> Welcome to Helix · Hope English
+                Initiative
               </span>
               <h2 className="text-xl sm:text-2xl font-extrabold text-ink leading-tight">
                 Let's get your learning journey started!
               </h2>
               <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
-                Your account is active. Academic coordinators are currently assigning your class based on your learning profile and schedule. Complete the steps below to make sure you're ready for your first lesson.
+                Your account is active. Academic coordinators are currently
+                assigning your class based on your learning profile and
+                schedule. Complete the steps below to make sure you're ready for
+                your first lesson.
               </p>
             </div>
             <Button
@@ -449,12 +485,17 @@ export default function StudentDashboardPage() {
             <div className="rounded-lg border border-line bg-white p-4 space-y-2 flex flex-col justify-between">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-brand-700 font-bold text-xs uppercase tracking-wider">
-                  <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-100 text-brand-800 text-[11px]">1</span>
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-100 text-brand-800 text-[11px]">
+                    1
+                  </span>
                   Learning Profile
                 </div>
-                <h3 className="text-sm font-extrabold text-ink">Set your preferences</h3>
+                <h3 className="text-sm font-extrabold text-ink">
+                  Set your preferences
+                </h3>
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  Tell us your preferred learning days, device availability, and target skills so we can match you accurately.
+                  Tell us your preferred learning days, device availability, and
+                  target skills so we can match you accurately.
                 </p>
               </div>
               <Button
@@ -470,13 +511,18 @@ export default function StudentDashboardPage() {
 
             <div className="rounded-lg border border-line bg-white p-4 space-y-2 flex flex-col justify-between">
               <div className="space-y-1.5">
-                <div className="flex items-center gap-2 text-accent-700 font-bold text-xs uppercase tracking-wider">
-                  <span className="grid h-6 w-6 place-items-center rounded-full bg-accent-100 text-accent-800 text-[11px]">2</span>
+                <div className="flex items-center gap-2 text-brand-700 font-bold text-xs uppercase tracking-wider">
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-50 text-brand-800 text-[11px]">
+                    2
+                  </span>
                   Curriculum
                 </div>
-                <h3 className="text-sm font-extrabold text-ink">Explore course catalog</h3>
+                <h3 className="text-sm font-extrabold text-ink">
+                  Explore course catalog
+                </h3>
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  Browse Hope School English curriculum modules, vocabulary, and communication skills you will master.
+                  Browse Hope School English curriculum modules, vocabulary, and
+                  communication skills you will master.
                 </p>
               </div>
               <Button
@@ -493,12 +539,18 @@ export default function StudentDashboardPage() {
             <div className="rounded-lg border border-line bg-white p-4 space-y-2 flex flex-col justify-between">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs uppercase tracking-wider">
-                  <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-emerald-800 text-[11px]">3</span>
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-emerald-800 text-[11px]">
+                    3
+                  </span>
                   Class Assignment
                 </div>
-                <h3 className="text-sm font-extrabold text-ink">Live class placement</h3>
+                <h3 className="text-sm font-extrabold text-ink">
+                  Live class placement
+                </h3>
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  Once assigned by the coordinator, your class schedule, assigned mentor, and live meeting links will appear right here.
+                  Once assigned by the coordinator, your class schedule,
+                  assigned mentor, and live meeting links will appear right
+                  here.
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs text-emerald-800 font-semibold bg-emerald-50 px-3 py-2 rounded-md border border-emerald-100 mt-2">
@@ -512,26 +564,33 @@ export default function StudentDashboardPage() {
 
       {/* Hero Session Card */}
       {!isNewStudent && (
-        <section className="grid min-h-[360px] grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(320px,0.95fr)] overflow-hidden rounded-2xl border border-brand-800/40 bg-brand-900 text-white shadow-[0_8px_30px_rgb(6,43,74,0.14)]">
-          <div className="relative isolate grid content-center overflow-hidden bg-[linear-gradient(135deg,#073b66_0%,#0b5d96_68%,#0d66ad_100%)] p-6 sm:p-8 lg:p-12 after:absolute after:-bottom-40 after:-right-24 after:-z-[1] after:h-80 after:w-80 after:rounded-full after:border after:border-white/10 after:content-['']">
-            <span className="inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.14em] text-[#bfe5fb]">
-              <i className="h-2 w-2 rounded-full bg-accent-500 shadow-[0_0_0_6px_rgba(255,135,84,0.14)]" />
-              {nextSession ? `NEXT SESSION · ${nextSession.className?.toUpperCase()}` : "ACTIVE PROGRAM · HOPE ENGLISH"}
+        <section className="grid grid-cols-1 overflow-hidden rounded-3xl border border-line bg-white lg:grid-cols-[minmax(0,1.05fr)_minmax(320px,0.95fr)]">
+          <div className="grid content-center p-6 sm:p-8 lg:p-10">
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-700">
+              {nextSession
+                ? `NEXT SESSION · ${nextSession.className?.toUpperCase()}`
+                : "ACTIVE PROGRAM · HOPE ENGLISH"}
             </span>
-            <h2 className="mb-4 mt-5 max-w-[650px] text-[clamp(26px,3.8vw,48px)] font-extrabold leading-[1.05] tracking-[-0.04em] text-white">
+            <h2 className="mb-4 mt-4 max-w-xl text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl">
               {nextSession ? (
                 <>
                   Stay on track with{" "}
-                  <em className="not-italic text-[#ff9b6c]">{nextSession.className}</em>.
+                  <em className="not-italic text-brand-700">
+                    {nextSession.className}
+                  </em>
+                  .
                 </>
               ) : (
                 <>
                   You're all caught up on{" "}
-                  <em className="not-italic text-[#ff9b6c]">scheduled live classes</em>.
+                  <em className="not-italic text-brand-700">
+                    scheduled live classes
+                  </em>
+                  .
                 </>
               )}
             </h2>
-            <p className="m-0 max-w-[590px] text-xs sm:text-sm leading-6 text-white/75">
+            <p className="m-0 max-w-xl text-sm leading-6 text-ink-muted">
               {nextSession
                 ? `Your upcoming lesson with mentor ${nextSession.mentorName}. Check your materials before joining.`
                 : "Review your completed lessons, practice vocabulary, or submit pending assignments."}
@@ -540,19 +599,21 @@ export default function StudentDashboardPage() {
             <div className="my-6 flex flex-wrap gap-2">
               {nextSession ? (
                 <>
-                  <span className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
-                    <Clock3 size={15} /> {nextSession.startTime}–{nextSession.endTime}
+                  <span className="inline-flex items-center gap-2 text-xs text-ink-muted">
+                    <Clock3 size={15} /> {nextSession.startTime}–
+                    {nextSession.endTime}
                   </span>
-                  <span className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                  <span className="inline-flex items-center gap-2 text-xs text-ink-muted">
                     <Video size={15} /> Online meeting
                   </span>
-                  <span className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
+                  <span className="inline-flex items-center gap-2 text-xs text-ink-muted">
                     <Sparkles size={15} /> Mentor: {nextSession.mentorName}
                   </span>
                 </>
               ) : (
-                <span className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.08] px-3 py-2 text-[11px] font-semibold text-white/85">
-                  <CheckCircle2 size={15} /> {sessions.length} sessions total recorded
+                <span className="inline-flex items-center gap-2 text-xs text-ink-muted">
+                  <CheckCircle2 size={15} /> {sessions.length} sessions total
+                  recorded
                 </span>
               )}
             </div>
@@ -561,7 +622,11 @@ export default function StudentDashboardPage() {
               {nextSession?.meetingLink ? (
                 <Button
                   onClick={() =>
-                    window.open(nextSession.meetingLink || undefined, "_blank", "noopener,noreferrer")
+                    window.open(
+                      nextSession.meetingLink || undefined,
+                      "_blank",
+                      "noopener,noreferrer",
+                    )
                   }
                 >
                   Join meeting <Video size={16} />
@@ -587,27 +652,30 @@ export default function StudentDashboardPage() {
               src="/assets/student/english-class-hero.jpg"
               alt="Learners practising English together"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-brand-950/70 via-transparent to-brand-950/10" />
-            <div className="absolute left-4 top-4 sm:left-5 sm:top-5 grid min-w-[76px] sm:min-w-[86px] place-items-center rounded-xl bg-white/95 px-3 py-2 sm:px-4 sm:py-3 text-brand-900 shadow-md">
-              <span className="text-[9px] font-extrabold tracking-widest text-accent-700">
+            <div className="absolute left-4 top-4 sm:left-5 sm:top-5 grid min-w-[76px] sm:min-w-[86px] place-items-center rounded-lg bg-white/95 px-3 py-2 sm:px-4 sm:py-3 text-brand-900 shadow-md">
+              <span className="text-[9px] font-extrabold tracking-widest text-brand-700">
                 {monthStr}
               </span>
-              <strong className="text-3xl sm:text-4xl leading-none font-black">{dayStr}</strong>
+              <strong className="text-3xl sm:text-4xl leading-none font-black">
+                {dayStr}
+              </strong>
               <small className="mt-1 text-[9px] font-bold">{weekdayStr}</small>
             </div>
-            <div className="absolute inset-x-4 bottom-4 sm:inset-x-5 sm:bottom-5 grid grid-cols-[40px_minmax(0,1fr)_auto] sm:grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-2.5 sm:gap-3 rounded-xl border border-white/20 bg-brand-950/90 p-2.5 sm:p-3 text-white backdrop-blur-sm max-sm:grid-cols-[40px_minmax(0,1fr)]">
+            <div className="absolute inset-x-4 bottom-4 sm:inset-x-5 sm:bottom-5 grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-line bg-white p-4 text-ink max-sm:grid-cols-[40px_minmax(0,1fr)]">
               <span className="grid h-10 w-10 sm:h-[42px] sm:w-[42px] place-items-center rounded-full bg-brand-100 text-xs font-extrabold text-brand-900">
-                {nextSession?.mentorName ? nextSession.mentorName.slice(0, 2).toUpperCase() : "HP"}
+                {nextSession?.mentorName
+                  ? nextSession.mentorName.slice(0, 2).toUpperCase()
+                  : "HP"}
               </span>
               <span className="grid gap-0.5">
                 <strong className="text-xs truncate">
                   {nextSession ? nextSession.mentorName : "Hope School Mentor"}
                 </strong>
-                <small className="text-[10px] text-white/60 truncate">
+                <small className="text-xs text-ink-muted truncate">
                   {nextSession ? nextSession.className : "English Mentorship"}
                 </small>
               </span>
-              <b className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[9px] text-emerald-200 max-sm:col-start-2 max-sm:w-fit">
+              <b className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 max-sm:col-start-2 max-sm:w-fit">
                 <i className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Ready
               </b>
             </div>
@@ -648,7 +716,7 @@ export default function StudentDashboardPage() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => navigate(`/student/assignments/${item.id}`)}
+                onClick={() => navigate(studentAssignmentEntry(item))}
                 className="group grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 text-left transition hover:border-amber-300 hover:bg-amber-50/80 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 max-sm:grid-cols-[40px_minmax(0,1fr)] cursor-pointer"
               >
                 <span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-amber-700 shadow-2xs max-sm:h-10 max-sm:w-10">
@@ -659,7 +727,8 @@ export default function StudentDashboardPage() {
                     {item.title}
                   </strong>
                   <small className="text-xs leading-5 text-slate-500">
-                    {item.className} · Due: {new Date(item.deadline).toLocaleDateString()}
+                    {item.className} · Due:{" "}
+                    {new Date(item.deadline).toLocaleDateString()}
                   </small>
                 </span>
                 <span className="rounded-full bg-amber-100/80 border border-amber-200 px-3 py-1 text-[10px] font-bold text-amber-800 max-sm:col-start-2 max-sm:w-fit">
@@ -671,7 +740,10 @@ export default function StudentDashboardPage() {
             {pendingAssignments.length === 0 && (
               <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 text-emerald-900 text-xs flex items-center gap-3">
                 <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-                <span>You're all caught up! No urgent assignments pending submission right now.</span>
+                <span>
+                  You're all caught up! No urgent assignments pending submission
+                  right now.
+                </span>
               </div>
             )}
           </div>
@@ -709,7 +781,9 @@ export default function StudentDashboardPage() {
                 <span className="relative flex justify-center before:absolute before:bottom-0 before:top-3 before:w-px before:bg-slate-200 last:before:hidden">
                   <i
                     className={`relative z-[1] mt-1 h-2.5 w-2.5 rounded-full ring-4 ring-white ${
-                      item.status === "Upcoming" ? "bg-brand-600" : "bg-emerald-500"
+                      item.status === "Upcoming"
+                        ? "bg-brand-600"
+                        : "bg-emerald-500"
                     }`}
                   />
                 </span>
@@ -718,9 +792,12 @@ export default function StudentDashboardPage() {
                     index < Math.min(sessions.length, 3) - 1 ? "pb-5" : "pb-0"
                   }`}
                 >
-                  <strong className="text-sm text-slate-900">{item.className}</strong>
+                  <strong className="text-sm text-slate-900">
+                    {item.className}
+                  </strong>
                   <small className="text-xs text-slate-500">
-                    {new Date(item.sessionDate).toLocaleDateString()} · {item.mentorName}
+                    {new Date(item.sessionDate).toLocaleDateString()} ·{" "}
+                    {item.mentorName}
                   </small>
                 </span>
               </div>
@@ -730,7 +807,8 @@ export default function StudentDashboardPage() {
               <div className="py-6 px-3 text-center space-y-2">
                 <CalendarDays size={26} className="mx-auto text-slate-300" />
                 <p className="text-xs text-slate-500">
-                  No scheduled sessions yet. Your timetable will appear here once your class is assigned.
+                  No scheduled sessions yet. Your timetable will appear here
+                  once your class is assigned.
                 </p>
               </div>
             )}
@@ -746,7 +824,7 @@ export default function StudentDashboardPage() {
               <Sparkles size={20} />
             </div>
             <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-700 block">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-800 block">
                 Personalized Track
               </span>
               <h2 className="text-base font-extrabold text-slate-900 m-0">
@@ -767,9 +845,13 @@ export default function StudentDashboardPage() {
           {/* Target Skills */}
           <div className="rounded-xl border border-slate-200/80 bg-white/90 p-4 shadow-2xs space-y-2">
             <div className="flex items-center justify-between text-brand-700 text-xs font-bold">
-              <span className="flex items-center gap-1.5"><Target size={15} /> Target Skills</span>
+              <span className="flex items-center gap-1.5">
+                <Target size={15} /> Target Skills
+              </span>
               {targetSkills.length > 0 && (
-                <span className="text-[10px] bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded-md font-bold">{targetSkills.length}</span>
+                <span className="text-[10px] bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded-md font-bold">
+                  {targetSkills.length}
+                </span>
               )}
             </div>
             {targetSkills.length > 0 ? (
@@ -784,7 +866,9 @@ export default function StudentDashboardPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm font-bold text-slate-800 m-0">Not selected yet</p>
+              <p className="text-sm font-bold text-slate-800 m-0">
+                Not selected yet
+              </p>
             )}
             <p className="text-[11px] text-slate-500 m-0">
               Your focus skill priorities for live mentoring
@@ -807,7 +891,9 @@ export default function StudentDashboardPage() {
 
         {profileData?.learningGoals && (
           <div className="mt-4 pt-3 border-t border-slate-200/60 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold text-slate-600">Aspirations:</span>
+            <span className="text-xs font-bold text-slate-600">
+              Aspirations:
+            </span>
             {profileData.learningGoals
               .split("\n")
               .filter(Boolean)
@@ -834,15 +920,15 @@ export default function StudentDashboardPage() {
           </span>
         </div>
         <div className="min-w-0">
-          <span className="text-[10px] font-extrabold tracking-widest text-accent-700">
+          <span className="text-[10px] font-extrabold tracking-widest text-brand-700">
             ACADEMIC PROGRESS
           </span>
           <h2 className="mb-2 mt-1 text-xl font-extrabold text-slate-900">
             {totalAssignments === 0
               ? "No assignments currently pending"
               : completedCount >= totalAssignments
-              ? "Great job! All current assignments completed"
-              : "Keep moving toward your English fluency goal"}
+                ? "Great job! All current assignments completed"
+                : "Keep moving toward your English fluency goal"}
           </h2>
           <div className="mb-4 flex flex-wrap gap-3">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
@@ -863,10 +949,7 @@ export default function StudentDashboardPage() {
           >
             View assignments <ArrowRight size={16} />
           </Button>
-          <Button
-            variant="light"
-            onClick={() => navigate("/student/courses")}
-          >
+          <Button variant="light" onClick={() => navigate("/student/courses")}>
             Curriculum courses
           </Button>
         </div>

@@ -73,11 +73,12 @@ public class SubmissionsController : BaseApiController
     public async Task<IActionResult> GetFileAccessUrl(
         long submissionId,
         long fileId,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        [FromQuery] bool download = false) =>
         Ok(new
         {
             url = await _mediator.Send(
-                new GetSubmissionFileAccessUrlQuery(submissionId, fileId), cancellationToken),
+                new GetSubmissionFileAccessUrlQuery(submissionId, fileId, download), cancellationToken),
             expiresInMinutes = 15
         });
 }

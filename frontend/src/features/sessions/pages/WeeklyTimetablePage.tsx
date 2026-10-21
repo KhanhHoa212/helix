@@ -7,7 +7,6 @@ import {
   Download,
   FileText,
   LayoutGrid,
-  List,
   MapPin,
   Paperclip,
   Plus,
@@ -255,7 +254,10 @@ export function getSessionAttendance(session: Session): {
   className: string;
 } {
   const todayIso = localDate(new Date());
-  if (session.sessionDate > todayIso || (session.sessionDate === todayIso && session.status === "Upcoming")) {
+  if (
+    session.sessionDate > todayIso ||
+    (session.sessionDate === todayIso && session.status === "Upcoming")
+  ) {
     return {
       status: "Upcoming",
       label: "Upcoming",
@@ -332,12 +334,6 @@ function SessionCard({
   const slotNum = slotFor(session.startTime) + 1;
   const room = getSessionRoom(session);
   const attendance = getSessionAttendance(session);
-  const state =
-    session.status === "Done"
-      ? "completed"
-      : session.status === "Cancelled"
-        ? "absent"
-        : "upcoming";
   const editable =
     role === "Coordinator" &&
     session.status === "Upcoming" &&
@@ -409,7 +405,8 @@ function SessionCard({
             <span className="truncate font-medium">{room}</span>
           </div>
           <p className="m-0 truncate">
-            GV: <b className="font-medium text-slate-700">{session.mentorName}</b>
+            GV:{" "}
+            <b className="font-medium text-slate-700">{session.mentorName}</b>
           </p>
         </div>
 
@@ -457,12 +454,19 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         ? `/coordinator/classes/${classId}/sessions`
         : "/coordinator/classes";
   const [calendar, setCalendar] = useState(() =>
-    coordinator
-      ? calendarFromWeek(searchParams.get("week"))
-      : initialCalendar(),
+    calendarFromWeek(searchParams.get("week")),
   );
   const [open, setOpen] = useState(false);
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
+  const openSession = (session: Session) => {
+    if (role === "Mentor") {
+      navigate(
+        `/mentor/classes/${session.classId}/sessions/${session.id}?view=session&tab=exercises`,
+      );
+    } else if (role === "Student") {
+      navigate(`/student/classes/${session.classId}/sessions/${session.id}`);
+    } else setSelectedSession(session);
+  };
   const [editing, setEditing] = useState<Session | null>(null);
   const [form, setForm] = useState<SessionForm>(() => blankForm());
   const [cancelling, setCancelling] = useState<Session | null>(null);
@@ -470,54 +474,25 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [activeTab, setActiveTab] = useState<"timetable" | "exam">("timetable");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
-  const [sessionAttendance, setSessionAttendance] = useState<Attendance | null>(null);
-  const [loadingAttendance, setLoadingAttendance] = useState(false);
-  const [sessionMaterials, setSessionMaterials] = useState<SessionMaterial[]>([]);
-  const [loadingMaterials, setLoadingMaterials] = useState(false);
-
-  useEffect(() => {
-    if (!selectedSession) {
-      setSessionAttendance(null);
-      setSessionMaterials([]);
-      return;
-    }
-    let cancelled = false;
-
-    if (role === "Student") {
-      setLoadingAttendance(true);
-      attendanceApi
-        .list(selectedSession.id, { pageSize: 1 })
-        .then((res) => {
-          if (!cancelled) {
-            const items = pageItems<Attendance>(res);
-            setSessionAttendance(items[0] || null);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setSessionAttendance(null);
-        })
-        .finally(() => {
-          if (!cancelled) setLoadingAttendance(false);
-        });
-    }
-
-    setLoadingMaterials(true);
-    sessionsApi
-      .materials(selectedSession.id)
-      .then((mats) => {
-        if (!cancelled) setSessionMaterials(mats);
-      })
-      .catch(() => {
-        if (!cancelled) setSessionMaterials([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingMaterials(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedSession, role]);
+  const attendanceResource = useApiResource(
+    (signal) =>
+      selectedSession && role === "Student"
+        ? attendanceApi.list(selectedSession.id, { pageSize: 1 }, { signal })
+        : Promise.resolve(null),
+    [selectedSession?.id, role],
+  );
+  const materialResource = useApiResource(
+    (signal) =>
+      selectedSession
+        ? sessionsApi.materials(selectedSession.id, { signal })
+        : Promise.resolve([]),
+    [selectedSession?.id],
+  );
+  const sessionAttendance =
+    pageItems<Attendance>(attendanceResource.data)[0] || null;
+  const loadingAttendance = attendanceResource.loading;
+  const sessionMaterials: SessionMaterial[] = materialResource.data || [];
+  const loadingMaterials = materialResource.loading;
   const weeks = useMemo(() => weeksInYear(calendar.year), [calendar.year]);
   const weekStart = weeks[calendar.weekIndex] || weeks[0];
   useEffect(() => {
@@ -574,7 +549,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     [coordinator],
     { queryKey: ["sessions", "options", role] },
   );
-  const sessions = resource.data || [];
+  const sessions = useMemo(() => resource.data || [], [resource.data]);
   const sortedWeeklySessions = useMemo(() => {
     return [...sessions].sort((a, b) => {
       const d = a.sessionDate.localeCompare(b.sessionDate);
@@ -583,11 +558,20 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     });
   }, [sessions]);
   const weeklyAttendanceStats = useMemo(() => {
-    const upcoming = sortedWeeklySessions.filter((s) => s.status === "Upcoming").length;
+    const upcoming = sortedWeeklySessions.filter(
+      (s) => s.status === "Upcoming",
+    ).length;
     const completed = sortedWeeklySessions.filter((s) => s.status === "Done");
-    const present = completed.filter((s) => getSessionAttendance(s).status === "Present").length;
-    const absent = completed.filter((s) => getSessionAttendance(s).status === "Absent").length;
-    const rate = completed.length > 0 ? Math.round((present / completed.length) * 100) : null;
+    const present = completed.filter(
+      (s) => getSessionAttendance(s).status === "Present",
+    ).length;
+    const absent = completed.filter(
+      (s) => getSessionAttendance(s).status === "Absent",
+    ).length;
+    const rate =
+      completed.length > 0
+        ? Math.round((present / completed.length) * 100)
+        : null;
     return {
       upcoming,
       completedCount: completed.length,
@@ -856,7 +840,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   Official scheduled sessions
                 </span>
                 <span className="hidden text-slate-300 sm:inline">·</span>
-                <span>Select any session slot to view details, meeting links, and materials</span>
+                <span>
+                  Select any session slot to view details, meeting links, and
+                  materials
+                </span>
               </div>
             </div>
           </div>
@@ -903,7 +890,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               }`}
               onClick={() => setViewMode("grid")}
             >
-              <LayoutGrid size={13} className={viewMode === "grid" ? "text-brand-600" : ""} />
+              <LayoutGrid
+                size={13}
+                className={viewMode === "grid" ? "text-brand-600" : ""}
+              />
               Grid View
             </button>
             <button
@@ -915,7 +905,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               }`}
               onClick={() => setViewMode("table")}
             >
-              <TableIcon size={13} className={viewMode === "table" ? "text-brand-600" : ""} />
+              <TableIcon
+                size={13}
+                className={viewMode === "table" ? "text-brand-600" : ""}
+              />
               Table View
             </button>
           </div>
@@ -1104,55 +1097,61 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         ) : null}
       </section>
 
-      {role === "Student" && sortedWeeklySessions.length > 0 && activeTab !== "exam" && (
-        <section
-          className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 py-3 shadow-xs max-md:flex-col max-md:items-start"
-          aria-label="Weekly attendance tracking"
-        >
-          <div className="flex items-center gap-3">
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
-              <CheckCircle2 size={18} />
-            </div>
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block">
-                Weekly Attendance Status
-              </span>
-              <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                <span className="text-xs font-bold text-slate-800">
-                  {weeklyAttendanceStats.present} / {weeklyAttendanceStats.completedCount} Completed Sessions Attended
+      {role === "Student" &&
+        sortedWeeklySessions.length > 0 &&
+        activeTab !== "exam" && (
+          <section
+            className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 py-3 shadow-xs max-md:flex-col max-md:items-start"
+            aria-label="Weekly attendance tracking"
+          >
+            <div className="flex items-center gap-3">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+                <CheckCircle2 size={18} />
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block">
+                  Weekly Attendance Status
                 </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    weeklyAttendanceStats.rate === null
-                      ? "bg-slate-100 text-slate-700"
-                      : weeklyAttendanceStats.rate >= 80
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-rose-100 text-rose-800"
-                  }`}
-                >
-                  {weeklyAttendanceStats.rate !== null
-                    ? `${weeklyAttendanceStats.rate}% Compliance`
-                    : "No completed sessions yet"}
-                </span>
-                <span className="text-[10px] text-ink-muted">
-                  (Academic requirement: ≥ 80% to qualify for final assessment)
-                </span>
+                <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                  <span className="text-xs font-bold text-slate-800">
+                    {weeklyAttendanceStats.present} /{" "}
+                    {weeklyAttendanceStats.completedCount} Completed Sessions
+                    Attended
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      weeklyAttendanceStats.rate === null
+                        ? "bg-slate-100 text-slate-700"
+                        : weeklyAttendanceStats.rate >= 80
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-rose-100 text-rose-800"
+                    }`}
+                  >
+                    {weeklyAttendanceStats.rate !== null
+                      ? `${weeklyAttendanceStats.rate}% Compliance`
+                      : "No completed sessions yet"}
+                  </span>
+                  <span className="text-[10px] text-ink-muted">
+                    (Academic requirement: ≥ 80% to qualify for final
+                    assessment)
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-              <CheckCircle2 size={12} /> {weeklyAttendanceStats.present} Present
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
-              <XCircle size={12} /> {weeklyAttendanceStats.absent} Absent
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
-              <Clock size={12} /> {weeklyAttendanceStats.upcoming} Upcoming
-            </span>
-          </div>
-        </section>
-      )}
+            <div className="flex items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <CheckCircle2 size={12} /> {weeklyAttendanceStats.present}{" "}
+                Present
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                <XCircle size={12} /> {weeklyAttendanceStats.absent} Absent
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                <Clock size={12} /> {weeklyAttendanceStats.upcoming} Upcoming
+              </span>
+            </div>
+          </section>
+        )}
 
       {activeTab === "exam" ? (
         <div className="mt-3 overflow-hidden rounded-lg border border-brand-800/15 bg-white shadow-sm">
@@ -1180,7 +1179,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {mockExamSchedule.map((exam) => (
-                  <tr key={exam.id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr
+                    key={exam.id}
+                    className="hover:bg-slate-50/80 transition-colors"
+                  >
                     <td className="px-4 py-3 font-semibold text-slate-800">
                       {exam.date}
                     </td>
@@ -1195,11 +1197,16 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                       </div>
                     </td>
                     <td className="px-3 py-3">
-                      <span className="font-bold text-brand-800">{exam.className}</span>
+                      <span className="font-bold text-brand-800">
+                        {exam.className}
+                      </span>
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-900">
                       <div className="flex items-center gap-1.5">
-                        <FileText size={13} className="text-brand-600 shrink-0" />
+                        <FileText
+                          size={13}
+                          className="text-brand-600 shrink-0"
+                        />
                         <span>{exam.title}</span>
                       </div>
                     </td>
@@ -1209,9 +1216,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                         <span>{exam.room}</span>
                       </div>
                     </td>
-                    <td className="px-3 py-3 text-slate-700">
-                      {exam.proctor}
-                    </td>
+                    <td className="px-3 py-3 text-slate-700">{exam.proctor}</td>
                     <td className="px-3 py-3 text-center">
                       <span
                         className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold border ${exam.statusBadge}`}
@@ -1240,7 +1245,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 Weekly Class Sessions (Table View)
               </h2>
               <p className="text-xs text-ink-subtle">
-                Detailed listing of learning sessions, assigned rooms, and attendance.
+                Detailed listing of learning sessions, assigned rooms, and
+                attendance.
               </p>
             </div>
             <span className="text-xs text-brand-800 font-semibold">
@@ -1274,7 +1280,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                     const room = getSessionRoom(session);
                     const attendance = getSessionAttendance(session);
                     return (
-                      <tr key={session.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr
+                        key={session.id}
+                        className="hover:bg-slate-50/80 transition-colors"
+                      >
                         <td className="px-4 py-3 font-semibold text-slate-800">
                           {session.sessionDate}
                         </td>
@@ -1289,14 +1298,21 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                           </div>
                         </td>
                         <td className="px-3 py-3">
-                          <span className="font-bold text-brand-800">{session.className}</span>
+                          <span className="font-bold text-brand-800">
+                            {session.className}
+                          </span>
                         </td>
                         <td className="px-4 py-3 font-medium text-slate-700">
-                          {session.notes || session.title || "Core Lesson & Practice"}
+                          {session.notes ||
+                            session.title ||
+                            "Core Lesson & Practice"}
                         </td>
                         <td className="px-3 py-3">
                           <div className="flex items-center gap-1 text-slate-600 font-medium">
-                            <MapPin size={12} className="text-slate-400 shrink-0" />
+                            <MapPin
+                              size={12}
+                              className="text-slate-400 shrink-0"
+                            />
                             <span>{room}</span>
                           </div>
                         </td>
@@ -1321,7 +1337,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                           <Button
                             size="sm"
                             variant="secondary"
-                            onClick={() => setSelectedSession(session)}
+                            onClick={() => openSession(session)}
                           >
                             Details
                           </Button>
@@ -1362,12 +1378,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               className="grid min-w-[1260px] grid-cols-[96px_repeat(7,minmax(158px,1fr))]"
               aria-label={roleContent[role].title}
             >
-              <div className="sticky left-0 top-0 z-[5] grid min-h-[52px] place-content-center border-r border-white/25 bg-gradient-to-b from-[#118ee4] to-[#0665cf] text-center text-[9px] text-white">
+              <div className="hero-blue sticky left-0 top-0 z-[5] grid min-h-[52px] place-content-center border-r border-white/25 text-center text-[9px] text-white">
                 <span>SLOT / WEEK</span>
               </div>
               {days.map((day) => (
                 <div
-                  className="sticky top-0 z-[3] grid min-h-[52px] place-content-center border-l border-white/20 bg-gradient-to-b from-[#118ee4] to-[#0665cf] text-center text-white"
+                  className="hero-blue sticky top-0 z-[3] grid min-h-[52px] place-content-center border-l border-white/20 text-center text-white"
                   key={day.key}
                 >
                   <strong className="text-[10px] tracking-[0.04em]">
@@ -1424,7 +1440,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                                   session={session}
                                   role={role}
                                   onEdit={openEdit}
-                                  onSelect={setSelectedSession}
+                                  onSelect={openSession}
                                   key={session.id}
                                 />
                               ))}
@@ -1492,7 +1508,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                           session={session}
                           role={role}
                           onEdit={openEdit}
-                          onSelect={setSelectedSession}
+                          onSelect={openSession}
                           key={session.id}
                         />
                       ))
@@ -1584,9 +1600,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   Date & Slot
                 </span>
                 <strong className="text-sm block text-brand-900">
-                  Slot {slotFor(selectedSession.startTime) + 1} ({selectedSession.startTime} – {selectedSession.endTime})
+                  Slot {slotFor(selectedSession.startTime) + 1} (
+                  {selectedSession.startTime} – {selectedSession.endTime})
                 </strong>
-                <span className="text-[11px] text-ink-muted">{selectedSession.sessionDate}</span>
+                <span className="text-[11px] text-ink-muted">
+                  {selectedSession.sessionDate}
+                </span>
               </div>
 
               <div className="rounded-lg bg-surface-muted p-3">
@@ -1597,7 +1616,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   <MapPin size={14} className="text-brand-600 shrink-0" />
                   {getSessionRoom(selectedSession)}
                 </strong>
-                <span className="text-[11px] text-ink-muted">Hope School Campus A</span>
+                <span className="text-[11px] text-ink-muted">
+                  Hope School Campus A
+                </span>
               </div>
 
               <div className="rounded-lg bg-surface-muted p-3">
@@ -1607,7 +1628,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 <strong className="text-sm block text-slate-800">
                   {selectedSession.mentorName}
                 </strong>
-                <span className="text-[11px] text-ink-muted">Lead Instructor</span>
+                <span className="text-[11px] text-ink-muted">
+                  Lead Instructor
+                </span>
               </div>
 
               <div className="rounded-lg bg-surface-muted p-3">
@@ -1616,7 +1639,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 </span>
                 <div className="mt-1">
                   {loadingAttendance ? (
-                    <span className="text-xs text-ink-muted italic">Checking attendance record…</span>
+                    <span className="text-xs text-ink-muted italic">
+                      Checking attendance record…
+                    </span>
                   ) : sessionAttendance?.isRecorded ? (
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5">
@@ -1651,7 +1676,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                       )}
                       {sessionAttendance.recordedAt && (
                         <span className="text-[10px] text-ink-subtle block">
-                          Recorded: {formatDateTime(sessionAttendance.recordedAt)}
+                          Recorded:{" "}
+                          {formatDateTime(sessionAttendance.recordedAt)}
                         </span>
                       )}
                     </div>
@@ -1660,23 +1686,34 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                       <span
                         className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold border ${getSessionAttendance(selectedSession).className}`}
                       >
-                        {getSessionAttendance(selectedSession).status === "Present" ? (
+                        {getSessionAttendance(selectedSession).status ===
+                        "Present" ? (
                           <CheckCircle2 size={12} />
-                        ) : getSessionAttendance(selectedSession).status === "Absent" ? (
+                        ) : getSessionAttendance(selectedSession).status ===
+                          "Absent" ? (
                           <XCircle size={12} />
                         ) : (
                           <Clock size={12} />
                         )}
                         {getSessionAttendance(selectedSession).label}
                       </span>
-                      {getSessionAttendance(selectedSession).status === "Present" && (
-                        <span className="text-[11px] text-emerald-700 font-medium">Checked in</span>
+                      {getSessionAttendance(selectedSession).status ===
+                        "Present" && (
+                        <span className="text-[11px] text-emerald-700 font-medium">
+                          Checked in
+                        </span>
                       )}
-                      {getSessionAttendance(selectedSession).status === "Absent" && (
-                        <span className="text-[11px] text-rose-600 font-medium">Unexcused</span>
+                      {getSessionAttendance(selectedSession).status ===
+                        "Absent" && (
+                        <span className="text-[11px] text-rose-600 font-medium">
+                          Unexcused
+                        </span>
                       )}
-                      {getSessionAttendance(selectedSession).status === "Upcoming" && (
-                        <span className="text-[11px] text-amber-700 font-medium">Scheduled</span>
+                      {getSessionAttendance(selectedSession).status ===
+                        "Upcoming" && (
+                        <span className="text-[11px] text-amber-700 font-medium">
+                          Scheduled
+                        </span>
                       )}
                     </div>
                   )}
@@ -1702,7 +1739,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 Lesson Materials & Handouts ({sessionMaterials.length})
               </span>
               {loadingMaterials ? (
-                <span className="text-xs text-ink-muted italic">Loading attached materials…</span>
+                <span className="text-xs text-ink-muted italic">
+                  Loading attached materials…
+                </span>
               ) : sessionMaterials.length > 0 ? (
                 <div className="grid gap-2">
                   {sessionMaterials.map((item) => (
@@ -1711,11 +1750,19 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                       className="flex items-center justify-between gap-3 p-2 rounded-md bg-slate-50 border border-line/60"
                     >
                       <div className="min-w-0 flex items-center gap-2">
-                        <FileText size={15} className="text-brand-700 shrink-0" />
+                        <FileText
+                          size={15}
+                          className="text-brand-700 shrink-0"
+                        />
                         <div className="min-w-0">
-                          <p className="font-semibold text-ink truncate m-0">{item.material.title}</p>
+                          <p className="font-semibold text-ink truncate m-0">
+                            {item.material.title}
+                          </p>
                           <span className="text-[10px] text-ink-subtle">
-                            {item.material.fileType} · {item.material.fileSize ? `${Math.round(item.material.fileSize / 1024)} KB` : "File"}
+                            {item.material.fileType} ·{" "}
+                            {item.material.fileSize
+                              ? `${Math.round(item.material.fileSize / 1024)} KB`
+                              : "File"}
                           </span>
                         </div>
                       </div>
@@ -1725,10 +1772,19 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                         icon={Download}
                         onClick={async () => {
                           try {
-                            const access = await materialsApi.access(item.material.id);
-                            window.open(access.url, "_blank", "noopener,noreferrer");
+                            const access = await materialsApi.access(
+                              item.material.id,
+                            );
+                            window.open(
+                              access.url,
+                              "_blank",
+                              "noopener,noreferrer",
+                            );
                           } catch (err) {
-                            setFeedback({ tone: "danger", text: normalizeApiError(err).message });
+                            setFeedback({
+                              tone: "danger",
+                              text: normalizeApiError(err).message,
+                            });
                           }
                         }}
                       >

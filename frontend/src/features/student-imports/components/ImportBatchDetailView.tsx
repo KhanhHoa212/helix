@@ -1,6 +1,6 @@
 import { useRef, useState, useMemo } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import {
   UserPlus,
   ArrowLeft,

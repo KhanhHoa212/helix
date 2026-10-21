@@ -2,7 +2,7 @@ import { useState } from "react";
 import Pagination from "@/components/common/Pagination";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import {
   ClipboardList,
   Plus,

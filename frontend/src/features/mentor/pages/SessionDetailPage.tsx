@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { CheckCircle2, ExternalLink, Link2, Unlink } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Link2,
+  Unlink,
+} from "lucide-react";
 import { useParams } from "react-router-dom";
 import {
   Button,
@@ -20,6 +26,11 @@ import {
 } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
+import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
+import {
+  downloadMaterial,
+  materialDownloadName,
+} from "@/features/materials/utils/downloadMaterial";
 import {
   pageCount,
   pageItems,
@@ -178,8 +189,16 @@ export default function SessionDetailPage() {
   };
   const openMaterial = async (material: Material) => {
     try {
-      const access = await materialsApi.access(material.id);
-      window.open(access.url, "_blank", "noopener,noreferrer");
+      if (material.fileType === "Docx")
+        await downloadMaterial(
+          (await materialsApi.download(material.id)).url,
+          materialDownloadName(material.title, material.fileType),
+        );
+      else
+        await openMaterialPreview(
+          async () => (await materialsApi.access(material.id)).url,
+          material.fileType,
+        );
     } catch (error) {
       setFeedback({ tone: "danger", text: normalizeApiError(error).message });
     }
@@ -195,10 +214,14 @@ export default function SessionDetailPage() {
           <Button
             size="sm"
             variant="ghost"
-            icon={ExternalLink}
+            icon={item.fileType === "Docx" ? Download : ExternalLink}
             onClick={() => openMaterial(item)}
           >
-            Open
+            {item.fileType === "Docx"
+              ? "Download"
+              : item.fileType === "Link"
+                ? "Open link"
+                : "View file"}
           </Button>
           {attachedIds.has(item.id) ? (
             <Button

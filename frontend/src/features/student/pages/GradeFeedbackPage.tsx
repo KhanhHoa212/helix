@@ -10,11 +10,10 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, PageHeader, StatusBadge } from "@/components/ui";
+import { Button, StatusBadge } from "@/components/ui";
 import {
   ErrorState,
   SkeletonState,
-  UnavailableState,
 } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";

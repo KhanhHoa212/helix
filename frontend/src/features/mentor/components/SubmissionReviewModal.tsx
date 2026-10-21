@@ -1,17 +1,19 @@
 import { useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Download, ExternalLink, Eye, FileText } from "lucide-react";
+import { Download, ExternalLink, Eye } from "lucide-react";
 import { Button, Field, Modal, StatusBadge } from "@/components/ui";
 import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import { submissionsApi } from "@/features/submissions/api/submissionsApi";
 import { gradesApi } from "@/features/grades/api/gradesApi";
-import type { Submission } from "@/features/submissions/types";
+import type { Submission, SubmissionFile } from "@/features/submissions/types";
 import type { Assignment } from "@/features/assignments/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
+import { canPreviewFile } from "@/shared/utils/filePreview";
+import { downloadFile } from "@/shared/utils/downloadFile";
 
 function getFileExtensionBadge(fileName: string) {
   const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
@@ -20,22 +22,40 @@ function getFileExtensionBadge(fileName: string) {
       return { label: "PDF", style: "bg-red-50 text-red-700 border-red-200" };
     case "DOC":
     case "DOCX":
-      return { label: "DOCX", style: "bg-blue-50 text-blue-700 border-blue-200" };
+      return {
+        label: "DOCX",
+        style: "bg-blue-50 text-blue-700 border-blue-200",
+      };
     case "XLS":
     case "XLSX":
-      return { label: "EXCEL", style: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+      return {
+        label: "EXCEL",
+        style: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      };
     case "PPT":
     case "PPTX":
-      return { label: "PPT", style: "bg-amber-50 text-amber-700 border-amber-200" };
+      return {
+        label: "PPT",
+        style: "bg-amber-50 text-amber-700 border-amber-200",
+      };
     case "ZIP":
     case "RAR":
-      return { label: "ZIP", style: "bg-purple-50 text-purple-700 border-purple-200" };
+      return {
+        label: "ZIP",
+        style: "bg-purple-50 text-purple-700 border-purple-200",
+      };
     case "PNG":
     case "JPG":
     case "JPEG":
-      return { label: "IMG", style: "bg-teal-50 text-teal-700 border-teal-200" };
+      return {
+        label: "IMG",
+        style: "bg-teal-50 text-teal-700 border-teal-200",
+      };
     default:
-      return { label: ext.length > 5 ? "FILE" : ext, style: "bg-slate-50 text-slate-700 border-slate-200" };
+      return {
+        label: ext.length > 5 ? "FILE" : ext,
+        style: "bg-slate-50 text-slate-700 border-slate-200",
+      };
   }
 }
 
@@ -162,17 +182,24 @@ function ReviewForm({
       setBusy(false);
     }
   }
-  async function openFile(fileId: number) {
+  async function openFile(file: SubmissionFile, download = false) {
     if (fileLock.current) return;
     fileLock.current = true;
-    setOpening(fileId);
+    setOpening(file.id);
     setFileError("");
-    const preview = window.open("about:blank", "_blank");
+    const preview = download ? null : window.open("about:blank", "_blank");
     if (preview) preview.opener = null;
     try {
+      if (download) {
+        await downloadFile(
+          (await submissionsApi.fileDownload(submission.id, file.id)).url,
+          file.fileName,
+        );
+        return;
+      }
       if (!preview)
         throw new Error("Allow pop-ups to open the submitted file.");
-      const access = await submissionsApi.fileAccess(submission.id, fileId);
+      const access = await submissionsApi.fileAccess(submission.id, file.id);
       preview.location.replace(access.url);
     } catch (failure) {
       preview?.close();
@@ -183,20 +210,6 @@ function ReviewForm({
     }
   }
 
-  async function downloadFile(fileId: number, fileName: string) {
-    try {
-      const access = await submissionsApi.fileAccess(submission.id, fileId);
-      const link = document.createElement("a");
-      link.href = access.url;
-      link.download = fileName;
-      link.target = "_blank";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } catch (failure) {
-      setFileError(normalizeApiError(failure).message);
-    }
-  }
   return (
     <>
       <Modal
@@ -296,7 +309,7 @@ function ReviewForm({
                     return (
                       <li
                         key={file.id}
-                        className="flex min-w-0 items-center justify-between gap-3 p-3 hover:bg-slate-50/60 transition"
+                        className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-3 hover:bg-slate-50/60 transition"
                       >
                         <div className="flex min-w-0 items-center gap-2.5 flex-1">
                           <span
@@ -310,33 +323,36 @@ function ReviewForm({
                             </p>
                             {file.fileSize != null && (
                               <p className="mt-0.5 text-xs text-ink-muted">
-                                {Math.max(1, Math.ceil(file.fileSize / 1024))} KB
+                                {Math.max(1, Math.ceil(file.fileSize / 1024))}{" "}
+                                KB
                               </p>
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <Button
-                            size="sm"
-                            variant="light"
-                            icon={Eye}
-                            disabled={opening !== null}
-                            onClick={() => void openFile(file.id)}
-                            title="Xem trực tiếp trong tab mới"
-                            className="h-8 px-2 text-xs text-brand-700"
-                          >
-                            {opening === file.id ? "Đang mở…" : "Xem"}
-                          </Button>
+                        <div className="flex w-full justify-end items-center gap-1.5 shrink-0">
+                          {canPreviewFile(file.fileName) && (
+                            <Button
+                              size="sm"
+                              variant="light"
+                              icon={Eye}
+                              disabled={opening !== null}
+                              onClick={() => void openFile(file)}
+                              title="View file in a new tab"
+                              className="h-8 px-2 text-xs text-brand-700"
+                            >
+                              View file
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="ghost"
                             icon={Download}
                             disabled={opening !== null}
-                            onClick={() => void downloadFile(file.id, file.fileName)}
-                            title="Tải tệp tin về máy"
+                            onClick={() => void openFile(file, true)}
+                            title="Download file"
                             className="h-8 px-2 text-xs text-slate-600 hover:text-brand-700"
                           >
-                            Tải về
+                            Download
                           </Button>
                         </div>
                       </li>

@@ -27,7 +27,7 @@ public class WithdrawSubmissionTests
     }
 
     [Fact]
-    public async Task Handle_StorageDeletionFails_CommitsRetryJobWithWithdrawal()
+    public async Task Handle_Withdrawal_CommitsCleanupJobWithoutCallingStorage()
     {
         var fixture = CreateFixture(Version.UtcDateTime);
         var cleanup = new List<AssignmentFileDeletion>();
@@ -38,16 +38,16 @@ public class WithdrawSubmissionTests
             Assert.Equal("submissions/answer.pdf", Assert.Single(cleanup).StorageKey);
             return 1;
         });
-        fixture.Storage.Setup(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
         var result = await fixture.Handler.Handle(new(5, Version), CancellationToken.None);
 
         Assert.Equal(SubmissionStatus.NotSubmitted, result.Status);
         Assert.Equal("submissions/answer.pdf", Assert.Single(cleanup).StorageKey);
+        fixture.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Handle_BeforeDeadline_RemovesCurrentContentAndStorageObject()
+    public async Task Handle_BeforeDeadline_RemovesCurrentContentAndQueuesStorageCleanup()
     {
         var fixture = CreateFixture(new DateTime(2026, 9, 12, 0, 0, 0, DateTimeKind.Utc));
         var cleanup = new List<AssignmentFileDeletion>();
@@ -82,7 +82,11 @@ public class WithdrawSubmissionTests
         var assignment = new Assignment
         {
             Id = 1,
+            ClassId = 10,
             Title = "Essay",
+            Status = AssignmentStatus.Published,
+            AllowResubmission = true,
+            MaxResubmissionCount = 1,
             Deadline = new DateTimeOffset(2026, 9, 13, 0, 0, 0, TimeSpan.Zero)
         };
         var file = new SubmissionFile { Id = 9, SubmissionId = 5, FileName = "answer.pdf", FileUrl = "submissions/answer.pdf" };
@@ -102,7 +106,13 @@ public class WithdrawSubmissionTests
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { student }).Object);
         context.SetupGet(item => item.Submissions).Returns(MockDbSetFactory.Create(new List<Submission> { submission }).Object);
         context.SetupGet(item => item.SubmissionFiles).Returns(MockDbSetFactory.Create(new List<SubmissionFile> { file }).Object);
+        context.SetupGet(item => item.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment> {
+            new() { ClassId = assignment.ClassId, StudentId = student.Id, Status = EnrollmentStatus.Active }
+        }).Object);
         context.SetupGet(item => item.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(new List<AssignmentFileDeletion>()).Object);
+        context.Setup(c => c.ExecuteSubmissionAsync(It.IsAny<long>(), It.IsAny<long>(),
+            It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((long _, long _, Func<CancellationToken, Task> action, CancellationToken token) => action(token));
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
@@ -122,6 +132,132 @@ public class WithdrawSubmissionTests
         Mock<IFileStorageService> Storage,
         WithdrawSubmissionCommandHandler Handler,
         Mock<IApplicationDbContext> Context);
+
+    [Theory]
+    [InlineData(false, 1, 1, AssignmentStatus.Published)]
+    [InlineData(true, 0, 1, AssignmentStatus.Published)]
+    [InlineData(true, 1, 2, AssignmentStatus.Published)]
+    [InlineData(true, 1, 1, AssignmentStatus.Closed)]
+    [InlineData(true, 1, 1, AssignmentStatus.Draft)]
+    public async Task Handle_FileWithoutReplacementOpportunity_PreservesAnswerAndFile(
+        bool allowed, short limit, short attempt, AssignmentStatus status)
+    {
+        var f = CreateFixture(Version.UtcDateTime);
+        f.Submission.Assignment.AllowResubmission = allowed;
+        f.Submission.Assignment.MaxResubmissionCount = limit;
+        f.Submission.Assignment.Status = status;
+        f.Submission.AttemptNumber = attempt;
+
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(5, Version), CancellationToken.None));
+
+        Assert.Equal("Answer", f.Submission.TextResponse);
+        Assert.Single(f.Submission.Files);
+        Assert.Equal(SubmissionStatus.Submitted, f.Submission.Status);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        f.Context.VerifyGet(c => c.AssignmentFileDeletions, Times.Never);
+    }
+
+    [Theory]
+    [InlineData(EnrollmentStatus.Dropped)]
+    [InlineData(EnrollmentStatus.Transferred)]
+    public async Task Handle_FileWithoutActiveEnrollment_PreservesSubmittedWork(EnrollmentStatus status)
+    {
+        var f = CreateFixture(Version.UtcDateTime);
+        f.Context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment> {
+            new() { ClassId = 10, StudentId = 3, Status = status }
+        }).Object);
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => f.Handler.Handle(new(5, Version), CancellationToken.None));
+
+        Assert.Equal("Answer", f.Submission.TextResponse);
+        Assert.Single(f.Submission.Files);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_PolicyChangesWhileWaitingForLock_RechecksBeforeClearingContent(bool deadlinePassed)
+    {
+        var f = CreateFixture(Version.UtcDateTime);
+        f.Context.Setup(c => c.ExecuteSubmissionAsync(1, 3,
+            It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((long _, long _, Func<CancellationToken, Task> action, CancellationToken token) =>
+            {
+                if (deadlinePassed) f.Submission.Assignment.Deadline = Version;
+                else f.Submission.Assignment.Status = AssignmentStatus.Closed;
+                return action(token);
+            });
+
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(5, Version), CancellationToken.None));
+
+        Assert.Equal("Answer", f.Submission.TextResponse);
+        Assert.Single(f.Submission.Files);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_StaleVersion_PreservesSubmittedWork()
+    {
+        var f = CreateFixture(Version.UtcDateTime);
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(5, Version.AddSeconds(-1)), CancellationToken.None));
+        Assert.Equal("Answer", f.Submission.TextResponse);
+        Assert.Single(f.Submission.Files);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(SubmissionStatus.Graded)]
+    [InlineData(SubmissionStatus.Returned)]
+    [InlineData(SubmissionStatus.NotSubmitted)]
+    public async Task Handle_NonWithdrawableStatus_PreservesContent(SubmissionStatus status)
+    {
+        var f = CreateFixture(Version.UtcDateTime);
+        f.Submission.Status = status;
+
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(5, Version), default));
+
+        Assert.Equal("Answer", f.Submission.TextResponse);
+        Assert.Single(f.Submission.Files);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_AnotherStudentsSubmission_RejectsBeforeTakingPolicyLocks()
+    {
+        var f = CreateFixture(Version.UtcDateTime);
+        f.Submission.StudentId = 99;
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => f.Handler.Handle(new(5, Version), default));
+
+        Assert.Equal("Answer", f.Submission.TextResponse);
+        f.Context.Verify(c => c.ExecuteSubmissionAsync(It.IsAny<long>(), It.IsAny<long>(),
+            It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Never);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_MissingSubmission_ThrowsNotFoundWithoutChanges()
+    {
+        var f = CreateFixture(Version.UtcDateTime);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => f.Handler.Handle(new(999, Version), default));
+
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_NewerAttemptExists_PreservesOlderSubmission()
+    {
+        var f = CreateFixture(Version.UtcDateTime);
+        f.Context.Object.Submissions.Add(new() { AssignmentId = 1, StudentId = 3, AttemptNumber = 2 });
+
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(5, Version), default));
+
+        Assert.Equal("Answer", f.Submission.TextResponse);
+        Assert.Single(f.Submission.Files);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
 
     [Theory]
     [InlineData(false)]

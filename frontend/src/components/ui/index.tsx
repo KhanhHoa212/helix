@@ -24,22 +24,23 @@ import {
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
+import { toast as notify } from "@/shared/utils/toast";
 
 const buttonBaseClasses =
-  "inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[5px] border border-solid border-transparent px-4 py-[9px] text-[14px] font-[760] no-underline transition-[background,border-color,transform,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 active:enabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-[0.48]";
+  "inline-flex min-h-11 max-w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-solid border-transparent px-4 py-2 text-center text-sm font-semibold leading-5 no-underline transition-colors duration-150 md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 const buttonVariantClasses: Record<string, string> = {
   primary:
-    "border-accent-600 bg-accent-600 text-primary-foreground shadow-[0_2px_0_rgba(157,67,17,0.14)] hover:enabled:border-accent-500 hover:enabled:bg-accent-500",
-  secondary: "border-brand-700 bg-white text-brand-800 hover:bg-brand-50",
+    "border-brand-600 bg-brand-600 text-white hover:enabled:border-brand-700 hover:enabled:bg-brand-700",
+  secondary: "border-line-dark bg-white text-ink hover:bg-slate-100",
   outline: "border-line-dark bg-white text-brand-800 hover:bg-brand-50",
   ghost:
     "border-transparent bg-transparent px-2 text-brand-800 hover:bg-brand-50",
-  light: "border-[rgba(255,255,255,0.55)] bg-white text-brand-900",
+  light: "border-line bg-white text-brand-700 hover:bg-brand-50",
   danger:
     "border-[var(--red-700)] bg-[var(--red-700)] text-white hover:enabled:brightness-90",
 };
 const buttonSizeClasses: Record<string, string> = {
-  sm: "min-h-[34px] px-[11px] py-1.5 text-[12px]",
+  sm: "min-h-9 px-3 py-1.5 text-xs md:min-h-9",
   md: "",
   lg: "min-h-12 px-5 py-[11px]",
 };
@@ -58,12 +59,6 @@ const noticeToneClasses: Record<string, string> = {
     "border-[#cbe8d7] border-l-[var(--green-700)] bg-[#f2fbf6] text-[var(--green-700)]",
   warning:
     "border-[#f1dea7] border-l-[#d18b00] bg-[#fffaf0] text-[var(--yellow-800)]",
-};
-const toastToneClasses: Record<Exclude<Tone, "neutral">, string> = {
-  success: "border-l-[var(--green-700)] text-[var(--green-700)]",
-  danger: "border-l-[var(--red-700)] text-[var(--red-700)]",
-  warning: "border-l-[#d18b00] text-[var(--yellow-800)]",
-  info: "border-l-brand-700 text-brand-900",
 };
 const statusValuesByTone = {
   success: new Set([
@@ -155,7 +150,9 @@ export function Button({
       ) : null}
       {!isLoading && Icon ? <Icon size={17} aria-hidden="true" /> : null}
       {!isLoading && leadingIcon ? leadingIcon : null}
-      <span>{children}</span>
+      <span className="inline-flex min-w-0 items-center justify-center gap-2 [&>svg]:shrink-0">
+        {children}
+      </span>
       {!isLoading && trailingIcon ? trailingIcon : null}
     </button>
   );
@@ -266,7 +263,7 @@ export function PageHeader({
       className={cn(
         "relative mb-7 flex items-start justify-between gap-8 overflow-hidden",
         variant === "welcome" &&
-          "min-h-[220px] items-center border-y border-line bg-[linear-gradient(105deg,#073b66_0%,#0b4f85_70%,#1683d2_100%)] px-8 py-9 text-white",
+          "hero-blue min-h-[220px] items-center border-y border-line px-8 py-9 text-white",
       )}
     >
       <div className="relative z-[1] min-w-0">
@@ -277,7 +274,7 @@ export function PageHeader({
           <div
             className={cn(
               "text-[10px] font-extrabold uppercase tracking-[0.12em] text-brand-700",
-              variant === "welcome" && "text-blue-100",
+              variant === "welcome" && "text-white",
             )}
           >
             {eyebrow}
@@ -298,7 +295,7 @@ export function PageHeader({
           <p
             className={cn(
               "m-0 max-w-[760px] leading-relaxed text-ink-muted",
-              variant === "welcome" && "text-white/80",
+              variant === "welcome" && "text-white",
             )}
           >
             {description}
@@ -683,6 +680,7 @@ interface ModalProps {
   hideHeader?: boolean;
   contentClassName?: string;
   closeOnBackdrop?: boolean;
+  compact?: boolean;
 }
 
 export function Modal({
@@ -697,6 +695,7 @@ export function Modal({
   hideHeader = false,
   contentClassName,
   closeOnBackdrop = true,
+  compact = false,
 }: ModalProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -796,7 +795,12 @@ export function Modal({
             {title}
           </h2>
         ) : (
-          <div className="sticky top-0 z-[2] flex items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm">
+          <div
+            className={cn(
+              "sticky top-0 z-[2] flex items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm",
+              compact && "items-center px-4 py-3 sm:px-5",
+            )}
+          >
             <div className="min-w-0 flex-1">
               <h2
                 className="m-0 text-[20px] font-bold text-ink break-words [overflow-wrap:anywhere]"
@@ -828,7 +832,12 @@ export function Modal({
         )}
         <div className={cn("p-[22px]", contentClassName)}>{children}</div>
         {footer ? (
-          <div className="sticky bottom-0 flex justify-end gap-[9px] rounded-b-xl border-t border-solid border-line bg-white px-[22px] py-[15px]">
+          <div
+            className={cn(
+              "sticky bottom-0 flex justify-end gap-[9px] rounded-b-xl border-t border-solid border-line bg-white px-[22px] py-[15px]",
+              compact && "px-4 py-3 sm:px-5",
+            )}
+          >
             {footer}
           </div>
         ) : null}
@@ -852,54 +861,34 @@ export function Toast({
   onClose?: () => void;
   duration?: number;
 }) {
-  const onCloseRef = useRef<(() => void) | undefined>(onClose);
+  const onCloseRef = useRef(onClose);
+  const delivered = useRef<{
+    children: ReactNode;
+    tone: string;
+    duration: number;
+  } | null>(null);
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
   useEffect(() => {
-    if (!duration || !onCloseRef.current) return undefined;
-    const timeoutId = window.setTimeout(() => onCloseRef.current?.(), duration);
-    return () => window.clearTimeout(timeoutId);
+    const previous = delivered.current;
+    if (
+      previous &&
+      previous.children === children &&
+      previous.tone === tone &&
+      previous.duration === duration
+    )
+      return;
+    delivered.current = { children, tone, duration };
+    notify[tone === "danger" ? "error" : tone](children, {
+      duration: duration > 0 ? duration : Infinity,
+    });
+    // Consume the legacy single-message state immediately. The global toaster
+    // now owns its lifetime, including after navigation; an old timer must never
+    // clear a newer message. The ref also prevents StrictMode double delivery.
+    onCloseRef.current?.();
   }, [children, duration, tone]);
-  const Icon =
-    tone === "success"
-      ? CheckCircle2
-      : tone === "danger" || tone === "warning"
-        ? AlertTriangle
-        : Info;
-  const toast = (
-    <div
-      className={cn(
-        "fixed right-6 top-[86px] z-[10050] grid min-w-[310px] max-w-[440px] grid-cols-[auto_1fr_auto] items-center gap-[10px] overflow-hidden rounded-sm border border-solid border-line border-l-4 bg-white px-[14px] pb-[17px] pt-[13px] text-[13px] font-[650] shadow-md max-sm:inset-x-4 max-sm:right-auto max-sm:min-w-0",
-        toastToneClasses[tone],
-      )}
-      role={tone === "danger" ? "alert" : "status"}
-      aria-live={tone === "danger" ? "assertive" : "polite"}
-    >
-      <Icon size={19} aria-hidden="true" />
-      <span>{children}</span>
-      {onClose ? (
-        <button
-          className="border-0 bg-transparent p-[3px]"
-          type="button"
-          onClick={onClose}
-          aria-label="Close notification"
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
-      ) : null}
-      {duration > 0 && onClose ? (
-        <span
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-1 origin-left animate-[toast-progress_linear_forwards] bg-current motion-reduce:hidden"
-          style={{ animationDuration: `${duration}ms` }}
-          aria-hidden="true"
-        />
-      ) : null}
-    </div>
-  );
-  return typeof document === "undefined"
-    ? toast
-    : createPortal(toast, document.body);
+  return null;
 }
 type FieldElementProps = {
   children?: ReactNode;
@@ -1012,6 +1001,7 @@ export function UploadZone({
   description = "Or choose a file from your device",
   accept = ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.mp4,.png,.jpg,.jpeg",
   maxSizeMb = 10,
+  compact = false,
   disabled = false,
   className,
   onChange,
@@ -1020,6 +1010,7 @@ export function UploadZone({
   description?: string;
   accept?: string;
   maxSizeMb?: number;
+  compact?: boolean;
   disabled?: boolean;
   className?: string;
   onChange?: (file: File | null) => void;
@@ -1099,11 +1090,17 @@ export function UploadZone({
           : "border-brand-200/90 bg-surface-muted/60 hover:border-brand-500 hover:bg-brand-50/40",
         disabled && "opacity-50 cursor-not-allowed",
         "focus-within:ring-2 focus-within:ring-brand-600 focus-within:ring-offset-2",
+        compact && "min-h-[110px] scale-100 gap-1 p-3 transition-colors",
         className,
       )}
     >
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-100/70 text-brand-700 mb-1 transition-transform">
-        <UploadCloud size={24} />
+      <div
+        className={cn(
+          "flex h-11 w-11 items-center justify-center rounded-xl bg-brand-100/70 text-brand-700 mb-1 transition-transform",
+          compact && "mb-0 h-8 w-8 rounded-lg",
+        )}
+      >
+        <UploadCloud size={compact ? 20 : 24} />
       </div>
       <strong className="text-sm font-bold text-ink">{title}</strong>
       <span className="text-xs text-ink-muted">{description}</span>

@@ -11,7 +11,7 @@ import React, {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { authApi } from "@/features/auth/api/authApi";
 import {
   announceAuthSession,
@@ -109,6 +109,7 @@ export function AuthProvider({
   }, []);
 
   const clearSession = useCallback(() => {
+    toast.dismiss();
     beginAuthSessionTransition();
     queryClient.clear();
     applyUser(null);
@@ -276,6 +277,7 @@ export function AuthProvider({
     async (operation: () => Promise<AuthSession>) => {
       const result = await operation();
       clearDismissibleStorage();
+      toast.dismiss();
       queryClient.clear();
       applyUser(result.user);
       setIsRestoring(false);
@@ -302,6 +304,7 @@ export function AuthProvider({
     } finally {
       if (getAuthSessionVersion() !== version) return;
       clearDismissibleStorage();
+      toast.dismiss();
       queryClient.clear();
       applyUser(null);
       announceAuthSessionEnded();

@@ -10,7 +10,7 @@ import {
   Save,
   X,
 } from "lucide-react";
-import { Button, StatusBadge, Toast } from "@/components/ui";
+import { Button, StatusBadge, Toast, buttonClassName } from "@/components/ui";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Session } from "@/features/sessions/types";
@@ -251,7 +251,7 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
                       href={session.meetingLink!}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent-600 hover:bg-accent-700 text-white text-xs font-semibold shadow-sm transition-colors"
+                      className={buttonClassName({ size: "sm" })}
                     >
                       <Video className="w-4 h-4" />
                       Join Classroom

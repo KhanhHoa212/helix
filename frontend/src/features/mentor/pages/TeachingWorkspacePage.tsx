@@ -383,7 +383,7 @@ export default function TeachingWorkspacePage() {
       : null;
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden bg-canvas">
+    <div className="flex flex-col h-full w-full overflow-hidden bg-transparent">
       {/* ========================================================= */}
       {/* 1. SEAMLESS TOP TOOLBAR (Flush under Header, Full Width)  */}
       {/* ========================================================= */}
@@ -677,10 +677,10 @@ export default function TeachingWorkspacePage() {
       {/* ========================================================= */}
       {/* 2. FULL-BLEED SEAMLESS WORKSPACE CONTAINER                */}
       {/* ========================================================= */}
-      <main className="flex-1 min-h-0 flex flex-col overflow-hidden w-full bg-canvas">
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden w-full bg-transparent">
         {/* VIEW 1: Full-Width Class Materials */}
         {activeView === "materials" && currentClass && (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 bg-canvas">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 bg-transparent">
             <ClassMaterialsView
               key={currentClass.id}
               currentClass={currentClass}
@@ -691,7 +691,7 @@ export default function TeachingWorkspacePage() {
 
         {/* VIEW 2: Full-Width Class Assignments */}
         {activeView === "assignments" && currentClass && (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 bg-canvas">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 bg-transparent">
             <ClassAssignmentsView
               key={currentClass.id}
               currentClass={currentClass}
@@ -815,6 +815,11 @@ export default function TeachingWorkspacePage() {
                   isSessionsError={isSessionsError}
                   onRetrySessions={() => void refetchSessions()}
                   selectedSessionId={selectedSessionId}
+                  selectedSession={
+                    activeSession?.classId === selectedClassId
+                      ? activeSession
+                      : undefined
+                  }
                   onSelectSession={handleSelectSession}
                   sessionStatusFilter={sessionStatusFilter}
                   onStatusFilterChange={setSessionStatusFilter}
@@ -825,7 +830,7 @@ export default function TeachingWorkspacePage() {
                 />
 
                 {/* Right Column: Integrated Session Detail Area */}
-                <div className="flex-1 min-w-0 flex flex-col bg-canvas overflow-hidden h-full">
+                <div className="flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden h-full">
                   {sessions.length === 0 && sessionStatusFilter ? (
                     <div className="p-6">
                       <EmptyState
@@ -969,7 +974,7 @@ export default function TeachingWorkspacePage() {
                       </div>
 
                       {/* Sub-Tab Content Area */}
-                      <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 bg-canvas min-h-0">
+                      <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 bg-transparent min-h-0">
                         {sessionActiveTab === "overview" && (
                           <SessionOverviewTab
                             key={activeSession.id}

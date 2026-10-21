@@ -46,6 +46,8 @@ public class GetAssignmentAttachmentAccessQueryHandler : IRequestHandler<GetAssi
             throw new ForbiddenAccessException("You cannot access this assignment attachment.");
         }
 
-        return await _storage.GetPresignedUrlAsync(attachment.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
+        return request.Download
+            ? await _storage.GetPresignedDownloadUrlAsync(attachment.FileUrl, attachment.FileName, TimeSpan.FromMinutes(15), cancellationToken)
+            : await _storage.GetPresignedUrlAsync(attachment.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
     }
 }

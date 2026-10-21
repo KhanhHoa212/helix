@@ -58,6 +58,7 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     let lastPolicyInput = null;
     let sessionError = false,
+      sessionLookupError = false,
       summaryError = false,
       conflict = false,
       writes = 0,
@@ -139,6 +140,11 @@ try {
       }
       if (url.pathname === "/api/classes/1")
         return route.fulfill({ json: classItem });
+      if (url.pathname === "/api/sessions/901" && sessionLookupError)
+        return route.fulfill({
+          status: 503,
+          json: { message: "Session lookup unavailable" },
+        });
       if (url.pathname === "/api/sessions/901")
         return route.fulfill({ json: session });
       if (url.pathname === "/api/sessions") {
@@ -249,6 +255,34 @@ try {
       return route.fulfill({ json: paged([]) });
     });
     const url = `${origin}/mentor/classes/1/sessions/901?view=session&tab=students`;
+    await page.goto(`${origin}/mentor/attendance`);
+    await page.waitForURL(`${origin}/mentor/classes`);
+    await page
+      .getByRole("heading", { name: "My Classes", exact: true })
+      .waitFor();
+    await page.goto(`${origin}/mentor/attendance/not-a-session`);
+    await page.waitForURL(`${origin}/mentor/classes`);
+    await page.goto(`${origin}/mentor`);
+    await page
+      .getByRole("heading", { name: "Quick actions", exact: true })
+      .waitFor();
+    assert.equal(
+      await page.locator('a[href^="/mentor/attendance"]').count(),
+      0,
+      "Overview must not link to the retired page",
+    );
+    if (width === 375) {
+      sessionLookupError = true;
+      await page.goto(`${origin}/mentor/attendance/901`);
+      await page
+        .getByText("Session lookup unavailable", { exact: true })
+        .waitFor();
+      sessionLookupError = false;
+      await page
+        .getByRole("button", { name: "Try again", exact: true })
+        .click();
+      await page.waitForURL(url);
+    }
     await page.goto(url);
     const present = page.getByRole("button", {
       name: "Mark Student 1 Present",
@@ -445,6 +479,8 @@ try {
       false,
     );
     role = "Student";
+    await page.goto(`${origin}/mentor/attendance/901`);
+    await page.waitForURL(`${origin}/unauthorized`);
     await page.goto(`${origin}/student/sessions`);
     await page.waitForURL(`${origin}/student/timetable`);
     assert.deepEqual(errors, []);
@@ -456,7 +492,7 @@ try {
     );
     await page.close();
     console.log(
-      `PASS ${width}px: workspace, class pages/search, empty/error/retry, Mentor read-only overview, Coordinator policy, legacy student timetable redirect (mock API).`,
+      `PASS ${width}px: retired attendance redirects, dashboard link removal, role guard, workspace, class pages/search, empty/error/retry, Mentor read-only overview, Coordinator policy, legacy student timetable redirect (mock API).`,
     );
   }
 } finally {

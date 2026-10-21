@@ -12,7 +12,7 @@ import {
   Sparkles,
   Target,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, InlineNotice, Modal } from "@/components/ui";
 import { TakePlacementDialog } from "./TakePlacementDialog";
 import { placementApi } from "../placement/api/placementApi";

@@ -4,11 +4,23 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 
-import type { RefreshSession } from "@/features/auth/types";
+import type { RefreshSession, UserRole } from "@/features/auth/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 interface RetriableRequestConfig extends InternalAxiosRequestConfig {
   __retriedAfterRefresh?: boolean;
+}
+
+export interface ActiveAuthSessionIdentity {
+  userId: number;
+  role: UserRole;
+}
+
+export class AuthSessionReplacedError extends Error {
+  constructor() {
+    super("Your session was replaced by another sign-in in this browser.");
+    this.name = "AuthSessionReplacedError";
+  }
 }
 
 export type ApiRequestConfig = AxiosRequestConfig;
@@ -16,6 +28,9 @@ export type ApiRequestConfig = AxiosRequestConfig;
 let accessToken: string | null = null;
 let refreshPromise: Promise<RefreshSession> | null = null;
 let authenticationFailureHandler: () => void = () => undefined;
+let sessionIdentityChangedHandler: (() => void) | null = null;
+let activeSessionIdentity: ActiveAuthSessionIdentity | null = null;
+let authSessionVersion = 0;
 
 export function setAccessToken(token: string | null | undefined) {
   accessToken = token || null;
@@ -25,8 +40,51 @@ export function getAccessToken(): string | null {
   return accessToken;
 }
 
+export function getAuthSessionVersion(): number {
+  return authSessionVersion;
+}
+
+export function beginAuthSessionTransition(): number {
+  authSessionVersion += 1;
+  accessToken = null;
+  refreshPromise = null;
+  activeSessionIdentity = null;
+  return authSessionVersion;
+}
+
+export function setActiveSessionIdentity(
+  identity: ActiveAuthSessionIdentity | null,
+) {
+  activeSessionIdentity = identity;
+}
+
+export function setSessionIdentityChangedHandler(handler: (() => void) | null) {
+  sessionIdentityChangedHandler = handler || null;
+}
+
+export function setAccessTokenIfCurrent(
+  token: string | null | undefined,
+  version: number,
+) {
+  if (version === authSessionVersion) accessToken = token || null;
+}
+
 export function setAuthenticationFailureHandler(handler: (() => void) | null) {
   authenticationFailureHandler = handler || (() => undefined);
+}
+
+function assertSessionIdentity(session: RefreshSession) {
+  if (!session.isAuthenticated || !session.user || !activeSessionIdentity)
+    return;
+  const { id, role } = session.user;
+  if (
+    id === activeSessionIdentity.userId &&
+    role === activeSessionIdentity.role
+  )
+    return;
+
+  sessionIdentityChangedHandler?.();
+  throw new AuthSessionReplacedError();
 }
 
 const client = axios.create({
@@ -61,7 +119,10 @@ export async function refreshSession(
   config: AxiosRequestConfig = {},
 ): Promise<RefreshSession> {
   const first = await postRefresh(config);
-  if (first.isAuthenticated && first.accessToken) return first;
+  if (first.isAuthenticated && first.accessToken) {
+    assertSessionIdentity(first);
+    return first;
+  }
 
   // Tabs share one HttpOnly refresh cookie. If another tab rotated it between
   // this request and its response, give that Set-Cookie time to land and retry
@@ -71,24 +132,40 @@ export async function refreshSession(
   if (!retry.isAuthenticated || !retry.accessToken) {
     throw new Error("Session could not be restored.");
   }
+  assertSessionIdentity(retry);
   return retry;
 }
 
 function refreshAccessToken(): Promise<RefreshSession> {
   if (!refreshPromise) {
-    refreshPromise = refreshSession()
+    const version = getAuthSessionVersion();
+    const promise = refreshSession()
       .then((data) => {
-        setAccessToken(data.accessToken);
+        if (version !== getAuthSessionVersion()) {
+          throw new Error("Authentication session changed.");
+        }
+        setAccessTokenIfCurrent(data.accessToken, version);
         return data;
       })
       .catch((error: unknown) => {
-        setAccessToken(null);
-        authenticationFailureHandler();
+        if (version === getAuthSessionVersion()) {
+          setAccessToken(null);
+          if (!(error instanceof AuthSessionReplacedError)) {
+            authenticationFailureHandler();
+          }
+        }
         throw error;
-      })
-      .finally(() => {
-        refreshPromise = null;
       });
+
+    refreshPromise = promise;
+    void promise.then(
+      () => {
+        if (refreshPromise === promise) refreshPromise = null;
+      },
+      () => {
+        if (refreshPromise === promise) refreshPromise = null;
+      },
+    );
   }
   return refreshPromise;
 }
@@ -116,6 +193,8 @@ client.interceptors.response.use(
         request.headers.Authorization = `Bearer ${restored.accessToken}`;
         return await client(request);
       } catch (refreshError) {
+        if (refreshError instanceof AuthSessionReplacedError)
+          throw refreshError;
         throw normalizeApiError(refreshError);
       }
     }

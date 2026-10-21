@@ -117,67 +117,144 @@ export default function MyCoursesPage() {
 
   return (
     <main className="grid gap-6">
-      <PageHeader
-        eyebrow="STUDENT · ACADEMIC OVERVIEW"
-        title="My courses & classes"
-        description="Review your active enrolled classes, schedules, assigned mentors, and the Hope School English curriculum."
-      />
+      {/* Modern Hero Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
+        {/* Decorative left accent stripe */}
+        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-brand-500 via-sky-500 to-brand-700 rounded-l-2xl" />
 
-      {/* Summary KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
-            <GraduationCap size={22} />
-          </div>
+        {/* Subtle radial texture background */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
+
+        <div className="relative flex flex-col gap-4 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-              Enrolled classes
-            </span>
-            <p className="text-xl font-extrabold text-ink leading-tight">
-              {enrolledClasses.length} {enrolledClasses.length === 1 ? "Class" : "Classes"}
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/90">
+              STUDENT · ACADEMIC OVERVIEW
+            </p>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
+              My Courses & Live Classes
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-slate-600 max-w-2xl">
+              Review your active enrolled classes, scheduled live sessions, assigned mentors, and the Hope School English curriculum.
             </p>
           </div>
-        </div>
 
-        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--yellow-100)] text-[var(--yellow-800)]">
-            <Calendar size={22} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-              Total sessions
-            </span>
-            <p className="text-xl font-extrabold text-ink leading-tight">
-              {totalSessionsCount} Scheduled
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3.5 rounded-xl border border-line bg-white p-4 shadow-xs">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
-            <UserCheck size={22} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-              Curriculum catalog
-            </span>
-            <p className="text-xl font-extrabold text-ink leading-tight">
-              {curriculumCourses.length} Available courses
-            </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="light"
+              size="sm"
+              icon={Calendar}
+              onClick={() => navigate("/student/timetable")}
+            >
+              Timetable
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={BookOpen}
+              onClick={() => navigate("/student/learning-profile")}
+            >
+              Learning Profile
+            </Button>
           </div>
         </div>
       </div>
 
+      {/* 3 Bento KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* 1. Enrolled Classes */}
+        <div className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-brand-600/10 transition-colors group-hover:bg-brand-100">
+                <GraduationCap size={16} aria-hidden="true" />
+              </span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Enrolled classes
+              </span>
+            </div>
+            <span className="text-[10px] font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full border border-brand-200">
+              Active
+            </span>
+          </div>
+
+          <strong className="mt-4 block text-[2.25rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+            {enrolledClasses.length}
+          </strong>
+
+          <div className="mt-2 space-y-0.5 text-xs text-slate-500">
+            <p className="font-medium text-slate-600">
+              {enrolledClasses.length === 1 ? "1 active class" : `${enrolledClasses.length} active classes`}
+            </p>
+          </div>
+
+          <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-brand-100 transition-colors group-hover:bg-brand-500" />
+        </div>
+
+        {/* 2. Total Sessions */}
+        <div className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-amber-600/10 transition-colors group-hover:bg-amber-100">
+                <Calendar size={16} aria-hidden="true" />
+              </span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Total sessions
+              </span>
+            </div>
+            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+              Scheduled
+            </span>
+          </div>
+
+          <strong className="mt-4 block text-[2.25rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+            {totalSessionsCount}
+          </strong>
+
+          <div className="mt-2 space-y-0.5 text-xs text-slate-500">
+            <p className="font-medium text-slate-600">Across your enrolled classes</p>
+          </div>
+
+          <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-amber-100 transition-colors group-hover:bg-amber-500" />
+        </div>
+
+        {/* 3. Curriculum Catalog */}
+        <div className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-emerald-600/10 transition-colors group-hover:bg-emerald-100">
+                <UserCheck size={16} aria-hidden="true" />
+              </span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Curriculum catalog
+              </span>
+            </div>
+            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+              Hope School
+            </span>
+          </div>
+
+          <strong className="mt-4 block text-[2.25rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+            {curriculumCourses.length}
+          </strong>
+
+          <div className="mt-2 space-y-0.5 text-xs text-slate-500">
+            <p className="font-medium text-slate-600">Available course modules</p>
+          </div>
+
+          <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-emerald-100 transition-colors group-hover:bg-emerald-500" />
+        </div>
+      </div>
+
       {/* Search and Tab Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line pb-4">
-        <div className="flex items-center gap-1.5 p-1 bg-[#f1f5f7] rounded-lg">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
+        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/80 rounded-xl border border-slate-200/60">
           <button
             type="button"
             onClick={() => setActiveTab("enrolled")}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === "enrolled"
-                ? "bg-white text-brand-900 shadow-xs"
-                : "text-ink-muted hover:text-ink"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
             My active classes ({enrolledClasses.length})
@@ -185,10 +262,10 @@ export default function MyCoursesPage() {
           <button
             type="button"
             onClick={() => setActiveTab("curriculum")}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === "curriculum"
-                ? "bg-white text-brand-900 shadow-xs"
-                : "text-ink-muted hover:text-ink"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
             Curriculum overview ({curriculumCourses.length})
@@ -196,10 +273,10 @@ export default function MyCoursesPage() {
         </div>
 
         <div className="relative sm:w-72">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            className={filterControlClassName}
+            className={`${filterControlClassName} rounded-xl border-slate-200 bg-white/90 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
             style={{ paddingLeft: "34px" }}
             placeholder={
               activeTab === "enrolled"
@@ -219,33 +296,33 @@ export default function MyCoursesPage() {
             {filteredEnrolled.map((item) => (
               <div
                 key={item.classId}
-                className="flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-xs transition hover:border-brand-300"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md"
               >
-                <div className="space-y-3">
+                <div className="space-y-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <span className="text-[10px] font-bold uppercase tracking-wider text-brand-700 block">
                         ENROLLED CLASS
                       </span>
-                      <h3 className="text-base font-extrabold text-ink mt-0.5">
+                      <h3 className="text-base font-extrabold text-slate-900 mt-0.5">
                         {item.className}
                       </h3>
                     </div>
                     <StatusBadge status="Active" />
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-ink-muted">
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
                     <UserCheck size={15} className="text-brand-700" />
-                    <span>Mentor: <strong className="text-ink">{item.mentorName}</strong></span>
+                    <span>Mentor: <strong className="text-slate-800">{item.mentorName}</strong></span>
                   </div>
 
                   {item.nextSession ? (
-                    <div className="rounded-lg bg-brand-50/70 border border-brand-100 p-3 space-y-1">
+                    <div className="rounded-xl bg-brand-50/70 border border-brand-100 p-3.5 space-y-1">
                       <div className="flex items-center gap-2 text-xs font-bold text-brand-900">
                         <Clock size={14} className="text-brand-700" />
                         <span>Next upcoming session:</span>
                       </div>
-                      <p className="text-xs text-brand-800 pl-5">
+                      <p className="text-xs text-brand-800 pl-5 font-medium">
                         {new Date(item.nextSession.sessionDate).toLocaleDateString(undefined, {
                           weekday: "short",
                           month: "short",
@@ -255,23 +332,23 @@ export default function MyCoursesPage() {
                       </p>
                     </div>
                   ) : (
-                    <div className="rounded-lg bg-[#edf1f3] p-2.5 text-xs text-ink-muted flex items-center gap-2">
+                    <div className="rounded-xl bg-slate-100/70 p-3 text-xs text-slate-500 flex items-center gap-2 border border-slate-200/60">
                       <Clock size={14} />
                       <span>No upcoming sessions scheduled</span>
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between text-xs text-ink-muted pt-1">
+                  <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
                     <span>
-                      Completed: <strong>{item.completedSessions}</strong> / {item.totalSessions} sessions
+                      Completed: <strong className="text-slate-800">{item.completedSessions}</strong> / {item.totalSessions} sessions
                     </span>
                     <span>
-                      Upcoming: <strong>{item.upcomingSessions}</strong>
+                      Upcoming: <strong className="text-slate-800">{item.upcomingSessions}</strong>
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-line">
+                <div className="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-slate-100">
                   <Button
                     size="sm"
                     variant="primary"
@@ -289,6 +366,8 @@ export default function MyCoursesPage() {
                     View timetable
                   </Button>
                 </div>
+
+                <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-brand-100 transition-colors group-hover:bg-brand-500" />
               </div>
             ))}
           </div>
@@ -336,7 +415,7 @@ export default function MyCoursesPage() {
           {filteredCurriculum.map((course) => (
             <div
               key={course.id}
-              className="flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-xs"
+              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md"
             >
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
@@ -345,19 +424,21 @@ export default function MyCoursesPage() {
                   </span>
                   <StatusBadge status={course.level || "Elementary"} />
                 </div>
-                <h3 className="text-base font-extrabold text-ink">{course.name}</h3>
-                <p className="text-xs text-ink-muted leading-relaxed line-clamp-3">
+                <h3 className="text-base font-extrabold text-slate-900">{course.name}</h3>
+                <p className="text-xs text-slate-500 leading-relaxed line-clamp-3">
                   {course.description || course.goal || "Comprehensive English learning curriculum designed for Hope School students."}
                 </p>
               </div>
 
-              <div className="pt-4 mt-3 border-t border-line flex items-center justify-between text-xs text-ink-subtle">
+              <div className="pt-4 mt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
                 <span className="inline-flex items-center gap-1.5">
                   <Layers size={14} />
                   {course.classesCount} active {course.classesCount === 1 ? "class" : "classes"}
                 </span>
                 <span className="text-brand-700 font-bold">Standard Track</span>
               </div>
+
+              <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-brand-100 transition-colors group-hover:bg-brand-500" />
             </div>
           ))}
         </div>

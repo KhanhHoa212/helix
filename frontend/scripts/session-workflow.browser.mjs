@@ -337,7 +337,7 @@ async function run() {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(origin + "/student/timetable?week=2026-10-19");
       await page
-        .getByRole("button", { name: /Foundation B2, 2026-10-23,/ })
+        .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
         .filter({ visible: true })
         .click();
       await page.waitForURL(origin + "/student/classes/1/sessions/3");
@@ -372,7 +372,11 @@ async function run() {
         .getByRole("dialog", { name: "Confirm submission?", exact: true })
         .getByRole("button", { name: "Confirm submission", exact: true })
         .click();
-      await page.getByText("Submission received", { exact: true }).waitFor();
+      await page
+        .getByText("Submission Received · Review & Explanations Active", {
+          exact: true,
+        })
+        .waitFor();
       assert.equal(state.quizSubmitted, true);
       await page
         .getByRole("link", { name: "Back to slot", exact: true })
@@ -402,10 +406,21 @@ async function run() {
         .getByRole("button", { name: "View submission", exact: true })
         .waitFor();
       assert.equal(state.fileSubmitted, true);
+      await page.goto(origin + "/student/timetable?week=2026-10-19");
+      await page
+        .getByRole("button", { name: "Table View", exact: true })
+        .click();
+      await page
+        .getByRole("row")
+        .filter({ hasText: "Foundation B2" })
+        .first()
+        .getByRole("button", { name: "Details", exact: true })
+        .click();
+      await page.waitForURL(origin + "/student/classes/1/sessions/3");
       assert.deepEqual(errors, []);
       await context.close();
       console.log(
-        `PASS ${width}px: timetable → exact slot → quiz submit / file submit → same slot; no other-slot assignments`,
+        `PASS ${width}px: grid/table timetable → exact slot → quiz submit / file submit → same slot; no other-slot assignments`,
       );
     }
     const context = await browser.newContext({
@@ -416,7 +431,7 @@ async function run() {
     page.setDefaultTimeout(12000);
     await page.goto(origin + "/mentor/timetable?week=2026-10-19");
     await page
-      .getByRole("button", { name: /Foundation B2, 2026-10-23,/ })
+      .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
       .filter({ visible: true })
       .click();
     await page.waitForURL(

@@ -252,6 +252,33 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             """, cancellationToken);
     }
 
+    // Logout must close the whole rotation family atomically: a refresh may have committed
+    // the successor token just before logout reads the old one. The recursive CTE walks
+    // replaced_by_token, so both the presented token and any live successor are revoked in
+    // the same statement. UNION (not UNION ALL) also makes a corrupted cycle harmless.
+    public Task<int> RevokeRefreshTokenChainAsync(string tokenHash, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            WITH RECURSIVE session_tokens AS (
+                SELECT token_id, replaced_by_token
+                FROM refresh_tokens
+                WHERE token = {tokenHash}
+                UNION
+                SELECT rt.token_id, rt.replaced_by_token
+                FROM refresh_tokens rt
+                INNER JOIN session_tokens st ON rt.token = st.replaced_by_token
+            )
+            UPDATE refresh_tokens
+            SET is_revoked = TRUE,
+                revoked_reason = {reason},
+                revoked_at = {timestamp}
+            WHERE token_id IN (SELECT token_id FROM session_tokens)
+              AND is_revoked = FALSE
+            """, cancellationToken);
+    }
+
     public async Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {

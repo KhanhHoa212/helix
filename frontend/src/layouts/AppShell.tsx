@@ -25,7 +25,6 @@ import {
   ChartNoAxesCombined,
   type LucideIcon,
   ClipboardList,
-  Bot,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import { useQuery } from "@tanstack/react-query";
@@ -262,11 +261,77 @@ const navByRole: Record<PortalKey, NavItem[]> = {
     },
   ],
   student: [
-    { to: "/student", label: "Today", icon: LayoutDashboard },
-    { to: "/student/courses", label: "Courses", icon: BookOpen },
-    { to: "/student/timetable", label: "Schedule", icon: CalendarDays },
-    { to: "/student/assignments", label: "Assignments", icon: ListChecks },
-    { to: "/student/grades", label: "Grades", icon: ClipboardCheck },
+    { to: "/student", label: "Overview", icon: LayoutDashboard },
+    {
+      to: "/student/courses",
+      label: "Classroom",
+      icon: School,
+      children: [
+        {
+          to: "/student/courses",
+          label: "My Classes",
+          icon: School,
+          description:
+            "Active classes, learning materials, and session workspaces",
+          accent: "sky",
+        },
+        {
+          to: "/student/timetable",
+          label: "Class Schedule",
+          icon: CalendarDays,
+          description: "Weekly timetable, scheduled slots, and Google Meet",
+          accent: "blue",
+        },
+      ],
+    },
+    {
+      to: "/student/assignments",
+      label: "Assessment",
+      icon: ClipboardCheck,
+      children: [
+        {
+          to: "/student/assignments",
+          label: "Assignments",
+          icon: ListChecks,
+          description:
+            "Homework tasks, submission status, and deadline countdown",
+          accent: "amber",
+        },
+        {
+          to: "/student/grades",
+          label: "Grades & Feedback",
+          icon: FileCheck2,
+          description:
+            "Academic performance, rubric scores, and mentor reviews",
+          accent: "emerald",
+        },
+        {
+          to: "/student/placement",
+          label: "Placement Test",
+          icon: ClipboardList,
+          description:
+            "English proficiency test, CEFR level, and skill assessment",
+          tags: ["Reading", "Writing", "Listening", "Speaking"],
+          accent: "purple",
+        },
+      ],
+    },
+    {
+      to: "/student/learning-profile",
+      label: "Profile",
+      icon: UserRound,
+      children: [
+        {
+          to: "/student/learning-profile",
+          label: "Learning Profile",
+          icon: UserRound,
+          description:
+            "Personal competency, learning goals, strengths & weaknesses",
+          tags: ["Profile", "Goals"],
+          accent: "indigo",
+        },
+      ],
+    },
   ],
   "hope-school": [
     { to: "/hope-school-rep", label: "Overview", icon: LayoutDashboard },
@@ -451,8 +516,8 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
                   className={cn(
                     "shrink-0 transition-transform duration-200",
                     isOpen
-                      ? "text-brand-600"
-                      : "rotate-180 text-slate-400 group-hover:text-brand-600",
+                      ? "rotate-180 text-brand-700"
+                      : "text-slate-400 group-hover:text-brand-700",
                   )}
                 />
 
@@ -577,15 +642,7 @@ export default function AppShell({
   const { user, role: accountRole, logout, getDefaultRouteForRole } = useAuth();
   useAcademicCalendarRefresh(accountRole === "Coordinator");
   const role: PortalKey = accountRole ? roleKeys[accountRole] : "student";
-  const nav = useMemo(
-    () => [
-      ...navByRole[role],
-      ...(role === "student"
-        ? [{ to: "/student/ai", label: "AI Practice", icon: Bot }]
-        : []),
-    ],
-    [role],
-  );
+  const nav = useMemo(() => navByRole[role], [role]);
   const initials = (user?.fullName || user?.email || "User")
     .split(/\s+/)
     .map((part) => part[0])

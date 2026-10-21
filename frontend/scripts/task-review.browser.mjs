@@ -64,7 +64,7 @@ export async function studentFixture(page, options = {}) {
             status: 503,
             json: { message: "Reference files unavailable" },
           })
-        : route.fulfill({ json: [] });
+        : route.fulfill({ json: state.attachments ?? [] });
     if (path === "/api/submissions" && req.method() === "POST") {
       state.postKeys.push(req.headers()["idempotency-key"]);
       state.current = {
@@ -88,9 +88,20 @@ export async function studentFixture(page, options = {}) {
       return route.fulfill({ status: 204 });
     }
     if (path.endsWith("/access-url")) {
-      assert.equal(url.searchParams.get("download"), "true");
+      if (!state.allowPreview)
+        assert.equal(url.searchParams.get("download"), "true");
+      const fileUrl = path.includes("/32/")
+        ? "https://files.example.invalid/response.docx"
+        : "https://files.example.invalid/response.pdf";
+      state.fileRequests ??= [];
+      state.fileRequests.push({
+        path,
+        download: url.searchParams.get("download") === "true",
+      });
+      if (path.includes("/attachments/"))
+        return route.fulfill({ contentType: "text/plain", body: fileUrl });
       return route.fulfill({
-        json: { url: "https://files.example.invalid/response.pdf" },
+        json: { url: fileUrl },
       });
     }
     return route.fallback();
@@ -221,6 +232,95 @@ async function main() {
         `PASS ${width}: leave guard, upload retry key, attachment download without a preview tab, withdrawal restores form`,
       );
       await page.close();
+    }
+    for (const width of [375, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const files = [
+        { id: 31, fileName: "response.pdf", fileSize: 10 },
+        { id: 32, fileName: "response.docx", fileSize: 10 },
+      ];
+      const state = await studentFixture(page, {
+        allowPreview: true,
+        attachments: files,
+        current: {
+          id: 22,
+          assignmentId: 12,
+          attemptNumber: 1,
+          status: "Submitted",
+          files,
+          updatedAt: stamp,
+          submittedAt: stamp,
+        },
+      });
+      await page
+        .context()
+        .route("https://files.example.invalid/**", (route) => {
+          const word = route.request().url().endsWith("docx");
+          const download = word || state.fileRequests.at(-1)?.download;
+          return route.fulfill({
+            contentType: word
+              ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              : "application/pdf",
+            headers: {
+              "Content-Disposition": `${download ? "attachment" : "inline"}; filename="response.${word ? "docx" : "pdf"}"`,
+            },
+            body: word ? "PK synthetic" : "%PDF-1.4 synthetic",
+          });
+        });
+      await page.goto(origin + "/student/assignments/12");
+      await page.getByText("response.docx", { exact: true }).first().waitFor();
+      let popups = 0;
+      page.on("popup", () => popups++);
+      for (let index = 0; index < 2; index++) {
+        const wordRow = page
+          .getByText("response.docx", { exact: true })
+          .nth(index)
+          .locator("..")
+          .locator("..");
+        assert.equal(
+          await wordRow
+            .getByRole("button", { name: "View file", exact: true })
+            .count(),
+          0,
+        );
+        const downloaded = page.waitForEvent("download");
+        await wordRow.getByRole("button", { name: /Download/ }).click();
+        assert.equal((await downloaded).suggestedFilename(), "response.docx");
+        assert.equal(state.fileRequests.at(-1).download, true);
+        assert.equal(popups, 0);
+      }
+      for (let index = 0; index < 2; index++) {
+        const pdfRow = page
+          .getByText("response.pdf", { exact: true })
+          .nth(index)
+          .locator("..")
+          .locator("..");
+        const opened = page.waitForEvent("popup");
+        await pdfRow
+          .getByRole("button", { name: "View file", exact: true })
+          .click();
+        const preview = await opened;
+        await preview.waitForURL("https://files.example.invalid/response.pdf");
+        assert.equal(state.fileRequests.at(-1).download, false);
+        await preview.close();
+        const downloaded = page.waitForEvent("download");
+        await pdfRow.getByRole("button", { name: /Download/ }).click();
+        assert.equal((await downloaded).suggestedFilename(), "response.pdf");
+        assert.equal(state.fileRequests.at(-1).download, true);
+      }
+      assert.deepEqual(errors, []);
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      await page.close();
+      console.log(
+        `PASS ${width}: Student reference/submission files keep Word download-only and distinct PDF view/download actions`,
+      );
     }
     for (const status of ["NotSubmitted", "Submitted"]) {
       const page = await browser.newPage();

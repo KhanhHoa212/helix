@@ -141,8 +141,8 @@ try {
         const chevron = trigger.locator("svg.lucide-chevron-down");
         assert.equal(
           await chevron.evaluate((n) => getComputedStyle(n).transform),
-          "none",
-          "Open navigation chevron must point down",
+          "matrix(-1, 0, 0, -1, 0, 0)",
+          "Open navigation chevron must point up",
         );
         const panel = page.locator(
           `#${await trigger.getAttribute("aria-controls")}`,
@@ -158,10 +158,10 @@ try {
         assert.equal(
           await chevron.evaluate((n) => {
             const matrix = new DOMMatrixReadOnly(getComputedStyle(n).transform);
-            return matrix.a < -0.99 && matrix.d < -0.99;
+            return matrix.a > 0.99 && matrix.d > 0.99;
           }),
           true,
-          "Closed navigation chevron must point up",
+          "Closed navigation chevron must point down",
         );
         await page.mouse.move(5, 400);
         await trigger.focus();

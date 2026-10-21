@@ -10,8 +10,14 @@ export type ProgramStatus = "Draft" | "Active" | "Completed" | "Archived";
 export type CourseStatus = "Active" | "Archived";
 export type CourseLevel = "Beginner" | "Elementary" | "Intermediate";
 export type ClassStatus = "Upcoming" | "InProgress" | "Completed" | "Archived";
+export type AcademicTimeProgress =
+  | "NotScheduled"
+  | "BeforeStart"
+  | "WithinPeriod"
+  | "PeriodEnded";
 
 export interface Program {
+  timeProgress?: AcademicTimeProgress;
   id: number;
   name: string;
   description?: string | null;
@@ -52,6 +58,8 @@ export interface DuplicateProgramResult {
 }
 
 export interface Course {
+  programStartDate?: string | null;
+  programEndDate?: string | null;
   id: number;
   programId: number;
   programStatus: ProgramStatus;
@@ -101,6 +109,7 @@ export interface ClassScheduleSlot {
 }
 
 export interface ClassRecord {
+  timeProgress?: AcademicTimeProgress;
   id: number;
   courseId: number;
   courseName: string;
@@ -205,6 +214,8 @@ export interface ProgramReadinessIssue {
 }
 
 export interface ProgramDetail {
+  coursesCount?: number;
+  timeProgress?: AcademicTimeProgress;
   id: number;
   name: string;
   description?: string | null;
@@ -255,6 +266,8 @@ export interface CourseReadinessIssue {
 }
 
 export interface CourseDetail {
+  programStartDate?: string | null;
+  programEndDate?: string | null;
   id: number;
   programId: number;
   programStatus: ProgramStatus;
@@ -296,6 +309,11 @@ export interface ClassSessionSummary {
 }
 
 export interface ClassDetail {
+  periodValid?: boolean;
+  programStartDate?: string | null;
+  programEndDate?: string | null;
+  mentorAvailable?: boolean;
+  timeProgress?: AcademicTimeProgress;
   id: number;
   courseId: number;
   courseName: string;
@@ -356,6 +374,7 @@ export interface ClassListParams extends PaginationParams {
 
 export type ProgramInput = Omit<
   Program,
+  | "timeProgress"
   | "id"
   | "coursesCount"
   | "classesCount"
@@ -370,6 +389,8 @@ export type ProgramInput = Omit<
 >;
 export type CourseInput = Omit<
   Course,
+  | "programStartDate"
+  | "programEndDate"
   | "id"
   | "status"
   | "programName"
@@ -389,6 +410,7 @@ export type CourseInput = Omit<
 >;
 export type ClassInput = Omit<
   ClassRecord,
+  | "timeProgress"
   | "id"
   | "courseName"
   | "programId"

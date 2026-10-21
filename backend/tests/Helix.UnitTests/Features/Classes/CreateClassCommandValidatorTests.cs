@@ -38,7 +38,7 @@ public class CreateClassCommandValidatorTests
     public void Validate_WhenValidCommand_ShouldNotHaveValidationErrors()
     {
         // Arrange
-        var command = new CreateClassCommand(1, "Class A1", Capacity: 30);
+        var command = new CreateClassCommand(1, "Class A1", Capacity: 30, StartDate: new(2026, 9, 1), EndDate: new(2026, 12, 31));
 
         // Act
         var result = _validator.Validate(command);

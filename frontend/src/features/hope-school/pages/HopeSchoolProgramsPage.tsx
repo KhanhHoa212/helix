@@ -37,7 +37,11 @@ function CourseStudentsModal({
   onClose: () => void;
   userId?: number;
 }) {
-  const { data: studentsData, isLoading, error } = useQuery({
+  const {
+    data: studentsData,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["hope-school", userId, "students", "course", course?.id],
     queryFn: ({ signal }) =>
       hopeSchoolApi.getStudents(
@@ -103,7 +107,8 @@ function CourseStudentsModal({
           <div className="py-8">
             <ErrorState
               error={{
-                message: "Could not load students for this course. Please try again.",
+                message:
+                  "Could not load students for this course. Please try again.",
               }}
             />
           </div>
@@ -144,24 +149,44 @@ function CourseStudentsModal({
                     student.placements?.[0];
 
                   return (
-                    <tr key={student.studentId} className="hover:bg-slate-50/50">
+                    <tr
+                      key={student.studentId}
+                      className="hover:bg-slate-50/50"
+                    >
                       <td className="px-4 py-3 max-w-[200px]">
-                        <div className="font-semibold text-ink truncate" title={student.fullName}>
+                        <div
+                          className="font-semibold text-ink truncate"
+                          title={student.fullName}
+                        >
                           {student.fullName}
                         </div>
-                        <div className="text-ink-muted truncate" title={student.email}>
+                        <div
+                          className="text-ink-muted truncate"
+                          title={student.email}
+                        >
                           {student.email}
                         </div>
                         {student.phone && (
-                          <div className="text-ink-subtle truncate" title={student.phone}>
+                          <div
+                            className="text-ink-subtle truncate"
+                            title={student.phone}
+                          >
                             {student.phone}
                           </div>
                         )}
                       </td>
                       <td className="px-4 py-3 max-w-[160px]">
-                        <span className="inline-flex max-w-full items-center gap-1 font-semibold text-ink truncate" title={placement?.className ?? "—"}>
-                          <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
-                          <span className="truncate">{placement?.className ?? "—"}</span>
+                        <span
+                          className="inline-flex max-w-full items-center gap-1 font-semibold text-ink truncate"
+                          title={placement?.className ?? "—"}
+                        >
+                          <CheckCircle2
+                            size={13}
+                            className="text-emerald-600 shrink-0"
+                          />
+                          <span className="truncate">
+                            {placement?.className ?? "—"}
+                          </span>
                         </span>
                       </td>
                       <td className="px-4 py-3 shrink-0">
@@ -238,7 +263,9 @@ function ProgramCard({
             {program.description}
           </p>
         ) : (
-          <p className="mt-1.5 text-sm italic text-ink-subtle">No description provided.</p>
+          <p className="mt-1.5 text-sm italic text-ink-subtle">
+            No description provided.
+          </p>
         )}
 
         {/* Concise Metrics Pills */}
@@ -246,7 +273,9 @@ function ProgramCard({
           <div className="inline-flex items-center gap-2 rounded-lg border border-line-light bg-slate-50 px-3 py-1.5 text-xs">
             <BookOpen size={14} className="text-brand-600" />
             <span className="text-ink-muted">Courses:</span>
-            <strong className="font-bold text-ink">{program.courseCount}</strong>
+            <strong className="font-bold text-ink">
+              {program.courseCount}
+            </strong>
           </div>
 
           <div className="inline-flex items-center gap-2 rounded-lg border border-line-light bg-slate-50 px-3 py-1.5 text-xs">
@@ -284,7 +313,11 @@ function ProgramCard({
             </span>
             <span className="inline-flex items-center gap-1.5 font-semibold text-brand-700 group-hover:text-brand-800">
               <span>{isExpanded ? "Hide courses" : "Show courses"}</span>
-              {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              {isExpanded ? (
+                <ChevronDown size={14} />
+              ) : (
+                <ChevronRight size={14} />
+              )}
             </span>
           </button>
 
@@ -305,7 +338,9 @@ function ProgramCard({
                     >
                       {course.name}
                     </span>
-                    <Badge tone="info" className="shrink-0">{course.level}</Badge>
+                    <Badge tone="info" className="shrink-0">
+                      {course.level}
+                    </Badge>
                   </div>
                   <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted sm:gap-5">
                     <span className="shrink-0">
@@ -317,7 +352,10 @@ function ProgramCard({
                     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-200/60 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 transition-colors group-hover:bg-emerald-100/70">
                       <Users size={12} className="shrink-0" />
                       <span>{course.enrolledStudents} enrolled</span>
-                      <ExternalLink size={11} className="shrink-0 opacity-70 group-hover:opacity-100" />
+                      <ExternalLink
+                        size={11}
+                        className="shrink-0 opacity-70 group-hover:opacity-100"
+                      />
                     </span>
                   </div>
                 </button>
@@ -343,7 +381,8 @@ export default function HopeSchoolProgramsPage() {
   const [sortBy, setSortBy] = useState<string>("start-date");
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [selectedCourse, setSelectedCourse] = useState<HopeSchoolProgramCourse | null>(null);
+  const [selectedCourse, setSelectedCourse] =
+    useState<HopeSchoolProgramCourse | null>(null);
 
   const searchInputId = useId();
   const statusFilterId = useId();
@@ -461,8 +500,8 @@ export default function HopeSchoolProgramsPage() {
               Programs & Course Catalog
             </h1>
             <p className="mt-1 text-sm text-ink-muted">
-              Browse academic programs, explore courses, and inspect student placement
-              across educational tracks.
+              Browse academic programs, explore courses, and inspect student
+              placement across educational tracks.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -491,7 +530,9 @@ export default function HopeSchoolProgramsPage() {
           </div>
           <div className="mt-3">
             <p className="text-3xl font-black tracking-tight text-ink">
-              {isSummaryLoading || !summary ? "—" : summary.assignedStudentsCount}
+              {isSummaryLoading || !summary
+                ? "—"
+                : summary.assignedStudentsCount}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
               Actively placed & studying in program classes
@@ -658,7 +699,9 @@ export default function HopeSchoolProgramsPage() {
         <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-line-light pt-3 text-xs text-ink-muted">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-ink">
-              {isLoading ? "Loading programs..." : `${totalCount} ${totalCount === 1 ? "program" : "programs"} found`}
+              {isLoading
+                ? "Loading programs..."
+                : `${totalCount} ${totalCount === 1 ? "program" : "programs"} found`}
             </span>
             <span className="text-ink-subtle">·</span>
             <span className="inline-flex items-center gap-1 text-ink-subtle">
@@ -666,11 +709,13 @@ export default function HopeSchoolProgramsPage() {
               <span>
                 {sortBy === "most-students"
                   ? "Most students first"
-                  : sortBy === "start-date"
-                    ? "Newest start date"
-                    : sortBy === "name-desc"
-                      ? "Name (Z-A)"
-                      : "Name (A-Z)"}
+                  : sortBy === "most-classes"
+                    ? "Most classes first"
+                    : sortBy === "start-date"
+                      ? "Newest start date"
+                      : sortBy === "name-desc"
+                        ? "Name (Z-A)"
+                        : "Name (A-Z)"}
               </span>
             </span>
             {hasActiveFilters && (
@@ -680,7 +725,7 @@ export default function HopeSchoolProgramsPage() {
             )}
           </div>
           <span className="text-ink-subtle">
-            Page {pageNumber} of {totalPages}
+            Page {pageNumber} of {Math.max(1, totalPages)}
           </span>
         </div>
       </div>
@@ -703,10 +748,14 @@ export default function HopeSchoolProgramsPage() {
         </div>
       )}
 
-      {!isLoading && !error && programs.length === 0 && (
+      {!isLoading && !error && totalCount === 0 && (
         <div className="py-12">
           <EmptyState
-            title={hasActiveFilters ? "No matching programs" : "No programs available"}
+            title={
+              hasActiveFilters
+                ? "No matching programs"
+                : "No programs available"
+            }
             description={
               hasActiveFilters
                 ? "Try adjusting your search criteria or resetting filters."
@@ -729,31 +778,31 @@ export default function HopeSchoolProgramsPage() {
       )}
 
       {!isLoading && !error && programs.length > 0 && (
-        <div className="space-y-5">
-          <div className="grid gap-5">
-            {programs.map((program) => (
-              <ProgramCard
-                key={program.id}
-                program={program}
-                onSelectCourse={setSelectedCourse}
-              />
-            ))}
-          </div>
-
-          {/* Pagination Controls */}
-          <div className="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
-            <Pagination
-              page={pageNumber}
-              totalPages={totalPages}
-              totalCount={totalCount}
-              pageSize={pageSize}
-              onChange={setPageNumber}
-              onPageSizeChange={(newSize) => {
-                setPageSize(newSize);
-                setPageNumber(1);
-              }}
+        <div className="grid gap-5">
+          {programs.map((program) => (
+            <ProgramCard
+              key={program.id}
+              program={program}
+              onSelectCourse={setSelectedCourse}
             />
-          </div>
+          ))}
+        </div>
+      )}
+
+      {/* Pagination Controls */}
+      {!isLoading && !error && totalCount > 0 && (
+        <div className="overflow-hidden rounded-xl border border-line bg-white shadow-sm">
+          <Pagination
+            page={pageNumber}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={pageSize}
+            onChange={setPageNumber}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setPageNumber(1);
+            }}
+          />
         </div>
       )}
 

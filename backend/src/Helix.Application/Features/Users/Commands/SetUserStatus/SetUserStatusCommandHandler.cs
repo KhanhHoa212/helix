@@ -40,18 +40,39 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
             return ToDto(user);
         }
 
-        if (request.Status == UserStatus.Inactive && UserAdminGuards.IsSelf(_currentUser, request.Id))
+        if (UserAdminGuards.IsSelf(_currentUser, request.Id) && request.Status != UserStatus.Active)
         {
-            throw new ConflictException("You cannot deactivate your own account.");
+            throw new ConflictException(request.Status == UserStatus.Inactive
+                ? "You cannot deactivate your own account."
+                : "You cannot change your own account status.");
         }
 
-        if (user.Role == UserRole.Admin && request.Status == UserStatus.Inactive)
+        if (user.Status == UserStatus.Active
+            && request.Status != UserStatus.Active
+            && user.Role == UserRole.Admin)
         {
             await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(_context, request.Id, "deactivate", cancellationToken);
         }
 
+        // Pending accounts have no password yet; setting Active manually would leave
+        // them unable to sign in or consume the activation link (BR-03).
+        if (user.Status == UserStatus.Pending
+            && request.Status == UserStatus.Active
+            && string.IsNullOrEmpty(user.PasswordHash)
+            && string.IsNullOrEmpty(user.GoogleId))
+        {
+            throw new ConflictException(
+                "The account has not set a password yet. Resend the activation email instead of activating it manually.");
+        }
+
         var oldStatus = user.Status;
         user.Status = request.Status;
+
+        if (request.Status != UserStatus.Pending)
+        {
+            user.ActivationToken = null;
+            user.ActivationTokenExpiresAt = null;
+        }
 
         if (request.Status == UserStatus.Active)
         {

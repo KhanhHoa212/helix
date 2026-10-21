@@ -19,7 +19,7 @@ public class AcademicInputLimitsTests
     {
         var reference = new string('a', length);
         Assert.Equal(valid, new CreateProgramCommandValidator().Validate(
-            new CreateProgramCommand("Program", null, null, null, reference)).IsValid);
+            new CreateProgramCommand("Program", null, new(2026, 9, 1), new(2026, 12, 31), reference)).IsValid);
         Assert.Equal(valid, new UpdateProgramCommandValidator().Validate(
             new UpdateProgramCommand(1, "Program", null, ProgramStatus.Draft, null, null, reference)).IsValid);
     }

@@ -30,7 +30,12 @@ export const lookupsApi = {
   skillAreas: async (config: ApiRequestConfig = {}): Promise<SkillArea[]> =>
     (await client.get<SkillArea[]>("/skillareas", config)).data,
   classes: async (
-    params: { pageSize?: number; pageNumber?: number; courseId?: number } = {},
+    params: {
+      pageSize?: number;
+      pageNumber?: number;
+      courseId?: number;
+      search?: string;
+    } = {},
     config: ApiRequestConfig = {},
   ): Promise<PagedResponse<ClassLookupItem>> =>
     (

@@ -21,4 +21,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Content Update="appsettings.Development.json;appsettings.Local.json;.env;.env.*;**/*.publishsettings;**/*.pfx;**/*.pem;**/*.key"
+             CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
 </Project>

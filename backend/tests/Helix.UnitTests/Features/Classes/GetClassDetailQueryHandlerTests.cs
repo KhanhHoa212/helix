@@ -64,6 +64,8 @@ public class GetClassDetailQueryHandlerTests
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
         context.SetupGet(item => item.Enrollments)
             .Returns(new List<Enrollment>().BuildMockDbSet().Object);
+        context.SetupGet(item => item.Sessions).Returns(targetClass.Sessions.BuildMockDbSet().Object);
+        context.SetupGet(item => item.Materials).Returns(new List<Material>().BuildMockDbSet().Object);
         var handler = new GetClassDetailQueryHandler(context.Object, new FrozenClock(), Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context));
 
         // Act
@@ -122,6 +124,8 @@ public class GetClassDetailQueryHandlerTests
             .Returns(new List<Class> { targetClass }.BuildMockDbSet().Object);
         context.SetupGet(item => item.Enrollments)
             .Returns(new List<Enrollment>().BuildMockDbSet().Object);
+        context.SetupGet(item => item.Sessions).Returns(new List<Session>().BuildMockDbSet().Object);
+        context.SetupGet(item => item.Materials).Returns(new List<Material>().BuildMockDbSet().Object);
         var handler = new GetClassDetailQueryHandler(context.Object, new FrozenClock(), Helix.UnitTests.TestSupport.ClassReadTestActor.Configure(context));
 
         var result = await handler.Handle(new GetClassDetailQuery(targetClass.Id), CancellationToken.None);

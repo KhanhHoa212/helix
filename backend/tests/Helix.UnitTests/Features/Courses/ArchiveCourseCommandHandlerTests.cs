@@ -62,7 +62,7 @@ public class ArchiveCourseCommandHandlerTests
     public async Task Handle_WhenActiveEnrollmentExists_ThrowsConflictException()
     {
         var course = new Course { Id = 25, Status = CourseStatus.Active };
-        var targetClass = new Class { Id = 50, CourseId = course.Id, Status = ClassStatus.Completed };
+        var targetClass = new Class { Id = 50, CourseId = course.Id, Status = ClassStatus.InProgress };
         ConfigureContext(course, [targetClass], [new Enrollment
         {
             Id = 500,

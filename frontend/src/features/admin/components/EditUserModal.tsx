@@ -220,7 +220,7 @@ export function EditUserModal({
             <button
               type="button"
               onClick={handleClose}
-              className="h-9 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs"
+              className="h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs"
             >
               Cancel
             </button>
@@ -229,7 +229,7 @@ export function EditUserModal({
               form="edit-user-form"
               variant="primary"
               disabled={isSubmitting}
-              className="h-9 px-4 text-xs font-bold shadow-sm"
+              className="h-10 min-h-10 rounded-xl px-4 text-xs font-bold shadow-sm"
             >
               {isSubmitting ? 'Saving…' : 'Save Changes'}
             </Button>

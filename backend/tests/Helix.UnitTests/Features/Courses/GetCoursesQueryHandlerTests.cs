@@ -144,7 +144,8 @@ public class GetCoursesQueryHandlerTests
         Assert.Equal(2, course.SessionsCount);
         Assert.Equal(1, course.UpcomingSessionsCount);
         Assert.Equal(1, course.ClassesMissingMentorCount);
-        Assert.Equal(1, course.ClassesMissingScheduleCount);
+        // Individual dated sessions are a valid timetable even without a recurring template.
+        Assert.Equal(0, course.ClassesMissingScheduleCount);
         Assert.Equal(1, course.OperationalClassesCount);
         Assert.Equal(new DateOnly(2026, 10, 1), course.NextSessionDate);
         Assert.Equal(new TimeOnly(18, 30), course.NextSessionStartTime);

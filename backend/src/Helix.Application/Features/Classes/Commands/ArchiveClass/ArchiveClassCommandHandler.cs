@@ -47,7 +47,7 @@ public class ArchiveClassCommandHandler : IRequestHandler<ArchiveClassCommand, b
                 e => e.ClassId == request.Id && e.Status == EnrollmentStatus.Active,
                 cancellationToken);
 
-        if (hasActiveStudents)
+        if (hasActiveStudents && targetClass.Status != ClassStatus.Completed)
         {
             throw new ConflictException(
                 "Không thể lưu trữ lớp học vì đang có học viên theo học. Vui lòng chuyển hoặc kết thúc các enrollment đang hoạt động trước.");

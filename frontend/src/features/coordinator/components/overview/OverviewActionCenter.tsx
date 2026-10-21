@@ -16,10 +16,8 @@ import {
   setupCounts,
   setupSummary,
 } from "@/features/coordinator/components/overview/actionCenterModel";
-import {
-  parseSetupFilter,
-  setupFilters,
-} from "@/features/coordinator/types/dashboard";
+import { setupFilters } from "@/features/coordinator/types/dashboard";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { cn } from "@/shared/utils/cn";
 import { formatDate, formatDateTime } from "@/shared/utils/date";
 import type {
@@ -30,7 +28,7 @@ import type { ImportBatchSummary } from "@/features/student-imports/types";
 
 const filterLabels: Record<ClassSetupIssueFilter, string> = {
   All: "All setup gaps",
-  Mentor: "Missing mentor",
+  Mentor: "Mentor issues",
   Period: "Missing period",
   Schedule: "Missing schedule",
 };
@@ -235,7 +233,7 @@ export function OverviewActionCenter({
             {((attentionCount ?? 0) > 0 ||
               attentionItems.length > 0 ||
               issueFilter !== "All") && (
-              <div className="flex items-center justify-between gap-4 pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
                 <p className="text-xs text-slate-500">
                   {attentionCount === undefined ? (
                     "Setup totals unavailable"
@@ -249,23 +247,20 @@ export function OverviewActionCenter({
                     </>
                   )}
                 </p>
-                <select
-                  aria-label="Filter setup gaps"
+                <CoordinatorSelectDropdown<ClassSetupIssueFilter>
+                  ariaLabel="Filter setup gaps"
                   value={issueFilter}
-                  onChange={(event) =>
-                    onIssueFilter(parseSetupFilter(event.target.value) ?? "All")
-                  }
-                  className="h-8 max-w-[240px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 transition-colors hover:border-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-                >
-                  {setupFilters.map((filter) => (
-                    <option key={filter} value={filter}>
-                      {filterLabels[filter]}
-                      {filter === "All" || countByFilter[filter] === undefined
-                        ? ""
-                        : " (" + countByFilter[filter] + ")"}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => onIssueFilter(val)}
+                  options={setupFilters.map((filter) => ({
+                    value: filter,
+                    label: filterLabels[filter],
+                    count:
+                      filter === "All" ? attentionCount : countByFilter[filter],
+                  }))}
+                  size="sm"
+                  align="right"
+                  className="w-48 shrink-0"
+                />
               </div>
             )}
             {overviewError && (

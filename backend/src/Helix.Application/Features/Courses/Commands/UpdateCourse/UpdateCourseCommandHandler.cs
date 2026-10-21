@@ -2,6 +2,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Courses.DTOs;
 using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,6 +28,10 @@ public class UpdateCourseCommandHandler : IRequestHandler<UpdateCourseCommand, C
         {
             throw new NotFoundException(nameof(Course), request.Id);
         }
+
+        if ((course.Status == CourseStatus.Archived || course.Program.Status == ProgramStatus.Completed
+                || course.Program.Status == ProgramStatus.Archived) && request.Level != course.Level)
+            throw new ConflictException("The course is closed to delivery changes. Only its name, description and learning goal may be corrected.");
 
         course.Name = request.Name.Trim();
         course.Level = request.Level;

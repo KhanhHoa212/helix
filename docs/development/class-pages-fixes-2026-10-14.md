@@ -31,6 +31,8 @@ Actual-source before/after screenshots: http://localhost:4207/review/fixes/so-sa
 
 [Student import approval](student-import-approval.md) documents downloading the Excel template, validating/submitting student batches, and reading only the account's own batch history/details/results. Admin/Coordinator approve/reject; approval creates Pending Student accounts, not enrollments. Class placement, school-wide delegation and program/report access are separate features. The Class fix does not invent Representative permission to read teaching workspaces. Substitute Mentor access is retained because the existing delivery workflow permits a session Mentor different from the Class Mentor.
 
+> Update (2026-10-18): representative accounts now share one Hope School dataset — any representative can read and cancel any Hope School import batch, not only the account's own submissions. See [Student import approval](student-import-approval.md).
+
 ## Verification
 
 - Full backend: **1477/1477 passed**, including new Class-read negative authorization, actor status, count/paging, client-filter and substitute-Mentor cases. Built to temporary artifacts to avoid locked DLLs; no database integration/production exploit test implied.

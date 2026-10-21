@@ -1,14 +1,19 @@
 # Student import approval
 
+> Updated 2026-10-18: shared representative dataset, batch cancel, batch enrollment,
+> and durable outbox delivery are reflected below.
+
 ## Product scope
 
 Hope School Representatives submit student data for review. Coordinators and Admins
 can approve or reject an entire submission. Approval creates **new Student accounts
 in Pending status**; it does not activate accounts or create enrollments.
 
-The first release supports `.xlsx` only. CSV, enrollment/class placement, requests
-to update existing students, school-wide delegation, and program/report access are
-separate features. The existing Admin direct import flow retains its own behavior.
+The import contract supports `.xlsx` only; CSV remains out of scope. Related flows
+now exist and are documented by their own contracts: batch enrollment from approved
+batches, optional profile updates for existing accounts during approval, and the
+Hope School dashboard/program/student-tracking views. The existing Admin direct
+import flow retains its own behavior.
 
 Confirmed decisions:
 
@@ -16,9 +21,10 @@ Confirmed decisions:
   invalid rows, unlike the existing Admin valid-row import flow.
 - A submitted batch is immutable. Rejection requires a reason; corrections are
   submitted as a new batch so the previous decision remains available.
-- Representatives see only batches submitted by their own account. Admins and
-  Coordinators can read and review all batches. Replacing a Representative does not
-  automatically transfer ownership of that account's historical submissions.
+- All Hope School Representative accounts share one dataset: any representative may
+  read every Hope School batch and cancel any Pending batch, regardless of who
+  submitted it. The submitting account is retained on the batch for audit. Admins and
+  Coordinators can read and review all batches.
 - Existing accounts are conflicts, regardless of their role/status. This feature
   never merges accounts or interprets an existing account as a new enrollment.
 - A batch contains 1–500 rows. Names and email addresses are limited to 150
@@ -30,7 +36,9 @@ Confirmed decisions:
 ```text
 Upload → Validate → Preview → Submit → Pending
                                         ├─ Approve → Approved + Student/Pending accounts
-                                        └─ Reject  → Rejected + written reason
+                                        │              └─ Enroll into class (Coordinator/Admin)
+                                        ├─ Reject  → Rejected + written reason
+                                        └─ Cancel  → Cancelled (any Representative)
 ```
 
 Preview does not persist a batch or create accounts. Submit validates the JSON
@@ -40,15 +48,16 @@ status, and row counts are derived by the server.
 Email addresses are trimmed and normalized consistently. Duplicates inside a batch,
 in existing users, or in another Pending batch are rejected. A unique pending-email
 reservation on the new row table protects concurrent submissions; reservations are
-released in the same transaction as approval/rejection. Rows retain their original
-Excel row number and gain a stable `CreatedUserId` link on approval.
+released in the same transaction as approval, rejection, or cancellation. Rows
+retain their original Excel row number and gain a stable `CreatedUserId` link on
+approval.
 
 Submit carries a `clientRequestId`. Retries with the same owner, key, and normalized
 payload return the existing batch. Reusing a key with different data is a conflict.
 Changing the source file starts a new request key.
 
-Review commands carry the exact `expectedUpdatedAt` value returned by the API.
-Optimistic concurrency prevents two reviewers from applying competing decisions.
+Review and cancel commands carry the exact `expectedUpdatedAt` value returned by the
+API. Optimistic concurrency prevents two reviewers from applying competing decisions.
 Expected uniqueness/concurrency failures return HTTP 409. All account creation,
 row links, reservation releases, and the final batch state are committed together.
 If an email becomes registered after submission, approval fails as a whole and the
@@ -68,15 +77,19 @@ Base path: `/api/student-imports`.
 | `GET /template` | Representative | Excel template |
 | `POST /validate` | Representative | Row preview and errors; multipart `file` |
 | `POST /submit` | Representative | Batch summary |
-| `GET /` | Representative / Coordinator / Admin | Scoped `PagedResponse` |
-| `GET /{id}` | Representative owner / Coordinator / Admin | Batch detail and bounded rows |
-| `POST /{id}/approve` | Coordinator / Admin | Updated detail |
+| `GET /` | Representative / Coordinator / Admin | `PagedResponse` over the shared dataset |
+| `GET /{id}` | Representative / Coordinator / Admin | Batch detail and bounded rows |
+| `POST /{id}/approve` | Coordinator / Admin | Updated detail; optional `updateExistingProfiles` refresh |
 | `POST /{id}/reject` | Coordinator / Admin | Updated detail |
+| `POST /{id}/cancel` | Representative | Updated detail; Pending batches only |
+| `POST /{id}/enroll` | Coordinator / Admin | Batch enrollment result; capacity-checked |
 
 Submit body: `{ clientRequestId, fileName, rows }`, where each row has
 `sourceRowNumber`, `fullName`, `email`, and optional `phone`. Approve body:
-`{ expectedUpdatedAt }`. Reject body:
-`{ expectedUpdatedAt, rejectionReason }`.
+`{ expectedUpdatedAt, updateExistingProfiles }`; the flag only refreshes name/phone
+of already-existing accounts and never creates an account or enrollment for them.
+Reject body: `{ expectedUpdatedAt, rejectionReason }`. Cancel body:
+`{ expectedUpdatedAt }`. Enroll body: `{ classId, studentUserIds? }`.
 
 List parameters are `status`, `searchTerm`, `pageNumber` (default 1), and `pageSize`
 (default 20, at most 100). Ordering is `CreatedAt DESC, Id DESC`. Detail rows have a
@@ -99,26 +112,32 @@ Hope School, Coordinator, and Admin retain role-specific route entry points.
 - `/admin/import-reviews` and `/admin/import-reviews/:id`
 
 Pages distinguish loading, empty, error, and successful states, handle stale review
-conflicts, and disable duplicate actions. The dashboard uses real navigation and
-scope explanations; enrollment metrics remain unavailable until supported by real
-data. Import approval is never labelled as activation or class placement.
+conflicts, and disable duplicate actions. The dashboard, program, and student-tracking
+views are backed by real API queries, including import, review, and
+enrollment/placement status. Import approval is never labelled as activation or class
+placement.
 
 ## Activation delivery and operations
 
 Activation tokens expire after 72 hours and use the existing single-use activation
-flow. Email is dispatched only after commit and remains best-effort in this MVP;
-process termination or SMTP failure can prevent delivery. An Approved batch proves
-account creation, not email delivery. Admins can use the existing resend activation
-action for pending users. Automatic durable delivery/outbox is outside this release.
+flow. Approval inserts durable outbox rows in the same transaction as account
+creation, and a background processor delivers them with **at-least-once** semantics:
+jobs are claimed with time-limited leases (`FOR UPDATE SKIP LOCKED`), so repeated
+delivery is possible after a crash and multiple API instances can process the queue
+safely. An Approved batch proves account creation, not email delivery; jobs that keep
+failing stay in `failed` status for operators, and Admins can use the existing resend
+activation action for pending users.
 
-Only the two import tables are added by the migration; existing accounts and
-academic records keep their current schema. Apply migrations using the project's
-normal deployment procedure before exposing the new routes.
+Outbox claim columns were added by migration `20261018094728_AddOutboxEmailClaimLease`.
+Migrations are applied automatically only in the Development environment
+(`Program.cs`); production deployments must apply them explicitly, for example with
+`dotnet ef database update`, before starting the new build.
 
 ## Verification
 
-Unit tests cover validation, identity/ownership, state transitions, retry behavior,
-account contents, conflict handling, and audit/email ordering without a live DB.
+Unit tests cover validation, dataset access, state transitions, retry behavior,
+account contents, conflict handling, audit/outbox ordering, and outbox claim/lease
+behavior without a live DB.
 Frontend checks cover TypeScript, lint, build, route rendering, and a dedicated
 Playwright workflow audit using mocked API responses.
 

@@ -31,9 +31,10 @@ import {
 } from "@/features/admin";
 import {
   formatAuditAction,
+  formatAuditEntity,
   formatAuditIp,
 } from "@/features/admin/utils/auditDisplay";
-import { AUDIT_ACTIONS } from "@/features/admin/types";
+import { AUDIT_ACTION_GROUPS } from "@/features/admin/types";
 import type {
   AuditLog,
   AuditLogParams,
@@ -42,6 +43,7 @@ import type {
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { FeedbackMessage } from "@/shared/types/api";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDateTime } from "@/shared/utils/date";
 
@@ -62,7 +64,6 @@ interface AuditFilters {
   pageNumber: number;
   pageSize: number;
 }
-
 
 function dateRange(preset: DatePreset): Pick<AuditLogParams, "from" | "to"> {
   if (preset === "all") return {};
@@ -85,6 +86,7 @@ export default function AuditLogPage() {
     pageSize: DEFAULT_PAGE_SIZE,
   });
 
+  const debouncedSearchTerm = useDebounce(filters.searchTerm, 300);
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportPercent, setExportPercent] = useState<number | null>(null);
@@ -107,12 +109,12 @@ export default function AuditLogPage() {
     () => ({
       action: filters.action || undefined,
       entityType: filters.entityType || undefined,
-      searchTerm: filters.searchTerm.trim() || undefined,
+      searchTerm: debouncedSearchTerm.trim() || undefined,
       ...dateRange(filters.datePreset),
       pageNumber: filters.pageNumber,
       pageSize: filters.pageSize,
     }),
-    [filters],
+    [filters, debouncedSearchTerm],
   );
 
   const auditQuery = useAuditLogs(request);
@@ -192,14 +194,13 @@ export default function AuditLogPage() {
     }
   };
 
-
   const columns: DataTableColumn<AuditLog>[] = [
     {
       key: "createdAt",
       label: "Time",
       render: (row) => (
         <span className="text-xs font-mono font-medium text-ink whitespace-nowrap">
-          {formatDateTime(row.createdAt)}
+          {formatDateTime(row.createdAt, "HH:mm - DD/MM/YYYY")}
         </span>
       ),
     },
@@ -224,7 +225,10 @@ export default function AuditLogPage() {
             </div>
           );
         }
-        if (row.entityType === "AuditExport" || row.action === "Audit.Exported") {
+        if (
+          row.entityType === "AuditExport" ||
+          row.action === "Audit.Exported"
+        ) {
           return (
             <div className="grid min-w-0 gap-0.5 max-w-[200px]">
               <strong className="text-xs font-bold text-ink truncate">
@@ -239,7 +243,9 @@ export default function AuditLogPage() {
         return (
           <div className="grid min-w-0 gap-0.5 max-w-[200px]">
             <strong className="text-xs font-bold text-ink truncate">
-              {row.entityName || row.entityEmail || "Target Account"}
+              {row.entityName ||
+                row.entityEmail ||
+                formatAuditEntity(row.entityType, row.entityId)}
             </strong>
             {row.entityEmail && row.entityName ? (
               <small className="text-[11px] text-ink-subtle truncate">
@@ -260,7 +266,9 @@ export default function AuditLogPage() {
           </strong>
           <small className="text-[11px] text-ink-subtle truncate">
             {row.actorEmail ||
-              (row.actorUserId ? `User #${row.actorUserId}` : "Automated action")}
+              (row.actorUserId
+                ? `User #${row.actorUserId}`
+                : "Automated action")}
           </small>
         </div>
       ),
@@ -270,7 +278,11 @@ export default function AuditLogPage() {
       label: "Modifications",
       render: (row) => (
         <div className="max-w-[340px]">
-          <AuditFormattedDetails details={row.details} compact={true} maxLines={1} />
+          <AuditFormattedDetails
+            details={row.details}
+            compact={true}
+            maxLines={1}
+          />
         </div>
       ),
     },
@@ -317,7 +329,8 @@ export default function AuditLogPage() {
             Security & System Audit Trail
           </h1>
           <p className="text-xs sm:text-sm text-ink-muted mt-1 max-w-2xl">
-            Immutable, read-only record of security operations, role changes, and administrative actions.
+            Immutable, read-only record of security operations, role changes,
+            and administrative actions.
           </p>
         </div>
 
@@ -335,15 +348,17 @@ export default function AuditLogPage() {
                 isExporting
                   ? "bg-brand-50 border border-brand-200 text-brand-700 cursor-wait"
                   : !rawRows.length
-                  ? "bg-slate-100 border border-slate-200 text-slate-400 cursor-not-allowed shadow-none"
-                  : "bg-brand-700 hover:bg-brand-800 active:bg-brand-900 border border-brand-800/90 text-white hover:shadow active:translate-y-px"
+                    ? "bg-slate-100 border border-slate-200 text-slate-400 cursor-not-allowed shadow-none"
+                    : "bg-brand-700 hover:bg-brand-800 active:bg-brand-900 border border-brand-800/90 text-white hover:shadow active:translate-y-px",
               )}
             >
               {isExporting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />
                   <span>
-                    {exportPercent !== null ? `Exporting… ${exportPercent}%` : "Exporting…"}
+                    {exportPercent !== null
+                      ? `Exporting… ${exportPercent}%`
+                      : "Exporting…"}
                   </span>
                 </>
               ) : (
@@ -354,7 +369,7 @@ export default function AuditLogPage() {
                     size={15}
                     className={cn(
                       "shrink-0 opacity-80 transition-transform duration-200",
-                      exportMenuOpen && "rotate-180"
+                      exportMenuOpen && "rotate-180",
                     )}
                   />
                 </>
@@ -373,7 +388,8 @@ export default function AuditLogPage() {
                       Report Scope
                     </span>
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-brand-50 text-brand-700 border border-brand-100">
-                      {(auditQuery.data?.totalCount ?? 0).toLocaleString()} records
+                      {(auditQuery.data?.totalCount ?? 0).toLocaleString()}{" "}
+                      records
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">
@@ -448,7 +464,9 @@ export default function AuditLogPage() {
                 {/* Footer Note */}
                 <div className="px-3 py-2 bg-slate-50/80 text-[11px] text-slate-400 flex items-center gap-1.5 rounded-b-lg">
                   <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>Exports are immutably logged for compliance (BR-42)</span>
+                  <span>
+                    Exports are immutably logged for compliance (BR-42)
+                  </span>
                 </div>
               </div>
             ) : null}
@@ -462,14 +480,14 @@ export default function AuditLogPage() {
               "inline-flex items-center gap-2 h-10 px-3.5 rounded-lg text-sm font-semibold transition-all duration-150 shadow-xs",
               "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 active:bg-slate-100",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2",
-              "disabled:cursor-not-allowed disabled:opacity-50"
+              "disabled:cursor-not-allowed disabled:opacity-50",
             )}
             title="Refresh log entries"
           >
             <RotateCcw
               className={cn(
                 "w-4 h-4 text-slate-500 transition-transform",
-                auditQuery.isFetching && "animate-spin"
+                auditQuery.isFetching && "animate-spin",
               )}
             />
             <span>Refresh</span>
@@ -479,7 +497,6 @@ export default function AuditLogPage() {
 
       {/* Main Section */}
       <Section className="overflow-hidden border border-line shadow-sm rounded-xl">
-
         {/* Filter Controls Toolbar */}
         <div className="p-4 border-b border-line bg-surface-2">
           <div className="flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
@@ -513,10 +530,14 @@ export default function AuditLogPage() {
               onChange={(event) => setFilter("action", event.target.value)}
             >
               <option value="">All actions</option>
-              {AUDIT_ACTIONS.map((action) => (
-                <option value={action} key={action}>
-                  {formatAuditAction(action)}
-                </option>
+              {AUDIT_ACTION_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.actions.map((action) => (
+                    <option value={action} key={action}>
+                      {formatAuditAction(action)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
 
@@ -529,6 +550,12 @@ export default function AuditLogPage() {
             >
               <option value="">All entities</option>
               <option value="User">Account (User)</option>
+              <option value="Class">Class</option>
+              <option value="Course">Course</option>
+              <option value="Attendance">Attendance</option>
+              <option value="ImportBatch">Import batch</option>
+              <option value="Session">Session</option>
+              <option value="AuditExport">Audit report</option>
             </select>
 
             {/* Date Preset */}
@@ -581,7 +608,7 @@ export default function AuditLogPage() {
 
               {filters.entityType ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
-                  Entity: {filters.entityType}
+                  Entity: {formatAuditEntity(filters.entityType, null)}
                   <button
                     type="button"
                     onClick={() => setFilter("entityType", "")}
@@ -594,7 +621,7 @@ export default function AuditLogPage() {
 
               {filters.datePreset !== "all" ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                  Date: {filters.datePreset}
+                  Date: {DATE_PRESET_LABELS[filters.datePreset]}
                   <button
                     type="button"
                     onClick={() => setFilter("datePreset", "all")}

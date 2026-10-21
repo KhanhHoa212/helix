@@ -111,7 +111,7 @@ async function open(mode = "normal") {
   await page.route("**/*microsoft_signalr*.js*", (r) =>
     r.fulfill({
       contentType: "text/javascript",
-      body: "export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: "export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
     }),
   );
   await page.route("**/api/**", async (route) => {
@@ -218,19 +218,20 @@ async function open(mode = "normal") {
         rows.push({ ...student, status: "Active", studentStatus: "Active" });
       return route.fulfill({ json: paged(rows, url) });
     }
-    if (path === "/api/enrollments")
+    if (path === "/api/enrollments") {
+      const row = {
+        ...student,
+        status: state.transferred ? "Transferred" : "Active",
+        studentStatus: mode === "inactive" ? "Inactive" : "Active",
+      };
+      const requestedStatus = url.searchParams.get("status");
       return route.fulfill({
         json: paged(
-          [
-            {
-              ...student,
-              status: state.transferred ? "Transferred" : "Active",
-              studentStatus: mode === "inactive" ? "Inactive" : "Active",
-            },
-          ],
+          requestedStatus && requestedStatus !== row.status ? [] : [row],
           url,
         ),
       });
+    }
     return route.fulfill({ json: paged([], url) });
   });
   await page.goto(origin + "/coordinator/classes/1/students");
@@ -333,12 +334,13 @@ try {
         button.click();
       });
     await d.waitFor({ state: "hidden" });
+    await page.getByText(/0 students enrolled out of/).waitFor();
+    await page.getByRole("tab", { name: "Transferred", exact: true }).click();
     await page
       .getByRole("table")
       .getByText("Transferred", { exact: true })
       .waitFor();
     assert.equal(state.posts, 1);
-    await page.getByText(/0 active students enrolled/).waitFor();
     checks.push(
       "Stable title, student context, schedule/capacity, server paging/search, selection reset and refreshed roster/occupancy",
     );

@@ -1,5 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Classes.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,13 +27,10 @@ public class DeleteProgramCommandHandler : IRequestHandler<DeleteProgramCommand,
             throw new NotFoundException(nameof(Domain.Entities.Program), request.Id);
         }
 
-        var hasCourses = await _context.Courses
-            .AnyAsync(c => c.ProgramId == request.Id, cancellationToken);
-
-        if (hasCourses)
+        if (!await AcademicDeletionPolicy.DeletablePrograms(_context).AnyAsync(p => p.Id == request.Id, cancellationToken))
         {
             throw new ConflictException(
-                "A program that contains courses cannot be permanently deleted. Delete unused courses or archive the program instead.");
+                "A program with courses, assessments or question banks cannot be permanently deleted. Archive the program instead.");
         }
 
         _context.Programs.Remove(program);

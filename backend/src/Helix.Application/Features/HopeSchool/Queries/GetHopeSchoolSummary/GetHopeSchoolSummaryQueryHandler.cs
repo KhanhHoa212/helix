@@ -24,27 +24,16 @@ public class GetHopeSchoolSummaryQueryHandler(
             throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view this summary.");
         }
 
-        // Students imported through Hope School batches: rows with a created user ID from approved batches
-        var importedStudentIds = context.ImportBatchRows.AsNoTracking()
+        // Students imported through Hope School batches: rows with a created user ID from
+        // approved batches. All Hope School accounts share one dataset, so every
+        // representative sees the same metrics regardless of who submitted each batch.
+        var scopedStudentIds = context.ImportBatchRows.AsNoTracking()
             .Where(r => r.CreatedUserId != null
                 && r.ImportBatch.Status == ImportBatchStatus.Approved)
             .Select(r => r.CreatedUserId!.Value)
             .Distinct();
 
-        // When the actor is a Hope School Representative, scope to their own batches
         var scopedBatches = context.ImportBatches.AsNoTracking();
-        var scopedStudentIds = importedStudentIds;
-
-        if (actor.Role == UserRole.HopeSchoolRepresentative)
-        {
-            scopedBatches = scopedBatches.Where(b => b.SubmittedById == actor.Id);
-            scopedStudentIds = context.ImportBatchRows.AsNoTracking()
-                .Where(r => r.CreatedUserId != null
-                    && r.ImportBatch.Status == ImportBatchStatus.Approved
-                    && r.ImportBatch.SubmittedById == actor.Id)
-                .Select(r => r.CreatedUserId!.Value)
-                .Distinct();
-        }
 
         // Materialize scoped student IDs in memory (1 single query)
         var scopedIds = await scopedStudentIds.ToListAsync(cancellationToken);

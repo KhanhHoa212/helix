@@ -71,7 +71,7 @@ try {
         export class HubConnectionBuilder {
           withUrl(){return this} withAutomaticReconnect(){return this} configureLogging(){return this}
           build(){
-            const c = {state:0, on(name,cb){this.handler=cb},
+            const c = {state:0, on(name,cb){this.handler=cb}, onreconnected(cb){this.reconnected=cb},
               start(){stats.starts++; this.state=1; return new Promise(resolve=>{
                 this.resolve=resolve; this.timer=setTimeout(()=>{this.state=2; stats.active++;
                   stats.peak=Math.max(stats.peak,stats.active); resolve()},200)})},

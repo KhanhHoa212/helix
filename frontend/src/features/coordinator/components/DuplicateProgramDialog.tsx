@@ -39,9 +39,8 @@ function DuplicateProgramDialogContent({
 }: DuplicateProgramDialogProps) {
   const queryClient = useQueryClient();
   const coursesCount =
-    "coursesCount" in sourceProgram
-      ? sourceProgram.coursesCount
-      : sourceProgram.courses.length;
+    sourceProgram.coursesCount ??
+    ("courses" in sourceProgram ? sourceProgram.courses.length : 0);
   const hasCourses = coursesCount > 0;
   const hasClasses = sourceProgram.classesCount > 0;
   const [newName, setNewName] = useState(`${sourceProgram.name} - Copy`);

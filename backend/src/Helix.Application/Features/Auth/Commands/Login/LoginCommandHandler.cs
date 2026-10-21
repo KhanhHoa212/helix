@@ -72,22 +72,23 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         var isPasswordValid = _identityService.VerifyPassword(user.PasswordHash, request.Password);
         if (!isPasswordValid)
         {
-            user.FailedLoginAttempts++;
+            // Atomic counter + threshold: parallel wrong-password requests cannot each
+            // overwrite the same pre-increment value and bypass the lockout (BR-01).
+            var attempt = await _context.RegisterFailedLoginAttemptAsync(
+                user.Id,
+                MaxFailedAccessAttempts,
+                now.AddMinutes(LockoutDurationMinutes),
+                now,
+                cancellationToken);
 
-            if (user.FailedLoginAttempts >= MaxFailedAccessAttempts)
+            if (attempt is { LockoutEnd: { } lockoutEnd } && lockoutEnd > now)
             {
-                user.LockoutEnd = now.AddMinutes(LockoutDurationMinutes);
-                await _context.SaveChangesAsync(cancellationToken);
-
                 _logger.LogWarning(
                     "User account {UserId} ({Email}) has been locked out until {LockoutEnd} due to {Count} consecutive failed attempts.",
-                    user.Id, user.Email, user.LockoutEnd, user.FailedLoginAttempts);
-
-                // BR-04: generic message — announcing the fresh lockout would confirm the account exists.
-                throw new UnauthorizedAccessException("Invalid email or password.");
+                    user.Id, user.Email, lockoutEnd, attempt.FailedLoginAttempts);
             }
 
-            await _context.SaveChangesAsync(cancellationToken);
+            // BR-04: generic message — announcing a fresh lockout would confirm the account exists.
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 

@@ -1,7 +1,6 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.StudentImports.Commands.CancelImportBatch;
 using Helix.Domain.Enums;
-using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace Helix.UnitTests.Features.StudentImports;
@@ -48,16 +47,16 @@ public class CancelImportBatchTests
     }
 
     [Fact]
-    public async Task Handle_DifferentRepresentative_RejectsWithForbidden()
+    public async Task Handle_Representative_CanCancelBatchSubmittedByAnotherRepresentative()
     {
+        // Shared Hope School dataset: any representative may withdraw any pending batch.
         var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
         var batch = fixture.AddBatch(ownerId: 999); // Submitted by another representative
 
-        await Assert.ThrowsAsync<ForbiddenAccessException>(() => Handler(fixture).Handle(
-            new(batch.Id, batch.UpdatedAt), CancellationToken.None));
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
 
-        Assert.Equal(ImportBatchStatus.Pending, batch.Status);
-        fixture.VerifyNoSave();
+        Assert.Equal(ImportBatchStatus.Cancelled, batch.Status);
+        Assert.Null(batch.Rows.Single().PendingEmail);
     }
 
     [Theory]

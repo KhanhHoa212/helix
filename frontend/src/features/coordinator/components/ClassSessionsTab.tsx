@@ -988,6 +988,8 @@ export default function ClassSessionsTab({
           classId={classDetail.id}
           className={classDetail.name}
           expectedClassUpdatedAt={classDetail.updatedAt}
+          programStartDate={classDetail.programStartDate}
+          programEndDate={classDetail.programEndDate}
           startDate={classDetail.startDate}
           endDate={classDetail.endDate}
           scheduleSlots={classDetail.scheduleSlots}

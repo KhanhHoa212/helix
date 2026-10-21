@@ -3,7 +3,6 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.StudentImports.DTOs;
-using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,9 +23,9 @@ public class GetImportBatchesQueryHandler : IRequestHandler<GetImportBatchesQuer
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         StudentImportAccess.RequireReader(actor);
+        // All Hope School accounts share one dataset: representatives list every
+        // Hope School batch, not only the ones they submitted themselves.
         var query = _context.ImportBatches.AsNoTracking();
-        if (actor.Role == UserRole.HopeSchoolRepresentative)
-            query = query.Where(batch => batch.SubmittedById == actor.Id);
         if (request.Status.HasValue)
             query = query.Where(batch => batch.Status == request.Status.Value);
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))

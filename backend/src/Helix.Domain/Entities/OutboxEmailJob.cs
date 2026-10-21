@@ -12,4 +12,6 @@ public class OutboxEmailJob : BaseEntity
     public int RetryCount { get; set; }
     public string? LastError { get; set; }
     public DateTimeOffset? SentAt { get; set; }
+    public DateTimeOffset? ClaimedAt { get; set; }
+    public string? ClaimedBy { get; set; }
 }

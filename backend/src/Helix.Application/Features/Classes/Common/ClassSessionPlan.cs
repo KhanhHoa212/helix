@@ -14,6 +14,9 @@ internal static class ClassSessionPlan
     public static Class Candidate(Class source, ClassScheduleConfigurationDto? schedule)
     {
         var candidate = MentorScheduleConflictChecker.ReservationCandidate(source, source.Course.Status, source.Course.Program.Status);
+        // The conflict-only reservation snapshot omits dates on its parent. Planning must validate
+        // against the real program period, without modifying the tracked parent graph.
+        candidate.Course = source.Course;
         if (schedule is not null)
         {
             candidate.StartDate = schedule.StartDate;
@@ -83,6 +86,7 @@ internal static class ClassSessionPlan
 
     public static List<Session> Build(Class item, string? meetingLink, string? notes)
     {
+        AcademicPeriodPolicy.RequireClassPeriod(item, item.StartDate, item.EndDate);
         if (item.StartDate == null || item.EndDate == null || item.EndDate < item.StartDate)
             throw new ConflictException("Set a valid class delivery period in Settings before generating sessions.");
         if (item.ScheduleSlots is not { Count: > 0 })

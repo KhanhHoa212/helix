@@ -17,13 +17,7 @@ import {
   UserCheck,
   UserX,
 } from "lucide-react";
-import {
-  Button,
-  DataTable,
-  Field,
-  InlineNotice,
-  Modal,
-} from "@/components/ui";
+import { Button, DataTable, Field, InlineNotice, Modal } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import {
   useCancelImportBatch,
@@ -37,6 +31,12 @@ import type { ImportBatchRow } from "@/features/student-imports/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
+
+function csvCell(value: string): string {
+  const text = value ?? "";
+  const guarded = /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${guarded.replace(/"/g, '""')}"`;
+}
 
 export default function ImportBatchDetailView({
   basePath,
@@ -109,9 +109,9 @@ export default function ImportBatchDetailView({
 
     const rows = batch.rows.map((row) => [
       row.sourceRowNumber,
-      `"${(row.fullName || "").replace(/"/g, '""')}"`,
-      `"${(row.email || "").replace(/"/g, '""')}"`,
-      `"${(row.phone || "").replace(/"/g, '""')}"`,
+      csvCell(row.fullName || ""),
+      csvCell(row.email || ""),
+      csvCell(row.phone || ""),
       row.createdUserId
         ? "New Account Created"
         : batch.status === "Approved"
@@ -232,10 +232,10 @@ export default function ImportBatchDetailView({
     [batch?.rows, createdCount],
   );
 
-  const enrollableCount = useMemo(
-    () => (createdCount > 0 ? createdCount : (batch?.totalRecords ?? 0)),
-    [createdCount, batch?.totalRecords],
-  );
+  const initialClassParam =
+    new URLSearchParams(location.search).get("classId") ??
+    new URLSearchParams(listSearch).get("classId");
+  const initialClassId = Number(initialClassParam);
 
   const filteredRows = useMemo(() => {
     if (!batch) return [];
@@ -295,7 +295,9 @@ export default function ImportBatchDetailView({
             <ImportBatchStatusBadge status={batch.status} />
           </div>
           <p className="mt-1 text-[14px] text-ink-muted">
-            Submitted by {batch.submittedByName} {fromNow(batch.createdAt)} ({formatDateTime(batch.createdAt)}) · Total {batch.totalRecords} students
+            Submitted by {batch.submittedByName} {fromNow(batch.createdAt)} (
+            {formatDateTime(batch.createdAt)}) · Total {batch.totalRecords}{" "}
+            students
           </p>
         </div>
 
@@ -309,11 +311,7 @@ export default function ImportBatchDetailView({
             {query.isFetching ? "Reloading…" : "Reload"}
           </Button>
 
-          <Button
-            variant="secondary"
-            icon={Download}
-            onClick={exportCsvReport}
-          >
+          <Button variant="secondary" icon={Download} onClick={exportCsvReport}>
             Export report
           </Button>
 
@@ -461,7 +459,8 @@ export default function ImportBatchDetailView({
                 </p>
                 {batch.reviewedAt && (
                   <p className="mt-1 text-[11px] text-emerald-700">
-                    Reviewed by <strong>{batch.reviewedByName || "Coordinator"}</strong> on{" "}
+                    Reviewed by{" "}
+                    <strong>{batch.reviewedByName || "Coordinator"}</strong> on{" "}
                     {formatDateTime(batch.reviewedAt)}.
                   </p>
                 )}
@@ -512,11 +511,11 @@ export default function ImportBatchDetailView({
               <h3 className="text-sm font-bold text-rose-950">
                 Import Request Rejected
               </h3>
-              <p className="mt-0.5 text-xs text-rose-800">
-                Reviewer feedback:
-              </p>
+              <p className="mt-0.5 text-xs text-rose-800">Reviewer feedback:</p>
               <div className="mt-2 rounded-xl border border-rose-200/80 bg-white p-3 text-xs italic text-rose-900 shadow-2xs">
-                &ldquo;{batch.rejectionReason || "No specific feedback provided."}&rdquo;
+                &ldquo;
+                {batch.rejectionReason || "No specific feedback provided."}
+                &rdquo;
               </div>
               {batch.reviewedAt && (
                 <p className="mt-2 text-[11px] text-rose-700">
@@ -557,7 +556,8 @@ export default function ImportBatchDetailView({
               Student Roster ({batch.rows.length})
             </h2>
             <p className="text-xs text-ink-muted">
-              List of student records parsed from {batch.fileName || "uploaded file"}.
+              List of student records parsed from{" "}
+              {batch.fileName || "uploaded file"}.
             </p>
           </div>
 
@@ -639,7 +639,9 @@ export default function ImportBatchDetailView({
                 render: (row) => (
                   <div className="flex items-center gap-2.5">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-xs font-bold text-brand-800">
-                      {row.fullName ? row.fullName.trim()[0].toUpperCase() : "?"}
+                      {row.fullName
+                        ? row.fullName.trim()[0].toUpperCase()
+                        : "?"}
                     </div>
                     <span className="font-semibold text-ink">
                       {row.fullName}
@@ -878,7 +880,11 @@ export default function ImportBatchDetailView({
         open={enrollModalOpen}
         onClose={() => setEnrollModalOpen(false)}
         batchId={batch.id}
-        studentCount={enrollableCount}
+        initialClassId={
+          Number.isSafeInteger(initialClassId) && initialClassId > 0
+            ? initialClassId
+            : undefined
+        }
         onSuccess={(result) => {
           toast.success(
             `Enrolled ${result.enrolledCount} students into ${result.className}! (${result.totalActiveInClass}/${result.classCapacity} seats filled)`,

@@ -4,4 +4,5 @@ using MediatR;
 
 namespace Helix.Application.Features.Dashboard.Queries.GetCoordinatorOverview;
 
-public record GetCoordinatorOverviewQuery(ClassSetupIssueFilter SetupIssue = ClassSetupIssueFilter.All) : IRequest<CoordinatorOverviewDto>;
+public record GetCoordinatorOverviewQuery(ClassSetupIssueFilter SetupIssue = ClassSetupIssueFilter.All,
+    bool IncludeLegacyAnalytics = true) : IRequest<CoordinatorOverviewDto>;

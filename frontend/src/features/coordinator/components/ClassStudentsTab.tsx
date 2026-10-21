@@ -24,7 +24,9 @@ import type {
   EnrollmentStatus,
 } from "@/features/enrollments/types";
 import type { ClassDetail } from "@/features/coordinator/types";
+import { getClassWorkspaceState } from "@/features/coordinator/utils/classWorkspaceState";
 import { useApiResource } from "@/shared/hooks/useApiResource";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { formatDate } from "@/shared/utils/date";
 
 interface ClassStudentsTabProps {
@@ -36,11 +38,13 @@ export default function ClassStudentsTab({
 }: ClassStudentsTabProps) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300);
   const [statusFilter, setStatusFilter] = useState<
     "Active" | "All" | "Transferred"
   >("Active");
   const [transferRow, setTransferRow] = useState<ClassEnrollment | null>(null);
   const classTransferBlock = classTransferUnavailableReason(classDetail);
+  const closed = getClassWorkspaceState(classDetail).closed;
 
   const resource = useApiResource(
     (signal) =>
@@ -53,18 +57,18 @@ export default function ClassStudentsTab({
               : (statusFilter as EnrollmentStatus),
           pageNumber: page,
           pageSize: 20,
-          search: search.trim() || undefined,
+          search: debouncedSearch.trim() || undefined,
         },
         { signal },
       ),
-    [classDetail.id, statusFilter, page, search],
+    [classDetail.id, statusFilter, page, debouncedSearch],
     {
       queryKey: [
         "class-enrollments",
         classDetail.id,
         statusFilter,
         page,
-        search,
+        debouncedSearch.trim(),
       ],
     },
   );
@@ -90,20 +94,22 @@ export default function ClassStudentsTab({
           <div>
             <h3 className="text-base font-bold text-ink">Class roster</h3>
             <p className="text-sm text-ink-muted">
-              {classDetail.activeEnrollmentsCount} active student
+              {classDetail.activeEnrollmentsCount} student
               {classDetail.activeEnrollmentsCount === 1 ? "" : "s"} enrolled out
               of {classDetail.capacity} capacity (
               {classDetail.capacity - classDetail.activeEnrollmentsCount} seats
               remaining)
             </p>
           </div>
-          <Link
-            to="/coordinator/import-reviews"
-            className={buttonClassName({ variant: "secondary", size: "sm" })}
-          >
-            <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Enroll from import batch
-          </Link>
+          {!closed && (
+            <Link
+              to={`/coordinator/import-reviews?classId=${classDetail.id}`}
+              className={buttonClassName({ variant: "secondary", size: "sm" })}
+            >
+              <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              Enroll from import batch
+            </Link>
+          )}
         </div>
 
         {/* Progress bar */}

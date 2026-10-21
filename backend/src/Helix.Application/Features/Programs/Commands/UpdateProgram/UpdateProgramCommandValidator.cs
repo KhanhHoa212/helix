@@ -25,6 +25,8 @@ public class UpdateProgramCommandValidator : AbstractValidator<UpdateProgramComm
             .NotEqual(ProgramStatus.Archived)
             .WithMessage("Use the archive action to archive a program.");
 
+        RuleFor(x => x).Must(x => x.StartDate.HasValue == x.EndDate.HasValue)
+            .WithMessage("Set both start and end dates.").WithName("EndDate");
         RuleFor(x => x)
             .Must(x => !x.StartDate.HasValue || !x.EndDate.HasValue || x.EndDate >= x.StartDate)
             .WithMessage("End date must be on or after the start date.")

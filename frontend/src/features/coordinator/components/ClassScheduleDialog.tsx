@@ -114,6 +114,8 @@ interface ClassScheduleDialogProps {
   classId: number;
   className: string;
   expectedClassUpdatedAt: string;
+  programStartDate?: string | null;
+  programEndDate?: string | null;
   startDate?: string | null;
   endDate?: string | null;
   scheduleSlots?: ClassScheduleSlot[] | null;
@@ -133,6 +135,8 @@ export default function ClassScheduleDialog({
   classId,
   className,
   expectedClassUpdatedAt,
+  programStartDate,
+  programEndDate,
   startDate,
   endDate,
   scheduleSlots,
@@ -198,7 +202,11 @@ export default function ClassScheduleDialog({
     ) &&
     !hasOverlappingSlots;
   const dateRangeValid =
-    Boolean(form.startDate && form.endDate) && form.endDate >= form.startDate;
+    Boolean(form.startDate && form.endDate) &&
+    form.endDate >= form.startDate &&
+    Boolean(programStartDate && programEndDate) &&
+    form.startDate >= (programStartDate || "") &&
+    form.endDate <= (programEndDate || "");
   const preview = buildSchedulePreview(
     form.startDate,
     form.endDate,
@@ -428,6 +436,8 @@ export default function ClassScheduleDialog({
             type="date"
             disabled={mode === "generate" || busy}
             value={form.startDate}
+            min={programStartDate || undefined}
+            max={programEndDate || undefined}
             onChange={(event) =>
               setForm({ ...form, startDate: event.target.value })
             }
@@ -438,7 +448,7 @@ export default function ClassScheduleDialog({
           required
           error={
             form.startDate && form.endDate && !dateRangeValid
-              ? "Must be on or after the start date"
+              ? "Use both dates in the correct order, within the program period."
               : ""
           }
         >
@@ -446,6 +456,8 @@ export default function ClassScheduleDialog({
             type="date"
             disabled={mode === "generate" || busy}
             value={form.endDate}
+            min={form.startDate || programStartDate || undefined}
+            max={programEndDate || undefined}
             onChange={(event) =>
               setForm({ ...form, endDate: event.target.value })
             }

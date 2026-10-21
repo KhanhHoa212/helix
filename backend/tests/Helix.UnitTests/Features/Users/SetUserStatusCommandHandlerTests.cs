@@ -156,4 +156,31 @@ public class SetUserStatusCommandHandlerTests
         Assert.Null(lockedUser.LockoutEnd);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Handle_ChangingOwnStatusToPending_ThrowsConflictException()
+    {
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active }
+        });
+        var handler = CreateHandler(currentUserId: "1");
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new SetUserStatusCommand(1, UserStatus.Pending), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_ActivatingPendingAccountWithoutPassword_ThrowsConflictException()
+    {
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active },
+            new() { Id = 2, FullName = "Invited", Email = "i@helix.com", Role = UserRole.Student, Status = UserStatus.Pending }
+        });
+        var handler = CreateHandler(currentUserId: "1");
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new SetUserStatusCommand(2, UserStatus.Active), CancellationToken.None));
+    }
 }

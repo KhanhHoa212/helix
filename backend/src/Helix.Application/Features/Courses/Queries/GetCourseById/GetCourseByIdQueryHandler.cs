@@ -38,6 +38,8 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
                 course.ProgramId,
                 ProgramName = course.Program.Name,
                 ProgramStatus = course.Program.Status,
+                ProgramStartDate = course.Program.StartDate,
+                ProgramEndDate = course.Program.EndDate,
                 course.Name,
                 course.Level,
                 course.Goal,
@@ -60,23 +62,23 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
                     course.Status == CourseStatus.Active
                     && (course.Program.Status == ProgramStatus.Active || course.Program.Status == ProgramStatus.Draft)
                     && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
-                    && classEntity.MentorId != null),
+                    && (classEntity.Mentor != null && classEntity.Mentor.Role == UserRole.Mentor && classEntity.Mentor.Status == UserStatus.Active)),
                 ScheduledClassesCount = course.Classes.Count(classEntity =>
                     course.Status == CourseStatus.Active
                     && (course.Program.Status == ProgramStatus.Active || course.Program.Status == ProgramStatus.Draft)
                     && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
-                    && (!string.IsNullOrWhiteSpace(classEntity.SchedulePattern) || classEntity.ScheduleSlots != null)),
+                    && (!string.IsNullOrWhiteSpace(classEntity.SchedulePattern) || classEntity.ScheduleSlots != null || classEntity.Sessions.Any(s => s.Status != SessionStatus.Cancelled))),
                 ClassesMissingMentorCount = course.Classes.Count(classEntity =>
                     course.Status == CourseStatus.Active
                     && (course.Program.Status == ProgramStatus.Active || course.Program.Status == ProgramStatus.Draft)
                     && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
-                    && classEntity.MentorId == null),
+                    && (classEntity.MentorId == null || classEntity.Mentor == null || classEntity.Mentor.Role != UserRole.Mentor || classEntity.Mentor.Status != UserStatus.Active)),
                 ClassesMissingScheduleCount = course.Classes.Count(classEntity =>
                     course.Status == CourseStatus.Active
                     && (course.Program.Status == ProgramStatus.Active || course.Program.Status == ProgramStatus.Draft)
                     && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
-                    && string.IsNullOrWhiteSpace(classEntity.SchedulePattern)
-                    && classEntity.ScheduleSlots == null)
+                    && (string.IsNullOrWhiteSpace(classEntity.SchedulePattern)
+                    && classEntity.ScheduleSlots == null && !classEntity.Sessions.Any(s => s.Status != SessionStatus.Cancelled)))
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -157,8 +159,8 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
                 && course.Status == CourseStatus.Active
                 && (course.ProgramStatus == ProgramStatus.Active || course.ProgramStatus == ProgramStatus.Draft)
                 && (classEntity.Status == ClassStatus.Upcoming || classEntity.Status == ClassStatus.InProgress)
-                && (classEntity.MentorId == null
-                    || (string.IsNullOrWhiteSpace(classEntity.SchedulePattern) && classEntity.ScheduleSlots == null)))
+                && ((classEntity.MentorId == null || classEntity.Mentor == null || classEntity.Mentor.Role != UserRole.Mentor || classEntity.Mentor.Status != UserStatus.Active)
+                    || ((string.IsNullOrWhiteSpace(classEntity.SchedulePattern) && classEntity.ScheduleSlots == null && !classEntity.Sessions.Any(s => s.Status != SessionStatus.Cancelled)))))
             .OrderBy(classEntity => classEntity.Status == ClassStatus.InProgress ? 0 : 1)
             .ThenBy(classEntity => classEntity.Name)
             .ThenBy(classEntity => classEntity.Id)
@@ -166,8 +168,8 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
             .Select(classEntity => new CourseReadinessIssueDto(
                 classEntity.Id,
                 classEntity.Name,
-                classEntity.MentorId == null,
-                string.IsNullOrWhiteSpace(classEntity.SchedulePattern) && classEntity.ScheduleSlots == null))
+                (classEntity.MentorId == null || classEntity.Mentor == null || classEntity.Mentor.Role != UserRole.Mentor || classEntity.Mentor.Status != UserStatus.Active),
+                (string.IsNullOrWhiteSpace(classEntity.SchedulePattern) && classEntity.ScheduleSlots == null && !classEntity.Sessions.Any(s => s.Status != SessionStatus.Cancelled))))
             .ToListAsync(cancellationToken);
 
         return new CourseDetailDto(
@@ -193,7 +195,9 @@ public class GetCourseByIdQueryHandler : IRequestHandler<GetCourseByIdQuery, Cou
             course.ClassesMissingScheduleCount,
             classes,
             readinessIssues,
-            course.ProgramStatus
+            course.ProgramStatus,
+            course.ProgramStartDate,
+            course.ProgramEndDate
         );
     }
 }

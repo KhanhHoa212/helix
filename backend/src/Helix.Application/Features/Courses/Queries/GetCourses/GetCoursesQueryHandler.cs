@@ -82,13 +82,13 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
                     c.Status == CourseStatus.Active
                     && (c.Program.Status == ProgramStatus.Active || c.Program.Status == ProgramStatus.Draft)
                     && (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
-                    && classItem.MentorId == null),
+                    && (classItem.MentorId == null || classItem.Mentor == null || classItem.Mentor.Role != UserRole.Mentor || classItem.Mentor.Status != UserStatus.Active)),
                 c.Classes.Count(classItem =>
                     c.Status == CourseStatus.Active
                     && (c.Program.Status == ProgramStatus.Active || c.Program.Status == ProgramStatus.Draft)
                     && (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
-                    && string.IsNullOrWhiteSpace(classItem.SchedulePattern)
-                    && classItem.ScheduleSlots == null),
+                    && (string.IsNullOrWhiteSpace(classItem.SchedulePattern)
+                    && classItem.ScheduleSlots == null && !classItem.Sessions.Any(s => s.Status != SessionStatus.Cancelled))),
                 c.Classes
                     .SelectMany(classItem => classItem.Sessions)
                     .Where(s => s.Status == SessionStatus.Upcoming
@@ -109,7 +109,9 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
                     c.Status == CourseStatus.Active
                     && (c.Program.Status == ProgramStatus.Active || c.Program.Status == ProgramStatus.Draft)
                     && (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)),
-                c.Program.Status
+                c.Program.Status,
+                c.Program.StartDate,
+                c.Program.EndDate
             ))
             .ToListAsync(cancellationToken);
 

@@ -180,13 +180,13 @@ export default function HopeSchoolDashboardPage() {
         eyebrow="HOPE SCHOOL · OVERVIEW"
         title={<>Support every learner </>}
         accent="from the first step."
-        description="Track your students from import through enrollment. Monitor placements, explore programs, and manage your student lists."
+        description="Track Hope School students from import through enrollment. Monitor placements, explore programs, and manage the shared student lists."
         image="/assets/page-headers/people.jpg"
         imageAlt="Hope School learners working together"
         meta={[
           { icon: School, label: "School representative" },
           { icon: Users, label: "Student intake" },
-          { icon: ShieldCheck, label: "Your submitted lists" },
+          { icon: ShieldCheck, label: "Hope School submissions" },
         ]}
       />
 
@@ -230,138 +230,104 @@ export default function HopeSchoolDashboardPage() {
           {/* Executive Summary Metric Cards (5 Core Totals) */}
           <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             {/* 1. Total Students */}
-            <div className="rounded-xl border border-line bg-white p-5 shadow-2xs transition-all hover:shadow-sm hover:border-slate-300 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-                    Total Students
-                  </span>
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-700 border border-brand-100">
-                    <Users size={18} />
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <p className="text-3xl font-extrabold tracking-tight text-ink">{totalStudents}</p>
-                  <p className="mt-1 text-xs text-ink-muted">Imported through your batches</p>
+            <Link
+              to="/hope-school-rep/students"
+              aria-label={`Total Students: ${totalStudents}. View all students.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Total Students
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-brand-100 bg-brand-50 text-brand-700 transition-transform duration-200 group-hover:scale-105">
+                  <Users size={18} />
                 </div>
               </div>
-              <div className="mt-4 border-t border-line/60 pt-2.5">
-                <Link
-                  to="/hope-school-rep/students"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 transition-colors"
-                >
-                  View all students <ArrowRight size={11} />
-                </Link>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{totalStudents}</p>
+                <p className="mt-1 text-xs text-ink-muted">Imported through Hope School batches</p>
               </div>
-            </div>
+            </Link>
 
             {/* 2. Placed in Class */}
-            <div className="rounded-xl border border-line bg-white p-5 shadow-2xs transition-all hover:shadow-sm hover:border-emerald-300 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-                    Placed in Class
-                  </span>
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-100">
-                    <UserCheck size={18} />
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <p className="text-3xl font-extrabold tracking-tight text-ink">{assignedStudents}</p>
-                  <p className="mt-1 text-xs text-ink-muted">Enrolled in active cohorts</p>
+            <Link
+              to="/hope-school-rep/students?status=Placed"
+              aria-label={`Placed in Class: ${assignedStudents}. View placed students.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Placed in Class
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-100 bg-emerald-50 text-emerald-700 transition-transform duration-200 group-hover:scale-105">
+                  <UserCheck size={18} />
                 </div>
               </div>
-              <div className="mt-4 border-t border-line/60 pt-2.5">
-                <Link
-                  to="/hope-school-rep/students?status=Placed"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 transition-colors"
-                >
-                  View placed students <ArrowRight size={11} />
-                </Link>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{assignedStudents}</p>
+                <p className="mt-1 text-xs text-ink-muted">Enrolled in active cohorts</p>
               </div>
-            </div>
+            </Link>
 
             {/* 3. Awaiting Placement */}
-            <div className="rounded-xl border border-line bg-white p-5 shadow-2xs transition-all hover:shadow-sm hover:border-amber-300 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-                    Awaiting Placement
-                  </span>
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-700 border border-amber-100">
-                    <UserX size={18} />
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <p className="text-3xl font-extrabold tracking-tight text-ink">{unassignedStudents}</p>
-                  <p className="mt-1 text-xs text-ink-muted">No class assignment yet</p>
+            <Link
+              to="/hope-school-rep/students?status=Unassigned"
+              aria-label={`Awaiting Placement: ${unassignedStudents}. View unassigned students.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Awaiting Placement
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-100 bg-amber-50 text-amber-700 transition-transform duration-200 group-hover:scale-105">
+                  <UserX size={18} />
                 </div>
               </div>
-              <div className="mt-4 border-t border-line/60 pt-2.5">
-                {unassignedStudents > 0 ? (
-                  <Link
-                    to="/hope-school-rep/students?status=Unassigned"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:text-amber-800 transition-colors"
-                  >
-                    Needs placement <ArrowRight size={11} />
-                  </Link>
-                ) : (
-                  <span className="text-xs text-ink-subtle">All placed</span>
-                )}
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{unassignedStudents}</p>
+                <p className="mt-1 text-xs text-ink-muted">No class assignment yet</p>
               </div>
-            </div>
+            </Link>
 
             {/* 4. Pending Activation */}
-            <div className="rounded-xl border border-line bg-white p-5 shadow-2xs transition-all hover:shadow-sm hover:border-purple-300 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-                    Pending Activation
-                  </span>
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-purple-50 text-purple-700 border border-purple-100">
-                    <Clock size={18} />
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <p className="text-3xl font-extrabold tracking-tight text-ink">{pendingStudents}</p>
-                  <p className="mt-1 text-xs text-ink-muted">Awaiting account setup</p>
+            <Link
+              to="/hope-school-rep/students"
+              aria-label={`Pending Activation: ${pendingStudents}. View students awaiting account setup.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Pending Activation
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-purple-100 bg-purple-50 text-purple-700 transition-transform duration-200 group-hover:scale-105">
+                  <Clock size={18} />
                 </div>
               </div>
-              <div className="mt-4 border-t border-line/60 pt-2.5">
-                <Link
-                  to="/hope-school-rep/students"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 hover:text-purple-800 transition-colors"
-                >
-                  View accounts <ArrowRight size={11} />
-                </Link>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{pendingStudents}</p>
+                <p className="mt-1 text-xs text-ink-muted">Awaiting account setup</p>
               </div>
-            </div>
+            </Link>
 
             {/* 5. Active Classes */}
-            <div className="rounded-xl border border-line bg-white p-5 shadow-2xs transition-all hover:shadow-sm hover:border-blue-300 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-                    Total Classes
-                  </span>
-                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 border border-blue-100">
-                    <GraduationCap size={18} />
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <p className="text-3xl font-extrabold tracking-tight text-ink">{totalClasses}</p>
-                  <p className="mt-1 text-xs text-ink-muted">Across program catalog</p>
+            <Link
+              to="/hope-school-rep/programs"
+              aria-label={`Total Classes: ${totalClasses}. View all programs and cohorts.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Total Classes
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700 transition-transform duration-200 group-hover:scale-105">
+                  <GraduationCap size={18} />
                 </div>
               </div>
-              <div className="mt-4 border-t border-line/60 pt-2.5">
-                <Link
-                  to="/hope-school-rep/programs"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 transition-colors"
-                >
-                  Explore cohorts <ArrowRight size={11} />
-                </Link>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{totalClasses}</p>
+                <p className="mt-1 text-xs text-ink-muted">Across program catalog</p>
               </div>
-            </div>
+            </Link>
           </div>
 
           {/* Batch Summary Widget */}

@@ -29,9 +29,11 @@ public class GetStudentExerciseQueryHandler(IApplicationDbContext context, ICurr
         var answers = submitted ? submission!.ExerciseAnswersJson : draft?.AnswersJson;
         var now = new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc));
         var remaining = submission is null || submission.AttemptNumber < (assignment.AllowResubmission ? 1 + assignment.MaxResubmissionCount : 1);
+        var acceptingAnswers = !submitted && remaining && assignment.Status != AssignmentStatus.Closed && now < assignment.Deadline;
+        var revealAnswers = submitted || !acceptingAnswers;
         return new(assignment.Id, assignment.Title, assignment.Instructions, assignment.Deadline,
-            !submitted && remaining && assignment.Status != AssignmentStatus.Closed && now < assignment.Deadline,
-            questions.Select(ExerciseRules.ForStudent).ToList(), urls,
+            acceptingAnswers,
+            questions.Select(q => ExerciseRules.ForStudent(q, revealAnswers)).ToList(), urls,
             answers is null ? [] : ExerciseJson.Read<List<ExerciseAnswerDto>>(answers), draft?.UpdatedAt,
             submitted ? submission!.Id : null, submitted ? submission!.Status.ToString() : null,
             submitted ? submission!.UpdatedAt : null, now,

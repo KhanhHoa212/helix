@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ExternalLink, FileText } from "lucide-react";
+import { Download, ExternalLink, Eye, FileText } from "lucide-react";
 import { Button, Field, Modal, StatusBadge } from "@/components/ui";
 import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -12,6 +12,32 @@ import type { Submission } from "@/features/submissions/types";
 import type { Assignment } from "@/features/assignments/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
+
+function getFileExtensionBadge(fileName: string) {
+  const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
+  switch (ext) {
+    case "PDF":
+      return { label: "PDF", style: "bg-red-50 text-red-700 border-red-200" };
+    case "DOC":
+    case "DOCX":
+      return { label: "DOCX", style: "bg-blue-50 text-blue-700 border-blue-200" };
+    case "XLS":
+    case "XLSX":
+      return { label: "EXCEL", style: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+    case "PPT":
+    case "PPTX":
+      return { label: "PPT", style: "bg-amber-50 text-amber-700 border-amber-200" };
+    case "ZIP":
+    case "RAR":
+      return { label: "ZIP", style: "bg-purple-50 text-purple-700 border-purple-200" };
+    case "PNG":
+    case "JPG":
+    case "JPEG":
+      return { label: "IMG", style: "bg-teal-50 text-teal-700 border-teal-200" };
+    default:
+      return { label: ext.length > 5 ? "FILE" : ext, style: "bg-slate-50 text-slate-700 border-slate-200" };
+  }
+}
 
 export default function SubmissionReviewModal({
   submissionId,
@@ -156,6 +182,21 @@ function ReviewForm({
       setOpening(null);
     }
   }
+
+  async function downloadFile(fileId: number, fileName: string) {
+    try {
+      const access = await submissionsApi.fileAccess(submission.id, fileId);
+      const link = document.createElement("a");
+      link.href = access.url;
+      link.download = fileName;
+      link.target = "_blank";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (failure) {
+      setFileError(normalizeApiError(failure).message);
+    }
+  }
   return (
     <>
       <Modal
@@ -250,36 +291,57 @@ function ReviewForm({
               </h3>
               {submission.files.length ? (
                 <ul className="divide-y divide-line rounded-xl border border-line">
-                  {submission.files.map((file) => (
-                    <li
-                      key={file.id}
-                      className="flex min-w-0 items-center gap-3 p-3"
-                    >
-                      <FileText
-                        size={20}
-                        className="shrink-0 text-brand-700"
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">
-                          {file.fileName}
-                        </p>
-                        {file.fileSize != null && (
-                          <p className="mt-1 text-xs text-ink-muted">
-                            {Math.max(1, Math.ceil(file.fileSize / 1024))} KB
-                          </p>
-                        )}
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={opening !== null}
-                        onClick={() => void openFile(file.id)}
+                  {submission.files.map((file) => {
+                    const badge = getFileExtensionBadge(file.fileName);
+                    return (
+                      <li
+                        key={file.id}
+                        className="flex min-w-0 items-center justify-between gap-3 p-3 hover:bg-slate-50/60 transition"
                       >
-                        {opening === file.id ? "Opening…" : "Open file"}
-                      </Button>
-                    </li>
-                  ))}
+                        <div className="flex min-w-0 items-center gap-2.5 flex-1">
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[9px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="break-words text-sm font-medium text-ink [overflow-wrap:anywhere] truncate">
+                              {file.fileName}
+                            </p>
+                            {file.fileSize != null && (
+                              <p className="mt-0.5 text-xs text-ink-muted">
+                                {Math.max(1, Math.ceil(file.fileSize / 1024))} KB
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="light"
+                            icon={Eye}
+                            disabled={opening !== null}
+                            onClick={() => void openFile(file.id)}
+                            title="Xem trực tiếp trong tab mới"
+                            className="h-8 px-2 text-xs text-brand-700"
+                          >
+                            {opening === file.id ? "Đang mở…" : "Xem"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={Download}
+                            disabled={opening !== null}
+                            onClick={() => void downloadFile(file.id, file.fileName)}
+                            title="Tải tệp tin về máy"
+                            className="h-8 px-2 text-xs text-slate-600 hover:text-brand-700"
+                          >
+                            Tải về
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <p className="text-sm text-ink-muted">No files attached.</p>

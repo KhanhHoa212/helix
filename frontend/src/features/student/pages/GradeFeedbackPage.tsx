@@ -7,6 +7,7 @@ import {
   FileCheck,
   Info,
   MessageSquare,
+  Sparkles,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, PageHeader, StatusBadge } from "@/components/ui";
@@ -202,20 +203,36 @@ export default function GradeFeedbackPage() {
           )}
 
           {/* Quick Actions */}
-          <div className="flex flex-wrap gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-200/80">
+            {assignment.hasInteractiveExercise ? (
+              <Button
+                variant="primary"
+                icon={Sparkles}
+                onClick={() =>
+                  navigate(`/student/assignments/${assignment.id}/exercise`)
+                }
+                className="font-bold shadow-xs"
+              >
+                Review Quiz Answers & Explanations
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                icon={FileCheck}
+                onClick={() =>
+                  navigate(`/student/assignments/${assignment.id}`)
+                }
+                className="font-bold shadow-xs"
+              >
+                Review Submitted Essay & Files
+              </Button>
+            )}
             <Button
               variant="secondary"
               icon={ArrowLeft}
               onClick={() => navigate("/student/grades")}
             >
               All grades & progress
-            </Button>
-            <Button
-              variant="ghost"
-              icon={FileCheck}
-              onClick={() => navigate(`/student/assignments/${assignment.id}`)}
-            >
-              Review your submission
             </Button>
           </div>
         </div>

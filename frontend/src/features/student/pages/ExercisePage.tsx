@@ -375,30 +375,40 @@ function ExerciseForm({
         )}
       </div>
       {data.submissionId && (
-        <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-5">
-          <CheckCircle2 className="text-green-700" />
-          <div>
-            <strong>Submission received</strong>
-            <p className="text-sm">
-              Status:{" "}
-              {data.submissionStatus === "Returned"
-                ? "Grade returned"
-                : data.submissionStatus === "Graded"
-                  ? "Graded, awaiting release"
-                  : "Submitted"}
-              . Your official grade appears after the teacher returns it.
-            </p>
-            {data.canWithdraw &&
-              now + serverOffset < Date.parse(data.deadline) && (
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => setConfirmWithdraw(true)}
-                >
-                  Withdraw to edit
-                </Button>
-              )}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-sky-50/60 to-white p-5 shadow-xs">
+          <div className="flex items-start gap-3.5">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white shadow-xs">
+              <CheckCircle2 size={22} />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="text-sm font-extrabold text-slate-900">
+                  Submission Received · Review & Explanations Active
+                </strong>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  {data.submissionStatus === "Returned"
+                    ? "Grade Returned"
+                    : data.submissionStatus === "Graded"
+                      ? "Graded (Awaiting Release)"
+                      : "Submitted"}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
+                You are viewing your submitted quiz attempt. Below you can review each question with correct answer indicators and mentor-provided explanations.
+              </p>
+            </div>
           </div>
+          {data.canWithdraw && now + serverOffset < Date.parse(data.deadline) && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => setConfirmWithdraw(true)}
+              className="shrink-0 text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
+            >
+              Withdraw to edit
+            </Button>
+          )}
         </div>
       )}
       {closed && !data.submissionId && !submissionConfirmed && (
@@ -730,6 +740,10 @@ function ExerciseForm({
               value={values[question.id] ?? ""}
               onChange={(value) => change(question.id, value)}
               disabled={closed || busy}
+              practiceMode={Boolean(data.submissionId || submissionConfirmed || closed)}
+              showAnswerKey={Boolean(data.submissionId || submissionConfirmed || closed)}
+              acceptedAnswers={question.acceptedAnswers}
+              explanation={question.explanation}
             />
           )}
         </section>

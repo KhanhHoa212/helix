@@ -6,13 +6,18 @@ import {
   Award,
   BookOpen,
   Calendar,
+  CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Clock3,
   FileCheck,
   FileText,
   GraduationCap,
   Layers,
+  LayoutGrid,
+  List,
   ListChecks,
   RotateCcw,
   Search,
@@ -87,6 +92,9 @@ export default function AssignmentListPage() {
   const [activeTab, setActiveTab] = useState<StatusTab>("all");
   const [selectedType, setSelectedType] = useState<AssignmentTypeFilter>("all");
   const [selectedSkill, setSelectedSkill] = useState<string>("all");
+  const [selectedSessionId, setSelectedSessionId] = useState<string>("all");
+  const [viewMode, setViewMode] = useState<"session" | "table">("session");
+  const [expandedSessionKeys, setExpandedSessionKeys] = useState<Record<string, boolean>>({});
   const [searchTerm, setSearchTerm] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
   const pageSize = DEFAULT_PAGE_SIZE;
@@ -228,6 +236,37 @@ export default function AssignmentListPage() {
     return Array.from(set).sort();
   }, [classAssignments]);
 
+  // Unique available sessions for the selected class/course
+  const availableSessions = useMemo(() => {
+    const relevantSessions = rawSessions.filter((s) => {
+      if (!selectedClassId || selectedClassId === "all") return true;
+      return s.classId.toString() === selectedClassId;
+    });
+
+    const sessionMap = new Map<number, { id: number; title: string; date?: string; className: string }>();
+    for (const s of relevantSessions) {
+      sessionMap.set(s.id, {
+        id: s.id,
+        title: s.title || `Session #${s.id}`,
+        date: s.sessionDate,
+        className: s.className,
+      });
+    }
+    for (const a of classAssignments) {
+      if (a.sessionId && !sessionMap.has(a.sessionId)) {
+        sessionMap.set(a.sessionId, {
+          id: a.sessionId,
+          title: a.sessionTitle || `Session #${a.sessionId}`,
+          className: a.className,
+        });
+      }
+    }
+    return Array.from(sessionMap.values()).sort((a, b) => {
+      if (a.date && b.date) return a.date.localeCompare(b.date);
+      return a.id - b.id;
+    });
+  }, [rawSessions, classAssignments, selectedClassId]);
+
   // Filtered assignments within the active view
   const filteredAssignments = useMemo(() => {
     return classAssignments.filter((a) => {
@@ -244,14 +283,24 @@ export default function AssignmentListPage() {
       // 3. Skill filter
       if (selectedSkill !== "all" && a.skillAreaName !== selectedSkill) return false;
 
-      // 4. Search query
+      // 4. Session / Slot filter
+      if (selectedSessionId !== "all") {
+        if (selectedSessionId === "none") {
+          if (a.sessionId) return false;
+        } else {
+          if (a.sessionId?.toString() !== selectedSessionId) return false;
+        }
+      }
+
+      // 5. Search query
       if (searchTerm.trim()) {
         const query = searchTerm.toLowerCase();
         const matchesTitle = a.title.toLowerCase().includes(query);
         const matchesClass = (a.className || "").toLowerCase().includes(query);
+        const matchesSession = (a.sessionTitle || "").toLowerCase().includes(query);
         const matchesSkill = (a.skillAreaName || "").toLowerCase().includes(query);
         const matchesInst = (a.instructions || "").toLowerCase().includes(query);
-        if (!matchesTitle && !matchesClass && !matchesSkill && !matchesInst) {
+        if (!matchesTitle && !matchesClass && !matchesSession && !matchesSkill && !matchesInst) {
           return false;
         }
       }
@@ -263,8 +312,56 @@ export default function AssignmentListPage() {
     activeTab,
     selectedType,
     selectedSkill,
+    selectedSessionId,
     searchTerm,
   ]);
+
+  interface SessionGroup {
+    sessionId: number | null;
+    title: string;
+    sessionDate?: string;
+    startTime?: string;
+    endTime?: string;
+    className?: string;
+    mentorName?: string;
+    items: Assignment[];
+  }
+
+  // Group filtered assignments by session for Edunext view
+  const sessionGroups = useMemo<SessionGroup[]>(() => {
+    const map = new Map<string, SessionGroup>();
+
+    const sorted = [...filteredAssignments].sort(
+      (a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime(),
+    );
+
+    for (const a of sorted) {
+      const key = a.sessionId ? `session-${a.sessionId}` : "general";
+      if (!map.has(key)) {
+        const foundSession = rawSessions.find((s) => s.id === a.sessionId);
+        map.set(key, {
+          sessionId: a.sessionId || null,
+          title: a.sessionId
+            ? a.sessionTitle || foundSession?.title || `Session #${a.sessionId}`
+            : "General Coursework & Extra Practice",
+          sessionDate: foundSession?.sessionDate,
+          startTime: foundSession?.startTime,
+          endTime: foundSession?.endTime,
+          className: a.className,
+          mentorName: foundSession?.mentorName,
+          items: [],
+        });
+      }
+      map.get(key)!.items.push(a);
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.sessionId === null) return 1;
+      if (b.sessionId === null) return -1;
+      if (a.sessionDate && b.sessionDate) return a.sessionDate.localeCompare(b.sessionDate);
+      return (a.sessionId || 0) - (b.sessionId || 0);
+    });
+  }, [filteredAssignments, rawSessions]);
 
   const totalFiltered = filteredAssignments.length;
   const totalPages = Math.ceil(totalFiltered / pageSize) || 1;
@@ -285,6 +382,7 @@ export default function AssignmentListPage() {
     setActiveTab("all");
     setSelectedType("all");
     setSelectedSkill("all");
+    setSelectedSessionId("all");
     setSearchTerm("");
     setPageNumber(1);
   };
@@ -293,6 +391,7 @@ export default function AssignmentListPage() {
     setActiveTab("all");
     setSelectedType("all");
     setSelectedSkill("all");
+    setSelectedSessionId("all");
     setSearchTerm("");
     setPageNumber(1);
   };
@@ -301,6 +400,7 @@ export default function AssignmentListPage() {
     activeTab !== "all" ||
     selectedType !== "all" ||
     selectedSkill !== "all" ||
+    selectedSessionId !== "all" ||
     Boolean(searchTerm.trim());
 
   // Columns for assignments table
@@ -337,6 +437,7 @@ export default function AssignmentListPage() {
               )}
 
               {/* Show class name if viewing all classes */}
+              {/* Show class name if viewing all classes */}
               {(!selectedClassId || selectedClassId === "all") && (
                 <span className="inline-flex items-center gap-1 text-ink-muted">
                   <GraduationCap size={12} className="text-brand-700" /> {row.className}
@@ -346,6 +447,28 @@ export default function AssignmentListPage() {
           </div>
         );
       },
+    },
+    {
+      key: "session",
+      label: "Class & Slot",
+      render: (row) => (
+        <div className="grid gap-1 py-1">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+            <GraduationCap size={13} className="text-brand-700 shrink-0" />
+            <span className="truncate max-w-[130px]">{row.className}</span>
+          </span>
+          {row.sessionTitle ? (
+            <span className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[11px] font-bold text-purple-800">
+              <CalendarDays size={11} className="text-purple-600 shrink-0" />
+              <span className="truncate max-w-[130px]">{row.sessionTitle}</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+              General Coursework
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       key: "skillAreaName",
@@ -836,6 +959,33 @@ export default function AssignmentListPage() {
               </div>
             )}
 
+            {/* Session / Slot Filter */}
+            {availableSessions.length > 0 && (
+              <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
+                <label htmlFor="session-select-inner" className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                  <CalendarDays size={14} className="text-purple-600" />
+                  <span>Slot:</span>
+                </label>
+                <select
+                  id="session-select-inner"
+                  className="h-8.5 rounded-xl border border-slate-200 bg-slate-50/70 px-2 text-xs font-semibold text-slate-800 outline-none focus:border-brand-500 focus:bg-white max-w-[170px]"
+                  value={selectedSessionId}
+                  onChange={(e) => {
+                    setSelectedSessionId(e.target.value);
+                    setPageNumber(1);
+                  }}
+                >
+                  <option value="all">All Slots & Sessions</option>
+                  <option value="none">General Coursework (No slot)</option>
+                  {availableSessions.map((s) => (
+                    <option key={s.id} value={s.id.toString()}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Quick Overdue Filter */}
             {counts.overdue > 0 && (
               <div className="flex items-center pl-2 border-l border-slate-200">
@@ -871,57 +1021,341 @@ export default function AssignmentListPage() {
             )}
           </div>
 
-          {/* Search */}
-          <div className="relative sm:w-64">
-            <Search
-              size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="text"
-              className={`${filterControlClassName} rounded-xl border-slate-200 bg-slate-50/70 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
-              style={{ paddingLeft: "32px", paddingRight: searchTerm ? "28px" : "12px" }}
-              placeholder="Search assignments..."
-              maxLength={200}
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setPageNumber(1);
-              }}
-            />
-            {searchTerm && (
+          <div className="flex items-center gap-3">
+            {/* View Mode Toggle: Edunext Slot view vs Table view */}
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50/70 p-0.5 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setSearchTerm("");
+                onClick={() => setViewMode("session")}
+                title="Edunext: Nhóm theo buổi học (Slots)"
+                className={cn(
+                  "px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5",
+                  viewMode === "session"
+                    ? "bg-white text-brand-900 shadow-2xs font-extrabold"
+                    : "text-slate-500 hover:text-slate-800",
+                )}
+              >
+                <LayoutGrid size={13} className={viewMode === "session" ? "text-brand-700" : "text-slate-400"} />
+                <span>Edunext Slots</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                title="Xem danh sách bảng dữ liệu"
+                className={cn(
+                  "px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5",
+                  viewMode === "table"
+                    ? "bg-white text-brand-900 shadow-2xs font-extrabold"
+                    : "text-slate-500 hover:text-slate-800",
+                )}
+              >
+                <List size={13} className={viewMode === "table" ? "text-brand-700" : "text-slate-400"} />
+                <span>Table View</span>
+              </button>
+            </div>
+
+            {/* Search */}
+            <div className="relative sm:w-60">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="text"
+                className={`${filterControlClassName} rounded-xl border-slate-200 bg-slate-50/70 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
+                style={{ paddingLeft: "32px", paddingRight: searchTerm ? "28px" : "12px" }}
+                placeholder="Search assignments..."
+                maxLength={200}
+                value={searchTerm}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
                   setPageNumber(1);
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X size={14} />
-              </button>
-            )}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm("");
+                    setPageNumber(1);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Assignments Data Table */}
-        {paginatedItems.length > 0 ? (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-xs">
-              <DataTable
-                rows={paginatedItems}
-                columns={columns}
-                emptyTitle="No assignments found"
+        {/* Content Display: Edunext Slot Grouping or Table View */}
+        {filteredAssignments.length > 0 ? (
+          viewMode === "session" ? (
+            /* Edunext Slot View Mode */
+            <div className="space-y-4">
+              {sessionGroups.map((group, groupIdx) => {
+                const groupKey = group.sessionId ? `s-${group.sessionId}` : "general";
+                const isExpanded = expandedSessionKeys[groupKey] ?? true;
+                const toggleExpanded = () => {
+                  setExpandedSessionKeys((prev) => ({ ...prev, [groupKey]: !isExpanded }));
+                };
+
+                const groupCompleted = group.items.filter(isSubmissionGraded).length;
+                const groupOverdue = group.items.filter(isAssignmentOverdue).length;
+                const groupTotal = group.items.length;
+                const allDone = groupCompleted === groupTotal;
+
+                return (
+                  <div
+                    key={groupKey}
+                    className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-xs hover:border-brand-200 transition-all"
+                  >
+                    {/* Session / Slot Header */}
+                    <div
+                      onClick={toggleExpanded}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:px-5 bg-gradient-to-r from-slate-50/90 via-white to-slate-50/50 border-b border-slate-100 cursor-pointer select-none"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={cn(
+                            "grid h-10 w-10 shrink-0 place-items-center rounded-xl font-extrabold text-xs shadow-2xs",
+                            allDone
+                              ? "bg-emerald-600 text-white"
+                              : groupOverdue > 0
+                                ? "bg-rose-600 text-white"
+                                : "bg-brand-700 text-white",
+                          )}
+                        >
+                          {group.sessionId ? `S${groupIdx + 1}` : "GEN"}
+                        </div>
+
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                              {group.title}
+                            </h3>
+                            {group.sessionId && (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-extrabold text-purple-800 uppercase tracking-wider">
+                                Slot #{groupIdx + 1}
+                              </span>
+                            )}
+                            {group.className && (!selectedClassId || selectedClassId === "all") && (
+                              <span className="inline-flex items-center gap-1 text-xs text-brand-700 font-bold">
+                                <GraduationCap size={12} /> {group.className}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-0.5">
+                            {group.sessionDate && (
+                              <span className="inline-flex items-center gap-1">
+                                <Calendar size={12} className="text-slate-400" />
+                                {new Date(group.sessionDate).toLocaleDateString(undefined, {
+                                  weekday: "short",
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                })}
+                                {group.startTime && ` · ${group.startTime} - ${group.endTime}`}
+                              </span>
+                            )}
+                            {group.mentorName && (
+                              <span className="inline-flex items-center gap-1 text-slate-400">
+                                · Mentor: <strong className="text-slate-700 font-semibold">{group.mentorName}</strong>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 self-end sm:self-auto shrink-0">
+                        <span
+                          className={cn(
+                            "px-2.5 py-1 rounded-full text-xs font-extrabold border",
+                            allDone
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : groupOverdue > 0
+                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                : "bg-amber-50 text-amber-700 border-amber-200",
+                          )}
+                        >
+                          {groupCompleted}/{groupTotal} Hoàn thành
+                          {groupOverdue > 0 ? ` · ${groupOverdue} Quá hạn` : ""}
+                        </span>
+
+                        <button
+                          type="button"
+                          className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          aria-label={isExpanded ? "Collapse session" : "Expand session"}
+                        >
+                          {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Assignment items in this session slot */}
+                    {isExpanded && (
+                      <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-3.5 bg-slate-50/30">
+                        {group.items.map((a) => {
+                          const isInteractive = Boolean(a.hasInteractiveExercise);
+                          const sub = a.currentSubmission;
+                          const isGraded = sub?.status === "Returned";
+                          const hasSubmitted = Boolean(sub && sub.status !== "NotSubmitted");
+                          const grade = sub?.currentGrade;
+                          const d = new Date(a.deadline);
+                          const diffMs = d.getTime() - Date.now();
+                          const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+
+                          return (
+                            <div
+                              key={a.id}
+                              className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs hover:shadow-xs hover:border-brand-300 transition-all duration-150"
+                            >
+                              <div className="space-y-2">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {isInteractive ? (
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                                        <Sparkles size={11} className="text-sky-600" /> Daily Quiz
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                                        <FileText size={11} className="text-amber-600" /> Written Essay
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${getSkillBadgeStyle(
+                                        a.skillAreaName,
+                                      )}`}
+                                    >
+                                      {a.skillAreaName || "General English"}
+                                    </span>
+                                  </div>
+
+                                  {/* Status badge */}
+                                  {isGraded && grade ? (
+                                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                      <Award size={12} /> {grade.score} / {a.maxScore} pts
+                                    </span>
+                                  ) : hasSubmitted ? (
+                                    <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                                      <Clock3 size={12} /> In review
+                                    </span>
+                                  ) : a.isPastDue ? (
+                                    <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                                      <AlertTriangle size={12} /> Overdue
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
+                                      To do · {a.maxScore} pts
+                                    </span>
+                                  )}
+                                </div>
+
+                                <h4
+                                  onClick={() =>
+                                    navigate(
+                                      `/student/assignments/${a.id}${isInteractive ? "/exercise" : ""}`,
+                                    )
+                                  }
+                                  className="text-sm font-bold text-slate-900 hover:text-brand-700 cursor-pointer line-clamp-2 leading-snug"
+                                  title={a.title}
+                                >
+                                  {a.title}
+                                </h4>
+
+                                {a.instructions && (
+                                  <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                                    {a.instructions}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                                <div className="text-xs text-slate-500 flex items-center gap-1">
+                                  <Calendar size={12} className="text-slate-400" />
+                                  <span>Due {d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+                                  {!hasSubmitted && !a.isPastDue && diffDays <= 1 && (
+                                    <span className="text-[10px] font-extrabold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
+                                      Due soon
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div>
+                                  {isGraded ? (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      icon={Award}
+                                      onClick={() =>
+                                        navigate(
+                                          `/student/assignments/${a.id}${isInteractive ? "/exercise" : ""}`,
+                                        )
+                                      }
+                                      className="h-8 text-xs font-bold"
+                                    >
+                                      Review feedback
+                                    </Button>
+                                  ) : hasSubmitted ? (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      icon={FileCheck}
+                                      onClick={() =>
+                                        navigate(
+                                          `/student/assignments/${a.id}${isInteractive ? "/exercise" : ""}`,
+                                        )
+                                      }
+                                      className="h-8 text-xs font-bold"
+                                    >
+                                      View submission
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      variant="primary"
+                                      icon={ArrowRight}
+                                      onClick={() =>
+                                        navigate(
+                                          `/student/assignments/${a.id}${isInteractive ? "/exercise" : ""}`,
+                                        )
+                                      }
+                                      className="h-8 text-xs font-bold shadow-xs"
+                                    >
+                                      {isInteractive ? "Start quiz" : "Submit work"}
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            /* Flat Table View Mode */
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-xs">
+                <DataTable
+                  rows={paginatedItems}
+                  columns={columns}
+                  emptyTitle="No assignments found"
+                />
+              </div>
+              <Pagination
+                page={pageNumber}
+                totalPages={totalPages}
+                totalCount={totalFiltered}
+                pageSize={pageSize}
+                onChange={(newPage) => setPageNumber(newPage)}
               />
             </div>
-            <Pagination
-              page={pageNumber}
-              totalPages={totalPages}
-              totalCount={totalFiltered}
-              pageSize={pageSize}
-              onChange={(newPage) => setPageNumber(newPage)}
-            />
-          </div>
+          )
         ) : (
           <EmptyState
             title={

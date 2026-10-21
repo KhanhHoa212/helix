@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  ExternalLink,
+  Eye,
   FileText,
   Paperclip,
   RotateCcw,
@@ -23,6 +25,35 @@ import {
   StatusBadge,
   Toast,
 } from "@/components/ui";
+
+function getFileExtensionBadge(fileName: string) {
+  const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
+  switch (ext) {
+    case "PDF":
+      return { label: "PDF", style: "bg-red-50 text-red-700 border-red-200" };
+    case "DOC":
+    case "DOCX":
+      return { label: "DOCX", style: "bg-blue-50 text-blue-700 border-blue-200" };
+    case "XLS":
+    case "XLSX":
+      return { label: "EXCEL", style: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+    case "PPT":
+    case "PPTX":
+      return { label: "PPT", style: "bg-amber-50 text-amber-700 border-amber-200" };
+    case "ZIP":
+    case "RAR":
+      return { label: "ZIP", style: "bg-purple-50 text-purple-700 border-purple-200" };
+    case "PNG":
+    case "JPG":
+    case "JPEG":
+      return { label: "IMG", style: "bg-teal-50 text-teal-700 border-teal-200" };
+    case "MP3":
+    case "WAV":
+      return { label: "AUDIO", style: "bg-sky-50 text-sky-700 border-sky-200" };
+    default:
+      return { label: ext, style: "bg-slate-50 text-slate-700 border-slate-200" };
+  }
+}
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
@@ -439,11 +470,47 @@ export default function AssignmentDetailPage() {
     }
   };
 
+  const downloadAttachment = async (item: AssignmentAttachment) => {
+    try {
+      const accessUrl = await assignmentsApi.attachmentAccess(
+        assignmentIdNumber,
+        item.id,
+      );
+      const a = document.createElement("a");
+      a.href = accessUrl;
+      a.download = item.fileName;
+      a.target = "_blank";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setNotice({ tone: "info", text: `Đang tải xuống: ${item.fileName}` });
+    } catch (error) {
+      setNotice({ tone: "danger", text: normalizeApiError(error).message });
+    }
+  };
+
   const openSubmissionFile = async (item: SubmissionFile) => {
     if (!current) return;
     try {
       const access = await submissionsApi.fileAccess(current.id, item.id);
       window.open(access.url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      setNotice({ tone: "danger", text: normalizeApiError(error).message });
+    }
+  };
+
+  const downloadSubmissionFile = async (item: SubmissionFile) => {
+    if (!current) return;
+    try {
+      const access = await submissionsApi.fileAccess(current.id, item.id);
+      const a = document.createElement("a");
+      a.href = access.url;
+      a.download = item.fileName;
+      a.target = "_blank";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setNotice({ tone: "info", text: `Đang tải xuống file bài nộp: ${item.fileName}` });
     } catch (error) {
       setNotice({ tone: "danger", text: normalizeApiError(error).message });
     }
@@ -542,22 +609,48 @@ export default function AssignmentDetailPage() {
               </h3>
               {(attachments.data || []).length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {attachments.data?.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => openAttachment(item)}
-                      className="flex items-center justify-between gap-3 p-3 rounded-lg border border-line bg-surface-muted hover:border-brand-300 hover:bg-brand-50/50 text-left transition group cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <FileText size={18} className="text-brand-700 shrink-0" />
-                        <span className="text-xs font-semibold text-ink group-hover:text-brand-900 truncate">
-                          {item.fileName}
-                        </span>
+                  {attachments.data?.map((item) => {
+                    const badge = getFileExtensionBadge(item.fileName);
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl border border-line bg-white shadow-2xs hover:border-brand-300 transition"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <span className="text-xs font-semibold text-ink truncate" title={item.fileName}>
+                            {item.fileName}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="light"
+                            icon={Eye}
+                            onClick={() => openAttachment(item)}
+                            title="Xem trực tiếp trong tab mới"
+                            className="h-8 px-2 text-xs text-brand-700"
+                          >
+                            Xem
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={Download}
+                            onClick={() => downloadAttachment(item)}
+                            title="Tải tệp tin về máy"
+                            className="h-8 px-2 text-xs text-slate-600 hover:text-brand-700"
+                          >
+                            Tải về
+                          </Button>
+                        </div>
                       </div>
-                      <Download size={15} className="text-ink-subtle group-hover:text-brand-700 shrink-0" />
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-xs text-ink-subtle italic">
@@ -637,27 +730,48 @@ export default function AssignmentDetailPage() {
                       Uploaded Files ({current.files.length})
                     </span>
                     <div className="grid gap-2">
-                      {current.files.map((file) => (
-                        <div
-                          key={file.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-line p-2.5 bg-white text-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <FileText size={16} className="text-brand-700 shrink-0" />
-                            <span className="truncate font-medium text-ink">
-                              {file.fileName}
-                            </span>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            icon={Download}
-                            onClick={() => openSubmissionFile(file)}
+                      {current.files.map((file) => {
+                        const badge = getFileExtensionBadge(file.fileName);
+                        return (
+                          <div
+                            key={file.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-line p-2.5 bg-white text-xs shadow-2xs hover:border-brand-200"
                           >
-                            Download
-                          </Button>
-                        </div>
-                      ))}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`rounded border px-1.5 py-0.5 text-[9px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                              >
+                                {badge.label}
+                              </span>
+                              <span className="truncate font-medium text-ink" title={file.fileName}>
+                                {file.fileName}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button
+                                size="sm"
+                                variant="light"
+                                icon={Eye}
+                                onClick={() => openSubmissionFile(file)}
+                                title="Xem trực tiếp trong tab mới"
+                                className="h-7 px-2 text-[11px] text-brand-700"
+                              >
+                                Xem
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={Download}
+                                onClick={() => downloadSubmissionFile(file)}
+                                title="Tải tệp tin về máy"
+                                className="h-7 px-2 text-[11px] text-slate-600 hover:text-brand-700"
+                              >
+                                Tải về
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

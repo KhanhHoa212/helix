@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Check,
   ChevronRight,
   Eye,
+  Download,
+  ExternalLink,
   Folder,
   FolderPlus,
   Pencil,
@@ -25,6 +27,10 @@ import {
   MaterialTypeIcon,
 } from "@/features/materials/components/MaterialTable";
 import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
+import {
+  downloadMaterial,
+  materialDownloadName,
+} from "@/features/materials/utils/downloadMaterial";
 import { materialsApi } from "@/features/materials/api/materialsApi";
 import type { Material, MaterialFolder } from "@/features/materials/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
@@ -144,13 +150,28 @@ export function MaterialLibraryBrowser({
       setBusy(false);
     }
   };
+  const [fileActionId, setFileActionId] = useState<number | null>(null);
+  const fileActionLock = useRef(false);
   const openFile = async (file: Material) => {
+    if (fileActionLock.current) return;
+    fileActionLock.current = true;
+    setFileActionId(file.id);
     try {
-      await openMaterialPreview(
-        async () => (await materialsApi.access(file.id)).url,
-      );
+      if (file.fileType === "Docx")
+        await downloadMaterial(
+          (await materialsApi.download(file.id)).url,
+          materialDownloadName(file.title, file.fileType),
+        );
+      else
+        await openMaterialPreview(
+          async () => (await materialsApi.access(file.id)).url,
+          file.fileType,
+        );
     } catch (cause) {
       toast.error(normalizeApiError(cause).message);
+    } finally {
+      fileActionLock.current = false;
+      setFileActionId(null);
     }
   };
   const data = resource.data;
@@ -330,13 +351,20 @@ export function MaterialLibraryBrowser({
                         )}
                         <MaterialTypeIcon type={file.fileType} />
                         <div className="min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={() => void openFile(file)}
-                            className="min-h-8 w-full break-words text-left text-sm font-medium text-ink hover:text-brand-700 [overflow-wrap:anywhere]"
-                          >
-                            {file.title}
-                          </button>
+                          {file.fileType === "Docx" ? (
+                            <p className="break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">
+                              {file.title}
+                            </p>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={fileActionId !== null}
+                              onClick={() => void openFile(file)}
+                              className="min-h-8 w-full break-words text-left text-sm font-medium text-ink hover:text-brand-700 [overflow-wrap:anywhere]"
+                            >
+                              {file.title}
+                            </button>
+                          )}
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
                             <MaterialTypeBadge type={file.fileType} />
                             <span className="inline-block rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800">
@@ -348,11 +376,18 @@ export function MaterialLibraryBrowser({
                           <button
                             type="button"
                             onClick={() => void openFile(file)}
+                            disabled={fileActionId !== null}
                             className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-dark bg-surface text-ink-muted hover:bg-brand-50 hover:text-brand-700 transition-colors"
-                            title={`Preview file "${file.title}"`}
-                            aria-label={`Preview file ${file.title}`}
+                            title={`${file.fileType === "Docx" ? "Download" : file.fileType === "Link" ? "Open link" : "Preview file"} ${file.title}`}
+                            aria-label={`${file.fileType === "Docx" ? "Download file" : file.fileType === "Link" ? "Open link" : "Preview file"} ${file.title}`}
                           >
-                            <Eye className="w-4 h-4" />
+                            {file.fileType === "Docx" ? (
+                              <Download className="w-4 h-4" aria-hidden />
+                            ) : file.fileType === "Link" ? (
+                              <ExternalLink className="w-4 h-4" aria-hidden />
+                            ) : (
+                              <Eye className="w-4 h-4" aria-hidden />
+                            )}
                           </button>
                           {canManage && (
                             <button

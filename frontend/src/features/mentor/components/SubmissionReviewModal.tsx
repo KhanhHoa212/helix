@@ -8,10 +8,12 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import { submissionsApi } from "@/features/submissions/api/submissionsApi";
 import { gradesApi } from "@/features/grades/api/gradesApi";
-import type { Submission } from "@/features/submissions/types";
+import type { Submission, SubmissionFile } from "@/features/submissions/types";
 import type { Assignment } from "@/features/assignments/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
+import { canPreviewFile } from "@/shared/utils/filePreview";
+import { downloadFile } from "@/shared/utils/downloadFile";
 
 export default function SubmissionReviewModal({
   submissionId,
@@ -136,17 +138,24 @@ function ReviewForm({
       setBusy(false);
     }
   }
-  async function openFile(fileId: number) {
+  async function openFile(file: SubmissionFile, download = false) {
     if (fileLock.current) return;
     fileLock.current = true;
-    setOpening(fileId);
+    setOpening(file.id);
     setFileError("");
-    const preview = window.open("about:blank", "_blank");
+    const preview = download ? null : window.open("about:blank", "_blank");
     if (preview) preview.opener = null;
     try {
+      if (download) {
+        await downloadFile(
+          (await submissionsApi.fileDownload(submission.id, file.id)).url,
+          file.fileName,
+        );
+        return;
+      }
       if (!preview)
         throw new Error("Allow pop-ups to open the submitted file.");
-      const access = await submissionsApi.fileAccess(submission.id, fileId);
+      const access = await submissionsApi.fileAccess(submission.id, file.id);
       preview.location.replace(access.url);
     } catch (failure) {
       preview?.close();
@@ -253,7 +262,7 @@ function ReviewForm({
                   {submission.files.map((file) => (
                     <li
                       key={file.id}
-                      className="flex min-w-0 items-center gap-3 p-3"
+                      className="flex min-w-0 flex-wrap items-center gap-3 p-3"
                     >
                       <FileText
                         size={20}
@@ -270,14 +279,26 @@ function ReviewForm({
                           </p>
                         )}
                       </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={opening !== null}
-                        onClick={() => void openFile(file.id)}
-                      >
-                        {opening === file.id ? "Opening…" : "Open file"}
-                      </Button>
+                      <div className="flex w-full justify-end gap-2">
+                        {canPreviewFile(file.fileName) && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={opening !== null}
+                            onClick={() => void openFile(file)}
+                          >
+                            View file
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={opening !== null}
+                          onClick={() => void openFile(file, true)}
+                        >
+                          Download
+                        </Button>
+                      </div>
                     </li>
                   ))}
                 </ul>

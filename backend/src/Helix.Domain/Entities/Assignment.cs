@@ -11,6 +11,8 @@ public class Assignment : BaseEntity
 {
     public long ClassId { get; set; }
 
+    public long? SessionId { get; set; }
+
     public string Title { get; set; } = string.Empty;
 
     public string? Instructions { get; set; }
@@ -35,8 +37,14 @@ public class Assignment : BaseEntity
 
     public long CreatedBy { get; set; }
 
+    public string? IdempotencyKey { get; set; }
+
+    public virtual AssignmentExercise? Exercise { get; set; }
+
     // Navigation properties
     public virtual Class Class { get; set; } = null!;
+
+    public virtual Session? Session { get; set; }
 
     public virtual SkillArea SkillArea { get; set; } = null!;
 

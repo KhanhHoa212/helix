@@ -1,0 +1,112 @@
+import React from "react";
+import { CheckCircle2, Users, Mail, ArrowRight, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui";
+import type { BulkImportResult } from "../types";
+
+interface ImportResultSummaryProps {
+  result: BulkImportResult;
+  onReset: () => void;
+  onNavigateToUsers: () => void;
+}
+
+export function ImportResultSummary({
+  result,
+  onReset,
+  onNavigateToUsers,
+}: ImportResultSummaryProps) {
+  const { createdCount, createdUsers } = result;
+
+  return (
+    <div className="space-y-6">
+      {/* Success Card */}
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-8 text-center shadow-sm">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 shadow-sm">
+          <CheckCircle2 size={36} />
+        </div>
+
+        <h3 className="mt-4 text-xl font-extrabold text-ink">
+          Successfully imported {createdCount} students!
+        </h3>
+        <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
+          Student accounts have been created with <strong>Pending activation</strong> status.
+          The system has automatically dispatched activation emails with password setup links to each student.
+        </p>
+
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-ink-muted">
+          <div className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 shadow-xs border border-emerald-100">
+            <Users size={16} className="text-emerald-600" />
+            <span>Created: <strong>{createdCount} accounts</strong></span>
+          </div>
+          <div className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 shadow-xs border border-emerald-100">
+            <Mail size={16} className="text-emerald-600" />
+            <span>Activation email: <strong>Valid for 72h</strong></span>
+          </div>
+        </div>
+      </div>
+
+      {/* Created Users List */}
+      {createdUsers && createdUsers.length > 0 && (
+        <div className="rounded-xl border border-line bg-surface shadow-sm overflow-hidden">
+          <div className="border-b border-line bg-slate-50/50 p-4">
+            <h4 className="text-sm font-bold text-ink">
+              Created student accounts ({createdUsers.length})
+            </h4>
+          </div>
+
+          <div className="max-h-[320px] overflow-y-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="sticky top-0 bg-slate-100 text-ink-muted uppercase tracking-wider font-semibold border-b border-line">
+                <tr>
+                  <th className="px-4 py-2.5 w-16">ID</th>
+                  <th className="px-4 py-2.5">Full name</th>
+                  <th className="px-4 py-2.5">Email</th>
+                  <th className="px-4 py-2.5 w-32 text-center">Role</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line/60">
+                {createdUsers.map((user) => (
+                  <tr key={user.id} className="hover:bg-slate-50/60">
+                    <td className="px-4 py-2.5 font-mono text-ink-muted">
+                      #{user.id}
+                    </td>
+                    <td className="px-4 py-2.5 font-semibold text-ink">
+                      {user.fullName}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-ink">
+                      {user.email}
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      <span className="inline-block rounded bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
+                        Student
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Action Buttons */}
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between pt-2">
+        <Button
+          variant="secondary"
+          icon={RotateCcw}
+          onClick={onReset}
+        >
+          Import another file
+        </Button>
+
+        <Button
+          variant="primary"
+          icon={ArrowRight}
+          onClick={onNavigateToUsers}
+          className="min-w-[220px]"
+        >
+          Go to User Management
+        </Button>
+      </div>
+    </div>
+  );
+}

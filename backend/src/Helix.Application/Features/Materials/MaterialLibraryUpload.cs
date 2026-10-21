@@ -1,0 +1,134 @@
+using System.Security.Cryptography;
+using System.Text;
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Files;
+using Helix.Application.Features.Materials.Commands.CreateMaterial;
+using Helix.Application.Features.Materials.DTOs;
+using Helix.Domain.Entities;
+using Helix.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.Materials;
+
+public static class MaterialLibraryUpload
+{
+    public const string OperationType = "material-library-upload";
+    public static async Task<MaterialDto> CreateAsync(IApplicationDbContext context, IFileStorageService storage,
+        AuthenticatedActor actor, CreateMaterialCommand request, CancellationToken cancellationToken)
+    {
+        var owner = MaterialLibraryAccess.Owner(actor, request.Shared, write: true);
+        await MaterialLibraryAccess.RequireFolderAsync(context, request.FolderId, owner, cancellationToken);
+        var skill = await context.SkillAreas.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.SkillAreaId, cancellationToken)
+            ?? throw new NotFoundException(nameof(SkillArea), request.SkillAreaId);
+        // Buffer at most the existing upload limit, never an unbounded document.
+        using var content = new MemoryStream();
+        if (request.FileType != FileType.Link)
+        {
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await request.FileStream!.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                if (content.Length + read > FileUploadPolicy.MaxFileSizeBytes)
+                    throw new ConflictException("The file exceeds the upload size limit.");
+                await content.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            }
+            if (content.Length != request.FileSize)
+                throw new ConflictException("The uploaded file size does not match the request.");
+        }
+        var hash = Convert.ToHexString(SHA256.HashData(request.FileType == FileType.Link
+            ? Encoding.UTF8.GetBytes(request.ExternalUrl!.Trim()) : content.GetBuffer().AsSpan(0, (int)content.Length))).ToLowerInvariant();
+        var normalized = MaterialLibraryAccess.NormalizeName(request.Title);
+        AssetOperationLog? upload = null;
+        if (request.FileType != FileType.Link)
+        {
+            // This save must precede the library transaction and the storage write.
+            // A failed/ambiguous commit leaves a durable record for reconciliation.
+            upload = new AssetOperationLog
+            {
+                OperationType = OperationType,
+                EntityType = "MaterialLibrary",
+                EntityId = owner,
+                TargetKey = storage.GenerateStorageKey(request.FileName!)
+            };
+            context.AssetOperationLogs.Add(upload);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        MaterialDto? result = null;
+        await context.ExecuteMaterialLibraryAsync(owner, async token =>
+        {
+            // The worker uses the same owner lock. A delayed request must not
+            // upload after its journal entry has already been cleaned.
+            if (upload is not null && !await context.AssetOperationLogs.AsNoTracking().AnyAsync(
+                    x => x.Id == upload.Id && x.Status == "pending", token))
+                throw new ConflictException("This upload expired. Please upload the file again.");
+            await MaterialLibraryAccess.RequireFolderAsync(context, request.FolderId, owner, token);
+            var sameName = await context.Materials.AsNoTracking().SingleOrDefaultAsync(x => x.LibraryOwnerId == owner
+                && x.FolderId == request.FolderId && x.NormalizedName == normalized, token);
+            if (sameName is not null && sameName.ContentHash != hash)
+                throw new ConflictException("A different file already has this name in this folder. Rename your document or use the existing file.");
+            var existing = sameName ?? await context.Materials.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.LibraryOwnerId == owner && x.ContentHash == hash, token);
+            if (existing is not null)
+            {
+                var existingSkill = await context.SkillAreas.AsNoTracking().Where(x => x.Id == existing.SkillAreaId)
+                    .Select(x => x.Name).SingleAsync(token);
+                await AttachToClassAsync(context, existing, request.ClassId, actor.Id, token);
+                if (upload is not null)
+                    upload.Status = "completed";
+                await context.SaveChangesAsync(token);
+                result = ToDto(existing, existingSkill) with { IsAttachedToClass = request.ClassId.HasValue };
+                return;
+            }
+            content.Position = 0;
+            var storageKey = request.FileType == FileType.Link ? request.ExternalUrl!.Trim()
+                : await storage.UploadFileAtKeyAsync(content, request.FileName!,
+                    request.ContentType ?? "application/octet-stream", upload!.TargetKey, token);
+            var material = new Material
+            {
+                Title = request.Title.Trim(), NormalizedName = normalized, Description = request.Description?.Trim(),
+                FolderId = request.FolderId, LibraryOwnerId = owner, ContentHash = hash,
+                FileType = request.FileType, FileUrl = storageKey,
+                FileSize = request.FileType == FileType.Link ? null : content.Length,
+                SkillAreaId = skill.Id, Level = request.Level, UploadedBy = actor.Id
+            };
+            context.Materials.Add(material);
+            await AttachToClassAsync(context, material, request.ClassId, actor.Id, token);
+            if (upload is not null)
+                upload.Status = "completed";
+            await context.SaveChangesAsync(token);
+            result = ToDto(material, skill.Name) with { IsAttachedToClass = request.ClassId.HasValue };
+        }, cancellationToken);
+        return result!;
+    }
+
+    private static async Task AttachToClassAsync(IApplicationDbContext context, Material material,
+        long? classId, long actorId, CancellationToken cancellationToken)
+    {
+        if (!classId.HasValue)
+            return;
+        if (!await context.Classes.AsNoTracking().AnyAsync(
+                x => x.Id == classId && x.MentorId == actorId, cancellationToken))
+            throw new ForbiddenAccessException("Only the assigned mentor may add class materials.");
+        if (material.Id != 0 && await context.ClassMaterials.AnyAsync(
+                x => x.ClassId == classId && x.MaterialId == material.Id, cancellationToken))
+            return;
+
+        var link = new ClassMaterial
+        {
+            ClassId = classId.Value,
+            MaterialId = material.Id,
+            AttachedBy = actorId
+        };
+        if (material.Id == 0)
+            link.Material = material;
+        context.ClassMaterials.Add(link);
+    }
+
+    private static MaterialDto ToDto(Material material, string skillName) => new(
+        material.Id, material.Title, material.Description, material.FileType, material.FileSize,
+        material.SkillAreaId, skillName, material.Level, material.ClassId, material.UploadedBy, material.CreatedAt)
+        { FolderId = material.FolderId, IsShared = material.LibraryOwnerId == 0 };
+}

@@ -1,0 +1,105 @@
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Features.StudentImports.Commands.CancelImportBatch;
+using Helix.Domain.Enums;
+using Moq;
+
+namespace Helix.UnitTests.Features.StudentImports;
+
+public class CancelImportBatchTests
+{
+    [Fact]
+    public async Task Handle_AuthorizedOwner_CancelsBatchAndReleasesEmailReservation()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id);
+        var original = Assert.Single(batch.Rows);
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+
+        Assert.Equal(ImportBatchStatus.Cancelled, batch.Status);
+        Assert.Null(batch.ReviewedById);
+        Assert.Null(batch.ReviewedAt);
+        Assert.Null(batch.RejectionReason);
+        Assert.Null(original.PendingEmail);
+        Assert.Null(original.CreatedUserId);
+        Assert.Equal("student10@example.com", original.Email);
+        Assert.Equal("Nguyễn Văn An", original.FullName);
+        Assert.Equal(2, original.SourceRowNumber);
+        Assert.Single(fixture.Users);
+        Assert.Single(fixture.Batches);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Coordinator)]
+    [InlineData(UserRole.Admin)]
+    [InlineData(UserRole.Mentor)]
+    [InlineData(UserRole.Student)]
+    public async Task Handle_NonRepresentative_RejectsWithForbidden(UserRole role)
+    {
+        var fixture = new StudentImportTestFixture(role);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id);
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => Handler(fixture).Handle(
+            new(batch.Id, batch.UpdatedAt), CancellationToken.None));
+
+        Assert.Equal(ImportBatchStatus.Pending, batch.Status);
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
+    public async Task Handle_Representative_CanCancelBatchSubmittedByAnotherRepresentative()
+    {
+        // Shared Hope School dataset: any representative may withdraw any pending batch.
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: 999); // Submitted by another representative
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+
+        Assert.Equal(ImportBatchStatus.Cancelled, batch.Status);
+        Assert.Null(batch.Rows.Single().PendingEmail);
+    }
+
+    [Theory]
+    [InlineData(ImportBatchStatus.Approved)]
+    [InlineData(ImportBatchStatus.Rejected)]
+    [InlineData(ImportBatchStatus.Cancelled)]
+    public async Task Handle_AlreadyProcessed_Conflicts(ImportBatchStatus status)
+    {
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id, status: status);
+
+        await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture).Handle(
+            new(batch.Id, batch.UpdatedAt), CancellationToken.None));
+
+        Assert.Equal(status, batch.Status);
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
+    public async Task Handle_StaleExpectedVersion_ConflictsAndKeepsReservation()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id);
+
+        await Assert.ThrowsAsync<ConflictException>(() => Handler(fixture).Handle(
+            new(batch.Id, batch.UpdatedAt.AddMinutes(-1)), CancellationToken.None));
+
+        Assert.Equal(ImportBatchStatus.Pending, batch.Status);
+        Assert.NotNull(batch.Rows.Single().PendingEmail);
+        fixture.VerifyNoSave();
+    }
+
+    [Fact]
+    public async Task Handle_BatchDoesNotExist_ReturnsNotFound()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => Handler(fixture).Handle(
+            new(999, StudentImportTestFixture.Now), CancellationToken.None));
+
+        fixture.VerifyNoSave();
+    }
+
+    private static CancelImportBatchCommandHandler Handler(StudentImportTestFixture fixture)
+        => new(fixture.Context.Object, fixture.CurrentUser.Object, fixture.AuditScope);
+}

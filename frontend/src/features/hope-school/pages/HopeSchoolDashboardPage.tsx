@@ -1,167 +1,459 @@
-import { useAuth } from '@/features/auth'
+import { useQuery } from "@tanstack/react-query";
 import {
-  School,
-  Users,
-  Upload,
+  ClipboardList,
   FileSpreadsheet,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
+  School,
   ShieldCheck,
-  TrendingUp,
-} from 'lucide-react'
-import { Button } from '@/components/ui'
+  Users,
+  BookOpen,
+  UserCheck,
+  UserX,
+  Clock,
+  ArrowRight,
+  Layers3,
+  CheckCircle2,
+  XCircle,
+  Hourglass,
+  AlertTriangle,
+  GraduationCap,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import RoleDashboardHero from "@/components/common/RoleDashboardHero";
+import { LoadingState, ErrorState } from "@/components/common/AsyncStates";
+import { useAuth } from "@/features/auth/AuthContext";
+import { hopeSchoolApi } from "../api/hopeSchoolApi";
+import type { HopeSchoolSummary } from "../types";
 
-export function HopeSchoolDashboardPage() {
-  const { user } = useAuth()
-
+function BatchSummaryWidget({ summary }: { summary: HopeSchoolSummary }) {
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-800 p-7 sm:p-9 text-white shadow-lg shadow-indigo-600/15">
-        <div className="relative z-10 max-w-2xl space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider text-white">
-            <School className="w-3.5 h-3.5" />
-            <span>Trường Hy Vọng (Hope School) · Đại Diện Nhà Trường</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-            Xin chào Thầy/Cô, {user?.firstName || 'Đại diện'}! 🏫
-          </h1>
-          <p className="text-sm text-indigo-100 leading-relaxed">
-            Cổng thông tin quản lý và đồng bộ danh sách học sinh Trường Hy Vọng tham gia các lớp học tiếng Anh trực tuyến cùng đội ngũ Mentor Đại học FPT.
+    <div className="rounded-xl border border-line bg-white p-6 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+            <Layers3 size={18} className="text-brand-700" />
+            Student Intake & Import Batches
+          </h2>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            Status of submitted Excel rosters sent for coordinator review and enrollment processing.
           </p>
-          <div className="pt-2 flex flex-wrap gap-3">
-            <Button
-              variant="primary"
-              className="bg-white text-indigo-700 hover:bg-indigo-50 border-white shadow-sm font-bold text-xs"
-            >
-              <Upload className="w-4 h-4 mr-1.5 text-indigo-600" />
-              Tải lên danh sách học sinh mới (Excel)
-            </Button>
-            <Button
-              variant="outline"
-              className="bg-indigo-700/30 text-white border-white/40 hover:bg-indigo-700/50 text-xs"
-            >
-              Xem báo cáo chuyên cần tuần
-            </Button>
-          </div>
         </div>
-
-        {/* Decorative background shape */}
-        <div className="absolute right-0 bottom-0 translate-x-8 translate-y-8 w-64 h-64 rounded-full bg-white/10 blur-2xl pointer-events-none" />
-      </div>
-
-      {/* Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Tổng số học sinh trường</span>
-            <Users className="w-4 h-4 text-indigo-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">48 Em</p>
-          <p className="text-[11px] text-slate-500 font-medium">Khối 6, 7, 8 và 9</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Đang học chính thức (Active)</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          </div>
-          <p className="text-2xl font-black text-emerald-600">45 Em</p>
-          <p className="text-[11px] text-emerald-600 font-medium">Đã xếp lớp hoàn chỉnh</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Chờ FPTU duyệt (Pending)</span>
-            <Clock className="w-4 h-4 text-amber-500" />
-          </div>
-          <p className="text-2xl font-black text-amber-600">3 Em</p>
-          <p className="text-[11px] text-amber-600 font-medium">Đã nộp đợt 2</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Tỷ lệ chuyên cần chung</span>
-            <TrendingUp className="w-4 h-4 text-teal-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">97.2%</p>
-          <p className="text-[11px] text-emerald-600 font-medium">Rất tích cực</p>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/hope-school-rep/import/history"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 transition-colors hover:text-brand-800"
+          >
+            View Batch History
+            <ArrowRight size={13} />
+          </Link>
         </div>
       </div>
 
-      {/* Main Feature: Student Import Card & Status */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-              <FileSpreadsheet className="w-4 h-4 text-indigo-600" />
-              Lịch sử các đợt tải danh sách học sinh
-            </h2>
-            <button className="text-xs font-bold text-indigo-600 hover:text-indigo-700">
-              Tải file mẫu Excel (.xlsx)
-            </button>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        {/* Total Batches */}
+        <Link
+          to="/hope-school-rep/import/history"
+          className="group flex items-center gap-3 rounded-lg border border-line/80 bg-slate-50/60 p-3.5 transition-all hover:border-brand-200 hover:bg-brand-50/30"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 transition-colors group-hover:bg-brand-100 group-hover:text-brand-700">
+            <Layers3 size={18} />
           </div>
+          <div className="min-w-0">
+            <p className="text-xl font-bold text-ink">{summary.totalBatchesSubmitted}</p>
+            <p className="text-xs font-medium text-ink-muted">Total Batches</p>
+          </div>
+        </Link>
 
-          <div className="space-y-3">
-            <div className="p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 transition-colors flex items-center justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-800">
-                    Danh_sach_HocSinh_Dot2_K6K7.xlsx
-                  </span>
-                  <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                    3 em đang Pending
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500">
-                  Tải lên ngày: 08/09/2026 bởi Hoàng Văn Dũng · 3 học sinh
-                </p>
-              </div>
-              <Button variant="outline" className="text-xs shrink-0">
-                Chi tiết
-              </Button>
+        {/* Pending Batches */}
+        <Link
+          to="/hope-school-rep/import/history?status=Pending"
+          className={`group flex items-center gap-3 rounded-lg border p-3.5 transition-all ${
+            summary.pendingBatchesCount > 0
+              ? "border-amber-200 bg-amber-50/50 hover:bg-amber-50"
+              : "border-line/80 bg-slate-50/60 hover:bg-slate-100/60"
+          }`}
+        >
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+              summary.pendingBatchesCount > 0
+                ? "bg-amber-100 text-amber-700"
+                : "bg-slate-100 text-slate-500"
+            }`}
+          >
+            <Hourglass size={18} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="text-xl font-bold text-ink">{summary.pendingBatchesCount}</p>
+              {summary.pendingBatchesCount > 0 && (
+                <span className="inline-flex rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                  Review
+                </span>
+              )}
             </div>
+            <p className="text-xs font-medium text-ink-muted">Pending Review</p>
+          </div>
+        </Link>
 
-            <div className="p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 transition-colors flex items-center justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-800">
-                    Danh_sach_HocSinh_Dot1_ToanTruong.xlsx
-                  </span>
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                    Đã duyệt 45/45
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500">
-                  Tải lên ngày: 01/09/2026 bởi Hoàng Văn Dũng · 45 học sinh đã kích hoạt
-                </p>
-              </div>
-              <Button variant="outline" className="text-xs shrink-0">
-                Chi tiết
-              </Button>
+        {/* Approved Batches */}
+        <Link
+          to="/hope-school-rep/import/history?status=Approved"
+          className="group flex items-center gap-3 rounded-lg border border-line/80 bg-slate-50/60 p-3.5 transition-all hover:border-emerald-200 hover:bg-emerald-50/30"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+            <CheckCircle2 size={18} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xl font-bold text-ink">{summary.approvedBatchesCount}</p>
+            <p className="text-xs font-medium text-ink-muted">Approved</p>
+          </div>
+        </Link>
+
+        {/* Rejected Batches */}
+        <Link
+          to="/hope-school-rep/import/history?status=Rejected"
+          className={`group flex items-center gap-3 rounded-lg border p-3.5 transition-all ${
+            summary.rejectedBatchesCount > 0
+              ? "border-red-200 bg-red-50/50 hover:bg-red-50"
+              : "border-line/80 bg-slate-50/60 hover:bg-slate-100/60"
+          }`}
+        >
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+              summary.rejectedBatchesCount > 0
+                ? "bg-red-100 text-red-700"
+                : "bg-slate-100 text-slate-500"
+            }`}
+          >
+            <XCircle size={18} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="text-xl font-bold text-ink">{summary.rejectedBatchesCount}</p>
+              {summary.rejectedBatchesCount > 0 && (
+                <span className="inline-flex rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800">
+                  Attention
+                </span>
+              )}
             </div>
+            <p className="text-xs font-medium text-ink-muted">Rejected</p>
           </div>
-        </div>
-
-        {/* Right Info Card */}
-        <div className="bg-slate-900 text-white p-6 rounded-3xl space-y-4">
-          <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-indigo-300">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <h3 className="font-black text-base">Cơ chế bảo mật dữ liệu học sinh</h3>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Thông tin cá nhân học sinh Trường Hy Vọng được bảo vệ theo tiêu chuẩn bảo mật dữ liệu trẻ em. Mọi tài khoản mới import sẽ ở trạng thái <strong>Pending</strong> cho đến khi FPTU Coordinator đối soát và xác nhận.
-          </p>
-          <div className="pt-2">
-            <span className="text-[11px] text-slate-400">
-              Đầu mối phụ trách FPTU: <strong>Lê Thị Minh Chi</strong> (chi.le@fpt.edu.vn)
-            </span>
-          </div>
-        </div>
+        </Link>
       </div>
+
+      {summary.pendingBatchesCount > 0 && (
+        <div className="mt-3 flex items-center gap-2 rounded-lg bg-amber-50/80 px-3 py-2 text-xs text-amber-800">
+          <Clock size={14} className="shrink-0 text-amber-600" />
+          <span>
+            You have {summary.pendingBatchesCount} batch(es) awaiting coordinator review. Once approved, learner accounts will be provisioned automatically.
+          </span>
+        </div>
+      )}
     </div>
-  )
+  );
 }
 
-export default HopeSchoolDashboardPage
+export default function HopeSchoolDashboardPage() {
+  const { user } = useAuth();
+  const {
+    data: summary,
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ["hope-school", user?.id, "summary"],
+    queryFn: ({ signal }) => hopeSchoolApi.getSummary(signal),
+    // Dashboard counts: cache 1 minute; submit/approve/cancel mutations
+    // invalidate ["hope-school"] so fresh data follows user actions.
+    staleTime: 60 * 1000,
+  });
+
+  const totalStudents = summary?.totalStudentsImported ?? 0;
+  const assignedStudents = summary?.assignedStudentsCount ?? 0;
+  const unassignedStudents = summary?.unassignedStudentsCount ?? 0;
+  const pendingStudents = summary?.pendingStudentsCount ?? 0;
+  const totalClasses = summary?.totalClassesCount ?? 0;
+
+  return (
+    <div className="grid gap-6">
+      <RoleDashboardHero
+        role="hope-school"
+        eyebrow="HOPE SCHOOL · OVERVIEW"
+        title={<>Support every learner </>}
+        accent="from the first step."
+        description="Track Hope School students from import through enrollment. Monitor placements, explore programs, and manage the shared student lists."
+        image="/assets/page-headers/people.jpg"
+        imageAlt="Hope School learners working together"
+        meta={[
+          { icon: School, label: "School representative" },
+          { icon: Users, label: "Student intake" },
+          { icon: ShieldCheck, label: "Hope School submissions" },
+        ]}
+      />
+
+      {isLoading && <LoadingState label="Loading your dashboard..." />}
+
+      {error && !summary && (
+        <ErrorState
+          error={{ message: "We couldn't fetch your summary data. Please try again." }}
+          onRetry={() => refetch()}
+        />
+      )}
+
+      {summary && (
+        <>
+          {/* Actionable Unassigned Students Banner */}
+          {unassignedStudents > 0 && (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-amber-900 shadow-2xs">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                  <AlertTriangle size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-amber-950">
+                    {unassignedStudents} learner{unassignedStudents > 1 ? "s" : ""} awaiting class placement
+                  </h3>
+                  <p className="mt-0.5 text-xs text-amber-900/90 leading-relaxed">
+                    These students have been imported and approved, but are not yet enrolled in any active class cohort. Check the tracking list or coordinate with Academic Coordinators.
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/hope-school-rep/students?status=Unassigned"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-amber-700"
+              >
+                Filter Awaiting Students
+                <ArrowRight size={14} />
+              </Link>
+            </div>
+          )}
+
+          {/* Executive Summary Metric Cards (5 Core Totals) */}
+          <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+            {/* 1. Total Students */}
+            <Link
+              to="/hope-school-rep/students"
+              aria-label={`Total Students: ${totalStudents}. View all students.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Total Students
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-brand-100 bg-brand-50 text-brand-700 transition-transform duration-200 group-hover:scale-105">
+                  <Users size={18} />
+                </div>
+              </div>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{totalStudents}</p>
+                <p className="mt-1 text-xs text-ink-muted">Imported through Hope School batches</p>
+              </div>
+            </Link>
+
+            {/* 2. Placed in Class */}
+            <Link
+              to="/hope-school-rep/students?status=Placed"
+              aria-label={`Placed in Class: ${assignedStudents}. View placed students.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Placed in Class
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-100 bg-emerald-50 text-emerald-700 transition-transform duration-200 group-hover:scale-105">
+                  <UserCheck size={18} />
+                </div>
+              </div>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{assignedStudents}</p>
+                <p className="mt-1 text-xs text-ink-muted">Enrolled in active cohorts</p>
+              </div>
+            </Link>
+
+            {/* 3. Awaiting Placement */}
+            <Link
+              to="/hope-school-rep/students?status=Unassigned"
+              aria-label={`Awaiting Placement: ${unassignedStudents}. View unassigned students.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Awaiting Placement
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-100 bg-amber-50 text-amber-700 transition-transform duration-200 group-hover:scale-105">
+                  <UserX size={18} />
+                </div>
+              </div>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{unassignedStudents}</p>
+                <p className="mt-1 text-xs text-ink-muted">No class assignment yet</p>
+              </div>
+            </Link>
+
+            {/* 4. Pending Activation */}
+            <Link
+              to="/hope-school-rep/students"
+              aria-label={`Pending Activation: ${pendingStudents}. View students awaiting account setup.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Pending Activation
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-purple-100 bg-purple-50 text-purple-700 transition-transform duration-200 group-hover:scale-105">
+                  <Clock size={18} />
+                </div>
+              </div>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{pendingStudents}</p>
+                <p className="mt-1 text-xs text-ink-muted">Awaiting account setup</p>
+              </div>
+            </Link>
+
+            {/* 5. Active Classes */}
+            <Link
+              to="/hope-school-rep/programs"
+              aria-label={`Total Classes: ${totalClasses}. View all programs and cohorts.`}
+              className="group flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  Total Classes
+                </span>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700 transition-transform duration-200 group-hover:scale-105">
+                  <GraduationCap size={18} />
+                </div>
+              </div>
+              <div className="mt-3">
+                <p className="text-3xl font-extrabold tracking-tight text-ink">{totalClasses}</p>
+                <p className="mt-1 text-xs text-ink-muted">Across program catalog</p>
+              </div>
+            </Link>
+          </div>
+
+          {/* Batch Summary Widget */}
+          <BatchSummaryWidget summary={summary} />
+
+          {/* Quick Action Hub */}
+          <div>
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-ink">Quick Management Hub</h2>
+                <p className="text-xs text-ink-muted">
+                  Direct workflows to manage student intake, verify placements, and explore curriculum.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-5 md:grid-cols-3">
+              {/* Action 1: Submit Batch */}
+              <div className="group flex flex-col justify-between rounded-xl border border-line bg-white p-6 shadow-sm transition-all hover:border-brand-200 hover:shadow-md">
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100">
+                      <FileSpreadsheet size={24} />
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                      Intake
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-ink">Submit New Student Batch</h3>
+                  <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
+                    Download the standard Excel template, enter student records, and submit for coordinator approval and automatic provisioning.
+                  </p>
+                </div>
+                <div className="mt-5 flex items-center justify-between border-t border-line/80 pt-4">
+                  <Link
+                    to="/hope-school-rep/import"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-800"
+                  >
+                    Upload Roster
+                    <ArrowRight size={13} />
+                  </Link>
+                  <Link
+                    to="/hope-school-rep/import/history"
+                    className="text-xs font-semibold text-ink-muted transition-colors hover:text-ink"
+                  >
+                    Batch History
+                  </Link>
+                </div>
+              </div>
+
+              {/* Action 2: Track Placements */}
+              <div className="group flex flex-col justify-between rounded-xl border border-line bg-white p-6 shadow-sm transition-all hover:border-brand-200 hover:shadow-md">
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-700 border border-brand-100">
+                      <ClipboardList size={24} />
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                      Tracking
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-ink">Track Placements & Classes</h3>
+                  <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
+                    Monitor which learners have enrolled into classes and identify students who still need course allocation.
+                  </p>
+                </div>
+                <div className="mt-5 flex items-center justify-between border-t border-line/80 pt-4">
+                  <Link
+                    to="/hope-school-rep/students"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-800"
+                  >
+                    View All Students
+                    <ArrowRight size={13} />
+                  </Link>
+                  {unassignedStudents > 0 ? (
+                    <Link
+                      to="/hope-school-rep/students?status=Unassigned"
+                      className="text-xs font-semibold text-amber-700 transition-colors hover:underline"
+                    >
+                      Awaiting ({unassignedStudents})
+                    </Link>
+                  ) : (
+                    <Link
+                      to="/hope-school-rep/students?status=Placed"
+                      className="text-xs font-semibold text-emerald-700 transition-colors hover:underline"
+                    >
+                      Placed ({assignedStudents})
+                    </Link>
+                  )}
+                </div>
+              </div>
+
+              {/* Action 3: Explore Programs */}
+              <div className="group flex flex-col justify-between rounded-xl border border-line bg-white p-6 shadow-sm transition-all hover:border-brand-200 hover:shadow-md">
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100">
+                      <BookOpen size={24} />
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                      Curriculum
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-ink">Explore Academic Programs</h3>
+                  <p className="mt-1.5 text-xs text-ink-muted leading-relaxed">
+                    Browse all available English programs, course structures, and inspect student counts across different cohorts.
+                  </p>
+                </div>
+                <div className="mt-5 flex items-center justify-between border-t border-line/80 pt-4">
+                  <Link
+                    to="/hope-school-rep/programs"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-800"
+                  >
+                    Browse Catalog
+                    <ArrowRight size={13} />
+                  </Link>
+                  <span className="text-xs font-medium text-ink-muted">
+                    {totalClasses} cohort{totalClasses !== 1 ? "s" : ""}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+

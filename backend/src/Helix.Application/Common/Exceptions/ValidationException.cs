@@ -19,4 +19,9 @@ public class ValidationException : Exception
                 failureGroup => failureGroup.Key,
                 failureGroup => failureGroup.ToArray());
     }
+
+    public ValidationException(string propertyName, string errorMessage)
+        : this(new[] { new ValidationFailure(propertyName, errorMessage) })
+    {
+    }
 }

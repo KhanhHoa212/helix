@@ -38,9 +38,8 @@ backend/
 │   │   ├── Repositories/         # BaseRepository<T>
 │   │   └── Services/             # DateTimeService...
 │   │
-│   ├── Helix.Shared/             # Cross-Cutting Concerns
-│   │   ├── Constants/            # Roles.cs, Policies.cs
-│   │   └── Result/               # Result<T> pattern
+│   ├── Helix.Shared/             # Cross-Cutting Concerns (technical only, no business logic)
+│   │   └── Constants/            # Roles.cs, Policies.cs
 │   │
 │   └── Helix.API/                # Presentation Layer (ASP.NET Core Web API)
 │       ├── Controllers/          # BaseApiController, AuthController, ClassesController...
@@ -220,7 +219,7 @@ Hệ thống đã hoàn tất cơ chế **Custom Auth** an toàn, Backend sử d
 
 ## 10. Error Handling & Response Format
 
-Toàn bộ exceptions được chặn và chuẩn hóa qua [ExceptionHandlingMiddleware.cs](file:///c:/Users/nguye/OneDrive/M%C3%A1y%20t%C3%ADnh/KhanhHoa/helix/backend/src/Helix.API/Middlewares/ExceptionHandlingMiddleware.cs):
+Toàn bộ exceptions được chặn và chuẩn hóa qua [ExceptionHandlingMiddleware.cs]
 
 | Exception | HTTP Status Code | Ý nghĩa |
 |---|---|---|

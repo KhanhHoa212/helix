@@ -8,6 +8,7 @@
 # ────────────────────────────────────────────────────────────
 
 ## Build results
+/.tmp/
 [Dd]ebug/
 [Rr]elease/
 x64/
@@ -56,9 +57,6 @@ project.lock.json
 project.fragment.lock.json
 artifacts/
 ScaffoldingReadMe.txt
-
-## Entity Framework Migrations
-**/Migrations/*.Designer.cs
 
 ## ASP.NET
 **/wwwroot/lib/
@@ -110,6 +108,9 @@ vite.config.ts.timestamp-*
 ## Testing
 coverage/
 *.lcov
+.venv/
+__pycache__/
+.ocr-models/
 
 # ────────────────────────────────────────────────────────────
 # IDEs & Editors

@@ -1,10 +1,49 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import App from '@/app/App'
-import './index.css'
+import { GoogleOAuthProvider } from "@react-oauth/google";
+import { StrictMode, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  createBrowserRouter,
+  RouterProvider,
+  ScrollRestoration,
+} from "react-router-dom";
+import { Toaster } from "sonner";
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-)
+import App from "@/app/App";
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/inter/700.css";
+import "@/index.css";
+
+function GoogleProvider({ children }: { children: ReactNode }) {
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  return clientId ? (
+    <GoogleOAuthProvider clientId={clientId}>{children}</GoogleOAuthProvider>
+  ) : (
+    children
+  );
+}
+
+const rootElement = document.getElementById("root");
+if (!rootElement) throw new Error("Application root element was not found.");
+
+const router = createBrowserRouter([
+  {
+    path: "*",
+    element: (
+      <>
+        <ScrollRestoration />
+        <App />
+        <Toaster position="top-right" richColors closeButton duration={5_000} />
+      </>
+    ),
+  },
+]);
+
+createRoot(rootElement).render(
+  <GoogleProvider>
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>
+  </GoogleProvider>,
+);

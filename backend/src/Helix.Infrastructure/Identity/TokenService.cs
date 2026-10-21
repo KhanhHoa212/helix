@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Helix.Application.Contracts.Identity;
+using Helix.Shared.Constants;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
@@ -19,11 +20,23 @@ public class TokenService : ITokenService
 
     public string GenerateAccessToken(long userId, string email, string role)
     {
+        var canonicalRole = role.ToLowerInvariant() switch
+        {
+            "coordinator" => Roles.Coordinator,
+            "admin" => Roles.Admin,
+            "mentor" => Roles.Mentor,
+            "student" => Roles.Student,
+            "hope_school_representative" or "hopeschoolrepresentative" => Roles.HopeSchoolRepresentative,
+            _ => role
+        };
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, userId.ToString()),
             new(ClaimTypes.Email, email),
-            new(ClaimTypes.Role, role),
+            new(ClaimTypes.Role, canonicalRole),
+            new(ClaimTypes.Role, canonicalRole.ToLowerInvariant()),
+            new("role", canonicalRole),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 
@@ -49,6 +62,12 @@ public class TokenService : ITokenService
         using var rng = RandomNumberGenerator.Create();
         rng.GetBytes(randomNumber);
         return Convert.ToBase64String(randomNumber);
+    }
+
+    public string HashRefreshToken(string refreshToken)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken ?? string.Empty));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 
     public (long UserId, string Email)? ValidateToken(string token)

@@ -25,6 +25,42 @@ public class User : BaseEntity
 
     public string? AvatarUrl { get; set; }
 
+    /// <summary>
+    /// Single-use token sent via email for account activation (set-password flow).
+    /// Null after activation is complete or if the account was created with a password.
+    /// BR-03: activation links are single-use; expires after <see cref="ActivationTokenExpiresAt"/>.
+    /// </summary>
+    public string? ActivationToken { get; set; }
+
+    /// <summary>
+    /// UTC expiry for the activation token. BR-03: default 72 hours from creation.
+    /// </summary>
+    public DateTimeOffset? ActivationTokenExpiresAt { get; set; }
+
+    /// <summary>
+    /// Consecutive failed login attempts. BR-01: 5 failed attempts lock the account.
+    /// Reset to 0 on successful login or administrative unlock.
+    /// </summary>
+    public int FailedLoginAttempts { get; set; } = 0;
+
+    /// <summary>
+    /// UTC timestamp until which the account is locked out from logging in.
+    /// BR-01: Locked for 30 minutes after 5 consecutive failed attempts.
+    /// Null if the account is not currently locked.
+    /// </summary>
+    public DateTimeOffset? LockoutEnd { get; set; }
+
+    /// <summary>
+    /// Single-use token sent via email for password reset (BR-02).
+    /// Null when no password reset request is active or after consumption.
+    /// </summary>
+    public string? PasswordResetToken { get; set; }
+
+    /// <summary>
+    /// UTC expiry for the password reset token. BR-02: 15 minutes from creation.
+    /// </summary>
+    public DateTimeOffset? PasswordResetTokenExpiresAt { get; set; }
+
     // Navigation properties
     public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 
@@ -35,4 +71,6 @@ public class User : BaseEntity
     public virtual ICollection<Submission> Submissions { get; set; } = new List<Submission>();
 
     public virtual ICollection<Notification> Notifications { get; set; } = new List<Notification>();
+
+    public virtual LearningProfile? LearningProfile { get; set; }
 }

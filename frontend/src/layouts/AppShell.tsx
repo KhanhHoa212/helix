@@ -1003,8 +1003,11 @@ export default function AppShell({
                     <button
                       className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                       onClick={async () => {
-                        await logout();
-                        navigate("/login", { replace: true });
+                        try {
+                          await logout();
+                        } finally {
+                          navigate("/login", { replace: true });
+                        }
                       }}
                     >
                       <LogOut size={15} className="text-rose-500" />

@@ -23,7 +23,27 @@ public class ExceptionHandlingMiddleware
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "An unhandled exception occurred.");
+            // Client went away (cancelled download, closed tab): nothing to
+            // write back to, and logging it as an error would be pure noise.
+            if (context.RequestAborted.IsCancellationRequested)
+            {
+                _logger.LogDebug("Request aborted by client: {Path}", context.Request.Path);
+                return;
+            }
+
+            if (ex is ValidationException or NotFoundException or UnauthorizedAccessException
+                or ForbiddenAccessException or ConflictException)
+            {
+                _logger.LogWarning(
+                    "Request rejected by {ExceptionType}: {Message}",
+                    ex.GetType().Name,
+                    ex.Message);
+            }
+            else
+            {
+                _logger.LogError(ex, "An unexpected exception occurred.");
+            }
+
             await HandleExceptionAsync(context, ex);
         }
     }

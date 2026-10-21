@@ -13,9 +13,10 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
         {
             table.HasCheckConstraint("ck_assignments_status", "status IN ('draft', 'published', 'past_due', 'closed')");
             table.HasCheckConstraint("ck_assignments_max_score", "max_score >= 0");
-            table.HasCheckConstraint("ck_assignments_late_penalty", "late_penalty_percent BETWEEN 0 AND 100");
-            table.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count >= 0");
-            table.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files >= 1");
+            table.HasCheckConstraint("ck_assignments_late_penalty", "allow_late_submission = FALSE AND late_penalty_percent = 0");
+            table.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count BETWEEN 0 AND 2");
+            table.HasCheckConstraint("ck_assignments_resubmission_policy", "allow_resubmission = TRUE OR max_resubmission_count = 0");
+            table.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files BETWEEN 1 AND 5");
         });
 
         builder.HasKey(a => a.Id);
@@ -24,6 +25,7 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
             .UseIdentityAlwaysColumn();
 
         builder.Property(a => a.ClassId).HasColumnName("class_id").IsRequired();
+        builder.Property(a => a.SessionId).HasColumnName("session_id").IsRequired(false);
         builder.Property(a => a.Title).HasColumnName("title").IsRequired().HasMaxLength(255);
         builder.Property(a => a.Instructions).HasColumnName("instructions");
         builder.Property(a => a.SkillAreaId).HasColumnName("skill_area_id").IsRequired();
@@ -52,15 +54,34 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
         builder.Property(a => a.MaxResubmissionCount).HasColumnName("max_resubmission_count").HasDefaultValue((short)0);
         builder.Property(a => a.MaxSubmissionFiles).HasColumnName("max_submission_files").HasDefaultValue((short)1);
         builder.Property(a => a.CreatedBy).HasColumnName("created_by").IsRequired();
+        builder.Property(a => a.IdempotencyKey)
+            .HasColumnName("idempotency_key")
+            .HasMaxLength(128);
         builder.Property(a => a.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
-        builder.Property(a => a.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+        builder.Property(a => a.UpdatedAt)
+            .HasColumnName("updated_at")
+            .HasDefaultValueSql("CURRENT_TIMESTAMP")
+            // The existing BEFORE UPDATE trigger owns the persisted version.
+            // RETURNING must refresh the token before a handler returns its DTO.
+            .ValueGeneratedOnAddOrUpdate()
+            .IsConcurrencyToken();
 
         builder.HasIndex(a => new { a.ClassId, a.Status }).HasDatabaseName("idx_assignments_class_status");
+        builder.HasIndex(a => new { a.ClassId, a.SessionId }).HasDatabaseName("idx_assignments_class_session");
+        builder.HasIndex(a => new { a.ClassId, a.IdempotencyKey })
+            .HasDatabaseName("idx_assignments_class_idempotency")
+            .IsUnique()
+            .HasFilter("idempotency_key IS NOT NULL");
         builder.HasIndex(a => a.Deadline).HasDatabaseName("idx_assignments_deadline");
 
         builder.HasOne(a => a.Class)
             .WithMany(c => c.Assignments)
             .HasForeignKey(a => a.ClassId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(a => a.Session)
+            .WithMany(s => s.Assignments)
+            .HasForeignKey(a => a.SessionId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(a => a.SkillArea)

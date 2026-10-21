@@ -63,6 +63,28 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .HasColumnName("avatar_url")
             .HasMaxLength(500);
 
+        builder.Property(u => u.ActivationToken)
+            .HasColumnName("activation_token")
+            .HasMaxLength(128);
+
+        builder.Property(u => u.ActivationTokenExpiresAt)
+            .HasColumnName("activation_token_expires_at");
+
+        builder.Property(u => u.FailedLoginAttempts)
+            .HasColumnName("failed_login_attempts")
+            .IsRequired()
+            .HasDefaultValue(0);
+
+        builder.Property(u => u.LockoutEnd)
+            .HasColumnName("lockout_end");
+
+        builder.Property(u => u.PasswordResetToken)
+            .HasColumnName("password_reset_token")
+            .HasMaxLength(128);
+
+        builder.Property(u => u.PasswordResetTokenExpiresAt)
+            .HasColumnName("password_reset_token_expires_at");
+
         builder.Property(u => u.CreatedAt)
             .HasColumnName("created_at")
             .HasDefaultValueSql("CURRENT_TIMESTAMP");
@@ -73,9 +95,21 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         // Indexes
         builder.HasIndex(u => u.Email).IsUnique().HasDatabaseName("uq_users_email");
+        // NOTE: login/import/forgot lookups compare lower(email), which bypasses the
+        // btree above. The functional index idx_users_email_lower is created via raw
+        // SQL in migration AddUsersEmailLowerIndex (expression indexes cannot be
+        // expressed in the EF model, so it intentionally stays out of the snapshot).
         builder.HasIndex(u => u.GoogleId).IsUnique().HasDatabaseName("uq_users_google_id");
         builder.HasIndex(u => new { u.Role, u.Status }).HasDatabaseName("idx_users_role_status");
         builder.HasIndex(u => u.FullName).HasDatabaseName("idx_users_name");
+        builder.HasIndex(u => u.ActivationToken)
+            .IsUnique()
+            .HasDatabaseName("uq_users_activation_token")
+            .HasFilter("activation_token IS NOT NULL");
+        builder.HasIndex(u => u.PasswordResetToken)
+            .IsUnique()
+            .HasDatabaseName("uq_users_password_reset_token")
+            .HasFilter("password_reset_token IS NOT NULL");
     }
 
     private static string ConvertEnumToSnakeCase<TEnum>(TEnum value) where TEnum : struct, Enum

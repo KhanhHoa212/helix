@@ -1,0 +1,1599 @@
+import { useRef, useState, type PointerEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Eye,
+  Plus,
+  Save,
+  Upload,
+  Trash2,
+  FileDown,
+  Send,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  Tv,
+  RotateCcw,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button, Field, Modal, UploadZone } from "@/components/ui";
+import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
+import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
+import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import AnswerQuestion from "@/components/common/AnswerQuestion";
+import { matchesExerciseAnswer } from "@/components/common/exerciseAnswerFeedback";
+import SourceCropPreview from "@/components/common/SourceCropPreview";
+import ExerciseText from "@/components/common/ExerciseText";
+import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import {
+  cropRegion,
+  editQuestion,
+  nextChoiceOptionId,
+} from "@/features/exercises/model";
+import type {
+  ExerciseDraft,
+  ExerciseQuestion,
+  ExerciseReview,
+  QuestionKind,
+} from "@/features/exercises/types";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { cn } from "@/shared/utils/cn";
+
+const control =
+  "min-w-0 w-full max-w-full rounded-lg border border-line bg-surface p-2.5 text-sm";
+const kinds: { value: QuestionKind; label: string }[] = [
+  { value: "SingleChoice", label: "Single choice (1 correct answer)" },
+  { value: "MultipleChoice", label: "Multiple choice (Multiple answers)" },
+  { value: "TrueFalse", label: "True / False" },
+  { value: "ShortAnswer", label: "Short answer" },
+  { value: "Essay", label: "Essay" },
+  { value: "FillBlank", label: "Fill in the blanks" },
+];
+
+export default function ExerciseEditorPage() {
+  const { assignmentId } = useParams();
+  const [searchParams] = useSearchParams();
+  const id = Number(assignmentId);
+  const initialPractice =
+    searchParams.get("mode") === "practice" ||
+    searchParams.get("practice") === "true";
+  const cache = useQueryClient();
+  const query = useQuery({
+    queryKey: ["exercise-review", id],
+    queryFn: ({ signal }) => exercisesApi.review(id, signal),
+    refetchInterval: (q) =>
+      ["queued", "processing"].includes(q.state.data?.status ?? "")
+        ? 1500
+        : false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [replacement, setReplacement] = useState<File | null>(null);
+  async function upload(file?: File, expectedUpdatedAt?: string) {
+    if (!file || busy) return;
+    if (
+      !/\.(pdf|docx|doc)$/i.test(file.name) ||
+      file.size > 50 * 1024 * 1024 ||
+      file.size === 0
+    ) {
+      toast.error("Choose a nonempty PDF or Word file, up to 50 MiB.");
+      return;
+    }
+    if (/\.pdf$/i.test(file.name) && !query.data?.configured) {
+      toast.error(
+        "PDF conversion is unavailable. You can still import Word files.",
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      await exercisesApi.import(id, file, setProgress, expectedUpdatedAt);
+      await query.refetch();
+      setReplacement(null);
+      toast.success("File received. Conversion is running in the background.");
+    } catch (error) {
+      toast.error(normalizeApiError(error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (query.isPending) return <LoadingState label="Loading exercise editor…" />;
+  if (!query.data)
+    return (
+      <ErrorState
+        error={normalizeApiError(query.error)}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  const data = query.data;
+  return (
+    <div className="space-y-6">
+      <ConfirmDialog
+        open={replacement !== null}
+        title="Replace exercise file?"
+        description="The current questions and answer key will be replaced after the new file uploads. This cannot be undone."
+        confirmLabel="Replace file"
+        cancelLabel="Keep current file"
+        helpText=""
+        busy={busy}
+        onCancel={() => setReplacement(null)}
+        onConfirm={() =>
+          void upload(replacement ?? undefined, data.updatedAt ?? undefined)
+        }
+      />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-line">
+        <div className="space-y-1">
+          <Link
+            to="/mentor/assignments"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:text-brand-800 transition-colors"
+          >
+            <ArrowLeft size={14} /> Back to Assignments
+          </Link>
+          <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight break-words">
+            {data.title}
+          </h1>
+        </div>
+      </div>
+      {query.error && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-4">
+          Unable to refresh status. Your edits have been preserved.
+        </p>
+      )}
+      {!data.configured && data.status === "none" && (
+        <p
+          role="alert"
+          className="rounded-xl border border-amber-300 bg-amber-50 p-4"
+        >
+          Word import is available. PDF conversion is currently unavailable.
+        </p>
+      )}
+      {data.status === "none" && (
+        <div className="space-y-4 max-w-2xl mx-auto">
+          <UploadZone
+            title="Drop your exercise file here"
+            description="Or choose a Word (.docx) or PDF file from your device"
+            accept=".pdf,.docx,.doc"
+            maxSizeMb={50}
+            disabled={busy || data.assignmentStatus !== "Draft"}
+            onChange={(file) => {
+              if (file) void upload(file);
+            }}
+          />
+
+          {busy && (
+            <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-4 space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-brand-900">
+                <span>Uploading and extracting questions…</span>
+                <span>{progress}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-brand-100">
+                <div
+                  className="h-full bg-brand-600 transition-all duration-300"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1 text-xs text-ink-muted">
+            <a
+              href="/templates/helix-exercise-template.docx"
+              download
+              className="inline-flex items-center gap-1.5 font-bold text-brand-700 hover:text-brand-800 underline"
+            >
+              <FileDown className="h-4 w-4 shrink-0" />
+              <span>Download sample Word template (.docx)</span>
+            </a>
+
+            <span className="text-[11px] text-ink-subtle">
+              Automatic question & answer key extraction
+            </span>
+          </div>
+
+          <details className="rounded-xl border border-line bg-surface-muted/60 p-3.5 text-xs text-ink-muted">
+            <summary className="cursor-pointer font-bold text-ink hover:text-brand-700">
+              Supported file formats & guidelines
+            </summary>
+            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+              Word documents (.docx) formatted with standard question numbers
+              (e.g. 1., 2.) and choices (A., B., C., D.) will be automatically
+              parsed into interactive questions and answer keys. PDF conversion
+              requires OCR.
+            </p>
+          </details>
+        </div>
+      )}
+      {["queued", "processing"].includes(data.status) && (
+        <div className="rounded-2xl border border-brand-200 bg-white p-12 text-center shadow-sm space-y-4 max-w-xl mx-auto my-6">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 shadow-2xs">
+            <Loader2 className="h-7 w-7 animate-spin" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-ink">
+              {data.status === "queued"
+                ? "Queued for question generation..."
+                : "Extracting questions in background..."}
+            </h3>
+            <p className="text-xs text-ink-muted leading-relaxed max-w-md mx-auto">
+              Helix is parsing the document, extracting multiple-choice options,
+              passages, and answer keys. The question review screen will appear
+              automatically in a moment.
+            </p>
+          </div>
+        </div>
+      )}
+      {data.status === "failed" && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-6">
+          <p role="alert">{data.failure}</p>
+          <Button
+            disabled={
+              busy ||
+              (!data.configured && !/\.docx?$/i.test(data.sourceName ?? ""))
+            }
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await exercisesApi.retry(id, data.updatedAt!);
+                await query.refetch();
+              } catch (error) {
+                toast.error(normalizeApiError(error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Retry conversion
+          </Button>
+          {data.assignmentStatus === "Draft" && (
+            <label className="ml-3 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-700">
+              <Upload size={16} /> Choose another Word/PDF file
+              <input
+                type="file"
+                className="sr-only"
+                accept=".pdf,.docx,.doc"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) setReplacement(file);
+                }}
+              />
+            </label>
+          )}
+        </div>
+      )}
+      {["review", "approved"].includes(data.status) && (
+        <Editor
+          key={id}
+          data={data}
+          initialPractice={initialPractice}
+          onReplace={setReplacement}
+          onSaved={async () => {
+            const result = await query.refetch({ throwOnError: true });
+            await cache.invalidateQueries({ queryKey: ["assignments"] });
+            return result.data!;
+          }}
+        />
+      )}
+    </div>
+  );
+}
+function Editor({
+  data,
+  initialPractice = false,
+  onReplace,
+  onSaved,
+}: {
+  data: ExerciseReview;
+  initialPractice?: boolean;
+  onReplace: (file: File) => void;
+  onSaved: () => Promise<ExerciseReview>;
+}) {
+  const [draft, setDraft] = useState<ExerciseDraft>(data.draft);
+  const [baseVersion, setBaseVersion] = useState(data.updatedAt);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [selected, setSelected] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [preview, setPreview] = useState(initialPractice);
+  const [practiceMode, setPracticeMode] = useState(initialPractice);
+  const [showSource, setShowSource] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
+  const [confirmPublish, setConfirmPublish] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const [unpublishing, setUnpublishing] = useState(false);
+  const [message, setMessage] = useState("");
+  const [syncError, setSyncError] = useState(false);
+  const [previewValues, setPreviewValues] = useState<Record<string, string>>(
+    {},
+  );
+  const [revealedQuestions, setRevealedQuestions] = useState<
+    Record<string, boolean>
+  >({});
+  const drag = useRef<[number, number] | null>(null);
+
+  const hasSubmissions = Boolean(data.hasSubmissions);
+  const isPublished = data.assignmentStatus === "Published";
+  const readOnly = data.assignmentStatus !== "Draft" || hasSubmissions;
+
+  const manualWordLayout = ["docx-manual", "doc-manual"].includes(
+    data.pages[0]?.method ?? "",
+  );
+  const needsManualQuestions =
+    /\.docx?$/i.test(data.sourceName ?? "") &&
+    (manualWordLayout || draft.questions.length === 0);
+  const question = draft.questions[selected];
+  const page = data.pages.find((p) => p.number === pageNumber);
+  const navigation = useUnsavedChanges(dirty || busy);
+  function change(next: ExerciseDraft) {
+    setDraft(next);
+    setDirty(true);
+    if (!syncError) {
+      setMessage("");
+    }
+  }
+  function update(changes: Partial<ExerciseQuestion>) {
+    change({
+      ...draft,
+      questions: draft.questions.map((q, i) =>
+        i === selected ? editQuestion(q, changes) : q,
+      ),
+    });
+  }
+  function add() {
+    const next: ExerciseQuestion = {
+      id: crypto.randomUUID(),
+      kind: manualWordLayout ? "Essay" : "SingleChoice",
+      prompt: "",
+      context: "",
+      options: manualWordLayout
+        ? []
+        : [
+            { id: "A", text: "" },
+            { id: "B", text: "" },
+            { id: "C", text: "" },
+            { id: "D", text: "" },
+          ],
+      acceptedAnswers: [],
+      points: 1,
+      sourcePage: pageNumber,
+      reviewed: false,
+      image: null,
+      explanation: null,
+    };
+    change({ ...draft, questions: [...draft.questions, next] });
+    setSelected(draft.questions.length);
+  }
+  async function save() {
+    if (busy || readOnly || syncError) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await exercisesApi.save(data.assignmentId, baseVersion!, draft, false);
+      setDirty(false);
+    } catch (error) {
+      const normalized = normalizeApiError(error);
+      setMessage(
+        [
+          ...new Set(
+            [
+              normalized.message,
+              ...Object.values(normalized.fieldErrors).flat(),
+            ]
+              .flatMap((text) => text.split(/\r?\n/))
+              .map((text) => text.trim())
+              .filter(Boolean),
+          ),
+        ].join("\n"),
+      );
+      setBusy(false);
+      return;
+    }
+
+    try {
+      const refreshed = await onSaved();
+      setBaseVersion(refreshed.updatedAt);
+      setDraft(refreshed.draft);
+      setSyncError(false);
+      toast.success("Draft saved successfully.");
+    } catch {
+      setSyncError(true);
+      setMessage(
+        "Questions saved to server, but refreshing the latest status failed. Your current questions are preserved. Click 'Reload saved version' to sync before making further edits.",
+      );
+      toast.warning(
+        "Questions saved to server, but refreshing status failed. Please reload to sync.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePublish() {
+    if (busy || publishing) return;
+    if (draft.questions.length === 0) {
+      toast.error("Please add at least one question before publishing.");
+      return;
+    }
+
+    setPublishing(true);
+    setBusy(true);
+    setMessage("");
+
+    try {
+      let currentAssignmentVersion = data.assignmentUpdatedAt;
+      if (dirty) {
+        await exercisesApi.save(data.assignmentId, baseVersion!, draft, false);
+        setDirty(false);
+        const refreshed = await onSaved();
+        setBaseVersion(refreshed.updatedAt);
+        setDraft(refreshed.draft);
+        currentAssignmentVersion = refreshed.assignmentUpdatedAt;
+      }
+
+      if (!currentAssignmentVersion) {
+        const refreshed = await onSaved();
+        currentAssignmentVersion = refreshed.assignmentUpdatedAt;
+      }
+
+      await assignmentsApi.open(data.assignmentId, currentAssignmentVersion!);
+      const refreshed = await onSaved();
+      setBaseVersion(refreshed.updatedAt);
+      setDraft(refreshed.draft);
+      setConfirmPublish(false);
+      toast.success(
+        "Assignment published to class! Students can now access this exercise.",
+      );
+    } catch (error) {
+      const normalized = normalizeApiError(error);
+      const errorMsg = [
+        ...new Set(
+          [normalized.message, ...Object.values(normalized.fieldErrors).flat()]
+            .flatMap((text) => text.split(/\r?\n/))
+            .map((text) => text.trim())
+            .filter(Boolean),
+        ),
+      ].join("\n");
+      setMessage(errorMsg);
+      toast.error(normalized.message || "Failed to publish assignment.");
+    } finally {
+      setPublishing(false);
+      setBusy(false);
+    }
+  }
+
+  async function handleUnpublish() {
+    if (busy || unpublishing || hasSubmissions) return;
+    setUnpublishing(true);
+    setBusy(true);
+    try {
+      let currentAssignmentVersion = data.assignmentUpdatedAt;
+      if (!currentAssignmentVersion) {
+        const refreshed = await onSaved();
+        currentAssignmentVersion = refreshed.assignmentUpdatedAt;
+      }
+      await assignmentsApi.unpublish(
+        data.assignmentId,
+        currentAssignmentVersion!,
+      );
+      const refreshed = await onSaved();
+      setBaseVersion(refreshed.updatedAt);
+      setDraft(refreshed.draft);
+      setConfirmUnpublish(false);
+      toast.success(
+        "Assignment reverted to Draft. You can now revise questions freely.",
+      );
+    } catch (error) {
+      toast.error(normalizeApiError(error).message);
+    } finally {
+      setUnpublishing(false);
+      setBusy(false);
+    }
+  }
+
+  async function reloadDraft() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const refreshed = await onSaved();
+      setDraft(refreshed.draft);
+      setBaseVersion(refreshed.updatedAt);
+      setSelected(0);
+      setDirty(false);
+      setSyncError(false);
+      setMessage("");
+      setConfirmReload(false);
+      toast.success("Editor synchronized with latest saved version.");
+    } catch (error) {
+      setMessage(normalizeApiError(error).message);
+      setConfirmReload(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function point(event: PointerEvent<HTMLDivElement>): [number, number] {
+    const r = event.currentTarget.getBoundingClientRect();
+    return [
+      (event.clientX - r.left) / r.width,
+      (event.clientY - r.top) / r.height,
+    ];
+  }
+  function endCrop(event: PointerEvent<HTMLDivElement>) {
+    if (!drag.current || !question || readOnly || busy) return;
+    const region = cropRegion(pageNumber, drag.current, point(event));
+    drag.current = null;
+    if (region) update({ image: region });
+  }
+  const imageRegion =
+    question?.image?.page === pageNumber ? question.image : null;
+
+  return (
+    <div className="space-y-4">
+      <ConfirmDialog
+        open={confirmReload}
+        title="Reload saved version?"
+        description="Unsaved edits will be replaced by the latest saved version."
+        confirmLabel="Discard edits and reload"
+        cancelLabel="Keep editing"
+        helpText=""
+        busy={busy}
+        onCancel={() => setConfirmReload(false)}
+        onConfirm={() => void reloadDraft()}
+      />
+      <Modal
+        open={confirmPublish}
+        title="Publish assignment to class?"
+        description="Students in the assigned class will be able to view and complete this exercise immediately. Ensure all questions and answers are correct before publishing."
+        onClose={
+          publishing || busy ? undefined : () => setConfirmPublish(false)
+        }
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              disabled={publishing || busy}
+              onClick={() => setConfirmPublish(false)}
+            >
+              Keep reviewing
+            </Button>
+            <button
+              type="button"
+              disabled={publishing || busy}
+              onClick={() => void handlePublish()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>{publishing ? "Publishing…" : "Publish to Class"}</span>
+            </button>
+          </div>
+        }
+      >
+        <p className="text-xs text-ink-muted">
+          Once published, the exercise questions and answer keys will be locked
+          for grading integrity once student submissions begin.
+        </p>
+      </Modal>
+      <Modal
+        open={confirmUnpublish}
+        title="Revert assignment to draft?"
+        description="Students will no longer be able to see or take this assignment until you publish it again. Any unsaved edits will be preserved."
+        onClose={
+          unpublishing || busy ? undefined : () => setConfirmUnpublish(false)
+        }
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              disabled={unpublishing || busy}
+              onClick={() => setConfirmUnpublish(false)}
+            >
+              Cancel
+            </Button>
+            <button
+              type="button"
+              disabled={unpublishing || busy}
+              onClick={() => void handleUnpublish()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 active:bg-amber-800 rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+            >
+              <span>{unpublishing ? "Reverting…" : "Revert to Draft"}</span>
+            </button>
+          </div>
+        }
+      >
+        <p className="text-xs text-ink-muted">
+          Since no students have submitted yet, you can safely unpublish and
+          edit the question set.
+        </p>
+      </Modal>
+      <ConfirmDialog
+        open={navigation.state === "blocked"}
+        title="Leave the editor?"
+        description="Unsaved changes will be lost."
+        confirmLabel="Leave page"
+        cancelLabel="Stay"
+        helpText=""
+        busy={busy}
+        onCancel={() => navigation.state === "blocked" && navigation.reset()}
+        onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
+      />
+
+      {/* Sticky Action Header Toolbar */}
+      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white/95 backdrop-blur-md p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <strong className="text-base text-ink">
+                {draft.questions.length}{" "}
+                {draft.questions.length === 1 ? "question" : "questions"}
+              </strong>
+              <span className="text-xs text-ink-muted">
+                • Max score: {data.maxScore} pts
+              </span>
+            </div>
+            <p className="text-xs mt-0.5">
+              {isPublished ? (
+                hasSubmissions ? (
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{" "}
+                    Published to class · Locked (
+                    {data.hasSubmissions ? "Submissions recorded" : ""})
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{" "}
+                    Published to class · Revert to draft to edit
+                  </span>
+                )
+              ) : readOnly ? (
+                <span className="font-medium text-ink-muted">
+                  {data.assignmentStatus} · Read-only
+                </span>
+              ) : dirty ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                  <Clock className="h-3.5 w-3.5 text-amber-600" /> Unsaved edits
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-medium text-ink-muted bg-surface-muted px-2 py-0.5 rounded-full border border-line">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{" "}
+                  Saved draft · Ready to publish
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Practice Mode Button */}
+          <button
+            type="button"
+            onClick={() => {
+              if (preview && practiceMode) {
+                setPreview(false);
+                setPracticeMode(false);
+              } else {
+                setPreview(true);
+                setPracticeMode(true);
+              }
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer shadow-2xs",
+              preview && practiceMode
+                ? "bg-brand-700 text-white border border-brand-700 hover:bg-brand-800"
+                : "text-brand-800 bg-brand-50 hover:bg-brand-100 border border-brand-200",
+            )}
+            title="Practice together in class with instant feedback"
+          >
+            <Tv className="h-3.5 w-3.5" />
+            <span>
+              {preview && practiceMode ? "Practice mode" : "Practice mode"}
+            </span>
+          </button>
+
+          {!readOnly && !preview && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-xs font-bold text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors">
+              <Upload size={14} /> Replace Word/PDF
+              <input
+                type="file"
+                className="sr-only"
+                accept=".pdf,.docx,.doc"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) onReplace(file);
+                }}
+              />
+            </label>
+          )}
+          <Button
+            variant={preview && !practiceMode ? "primary" : "secondary"}
+            size="sm"
+            icon={Eye}
+            onClick={() => {
+              if (preview && !practiceMode) {
+                setPreview(false);
+              } else {
+                setPreview(true);
+                setPracticeMode(false);
+              }
+            }}
+          >
+            {preview ? "Back to editor" : "Preview"}
+          </Button>
+          {!readOnly && (
+            <Button
+              icon={Save}
+              variant="secondary"
+              size="sm"
+              disabled={busy || syncError}
+              onClick={() => void save()}
+            >
+              {isPublished ? "Save changes" : "Save draft"}
+            </Button>
+          )}
+          {data.assignmentStatus === "Draft" ? (
+            <button
+              type="button"
+              disabled={busy || syncError || draft.questions.length === 0}
+              onClick={() => setConfirmPublish(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>Publish to Class</span>
+            </button>
+          ) : (
+            isPublished &&
+            !hasSubmissions && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmUnpublish(true)}
+                className="text-xs text-amber-800 hover:bg-amber-50 hover:text-amber-900 font-bold"
+                title="Revert to draft before revising the question set"
+              >
+                Revert to Draft
+              </Button>
+            )
+          )}
+        </div>
+      </div>
+      {syncError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <div>
+            <strong>Saved to server, but status refresh failed.</strong>
+            <p className="mt-0.5">
+              Your edits were stored on the server. Please reload before saving
+              again to ensure you have the latest version.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              dirty ? setConfirmReload(true) : void reloadDraft()
+            }
+            disabled={busy}
+          >
+            Reload to sync
+          </Button>
+        </div>
+      )}
+      {needsManualQuestions && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <strong>
+            {draft.questions.length === 0
+              ? "No questions were recognized from this Word file."
+              : "This Word layout needs manual comparison."}
+          </strong>{" "}
+          Use the original to add and check every question before publishing.
+          {data.sourceUrl && (
+            <a
+              href={data.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-2 font-semibold underline underline-offset-2"
+            >
+              Download original
+            </a>
+          )}
+        </div>
+      )}
+      {message && (
+        <p
+          role="alert"
+          className="whitespace-pre-wrap rounded-xl bg-red-50 p-4 text-sm text-red-800"
+        >
+          {message}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        {!preview && (
+          <Button
+            variant="ghost"
+            aria-expanded={showSource}
+            aria-controls="exercise-source"
+            onClick={() => setShowSource(!showSource)}
+          >
+            {showSource ? "Hide source" : "Compare with source"}
+          </Button>
+        )}
+        {data.updatedAt !== baseVersion && (
+          <p role="alert">
+            The saved version has changed. Your edits are preserved; compare
+            before reloading.
+          </p>
+        )}
+        <Button
+          variant="ghost"
+          disabled={busy}
+          onClick={() => (dirty ? setConfirmReload(true) : void reloadDraft())}
+        >
+          Reload saved version
+        </Button>
+      </div>
+      {readOnly && (
+        <p className="rounded-xl bg-brand-50 p-4">
+          This exercise is published. Questions and answer keys are read-only.
+        </p>
+      )}
+      {preview ? (
+        <div className="grid items-start gap-5 lg:grid-cols-[300px_1fr] xl:grid-cols-[320px_1fr]">
+          <aside
+            aria-label="Preview question controls"
+            className="min-w-0 space-y-3.5 rounded-xl border border-line bg-surface p-4 shadow-2xs lg:sticky lg:top-20"
+          >
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-1.5">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border",
+                    practiceMode
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                      : "bg-brand-50 text-brand-700 border-brand-200",
+                  )}
+                >
+                  {practiceMode ? (
+                    <>
+                      <Tv size={12} className="text-emerald-700" /> Practice
+                    </>
+                  ) : (
+                    <>
+                      <Eye size={12} className="text-brand-700" /> Preview
+                    </>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPracticeMode(!practiceMode)}
+                  className="text-xs text-brand-700 hover:text-brand-800 font-semibold cursor-pointer underline underline-offset-2"
+                >
+                  {practiceMode ? "Normal preview" : "Reveal answers"}
+                </button>
+              </div>
+              <h2 className="text-base font-bold pt-1 text-ink">
+                {question
+                  ? `Question ${selected + 1} / ${draft.questions.length}`
+                  : "No questions yet"}
+              </h2>
+              <p className="text-xs text-ink-muted leading-relaxed">
+                {practiceMode
+                  ? "Selecting an answer shows instant feedback for automatically graded questions."
+                  : question?.options.length
+                    ? question.kind === "MultipleChoice"
+                      ? "Choose all answers that apply"
+                      : "Choose one answer"
+                    : "Write your answer"}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={ArrowLeft}
+                disabled={selected === 0}
+                onClick={() => {
+                  setSelected(selected - 1);
+                  setPageNumber(draft.questions[selected - 1].sourcePage);
+                }}
+                className="h-8.5 text-xs font-semibold"
+              >
+                Previous
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={ArrowRight}
+                disabled={selected >= draft.questions.length - 1}
+                onClick={() => {
+                  setSelected(selected + 1);
+                  setPageNumber(draft.questions[selected + 1].sourcePage);
+                }}
+                className="h-8.5 text-xs font-semibold"
+              >
+                Next
+              </Button>
+            </div>
+
+            {/* Quick action buttons for practice mode */}
+            {practiceMode && question && (
+              <div className="flex flex-col gap-1.5 pt-1 border-t border-line/60">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreviewValues((prev) => {
+                      const next = { ...prev };
+                      delete next[question.id];
+                      return next;
+                    })
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 w-full h-8 px-3 text-xs font-semibold text-ink-muted bg-surface-muted hover:bg-surface-2 hover:text-ink border border-line rounded-lg transition-colors cursor-pointer"
+                  title="Clear this answer to try again"
+                >
+                  <RotateCcw size={13} /> Reset question {selected + 1}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRevealedQuestions((prev) => ({
+                      ...prev,
+                      [question.id]: !prev[question.id],
+                    }))
+                  }
+                  className={cn(
+                    "inline-flex items-center justify-center gap-1.5 w-full h-8 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer border",
+                    revealedQuestions[question.id]
+                      ? "text-emerald-800 bg-emerald-50 border-emerald-300"
+                      : "text-brand-700 bg-brand-50 hover:bg-brand-100 border-brand-200",
+                  )}
+                >
+                  <CheckCircle2 size={13} />
+                  <span>
+                    {revealedQuestions[question.id]
+                      ? "Answer revealed"
+                      : "Reveal this answer"}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            <p className="border-t border-line/60 pt-2.5 text-xs font-bold uppercase tracking-wider text-ink-muted">
+              Question list
+            </p>
+            <nav
+              aria-label="Preview question navigation"
+              className="grid max-h-52 grid-cols-4 gap-1.5 overflow-auto p-0.5"
+            >
+              {draft.questions.map((q, i) => {
+                const val = previewValues[q.id];
+                const isAnswered = Boolean(val && val.trim().length > 0);
+                const isCorrect = matchesExerciseAnswer(
+                  q.kind,
+                  val ?? "",
+                  q.acceptedAnswers,
+                );
+
+                let badgeClass = "border-line hover:bg-brand-50 text-ink";
+                if (i === selected) {
+                  badgeClass =
+                    "border-brand-700 bg-brand-700 text-white font-bold ring-2 ring-brand-300 ring-offset-1";
+                } else if (practiceMode && isAnswered && isCorrect !== null) {
+                  badgeClass = isCorrect
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800 font-bold"
+                    : "border-rose-300 bg-rose-50 text-rose-800 font-bold";
+                } else if (isAnswered) {
+                  badgeClass = "border-green-300 bg-green-50 text-green-800";
+                }
+
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    aria-label={`Preview question ${i + 1}`}
+                    aria-current={i === selected ? "step" : undefined}
+                    onClick={() => {
+                      setSelected(i);
+                      setPageNumber(q.sourcePage);
+                    }}
+                    className={cn(
+                      "grid h-8.5 w-full place-items-center rounded-lg border text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700 transition-colors cursor-pointer",
+                      badgeClass,
+                    )}
+                  >
+                    {i + 1}
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="border-t border-line/60 pt-3 flex flex-col gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={ArrowLeft}
+                onClick={() => {
+                  setPreview(false);
+                  setPracticeMode(false);
+                }}
+                className="h-8.5 text-xs font-semibold justify-center"
+              >
+                Back to editor
+              </Button>
+            </div>
+            <p className="text-[11px] text-ink-muted text-center leading-tight">
+              {practiceMode
+                ? "Practice mode · Instant feedback"
+                : "Preview only · Answers are not submitted."}
+            </p>
+          </aside>
+          <section
+            aria-label="Preview current question"
+            className="min-w-0 space-y-4"
+          >
+            {question ? (
+              <div key={question.id}>
+                {question.image && (
+                  <SourceCropPreview
+                    src={
+                      data.pages.find((p) => p.number === question.image!.page)
+                        ?.imageUrl ?? ""
+                    }
+                    {...question.image}
+                  />
+                )}
+                <AnswerQuestion
+                  number={selected + 1}
+                  {...question}
+                  value={previewValues[question.id] ?? ""}
+                  onChange={(value) =>
+                    setPreviewValues((v) => ({ ...v, [question.id]: value }))
+                  }
+                  multiline={question.kind === "Essay"}
+                  fillBlank={question.kind === "FillBlank"}
+                  multipleChoice={question.kind === "MultipleChoice"}
+                  practiceMode={practiceMode}
+                  acceptedAnswers={question.acceptedAnswers}
+                  explanation={question.explanation}
+                  showAnswerKey={Boolean(revealedQuestions[question.id])}
+                />
+              </div>
+            ) : (
+              <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted">
+                Return to editing to add a question.
+              </p>
+            )}
+          </section>
+        </div>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] lg:gap-8">
+          <aside
+            aria-label="Teacher question controls"
+            className="min-w-0 space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-sm lg:sticky lg:top-24 lg:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-bold">
+                {question
+                  ? `Question ${selected + 1} of ${draft.questions.length}`
+                  : "Questions"}
+              </h2>
+            </div>
+            <p className="text-sm text-ink-muted">
+              {question
+                ? kinds.find((kind) => kind.value === question.kind)?.label
+                : "Add your first question"}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={ArrowLeft}
+                disabled={selected === 0}
+                onClick={() => {
+                  setSelected(selected - 1);
+                  setPageNumber(draft.questions[selected - 1].sourcePage);
+                }}
+              >
+                Previous
+              </Button>
+              <Button
+                size="sm"
+                aria-label="Next question"
+                variant="secondary"
+                icon={ArrowRight}
+                disabled={selected >= draft.questions.length - 1}
+                onClick={() => {
+                  setSelected(selected + 1);
+                  setPageNumber(draft.questions[selected + 1].sourcePage);
+                }}
+              >
+                Next
+              </Button>
+            </div>
+            <p className="border-t border-line pt-4 text-sm font-semibold">
+              Question list
+            </p>
+            <nav
+              aria-label="Teacher question navigation"
+              className="grid max-h-64 grid-cols-4 gap-2 overflow-auto p-1"
+            >
+              {draft.questions.map((q, i) => (
+                <button
+                  type="button"
+                  key={q.id}
+                  aria-label={`Question ${i + 1}`}
+                  aria-current={i === selected ? "step" : undefined}
+                  onClick={() => {
+                    setSelected(i);
+                    setPageNumber(q.sourcePage);
+                  }}
+                  className={cn(
+                    "h-10 min-w-10 rounded-lg border px-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700",
+                    i === selected
+                      ? "border-brand-700 bg-brand-700 text-white"
+                      : "border-line",
+                  )}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </nav>
+            <Button
+              icon={Plus}
+              variant="secondary"
+              className="w-full"
+              disabled={readOnly || busy || draft.questions.length >= 200}
+              onClick={add}
+            >
+              Add question
+            </Button>
+          </aside>
+          <section
+            aria-label="Question editor"
+            className="min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-8"
+          >
+            {!question ? (
+              <p className="rounded-xl bg-surface-muted p-5 text-sm leading-6">
+                No structured questions were detected. Check the original and
+                add each question. Images remain available in the source
+                document.
+              </p>
+            ) : (
+              <fieldset
+                disabled={busy || readOnly}
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"
+              >
+                {/* Question Top Header & Settings Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-brand-50 border border-brand-200 text-xs font-bold text-brand-800">
+                      Question {selected + 1} of {draft.questions.length}
+                    </span>
+                    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                      <select
+                        aria-label="Question type"
+                        className="min-w-0 max-w-full rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink focus:border-brand-700 focus:outline-none"
+                        value={question.kind}
+                        disabled={readOnly}
+                        onChange={(e) => {
+                          const kind = e.target.value as QuestionKind;
+                          const wasChoice =
+                            question.kind === "SingleChoice" ||
+                            question.kind === "MultipleChoice";
+                          const isChoice =
+                            kind === "SingleChoice" ||
+                            kind === "MultipleChoice";
+
+                          let newOptions = question.options;
+                          let newAccepted = question.acceptedAnswers;
+
+                          if (kind === "TrueFalse") {
+                            newOptions = [
+                              { id: "true", text: "True" },
+                              { id: "false", text: "False" },
+                            ];
+                            newAccepted = [];
+                          } else if (isChoice) {
+                            if (!wasChoice || question.options.length === 0) {
+                              newOptions = [
+                                { id: "A", text: "" },
+                                { id: "B", text: "" },
+                                { id: "C", text: "" },
+                                { id: "D", text: "" },
+                              ];
+                              newAccepted = [];
+                            } else if (
+                              kind === "SingleChoice" &&
+                              newAccepted.length > 1
+                            ) {
+                              newAccepted = [newAccepted[0]];
+                            }
+                          } else {
+                            newOptions = [];
+                            newAccepted = [];
+                          }
+
+                          update({
+                            kind,
+                            acceptedAnswers: newAccepted,
+                            options: newOptions,
+                          });
+                        }}
+                      >
+                        {kinds.map((k) => (
+                          <option key={k.value} value={k.value}>
+                            {k.label}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex items-center gap-1 bg-surface-muted border border-line rounded-lg px-2.5 py-1 text-xs">
+                        <span className="text-ink-muted font-medium">
+                          Points:
+                        </span>
+                        <input
+                          type="number"
+                          aria-label="Question points"
+                          min="0"
+                          max="10000"
+                          step="0.1"
+                          disabled={readOnly}
+                          className="w-12 bg-transparent text-right font-bold text-ink focus:outline-none"
+                          value={question.points}
+                          onChange={(e) =>
+                            update({ points: Number(e.target.value) })
+                          }
+                        />
+                        <span className="text-ink-muted">pts</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        change({
+                          ...draft,
+                          questions: draft.questions.filter(
+                            (_, i) => i !== selected,
+                          ),
+                        });
+                        setSelected(Math.max(0, selected - 1));
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-red-700 hover:bg-red-50 transition-colors px-2 py-1 rounded-lg"
+                      title="Delete question"
+                    >
+                      <Trash2 size={14} />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </div>
+
+                <Field label="Question prompt / stem *">
+                  <AutoGrowTextarea
+                    className={control}
+                    rows={2}
+                    maxLength={10000}
+                    placeholder="Enter the question text..."
+                    value={question.prompt}
+                    onChange={(e) => update({ prompt: e.target.value })}
+                  />
+                </Field>
+
+                <details
+                  key={`context-${question.id}`}
+                  open={Boolean(question.context)}
+                  className="rounded-xl border border-line bg-surface-muted/30 p-3"
+                >
+                  <summary className="cursor-pointer text-xs font-bold text-ink hover:text-brand-700">
+                    Passage / instructions / context (optional)
+                  </summary>
+                  <div className="mt-2.5">
+                    <AutoGrowTextarea
+                      aria-label="Passage / context / shared instructions"
+                      className={control}
+                      rows={3}
+                      maxLength={30000}
+                      placeholder="Optional reading passage or context that appears above this question..."
+                      value={question.context}
+                      onChange={(e) => update({ context: e.target.value })}
+                    />
+                  </div>
+                </details>
+
+                {question.options.length > 0 && (
+                  <div className="space-y-1 pt-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-ink">
+                        Answer options & correct key
+                      </span>
+                      <span className="text-ink-muted">
+                        {question.kind === "MultipleChoice"
+                          ? "Check all correct options (multiple allowed)"
+                          : "Select the radio button for the correct answer"}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {question.options.map((option, index) => {
+                  const isChecked =
+                    question.kind === "MultipleChoice"
+                      ? question.acceptedAnswers.includes(option.id)
+                      : question.acceptedAnswers[0] === option.id;
+
+                  return (
+                    <div
+                      key={option.id}
+                      className={cn(
+                        "flex items-center gap-3 rounded-xl border p-2.5 transition-all shadow-2xs",
+                        isChecked
+                          ? "border-emerald-300 bg-emerald-50/70"
+                          : "border-line bg-surface hover:border-brand-200",
+                      )}
+                    >
+                      <div className="flex items-center gap-2 shrink-0">
+                        {question.kind === "MultipleChoice" ? (
+                          <input
+                            aria-label={`Correct answer: option ${option.id}`}
+                            type="checkbox"
+                            className="h-4 w-4 rounded accent-emerald-600 cursor-pointer"
+                            checked={isChecked}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? [...question.acceptedAnswers, option.id]
+                                : question.acceptedAnswers.filter(
+                                    (id) => id !== option.id,
+                                  );
+                              update({ acceptedAnswers: next });
+                            }}
+                          />
+                        ) : (
+                          <input
+                            aria-label={`Correct answer: option ${option.id}`}
+                            type="radio"
+                            className="h-4 w-4 accent-emerald-600 cursor-pointer"
+                            name={`correct-option-${question.id}`}
+                            checked={isChecked}
+                            onChange={() =>
+                              update({ acceptedAnswers: [option.id] })
+                            }
+                          />
+                        )}
+                        <span
+                          className={cn(
+                            "w-6 text-center text-xs font-bold",
+                            isChecked ? "text-emerald-800" : "text-ink-muted",
+                          )}
+                        >
+                          {option.id}.
+                        </span>
+                      </div>
+
+                      <AutoGrowTextarea
+                        aria-label={`Option ${option.id} text`}
+                        className={cn(
+                          control,
+                          isChecked ? "bg-white border-emerald-200" : "",
+                        )}
+                        value={option.text}
+                        rows={1}
+                        maxLength={5000}
+                        placeholder={`Option ${option.id} text...`}
+                        onChange={(e) =>
+                          update({
+                            options: question.options.map((o, i) =>
+                              i === index ? { ...o, text: e.target.value } : o,
+                            ),
+                          })
+                        }
+                      />
+
+                      {(question.kind === "SingleChoice" ||
+                        question.kind === "MultipleChoice") &&
+                        !readOnly && (
+                          <button
+                            type="button"
+                            className="p-1.5 rounded-lg text-ink-muted hover:text-red-700 hover:bg-red-50 transition-colors shrink-0"
+                            title={`Delete option ${option.id}`}
+                            onClick={() =>
+                              update({
+                                options: question.options.filter(
+                                  (_, i) => i !== index,
+                                ),
+                                acceptedAnswers:
+                                  question.acceptedAnswers.filter(
+                                    (id) => id !== option.id,
+                                  ),
+                              })
+                            }
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                    </div>
+                  );
+                })}
+
+                {(question.kind === "SingleChoice" ||
+                  question.kind === "MultipleChoice") &&
+                  question.options.length < 8 &&
+                  !readOnly && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={Plus}
+                      className="justify-self-start text-xs font-bold text-brand-700"
+                      onClick={() => {
+                        const nextId = nextChoiceOptionId(question.options);
+                        if (!nextId) return;
+                        update({
+                          options: [
+                            ...question.options,
+                            { id: nextId, text: "" },
+                          ],
+                        });
+                      }}
+                    >
+                      Add option
+                    </Button>
+                  )}
+
+                {question.kind === "ShortAnswer" && (
+                  <Field
+                    label="Accepted answers — one per line"
+                    hint="Case and punctuation matter; add all accepted variants here."
+                  >
+                    <AutoGrowTextarea
+                      className={control}
+                      rows={3}
+                      value={question.acceptedAnswers.join("\n")}
+                      onChange={(e) =>
+                        update({ acceptedAnswers: e.target.value.split("\n") })
+                      }
+                    />
+                  </Field>
+                )}
+
+                {(question.kind === "Essay" ||
+                  question.kind === "FillBlank") && (
+                  <p className="text-sm text-ink-muted">
+                    The teacher grades this response manually.
+                  </p>
+                )}
+
+                {question.image && (
+                  <div className="rounded-lg bg-brand-50 p-3 text-sm">
+                    Image/context selected from page {question.image.page}.
+                    Check that the crop includes all necessary content and does
+                    not reveal answers.
+                    <Button
+                      variant="ghost"
+                      onClick={() => update({ image: null })}
+                    >
+                      Remove image
+                    </Button>
+                  </div>
+                )}
+              </fieldset>
+            )}
+          </section>
+          <section
+            id="exercise-source"
+            className={cn(
+              "min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 lg:col-start-2",
+              !showSource && "hidden",
+            )}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="font-bold">Source comparison</h2>
+              {data.sourceUrl && (
+                <a
+                  href={data.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm text-brand-700 underline"
+                >
+                  Download original
+                </a>
+              )}
+              <select
+                aria-label="Source page or section"
+                value={pageNumber}
+                onChange={(e) => setPageNumber(Number(e.target.value))}
+                className="rounded-lg border border-line p-2"
+              >
+                {data.pages.map((p) => (
+                  <option key={p.number} value={p.number}>
+                    {p.method.startsWith("docx-") ? "Word section" : "Page"}{" "}
+                    {p.number}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {page && (
+              <>
+                {page.imageUrl ? (
+                  <div className="max-h-[70vh] overflow-auto rounded-lg border border-line">
+                    <div
+                      className="relative touch-none select-none"
+                      onPointerDown={(e) => {
+                        if (question && !readOnly && !busy) {
+                          drag.current = point(e);
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                        }
+                      }}
+                      onPointerUp={endCrop}
+                      onPointerCancel={() => {
+                        drag.current = null;
+                      }}
+                    >
+                      <img
+                        src={page.imageUrl}
+                        alt={`Original PDF page ${page.number}`}
+                        draggable={false}
+                        className="block w-full"
+                      />
+                      {imageRegion && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute border-2 border-brand-600 bg-blue-200/20"
+                          style={{
+                            left: `${imageRegion.x * 100}%`,
+                            top: `${imageRegion.y * 100}%`,
+                            width: `${imageRegion.width * 100}%`,
+                            height: `${imageRegion.height * 100}%`,
+                          }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line p-4 text-sm leading-7">
+                    <p className="mb-3 text-xs text-ink-muted">
+                      {page.method === "docx-manual"
+                        ? "Text-only preview · Check the original Word layout"
+                        : page.method === "doc-manual"
+                          ? "No text extracted · Open the original Word file"
+                          : "Extracted text · Download original for layout"}
+                    </p>
+                    {page.method === "docx-manual" ? (
+                      <span>{page.text}</span>
+                    ) : (
+                      <ExerciseText
+                        text={page.text
+                          .replaceAll("<answer-mark>", "【Answer marker: ")
+                          .replaceAll("</answer-mark>", "】")}
+                      />
+                    )}
+                  </div>
+                )}
+                <details className="text-sm">
+                  <summary className="cursor-pointer font-semibold">
+                    Import details
+                    {page.warnings.length > 0
+                      ? ` · ${page.warnings.length} warnings`
+                      : ""}
+                  </summary>
+                  <ul className="my-3 list-disc space-y-1 pl-5 text-amber-800">
+                    {page.warnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                  <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-muted p-3 font-sans">
+                    {page.text || "No text recognized; check the source image."}
+                  </pre>
+                </details>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

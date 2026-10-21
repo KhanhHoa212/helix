@@ -1,215 +1,242 @@
-import { useAuth } from '@/features/auth'
 import {
-  ShieldAlert,
-  Users,
-  Database,
-  Lock,
   Activity,
-  UserCheck,
-  Server,
-  Settings,
-  Key,
+  ArrowRight,
+  CheckCircle2,
+  Clock3,
+  FileSpreadsheet,
   ShieldCheck,
-} from 'lucide-react'
-import { Button } from '@/components/ui'
+  UserCog,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import RoleDashboardHero from "@/components/common/RoleDashboardHero";
+import { Button, MetricStrip, Section } from "@/components/ui";
+import {
+  useUserSummary,
+} from "@/features/admin/hooks/useUsers";
 
-export function AdminDashboardPage() {
-  const { user } = useAuth()
-
-  return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-purple-950 to-slate-900 p-7 sm:p-9 text-white shadow-xl border border-purple-900/30">
-        <div className="relative z-10 max-w-2xl space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/30 text-xs font-bold uppercase tracking-wider text-purple-200">
-            <ShieldAlert className="w-3.5 h-3.5 text-purple-400" />
-            <span>HELIX · Trung Tâm Quản Trị Hệ Thống (Admin Console)</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-            Quản trị viên Hệ thống: {user?.firstName || 'Admin'}
-          </h1>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            Hạ tầng HELIX đang hoạt động ổn định. Đã áp dụng cơ chế xác thực kép và mã hoá JWT kèm giám sát IP / UserAgent đối với Refresh Token.
-          </p>
-          <div className="pt-2 flex flex-wrap gap-3">
-            <Button
-              variant="primary"
-              className="bg-purple-600 hover:bg-purple-500 text-white border-purple-500 shadow-sm font-bold text-xs"
-            >
-              <Users className="w-4 h-4 mr-1.5" />
-              Quản lý tài khoản người dùng
-            </Button>
-            <Button
-              variant="outline"
-              className="bg-white/10 text-white border-white/20 hover:bg-white/20 text-xs"
-            >
-              Xem Audit Logs bảo mật
-            </Button>
-          </div>
-        </div>
-
-        {/* Decorative background shape */}
-        <div className="absolute right-0 bottom-0 translate-x-8 translate-y-8 w-64 h-64 rounded-full bg-purple-600/10 blur-3xl pointer-events-none" />
-      </div>
-
-      {/* System Status Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Cơ sở dữ liệu (PostgreSQL)</span>
-            <Database className="w-4 h-4 text-purple-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">HelixDb_Dev</p>
-          <p className="text-[11px] text-emerald-600 font-medium">17 Bảng · Migration UP TO DATE</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Tổng số Users trong hệ thống</span>
-            <Users className="w-4 h-4 text-sky-600" />
-          </div>
-          <p className="text-2xl font-black text-slate-900">61 Tài khoản</p>
-          <p className="text-[11px] text-slate-500 font-medium">5 Phân quyền (Roles)</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Tài khoản Pending</span>
-            <Activity className="w-4 h-4 text-amber-500" />
-          </div>
-          <p className="text-2xl font-black text-amber-600">3 Học sinh</p>
-          <p className="text-[11px] text-amber-600 font-medium">Chờ Coordinator duyệt</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Bảo mật Token</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          </div>
-          <p className="text-2xl font-black text-emerald-600">IP Audit ON</p>
-          <p className="text-[11px] text-slate-500 font-medium">Auto-revocation active</p>
-        </div>
-      </div>
-
-      {/* Role Breakdown Table & Audit Logs */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Role Statistics */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-          <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-            <Users className="w-4 h-4 text-purple-600" />
-            Phân bố tài khoản theo vai trò (Role Directory)
-          </h2>
-
-          <div className="space-y-2.5">
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold text-xs border border-amber-200">
-                  ST
-                </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">Student (Học sinh Trường Hy Vọng)</p>
-                  <p className="text-xs text-slate-500">Google SSO · 45 Active, 3 Pending</p>
-                </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">48 users</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-xs border border-emerald-200">
-                  ME
-                </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">Mentor (Sinh viên Giảng dạy FPTU)</p>
-                  <p className="text-xs text-slate-500">Google SSO (@fpt.edu.vn)</p>
-                </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">8 users</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center font-bold text-xs border border-sky-200">
-                  CO
-                </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">Coordinator (Điều phối viên FPTU)</p>
-                  <p className="text-xs text-slate-500">Google SSO (@fpt.edu.vn)</p>
-                </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">2 users</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold text-xs border border-indigo-200">
-                  HS
-                </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">HopeSchool Representative (Đại diện Trường Hy Vọng)</p>
-                  <p className="text-xs text-slate-500">Google SSO</p>
-                </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">2 users</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold text-xs border border-purple-200">
-                  AD
-                </span>
-                <div>
-                  <p className="font-bold text-sm text-slate-900">System Administrator (Quản trị viên)</p>
-                  <p className="text-xs text-slate-500">Local Credential / MFA</p>
-                </div>
-              </div>
-              <span className="font-black text-sm text-slate-800">1 user</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Security Audit Logs */}
-        <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-          <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-            <Lock className="w-4 h-4 text-purple-600" />
-            Nhật ký bảo mật gần nhất
-          </h2>
-
-          <div className="space-y-3 text-xs">
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">Migration Applied</span>
-                <span className="text-[10px] text-slate-400">Hôm nay</span>
-              </div>
-              <p className="text-slate-600 font-mono text-[11px]">
-                AddRefreshTokenSecurityFields_AddUserStatusPending
-              </p>
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">Admin Sign In</span>
-                <span className="text-[10px] text-slate-400">10 phút trước</span>
-              </div>
-              <p className="text-slate-600">
-                admin@helix.edu.vn đăng nhập thành công từ IP 127.0.0.1
-              </p>
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">Token Rotation Checked</span>
-                <span className="text-[10px] text-slate-400">1 giờ trước</span>
-              </div>
-              <p className="text-slate-600">
-                Cơ chế chống Token Reuse Attack hoạt động bình thường
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
+function formatCount(value: number | undefined): string {
+  return typeof value === "number" ? `${value}` : "…";
 }
 
-export default AdminDashboardPage
+const priorities = [
+  {
+    icon: ShieldCheck,
+    title: "Review account access",
+    detail: "Verify role changes and recently disabled accounts.",
+    label: "Security",
+  },
+  {
+    icon: UserCog,
+    title: "Complete account setup",
+    detail: "Check profiles that still need role or status confirmation.",
+    label: "Accounts",
+  },
+  {
+    icon: CheckCircle2,
+    title: "Finish the daily audit",
+    detail: "Confirm that important administrative actions are recorded.",
+    label: "Audit",
+  },
+];
+
+export default function AdminDashboardPage() {
+  const navigate = useNavigate();
+
+  // One HTTP request + one GROUP BY query feeds every counter below.
+  const summaryQuery = useUserSummary();
+  const summary = summaryQuery.data;
+
+  const totalUsers = summary?.totalUsers;
+  const activeUsers = summary?.activeUsers;
+  const pendingUsers = summary?.pendingUsers;
+  const inactiveUsers = summary?.inactiveUsers;
+  const activeNote =
+    typeof totalUsers === "number" &&
+    totalUsers > 0 &&
+    typeof activeUsers === "number"
+      ? `${((activeUsers / totalUsers) * 100).toFixed(1)}% enabled`
+      : "Live from server";
+
+  const liveRoleMix = [
+    { label: "Students", value: summary?.studentCount },
+    { label: "Mentors", value: summary?.mentorCount },
+    { label: "Coordinators", value: summary?.coordinatorCount },
+    {
+      label: "Hope School reps",
+      value: summary?.hopeSchoolRepresentativeCount,
+    },
+    { label: "Administrators", value: summary?.adminCount },
+  ];
+  const roleMax = Math.max(
+    1,
+    ...liveRoleMix.map((item) =>
+      typeof item.value === "number" ? item.value : 0,
+    ),
+  );
+
+  return (
+    <div className="grid gap-5">
+      <RoleDashboardHero
+        role="admin"
+        eyebrow="SYSTEM ADMINISTRATION · OVERVIEW"
+        title={<>Keep every account </>}
+        accent="secure and ready."
+        description="A focused workspace for access control, account operations, and system oversight."
+        image="/assets/roles/admin-dashboard.jpg"
+        imageAlt="An administrator reviewing the HELIX workspace"
+        meta={[
+          { icon: Activity, label: "System monitoring" },
+          { icon: Users, label: "Five managed roles" },
+          { icon: Clock3, label: "Daily audit routine" },
+        ]}
+        actions={
+          <>
+            <Button
+              icon={UserPlus}
+              onClick={() => navigate("/admin/users?create=true")}
+            >
+              Create user
+            </Button>
+            <Button
+              variant="light"
+              icon={FileSpreadsheet}
+              onClick={() => navigate("/admin/users/import")}
+            >
+              Import students
+            </Button>
+            <Button
+              variant="light"
+              icon={Users}
+              onClick={() => navigate("/admin/users")}
+            >
+              Manage users
+            </Button>
+          </>
+        }
+        status={{
+          short: "HX",
+          title: "HELIX administration",
+          detail: "Identity and access workspace",
+          state: "Ready",
+        }}
+      />
+
+      <MetricStrip
+        items={[
+          {
+            label: "Total users",
+            value: formatCount(totalUsers),
+            note: "Across five roles",
+          },
+          {
+            label: "Active accounts",
+            value: formatCount(activeUsers),
+            note: activeNote,
+          },
+          {
+            label: "Awaiting review",
+            value: formatCount(pendingUsers),
+            note: "Needs attention",
+            tone: "warning",
+          },
+          {
+            label: "Restricted",
+            value: formatCount(inactiveUsers),
+            note: "Locked or disabled",
+          },
+        ]}
+      />
+
+      {summaryQuery.error ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-white px-4 py-3 text-xs text-ink-muted shadow-sm"
+          role="alert"
+        >
+          <span>
+            Live counters are temporarily unavailable. Showing the last known
+            values where possible.
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void summaryQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(300px,0.6fr)] gap-5 max-lg:grid-cols-1">
+        <Section
+          title="Today's administration priorities"
+          description="The most important checks for a clean and secure workspace."
+          actions={
+            <Button variant="ghost" onClick={() => navigate("/admin/audit")}>
+              Open audit log <ArrowRight size={16} />
+            </Button>
+          }
+        >
+          <div className="grid gap-2">
+            {priorities.map(({ icon: Icon, title, detail, label }, index) => (
+              <button
+                key={title}
+                type="button"
+                onClick={() =>
+                  navigate(index === 2 ? "/admin/audit" : "/admin/users")
+                }
+                className="group grid min-h-[76px] grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-line bg-white px-4 py-3 text-left transition hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 max-sm:grid-cols-[40px_minmax(0,1fr)]"
+              >
+                <span className="grid h-11 w-11 place-items-center rounded-md bg-brand-50 text-brand-700 group-hover:bg-white max-sm:h-10 max-sm:w-10">
+                  <Icon size={19} aria-hidden="true" />
+                </span>
+                <span className="grid min-w-0 gap-1">
+                  <strong className="text-sm text-ink">{title}</strong>
+                  <small className="text-xs leading-5 text-ink-muted">
+                    {detail}
+                  </small>
+                </span>
+                <span className="rounded-full bg-surface-muted px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-ink-muted max-sm:col-start-2 max-sm:w-fit">
+                  {label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        <Section
+          title="Account mix"
+          description="A compact view of the HELIX community."
+        >
+          <div className="grid gap-5">
+            {liveRoleMix.map((item) => {
+              const width =
+                typeof item.value === "number" && roleMax > 0
+                  ? Math.max(8, Math.round((item.value / roleMax) * 100))
+                  : 8;
+              return (
+                <div className="grid gap-2" key={item.label}>
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="font-semibold text-ink-muted">
+                      {item.label}
+                    </span>
+                    <strong className="text-ink">
+                      {formatCount(item.value)}
+                    </strong>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-brand-50">
+                    <span
+                      className="block h-full rounded-full bg-gradient-to-r from-brand-700 to-brand-600"
+                      style={{ width: `${width}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+      </div>
+    </div>
+  );
+}

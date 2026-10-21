@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +38,12 @@ public class ClassConfiguration : IEntityTypeConfiguration<Class>
         builder.Property(c => c.StartDate).HasColumnName("start_date");
         builder.Property(c => c.EndDate).HasColumnName("end_date");
         builder.Property(c => c.SchedulePattern).HasColumnName("schedule_pattern").HasMaxLength(255);
+        builder.Property(c => c.ScheduleSlots)
+            .HasColumnName("schedule_slots")
+            .HasColumnType("text")
+            .HasConversion(
+                v => v == null ? null : JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                v => string.IsNullOrWhiteSpace(v) ? null : JsonSerializer.Deserialize<List<ClassScheduleSlot>>(v, (JsonSerializerOptions?)null));
         builder.Property(c => c.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
         builder.Property(c => c.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
 

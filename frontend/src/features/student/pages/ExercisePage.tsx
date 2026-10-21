@@ -1,0 +1,760 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Save,
+  Send,
+  Star,
+} from "lucide-react";
+import { Button, PageHeader } from "@/components/ui";
+import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import AnswerQuestion from "@/components/common/AnswerQuestion";
+import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import { submissionsApi } from "@/features/submissions/api/submissionsApi";
+import {
+  answerPayload,
+  pendingQuestionImages,
+} from "@/features/exercises/model";
+import type { StudentExercise } from "@/features/exercises/types";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { formatDateTime } from "@/shared/utils/date";
+import { cn } from "@/shared/utils/cn";
+import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+
+export default function ExercisePage() {
+  const { assignmentId } = useParams();
+  const id = Number(assignmentId);
+  const query = useQuery({
+    queryKey: ["student-exercise", id],
+    queryFn: ({ signal }) => exercisesApi.student(id, signal),
+  });
+  if (query.isPending) return <LoadingState label="Loading exercise…" />;
+  if (!query.data)
+    return (
+      <ErrorState
+        error={normalizeApiError(query.error)}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  return (
+    <ExerciseForm
+      key={`${id}-${query.data.submissionId ?? "draft"}`}
+      data={query.data}
+      onSubmitted={async () => {
+        const result = await query.refetch({ throwOnError: true });
+        return result.data!;
+      }}
+    />
+  );
+}
+
+function ExerciseForm({
+  data,
+  onSubmitted,
+}: {
+  data: StudentExercise;
+  onSubmitted: () => Promise<StudentExercise>;
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(data.answers.map((a) => [a.questionId, a.value])),
+  );
+  const currentValues = useRef(values);
+  const draftVersion = useRef(data.draftUpdatedAt);
+  const saving = useRef(false);
+  const submitting = useRef(false);
+  const autoSavePaused = useRef(false);
+  const [serverOffset] = useState(
+    () => Date.parse(data.serverNow) - Date.now(),
+  );
+  const [dirty, setDirty] = useState(false);
+  const [selected, setSelected] = useState(0);
+  const [showQuestionList, setShowQuestionList] = useState(false);
+  const [starred, setStarred] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(`exercise-starred-${data.assignmentId}`);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const toggleStar = useCallback(
+    (questionId: string) => {
+      setStarred((prev) => {
+        const next = { ...prev, [questionId]: !prev[questionId] };
+        try {
+          localStorage.setItem(
+            `exercise-starred-${data.assignmentId}`,
+            JSON.stringify(next),
+          );
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    [data.assignmentId],
+  );
+
+  const starredCount = useMemo(
+    () => Object.values(starred).filter(Boolean).length,
+    [starred],
+  );
+
+  const questionPanel = useRef<HTMLElement>(null);
+  function selectQuestion(index: number) {
+    setSelected(index);
+    if (window.innerWidth < 1024) {
+      window.requestAnimationFrame(() =>
+        questionPanel.current?.scrollIntoView({ block: "start" }),
+      );
+    }
+  }
+  const question =
+    data.questions[Math.min(selected, data.questions.length - 1)];
+  const [busy, setBusy] = useState(false);
+  const [submissionConfirmed, setSubmissionConfirmed] = useState(false);
+  const [saveStatus, setSaveStatus] = useState("Draft loaded");
+  const [error, setError] = useState("");
+  const [loadedImages, setLoadedImages] = useState<Record<string, string>>({});
+  const [refreshingImages, setRefreshingImages] = useState(false);
+  const pendingImages = pendingQuestionImages(
+    data.questions,
+    data.imageUrls,
+    loadedImages,
+  );
+  const [confirm, setConfirm] = useState(false);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const request = useRef<{ fingerprint: string; key: string } | null>(null);
+  const closed =
+    submissionConfirmed ||
+    !data.acceptingAnswers ||
+    now + serverOffset >= Date.parse(data.deadline);
+  const answered = data.questions.filter((q) =>
+    (values[q.id] ?? "").trim(),
+  ).length;
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const navigation = useUnsavedChanges(dirty || busy);
+  const save = useCallback(async () => {
+    if (
+      saving.current ||
+      submitting.current ||
+      submissionConfirmed ||
+      !data.acceptingAnswers ||
+      Date.now() + serverOffset >= Date.parse(data.deadline)
+    )
+      return;
+    saving.current = true;
+    setSaveStatus("Saving…");
+    const snapshot = currentValues.current;
+    try {
+      const result = await exercisesApi.saveResponse(
+        data.assignmentId,
+        answerPayload(snapshot),
+        draftVersion.current,
+      );
+      draftVersion.current = result.updatedAt;
+      if (currentValues.current === snapshot) {
+        setDirty(false);
+        setSaveStatus("Draft saved");
+      } else setSaveStatus("New unsaved changes");
+      setError("");
+    } catch (failure) {
+      autoSavePaused.current = true;
+      setSaveStatus("Not saved");
+      setError(
+        `${normalizeApiError(failure).message} Your answers are still on screen; try saving again.`,
+      );
+    } finally {
+      saving.current = false;
+    }
+  }, [
+    data.assignmentId,
+    data.acceptingAnswers,
+    data.deadline,
+    serverOffset,
+    submissionConfirmed,
+  ]);
+  useEffect(() => {
+    if (!dirty || closed || confirmReload) return;
+    const timer = window.setInterval(() => {
+      if (!autoSavePaused.current) void save();
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [values, dirty, closed, confirmReload, save]);
+  function change(id: string, value: string) {
+    autoSavePaused.current = false;
+    const next = { ...currentValues.current, [id]: value };
+    currentValues.current = next;
+    setValues(next);
+    setDirty(true);
+    setSaveStatus("Unsaved changes");
+  }
+  async function submit() {
+    if (submitting.current || closed) return;
+    if (pendingImages.length) {
+      setError(
+        "Some question images have not loaded. Reload images before submitting.",
+      );
+      setConfirm(false);
+      return;
+    }
+    if (saving.current) {
+      setError("Your draft is being saved. Please wait before submitting.");
+      return;
+    }
+    submitting.current = true;
+    setBusy(true);
+    setConfirm(false);
+    setError("");
+    const answers = answerPayload(currentValues.current);
+    const fingerprint = JSON.stringify(answers);
+    if (request.current?.fingerprint !== fingerprint)
+      request.current = { fingerprint, key: crypto.randomUUID() };
+    let accepted = false;
+    try {
+      await exercisesApi.submit(
+        data.assignmentId,
+        answers,
+        request.current.key,
+      );
+      accepted = true;
+      setSubmissionConfirmed(true);
+      setDirty(false);
+      await onSubmitted();
+    } catch (failure) {
+      setError(
+        accepted
+          ? "Your submission was received, but its status could not be refreshed. Reload status; do not submit again."
+          : `${normalizeApiError(failure).message} Submission has not been confirmed; your answers are preserved.`,
+      );
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+  async function withdraw() {
+    if (
+      submitting.current ||
+      !data.canWithdraw ||
+      !data.submissionId ||
+      !data.submissionUpdatedAt
+    )
+      return;
+    submitting.current = true;
+    setBusy(true);
+    setConfirmWithdraw(false);
+    setError("");
+    try {
+      await submissionsApi.withdraw(
+        data.submissionId,
+        data.submissionUpdatedAt,
+      );
+      await onSubmitted();
+    } catch (failure) {
+      setError(
+        `${normalizeApiError(failure).message} Reload status before trying again.`,
+      );
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+  async function reloadState() {
+    if (saving.current || submitting.current) {
+      setError("Saving or submitting. Please wait before reloading.");
+      return;
+    }
+    submitting.current = true;
+    setBusy(true);
+    try {
+      const fresh = await onSubmitted();
+      const next = Object.fromEntries(
+        fresh.answers.map((a) => [a.questionId, a.value]),
+      );
+      currentValues.current = next;
+      setValues(next);
+      draftVersion.current = fresh.draftUpdatedAt;
+      setDirty(false);
+      autoSavePaused.current = false;
+      setSaveStatus("Saved draft loaded");
+      setConfirmReload(false);
+      setSubmissionConfirmed(Boolean(fresh.submissionId));
+      setError("");
+    } catch (failure) {
+      setError(normalizeApiError(failure).message);
+      setConfirmReload(false);
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+  async function refreshImages() {
+    setRefreshingImages(true);
+    try {
+      await onSubmitted();
+    } catch (failure) {
+      setError(normalizeApiError(failure).message);
+    } finally {
+      setRefreshingImages(false);
+    }
+  }
+  return (
+    <div className="space-y-6">
+      <ConfirmDialog
+        open={confirmReload}
+        title="Reload saved answers?"
+        description="Unsaved answers in this window will be replaced by the saved version."
+        confirmLabel="Discard answers and reload"
+        cancelLabel="Keep working"
+        helpText=""
+        busy={busy}
+        onCancel={() => setConfirmReload(false)}
+        onConfirm={() => void reloadState()}
+      />
+      <ConfirmDialog
+        open={navigation.state === "blocked"}
+        title="Leave the exercise?"
+        description="Unsaved answers will be lost. If submitting, wait for confirmation."
+        confirmLabel="Leave page"
+        cancelLabel="Stay"
+        helpText=""
+        busy={busy}
+        onCancel={() => navigation.state === "blocked" && navigation.reset()}
+        onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
+      />
+      <Link
+        to="/student/assignments"
+        className="inline-flex items-center gap-2 text-sm text-brand-700"
+      >
+        <ArrowLeft size={16} /> My assignments
+      </Link>
+      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
+          <PageHeader
+            title={data.title}
+            description={`Due ${formatDateTime(data.deadline)}`}
+          />
+        </div>
+        {!data.submissionId && (
+          <div
+            aria-label="Exercise actions"
+            className="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-sm lg:justify-end"
+          >
+            <p className="text-xs leading-5 text-ink-muted" role="status">
+              {saveStatus}
+            </p>
+            <Button
+              variant="secondary"
+              icon={Save}
+              className="min-h-10"
+              disabled={closed || busy}
+              onClick={() => void save()}
+            >
+              Save draft
+            </Button>
+            <Button
+              icon={Send}
+              className="min-h-10"
+              disabled={closed || busy || pendingImages.length > 0}
+              onClick={() => setConfirm(true)}
+            >
+              {busy ? "Submitting…" : "Submit exercise"}
+            </Button>
+          </div>
+        )}
+      </div>
+      {data.submissionId && (
+        <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-5">
+          <CheckCircle2 className="text-green-700" />
+          <div>
+            <strong>Submission received</strong>
+            <p className="text-sm">
+              Status:{" "}
+              {data.submissionStatus === "Returned"
+                ? "Grade returned"
+                : data.submissionStatus === "Graded"
+                  ? "Graded, awaiting release"
+                  : "Submitted"}
+              . Your official grade appears after the teacher returns it.
+            </p>
+            {data.canWithdraw &&
+              now + serverOffset < Date.parse(data.deadline) && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => setConfirmWithdraw(true)}
+                >
+                  Withdraw to edit
+                </Button>
+              )}
+          </div>
+        </div>
+      )}
+      {closed && !data.submissionId && !submissionConfirmed && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-4">
+          This assignment is closed. Only the teacher can reopen the deadline.
+        </p>
+      )}
+      {error && (
+        <p
+          role="alert"
+          className="rounded-xl bg-red-50 p-4 text-sm text-red-800"
+        >
+          {error}
+          <button
+            type="button"
+            className="ml-2 underline"
+            disabled={busy}
+            onClick={() =>
+              dirty ? setConfirmReload(true) : void reloadState()
+            }
+          >
+            Reload status
+          </button>
+        </p>
+      )}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]">
+        <aside
+          id="exercise-controls"
+          className="order-1 min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 lg:sticky lg:top-24 lg:p-5"
+        >
+          {pendingImages.length > 0 && (
+            <div
+              role="alert"
+              className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm"
+            >
+              <p>Open each question to view its images before submitting.</p>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  selectQuestion(
+                    data.questions.findIndex((q) => q.id === pendingImages[0]),
+                  )
+                }
+              >
+                View next image
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={refreshingImages}
+                onClick={() => void refreshImages()}
+              >
+                {refreshingImages ? "Reloading…" : "Reload images"}
+              </Button>
+            </div>
+          )}
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold">
+                Question {selected + 1} / {data.questions.length}
+              </h2>
+              <p className="text-sm text-ink-muted">
+                {question?.options.length
+                  ? question.kind === "MultipleChoice"
+                    ? "Choose all answers that apply"
+                    : "Choose one answer"
+                  : "Write your answer"}
+              </p>
+            </div>
+            {question && (
+              <button
+                type="button"
+                onClick={() => toggleStar(question.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                  starred[question.id]
+                    ? "border-amber-400 bg-amber-50 text-amber-900 shadow-xs"
+                    : "border-line bg-surface text-ink-muted hover:border-amber-300 hover:text-amber-800",
+                )}
+                title={
+                  starred[question.id]
+                    ? "Remove review bookmark"
+                    : "Mark question for review"
+                }
+                aria-pressed={Boolean(starred[question.id])}
+              >
+                <Star
+                  size={15}
+                  className={cn(
+                    "transition-colors",
+                    starred[question.id]
+                      ? "fill-amber-400 text-amber-500"
+                      : "text-ink-subtle",
+                  )}
+                />
+                <span>{starred[question.id] ? "Review" : "Mark"}</span>
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              variant="secondary"
+              icon={ArrowLeft}
+              aria-label="Previous question"
+              disabled={selected === 0}
+              onClick={() => selectQuestion(selected - 1)}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              icon={ArrowRight}
+              aria-label="Next question"
+              disabled={selected >= data.questions.length - 1}
+              onClick={() => selectQuestion(selected + 1)}
+            >
+              Next
+            </Button>
+          </div>
+          <button
+            type="button"
+            aria-expanded={showQuestionList}
+            aria-controls="exercise-question-list"
+            onClick={() => setShowQuestionList((shown) => !shown)}
+            className="flex w-full items-center justify-between border-t border-line pt-3 text-sm font-semibold lg:hidden"
+          >
+            <span>
+              Question list · {answered}/{data.questions.length} answered
+            </span>
+            <ChevronDown
+              size={18}
+              className={cn(
+                "transition-transform",
+                showQuestionList && "rotate-180",
+              )}
+            />
+          </button>
+          <div
+            id="exercise-question-list"
+            className={cn(
+              "space-y-3",
+              showQuestionList ? "block" : "hidden",
+              "lg:block",
+            )}
+          >
+            <p className="hidden border-t border-line pt-4 text-sm font-semibold lg:block">
+              Question list
+            </p>
+            {data.instructions && (
+              <details className="whitespace-pre-wrap rounded-xl border border-line bg-surface p-4 leading-7">
+                <summary className="cursor-pointer font-semibold">
+                  Instructions
+                </summary>
+                {data.instructions}
+              </details>
+            )}
+            <div className="flex items-center justify-between text-sm">
+              <span>
+                Answered {answered}/{data.questions.length} questions
+              </span>
+              {starredCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+                  <Star size={12} className="fill-amber-400 text-amber-500" />{" "}
+                  {starredCount} review
+                </span>
+              )}
+            </div>
+            <progress
+              aria-label="Answer progress"
+              max={data.questions.length}
+              value={answered}
+              className="h-2 w-full accent-brand-700"
+            />
+            <nav
+              aria-label="Question navigation"
+              className="grid max-h-60 grid-cols-5 gap-1.5 overflow-y-auto p-1 sm:grid-cols-6 lg:max-h-[380px] lg:grid-cols-5"
+            >
+              {data.questions.map((q, index) => {
+                const isAnswered = Boolean(values[q.id]?.trim());
+                const isCurrent = selected === index;
+                const isStarred = Boolean(starred[q.id]);
+                return (
+                  <button
+                    type="button"
+                    key={q.id}
+                    aria-label={`Go to question ${index + 1}${isStarred ? ", marked for review" : ""}${isAnswered ? ", answered" : ", unanswered"}`}
+                    aria-current={isCurrent ? "step" : undefined}
+                    onClick={() => selectQuestion(index)}
+                    className={cn(
+                      "relative flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 cursor-pointer",
+                      isCurrent
+                        ? "border-brand-700 bg-brand-700 text-white ring-2 ring-brand-700 ring-offset-1"
+                        : isStarred
+                          ? "border-amber-400 bg-amber-50/90 text-amber-950 font-bold"
+                          : isAnswered
+                            ? "border-green-400 bg-green-50 text-green-900"
+                            : "border-line bg-surface hover:bg-brand-50",
+                    )}
+                  >
+                    {isStarred && (
+                      <Star
+                        size={13}
+                        className={cn(
+                          "shrink-0",
+                          isCurrent
+                            ? "fill-amber-300 text-amber-300"
+                            : "fill-amber-400 text-amber-500",
+                        )}
+                        aria-label="Marked for review"
+                      />
+                    )}
+                    <span>{index + 1}</span>
+                    {isAnswered && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                          isCurrent
+                            ? "bg-white text-brand-700"
+                            : "bg-green-600 text-white",
+                        )}
+                      >
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-3 w-3 rounded bg-brand-700"
+                  aria-hidden="true"
+                />{" "}
+                Current
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-green-600 text-[9px] font-bold text-white"
+                  aria-hidden="true"
+                >
+                  ✓
+                </span>{" "}
+                Answered
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Star
+                  size={13}
+                  className="fill-amber-400 text-amber-500"
+                  aria-hidden="true"
+                />{" "}
+                Review
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-3 w-3 rounded border border-line bg-surface"
+                  aria-hidden="true"
+                />{" "}
+                Unanswered
+              </span>
+            </div>
+            <p className="text-xs leading-5 text-ink-muted">
+              Submit before the deadline. Saving is not submitting.
+            </p>
+          </div>
+        </aside>
+        <section
+          ref={questionPanel}
+          aria-label="Current question"
+          className="order-2 min-w-0 scroll-mt-24 space-y-4"
+        >
+          {question && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-xs">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center justify-center rounded-lg bg-brand-50 px-3 py-1 text-xs font-extrabold text-brand-900 border border-brand-200/60">
+                  Question {selected + 1} of {data.questions.length}
+                </span>
+                <span className="text-xs font-semibold text-ink-muted">
+                  {question.points} {question.points === 1 ? "point" : "points"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleStar(question.id)}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                  starred[question.id]
+                    ? "border-amber-300 bg-amber-50 text-amber-900 shadow-xs"
+                    : "border-line bg-white text-ink-muted hover:border-amber-300 hover:bg-amber-50/40 hover:text-amber-800",
+                )}
+                aria-pressed={Boolean(starred[question.id])}
+              >
+                <Star
+                  size={16}
+                  className={cn(
+                    "transition-transform",
+                    starred[question.id]
+                      ? "fill-amber-400 text-amber-500 scale-110"
+                      : "text-slate-400 hover:text-amber-500",
+                  )}
+                />
+                <span>
+                  {starred[question.id]
+                    ? "Marked for review"
+                    : "Mark for review"}
+                </span>
+              </button>
+            </div>
+          )}
+          {question && (
+            <AnswerQuestion
+              key={question.id}
+              {...question}
+              number={data.questions.indexOf(question) + 1}
+              multiline={question.kind === "Essay"}
+              fillBlank={question.kind === "FillBlank"}
+              multipleChoice={question.kind === "MultipleChoice"}
+              imageUrl={data.imageUrls[question.id]}
+              onImageLoad={() =>
+                setLoadedImages((images) => ({
+                  ...images,
+                  [question.id]: data.imageUrls[question.id],
+                }))
+              }
+              onImageError={() =>
+                setLoadedImages((images) => ({ ...images, [question.id]: "" }))
+              }
+              onRetryImage={refreshImages}
+              value={values[question.id] ?? ""}
+              onChange={(value) => change(question.id, value)}
+              disabled={closed || busy}
+            />
+          )}
+        </section>
+      </div>
+      <ConfirmDialog
+        open={confirmWithdraw}
+        cancelLabel="Cancel"
+        helpText=""
+        title="Withdraw to edit and resubmit?"
+        description="Your answers will be restored to a draft. This attempt will no longer count as submitted and its suggested score will be cleared. Submit again before the deadline; the new submission counts toward your allowed attempts."
+        confirmLabel="Withdraw to edit"
+        onConfirm={() => void withdraw()}
+        onCancel={() => setConfirmWithdraw(false)}
+      />
+      <ConfirmDialog
+        open={confirm}
+        cancelLabel="Continue working"
+        helpText=""
+        tone="primary"
+        title="Confirm submission?"
+        description={`You have answered ${answered}/${data.questions.length} questions. ${data.questions.length - answered} remain unanswered. You cannot edit this attempt directly after submitting.`}
+        confirmLabel="Confirm submission"
+        onConfirm={() => void submit()}
+        onCancel={() => setConfirm(false)}
+      />
+    </div>
+  );
+}

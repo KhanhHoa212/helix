@@ -1,0 +1,6 @@
+{
+  "json.schemaDownload.trustedDomains": {
+    "https://ui.shadcn.com/schema.json": true
+  },
+  "css.lint.unknownAtRules": "ignore"
+}

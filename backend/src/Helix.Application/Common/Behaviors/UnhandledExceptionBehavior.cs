@@ -26,7 +26,10 @@ public class UnhandledExceptionBehavior<TRequest, TResponse> : IPipelineBehavior
         {
             var requestName = typeof(TRequest).Name;
 
-            _logger.LogError(ex, "Unhandled Exception for Request {RequestName}: {@Request}", requestName, request);
+            // Request objects may contain credentials, refresh tokens, signed URLs, or
+            // user-provided private content. Log only the request type here; correlation
+            // and HTTP metadata are supplied by the API request logging middleware.
+            _logger.LogError(ex, "Unhandled Exception for Request {RequestName}", requestName);
 
             throw;
         }

@@ -1,250 +1,268 @@
-# Frontend Structure — HELIX
+# HELIX Frontend Architecture
 
-> **Phiên bản**: September 2026
-> **Áp dụng cho**: `frontend/src/`
+> Verified against `frontend/src` and `frontend/package.json` on **2026-09-17**.
 
----
+> Import workflow and dependency notes updated on **2026-09-29**. See
+> [student import approval](../student-import-approval.md).
 
-## 1. Mục đích
+## 1. Architectural shape
 
-HELIX Frontend tổ chức theo mô hình **feature-based**, trong đó mỗi domain nghiệp vụ (auth, student, mentor, coordinator, admin) là một "feature" độc lập, tự chứa các page, component, hook, service và type của riêng mình.
+The frontend uses a feature-based structure with two kinds of features:
 
-Lợi ích:
-- Dễ tìm code liên quan đến một chức năng → không cần đọc cả dự án.
-- Giảm conflict khi nhiều developer cùng làm việc.
-- Dễ xóa hoặc tách feature ra mà không ảnh hưởng phần còn lại.
+- **Role/workspace features** own routed screens: `admin`, `coordinator`, `mentor`,
+  `student`, and `hope-school`.
+- **Domain contract features** own reusable API functions and TypeScript contracts:
+  `assignments`, `attendance`, `grades`, `lookups`, `materials`, `notifications`,
+  `sessions`, `student-imports`, and `submissions`.
 
----
+This split is deliberate. A Mentor or Student page may consume the same assignment or
+submission API without duplicating contracts. Role features must not import pages or
+private implementation details from another role feature.
 
-## 2. Cấu Trúc Hiện Tại
+## 2. Current source tree
 
-```
+```text
 frontend/src/
-│
-├── app/                        # Entry point & routing
-│   ├── App.tsx                 # Root React component, providers
-│   └── routes.tsx              # Toàn bộ route định nghĩa ở đây
-│
-├── assets/                     # Hình ảnh, icon tĩnh
-│   └── login-ai-companion.jpg
-│
-├── components/                 # Component reusable ở NHIỀU feature
-│   └── ui/                     # Design system primitives
-│       ├── Button.tsx
-│       ├── Card.tsx
-│       ├── Input.tsx
-│       └── index.ts            # Barrel export
-│
-├── features/                   # Tất cả business domain
-│   ├── auth/                   # Authentication & authorization
-│   │   ├── index.ts            # Feature entry point (docs & future exports)
+├── app/
+│   └── App.tsx                  # Query/Auth providers, lazy pages, route registry
+├── components/
+│   ├── common/                  # Async states, pagination, dialogs, action/menu helpers
+│   └── ui/
+│       └── index.tsx            # Shared UI primitives and design-system helpers
+├── features/
+│   ├── admin/
+│   │   ├── api/                 # usersApi, auditApi
 │   │   ├── pages/
-│   │   │   └── LoginPage.tsx   # Google SSO + Admin Console sign in
 │   │   └── types/
-│   │       └── index.ts        # LoginRequest, LoginResponse
-│   │
-│   └── student/                # Student domain (placeholder)
-│       └── index.ts
-│
-├── layouts/                    # Layout cấp ứng dụng
-│   ├── AuthLayout.tsx          # Wrapper cho các route xác thực
-│   ├── DashboardLayout.tsx     # Sidebar + main content (skeleton)
-│   └── MainLayout.tsx          # Header + footer (skeleton)
-│
-├── pages/                      # Chỉ chứa page ứng dụng TOÀN CỤC
-│   └── NotFoundPage.tsx        # 404 — catch-all route
-│
-├── shared/                     # Tiện ích dùng chung, không thuộc feature nào
+│   ├── auth/
+│   │   ├── api/authApi.ts
+│   │   ├── pages/LoginPage.tsx
+│   │   ├── types/
+│   │   ├── AuthContext.tsx
+│   │   └── ProtectedRoute.tsx
+│   ├── coordinator/
+│   │   ├── api/                 # programs, courses, classes
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── types/
+│   │   ├── queryKeys.ts
+│   │   └── routes.ts
+│   ├── mentor/pages/
+│   ├── student/
+│   │   ├── api/learningProfilesApi.ts
+│   │   ├── pages/
+│   │   └── types/
+│   ├── hope-school/pages/
+│   └── {assignments,attendance,grades,lookups,materials,
+│        notifications,sessions,submissions}/
+│       ├── api/
+│       └── types/
+├── layouts/
+│   ├── AppShell.tsx
+│   └── AuthLayout.tsx
+├── pages/shared/                # Public/global pages not owned by one role
+├── shared/
 │   ├── api/
-│   │   └── axiosInstance.ts    # Axios instance có JWT interceptor
-│   ├── constants/
-│   │   └── index.ts            # API_ENDPOINTS, ROUTES, ROLES
-│   ├── types/
-│   │   └── index.ts            # ApiResponse<T>, PagedResponse<T>, UserInfo
-│   └── utils/
-│       ├── cn.ts               # classnames + tailwind-merge helper
-│       ├── date.ts             # dayjs date formatting helpers
-│       └── index.ts
-│
-├── index.css                   # Tailwind base styles
-└── main.tsx                    # React DOM entry point
+│   │   ├── client.ts
+│   │   └── apiError.ts
+│   ├── constants/pagination.ts
+│   ├── hooks/useApiResource.ts
+│   ├── types/api.ts
+│   └── utils/cn.ts
+├── index.css
+└── main.tsx
 ```
 
----
+Do not create empty folders for a hypothetical future structure. Follow the nearest
+working feature and add only the folders required by the change.
 
-## 3. Phân Biệt Feature / Page / Component
+## 3. Placement rules
 
-### Feature
-Một nhóm chức năng thuộc cùng một **domain nghiệp vụ**.
+### Routed pages
 
-Ví dụ: `auth`, `student`, `mentor`, `coordinator`, `admin`.
+- A page for one role belongs in `features/<role>/pages/`.
+- A page shared across authenticated roles or public users may live in `pages/shared/`.
+- A domain contract feature normally has no page; it exposes API functions and types to
+  role pages.
+- A page must not import another page to reuse business behavior. Extract a reusable
+  component or domain API/type instead.
 
-Mỗi feature **tự chứa** toàn bộ những gì liên quan đến nó:
+### Components
 
-```
-features/auth/
-├── pages/       — Màn hình / route
-├── components/  — UI component chỉ dùng trong auth
-├── hooks/       — React hooks (useAuth, useGoogleSSO...)
-├── services/    — Gọi API (authService.ts)
-└── types/       — TypeScript types
-```
+- `components/ui/index.tsx`: presentation primitives and design-system helpers used
+  across workspaces (`Button`, `DataTable`, `Field`, `Modal`, `StatusBadge`, and others).
+- `components/common/`: reusable structural components such as async states,
+  `Pagination`, dialogs, and menus.
+- `features/<role>/components/`: components that encode one workspace's presentation or
+  navigation behavior.
 
-### Page
-Đại diện cho **một màn hình / một route** cụ thể.
-**Page phải nằm trong feature của nó**, không được để ở `src/pages/` global.
+Shared components must not call feature APIs or contain role-specific business rules.
 
-```
-✅ features/auth/pages/LoginPage.tsx
-✅ features/student/courses/pages/CourseListPage.tsx
-❌ pages/LoginPage.tsx           ← Sai — LoginPage thuộc feature auth
-```
+### Shared technical code
 
-Ngoại lệ duy nhất: Page ứng dụng **toàn cục** không thuộc feature nào (như `NotFoundPage`) có thể giữ ở `src/pages/`.
+`shared/` contains application-wide technical infrastructure only:
 
-### Component
-Component phục vụ **nhiều feature khác nhau** → đặt vào `components/ui/` hoặc `components/common/`.
+- generic Axios/error handling;
+- generic paged/API types;
+- query wrapper and generic hooks;
+- pagination constants;
+- presentation utilities such as `cn`.
 
-```
-✅ components/ui/Button.tsx       — Dùng khắp app
-✅ components/ui/Input.tsx        — Dùng khắp app
-✅ components/common/DataTable.tsx — Dùng ở nhiều page
+Business DTOs and endpoint functions stay in their domain or role feature.
 
-❌ components/ui/LoginForm.tsx    — Chỉ dùng trong auth → đặt vào features/auth/components/
-```
+## 4. Imports and formatting
 
----
+- Use the `@/` alias for source imports.
+- Keep TypeScript strict; avoid `any`. Normalize caught values from `unknown`.
+- Existing code is formatted by Prettier with double quotes and semicolons.
+- Do not introduce a barrel file merely to shorten one import. Use the established
+  direct module path unless a public feature entry point already exists.
+- Role pages may import API/types from domain contract features. Avoid role-to-role
+  imports and circular feature dependencies.
 
-## 4. Quy Tắc Đặt Page Trong Feature
+## 5. Routing and authorization
 
-| Câu hỏi | Trả lời |
-|---------|---------|
-| Page này phục vụ feature nào? | Đặt trong `features/<feature>/pages/` |
-| Page này không thuộc feature nào? | Đặt trong `src/pages/` (rất hiếm) |
-| Page này có domain con không? | Tạo thêm cấp: `features/student/courses/pages/` |
+- `main.tsx` creates a `createBrowserRouter` / `RouterProvider` root (required for unsaved-change blockers), the Google OAuth provider, and the global Sonner
+  toaster.
+- The data router root delegates to `App`; `app/App.tsx` still owns `QueryClientProvider`, `AuthProvider`, all lazy page
+  imports, and the complete `<Routes>` registry.
+- Do not assume a `routes.tsx` file exists. If routing is refactored later, update this
+  document and all references in the same change.
+- `ProtectedRoute` accepts `roles?: UserRole[]` and renders its `children` directly.
+- Unauthenticated users go to `/login`; authenticated users with the wrong role go to
+  `/unauthorized`.
+- Frontend role checks improve UX only. Backend authorization remains authoritative.
+- Coordinator URL builders currently live in `features/coordinator/routes.ts`; other
+  routes are still literals in `App.tsx` and `AppShell.tsx`. Follow the local pattern and
+  avoid creating a competing global route registry in an unrelated change.
 
----
+## 6. Authentication and HTTP
 
-## 5. Quy Tắc Component Global
+Use the default Axios singleton from `@/shared/api/client` for all ordinary API calls.
 
-Component được đặt vào `components/` khi đáp ứng **cả hai** điều kiện:
+It currently provides:
 
-1. Được dùng ở **ít nhất 2 feature khác nhau**.
-2. Không chứa logic nghiệp vụ — chỉ là UI primitive hoặc layout helper.
+- `baseURL: "/api"` and `withCredentials: true`;
+- in-memory access-token storage;
+- Bearer-token injection;
+- a single shared refresh promise to avoid parallel refresh storms;
+- one retry of the original request after a successful refresh;
+- authentication-failure notification to `AuthContext`;
+- normalized `ApiError` failures.
 
-Nếu chỉ dùng trong 1 feature → đặt vào `features/<feature>/components/`.
+Rules:
 
-### `components/ui/`
-Design system primitives: Button, Input, Card, Badge, Modal, Spinner...
+- Do not store access or refresh tokens in `localStorage`/`sessionStorage`.
+- Do not call a hard-coded backend origin from browser code.
+- Do not create another Axios instance for a feature.
+- Feature API functions return `response.data`, accept an optional request config, and
+  keep endpoint-specific DTOs in that feature's `types/`.
+- Do not replace API failures with mock data or report mutation success before the
+  server confirms it.
 
-### `components/common/` (future)
-Structural components dùng nhiều nơi: PageHeader, DataTable, EmptyState, ConfirmDialog...
+## 7. Server state, mutations, and pagination
 
----
+`useApiResource` wraps TanStack Query's `useQuery` and returns `data`, `error`,
+`loading`, `refreshing`, `reload`, and `setData`.
 
-## 6. Quy Tắc `shared/`
+The global `QueryClient` currently uses:
 
-`shared/` chứa **code kỹ thuật** dùng chung, **không chứa business logic** của bất kỳ feature nào.
-
-| Đúng chỗ | Sai chỗ |
-|----------|---------|
-| `shared/api/axiosInstance.ts` — HTTP client | `shared/services/studentService.ts` ← Thuộc feature |
-| `shared/types/ApiResponse<T>` — Generic type | `shared/types/LoginRequest` ← Thuộc auth |
-| `shared/utils/cn.ts` — CSS helper | `shared/utils/calculateGrade.ts` ← Business logic |
-| `shared/constants/ROUTES` — Route paths | — |
-| `shared/constants/ROLES` — Role enum | — |
-
----
-
-## 7. Ví Dụ Structure Theo Role
-
-### Auth
-```
-features/auth/
-├── pages/
-│   └── LoginPage.tsx          # Google SSO + Admin Console
-├── components/                # (khi cần: GoogleSignInButton, AdminLoginForm...)
-├── hooks/                     # (khi cần: useAuth, useGoogleSSO...)
-├── services/                  # (khi cần: authService.ts)
-├── types/
-│   └── index.ts               # LoginRequest, LoginResponse
-└── index.ts
-```
-
-### Student
-```
-features/student/
-├── dashboard/
-│   └── pages/StudentDashboardPage.tsx
-├── courses/
-│   ├── pages/
-│   │   ├── CourseListPage.tsx
-│   │   └── CourseDetailPage.tsx
-│   ├── components/CourseCard.tsx
-│   └── services/courseService.ts
-├── sessions/
-│   └── pages/SessionListPage.tsx
-└── assignments/
-    ├── pages/
-    │   ├── AssignmentListPage.tsx
-    │   └── AssignmentDetailPage.tsx
-    └── types/index.ts
+```text
+queries.retry = false
+queries.refetchOnWindowFocus = false
+queries.staleTime = 30_000
+mutations.retry = false
 ```
 
-### Mentor
+Mutation flows use direct feature API calls or TanStack `useMutation`, followed by
+precise query invalidation. Admin import and student import approval use mutation
+hooks. Follow the neighboring feature instead of introducing a competing convention.
+
+For unbounded lists:
+
+- request one server page at a time;
+- default to `DEFAULT_PAGE_SIZE` (`10`);
+- support only validated sizes 10, 20, 50, and 100 in the shared UI;
+- render `components/common/Pagination`;
+- reset to page 1 when filters/search/parent/page size changes;
+- include all paging/filter values in the query key;
+- invalidate the relevant query family after a mutation;
+- never fetch a large arbitrary page and paginate it again in the table.
+
+Small lookup and explicitly bounded child collections may return arrays.
+
+## 8. Forms and validation
+
+Many current forms use React `useState`, `Field`, native input constraints, and
+normalized server validation errors. React Hook Form, Zod, and `@hookform/resolvers`
+are also installed; inspect the relevant feature before choosing a form pattern.
+
+When adding a form:
+
+- follow the neighboring page's controlled-state pattern;
+- enforce simple client constraints for usability;
+- treat server validation/business rules as authoritative;
+- disable duplicate submissions and show the busy state;
+- surface normalized field/general errors;
+- do not add a form library as an incidental dependency.
+
+## 9. Styling and UI states
+
+- Tailwind utility classes are the primary styling mechanism.
+- `index.css` contains Tailwind layers, global base rules, and CSS design tokens.
+- `tailwind.config.js` maps brand/accent/ink/canvas/surface/line tokens and uses a Segoe
+  UI/Arial/Helvetica system font stack.
+- Use `cn()` when class composition is conditional or overridable.
+- Inline style is limited to values that Tailwind cannot know at build time, such as
+  progress width, calculated coordinates, row height, or animation duration.
+- Use Lucide React icons. Sonner provides the global toaster; existing pages also use
+  the shared inline `Toast` primitive.
+
+Data-driven screens must distinguish:
+
+1. loading/skeleton;
+2. empty result;
+3. request error with retry where useful;
+4. success;
+5. unavailable capability when the backend endpoint does not exist.
+
+Do not turn an unavailable capability into a local-only fake workflow.
+
+## 10. API contracts
+
+- Backend JSON uses camelCase property names.
+- Enums are serialized as names, for example `"Upcoming"`, `"InProgress"`, and
+  `"HopeSchoolRepresentative"`; do not coerce them to numbers.
+- Unbounded lists use `PagedResponse<T>` from `shared/types/api.ts`.
+- Errors are normalized from `{ success, message, errors }` and Problem Details-like
+  shapes by `normalizeApiError`.
+- Date/time strings from the API represent UTC instants where the backend uses
+  `DateTimeOffset`; convert only at the display boundary.
+
+## 11. Current unavailable areas
+
+The current backend does not provide real enrollment or notification data. System
+configuration, AI practice, assessments, payments, and meeting workspace remain
+unavailable. Keep explicit unavailable states until real endpoints/contracts exist.
+Admin direct student import and Representative import approval now have dedicated
+API workflows. Account creation through import does not imply class enrollment.
+
+## 12. Quality checks
+
+The frontend has no Vitest/Jest unit-test runner. Current checks are:
+
+```text
+npm run format:check
+npm run typecheck
+npm run lint
+npm run build
+npm run test:quality
+npm run test:routes
+npm run test:e2e
+npm run test:imports
 ```
-features/mentor/
-├── dashboard/pages/MentorDashboardPage.tsx
-├── classes/pages/ClassListPage.tsx
-├── attendance/pages/AttendancePage.tsx
-└── feedback/pages/FeedbackPage.tsx
-```
 
-### Coordinator
-```
-features/coordinator/
-├── dashboard/pages/CoordinatorDashboardPage.tsx
-├── students/pages/StudentManagementPage.tsx
-├── programs/pages/ProgramListPage.tsx
-└── reports/pages/ReportPage.tsx
-```
-
-### Admin
-```
-features/admin/
-├── dashboard/pages/AdminDashboardPage.tsx
-├── users/pages/UserManagementPage.tsx
-├── system/pages/SystemSettingsPage.tsx
-└── audit/pages/AuditLogPage.tsx
-```
-
----
-
-## 8. Nguyên Tắc Không Được Vi Phạm
-
-Khi thêm feature hoặc page mới, **không được**:
-
-1. **Tạo page mới trong `src/pages/`** — trừ page toàn cục không thuộc feature nào.
-2. **Đặt business logic vào `shared/`** — `shared/` chỉ chứa code kỹ thuật.
-3. **Đặt feature-specific component vào `components/ui/` hay `components/common/`** — chỉ component thực sự reusable nhiều feature mới được đặt ở đây.
-4. **Tạo folder con trống để "cho đẹp structure"** — chỉ tạo khi có file/code thực tế.
-5. **Import cross-feature trực tiếp** — nếu 2 feature cần dùng chung một thứ, promote nó lên `components/` hoặc `shared/`.
-6. **Đặt LoginRequest/LoginResponse hay bất kỳ feature type nào vào `shared/types/`** — `shared/types/` chỉ chứa ApiResponse, PagedResponse, UserInfo và các generic type tương tự.
-
----
-
-## 9. Import Path Convention
-
-Dùng alias `@/` thay vì đường dẫn tương đối:
-
-```ts
-// ✅ Đúng
-import { Button } from '@/components/ui'
-import LoginPage from '@/features/auth/pages/LoginPage'
-import axiosInstance from '@/shared/api/axiosInstance'
-
-// ❌ Sai
-import { Button } from '../../../components/ui'
-```
-
-Alias được cấu hình trong `tsconfig.json` và `vite.config.ts`.
+`test:quality` and `test:routes` are Node repository audits. `test:e2e` uses the locally
+installed browser through Playwright Core. Visual capture/comparison scripts also exist.
+Run the smallest relevant checks during iteration and the broader suite for shared or
+routing changes.

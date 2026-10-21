@@ -1,0 +1,210 @@
+import fs from "node:fs/promises";
+import React from "react";
+import { GoogleOAuthProvider } from "@react-oauth/google";
+import { renderToReadableStream } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { createServer, loadEnv } from "vite";
+
+const environment = loadEnv("development", process.cwd(), "VITE_");
+
+const vite = await createServer({
+  server: { middlewareMode: true },
+  appType: "custom",
+});
+const { default: App } = await vite.ssrLoadModule("/src/app/App.tsx");
+const routeSource = await fs.readFile(
+  new URL("../src/app/App.tsx", import.meta.url),
+  "utf8",
+);
+// Navigate runs in a client effect and intentionally has no SSR markup. Read only
+// literal, unwrapped aliases from the real registry and audit their destination;
+// do not accept arbitrary empty routes as a successful render.
+const staticRedirects = new Map(
+  Array.from(
+    routeSource.matchAll(
+      /<Route\s+path="([^"]+)"\s+element=\{<Navigate\s+to="([^"]+)"\s+replace\s*\/>\}\s*\/>/g,
+    ),
+    (match) => [match[1], match[2]],
+  ),
+);
+
+function renderDestination(route) {
+  const visited = new Set();
+  while (staticRedirects.has(route)) {
+    if (visited.has(route)) throw new Error(`Redirect cycle at ${route}`);
+    visited.add(route);
+    route = staticRedirects.get(route);
+  }
+  return route;
+}
+const css = await fs.readFile(
+  new URL("../src/index.css", import.meta.url),
+  "utf8",
+);
+const vietnameseText =
+  /[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/;
+const mojibakeText = /Ã|Â|á»|Ä|Æ/;
+
+const routes = [
+  "/welcome",
+  "/login",
+  "/forgot-password",
+  "/first-login",
+  "/profile",
+  "/notifications",
+  "/admin",
+  "/admin/users",
+  "/admin/users/new",
+  "/admin/users/import",
+  "/admin/import-reviews",
+  "/admin/import-reviews/1",
+  "/admin/config",
+  "/admin/timetable",
+  "/admin/audit",
+  "/coordinator",
+  "/coordinator/dashboard-preview",
+  "/coordinator/monitoring",
+  "/coordinator/monitoring/operations",
+  "/coordinator/monitoring/learning",
+  "/coordinator/monitoring/students",
+  "/coordinator/programs",
+  "/coordinator/structure",
+  "/coordinator/programs/1",
+  "/coordinator/programs/1/courses",
+  "/coordinator/courses",
+  "/coordinator/courses/1",
+  "/coordinator/courses/1/classes",
+  "/coordinator/classes",
+  "/coordinator/classes/1",
+  "/coordinator/classes/1/setup",
+  "/coordinator/classes/1/sessions",
+  "/coordinator/classes/1/schedule",
+  "/coordinator/classes/1/mentor",
+  "/coordinator/enrollment",
+  "/coordinator/import-reviews",
+  "/coordinator/import-reviews/1",
+  "/coordinator/sessions",
+  "/coordinator/timetable",
+  "/mentor",
+  "/mentor/classes",
+  "/mentor/classes/a2-01",
+  "/mentor/session",
+  "/mentor/attendance",
+  "/mentor/materials",
+  "/mentor/assignments",
+  "/mentor/grading",
+  "/mentor/meet",
+  "/mentor/timetable",
+  "/student",
+  "/student/courses",
+  "/student/learning-profile",
+  "/student/sessions",
+  "/student/timetable",
+  "/student/assignments",
+  "/student/assignments/as-108",
+  "/student/grades",
+  "/student/grades/as-102",
+  "/student/ai",
+  "/student/assessments",
+  "/hope-school-rep",
+  "/hope-school-rep/students",
+  "/hope-school-rep/programs",
+  "/hope-school-rep/import",
+  "/hope-school-rep/import/history",
+  "/hope-school-rep/import/history/1",
+  "/student/wallet",
+  "/student/ai/session",
+];
+
+function roleForPath(path) {
+  if (path.startsWith("/admin")) return "Admin";
+  if (path.startsWith("/coordinator")) return "Coordinator";
+  if (path.startsWith("/mentor")) return "Mentor";
+  if (path.startsWith("/student")) return "Student";
+  if (path.startsWith("/hope-school")) return "HopeSchoolRepresentative";
+  return path === "/profile" || path === "/notifications" ? "Student" : null;
+}
+
+async function render(path) {
+  const role = roleForPath(path);
+  const initialSession = role
+    ? {
+        user: {
+          id: 1,
+          email: "route-test@example.com",
+          fullName: "Route Test",
+          role,
+          status: "Active",
+        },
+      }
+    : null;
+  const application = React.createElement(
+    MemoryRouter,
+    { initialEntries: [path] },
+    React.createElement(App, { initialSession, restore: false }),
+  );
+  const googleClientId = environment.VITE_GOOGLE_CLIENT_ID;
+  const content = googleClientId
+    ? React.createElement(
+        GoogleOAuthProvider,
+        { clientId: googleClientId },
+        application,
+      )
+    : application;
+
+  const stream = await renderToReadableStream(content);
+  await stream.allReady;
+  return new Response(stream).text();
+}
+
+const failures = [];
+for (const route of routes) {
+  try {
+    const destination = renderDestination(route);
+    const markup = await render(destination);
+    if (!markup || markup.length < 100)
+      throw new Error(`Empty SSR output for ${route}`);
+    if (vietnameseText.test(markup))
+      throw new Error(`Vietnamese UI text found in ${route}`);
+    if (mojibakeText.test(markup))
+      throw new Error(`Mojibake found in ${route}`);
+    console.log(
+      `OK ${route}${destination === route ? "" : ` -> ${destination}`} ${markup.length}`,
+    );
+  } catch (error) {
+    failures.push({ route, error: error.message });
+  }
+}
+
+async function writePreview(path, filename, title) {
+  const markup = await render(path);
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${css}</style></head><body><div id="root">${markup}</div></body></html>`;
+  await fs.writeFile(
+    new URL(`../artifacts/ssr/${filename}`, import.meta.url),
+    html,
+  );
+}
+
+await fs.mkdir(new URL("../artifacts/ssr/", import.meta.url), {
+  recursive: true,
+});
+await writePreview(
+  "/login",
+  "preview-login-static.html",
+  "HELIX Login Preview",
+);
+await writePreview(
+  "/student",
+  "preview-student-static.html",
+  "HELIX Student Preview",
+);
+await writePreview(
+  "/mentor/grading",
+  "preview-grading-static.html",
+  "HELIX Grading Preview",
+);
+await vite.close();
+if (failures.length) {
+  console.error(JSON.stringify({ failures }, null, 2));
+  process.exitCode = 1;
+}

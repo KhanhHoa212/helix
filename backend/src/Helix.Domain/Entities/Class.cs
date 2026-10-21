@@ -25,6 +25,8 @@ public class Class : BaseEntity
 
     public string? SchedulePattern { get; set; }
 
+    public List<ClassScheduleSlot>? ScheduleSlots { get; set; }
+
     // Navigation properties
     public virtual Course Course { get; set; } = null!;
 

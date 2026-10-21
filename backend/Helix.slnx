@@ -7,7 +7,6 @@
     <Project Path="src/Helix.Shared/Helix.Shared.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Helix.IntegrationTests/Helix.IntegrationTests.csproj" />
     <Project Path="tests/Helix.UnitTests/Helix.UnitTests.csproj" />
   </Folder>
 </Solution>

@@ -1,45 +1,63 @@
-import axiosInstance from '@/shared/api/axiosInstance'
-import type {
-  AuthResponse,
-  GoogleLoginRequest,
-  LoginRequest,
-  LoginResponse,
-  RefreshResponse,
-} from '../types'
+import client, { refreshSession, setAccessToken } from "@/shared/api/client";
+import type { ApiRequestConfig } from "@/shared/types/api";
+import type { AuthSession } from "@/features/auth/types";
+
+function acceptSession(data: AuthSession) {
+  setAccessToken(data.accessToken);
+  return data;
+}
 
 export const authApi = {
-  /**
-   * Authenticates using Google ID Token.
-   * RefreshToken is set in a secure HttpOnly cookie by backend.
-   */
-  async googleLogin(credential: string): Promise<AuthResponse> {
-    const response = await axiosInstance.post<AuthResponse>('/auth/google', {
-      credential,
-    } satisfies GoogleLoginRequest)
-    return response.data
+  async loginWithGoogle(credential: string, config: ApiRequestConfig = {}) {
+    const { data } = await client.post<AuthSession>(
+      "/auth/google",
+      { credential },
+      config,
+    );
+    return acceptSession(data);
   },
-
-  /**
-   * Silently refreshes access token using the HttpOnly cookie.
-   * Returns 200 with { isAuthenticated: false } if unauthenticated (no console errors).
-   */
-  async refreshSession(): Promise<RefreshResponse> {
-    const response = await axiosInstance.post<RefreshResponse>('/auth/refresh')
-    return response.data
+  async loginWithCredentials(
+    email: string,
+    password: string,
+    config: ApiRequestConfig = {},
+  ) {
+    const { data } = await client.post<AuthSession>(
+      "/auth/login",
+      { email, password },
+      config,
+    );
+    return acceptSession(data);
   },
-
-  /**
-   * Revokes session in database and clears the HttpOnly cookie.
-   */
-  async logout(): Promise<void> {
-    await axiosInstance.post('/auth/logout')
+  async refresh(config: ApiRequestConfig = {}) {
+    const data = await refreshSession(config);
+    setAccessToken(data.accessToken);
+    return data;
   },
-
-  /**
-   * Password login (for system administration fallback).
-   */
-  async login(payload: LoginRequest): Promise<LoginResponse> {
-    const response = await axiosInstance.post<LoginResponse>('/auth/login', payload)
-    return response.data
+  async logout(config: ApiRequestConfig = {}) {
+    try {
+      await client.post("/auth/logout", {}, config);
+    } finally {
+      setAccessToken(null);
+    }
   },
-}
+  async forgotPassword(email: string, config: ApiRequestConfig = {}) {
+    const { data } = await client.post<{ success: boolean; message: string }>(
+      "/auth/forgot-password",
+      { email },
+      config,
+    );
+    return data;
+  },
+  async resetPassword(
+    token: string,
+    newPassword: string,
+    config: ApiRequestConfig = {},
+  ) {
+    const { data } = await client.post<{ success: boolean; message: string }>(
+      "/auth/reset-password",
+      { token, newPassword },
+      config,
+    );
+    return data;
+  },
+};

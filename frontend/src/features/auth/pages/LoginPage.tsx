@@ -23,6 +23,7 @@ const routeRole: Record<string, UserRole> = {
   "/hope-school": "HopeSchoolRepresentative",
   "/hope-school-rep": "HopeSchoolRepresentative",
 };
+const sharedRoots = new Set(["/profile", "/notifications"]);
 
 function safeDestination(
   requested: unknown,
@@ -36,7 +37,9 @@ function safeDestination(
   )
     return fallback;
   const root = `/${requested.split("/")[1]}`;
-  return routeRole[root] === role ? requested : fallback;
+  return sharedRoots.has(root) || routeRole[root] === role
+    ? requested
+    : fallback;
 }
 
 export default function LoginPage() {

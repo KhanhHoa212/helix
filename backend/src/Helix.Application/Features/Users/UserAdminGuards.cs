@@ -1,6 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,6 +15,17 @@ internal static class UserAdminGuards
 {
     public static bool IsSelf(ICurrentUserService currentUser, long targetId) =>
         long.TryParse(currentUser.UserId, out var currentId) && currentId == targetId;
+
+    public static void EnsureCanActivate(User user, UserStatus targetStatus)
+    {
+        if (targetStatus == UserStatus.Active
+            && string.IsNullOrWhiteSpace(user.PasswordHash)
+            && string.IsNullOrWhiteSpace(user.GoogleId))
+        {
+            throw new ConflictException(
+                "The account has no sign-in credential. Resend the activation email instead of activating it manually; if it is Inactive, set it back to Pending first.");
+        }
+    }
 
     public static async Task EnsureAnotherActiveAdminExistsAsync(
         IApplicationDbContext context,

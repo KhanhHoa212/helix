@@ -45,7 +45,7 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
         var nowOffset = new DateTimeOffset(nowUtc);
 
         // ── Token expiry check ────────────────────────────────────────
-        if (user.ActivationTokenExpiresAt.HasValue &&
+        if (!user.ActivationTokenExpiresAt.HasValue ||
             user.ActivationTokenExpiresAt.Value < nowOffset)
         {
             return new SetupPasswordResult(false, "This activation link has expired. Please contact your administrator to receive a new link.");

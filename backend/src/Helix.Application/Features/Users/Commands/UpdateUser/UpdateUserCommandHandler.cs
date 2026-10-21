@@ -15,15 +15,18 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditScope _auditScope;
+    private readonly IDateTimeService _clock;
 
     public UpdateUserCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IAuditScope auditScope)
+        IAuditScope auditScope,
+        IDateTimeService clock)
     {
         _context = context;
         _currentUser = currentUser;
         _auditScope = auditScope;
+        _clock = clock;
     }
 
     public async Task<UserDto> Handle(UpdateUserCommand request, CancellationToken cancellationToken)
@@ -72,15 +75,14 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
                     _context, request.Id, "deactivate", cancellationToken);
             }
 
-            // Pending accounts have no password yet; setting Active manually would leave
-            // them unable to sign in or consume the activation link (BR-03).
-            if (user.Status == UserStatus.Pending
-                && request.Status == UserStatus.Active
-                && string.IsNullOrEmpty(user.PasswordHash)
-                && string.IsNullOrEmpty(user.GoogleId))
+            // Any account without a password or Google identity cannot sign in. Activating it
+            // manually would also clear the activation token and leave it unrecoverable.
+            UserAdminGuards.EnsureCanActivate(user, request.Status);
+
+            if (user.Status == UserStatus.Active && request.Status != UserStatus.Active)
             {
-                throw new ConflictException(
-                    "The account has not set a password yet. Resend the activation email instead of activating it manually.");
+                var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+                await _context.RevokeUserRefreshTokensAsync(user.Id, "compromised", now, cancellationToken);
             }
 
             if (request.Status != UserStatus.Pending)

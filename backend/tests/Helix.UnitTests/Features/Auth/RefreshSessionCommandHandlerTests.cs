@@ -81,6 +81,49 @@ public class RefreshSessionCommandHandlerTests
         Assert.Equal("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.", ex.Message);
     }
 
+    [Theory]
+    [InlineData("logout")]
+    [InlineData("compromised")]
+    [InlineData("expired")]
+    public async Task Handle_WhenTokenRevokedForTerminalReason_DoesNotRevokeOtherActiveSessions(string reason)
+    {
+        // Arrange — a stale tab or delayed request replays a token that was already
+        // revoked by logout, password reset/deactivation, or expiry. Another device of
+        // the same user still has a live session, which must survive.
+        var now = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+        var revokedToken = new RefreshToken
+        {
+            Id = 1,
+            UserId = 10,
+            Token = "HASH:revoked-token",
+            ExpiresAt = now.AddDays(1),
+            IsRevoked = true,
+            RevokedReason = reason,
+            RevokedAt = now.AddMinutes(-1)
+        };
+        var otherDeviceToken = new RefreshToken
+        {
+            Id = 2,
+            UserId = 10,
+            Token = "HASH:other-device-token",
+            ExpiresAt = now.AddDays(7),
+            IsRevoked = false
+        };
+
+        var tokens = new List<RefreshToken> { revokedToken, otherDeviceToken }.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+
+        var handler = CreateHandler(now);
+        var command = new RefreshSessionCommand("revoked-token", "127.0.0.1", "StaleTab");
+
+        // Act & Assert
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        Assert.False(otherDeviceToken.IsRevoked);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task Handle_WhenRotatedTokenReplayedAfterGracePeriod_RevokesAllActiveTokensForUser()
     {

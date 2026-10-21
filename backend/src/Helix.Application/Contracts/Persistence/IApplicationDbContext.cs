@@ -109,6 +109,15 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Revokes the active token(s) in one rotation family in a single set-based UPDATE.
+    /// Logout can race a refresh: the presented token may already be rotated and the
+    /// successor may be the live cookie. Following replaced_by_token closes that race
+    /// without revoking the user's other devices. Returns the rows revoked.
+    /// </summary>
+    Task<int> RevokeRefreshTokenChainAsync(string tokenHash, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Marks every unread notification of one user as read in a single set-based UPDATE
     /// (no per-row loading/tracking). Returns the number of rows flipped.
     /// </summary>

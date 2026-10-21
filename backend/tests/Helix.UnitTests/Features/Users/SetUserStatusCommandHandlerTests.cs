@@ -15,18 +15,27 @@ public class SetUserStatusCommandHandlerTests
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<ICurrentUserService> _currentUserMock = new();
     private readonly Mock<IAuditScope> _auditScopeMock = new();
+    private readonly Mock<IDateTimeService> _clockMock = new();
 
     private SetUserStatusCommandHandler CreateHandler(string? currentUserId = null)
     {
         _currentUserMock.Setup(c => c.UserId).Returns(currentUserId);
+        _clockMock.Setup(c => c.UtcNow).Returns(new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc));
         _auditScopeMock.SetupProperty(s => s.Current, new AuditLog());
-        return new SetUserStatusCommandHandler(_contextMock.Object, _currentUserMock.Object, _auditScopeMock.Object);
+        return new SetUserStatusCommandHandler(
+            _contextMock.Object,
+            _currentUserMock.Object,
+            _auditScopeMock.Object,
+            _clockMock.Object);
     }
 
     private void SetupUsers(List<User> users)
     {
         _contextMock.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _contextMock.Setup(c => c.RevokeUserRefreshTokensAsync(
+                It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
     }
 
     [Fact]
@@ -45,6 +54,8 @@ public class SetUserStatusCommandHandlerTests
 
         // Assert
         Assert.Equal(UserStatus.Inactive, result.Status);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            2, "compromised", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -136,6 +147,7 @@ public class SetUserStatusCommandHandlerTests
             Email = "student@helix.com",
             Role = UserRole.Student,
             Status = UserStatus.Inactive,
+            PasswordHash = "hashed-password",
             FailedLoginAttempts = 5,
             LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(25)
         };
@@ -182,5 +194,85 @@ public class SetUserStatusCommandHandlerTests
 
         await Assert.ThrowsAsync<ConflictException>(() =>
             handler.Handle(new SetUserStatusCommand(2, UserStatus.Active), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Handle_ActivatingInactiveAccountWithoutCredentials_ThrowsConflictException()
+    {
+        var inactiveUser = new User
+        {
+            Id = 2,
+            FullName = "Invited",
+            Email = "i@helix.com",
+            Role = UserRole.Student,
+            Status = UserStatus.Inactive,
+            ActivationToken = "existing-token",
+            ActivationTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
+        };
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active },
+            inactiveUser
+        });
+        var handler = CreateHandler(currentUserId: "1");
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            handler.Handle(new SetUserStatusCommand(2, UserStatus.Active), CancellationToken.None));
+
+        Assert.Equal(UserStatus.Inactive, inactiveUser.Status);
+        Assert.Equal("existing-token", inactiveUser.ActivationToken);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ActivatingInactiveGoogleAccountWithoutPassword_Succeeds()
+    {
+        var inactiveUser = new User
+        {
+            Id = 2,
+            FullName = "Google Student",
+            Email = "google@helix.com",
+            Role = UserRole.Student,
+            Status = UserStatus.Inactive,
+            GoogleId = "google-sub-123"
+        };
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active },
+            inactiveUser
+        });
+        var handler = CreateHandler(currentUserId: "1");
+
+        var result = await handler.Handle(new SetUserStatusCommand(2, UserStatus.Active), CancellationToken.None);
+
+        Assert.Equal(UserStatus.Active, result.Status);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.RevokeUserRefreshTokensAsync(
+            It.IsAny<long>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ActivatingInactiveAccountWithPassword_Succeeds()
+    {
+        var inactiveUser = new User
+        {
+            Id = 2,
+            FullName = "Student",
+            Email = "student@helix.com",
+            Role = UserRole.Student,
+            Status = UserStatus.Inactive,
+            PasswordHash = "hashed-password"
+        };
+        SetupUsers(new List<User>
+        {
+            new() { Id = 1, FullName = "Admin", Email = "a@helix.com", Role = UserRole.Admin, Status = UserStatus.Active },
+            inactiveUser
+        });
+        var handler = CreateHandler(currentUserId: "1");
+
+        var result = await handler.Handle(new SetUserStatusCommand(2, UserStatus.Active), CancellationToken.None);
+
+        Assert.Equal(UserStatus.Active, result.Status);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -44,7 +44,7 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
         }
 
         // ── Expiry check (BR-02: 15-minute validity) ────────────────────────
-        if (user.PasswordResetTokenExpiresAt.HasValue &&
+        if (!user.PasswordResetTokenExpiresAt.HasValue ||
             user.PasswordResetTokenExpiresAt.Value < now)
         {
             // Invalidate the expired token to prevent further attempts

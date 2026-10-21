@@ -229,7 +229,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 lockout_end = NULL,
                 updated_at = {timestamp}
             WHERE password_reset_token = {token}
-              AND (password_reset_token_expires_at IS NULL OR password_reset_token_expires_at >= {timestamp})
+              AND password_reset_token_expires_at IS NOT NULL
+              AND password_reset_token_expires_at >= {timestamp}
             """, cancellationToken);
 
         return affected == 1;
@@ -264,7 +265,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 updated_at = {timestamp}
             WHERE activation_token = {token}
               AND status = 'pending'
-              AND (activation_token_expires_at IS NULL OR activation_token_expires_at >= {timestamp})
+              AND activation_token_expires_at IS NOT NULL
+              AND activation_token_expires_at >= {timestamp}
             """, cancellationToken);
 
         return affected == 1;

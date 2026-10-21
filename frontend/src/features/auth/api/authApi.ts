@@ -1,9 +1,15 @@
-import client, { refreshSession, setAccessToken } from "@/shared/api/client";
+import client, {
+  beginAuthSessionTransition,
+  getAuthSessionVersion,
+  refreshSession,
+  setAccessTokenIfCurrent,
+} from "@/shared/api/client";
 import type { ApiRequestConfig } from "@/shared/types/api";
 import type { AuthSession } from "@/features/auth/types";
 
 function acceptSession(data: AuthSession) {
-  setAccessToken(data.accessToken);
+  const version = beginAuthSessionTransition();
+  setAccessTokenIfCurrent(data.accessToken, version);
   return data;
 }
 
@@ -29,15 +35,17 @@ export const authApi = {
     return acceptSession(data);
   },
   async refresh(config: ApiRequestConfig = {}) {
+    const version = getAuthSessionVersion();
     const data = await refreshSession(config);
-    setAccessToken(data.accessToken);
+    setAccessTokenIfCurrent(data.accessToken, version);
     return data;
   },
   async logout(config: ApiRequestConfig = {}) {
+    const version = getAuthSessionVersion();
     try {
       await client.post("/auth/logout", {}, config);
     } finally {
-      setAccessToken(null);
+      setAccessTokenIfCurrent(null, version);
     }
   },
   async forgotPassword(email: string, config: ApiRequestConfig = {}) {

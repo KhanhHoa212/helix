@@ -156,8 +156,12 @@ public static class ExerciseRules
         return new(earned, questions.Sum(q => q.Points), questions.Any(q => q.Kind is "Essay" or "FillBlank"));
     }
 
-    public static StudentExerciseQuestionDto ForStudent(ExerciseQuestionDto question) => new(
-        question.Id, question.Kind, question.Prompt, question.Context, question.Options, question.Points, question.Image is not null);
+    public static StudentExerciseQuestionDto ForStudent(ExerciseQuestionDto question) => ForStudent(question, false);
+
+    public static StudentExerciseQuestionDto ForStudent(ExerciseQuestionDto question, bool revealAnswers) => new(
+        question.Id, question.Kind, question.Prompt, question.Context, question.Options, question.Points, question.Image is not null,
+        revealAnswers ? question.AcceptedAnswers : null,
+        revealAnswers ? question.Explanation : null);
 
     private static string Normalize(string value) => value.Trim().Normalize(NormalizationForm.FormC);
 }

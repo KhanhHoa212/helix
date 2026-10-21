@@ -135,7 +135,8 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
             c.ScheduleSlots?.Select(s => new ClassScheduleSlotDto(s.DayOfWeek, s.StartTime, s.EndTime)).ToList(),
             c.UpcomingSessionsCount,
             c.NextSessionDate,
-            c.NextSessionStartTime
+            c.NextSessionStartTime,
+            AcademicPeriodPolicy.Progress(c.StartDate, c.EndDate, _clock.UtcNow)
         )).ToList();
 
         return new PagedResponse<ClassDto>

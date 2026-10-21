@@ -140,7 +140,7 @@ export function OverviewSidebar({
                 <div className="flex items-start justify-between gap-2">
                   <Link
                     to={`${coordinatorRoutes.classSetup(item.classId)}#${
-                      item.missingMentor
+                      item.missingMentor || item.mentorUnavailable
                         ? "mentor"
                         : item.missingPeriod
                           ? "period"

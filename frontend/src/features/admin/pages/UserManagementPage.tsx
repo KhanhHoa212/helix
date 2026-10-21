@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Calendar, FileSpreadsheet, Mail, Pencil, UserPlus } from "lucide-react";
+import {
+  Calendar,
+  FileSpreadsheet,
+  Mail,
+  Menu as MenuIcon,
+  Pencil,
+  UserCheck,
+  UserPlus,
+  UserX,
+} from "lucide-react";
 import {
   Button,
   DataTable,
@@ -10,6 +19,9 @@ import {
   Toast,
   type DataTableColumn,
 } from "@/components/ui";
+import ActionMenu, {
+  type ActionMenuItem,
+} from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -43,18 +55,25 @@ import {
 } from "@/features/admin/types";
 import { useAuth } from "@/features/auth/AuthContext";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import type { FeedbackMessage } from "@/shared/types/api";
 
-function toDayStartIso(date: string): string | undefined {
+function toLocalDayIso(date: string, endOfDay = false): string | undefined {
   if (!date) return undefined;
-  return `${date}T00:00:00.000Z`;
-}
-
-function toDayEndIso(date: string): string | undefined {
-  if (!date) return undefined;
-  return `${date}T23:59:59.999Z`;
+  const [year, month, day] = date.split("-").map(Number);
+  if (!year || !month || !day) return undefined;
+  const boundary = new Date(
+    year,
+    month - 1,
+    day,
+    endOfDay ? 23 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 999 : 0,
+  );
+  return boundary.toISOString();
 }
 
 export default function UserManagementPage() {
@@ -77,6 +96,7 @@ export default function UserManagementPage() {
     pageNumber: 1,
     pageSize: DEFAULT_PAGE_SIZE,
   });
+  const debouncedSearchTerm = useDebounce(filters.searchTerm, 300);
   const [searchParams, setSearchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const isCreateOpen = showCreate || searchParams.get("create") === "true";
@@ -90,7 +110,7 @@ export default function UserManagementPage() {
     if (searchParams.get("create")) {
       const next = new URLSearchParams(searchParams);
       next.delete("create");
-      setSearchParams(next, { replace: true });
+      setSearchParams(next, { replace: true, preventScrollReset: true });
     }
   };
 
@@ -102,11 +122,11 @@ export default function UserManagementPage() {
   const usersQuery = useUsers({
     role: filters.role || undefined,
     status: filters.status || undefined,
-    searchTerm: filters.searchTerm.trim() || undefined,
-    createdFrom: toDayStartIso(filters.createdFrom),
+    searchTerm: debouncedSearchTerm.trim() || undefined,
+    createdFrom: toLocalDayIso(filters.createdFrom),
     createdTo: dateRangeInvalid
       ? undefined
-      : toDayEndIso(filters.createdTo),
+      : toLocalDayIso(filters.createdTo, true),
     pageNumber: filters.pageNumber,
     pageSize: filters.pageSize,
   });
@@ -132,7 +152,8 @@ export default function UserManagementPage() {
 
   const handleCreate = async (data: CreateUserFormData) => {
     try {
-      const hasManualPassword = data.provisionMethod === "manual" && Boolean(data.password?.trim());
+      const hasManualPassword =
+        data.provisionMethod === "manual" && Boolean(data.password?.trim());
       await createUser.mutateAsync({
         fullName: data.fullName,
         email: data.email,
@@ -145,7 +166,7 @@ export default function UserManagementPage() {
         tone: "success",
         text: hasManualPassword
           ? "User created with active status."
-          : `User created. Activation email sent to ${data.email} with password setup link (valid for 72 hours).`,
+          : `User created. Activation email queued for ${data.email} with a password setup link valid for 72 hours.`,
       });
     } catch (error) {
       setNotice({
@@ -213,7 +234,10 @@ export default function UserManagementPage() {
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(error, "Could not resend activation email."),
+        text: getAdminApiErrorMessage(
+          error,
+          "Could not resend activation email.",
+        ),
       });
     }
   };
@@ -224,7 +248,9 @@ export default function UserManagementPage() {
       label: "ID",
       width: "60px",
       render: (row) => (
-        <span className="font-mono text-xs text-ink-subtle font-medium">#{row.id}</span>
+        <span className="font-mono text-xs text-ink-subtle font-medium">
+          #{row.id}
+        </span>
       ),
     },
     {
@@ -236,14 +262,18 @@ export default function UserManagementPage() {
         return (
           <div className="grid gap-0.5 min-w-0 pr-2">
             <div className="flex items-center gap-1.5">
-              <strong className="text-[13px] text-ink truncate font-semibold">{row.fullName}</strong>
+              <strong className="text-[13px] text-ink truncate font-semibold">
+                {row.fullName}
+              </strong>
               {isCurrent && (
                 <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded border border-brand-200 shrink-0">
                   You
                 </span>
               )}
             </div>
-            <small className="text-[11px] text-ink-muted truncate">{row.email}</small>
+            <small className="text-[11px] text-ink-muted truncate">
+              {row.email}
+            </small>
           </div>
         );
       },
@@ -295,43 +325,64 @@ export default function UserManagementPage() {
     {
       key: "actions",
       label: "Actions",
-      width: "22%",
+      width: "96px",
       align: "center",
       render: (row) => {
         const isSelf = authUser?.id === row.id;
+        const items: ActionMenuItem[] = [
+          {
+            label: "Edit user",
+            icon: Pencil,
+            onSelect: () => setEditingUser(row),
+          },
+          ...(row.status === "Pending"
+            ? [
+                {
+                  label: "Resend activation",
+                  icon: Mail,
+                  onSelect: () => setResendingUser(row),
+                },
+              ]
+            : []),
+          ...(row.status === "Active"
+            ? [
+                {
+                  label: "Deactivate user",
+                  icon: UserX,
+                  tone: "danger" as const,
+                  disabled: isSelf,
+                  title: isSelf
+                    ? "You cannot change your own account status"
+                    : undefined,
+                  divider: true,
+                  onSelect: () => setTarget(row),
+                },
+              ]
+            : row.status === "Inactive"
+              ? [
+                  {
+                    label: "Activate user",
+                    icon: UserCheck,
+                    disabled: isSelf,
+                    title: isSelf
+                      ? "You cannot change your own account status"
+                      : undefined,
+                    divider: true,
+                    onSelect: () => setTarget(row),
+                  },
+                ]
+              : []),
+        ];
+
         return (
-          <div className="flex items-center justify-center gap-1.5">
-            <Button
+          <div className="flex justify-center">
+            <ActionMenu
+              label={`Actions for ${row.fullName}`}
+              items={items}
               size="sm"
-              variant="ghost"
-              icon={Pencil}
-              onClick={() => setEditingUser(row)}
-              className="text-xs h-8 px-2.5"
-            >
-              Edit
-            </Button>
-            {row.status === "Pending" && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={Mail}
-                onClick={() => setResendingUser(row)}
-                title="Resend account activation link"
-                className="text-xs h-8 px-2.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border-indigo-200"
-              >
-                Resend
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant={row.status === "Active" ? "secondary" : "primary"}
-              disabled={isSelf}
-              title={isSelf ? "You cannot deactivate your own account" : undefined}
-              onClick={() => setTarget(row)}
-              className="text-xs h-8 px-2.5"
-            >
-              {row.status === "Active" ? "Deactivate" : "Activate"}
-            </Button>
+              triggerIcon={MenuIcon}
+              triggerClassName="border-line bg-white text-ink-muted shadow-2xs hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800"
+            />
           </div>
         );
       },
@@ -377,31 +428,43 @@ export default function UserManagementPage() {
 
           <div className="flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 h-[38px] text-xs shadow-2xs">
             <Calendar size={14} className="text-ink-subtle shrink-0" />
-            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">From:</span>
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
+              From:
+            </span>
             <input
               type="date"
               className="bg-transparent border-0 text-xs text-ink focus:outline-none p-0 cursor-pointer"
               aria-label="Filter by created from date"
               value={filters.createdFrom}
               max={filters.createdTo || undefined}
-              onChange={(event) => changeFilter("createdFrom", event.target.value)}
+              onChange={(event) =>
+                changeFilter("createdFrom", event.target.value)
+              }
             />
           </div>
 
           <div className="flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 h-[38px] text-xs shadow-2xs">
             <Calendar size={14} className="text-ink-subtle shrink-0" />
-            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">To:</span>
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
+              To:
+            </span>
             <input
               type="date"
               className="bg-transparent border-0 text-xs text-ink focus:outline-none p-0 cursor-pointer"
               aria-label="Filter by created to date"
               value={filters.createdTo}
               min={filters.createdFrom || undefined}
-              onChange={(event) => changeFilter("createdTo", event.target.value)}
+              onChange={(event) =>
+                changeFilter("createdTo", event.target.value)
+              }
             />
           </div>
 
-          {(filters.searchTerm || filters.role || filters.status || filters.createdFrom || filters.createdTo) && (
+          {(filters.searchTerm ||
+            filters.role ||
+            filters.status ||
+            filters.createdFrom ||
+            filters.createdTo) && (
             <Button size="sm" variant="ghost" onClick={resetFilters}>
               Clear filters
             </Button>
@@ -412,8 +475,8 @@ export default function UserManagementPage() {
             className="mb-3 text-xs font-medium text-[var(--red-700)]"
             role="alert"
           >
-            End date must be on or after the start date. The end date filter
-            is ignored until the range is valid.
+            End date must be on or after the start date. The end date filter is
+            ignored until the range is valid.
           </p>
         ) : null}
         {usersQuery.isPending ? (
@@ -451,12 +514,14 @@ export default function UserManagementPage() {
           </>
         )}
       </Section>
-      <UserFormModal
-        isOpen={isCreateOpen}
-        isSubmitting={createUser.isPending}
-        onClose={closeCreate}
-        onSubmit={handleCreate}
-      />
+      {isCreateOpen && (
+        <UserFormModal
+          isOpen
+          isSubmitting={createUser.isPending}
+          onClose={closeCreate}
+          onSubmit={handleCreate}
+        />
+      )}
       <EditUserModal
         isOpen={Boolean(editingUser)}
         isSubmitting={updateUser.isPending}

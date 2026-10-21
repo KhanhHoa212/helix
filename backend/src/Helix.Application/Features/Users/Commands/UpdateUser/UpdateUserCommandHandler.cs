@@ -15,15 +15,18 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditScope _auditScope;
+    private readonly IDateTimeService _clock;
 
     public UpdateUserCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IAuditScope auditScope)
+        IAuditScope auditScope,
+        IDateTimeService clock)
     {
         _context = context;
         _currentUser = currentUser;
         _auditScope = auditScope;
+        _clock = clock;
     }
 
     public async Task<UserDto> Handle(UpdateUserCommand request, CancellationToken cancellationToken)
@@ -53,18 +56,45 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             }
         }
 
-        // Guard status changes
+        // Guard status changes. Status is part of account access, so the edit form
+        // must enforce the same rules as the dedicated status endpoint.
         if (user.Status != request.Status)
         {
-            if (request.Status == UserStatus.Inactive && isSelf)
+            if (isSelf)
             {
-                throw new ConflictException("You cannot deactivate your own account.");
+                throw new ConflictException(request.Status == UserStatus.Inactive
+                    ? "You cannot deactivate your own account."
+                    : "You cannot change your own account status.");
             }
 
-            if (user.Role == UserRole.Admin && request.Status == UserStatus.Inactive)
+            if (user.Status == UserStatus.Active
+                && request.Status != UserStatus.Active
+                && user.Role == UserRole.Admin)
             {
                 await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(
                     _context, request.Id, "deactivate", cancellationToken);
+            }
+
+            // Any account without a password or Google identity cannot sign in. Activating it
+            // manually would also clear the activation token and leave it unrecoverable.
+            UserAdminGuards.EnsureCanActivate(user, request.Status);
+
+            if (user.Status == UserStatus.Active && request.Status != UserStatus.Active)
+            {
+                var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+                await _context.RevokeUserRefreshTokensAsync(user.Id, "compromised", now, cancellationToken);
+            }
+
+            if (request.Status != UserStatus.Pending)
+            {
+                user.ActivationToken = null;
+                user.ActivationTokenExpiresAt = null;
+            }
+
+            if (request.Status == UserStatus.Active)
+            {
+                user.FailedLoginAttempts = 0;
+                user.LockoutEnd = null;
             }
         }
 

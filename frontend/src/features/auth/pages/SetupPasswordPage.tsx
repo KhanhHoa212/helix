@@ -83,7 +83,7 @@ export default function SetupPasswordPage() {
     return (
       <AuthLayout
         title="Account activated!"
-        note="Your student account is ready"
+        note="Your HELIX account is ready"
       >
         <div className="space-y-6 text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
@@ -92,7 +92,7 @@ export default function SetupPasswordPage() {
 
           <div className="space-y-2">
             <p className="text-sm text-ink-muted">
-              Your password has been successfully set. You can now sign in with your email and new password to begin learning.
+              Your password has been successfully set. You can now sign in with your email and new password.
             </p>
           </div>
 
@@ -112,7 +112,7 @@ export default function SetupPasswordPage() {
   return (
     <AuthLayout
       title="Set up password"
-      note="Enter a new password for your HELIX student account"
+      note="Enter a new password for your HELIX account"
     >
       <div className="space-y-4">
         {error && (

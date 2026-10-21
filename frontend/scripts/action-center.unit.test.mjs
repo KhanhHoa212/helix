@@ -30,6 +30,31 @@ const issue = {
 test("NextAction_AllGaps_OffersDeliveryDatesFirst", () => {
   assert.equal(setupAction(issue, "All").section, "period");
 });
+
+test("Existing dates outside the Program require review rather than claiming they are missing", () => {
+  const row = { ...issue, periodInvalid: true };
+  assert.equal(setupAction(row, "Period").label, "Review delivery dates");
+  assert.equal(setupSummary(row, "Period").title, "Delivery dates need review");
+});
+
+test("Assigned unavailable mentor is a distinct, actionable issue", () => {
+  const row = {
+    ...issue,
+    missingMentor: false,
+    mentorUnavailable: true,
+    missingPeriod: false,
+    missingSchedule: false,
+  };
+  assert.equal(setupAction(row, "All").label, "Replace mentor");
+  assert.equal(
+    setupSummary(row, "Mentor").title,
+    "Assigned mentor unavailable",
+  );
+  assert.equal(
+    setupAction({ ...row, hasDeliveryStarted: true }, "Mentor").label,
+    "Review class",
+  );
+});
 test("NextAction_SelectedMentor_OffersMentorAssignment", () => {
   assert.equal(setupAction(issue, "Mentor").section, "mentor");
 });

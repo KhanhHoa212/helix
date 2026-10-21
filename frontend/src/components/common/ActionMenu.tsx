@@ -11,12 +11,14 @@ export interface ActionMenuItem {
   onSelect: () => void;
   disabled?: boolean;
   divider?: boolean;
+  title?: string;
 }
 
 interface ActionMenuProps {
   items: ActionMenuItem[];
   label?: string;
   triggerClassName?: string;
+  triggerIcon?: LucideIcon;
   size?: "sm" | "md";
 }
 
@@ -24,6 +26,7 @@ export default function ActionMenu({
   items,
   label = "More actions",
   triggerClassName,
+  triggerIcon: TriggerIcon = MoreHorizontal,
   size = "md",
 }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
@@ -115,7 +118,7 @@ export default function ActionMenu({
           triggerClassName,
         )}
       >
-        <MoreHorizontal size={size === "sm" ? 16 : 18} aria-hidden="true" />
+        <TriggerIcon size={size === "sm" ? 16 : 18} aria-hidden="true" />
       </button>
       {open
         ? createPortal(
@@ -162,6 +165,7 @@ export default function ActionMenu({
                     <button
                       type="button"
                       role="menuitem"
+                      title={item.title}
                       disabled={item.disabled}
                       onClick={() => {
                         setOpen(false);

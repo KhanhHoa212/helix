@@ -77,7 +77,7 @@ export default function BulkImportUsersPage() {
       });
       setImportResult(result);
       setCurrentStep(3);
-      toast.success(`Successfully created ${result.createdCount} student accounts!`, { id: "confirm-import" });
+      toast.success(`Created ${result.createdCount} student accounts. Activation emails were queued.`, { id: "confirm-import" });
     } catch (err) {
       const errorMsg = getAdminApiErrorMessage(
         err,
@@ -125,7 +125,7 @@ export default function BulkImportUsersPage() {
         <PageHeader
           eyebrow="ADMINISTRATOR"
           title="Bulk student import"
-          description="Quickly import students from an Excel (.xlsx) file. The system automatically validates data and dispatches account activation emails."
+          description="Quickly import students from an Excel (.xlsx) file. The system validates the data and queues account activation emails after creation."
         />
       </div>
 
@@ -273,14 +273,14 @@ export default function BulkImportUsersPage() {
                 Importing students in progress...
               </h3>
               <p className="text-xs text-ink-muted leading-relaxed">
-                The system is initializing accounts, generating secure activation tokens, and coordinating email dispatch to each student. Please do not close this page.
+                The system is initializing accounts, generating secure activation tokens, and queuing an activation email for each student. Please do not close this page.
               </p>
             </div>
             <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
               <div className="h-full bg-brand-600 rounded-full animate-pulse w-full" />
             </div>
             <p className="text-[11px] font-semibold text-brand-700 uppercase tracking-wider">
-              Saving to database & dispatching activation emails
+              Saving to database & queuing activation emails
             </p>
           </div>
         </div>

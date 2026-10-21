@@ -15,15 +15,18 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IAuditScope _auditScope;
+    private readonly IDateTimeService _clock;
 
     public SetUserStatusCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IAuditScope auditScope)
+        IAuditScope auditScope,
+        IDateTimeService clock)
     {
         _context = context;
         _currentUser = currentUser;
         _auditScope = auditScope;
+        _clock = clock;
     }
 
     public async Task<UserDto> Handle(SetUserStatusCommand request, CancellationToken cancellationToken)
@@ -40,18 +43,38 @@ public class SetUserStatusCommandHandler : IRequestHandler<SetUserStatusCommand,
             return ToDto(user);
         }
 
-        if (request.Status == UserStatus.Inactive && UserAdminGuards.IsSelf(_currentUser, request.Id))
+        if (UserAdminGuards.IsSelf(_currentUser, request.Id) && request.Status != UserStatus.Active)
         {
-            throw new ConflictException("You cannot deactivate your own account.");
+            throw new ConflictException(request.Status == UserStatus.Inactive
+                ? "You cannot deactivate your own account."
+                : "You cannot change your own account status.");
         }
 
-        if (user.Role == UserRole.Admin && request.Status == UserStatus.Inactive)
+        if (user.Status == UserStatus.Active
+            && request.Status != UserStatus.Active
+            && user.Role == UserRole.Admin)
         {
             await UserAdminGuards.EnsureAnotherActiveAdminExistsAsync(_context, request.Id, "deactivate", cancellationToken);
         }
 
+        // Any account without a password or Google identity cannot sign in. Activating it
+        // manually would also clear the activation token and leave it unrecoverable.
+        UserAdminGuards.EnsureCanActivate(user, request.Status);
+
         var oldStatus = user.Status;
+        if (oldStatus == UserStatus.Active && request.Status != UserStatus.Active)
+        {
+            var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+            await _context.RevokeUserRefreshTokensAsync(user.Id, "compromised", now, cancellationToken);
+        }
+
         user.Status = request.Status;
+
+        if (request.Status != UserStatus.Pending)
+        {
+            user.ActivationToken = null;
+            user.ActivationTokenExpiresAt = null;
+        }
 
         if (request.Status == UserStatus.Active)
         {

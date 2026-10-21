@@ -1967,6 +1967,15 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("body");
 
+                    b.Property<DateTimeOffset?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<string>("ClaimedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("claimed_by");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -2022,7 +2031,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.ToTable("outbox_email_jobs", null, t =>
                         {
-                            t.HasCheckConstraint("ck_outbox_email_jobs_status", "status IN ('pending', 'sent', 'failed')");
+                            t.HasCheckConstraint("ck_outbox_email_jobs_status", "status IN ('pending', 'processing', 'sent', 'failed')");
                         });
                 });
 
@@ -2364,6 +2373,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnName("replaced_by_token");
 
                     b.Property<DateTimeOffset?>("RevokedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
 

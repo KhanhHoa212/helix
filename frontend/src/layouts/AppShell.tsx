@@ -32,6 +32,7 @@ import { useQuery } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { useAuth } from "@/features/auth/AuthContext";
+import { useAcademicCalendarRefresh } from "@/features/coordinator/hooks/useAcademicCalendarRefresh";
 import type { UserRole } from "@/features/auth/types";
 import { StudentLearningProfileGate } from "@/features/student/components/LearningProfileDialog";
 import { cn } from "@/shared/utils/cn";
@@ -574,6 +575,7 @@ export default function AppShell({
   const location = useLocation();
   const navigate = useNavigate();
   const { user, role: accountRole, logout, getDefaultRouteForRole } = useAuth();
+  useAcademicCalendarRefresh(accountRole === "Coordinator");
   const role: PortalKey = accountRole ? roleKeys[accountRole] : "student";
   const nav = useMemo(
     () => [
@@ -1018,8 +1020,11 @@ export default function AppShell({
                   <button
                     className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                     onClick={async () => {
-                      await logout();
-                      navigate("/login", { replace: true });
+                      try {
+                        await logout();
+                      } finally {
+                        navigate("/login", { replace: true });
+                      }
                     }}
                   >
                     <LogOut size={15} className="text-rose-500" />

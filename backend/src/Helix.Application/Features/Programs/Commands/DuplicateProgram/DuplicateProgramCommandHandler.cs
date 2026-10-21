@@ -64,7 +64,7 @@ public class DuplicateProgramCommandHandler
         {
             coordinatorId = await _context.Users
                 .AsNoTracking()
-                .Where(user => user.Id == currentUserId)
+                .Where(user => user.Id == currentUserId && user.Role == UserRole.Coordinator && user.Status == UserStatus.Active)
                 .Select(user => (long?)user.Id)
                 .FirstOrDefaultAsync(cancellationToken);
         }

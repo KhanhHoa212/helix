@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Trash2,
 } from "lucide-react";
 import {
@@ -20,7 +21,8 @@ import ProgramEditorDialog from "@/features/coordinator/components/ProgramEditor
 import DuplicateProgramDialog from "@/features/coordinator/components/DuplicateProgramDialog";
 import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
 import ProgramInspector from "@/features/coordinator/components/ProgramInspector";
-import { Button, EmptyState, Modal, SearchField, Toast } from "@/components/ui";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
+import { Button, EmptyState, Modal, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import ActionMenu from "@/components/common/ActionMenu";
@@ -225,7 +227,10 @@ export default function ProgramsPage() {
       .get(editId)
       .then((detail) => {
         if (!active) return;
-        setEditing({ ...detail, coursesCount: detail.courses.length });
+        setEditing({
+          ...detail,
+          coursesCount: detail.coursesCount ?? detail.courses.length,
+        });
         setFeedback(null);
       })
       .catch((error) => {
@@ -245,9 +250,8 @@ export default function ProgramsPage() {
       setEditing("new");
     } else {
       const coursesCount =
-        "coursesCount" in program
-          ? program.coursesCount
-          : (program as ProgramDetail).courses.length;
+        program.coursesCount ??
+        ("courses" in program ? program.courses.length : 0);
       setEditing({ ...program, coursesCount });
     }
     setFeedback(null);
@@ -355,7 +359,10 @@ export default function ProgramsPage() {
       onClose={closeInspector}
       onEdit={openForm}
       onDuplicate={(program) =>
-        setDuplicating({ ...program, coursesCount: program.courses.length })
+        setDuplicating({
+          ...program,
+          coursesCount: program.coursesCount ?? program.courses.length,
+        })
       }
       onArchive={(program) => setLifecycleAction({ program, type: "archive" })}
       onRestore={(program) => setLifecycleAction({ program, type: "restore" })}
@@ -407,39 +414,42 @@ export default function ProgramsPage() {
           {/* Master List Card */}
           <div className="overflow-hidden rounded-[20px] border border-slate-200/90 bg-white shadow-[0_4px_20px_rgb(6,43,74,0.03)]">
             {/* Integrated Control Toolbar */}
-            <div className="flex flex-col gap-3.5 border-b border-slate-100 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div className="min-w-0 w-full sm:flex-1">
-                <SearchField
+            <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-100 p-3.5 sm:px-5">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search
+                  size={15}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  type="text"
                   value={filters.search}
-                  onChange={(search) =>
+                  onChange={(e) =>
                     setFilters((current) => ({
                       ...current,
-                      search,
+                      search: e.target.value,
                       pageNumber: 1,
                     }))
                   }
                   placeholder="Search programs…"
+                  aria-label="Search programs"
+                  className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
                 />
               </div>
-              <select
-                aria-label="Program status"
+              <CoordinatorSelectDropdown<string>
+                ariaLabel="Program status"
                 value={filters.status}
                 disabled={resource.loading}
-                onChange={(event) =>
+                onChange={(val) =>
                   setFilters((current) => ({
                     ...current,
-                    status: event.target.value as ProgramStatus | "",
+                    status: val as ProgramStatus | "",
                     pageNumber: 1,
                   }))
                 }
-                className="h-11 shrink-0 rounded-lg border border-line bg-white px-3 text-sm text-ink focus-visible:outline-brand-600"
-              >
-                {programStatuses.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
+                options={programStatuses}
+                size="lg"
+                className="w-full sm:w-44 shrink-0"
+              />
             </div>
 
             {/* Program count strip */}
@@ -664,7 +674,7 @@ export default function ProgramsPage() {
                                 program.classesMissingScheduleCount > 0
                                   ? `${totalGaps} setup gaps`
                                   : program.classesMissingMentorCount > 0
-                                    ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class without mentor" : "classes without mentor"}`
+                                    ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
                                     : `${program.classesMissingScheduleCount} ${program.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`}
                               </span>
                             </span>

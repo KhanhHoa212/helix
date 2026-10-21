@@ -35,14 +35,18 @@ export function setupSummary(
   const action = setupAction(item, filter);
   const gaps = [
     {
-      title: "Delivery period missing",
+      title: item.periodInvalid
+        ? "Delivery dates need review"
+        : "Delivery period missing",
       short: "delivery period",
       missing: item.missingPeriod,
     },
     {
-      title: "Mentor not assigned",
+      title: item.mentorUnavailable
+        ? "Assigned mentor unavailable"
+        : "Mentor not assigned",
       short: "mentor",
-      missing: item.missingMentor,
+      missing: item.missingMentor || item.mentorUnavailable,
     },
     {
       title: "Weekly schedule missing",
@@ -51,7 +55,11 @@ export function setupSummary(
     },
   ].filter((gap) => gap.missing);
   const title =
-    action.section === "period" ? "Delivery period missing" : action.title;
+    action.section === "period"
+      ? item.periodInvalid
+        ? "Delivery dates need review"
+        : "Delivery period missing"
+      : action.title;
   return {
     action,
     title,
@@ -67,7 +75,7 @@ export function setupAction(
   filter: ClassSetupIssueFilter,
 ) {
   const section =
-    filter === "Mentor" && item.missingMentor
+    filter === "Mentor" && (item.missingMentor || item.mentorUnavailable)
       ? "mentor"
       : filter === "Period" && item.missingPeriod
         ? "period"
@@ -75,14 +83,18 @@ export function setupAction(
           ? "schedule"
           : item.missingPeriod
             ? "period"
-            : item.missingMentor
+            : item.missingMentor || item.mentorUnavailable
               ? "mentor"
               : "schedule";
   const title =
     section === "mentor"
-      ? "Mentor not assigned"
+      ? item.mentorUnavailable
+        ? "Assigned mentor unavailable"
+        : "Mentor not assigned"
       : section === "period"
-        ? "Delivery period missing"
+        ? item.periodInvalid
+          ? "Delivery dates need review"
+          : "Delivery period missing"
         : "Weekly schedule missing";
   if (item.hasDeliveryStarted || item.status === "InProgress") {
     return {
@@ -97,7 +109,9 @@ export function setupAction(
     return {
       section: "period",
       title,
-      label: "Set delivery period",
+      label: item.periodInvalid
+        ? "Review delivery dates"
+        : "Set delivery period",
       description:
         "Set the delivery dates before configuring the weekly schedule.",
     };
@@ -107,15 +121,19 @@ export function setupAction(
     title,
     label:
       section === "mentor"
-        ? "Assign mentor"
+        ? item.mentorUnavailable
+          ? "Replace mentor"
+          : "Assign mentor"
         : section === "period"
-          ? "Set delivery period"
+          ? item.periodInvalid
+            ? "Review delivery dates"
+            : "Set delivery period"
           : "Configure schedule",
     description:
       section === "mentor"
         ? "Assign a mentor before generating sessions."
         : section === "period"
-          ? "Set start and end dates to plan class delivery."
+          ? "Review class dates and keep them within the parent program's period."
           : "Define the recurring days and times for this class.",
   };
 }

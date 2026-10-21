@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Enrollments.DTOs;
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Notifications.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -72,6 +73,7 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
 
         var targetClass = await _context.Classes
             .Include(c => c.Course)
+                .ThenInclude(c => c.Program)
             .Include(c => c.Enrollments)
             .FirstOrDefaultAsync(c => c.Id == request.ClassId, cancellationToken);
 
@@ -84,63 +86,16 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
         {
             throw new ConflictException($"Cannot enroll students into a class with status '{targetClass.Status}'.");
         }
+        AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
 
-        // Collect student IDs for rows in the batch
-        var candidateStudentIds = new HashSet<long>();
-        var missingRowEmails = new List<string>();
-
-        foreach (var row in batch.Rows)
-        {
-            if (row.CreatedUserId.HasValue)
-            {
-                candidateStudentIds.Add(row.CreatedUserId.Value);
-            }
-            else
-            {
-                missingRowEmails.Add(row.Email.ToLower());
-            }
-        }
-
-        if (missingRowEmails.Count > 0)
-        {
-            var existingUsers = await _context.Users
-                .AsNoTracking()
-                .Where(u => missingRowEmails.Contains(u.Email.ToLower()) && u.Role == UserRole.Student)
-                .Select(u => u.Id)
-                .ToListAsync(cancellationToken);
-
-            foreach (var id in existingUsers)
-            {
-                candidateStudentIds.Add(id);
-            }
-        }
-
-        // If specific student IDs were requested, filter to that subset
-        if (request.StudentUserIds != null && request.StudentUserIds.Count > 0)
-        {
-            candidateStudentIds.IntersectWith(request.StudentUserIds);
-        }
-
-        if (candidateStudentIds.Count == 0)
-        {
+        var plan = await BatchEnrollmentPlan.BuildAsync(_context, batch, targetClass, request.StudentUserIds, cancellationToken);
+        if (request.ExpectedPreviewVersion is not null && request.ExpectedPreviewVersion != plan.Version)
+            throw new ConflictException("Enrollment candidates or class occupancy changed. Refresh the preview and confirm again.");
+        if (plan.Candidates.Count == 0)
             throw new ValidationException("StudentUserIds", "No valid student accounts found in this batch to enroll.");
-        }
-
-        // Check active enrollments in target class
-        var existingClassEnrollments = targetClass.Enrollments.ToList();
-        var activeEnrollmentStudentIds = existingClassEnrollments
-            .Where(e => e.Status == EnrollmentStatus.Active)
-            .Select(e => e.StudentId)
-            .ToHashSet();
-
-        var studentsToEnroll = candidateStudentIds
-            .Where(id => !activeEnrollmentStudentIds.Contains(id))
-            .ToList();
-
-        var alreadyEnrolledCount = candidateStudentIds.Count - studentsToEnroll.Count;
-
-        // Capacity check (BR-08/BR-10)
-        var currentActiveCount = activeEnrollmentStudentIds.Count;
+        var studentsToEnroll = plan.ToEnroll;
+        var alreadyEnrolledCount = plan.AlreadyEnrolled;
+        var currentActiveCount = plan.ActiveCount;
         var remainingCapacity = targetClass.Capacity - currentActiveCount;
 
         if (studentsToEnroll.Count > remainingCapacity)
@@ -171,6 +126,7 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
                 Type = NotificationType.Enrollment,
                 Title = $"Enrolled in {targetClass.Name}",
                 Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
+                LinkUrl = "/student/courses",
                 CreatedAt = now,
                 IsRead = false
             });
@@ -187,7 +143,7 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
             Type = NotificationType.Enrollment,
             Title = $"Enrolled in {targetClass.Name}",
             Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
-            LinkUrl = $"/student/courses/{targetClass.CourseId}",
+            LinkUrl = "/student/courses",
             CreatedAt = now,
             IsRead = false
         };

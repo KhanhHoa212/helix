@@ -17,7 +17,11 @@ import { cn } from "@/shared/utils/cn";
 type CourseEditorSource = Pick<
   Course | CourseDetail,
   "id" | "programId" | "name" | "level" | "goal" | "description"
-> & { programName?: string | null };
+> & {
+  programName?: string | null;
+  status?: Course["status"];
+  programStatus?: Course["programStatus"];
+};
 
 interface CourseEditorDialogProps {
   open: boolean;
@@ -71,6 +75,12 @@ function CourseEditorDialogContent({
 }: CourseEditorDialogProps) {
   const queryClient = useQueryClient();
   const isProgramFixed = Boolean(programId || course);
+  const deliveryLocked = Boolean(
+    course &&
+      (course.status === "Archived" ||
+        course.programStatus === "Completed" ||
+        course.programStatus === "Archived"),
+  );
 
   const loadOptions = !isProgramFixed && programOptions === undefined;
   const programsResource = useProgramOptions(loadOptions);
@@ -343,6 +353,7 @@ function CourseEditorDialogContent({
             />
             <select
               value={form.level}
+              disabled={deliveryLocked}
               onChange={(event) =>
                 setForm((current) => ({
                   ...current,

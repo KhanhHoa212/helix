@@ -1,7 +1,11 @@
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import {
+  createBrowserRouter,
+  RouterProvider,
+  ScrollRestoration,
+} from "react-router-dom";
 import AppToaster from "@/components/ui/AppToaster";
 
 import App from "@/app/App";
@@ -28,6 +32,7 @@ const router = createBrowserRouter([
     path: "*",
     element: (
       <>
+        <ScrollRestoration />
         <App />
         <AppToaster />
       </>

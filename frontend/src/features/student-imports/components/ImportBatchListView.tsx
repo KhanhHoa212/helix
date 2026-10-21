@@ -58,14 +58,17 @@ export default function ImportBatchListView({
   const defaultStatus = review ? "Pending" : "all";
   const rawStatus = params.get("status");
   const activeStatus = rawStatus
-    ? (statusFilterItems.find((s) => s.value.toLowerCase() === rawStatus.toLowerCase())?.value ?? defaultStatus)
+    ? (statusFilterItems.find(
+        (s) => s.value.toLowerCase() === rawStatus.toLowerCase(),
+      )?.value ?? defaultStatus)
     : defaultStatus;
   const searchTerm = params.get("search") ?? "";
 
   const query = useImportBatches({
     pageNumber,
     pageSize,
-    status: activeStatus === "all" ? undefined : (activeStatus as ImportBatchStatus),
+    status:
+      activeStatus === "all" ? undefined : (activeStatus as ImportBatchStatus),
     searchTerm: searchTerm.trim() || undefined,
   });
 
@@ -81,14 +84,16 @@ export default function ImportBatchListView({
         if (resetPage) next.delete("page");
         return next;
       },
-      { replace: true },
+      { replace: true, preventScrollReset: true },
     );
   }
 
-  const hasActiveFilters = Boolean(searchTerm || activeStatus !== defaultStatus);
+  const hasActiveFilters = Boolean(
+    searchTerm || activeStatus !== defaultStatus,
+  );
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       {/* ─── Page Header (Standard Coordinator / Portal layout) ─── */}
       <div className="flex flex-wrap items-center justify-between gap-4 px-1">
         <div>
@@ -154,7 +159,7 @@ export default function ImportBatchListView({
         />
       ) : (
         <div className="overflow-hidden rounded-[24px] border border-black/[0.04] bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          {query.data.items.length === 0 ? (
+          {query.data.items.length === 0 && query.data.totalCount === 0 ? (
             <EmptyState
               title={
                 hasActiveFilters
@@ -185,172 +190,174 @@ export default function ImportBatchListView({
                           }
                           return next;
                         },
-                        { replace: true },
+                        { replace: true, preventScrollReset: true },
                       );
                     }}
                   >
                     Reset filters
                   </Button>
                 ) : !review ? (
-                  <Link to="/hope-school-rep/import" className={buttonClassName()}>
+                  <Link
+                    to="/hope-school-rep/import"
+                    className={buttonClassName()}
+                  >
                     Upload student roster
                   </Link>
                 ) : undefined
               }
             />
-          ) : (
-            <>
-              <DataTable
-                rows={query.data.items}
-                rowKey="id"
-                columns={[
-                  {
-                    key: "fileName",
-                    label: "Batch File & ID",
-                    render: (batch) => (
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                          <FileSpreadsheet className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <Link
-                            className="block truncate font-semibold text-brand-800 transition-colors hover:text-brand-600 hover:underline"
-                            to={`${basePath}/${batch.id}`}
-                            state={{ importListSearch: location.search }}
-                          >
-                            {batch.fileName || `Student Import #${batch.id}`}
-                          </Link>
-                          <span className="font-mono text-[11px] text-ink-subtle">
-                            Batch #{batch.id}
-                          </span>
-                        </div>
+          ) : query.data.items.length > 0 ? (
+            <DataTable
+              rows={query.data.items}
+              rowKey="id"
+              columns={[
+                {
+                  key: "fileName",
+                  label: "Batch File & ID",
+                  render: (batch) => (
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                        <FileSpreadsheet className="h-5 w-5" />
                       </div>
-                    ),
-                  },
-                  {
-                    key: "status",
-                    label: "Status",
-                    render: (batch) => (
-                      <ImportBatchStatusBadge status={batch.status} />
-                    ),
-                  },
-                  {
-                    key: "totalRecords",
-                    label: "Students",
-                    render: (batch) => (
-                      <span className="inline-flex items-center rounded-md bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink">
-                        {batch.totalRecords} students
+                      <div className="min-w-0">
+                        <Link
+                          className="block truncate font-semibold text-brand-800 transition-colors hover:text-brand-600 hover:underline"
+                          to={`${basePath}/${batch.id}${params.get("classId") ? `?classId=${encodeURIComponent(params.get("classId")!)}` : ""}`}
+                          state={{ importListSearch: location.search }}
+                        >
+                          {batch.fileName || `Student Import #${batch.id}`}
+                        </Link>
+                        <span className="font-mono text-[11px] text-ink-subtle">
+                          Batch #{batch.id}
+                        </span>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "status",
+                  label: "Status",
+                  render: (batch) => (
+                    <ImportBatchStatusBadge status={batch.status} />
+                  ),
+                },
+                {
+                  key: "totalRecords",
+                  label: "Students",
+                  render: (batch) => (
+                    <span className="inline-flex items-center rounded-md bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink">
+                      {batch.totalRecords} students
+                    </span>
+                  ),
+                },
+                ...(review
+                  ? [
+                      {
+                        key: "submittedByName",
+                        label: "Submitted By",
+                        render: (batch: (typeof query.data.items)[0]) => (
+                          <div className="flex items-center gap-1.5 text-xs text-ink">
+                            <User className="h-3.5 w-3.5 text-ink-muted" />
+                            <span>
+                              {batch.submittedByName || "Representative"}
+                            </span>
+                          </div>
+                        ),
+                      },
+                    ]
+                  : []),
+                {
+                  key: "createdAt",
+                  label: "Submitted",
+                  render: (batch) => (
+                    <div className="text-xs">
+                      <span className="text-ink font-medium">
+                        {fromNow(batch.createdAt)}
                       </span>
-                    ),
-                  },
-                  ...(review
-                    ? [
-                        {
-                          key: "submittedByName",
-                          label: "Submitted By",
-                          render: (batch: (typeof query.data.items)[0]) => (
-                            <div className="flex items-center gap-1.5 text-xs text-ink">
-                              <User className="h-3.5 w-3.5 text-ink-muted" />
-                              <span>
-                                {batch.submittedByName || "Representative"}
-                              </span>
-                            </div>
-                          ),
-                        },
-                      ]
-                    : []),
-                  {
-                    key: "createdAt",
-                    label: "Submitted",
-                    render: (batch) => (
+                      <span className="block text-[11px] text-ink-subtle">
+                        {formatDateTime(batch.createdAt)}
+                      </span>
+                    </div>
+                  ),
+                },
+                {
+                  key: "reviewedAt",
+                  label: "Review Decision",
+                  render: (batch) =>
+                    batch.reviewedAt ? (
                       <div className="text-xs">
                         <span className="text-ink font-medium">
-                          {fromNow(batch.createdAt)}
+                          {batch.reviewedByName || "Reviewed"}
                         </span>
                         <span className="block text-[11px] text-ink-subtle">
-                          {formatDateTime(batch.createdAt)}
+                          {formatDateTime(batch.reviewedAt)}
                         </span>
                       </div>
+                    ) : (
+                      <span className="text-xs text-amber-700 italic">
+                        Awaiting review
+                      </span>
                     ),
-                  },
-                  {
-                    key: "reviewedAt",
-                    label: "Review Decision",
-                    render: (batch) =>
-                      batch.reviewedAt ? (
-                        <div className="text-xs">
-                          <span className="text-ink font-medium">
-                            {batch.reviewedByName || "Reviewed"}
-                          </span>
-                          <span className="block text-[11px] text-ink-subtle">
-                            {formatDateTime(batch.reviewedAt)}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-amber-700 italic">
-                          Awaiting review
-                        </span>
-                      ),
-                  },
-                  {
-                    key: "action",
-                    label: "Action",
-                    align: "right",
-                    width: "120px",
-                    render: (batch) => {
-                      const isPendingReview =
-                        review && batch.status === "Pending";
-                      return (
-                        <div className="flex items-center justify-end">
-                          <Link
-                            to={`${basePath}/${batch.id}`}
-                            state={{ importListSearch: location.search }}
+                },
+                {
+                  key: "action",
+                  label: "Action",
+                  align: "right",
+                  width: "120px",
+                  render: (batch) => {
+                    const isPendingReview =
+                      review && batch.status === "Pending";
+                    return (
+                      <div className="flex items-center justify-end">
+                        <Link
+                          to={`${basePath}/${batch.id}${params.get("classId") ? `?classId=${encodeURIComponent(params.get("classId")!)}` : ""}`}
+                          state={{ importListSearch: location.search }}
+                          className={cn(
+                            "group inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-xs transition-all duration-150 active:scale-[0.98]",
+                            isPendingReview
+                              ? "bg-brand-600 text-white hover:bg-brand-700 hover:shadow-md"
+                              : "border border-line bg-surface text-ink hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900",
+                          )}
+                        >
+                          {isPendingReview ? (
+                            <>
+                              <FileCheck2 className="h-3.5 w-3.5 text-white/90 transition-transform duration-150 group-hover:scale-110" />
+                              <span>Review</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3.5 w-3.5 text-ink-subtle transition-colors duration-150 group-hover:text-brand-700" />
+                              <span>Details</span>
+                            </>
+                          )}
+                          <ArrowRight
                             className={cn(
-                              "group inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-xs transition-all duration-150 active:scale-[0.98]",
+                              "h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5",
                               isPendingReview
-                                ? "bg-brand-600 text-white hover:bg-brand-700 hover:shadow-md"
-                                : "border border-line bg-surface text-ink hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900",
+                                ? "text-white/80"
+                                : "text-ink-subtle group-hover:text-brand-700",
                             )}
-                          >
-                            {isPendingReview ? (
-                              <>
-                                <FileCheck2 className="h-3.5 w-3.5 text-white/90 transition-transform duration-150 group-hover:scale-110" />
-                                <span>Review</span>
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="h-3.5 w-3.5 text-ink-subtle transition-colors duration-150 group-hover:text-brand-700" />
-                                <span>Details</span>
-                              </>
-                            )}
-                            <ArrowRight
-                              className={cn(
-                                "h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5",
-                                isPendingReview
-                                  ? "text-white/80"
-                                  : "text-ink-subtle group-hover:text-brand-700",
-                              )}
-                            />
-                          </Link>
-                        </div>
-                      );
-                    },
+                          />
+                        </Link>
+                      </div>
+                    );
                   },
-                ]}
-              />
-
-              <Pagination
-                page={pageNumber}
-                pageSize={pageSize}
-                totalPages={query.data.totalPages}
-                totalCount={query.data.totalCount}
-                disabled={query.isFetching}
-                onChange={(value) => changeParam("page", String(value), false)}
-                onPageSizeChange={(value) =>
-                  changeParam("pageSize", String(value))
-                }
-              />
-            </>
+                },
+              ]}
+            />
+          ) : null}
+          {query.data.totalCount > 0 && (
+            <Pagination
+              page={pageNumber}
+              pageSize={pageSize}
+              totalPages={query.data.totalPages}
+              totalCount={query.data.totalCount}
+              disabled={query.isFetching}
+              onChange={(value) => changeParam("page", String(value), false)}
+              onPageSizeChange={(value) =>
+                changeParam("pageSize", String(value))
+              }
+            />
           )}
         </div>
       )}

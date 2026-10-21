@@ -57,6 +57,8 @@ public interface IApplicationDbContext
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
+    Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
     Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAttendanceFinalizationAsync(long sessionId,
@@ -89,8 +91,62 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Atomically counts one failed password attempt (BR-01). The increment, lockout threshold
+    /// and expired-lockout reset happen in one UPDATE, so parallel attempts cannot each read
+    /// the same pre-increment counter. Returns the state after the update, or null when the
+    /// user no longer exists.
+    /// </summary>
+    Task<FailedLoginAttemptState?> RegisterFailedLoginAttemptAsync(long userId, int maxFailedAttempts,
+        DateTimeOffset lockoutUntil, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Revokes every active refresh token of one user in a single set-based UPDATE.
+    /// Password reset must not load the rows and save them one by one: a refresh rotating
+    /// at the same time owns the revoked_at concurrency token and would turn the reset
+    /// into a 500 even though the password was already changed. Returns the rows revoked.
+    /// </summary>
+    Task<int> RevokeUserRefreshTokensAsync(long userId, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Marks every unread notification of one user as read in a single set-based UPDATE
     /// (no per-row loading/tracking). Returns the number of rows flipped.
     /// </summary>
     Task<int> MarkAllNotificationsAsReadAsync(long userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically claims up to <paramref name="batchSize"/> due email jobs for one processor
+    /// instance. Expired leases are released first, then due rows are marked 'processing'
+    /// with FOR UPDATE SKIP LOCKED, so two instances can never hold the same job. The retry
+    /// backoff (first failure 1 minute, later failures 5 minutes) is applied inside the
+    /// claim; returns only the rows owned by <paramref name="claimantId"/>.
+    /// </summary>
+    Task<IReadOnlyList<OutboxEmailJob>> ClaimPendingOutboxJobsAsync(string claimantId, int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Extends the claim timestamp of every job still held by <paramref name="claimantId"/>.
+    /// Called between sends so a slow SMTP server cannot let another instance reclaim jobs
+    /// that are still being processed.
+    /// </summary>
+    Task<int> HeartbeatOutboxClaimsAsync(string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns every unfinished job of <paramref name="claimantId"/> to 'pending' so a
+    /// graceful shutdown does not leave mail waiting for the lease to expire. Sent and
+    /// failed jobs are untouched.
+    /// </summary>
+    Task<int> ReleaseOutboxClaimsAsync(string claimantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically claims up to <paramref name="batchSize"/> due file-deletion rows by pushing
+    /// their RetryAt forward by <paramref name="lease"/> (visibility timeout). Competing
+    /// instances skip locked rows, and a crashed batch becomes eligible again once the
+    /// lease elapses.
+    /// </summary>
+    Task<IReadOnlyList<AssignmentFileDeletion>> ClaimAssignmentFileDeletionsAsync(int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
 }
+
+public sealed record FailedLoginAttemptState(int FailedLoginAttempts, DateTimeOffset? LockoutEnd);

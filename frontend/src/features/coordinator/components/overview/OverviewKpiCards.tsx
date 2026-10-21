@@ -98,14 +98,12 @@ export function OverviewKpiCards({
             ) : (
               <span className="inline-flex items-center gap-1 text-emerald-700">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                All programs active
+                No draft programs
               </span>
             )}
           </p>
           <p className="text-slate-400">
-            {value.programs?.length ??
-              value.activeProgramsCount + value.draftProgramsCount}{" "}
-            total programs tracked
+            {value.totalProgramsCount ?? "—"} total programs tracked
           </p>
         </div>
 

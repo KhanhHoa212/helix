@@ -23,6 +23,7 @@ import type {
   NotificationItem,
   NotificationType,
 } from "@/features/notifications/types";
+import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
 
 function getNotificationIcon(type: NotificationType) {
@@ -76,7 +77,8 @@ function getNotificationTypeLabel(type: NotificationType) {
 export default function NotificationCenterPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [activeCategory, setActiveCategory] = useState<NotificationCategory>("all");
+  const [activeCategory, setActiveCategory] =
+    useState<NotificationCategory>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
   const [markingId, setMarkingId] = useState<number | null>(null);
@@ -89,11 +91,14 @@ export default function NotificationCenterPage() {
         category: activeCategory,
         isRead: unreadOnly ? false : undefined,
         pageNumber,
-        pageSize: 15,
+        pageSize: DEFAULT_PAGE_SIZE,
       }),
   });
 
-  const handleMarkAsRead = async (item: NotificationItem, e?: React.MouseEvent) => {
+  const handleMarkAsRead = async (
+    item: NotificationItem,
+    e?: React.MouseEvent,
+  ) => {
     e?.stopPropagation();
     if (item.isRead) return;
 
@@ -116,7 +121,7 @@ export default function NotificationCenterPage() {
       toast.success(
         count > 0
           ? `Marked ${count} notification${count > 1 ? "s" : ""} as read.`
-          : "All notifications are already marked as read."
+          : "All notifications are already marked as read.",
       );
     } catch {
       toast.error("Failed to mark all as read.");
@@ -212,18 +217,24 @@ export default function NotificationCenterPage() {
       {isLoading ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white p-16 text-center shadow-xs">
           <Loader2 className="animate-spin text-brand-600 mb-3" size={32} />
-          <p className="text-xs font-bold text-ink-muted">Loading notifications...</p>
+          <p className="text-xs font-bold text-ink-muted">
+            Loading notifications...
+          </p>
         </div>
       ) : isError ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/50 p-12 text-center">
           <p className="text-sm font-bold text-rose-800 mb-3">
             Unable to load notifications at this time.
           </p>
-          <Button variant="secondary" onClick={() => refetch()} className="text-xs">
+          <Button
+            variant="secondary"
+            onClick={() => refetch()}
+            className="text-xs"
+          >
             Try again
           </Button>
         </div>
-      ) : notifications.length === 0 ? (
+      ) : notifications.length === 0 && totalCount === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-[24px] border border-line bg-white p-12 text-center shadow-xs">
           <div className="grid h-16 w-16 place-items-center rounded-2xl bg-brand-50 text-brand-700 mb-4 shadow-2xs">
             <BellOff size={28} />
@@ -288,7 +299,7 @@ export default function NotificationCenterPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold ${getNotificationBadgeStyle(
-                        item.type
+                        item.type,
                       )}`}
                     >
                       {getNotificationTypeLabel(item.type)}
@@ -351,17 +362,19 @@ export default function NotificationCenterPage() {
               </div>
             </div>
           ))}
-
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="mt-4 flex justify-center">
-              <Pagination
-                page={pageNumber}
-                totalPages={totalPages}
-                onChange={(p: number) => setPageNumber(p)}
-              />
-            </div>
-          )}
+        </div>
+      )}
+      {totalCount > 0 && (
+        <div className="flex justify-center">
+          <div className="w-full">
+            <Pagination
+              page={pageNumber}
+              totalPages={totalPages}
+              totalCount={totalCount}
+              pageSize={DEFAULT_PAGE_SIZE}
+              onChange={(p: number) => setPageNumber(p)}
+            />
+          </div>
         </div>
       )}
     </main>

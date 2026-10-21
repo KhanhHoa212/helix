@@ -138,10 +138,15 @@ public static class DependencyInjection
         services.AddScoped<IExerciseWordService, LocalExerciseWordService>();
         services.AddScoped<IAssetReconciliationService, AssetReconciliationService>();
         services.AddSingleton<IExerciseImportQueueNotifier, ExerciseImportQueueNotifier>();
-        services.AddHostedService<ExerciseImportWorker>();
-        services.AddHostedService<ExerciseTemplateImportWorker>();
-        services.AddHostedService<AssignmentFileDeletionWorker>();
-        services.AddHostedService<AttendanceFinalizationWorker>();
+        // Explicit opt-out for isolated smoke tests/staging; normal operation stays enabled.
+        var backgroundJobsEnabled = configuration.GetValue("BackgroundJobs:Enabled", true);
+        if (backgroundJobsEnabled)
+        {
+            services.AddHostedService<ExerciseImportWorker>();
+            services.AddHostedService<ExerciseTemplateImportWorker>();
+            services.AddHostedService<AssignmentFileDeletionWorker>();
+            services.AddHostedService<AttendanceFinalizationWorker>();
+        }
 
         // SMTP email. Bound but NOT validated on startup:
         // email is best-effort and must never prevent the API from booting.
@@ -152,7 +157,10 @@ public static class DependencyInjection
         // Transactional Outbox processor for reliable, non-duplicated email delivery
         services.AddSingleton<OutboxEmailProcessor>();
         services.AddSingleton<IOutboxEmailProcessor>(provider => provider.GetRequiredService<OutboxEmailProcessor>());
-        services.AddHostedService(provider => provider.GetRequiredService<OutboxEmailProcessor>());
+        if (backgroundJobsEnabled)
+        {
+            services.AddHostedService(provider => provider.GetRequiredService<OutboxEmailProcessor>());
+        }
 
         return services;
     }

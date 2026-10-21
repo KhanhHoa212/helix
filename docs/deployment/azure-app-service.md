@@ -103,9 +103,9 @@ The existing `.github/workflows/main_helix.yml` is the only Azure deployment wor
 
 ### Branch and review flow
 
-- Deployment preparation is on **`development`**, a new branch based on `origin/main`. It is distinct from the team's existing **`develop`** branch. No existing branch is renamed remotely or overwritten.
-- Pushes to `development` run build/tests/smoke only. PRs into `develop` or `main` also run checks without Azure credentials. No preview environment or real database is used.
-- Recommended team flow: `development` -> PR into `develop`, then reviewed release PR `develop` -> `main`. Because main already contains the Azure-generated workflow, keep that workflow synchronized into develop as part of this change. Do not separately regenerate a competing Azure workflow.
+- Deployment preparation is on **`deployment`**, based on `origin/main` and renamed from `development`. It is distinct from the team's existing **`develop`** branch, which is unchanged.
+- Pushes to `deployment` run build/tests/smoke only. PRs into `develop` or `main` also run checks without Azure credentials. No preview environment or real database is used.
+- Recommended team flow: `deployment` -> PR into `develop`, then reviewed release PR `develop` -> `main`. Because main already contains the Azure-generated workflow, keep that workflow synchronized into develop as part of this change. Do not separately regenerate a competing Azure workflow.
 - Only successful `main` push/merge (or manual run on main) can deploy. Manual runs on other branches never deploy. Main merges must not bypass review just to retry CI.
 - Deployment is serialized, not cancelled midway. A run whose SHA is no longer main's latest commit is skipped before Azure login; re-running an old workflow is not a rollback mechanism. An already running deployment can finish before the newer revision is deployed.
 

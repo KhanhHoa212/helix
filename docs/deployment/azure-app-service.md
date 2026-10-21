@@ -62,6 +62,7 @@ Configure through the portal, preferably Key Vault references for secrets. Do no
 | `ForwardedHeaders__UseAzureAppServiceDefaults` | `true` only for direct App Service hosting, described below |
 | `Frontend__Enabled` | `true` (also the non-Development default) |
 | `BackgroundJobs__Enabled` | `true` for normal operation. `false` only for an intentional isolated/staging host; this logs a warning and stops queue processing |
+| `RateLimiting__Auth__PermitLimit` | Optional. Default `10` sign-in/Google/forgot/setup/reset requests per 60 seconds **per client IP**. Raise (for example to `100`) when many users share one school/NAT address; refresh/logout use a separate per-session quota (`AuthSession`, default 30). Requires correct forwarded-header trust below, otherwise all users share the proxy IP. |
 | `LocalOcr__Enabled` | `false` |
 | `R2__AccessKeyId`, `R2__SecretAccessKey` | Scoped private-bucket credentials |
 | `R2__Endpoint`, `R2__BucketName` | The intended environment's endpoint and bucket; leave `R2__PublicUrl` unset unless deliberately used |

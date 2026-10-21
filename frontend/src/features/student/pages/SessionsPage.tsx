@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -9,7 +9,7 @@ import {
   Clock,
   Download,
   ExternalLink,
-  FileText,
+  Eye,
   HelpCircle,
   Paperclip,
   Search,
@@ -63,6 +63,8 @@ export default function SessionsPage() {
 
   const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
+  const fileLock = useRef(false);
+  const [openingMaterial, setOpeningMaterial] = useState(false);
 
   const resource = useApiResource(
     (signal) => sessionsApi.list({ pageSize: 100 }, { signal }),
@@ -99,10 +101,64 @@ export default function SessionsPage() {
     [activeSession?.id, user?.id],
   );
 
-  const openMaterial = async (item: SessionMaterial) => {
+  const getFileExtensionBadge = (title: string, fileType?: string) => {
+    const ext =
+      title.split(".").pop()?.toUpperCase() ||
+      (fileType ? fileType.toUpperCase() : "FILE");
+    switch (ext) {
+      case "PDF":
+        return { label: "PDF", style: "bg-red-50 text-red-700 border-red-200" };
+      case "DOC":
+      case "DOCX":
+        return {
+          label: "DOCX",
+          style: "bg-blue-50 text-blue-700 border-blue-200",
+        };
+      case "XLS":
+      case "XLSX":
+        return {
+          label: "EXCEL",
+          style: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        };
+      case "PPT":
+      case "PPTX":
+        return {
+          label: "PPT",
+          style: "bg-amber-50 text-amber-700 border-amber-200",
+        };
+      case "ZIP":
+      case "RAR":
+        return {
+          label: "ZIP",
+          style: "bg-purple-50 text-purple-700 border-purple-200",
+        };
+      case "MP4":
+      case "WEBM":
+        return {
+          label: "VIDEO",
+          style: "bg-indigo-50 text-indigo-700 border-indigo-200",
+        };
+      case "MP3":
+      case "WAV":
+        return {
+          label: "AUDIO",
+          style: "bg-sky-50 text-sky-700 border-sky-200",
+        };
+      default:
+        return {
+          label: ext.length > 5 ? "DOC" : ext,
+          style: "bg-slate-50 text-slate-700 border-slate-200",
+        };
+    }
+  };
+
+  const openMaterial = async (item: SessionMaterial, download = false) => {
+    if (fileLock.current) return;
+    fileLock.current = true;
+    setOpeningMaterial(true);
     try {
       const material = item.material;
-      if (material.fileType === "Link") {
+      if (!download && material.fileType !== "Docx") {
         await openMaterialPreview(
           async () => (await materialsApi.access(material.id)).url,
           material.fileType,
@@ -114,6 +170,9 @@ export default function SessionsPage() {
         );
     } catch (error) {
       setNotice({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      fileLock.current = false;
+      setOpeningMaterial(false);
     }
   };
 
@@ -561,38 +620,66 @@ export default function SessionsPage() {
                 </p>
               ) : (
                 <div className="grid gap-2">
-                  {sessionMaterials.data?.map((item) => (
-                    <button
-                      key={item.material.id}
-                      type="button"
-                      onClick={() => openMaterial(item)}
-                      aria-label={`${item.material.fileType === "Link" ? "Open link" : "Download"} ${item.material.title}`}
-                      className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-line bg-surface-muted hover:border-brand-300 hover:bg-brand-50/50 text-left transition group cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText
-                          size={16}
-                          className="text-brand-700 shrink-0"
-                        />
-                        <span className="text-xs font-semibold text-ink group-hover:text-brand-900 truncate">
-                          {item.material.title}
-                        </span>
+                  {sessionMaterials.data?.map((item) => {
+                    const badge = getFileExtensionBadge(
+                      item.material.title,
+                      item.material.fileType,
+                    );
+                    return (
+                      <div
+                        key={item.material.id}
+                        className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-line bg-surface-muted hover:border-brand-300 transition"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <span
+                            className="text-xs font-semibold text-ink truncate"
+                            title={item.material.title}
+                          >
+                            {item.material.title}
+                          </span>
+                        </div>
+                        <div className="flex w-full justify-end items-center gap-1 shrink-0">
+                          {item.material.fileType !== "Docx" && (
+                            <Button
+                              size="sm"
+                              variant="light"
+                              icon={
+                                item.material.fileType === "Link"
+                                  ? ExternalLink
+                                  : Eye
+                              }
+                              disabled={openingMaterial}
+                              onClick={() => openMaterial(item)}
+                              title="Open in a new tab"
+                              className="h-8 px-2 text-xs text-brand-700"
+                            >
+                              {item.material.fileType === "Link"
+                                ? "Open link"
+                                : "View file"}
+                            </Button>
+                          )}
+                          {item.material.fileType !== "Link" && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon={Download}
+                              disabled={openingMaterial}
+                              onClick={() => openMaterial(item, true)}
+                              title="Download material"
+                              className="h-8 px-2 text-xs text-slate-600 hover:text-brand-700"
+                            >
+                              Download
+                            </Button>
+                          )}
+                        </div>
                       </div>
-                      {item.material.fileType === "Link" ? (
-                        <ExternalLink
-                          size={14}
-                          className="shrink-0"
-                          aria-hidden
-                        />
-                      ) : (
-                        <Download
-                          size={14}
-                          className="text-ink-subtle group-hover:text-brand-700 shrink-0"
-                          aria-hidden
-                        />
-                      )}
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -59,7 +59,12 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
                 && now - storedToken.RevokedAt.Value <= RotationReplayGracePeriod
                 && !string.IsNullOrEmpty(storedToken.ReplacedByToken);
 
-            if (!isBenignRotationRace)
+            // Only a replayed *rotated* token proves reuse of a token that was replaced by
+            // a live session. Tokens revoked by logout, password reset/deactivation, or
+            // expiry are terminal: replaying one (a stale tab, a delayed request, or an
+            // attacker holding an already-dead token) must not log out the user's other
+            // devices or their newer session.
+            if (storedToken.RevokedReason == "rotated" && !isBenignRotationRace)
             {
                 var activeTokens = await _context.RefreshTokens
                     .Where(rt => rt.UserId == storedToken.UserId && !rt.IsRevoked)

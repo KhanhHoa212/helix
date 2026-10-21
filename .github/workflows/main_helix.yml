@@ -2,7 +2,7 @@ name: Check and deploy HELIX
 
 on:
   push:
-    branches: [main, development]
+    branches: [main, deployment]
   pull_request:
     branches: [develop, main]
   workflow_dispatch:

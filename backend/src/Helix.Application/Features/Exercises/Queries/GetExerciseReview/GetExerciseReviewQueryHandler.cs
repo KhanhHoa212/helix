@@ -23,7 +23,7 @@ public class GetExerciseReviewQueryHandler(IApplicationDbContext context, ICurre
         return new(assignment.Id, assignment.Title, assignment.MaxScore, assignment.Status.ToString(), pdf.IsConfigured,
             exercise?.Status ?? "none", exercise?.Failure, exercise?.SourceName, exercise?.SourceSha256,
             exercise?.UpdatedAt, pages, ExerciseJson.Draft(exercise?.DraftJson),
-            exercise is null ? null : await storage.GetPresignedUrlAsync(exercise.SourceKey, TimeSpan.FromMinutes(15), cancellationToken),
+            string.IsNullOrEmpty(exercise?.SourceKey) ? null : await storage.GetPresignedUrlAsync(exercise.SourceKey, TimeSpan.FromMinutes(15), cancellationToken),
             assignment.UpdatedAt,
             hasSubmissions);
     }

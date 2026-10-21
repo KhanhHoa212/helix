@@ -9,6 +9,8 @@ import type {
   AssignmentAttachment,
 } from "@/features/assignments/types";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { canPreviewFile } from "@/shared/utils/filePreview";
+import { downloadFile } from "@/shared/utils/downloadFile";
 
 export default function AssignmentFilesModal({
   assignment,
@@ -104,36 +106,65 @@ export default function AssignmentFilesModal({
             files.data.map((item) => (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-line p-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"
               >
-                <span className="min-w-0 break-words text-sm [overflow-wrap:anywhere]">
+                <span className="min-w-0 flex-1 break-words text-sm [overflow-wrap:anywhere]">
                   {item.fileName}
                 </span>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0">
+                  {canPreviewFile(item.fileName) && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={async () => {
+                        const preview = window.open("about:blank", "_blank");
+                        if (preview) preview.opener = null;
+                        try {
+                          const url = await assignmentsApi.attachmentAccess(
+                            assignment.id,
+                            item.id,
+                          );
+                          if (!preview)
+                            throw new Error(
+                              "Allow pop-ups to open the attachment.",
+                            );
+                          preview.location.replace(url);
+                        } catch (failure) {
+                          preview?.close();
+                          setError(normalizeApiError(failure).message);
+                        }
+                      }}
+                    >
+                      View file
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="secondary"
                     disabled={busy}
                     onClick={async () => {
-                      const preview = window.open("about:blank", "_blank");
-                      if (preview) preview.opener = null;
+                      if (lock.current) return;
+                      lock.current = true;
+                      setBusy(true);
+                      setError("");
                       try {
-                        const url = await assignmentsApi.attachmentAccess(
-                          assignment.id,
-                          item.id,
+                        await downloadFile(
+                          await assignmentsApi.attachmentDownload(
+                            assignment.id,
+                            item.id,
+                          ),
+                          item.fileName,
                         );
-                        if (!preview)
-                          throw new Error(
-                            "Allow pop-ups to open the attachment.",
-                          );
-                        preview.location.replace(url);
                       } catch (failure) {
-                        preview?.close();
                         setError(normalizeApiError(failure).message);
+                      } finally {
+                        lock.current = false;
+                        setBusy(false);
                       }
                     }}
                   >
-                    Open
+                    Download
                   </Button>
                   {editable && (
                     <Button

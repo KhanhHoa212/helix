@@ -77,9 +77,6 @@ public class UpdateAssignmentDeadlineCommandHandler : IRequestHandler<UpdateAssi
             assignment.Class.Name,
             assignment.SkillArea.Name,
             now,
-            assignment.Session?.Title) with
-        {
-            HasInteractiveExercise = assignment.Exercise != null
-        };
+            assignment.Session?.Title);
     }
 }

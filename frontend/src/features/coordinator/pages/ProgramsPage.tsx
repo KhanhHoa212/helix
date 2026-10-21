@@ -613,7 +613,7 @@ export default function ProgramsPage() {
                     >
                       {isSelected && (
                         <span
-                          className="absolute inset-y-0 left-0 w-1 bg-[#1683d2]"
+                          className="absolute inset-y-0 left-0 w-1 bg-brand-600"
                           aria-hidden="true"
                         />
                       )}

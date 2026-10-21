@@ -72,7 +72,6 @@ public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCo
         {
             bank = new QuestionBank { Name = "My Practice", Type = BankType.Practice, OwnerId = actor.Id };
             _context.QuestionBanks.Add(bank);
-            await _context.SaveChangesAsync(cancellationToken);
         }
 
         var assessment = new Assessment
@@ -81,24 +80,24 @@ public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCo
             Purpose = AssessmentPurpose.Practice,
             Status = AssessmentStatus.Published,
             BankId = bank.Id,
+            Bank = bank,
             TimeLimitMinutes = request.TimeLimitMinutes,
             MaxAttempts = 1,
             CreatedBy = actor.Id
         };
-        _context.Assessments.Add(assessment);
-        await _context.SaveChangesAsync(cancellationToken);
-
         var order = 0;
         foreach (var qid in picked)
         {
-            _context.AssessmentQuestions.Add(new AssessmentQuestion
+            assessment.AssessmentQuestions.Add(new AssessmentQuestion
             {
-                AssessmentId = assessment.Id,
+                Assessment = assessment,
                 QuestionId = qid,
                 Order = order++
             });
         }
 
+        // Save a new bank, the assessment and all question links atomically.
+        _context.Assessments.Add(assessment);
         await _context.SaveChangesAsync(cancellationToken);
 
         return new AssessmentDto(assessment.Id, assessment.Title, assessment.Purpose, assessment.Status,

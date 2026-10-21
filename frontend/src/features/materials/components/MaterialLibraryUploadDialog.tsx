@@ -5,7 +5,7 @@ import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import type { FileType } from "@/features/materials/types";
 
 export function MaterialLibraryUploadDialog({

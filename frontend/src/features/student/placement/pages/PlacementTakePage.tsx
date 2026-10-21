@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import axios from 'axios'
-import { toast } from 'sonner'
+import { toast } from '@/shared/utils/toast'
 import {
   AlertCircle,
   CheckCircle2,

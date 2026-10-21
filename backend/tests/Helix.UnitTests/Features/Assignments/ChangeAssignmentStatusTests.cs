@@ -48,7 +48,7 @@ public class ChangeAssignmentStatusTests
         user.SetupGet(u => u.UserId).Returns("2");
         var clock = new Mock<IDateTimeService>(); clock.SetupGet(c => c.UtcNow).Returns(version.UtcDateTime);
         var handler = new ChangeAssignmentStatusCommandHandler(context.Object, user.Object, clock.Object,
-            Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>());
+            Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>(), Mock.Of<IFileStorageService>());
         if (submitted) {
             await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(new(20, AssignmentStatus.Draft, version), CancellationToken.None));
             Assert.Equal(AssignmentStatus.Published, assignment.Status);
@@ -85,6 +85,8 @@ public class ChangeAssignmentStatusTests
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
         context.SetupGet(item => item.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { assignment }).Object);
+        context.Setup(c => c.ExecuteAssignmentRevisionAsync(20, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((long _, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
         currentUser.SetupGet(item => item.UserId).Returns(mentor.Id.ToString());
@@ -92,7 +94,7 @@ public class ChangeAssignmentStatusTests
         clock.SetupGet(item => item.UtcNow).Returns(now);
         var handler = new ChangeAssignmentStatusCommandHandler(
             context.Object, currentUser.Object, clock.Object,
-            Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>());
+            Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>(), Mock.Of<IFileStorageService>());
 
         var exception = await Record.ExceptionAsync(() => handler.Handle(
             new ChangeAssignmentStatusCommand(assignment.Id, AssignmentStatus.Published, version),
@@ -137,6 +139,8 @@ public class ChangeAssignmentStatusTests
         context.SetupGet(item => item.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment> { student1Enrollment, student2Enrollment, inactiveEnrollment }).Object);
         context.SetupGet(item => item.Notifications).Returns(MockDbSetFactory.Create(notifications).Object);
         context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        context.Setup(c => c.ExecuteAssignmentRevisionAsync(20, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((long _, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
 
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
@@ -147,7 +151,7 @@ public class ChangeAssignmentStatusTests
 
         var realtimeMock = new Mock<INotificationRealtimeService>();
         var handler = new ChangeAssignmentStatusCommandHandler(
-            context.Object, currentUser.Object, clock.Object, Mock.Of<IMediator>(), realtimeMock.Object);
+            context.Object, currentUser.Object, clock.Object, Mock.Of<IMediator>(), realtimeMock.Object, Mock.Of<IFileStorageService>());
 
         // Act
         var result = await handler.Handle(

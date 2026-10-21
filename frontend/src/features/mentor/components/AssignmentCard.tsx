@@ -10,11 +10,9 @@ import {
   Calendar,
   Sparkles,
   Upload,
-  ArrowRight,
   Tv,
-  Paperclip,
 } from "lucide-react";
-import { StatusBadge } from "@/components/ui";
+import { Button, StatusBadge } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
 import type { Assignment } from "@/features/assignments/types";
 
@@ -46,255 +44,188 @@ export function AssignmentCard({
   onPractice,
 }: AssignmentCardProps) {
   const isPastDue = assignment.isPastDue || assignment.status === "PastDue";
-
   return (
-    <div className="group relative flex flex-col justify-between rounded-xl border border-line bg-white p-5 shadow-xs hover:border-brand-400 hover:shadow-[0_10px_25px_-5px_rgba(7,59,102,0.08)] hover:-translate-y-0.5 transition-all duration-200">
-      {/* Assignment indicator */}
-      <span
-        aria-hidden="true"
-        className="absolute left-0 top-5 bottom-5 w-1 rounded-r-md bg-brand-700 scale-y-0 group-hover:scale-y-100 transition-transform duration-200 origin-center"
-      />
-
-      <div>
-        {/* Class, skill and status */}
-        <div className="flex items-center justify-between gap-3 mb-3.5">
-          <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold bg-brand-50 text-brand-900 border border-brand-200/70">
-              {assignment.className || "Class"}
-            </span>
-
-            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-surface-muted text-ink-muted border border-line">
-              {assignment.skillAreaName || "General"}
-            </span>
-          </div>
-
-          <StatusBadge status={assignment.status || "Unknown"} />
+    <article className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 transition-colors hover:border-brand-300">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap gap-2 text-xs text-ink-muted">
+          <span className="rounded-lg bg-brand-50 px-2.5 py-1 font-semibold text-brand-700">
+            {assignment.className || "Class"}
+          </span>
+          <span className="rounded-lg bg-slate-50 px-2.5 py-1">
+            {assignment.skillAreaName || "General"}
+          </span>
         </div>
-
-        {/* 2. Assignment Title & Format Info */}
-        <div className="mb-4">
-          <h3
-            className="text-base font-bold text-ink group-hover:text-brand-800 transition-colors line-clamp-1 break-words"
-            title={assignment.title}
+        <StatusBadge status={assignment.status || "Unknown"} />
+      </div>
+      <h3
+        className="mb-2 line-clamp-2 break-words text-base font-semibold leading-6 text-ink"
+        title={assignment.title}
+      >
+        {assignment.title}
+      </h3>
+      <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+        <span className="inline-flex items-center gap-1.5">
+          {assignment.hasInteractiveExercise ? (
+            <Sparkles size={14} className="text-brand-700" />
+          ) : (
+            <Upload size={14} />
+          )}
+          {assignment.hasInteractiveExercise
+            ? "Online Interactive Quiz"
+            : "File Submission"}
+        </span>
+        {assignment.sessionTitle && (
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <Calendar size={14} className="shrink-0" />
+            <span className="truncate">{assignment.sessionTitle}</span>
+          </span>
+        )}
+      </div>
+      <dl className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-sm">
+        <div className="min-w-0">
+          <dt className="mb-1 text-xs text-ink-muted">Deadline</dt>
+          <dd
+            className={`flex items-start gap-1.5 font-medium ${isPastDue ? "text-red-700" : "text-ink"}`}
           >
-            {assignment.title}
-          </h3>
-
-          <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
-            {assignment.hasInteractiveExercise ? (
-              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                Online Interactive Quiz
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 font-medium text-ink-muted">
-                <Upload className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                File Submission
-              </span>
-            )}
-
-            {assignment.sessionTitle && (
-              <span className="truncate flex items-center gap-1">
-                • <Calendar className="h-3 w-3 text-brand-600 shrink-0" />
-                <span className="truncate">{assignment.sessionTitle}</span>
-              </span>
-            )}
-          </div>
+            <Clock size={14} className="mt-0.5 shrink-0" />
+            <span>
+              {new Date(assignment.deadline).toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+              })}{" "}
+              ·{" "}
+              {new Date(assignment.deadline).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+          </dd>
         </div>
-
-        {/* Deadline and maximum score */}
-        <div className="mb-4 rounded-xl border border-line/80 bg-surface-muted/70 p-3 grid grid-cols-2 gap-2">
-          <div className="min-w-0 space-y-0.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-              Deadline
-            </div>
-            <div
-              className={`text-xs font-semibold flex items-center gap-1.5 truncate ${
-                isPastDue ? "text-red-700 font-bold" : "text-ink"
-              }`}
-            >
-              <Clock
-                className={`h-3.5 w-3.5 shrink-0 ${isPastDue ? "text-red-600" : "text-brand-700"}`}
-              />
-              <span className="truncate">
-                {new Date(assignment.deadline).toLocaleDateString(undefined, {
-                  month: "short",
-                  day: "numeric",
-                })}
-                {" · "}
-                {new Date(assignment.deadline).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
-            </div>
-          </div>
-
-          <div className="text-right space-y-0.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-              Max Score
-            </div>
-            <div className="text-xs font-extrabold text-brand-900">
-              {assignment.maxScore} pts
-            </div>
-          </div>
+        <div className="text-right">
+          <dt className="mb-1 text-xs text-ink-muted">Max score</dt>
+          <dd className="font-semibold text-ink">{assignment.maxScore} pts</dd>
         </div>
-      </div>
-
-      {/* 4. Footer: Status Dot on Left + Action Buttons on Right (Clean spacing, NO ID) */}
-      <div className="mt-auto pt-3.5 border-t border-line/70 flex items-center justify-between gap-2">
-        {/* Subtle Status Indicator Dot on Left */}
-        <div>
-          {assignment.status === "Draft" ? (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
-              <span>Draft</span>
-            </span>
-          ) : assignment.status === "Published" ? (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-              <span>Live</span>
-            </span>
-          ) : isPastDue ? (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-red-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />
-              <span>Overdue</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
-              <span className="h-1.5 w-1.5 rounded-full bg-slate-400 shrink-0" />
-              <span>Closed</span>
-            </span>
-          )}
-        </div>
-
-        {/* Buttons on Right */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 justify-end">
-          {/* Practice button for interactive quizzes */}
-          {assignment.hasInteractiveExercise && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                onPractice
-                  ? onPractice(assignment)
-                  : onNavigateQuestions(assignment.id)
-              }
-              className="group/btn inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-bold text-brand-800 bg-brand-50 hover:bg-brand-100 hover:border-brand-300 border border-brand-200/80 shadow-2xs transition-all disabled:opacity-50 cursor-pointer"
-              title="Practice together in class"
-            >
-              <Tv className="h-3.5 w-3.5 text-brand-700" />
-              <span>Practice</span>
-            </button>
-          )}
-
-          {assignment.status === "Draft" ? (
-            <>
-              {/* Secondary: Edit questions */}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onNavigateQuestions(assignment.id)}
-                className="group/btn inline-flex h-8 items-center gap-1.5 px-3 rounded-lg text-xs font-bold text-brand-900 bg-brand-50 hover:bg-brand-100 hover:border-brand-300 border border-brand-200/80 shadow-2xs transition-all disabled:opacity-50"
-              >
-                <Pencil className="h-3.5 w-3.5 text-brand-700" />
-                <span>Edit questions</span>
-              </button>
-
-              {/* Primary: Publish */}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onPublish(assignment)}
-                className="group/btn inline-flex h-8 items-center gap-1.5 px-3.5 rounded-lg text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 shadow-xs transition-all disabled:opacity-50"
-              >
-                <Play className="h-3.5 w-3.5 fill-white" />
-                <span>Publish</span>
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                assignment.hasInteractiveExercise || !onFiles
-                  ? onNavigateQuestions(assignment.id)
-                  : onFiles(assignment)
-              }
-              className="group/btn inline-flex h-8 items-center gap-1.5 px-3 rounded-lg text-xs font-bold text-brand-900 bg-brand-50 hover:bg-brand-100 hover:border-brand-300 border border-brand-200/80 shadow-2xs transition-all disabled:opacity-50"
-            >
-              <BookOpen className="h-3.5 w-3.5 text-brand-700" />
-              <span>
-                {assignment.hasInteractiveExercise
-                  ? "View questions"
-                  : "View files"}
-              </span>
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/btn:translate-x-0.5 text-brand-600" />
-            </button>
-          )}
-
-          <ActionMenu
-            label="More options"
+      </dl>
+      <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+        {assignment.hasInteractiveExercise && (
+          <Button
+            variant="ghost"
             size="sm"
-            items={[
-              {
-                label: "Edit details & deadline",
-                icon: Pencil,
-                disabled: busy || assignment.status !== "Draft",
-                onSelect: () => onEdit(assignment),
-              },
-              ...(onFiles
-                ? [
-                    {
-                      label: "Files",
-                      icon: Paperclip,
-                      disabled: busy,
-                      onSelect: () => onFiles(assignment),
-                    },
-                  ]
-                : []),
-              ...(assignment.hasInteractiveExercise && onReuse
-                ? [
-                    {
-                      label: "Reuse assignment",
-                      icon: Copy,
-                      disabled: busy,
-                      onSelect: () => onReuse(assignment),
-                    },
-                  ]
-                : []),
-              ...(["Published", "PastDue"].includes(assignment.status)
-                ? [
-                    {
-                      label: "Close assignment",
-                      icon: Square,
-                      disabled: busy,
-                      onSelect: () => onClose(assignment),
-                    },
-                  ]
-                : []),
-              ...(["Closed", "PastDue"].includes(assignment.status)
-                ? [
-                    {
-                      label: "Reopen assignment",
-                      icon: RotateCcw,
-                      disabled: busy,
-                      onSelect: () => onReopen(assignment),
-                    },
-                  ]
-                : []),
-              {
-                label: "Delete assignment",
-                icon: Trash2,
-                tone: "danger",
-                divider: true,
-                disabled: busy,
-                onSelect: () => onDelete(assignment),
-              },
-            ]}
-          />
-        </div>
+            icon={Tv}
+            disabled={busy}
+            onClick={() =>
+              onPractice
+                ? onPractice(assignment)
+                : onNavigateQuestions(assignment.id)
+            }
+            title="Practice together in class"
+          >
+            Practice
+          </Button>
+        )}
+        {assignment.status === "Draft" ? (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Pencil}
+              disabled={busy}
+              onClick={() =>
+                assignment.hasInteractiveExercise
+                  ? onNavigateQuestions(assignment.id)
+                  : onEdit(assignment)
+              }
+            >
+              {assignment.hasInteractiveExercise
+                ? "Edit questions"
+                : "Edit details & deadline"}
+            </Button>
+            <Button
+              size="sm"
+              icon={Play}
+              disabled={busy}
+              onClick={() => onPublish(assignment)}
+            >
+              Publish
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={BookOpen}
+            disabled={busy}
+            onClick={() =>
+              assignment.hasInteractiveExercise || !onFiles
+                ? onNavigateQuestions(assignment.id)
+                : onFiles(assignment)
+            }
+          >
+            {assignment.hasInteractiveExercise
+              ? "View questions"
+              : "View files"}
+          </Button>
+        )}
+        <ActionMenu
+          label="More options"
+          size="sm"
+          triggerClassName="h-9 w-9 rounded-xl"
+          items={[
+            ...(assignment.status !== "Closed" &&
+            !(
+              assignment.status === "Draft" &&
+              !assignment.hasInteractiveExercise
+            )
+              ? [
+                  {
+                    label: "Edit details & deadline",
+                    icon: Pencil,
+                    disabled: busy,
+                    onSelect: () => onEdit(assignment),
+                  },
+                ]
+              : []),
+            ...(assignment.hasInteractiveExercise && onReuse
+              ? [
+                  {
+                    label: "Reuse assignment",
+                    icon: Copy,
+                    disabled: busy,
+                    onSelect: () => onReuse(assignment),
+                  },
+                ]
+              : []),
+            ...(["Published", "PastDue"].includes(assignment.status)
+              ? [
+                  {
+                    label: "Close assignment",
+                    icon: Square,
+                    disabled: busy,
+                    onSelect: () => onClose(assignment),
+                  },
+                ]
+              : []),
+            ...(["Closed", "PastDue"].includes(assignment.status)
+              ? [
+                  {
+                    label: "Reopen assignment",
+                    icon: RotateCcw,
+                    disabled: busy,
+                    onSelect: () => onReopen(assignment),
+                  },
+                ]
+              : []),
+            {
+              label: "Delete assignment",
+              icon: Trash2,
+              tone: "danger",
+              divider: true,
+              disabled: busy,
+              onSelect: () => onDelete(assignment),
+            },
+          ]}
+        />
       </div>
-    </div>
+    </article>
   );
 }

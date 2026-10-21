@@ -1,6 +1,9 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Assignments.Commands.ReopenAssignment;
+using Helix.Application.Common.Exceptions;
+using Helix.Application.Features.Exercises;
+using Helix.Application.Features.Exercises.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
@@ -10,6 +13,81 @@ namespace Helix.UnitTests.Features.Assignments;
 
 public class ReopenAssignmentTests
 {
+    [Theory]
+    [InlineData("review", false)]
+    [InlineData("review", true)]
+    [InlineData("approved", false)]
+    [InlineData("failed", false)]
+    public async Task Handle_UnapprovedExercise_KeepsClosedWithoutNotifications(string status, bool approved)
+    {
+        var f = InteractiveFixture();
+        f.Assignment.Exercise!.Status = status;
+        f.Assignment.Exercise.ApprovedAt = approved ? f.Version : null;
+
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(20, f.Version.AddDays(2), f.Version), default));
+
+        Assert.Equal(AssignmentStatus.Closed, f.Assignment.Status);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        f.Context.VerifyGet(c => c.Notifications, Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ApprovedButInvalidExercise_RejectsWithoutReopening()
+    {
+        var f = InteractiveFixture();
+        f.Assignment.Exercise!.DraftJson = ExerciseJson.Write(new ExerciseDraftDto([], [], ""));
+
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(new(20, f.Version.AddDays(2), f.Version), default));
+
+        Assert.Equal(AssignmentStatus.Closed, f.Assignment.Status);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ApprovedExercise_PreservesQuizTypeSlotAndContent()
+    {
+        var f = InteractiveFixture();
+        var draft = f.Assignment.Exercise!.DraftJson;
+
+        var result = await f.Handler.Handle(new(20, f.Version.AddDays(2), f.Version), default);
+
+        Assert.True(result.HasInteractiveExercise);
+        Assert.Equal(AssignmentStatus.Published, result.Status);
+        Assert.Equal(7, result.SessionId);
+        Assert.Equal("Lesson 7", result.SessionTitle);
+        Assert.Equal(draft, f.Assignment.Exercise.DraftJson);
+        Assert.Equal(f.Version, f.Assignment.Exercise.ApprovedAt);
+    }
+
+    private static (ReopenAssignmentCommandHandler Handler, Assignment Assignment,
+        Mock<IApplicationDbContext> Context, DateTimeOffset Version) InteractiveFixture()
+    {
+        var version = new DateTimeOffset(2026, 10, 20, 0, 0, 0, TimeSpan.Zero);
+        var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };
+        var assignment = new Assignment {
+            Id = 20, ClassId = 10, Class = new() { MentorId = 2, Name = "Class A" },
+            SkillArea = new() { Name = "Grammar" }, Title = "Quiz", MaxScore = 10,
+            Status = AssignmentStatus.Closed, Deadline = version.AddDays(1), UpdatedAt = version,
+            SessionId = 7, Session = new() { Id = 7, ClassId = 10, Title = "Lesson 7" },
+            Exercise = new() { Status = "approved", ApprovedAt = version,
+                PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "", "manual", [], "") }),
+                DraftJson = ExerciseJson.Write(new ExerciseDraftDto([
+                    new("q1", "SingleChoice", "Choose one.", "", [new("A", "Cat"), new("B", "Dog")], ["A"], 10, 1, true, null, null)
+                ], [1], "Reviewed.")) }
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { mentor }).Object);
+        context.SetupGet(c => c.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { assignment }).Object);
+        context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment>()).Object);
+        context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(new List<Notification>()).Object);
+        context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var current = new Mock<ICurrentUserService>();
+        current.SetupGet(c => c.IsAuthenticated).Returns(true);
+        current.SetupGet(c => c.UserId).Returns("2");
+        var clock = new Mock<IDateTimeService>(); clock.SetupGet(c => c.UtcNow).Returns(version.UtcDateTime);
+        return (new(context.Object, current.Object, clock.Object, Mock.Of<INotificationRealtimeService>()), assignment, context, version);
+    }
+
     [Fact]
     public async Task Handle_ClosedBeforeOldDeadline_ReopensWithNewFutureDeadline()
     {
@@ -53,6 +131,7 @@ public class ReopenAssignmentTests
 
         Assert.Equal(AssignmentStatus.Published, result.Status);
         Assert.Equal(newDeadline, result.Deadline);
+        Assert.False(result.HasInteractiveExercise);
         context.Verify(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 

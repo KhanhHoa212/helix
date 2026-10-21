@@ -251,7 +251,8 @@ async function open(width, route = "/mentor/assignments", role = "Mentor") {
     } else if (endpoint === "/api/sessions" || endpoint === "/api/sessions/3") {
       const session = {
         id: 3,
-        classId: 1,
+        mentorId: 7,
+        classId: Number(url.searchParams.get("classId") || 1),
         className: "Foundation B2",
         title: "Reading lesson",
         sessionDate: "2030-10-10",
@@ -271,6 +272,8 @@ async function configure(dialog, classId = "2") {
   const select = dialog.getByRole("combobox", { name: "Class", exact: true });
   await select.waitFor();
   if (await select.isEnabled()) await select.selectOption(classId);
+  const slot = dialog.getByRole("combobox", { name: "Slot", exact: true });
+  if (await slot.count()) await slot.selectOption("3");
   await dialog
     .getByRole("textbox", { name: "Assignment title", exact: true })
     .fill("Reused grammar practice");
@@ -437,6 +440,9 @@ try {
       name: "Create assignment",
       exact: true,
     });
+    await dialog
+      .getByRole("combobox", { name: "Slot", exact: true })
+      .selectOption("3");
     await dialog.locator('input[type="file"]').setInputFiles({
       name: "exercise.docx",
       mimeType:
@@ -476,7 +482,7 @@ try {
       true,
     );
     await dialog
-      .getByRole("button", { name: "Save & Ready", exact: true })
+      .getByRole("button", { name: "Save & continue", exact: true })
       .click();
     await dialog
       .getByRole("alert")
@@ -484,7 +490,7 @@ try {
       .waitFor();
     failUpdate = false;
     await dialog
-      .getByRole("button", { name: "Save & Ready", exact: true })
+      .getByRole("button", { name: "Save & continue", exact: true })
       .click();
     await page.waitForURL("**/mentor/assignments/88/exercise");
     assert.equal(
@@ -524,7 +530,13 @@ try {
       .getByRole("button", { name: "More options", exact: true })
       .first()
       .click();
-    await page.getByRole("menuitem", { name: "Files", exact: true }).waitFor();
+    await page
+      .getByRole("menuitem", { name: "Edit details & deadline", exact: true })
+      .waitFor();
+    assert.equal(
+      await page.getByRole("menuitem", { name: "Files", exact: true }).count(),
+      0,
+    );
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("menu").count(), 0);
@@ -532,6 +544,60 @@ try {
     await page.close();
     console.log(
       "PASS: file-only assignments retain read-only attachments and keyboard menu/focus return",
+    );
+  }
+  for (const route of [
+    "/mentor/assignments",
+    "/mentor/classes/1?view=assignments",
+    "/mentor/classes/1/sessions/3?tab=exercises",
+  ]) {
+    const { page, errors } = await open(375, route);
+    const fileDraft = {
+      ...source,
+      id: 12,
+      title: "File-only draft",
+      status: "Draft",
+      sessionId: 3,
+      hasInteractiveExercise: false,
+    };
+    await page.route("**/api/assignments?*", (r) =>
+      r.fulfill({
+        json: paged(
+          new URL(r.request().url()).searchParams.has("unassignedOnly")
+            ? []
+            : [fileDraft],
+        ),
+      }),
+    );
+    await page.reload();
+    const edit = page.getByRole("button", {
+      name: "Edit details & deadline",
+      exact: true,
+    });
+    await edit.waitFor();
+    assert.equal(
+      await edit.count(),
+      1,
+      "file submission has one metadata action, not an online question editor",
+    );
+    await edit.click();
+    const dialog = page.getByRole("dialog", {
+      name: "Edit assignment details",
+      exact: true,
+    });
+    await dialog.waitFor();
+    assert.equal(
+      await dialog
+        .getByLabel("Assignment title", { exact: false })
+        .inputValue(),
+      "File-only draft",
+    );
+    assert.equal(await dialog.locator("input[type=file]").count(), 0);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(
+      `PASS file-only draft metadata action, no duplicate and no question/import workflow: ${route}`,
     );
   }
   for (const width of [375, 768, 1440]) {
@@ -579,7 +645,7 @@ try {
       page.waitForResponse(
         (r) => new URL(r.url()).searchParams.get("pageNumber") === "2",
       ),
-      dialog.getByRole("button", { name: "Go to page 2", exact: true }).click(),
+      dialog.getByRole("button", { name: "Next page", exact: true }).click(),
     ]);
     await dialog
       .getByText("Another saved assignment", { exact: true })
@@ -812,12 +878,289 @@ try {
       .click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(copies[0].classId, 1);
-    assert.equal(copies[0].sessionId, sessionId);
+    assert.equal(copies[0].sessionId, sessionId ?? 3);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
       `PASS: ${route} uses the shared reuse flow with correct class/session`,
     );
+  }
+  for (const width of [375, 768, 1024, 1280, 1440, 1920]) {
+    for (const [entry, route, expectedSessionId] of [
+      ["assignments", "/mentor/assignments", null],
+      ["class", "/mentor/classes/1?view=assignments", null],
+      ["session", "/mentor/classes/1/sessions/3?tab=exercises", 3],
+    ]) {
+      const { page, errors } = await open(width, route);
+      const created = [];
+      await page.route("**/api/assignments", async (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        const input = route.request().postDataJSON();
+        created.push(input);
+        return route.fulfill({
+          json: {
+            ...source,
+            ...input,
+            id: 88,
+            status: "Draft",
+            updatedAt: stamp,
+          },
+        });
+      });
+      await page
+        .getByRole("button", { name: "Create assignment", exact: true })
+        .first()
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: "Create assignment",
+        exact: true,
+      });
+      const title = dialog.getByRole("textbox", {
+        name: "Assignment title",
+        exact: true,
+      });
+      await title.waitFor();
+      assert.equal(
+        await dialog
+          .getByRole("radio", { name: "Online exercise", exact: true })
+          .isChecked(),
+        true,
+      );
+      assert.equal(
+        await dialog
+          .getByRole("radio", { name: "File submission", exact: true })
+          .count(),
+        1,
+      );
+      assert.equal(
+        await dialog
+          .getByRole("combobox", { name: "Class", exact: true })
+          .isDisabled(),
+        entry !== "assignments",
+      );
+      assert.equal(
+        await dialog
+          .getByRole("combobox", { name: "Skill area", exact: true })
+          .count(),
+        1,
+      );
+      assert.equal(
+        await dialog.getByLabel("Due date & time (Deadline)").count(),
+        1,
+      );
+      const bounds = await dialog.boundingBox();
+      assert.ok(
+        bounds.width <= 580 &&
+          bounds.x >= 0 &&
+          bounds.x + bounds.width <= width,
+      );
+      assert.ok(bounds.y >= 0 && bounds.height <= 902);
+      const drop = await dialog
+        .locator("label")
+        .filter({ has: page.locator('input[type="file"]') })
+        .boundingBox();
+      assert.ok(
+        drop.height <= 150,
+        `compact uploader ${entry} ${width}: ${drop.height}`,
+      );
+      await page.screenshot({
+        path: path.join(output, `create-${entry}-${width}.png`),
+      });
+      if (width >= 1024)
+        assert.ok(
+          bounds.height < 800,
+          `compact dialog height ${bounds.height}`,
+        );
+      if (width === 375 || width === 1440) {
+        const slot = dialog.getByRole("combobox", {
+          name: "Slot",
+          exact: true,
+        });
+        if (await slot.count()) await slot.selectOption("3");
+        await dialog
+          .getByRole("radio", { name: "File submission", exact: true })
+          .check();
+        assert.equal(await dialog.locator('input[type="file"]').count(), 0);
+        await title.fill(`File assignment from ${entry}`);
+        await dialog
+          .getByRole("button", { name: "Create draft", exact: true })
+          .click();
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(created.length, 1);
+        assert.equal(created[0].classId, 1);
+        assert.equal(created[0].sessionId, expectedSessionId ?? 3);
+        assert.equal(
+          new URL(page.url()).pathname,
+          new URL(origin + route).pathname,
+        );
+      } else {
+        await dialog
+          .getByRole("button", { name: "Cancel", exact: true })
+          .click();
+        assert.equal(created.length, 0);
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+      console.log(
+        `PASS shared compact create form: ${entry} ${width}px; class/session preserved, no duplicate form`,
+      );
+    }
+  }
+  for (const width of [375, 1440]) {
+    for (const [entry, opener, sessionId] of [
+      ["assignments", "/mentor/assignments", null],
+      ["class", "/mentor/classes/1?view=assignments", null],
+      ["session", "/mentor/classes/1/sessions/3?tab=exercises", 3],
+    ]) {
+      const { page, errors } = await open(width, opener);
+      const creates = [],
+        saves = [];
+      let manual = { questions: [], reviewedPages: [], coverageNotes: "" };
+      let savedManual = false;
+      const exerciseInitialConflict = width === 1440 && entry === "assignments";
+      let rejectInitialSave = exerciseInitialConflict;
+      await page.route("**/api/assignments", async (r) => {
+        if (r.request().method() !== "POST") return r.fallback();
+        const input = r.request().postDataJSON();
+        creates.push(input);
+        return r.fulfill({
+          json: {
+            ...source,
+            ...input,
+            id: 88,
+            status: "Draft",
+            updatedAt: stamp,
+          },
+        });
+      });
+      await page.route("**/api/assignments/88/exercise/review", (r) =>
+        r.fulfill({
+          json: {
+            assignmentId: 88,
+            title: "Manual authoring",
+            assignmentStatus: "Draft",
+            configured: true,
+            assignmentUpdatedAt: savedManual ? "2026-10-20T01:00:00Z" : stamp,
+            updatedAt: savedManual ? "2026-10-20T01:00:00Z" : null,
+            status: savedManual ? "review" : "none",
+            maxScore: 10,
+            pages: savedManual
+              ? [
+                  {
+                    number: 1,
+                    text: "",
+                    method: "manual",
+                    warnings: [],
+                    imageUrl: "",
+                  },
+                ]
+              : [],
+            draft: manual,
+            hasSubmissions: false,
+          },
+        }),
+      );
+      await page.route("**/api/assignments/88/exercise/draft", (r) => {
+        const body = r.request().postDataJSON();
+        saves.push(body);
+        if (rejectInitialSave)
+          return r.fulfill({
+            status: 409,
+            json: { message: "Manual assignment changed before first save." },
+          });
+        manual = body.draft;
+        savedManual = true;
+        return r.fulfill({ status: 204 });
+      });
+      await page
+        .getByRole("button", { name: "Create assignment", exact: true })
+        .first()
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: "Create assignment",
+        exact: true,
+      });
+      await dialog
+        .getByRole("textbox", { name: "Assignment title", exact: true })
+        .fill("Manual authoring");
+      const slot = dialog.getByRole("combobox", { name: "Slot", exact: true });
+      if (await slot.count()) await slot.selectOption("3");
+      await dialog
+        .getByRole("button", { name: "Save & continue", exact: true })
+        .click();
+      await page.waitForURL("**/mentor/assignments/88/exercise");
+      assert.equal(creates.length, 1);
+      assert.equal(creates[0].classId, 1);
+      assert.equal(creates[0].sessionId, sessionId ?? 3);
+      await page
+        .getByRole("button", { name: "Add question", exact: true })
+        .click();
+      const prompt = page.getByRole("textbox", {
+        name: "Question prompt / stem *",
+        exact: true,
+      });
+      await prompt.fill("Manually authored question without an upload.");
+      await page
+        .getByRole("button", { name: "Save draft", exact: true })
+        .click();
+      if (exerciseInitialConflict) {
+        await page
+          .getByText("Manual assignment changed before first save.", {
+            exact: true,
+          })
+          .waitFor();
+        assert.equal(
+          await prompt.inputValue(),
+          "Manually authored question without an upload.",
+        );
+        await page
+          .getByRole("button", { name: "Reload to sync", exact: true })
+          .click();
+        await page
+          .getByRole("button", {
+            name: "Discard edits and reload",
+            exact: true,
+          })
+          .click();
+        await page
+          .getByText("Editor synchronized with latest saved version.", {
+            exact: true,
+          })
+          .waitFor();
+        rejectInitialSave = false;
+        await page
+          .getByRole("button", { name: "Add question", exact: true })
+          .click();
+        await prompt.fill("Manually authored question without an upload.");
+        await page
+          .getByRole("button", { name: "Save draft", exact: true })
+          .click();
+      }
+      await page
+        .getByText("Draft saved successfully.", { exact: true })
+        .waitFor();
+      assert.equal(saves.length, exerciseInitialConflict ? 2 : 1);
+      assert.equal(
+        saves[0].expectedUpdatedAt,
+        stamp,
+        "Initial manual save uses the assignment version",
+      );
+      assert.equal(saves[0].draft.questions.length, 1);
+      await page.reload();
+      assert.equal(
+        await prompt.inputValue(),
+        "Manually authored question without an upload.",
+      );
+      await page
+        .getByRole("link", { name: "Back to assignments", exact: true })
+        .click();
+      await page.waitForURL(origin + opener);
+      assert.deepEqual(errors, []);
+      await page.close();
+      console.log(
+        `PASS manual authoring ${entry} ${width}px: one draft, correct context, no upload, question saved/reloaded, opener restored`,
+      );
+    }
   }
 } finally {
   await browser?.close();

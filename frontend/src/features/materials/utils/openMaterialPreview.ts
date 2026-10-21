@@ -1,7 +1,12 @@
+import type { FileType } from "@/features/materials/types";
+
 /** Open during the user gesture; async access checks must not trigger popup blocking. */
 export async function openMaterialPreview(
   loadUrl: () => Promise<string>,
+  type: FileType,
 ): Promise<void> {
+  if (type === "Docx")
+    throw new Error("Word files are available to download only.");
   const tab = window.open("about:blank", "_blank");
   if (!tab) throw new Error("Allow pop-ups to preview this material.");
   tab.opener = null;

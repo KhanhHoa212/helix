@@ -5,6 +5,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Assignments.DTOs;
 using Helix.Application.Features.Exercises;
 using Helix.Application.Features.Exercises.Commands.SaveExercise;
+using Helix.Application.Features.Files;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -19,33 +20,69 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
     private readonly IDateTimeService _clock;
     private readonly IMediator _mediator;
     private readonly INotificationRealtimeService _realtimeService;
+    private readonly IFileStorageService _storage;
 
     public ChangeAssignmentStatusCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
         IMediator mediator,
-        INotificationRealtimeService realtimeService)
+        INotificationRealtimeService realtimeService,
+        IFileStorageService storage)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _mediator = mediator;
         _realtimeService = realtimeService;
+        _storage = storage;
     }
 
     public async Task<AssignmentDto> Handle(ChangeAssignmentStatusCommand request, CancellationToken cancellationToken)
     {
-        if (request.Status != AssignmentStatus.Draft)
-            return await ChangeAsync(request, cancellationToken);
-
+        var studentIds = new List<long>();
+        var createdImages = new HashSet<string>(StringComparer.Ordinal);
         AssignmentDto result = null!;
-        await _context.ExecuteAssignmentRevisionAsync(request.AssignmentId,
-            async token => result = await ChangeAsync(request, token), cancellationToken);
+        try
+        {
+            if (request.Status is AssignmentStatus.Draft or AssignmentStatus.Published)
+            {
+                // Approval may save through a nested command. Its changes and publication
+                // must commit together, under the same parent lock as draft revision.
+                await _context.ExecuteAssignmentRevisionAsync(request.AssignmentId,
+                    async token => result = await ChangeAsync(request, studentIds, createdImages, token), cancellationToken);
+            }
+            else
+            {
+                result = await ChangeAsync(request, studentIds, createdImages, cancellationToken);
+            }
+        }
+        catch
+        {
+            // Old image cleanup is transactional; only newly generated crops belong
+            // to this failed publication. Never delete the previously saved images.
+            await FileStorageCleanup.DeleteBestEffortAsync(_storage, createdImages);
+            throw;
+        }
+
+        // Realtime delivery must not announce a publication before its transaction commits.
+        if (studentIds.Count > 0)
+        {
+            await _realtimeService.PushNotificationsAsync(studentIds, new Helix.Application.Features.Notifications.DTOs.NotificationDto
+            {
+                Type = NotificationType.NewAssignment,
+                Title = "Bài tập mới",
+                Content = result.Title,
+                LinkUrl = $"/student/assignments/{request.AssignmentId}",
+                CreatedAt = UtcNow(_clock),
+                IsRead = false
+            }, cancellationToken);
+        }
         return result;
     }
 
-    private async Task<AssignmentDto> ChangeAsync(ChangeAssignmentStatusCommand request, CancellationToken cancellationToken)
+    private async Task<AssignmentDto> ChangeAsync(ChangeAssignmentStatusCommand request,
+        List<long> studentIds, HashSet<string> createdImages, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var assignment = await _context.Assignments
@@ -91,9 +128,14 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         {
             if (exercise.Status == "review")
             {
-                // ponytail: reuse the existing approval path so crops, scoring and answer checks stay in one place.
+                var previousImages = exercise.QuestionImagesJson is null ? []
+                    : ExerciseJson.Read<Dictionary<string, string>>(exercise.QuestionImagesJson).Values.ToHashSet(StringComparer.Ordinal);
+                // Reuse the approval checks/cropping, inside the caller's transaction.
                 await _mediator.Send(new SaveExerciseCommand(assignment.Id, exercise.UpdatedAt,
                     ExerciseJson.Draft(exercise.DraftJson), true), cancellationToken);
+                if (exercise.QuestionImagesJson is not null)
+                    createdImages.UnionWith(ExerciseJson.Read<Dictionary<string, string>>(exercise.QuestionImagesJson)
+                        .Values.Where(key => !previousImages.Contains(key)));
             }
             var errors = ExerciseRules.PublicationErrors(ExerciseJson.Draft(exercise.DraftJson),
                 ExerciseJson.Pages(exercise.PagesJson).Count, assignment.MaxScore);
@@ -101,15 +143,14 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
                 throw new ConflictException("Finish importing the exercise and provide valid questions and answers before publishing.");
         }
         assignment.Status = request.Status;
-        var studentIds = new List<long>();
 
         if (request.Status == AssignmentStatus.Published)
         {
-            studentIds = await _context.Enrollments
+            studentIds.AddRange(await _context.Enrollments
                 .AsNoTracking()
                 .Where(item => item.ClassId == assignment.ClassId && item.Status == EnrollmentStatus.Active)
                 .Select(item => item.StudentId)
-                .ToListAsync(cancellationToken);
+                .ToListAsync(cancellationToken));
             foreach (var studentId in studentIds)
             {
                 _context.Notifications.Add(new Notification
@@ -131,19 +172,6 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         catch (DbUpdateConcurrencyException exception)
         {
             throw new ConflictException("The assignment was changed by another request. Refresh and try again.", exception);
-        }
-
-        if (studentIds.Count > 0)
-        {
-            await _realtimeService.PushNotificationsAsync(studentIds, new Helix.Application.Features.Notifications.DTOs.NotificationDto
-            {
-                Type = NotificationType.NewAssignment,
-                Title = "Bài tập mới",
-                Content = assignment.Title,
-                LinkUrl = $"/student/assignments/{assignment.Id}",
-                CreatedAt = now,
-                IsRead = false
-            }, cancellationToken);
         }
 
         return AssignmentMapping.ToDto(

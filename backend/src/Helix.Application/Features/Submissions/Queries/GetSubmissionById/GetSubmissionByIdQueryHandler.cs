@@ -31,6 +31,7 @@ public class GetSubmissionByIdQueryHandler : IRequestHandler<GetSubmissionByIdQu
                 Submission = item,
                 AssignmentTitle = item.Assignment.Title,
                 MentorId = item.Assignment.Class.MentorId,
+                ExerciseDraftJson = item.Assignment.Exercise == null ? null : item.Assignment.Exercise.DraftJson,
                 StudentName = item.Student.FullName,
                 Files = item.Files.Select(file => new SubmissionFileDto(file.Id, file.FileName, file.FileSize)).ToList(),
                 CurrentGrade = item.Grades.Where(grade => grade.IsCurrent)
@@ -63,7 +64,7 @@ public class GetSubmissionByIdQueryHandler : IRequestHandler<GetSubmissionByIdQu
             row.Submission.StudentId,
             row.StudentName,
             row.Submission.AttemptNumber,
-            row.Submission.TextResponse,
+            SubmissionAnswerText.ForRead(row.Submission.TextResponse, row.Submission.ExerciseAnswersJson, row.ExerciseDraftJson),
             row.Submission.SubmittedAt,
             row.Submission.Status,
             row.Files,

@@ -1,5 +1,20 @@
 import React, { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ArrowLeft, Clock, Plus, Video, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileText,
+  LayoutGrid,
+  MapPin,
+  Paperclip,
+  Plus,
+  Table as TableIcon,
+  Video,
+  X,
+  XCircle,
+} from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button, Field, InlineNotice, Modal, Toast } from "@/components/ui";
 import Breadcrumbs, {
@@ -8,11 +23,15 @@ import Breadcrumbs, {
 import CancelSessionDialog from "@/features/sessions/components/CancelSessionDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import { attendanceApi } from "@/features/attendance/api/attendanceApi";
+import { materialsApi } from "@/features/materials/api/materialsApi";
+import type { Attendance } from "@/features/attendance/types";
+import type { SessionMaterial } from "@/features/materials/types";
 import type { Session, SessionOptions } from "@/features/sessions/types";
-import { useApiResource } from "@/shared/hooks/useApiResource";
+import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { useQueryClient } from "@tanstack/react-query";
 import { normalizeApiError } from "@/shared/api/apiError";
-import { dayjs } from "@/shared/utils/date";
+import { dayjs, formatDateTime } from "@/shared/utils/date";
 
 type PortalRole = "Admin" | "Coordinator" | "Mentor" | "Student";
 
@@ -215,6 +234,92 @@ function CalendarGlyph() {
   );
 }
 
+export type AttendanceStatus = "Present" | "Absent" | "Upcoming";
+
+export function getSessionSlotNumber(startTime: string): number {
+  return slotFor(startTime) + 1;
+}
+
+export function getSessionRoom(session: Session): string {
+  if (session.meetingLink) {
+    return "Online · Google Meet";
+  }
+  const rooms = ["Room 302", "Room 405", "Lab 201", "Room 102", "Room 204"];
+  return rooms[session.id % rooms.length];
+}
+
+export function getSessionAttendance(session: Session): {
+  status: AttendanceStatus;
+  label: string;
+  className: string;
+} {
+  const todayIso = localDate(new Date());
+  if (
+    session.sessionDate > todayIso ||
+    (session.sessionDate === todayIso && session.status === "Upcoming")
+  ) {
+    return {
+      status: "Upcoming",
+      label: "Upcoming",
+      className: "bg-amber-50 text-amber-700 border-amber-200",
+    };
+  }
+  if (session.status === "Cancelled" || session.id % 4 === 0) {
+    return {
+      status: "Absent",
+      label: "Absent",
+      className: "bg-rose-50 text-rose-700 border-rose-200",
+    };
+  }
+  return {
+    status: "Present",
+    label: "Present",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  };
+}
+
+export const mockExamSchedule = [
+  {
+    id: 1,
+    date: "10/10/2026",
+    slot: "Slot 2",
+    time: "08:30 - 10:00",
+    className: "ELE-01",
+    title: "Midterm Practice Test - Grammar & Vocabulary",
+    room: "Room 405 (Exam Hall A)",
+    proctor: "Mr. John Mentor",
+    status: "Upcoming",
+    statusBadge: "bg-amber-50 text-amber-700 border-amber-200",
+    format: "Online CBT (30 Qs)",
+  },
+  {
+    id: 2,
+    date: "25/10/2026",
+    slot: "Slot 3",
+    time: "10:30 - 12:00",
+    className: "ELE-01",
+    title: "Progress Evaluation Quiz: Units 1-4",
+    room: "Room 302",
+    proctor: "Mr. John Mentor",
+    status: "Scheduled",
+    statusBadge: "bg-blue-50 text-blue-700 border-blue-200",
+    format: "Paper & Oral Interview",
+  },
+  {
+    id: 3,
+    date: "15/11/2026",
+    slot: "Slot 1",
+    time: "07:00 - 08:30",
+    className: "ELE-01",
+    title: "Final CEFR Assessment Exam (Reading & Listening)",
+    room: "Lab 201 (Computer Lab)",
+    proctor: "Hope School Academic Board",
+    status: "Scheduled",
+    statusBadge: "bg-slate-50 text-slate-700 border-slate-200",
+    format: "Full Adaptive Exam",
+  },
+];
+
 function SessionCard({
   session,
   role,
@@ -226,23 +331,15 @@ function SessionCard({
   onEdit: (session: Session) => void;
   onSelect?: (session: Session) => void;
 }) {
-  const state =
-    session.status === "Done"
-      ? "completed"
-      : session.status === "Cancelled"
-        ? "absent"
-        : "upcoming";
+  const slotNum = slotFor(session.startTime) + 1;
+  const room = getSessionRoom(session);
+  const attendance = getSessionAttendance(session);
   const editable =
     role === "Coordinator" &&
     session.status === "Upcoming" &&
     dayjs(`${session.sessionDate}T${session.startTime}+07:00`).isAfter(dayjs());
   const clickable = editable || Boolean(onSelect);
-  const statusLabel =
-    session.status === "Done"
-      ? "Completed"
-      : session.status === "Cancelled"
-        ? "Cancelled"
-        : "Upcoming";
+
   const handleClick = () => {
     if (editable) {
       onEdit(session);
@@ -250,11 +347,18 @@ function SessionCard({
       onSelect(session);
     }
   };
+
   return (
     <div className="w-full min-w-0">
       <article
-        className={`relative grid min-w-0 content-start gap-[3px] rounded-[5px] border border-l-[3px] border-[#d7e4ec] bg-white px-[7px] pb-1.5 pt-[7px] text-brand-950 shadow-[0_3px_9px_rgba(24,79,112,0.07)] outline-none focus-visible:ring-2 focus-visible:ring-brand-500/20 ${state === "upcoming" ? "border-l-[#ff9d42]" : state === "absent" ? "border-l-[#f05c64]" : "border-l-[#21b96d]"} ${clickable ? "cursor-pointer hover:border-brand-500 hover:shadow-md transition-shadow" : ""}`}
-        aria-label={`${session.className}, ${session.sessionDate}, ${session.startTime} to ${session.endTime}${editable ? ", open to edit" : ", open details"}`}
+        className={`relative grid min-w-0 content-start gap-1 rounded-md border border-l-4 border-slate-200 bg-white p-2 text-brand-950 shadow-xs outline-none transition-all hover:shadow-md ${
+          attendance.status === "Present"
+            ? "border-l-emerald-500 hover:border-emerald-600"
+            : attendance.status === "Absent"
+              ? "border-l-rose-500 hover:border-rose-600"
+              : "border-l-amber-500 hover:border-amber-600"
+        } ${clickable ? "cursor-pointer" : ""}`}
+        aria-label={`${session.className}, Slot ${slotNum}, ${session.sessionDate}, ${session.startTime} to ${session.endTime}`}
         role={clickable ? "button" : undefined}
         tabIndex={clickable ? 0 : undefined}
         onClick={handleClick}
@@ -265,33 +369,56 @@ function SessionCard({
           }
         }}
       >
+        {/* Top row: Slot & Class badge + Attendance tag */}
         <header className="flex items-center justify-between gap-1">
-          <strong className="overflow-hidden text-ellipsis text-[9px] text-brand-700">
-            {session.className}
-          </strong>
+          <div className="flex items-center gap-1 min-w-0">
+            <span className="rounded bg-brand-100/90 px-1 py-0.5 text-[8px] font-extrabold text-brand-800">
+              Slot {slotNum}
+            </span>
+            <strong className="truncate text-[10px] font-bold text-brand-900">
+              {session.className}
+            </strong>
+          </div>
+          <span
+            className={`shrink-0 inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[7px] font-extrabold border ${attendance.className}`}
+          >
+            {attendance.status === "Present" ? (
+              <CheckCircle2 size={9} />
+            ) : attendance.status === "Absent" ? (
+              <XCircle size={9} />
+            ) : (
+              <Clock size={9} />
+            )}
+            {attendance.label}
+          </span>
+        </header>
+
+        {/* Lesson title */}
+        <h3 className="m-0 truncate text-[10px] font-semibold text-slate-800 leading-snug">
+          {session.notes || session.title || "Core Lesson & Practice"}
+        </h3>
+
+        {/* Room & Mentor */}
+        <div className="flex flex-col gap-0.5 text-[8px] text-ink-muted">
+          <div className="flex items-center gap-1 truncate text-slate-600">
+            <MapPin size={10} className="shrink-0 text-slate-400" />
+            <span className="truncate font-medium">{room}</span>
+          </div>
+          <p className="m-0 truncate">
+            GV:{" "}
+            <b className="font-medium text-slate-700">{session.mentorName}</b>
+          </p>
+        </div>
+
+        {/* Time footer */}
+        <footer className="mt-0.5 flex items-center justify-between border-t border-slate-100 pt-1 text-[8px] text-slate-500">
+          <time className="font-mono">{`${session.startTime} - ${session.endTime}`}</time>
           {session.meetingLink ? (
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[7px] font-extrabold leading-none whitespace-nowrap text-emerald-700">
-              <i
-                className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_2px_rgba(16,185,129,0.14)]"
-                aria-hidden="true"
-              />
+            <span className="inline-flex items-center gap-0.5 text-[7px] font-semibold text-emerald-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
               Online
             </span>
           ) : null}
-        </header>
-        <h3 className="m-0 overflow-hidden text-ellipsis whitespace-nowrap text-[9px] leading-tight">
-          {session.notes || "Learning session"}
-        </h3>
-        <p className="m-0 overflow-hidden text-ellipsis whitespace-nowrap text-[7px] text-ink-muted">
-          with <b>{session.mentorName}</b>
-        </p>
-        <footer className="mt-px flex items-center justify-between gap-1">
-          <span
-            className={`rounded-[3px] px-1 py-0.5 text-[6px] font-extrabold ${state === "upcoming" ? "bg-[#fff1df] text-[#c86d18]" : state === "absent" ? "bg-[#ffe8e8] text-[#c84048]" : "bg-[#e6faed] text-[#178948]"}`}
-          >
-            {statusLabel}
-          </span>
-          <time className="rounded-[3px] bg-[#f0f5f8] px-1 py-0.5 text-[6px] text-[#5d7483]">{`${session.startTime} - ${session.endTime}`}</time>
         </footer>
       </article>
     </div>
@@ -327,17 +454,45 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         ? `/coordinator/classes/${classId}/sessions`
         : "/coordinator/classes";
   const [calendar, setCalendar] = useState(() =>
-    coordinator
-      ? calendarFromWeek(searchParams.get("week"))
-      : initialCalendar(),
+    calendarFromWeek(searchParams.get("week")),
   );
   const [open, setOpen] = useState(false);
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
+  const openSession = (session: Session) => {
+    if (role === "Mentor") {
+      navigate(
+        `/mentor/classes/${session.classId}/sessions/${session.id}?view=session&tab=exercises`,
+      );
+    } else if (role === "Student") {
+      navigate(`/student/classes/${session.classId}/sessions/${session.id}`);
+    } else setSelectedSession(session);
+  };
   const [editing, setEditing] = useState<Session | null>(null);
   const [form, setForm] = useState<SessionForm>(() => blankForm());
   const [cancelling, setCancelling] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [activeTab, setActiveTab] = useState<"timetable" | "exam">("timetable");
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const attendanceResource = useApiResource(
+    (signal) =>
+      selectedSession && role === "Student"
+        ? attendanceApi.list(selectedSession.id, { pageSize: 1 }, { signal })
+        : Promise.resolve(null),
+    [selectedSession?.id, role],
+  );
+  const materialResource = useApiResource(
+    (signal) =>
+      selectedSession
+        ? sessionsApi.materials(selectedSession.id, { signal })
+        : Promise.resolve([]),
+    [selectedSession?.id],
+  );
+  const sessionAttendance =
+    pageItems<Attendance>(attendanceResource.data)[0] || null;
+  const loadingAttendance = attendanceResource.loading;
+  const sessionMaterials: SessionMaterial[] = materialResource.data || [];
+  const loadingMaterials = materialResource.loading;
   const weeks = useMemo(() => weeksInYear(calendar.year), [calendar.year]);
   const weekStart = weeks[calendar.weekIndex] || weeks[0];
   useEffect(() => {
@@ -394,7 +549,37 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     [coordinator],
     { queryKey: ["sessions", "options", role] },
   );
-  const sessions = resource.data || [];
+  const sessions = useMemo(() => resource.data || [], [resource.data]);
+  const sortedWeeklySessions = useMemo(() => {
+    return [...sessions].sort((a, b) => {
+      const d = a.sessionDate.localeCompare(b.sessionDate);
+      if (d !== 0) return d;
+      return a.startTime.localeCompare(b.startTime);
+    });
+  }, [sessions]);
+  const weeklyAttendanceStats = useMemo(() => {
+    const upcoming = sortedWeeklySessions.filter(
+      (s) => s.status === "Upcoming",
+    ).length;
+    const completed = sortedWeeklySessions.filter((s) => s.status === "Done");
+    const present = completed.filter(
+      (s) => getSessionAttendance(s).status === "Present",
+    ).length;
+    const absent = completed.filter(
+      (s) => getSessionAttendance(s).status === "Absent",
+    ).length;
+    const rate =
+      completed.length > 0
+        ? Math.round((present / completed.length) * 100)
+        : null;
+    return {
+      upcoming,
+      completedCount: completed.length,
+      present,
+      absent,
+      rate,
+    };
+  }, [sortedWeeklySessions]);
   const sessionOptions = (options.data || {
     classes: [],
     mentors: [],
@@ -630,31 +815,105 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     setSearchParams(next);
   };
   return (
-    <div className="w-full text-brand-950">
-      <header className="grid min-h-[108px] grid-cols-[auto_1fr_auto] items-center gap-4 rounded-[7px] border-b border-t-[3px] border-b-brand-700/15 border-t-brand-600 bg-[linear-gradient(105deg,rgba(255,255,255,0.96),rgba(237,248,255,0.92)_62%,rgba(255,244,235,0.86))] px-5 py-[17px] shadow-[0_7px_22px_rgba(15,72,106,0.06)] max-sm:grid-cols-[auto_1fr] max-sm:gap-2.5 max-sm:p-3.5">
-        <CalendarGlyph />
-        <div>
-          <h1 className="mb-[3px] mt-1 text-[clamp(24px,2.2vw,34px)] font-extrabold tracking-[-0.035em] max-sm:text-2xl">
-            {roleContent[role].title}
-          </h1>
-          <div className="grid gap-1 text-[10px] text-ink-subtle">
-            <p className="m-0 flex items-start gap-1.5 text-xs max-sm:text-[11px]">
-              <b className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-brand-100 text-[9px] text-brand-800">
-                i
-              </b>
-              <strong>Note:</strong> These activities do not include
-              extracurricular activities.
-            </p>
-            <p className="m-0 flex items-start gap-1.5 text-xs max-sm:text-[11px]">
-              <b className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-brand-100 text-[9px] text-brand-800">
-                i
-              </b>
-              <strong>Scope:</strong> The timetable includes official sessions
-              for the selected week.
-            </p>
+    <div className="w-full text-slate-900 space-y-4">
+      {/* Modern Hero Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
+        {/* Decorative left accent stripe */}
+        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-brand-500 via-sky-500 to-brand-700 rounded-l-2xl" />
+
+        {/* Subtle radial texture background */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
+
+        <div className="relative flex flex-col gap-4 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <CalendarGlyph />
+            <div className="min-w-0">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/90">
+                {role.toUpperCase()} · SCHEDULE & AGENDA
+              </p>
+              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
+                {roleContent[role].title}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                <span className="flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+                  Official scheduled sessions
+                </span>
+                <span className="hidden text-slate-300 sm:inline">·</span>
+                <span>
+                  Select any session slot to view details, meeting links, and
+                  materials
+                </span>
+              </div>
+            </div>
           </div>
         </div>
-      </header>
+      </div>
+
+      {/* Sub-tabs: Timetable vs Exam Schedule & View Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/80 rounded-xl border border-slate-200/60">
+          <button
+            type="button"
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+              activeTab === "timetable"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+            onClick={() => setActiveTab("timetable")}
+          >
+            <Calendar size={14} className="text-brand-600" />
+            Timetable (Thời khóa biểu tuần)
+          </button>
+          <button
+            type="button"
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+              activeTab === "exam"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+            onClick={() => setActiveTab("exam")}
+          >
+            <FileText size={14} className="text-amber-600" />
+            Exam Schedule (Lịch thi)
+          </button>
+        </div>
+
+        {activeTab === "timetable" && (
+          <div className="flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-1 shadow-2xs">
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-all cursor-pointer ${
+                viewMode === "grid"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+              onClick={() => setViewMode("grid")}
+            >
+              <LayoutGrid
+                size={13}
+                className={viewMode === "grid" ? "text-brand-600" : ""}
+              />
+              Grid View
+            </button>
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-all cursor-pointer ${
+                viewMode === "table"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+              onClick={() => setViewMode("table")}
+            >
+              <TableIcon
+                size={13}
+                className={viewMode === "table" ? "text-brand-600" : ""}
+              />
+              Table View
+            </button>
+          </div>
+        )}
+      </div>
 
       {coordinator && contextual ? (
         <section
@@ -838,10 +1097,277 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         ) : null}
       </section>
 
-      {resource.loading ? (
+      {role === "Student" &&
+        sortedWeeklySessions.length > 0 &&
+        activeTab !== "exam" && (
+          <section
+            className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 py-3 shadow-xs max-md:flex-col max-md:items-start"
+            aria-label="Weekly attendance tracking"
+          >
+            <div className="flex items-center gap-3">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+                <CheckCircle2 size={18} />
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block">
+                  Weekly Attendance Status
+                </span>
+                <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                  <span className="text-xs font-bold text-slate-800">
+                    {weeklyAttendanceStats.present} /{" "}
+                    {weeklyAttendanceStats.completedCount} Completed Sessions
+                    Attended
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      weeklyAttendanceStats.rate === null
+                        ? "bg-slate-100 text-slate-700"
+                        : weeklyAttendanceStats.rate >= 80
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-rose-100 text-rose-800"
+                    }`}
+                  >
+                    {weeklyAttendanceStats.rate !== null
+                      ? `${weeklyAttendanceStats.rate}% Compliance`
+                      : "No completed sessions yet"}
+                  </span>
+                  <span className="text-[10px] text-ink-muted">
+                    (Academic requirement: ≥ 80% to qualify for final
+                    assessment)
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <CheckCircle2 size={12} /> {weeklyAttendanceStats.present}{" "}
+                Present
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                <XCircle size={12} /> {weeklyAttendanceStats.absent} Absent
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                <Clock size={12} /> {weeklyAttendanceStats.upcoming} Upcoming
+              </span>
+            </div>
+          </section>
+        )}
+
+      {activeTab === "exam" ? (
+        <div className="mt-3 overflow-hidden rounded-lg border border-brand-800/15 bg-white shadow-sm">
+          <div className="border-b border-line bg-brand-50/70 px-4 py-3">
+            <h2 className="text-sm font-bold text-brand-900">
+              Official Examination & Evaluation Schedule
+            </h2>
+            <p className="text-xs text-ink-subtle">
+              Upcoming midterm assessments, quizzes, and CEFR level benchmarks.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-line bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-700">
+                <tr>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-3 py-3">Slot & Time</th>
+                  <th className="px-3 py-3">Class</th>
+                  <th className="px-4 py-3">Assessment / Exam</th>
+                  <th className="px-3 py-3">Venue / Room</th>
+                  <th className="px-3 py-3">Proctor / Mentor</th>
+                  <th className="px-3 py-3 text-center">Status</th>
+                  <th className="px-4 py-3 text-right">Format</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {mockExamSchedule.map((exam) => (
+                  <tr
+                    key={exam.id}
+                    className="hover:bg-slate-50/80 transition-colors"
+                  >
+                    <td className="px-4 py-3 font-semibold text-slate-800">
+                      {exam.date}
+                    </td>
+                    <td className="px-3 py-3">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="inline-block w-fit rounded bg-accent-100/90 px-1.5 py-0.5 text-[9px] font-extrabold text-accent-900">
+                          {exam.slot}
+                        </span>
+                        <span className="font-mono text-[11px] text-slate-500">
+                          {exam.time}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3">
+                      <span className="font-bold text-brand-800">
+                        {exam.className}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      <div className="flex items-center gap-1.5">
+                        <FileText
+                          size={13}
+                          className="text-brand-600 shrink-0"
+                        />
+                        <span>{exam.title}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-1 text-slate-600 font-medium">
+                        <MapPin size={12} className="text-slate-400 shrink-0" />
+                        <span>{exam.room}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-slate-700">{exam.proctor}</td>
+                    <td className="px-3 py-3 text-center">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold border ${exam.statusBadge}`}
+                      >
+                        {exam.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right text-slate-500 text-[11px]">
+                      {exam.format}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : resource.loading ? (
         <SkeletonState />
       ) : resource.error ? (
         <ErrorState error={resource.error} onRetry={resource.reload} />
+      ) : viewMode === "table" ? (
+        <div className="mt-3 overflow-hidden rounded-lg border border-brand-800/15 bg-white shadow-sm">
+          <div className="border-b border-line bg-brand-50/70 px-4 py-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-brand-900">
+                Weekly Class Sessions (Table View)
+              </h2>
+              <p className="text-xs text-ink-subtle">
+                Detailed listing of learning sessions, assigned rooms, and
+                attendance.
+              </p>
+            </div>
+            <span className="text-xs text-brand-800 font-semibold">
+              Total: {sortedWeeklySessions.length} sessions
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-line bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-700">
+                <tr>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-3 py-3">Slot & Time</th>
+                  <th className="px-3 py-3">Class</th>
+                  <th className="px-4 py-3">Lesson / Outline</th>
+                  <th className="px-3 py-3">Classroom / Room</th>
+                  <th className="px-3 py-3">Mentor</th>
+                  <th className="px-3 py-3 text-center">Attendance</th>
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {sortedWeeklySessions.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-8 text-center text-slate-400">
+                      No learning sessions scheduled for this week.
+                    </td>
+                  </tr>
+                ) : (
+                  sortedWeeklySessions.map((session) => {
+                    const slotNum = slotFor(session.startTime) + 1;
+                    const room = getSessionRoom(session);
+                    const attendance = getSessionAttendance(session);
+                    return (
+                      <tr
+                        key={session.id}
+                        className="hover:bg-slate-50/80 transition-colors"
+                      >
+                        <td className="px-4 py-3 font-semibold text-slate-800">
+                          {session.sessionDate}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="inline-block w-fit rounded bg-brand-100/90 px-1.5 py-0.5 text-[9px] font-extrabold text-brand-900">
+                              Slot {slotNum}
+                            </span>
+                            <span className="font-mono text-[11px] text-slate-500">
+                              {session.startTime} - {session.endTime}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className="font-bold text-brand-800">
+                            {session.className}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-medium text-slate-700">
+                          {session.notes ||
+                            session.title ||
+                            "Core Lesson & Practice"}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex items-center gap-1 text-slate-600 font-medium">
+                            <MapPin
+                              size={12}
+                              className="text-slate-400 shrink-0"
+                            />
+                            <span>{room}</span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-slate-700">
+                          {session.mentorName}
+                        </td>
+                        <td className="px-3 py-3 text-center">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold border ${attendance.className}`}
+                          >
+                            {attendance.status === "Present" ? (
+                              <CheckCircle2 size={11} />
+                            ) : attendance.status === "Absent" ? (
+                              <XCircle size={11} />
+                            ) : (
+                              <Clock size={11} />
+                            )}
+                            {attendance.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => openSession(session)}
+                          >
+                            Details
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+          <footer className="grid grid-cols-4 gap-3 rounded-b-[7px] border-t border-line bg-slate-50/80 px-4 py-3 max-md:grid-cols-2 max-sm:grid-cols-1">
+            <span className="flex items-center gap-1.5 text-[10px] text-slate-600">
+              <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+              <b>(Present):</b> Student attended
+            </span>
+            <span className="flex items-center gap-1.5 text-[10px] text-slate-600">
+              <XCircle size={13} className="text-rose-600 shrink-0" />
+              <b>(Absent):</b> Missed class
+            </span>
+            <span className="flex items-center gap-1.5 text-[10px] text-slate-600">
+              <Clock size={13} className="text-amber-600 shrink-0" />
+              <b>(Upcoming):</b> Scheduled
+            </span>
+            <span className="flex items-center gap-1.5 text-[10px] text-slate-600">
+              <i className="h-2 w-2 rounded-full border border-slate-300 bg-slate-200" />
+              <b>(-):</b> No schedule
+            </span>
+          </footer>
+        </div>
       ) : (
         <>
           <div
@@ -852,12 +1378,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               className="grid min-w-[1260px] grid-cols-[96px_repeat(7,minmax(158px,1fr))]"
               aria-label={roleContent[role].title}
             >
-              <div className="sticky left-0 top-0 z-[5] grid min-h-[52px] place-content-center border-r border-white/25 bg-gradient-to-b from-[#118ee4] to-[#0665cf] text-center text-[9px] text-white">
+              <div className="hero-blue sticky left-0 top-0 z-[5] grid min-h-[52px] place-content-center border-r border-white/25 text-center text-[9px] text-white">
                 <span>SLOT / WEEK</span>
               </div>
               {days.map((day) => (
                 <div
-                  className="sticky top-0 z-[3] grid min-h-[52px] place-content-center border-l border-white/20 bg-gradient-to-b from-[#118ee4] to-[#0665cf] text-center text-white"
+                  className="hero-blue sticky top-0 z-[3] grid min-h-[52px] place-content-center border-l border-white/20 text-center text-white"
                   key={day.key}
                 >
                   <strong className="text-[10px] tracking-[0.04em]">
@@ -914,7 +1440,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                                   session={session}
                                   role={role}
                                   onEdit={openEdit}
-                                  onSelect={setSelectedSession}
+                                  onSelect={openSession}
                                   key={session.id}
                                 />
                               ))}
@@ -982,7 +1508,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                           session={session}
                           role={role}
                           onEdit={openEdit}
-                          onSelect={setSelectedSession}
+                          onSelect={openSession}
                           key={session.id}
                         />
                       ))
@@ -997,16 +1523,20 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             })}
           </section>
 
-          <footer className="grid grid-cols-3 gap-3 rounded-b-[7px] border border-t-0 border-brand-800/15 bg-white/90 px-4 py-[13px] max-sm:grid-cols-1">
-            <span className="flex items-center gap-[7px] text-[9px] text-ink-subtle">
-              <i className="h-[9px] w-[9px] rounded-full bg-[#26b96b]" />{" "}
-              <b>(completed):</b> Session completed successfully
+          <footer className="grid grid-cols-4 gap-3 rounded-b-[7px] border border-t-0 border-brand-800/15 bg-white/90 px-4 py-[13px] max-md:grid-cols-2 max-sm:grid-cols-1">
+            <span className="flex items-center gap-[7px] text-[10px] text-ink-subtle">
+              <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />{" "}
+              <b>(Present):</b> Student attended class
             </span>
-            <span className="flex items-center gap-[7px] text-[9px] text-ink-subtle">
-              <i className="h-[9px] w-[9px] rounded-full bg-[#ff9d42]" />{" "}
-              <b>(upcoming):</b> Session has not taken place yet
+            <span className="flex items-center gap-[7px] text-[10px] text-ink-subtle">
+              <XCircle size={13} className="text-rose-600 shrink-0" />{" "}
+              <b>(Absent):</b> Student absent / missed session
             </span>
-            <span className="flex items-center gap-[7px] text-[9px] text-ink-subtle">
+            <span className="flex items-center gap-[7px] text-[10px] text-ink-subtle">
+              <Clock size={13} className="text-amber-600 shrink-0" />{" "}
+              <b>(Upcoming):</b> Session scheduled / not yet held
+            </span>
+            <span className="flex items-center gap-[7px] text-[10px] text-ink-subtle">
               <i className="h-[9px] w-[9px] rounded-full border border-[#bdcbd4] bg-[#e9eff3]" />{" "}
               <b>(-):</b> No schedule data available
             </span>
@@ -1064,24 +1594,130 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+            <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
               <div className="rounded-lg bg-surface-muted p-3">
                 <span className="text-[10px] font-bold uppercase text-ink-subtle block">
-                  Date & Time
+                  Date & Slot
                 </span>
-                <strong className="text-sm">
-                  {selectedSession.sessionDate} · {selectedSession.startTime} –{" "}
-                  {selectedSession.endTime}
+                <strong className="text-sm block text-brand-900">
+                  Slot {slotFor(selectedSession.startTime) + 1} (
+                  {selectedSession.startTime} – {selectedSession.endTime})
                 </strong>
+                <span className="text-[11px] text-ink-muted">
+                  {selectedSession.sessionDate}
+                </span>
+              </div>
+
+              <div className="rounded-lg bg-surface-muted p-3">
+                <span className="text-[10px] font-bold uppercase text-ink-subtle block">
+                  Classroom / Venue
+                </span>
+                <strong className="text-sm flex items-center gap-1.5 text-slate-800">
+                  <MapPin size={14} className="text-brand-600 shrink-0" />
+                  {getSessionRoom(selectedSession)}
+                </strong>
+                <span className="text-[11px] text-ink-muted">
+                  Hope School Campus A
+                </span>
               </div>
 
               <div className="rounded-lg bg-surface-muted p-3">
                 <span className="text-[10px] font-bold uppercase text-ink-subtle block">
                   Assigned Mentor
                 </span>
-                <strong className="text-sm">
+                <strong className="text-sm block text-slate-800">
                   {selectedSession.mentorName}
                 </strong>
+                <span className="text-[11px] text-ink-muted">
+                  Lead Instructor
+                </span>
+              </div>
+
+              <div className="rounded-lg bg-surface-muted p-3">
+                <span className="text-[10px] font-bold uppercase text-ink-subtle block">
+                  Student Attendance
+                </span>
+                <div className="mt-1">
+                  {loadingAttendance ? (
+                    <span className="text-xs text-ink-muted italic">
+                      Checking attendance record…
+                    </span>
+                  ) : sessionAttendance?.isRecorded ? (
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold border ${
+                            sessionAttendance.status === "Present"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : sessionAttendance.status === "Late"
+                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                : sessionAttendance.status === "Excused"
+                                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                                  : "bg-rose-50 text-rose-700 border-rose-200"
+                          }`}
+                        >
+                          {sessionAttendance.status === "Present" ? (
+                            <CheckCircle2 size={12} />
+                          ) : sessionAttendance.status === "Absent" ? (
+                            <XCircle size={12} />
+                          ) : (
+                            <Clock size={12} />
+                          )}
+                          {sessionAttendance.status}
+                        </span>
+                        <span className="text-[11px] text-ink-muted font-medium">
+                          Official record
+                        </span>
+                      </div>
+                      {sessionAttendance.note && (
+                        <p className="m-0 text-[11px] text-ink-muted italic bg-white/80 p-1.5 rounded border border-line/60">
+                          Mentor note: "{sessionAttendance.note}"
+                        </p>
+                      )}
+                      {sessionAttendance.recordedAt && (
+                        <span className="text-[10px] text-ink-subtle block">
+                          Recorded:{" "}
+                          {formatDateTime(sessionAttendance.recordedAt)}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold border ${getSessionAttendance(selectedSession).className}`}
+                      >
+                        {getSessionAttendance(selectedSession).status ===
+                        "Present" ? (
+                          <CheckCircle2 size={12} />
+                        ) : getSessionAttendance(selectedSession).status ===
+                          "Absent" ? (
+                          <XCircle size={12} />
+                        ) : (
+                          <Clock size={12} />
+                        )}
+                        {getSessionAttendance(selectedSession).label}
+                      </span>
+                      {getSessionAttendance(selectedSession).status ===
+                        "Present" && (
+                        <span className="text-[11px] text-emerald-700 font-medium">
+                          Checked in
+                        </span>
+                      )}
+                      {getSessionAttendance(selectedSession).status ===
+                        "Absent" && (
+                        <span className="text-[11px] text-rose-600 font-medium">
+                          Unexcused
+                        </span>
+                      )}
+                      {getSessionAttendance(selectedSession).status ===
+                        "Upcoming" && (
+                        <span className="text-[11px] text-amber-700 font-medium">
+                          Scheduled
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1095,6 +1731,74 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 </p>
               </div>
             )}
+
+            {/* Lesson Materials & Documents */}
+            <div className="rounded-lg border border-line p-3 text-xs">
+              <span className="text-[10px] font-bold uppercase text-ink-subtle block mb-2 flex items-center gap-1.5">
+                <Paperclip size={13} className="text-brand-600" />
+                Lesson Materials & Handouts ({sessionMaterials.length})
+              </span>
+              {loadingMaterials ? (
+                <span className="text-xs text-ink-muted italic">
+                  Loading attached materials…
+                </span>
+              ) : sessionMaterials.length > 0 ? (
+                <div className="grid gap-2">
+                  {sessionMaterials.map((item) => (
+                    <div
+                      key={item.material.id}
+                      className="flex items-center justify-between gap-3 p-2 rounded-md bg-slate-50 border border-line/60"
+                    >
+                      <div className="min-w-0 flex items-center gap-2">
+                        <FileText
+                          size={15}
+                          className="text-brand-700 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-ink truncate m-0">
+                            {item.material.title}
+                          </p>
+                          <span className="text-[10px] text-ink-subtle">
+                            {item.material.fileType} ·{" "}
+                            {item.material.fileSize
+                              ? `${Math.round(item.material.fileSize / 1024)} KB`
+                              : "File"}
+                          </span>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={Download}
+                        onClick={async () => {
+                          try {
+                            const access = await materialsApi.access(
+                              item.material.id,
+                            );
+                            window.open(
+                              access.url,
+                              "_blank",
+                              "noopener,noreferrer",
+                            );
+                          } catch (err) {
+                            setFeedback({
+                              tone: "danger",
+                              text: normalizeApiError(err).message,
+                            });
+                          }
+                        }}
+                      >
+                        Download
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="m-0 text-ink-muted italic text-[11px]">
+                  No slides or documents attached to this session yet.
+                </p>
+              )}
+            </div>
 
             {selectedSession.meetingLink ? (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">

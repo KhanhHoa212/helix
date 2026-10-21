@@ -6,7 +6,7 @@ import {
   RouterProvider,
   ScrollRestoration,
 } from "react-router-dom";
-import { Toaster } from "sonner";
+import AppToaster from "@/components/ui/AppToaster";
 
 import App from "@/app/App";
 import "@fontsource/inter/400.css";
@@ -34,7 +34,7 @@ const router = createBrowserRouter([
       <>
         <ScrollRestoration />
         <App />
-        <Toaster position="top-right" richColors closeButton duration={5_000} />
+        <AppToaster />
       </>
     ),
   },

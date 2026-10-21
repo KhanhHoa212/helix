@@ -79,11 +79,33 @@ try {
       };
       if (url.pathname === "/api/sessions/901")
         return route.fulfill({ json: session });
+      const classItem = {
+        id: 1,
+        name: "Test class",
+        mentorId: 2,
+        courseId: 1,
+        courseName: "English",
+        status: "InProgress",
+        capacity: 30,
+        activeEnrollmentsCount: 121,
+      };
+      if (url.pathname === "/api/classes/1")
+        return route.fulfill({ json: classItem });
+      if (url.pathname === "/api/classes")
+        return route.fulfill({
+          json: {
+            items: [classItem],
+            totalCount: 1,
+            pageNumber: 1,
+            pageSize: 20,
+            totalPages: 1,
+          },
+        });
       if (url.pathname === "/api/sessions")
         return route.fulfill({
           json: {
-            items: [],
-            totalCount: 0,
+            items: [session],
+            totalCount: 1,
             pageNumber: 1,
             pageSize: 20,
             totalPages: 1,
@@ -152,6 +174,16 @@ try {
       return route.fulfill({ json: [] });
     });
     await page.goto(`${origin}/mentor/attendance/901`);
+    await page.waitForURL(
+      `${origin}/mentor/classes/1/sessions/901?view=session&tab=students`,
+    );
+    assert.equal(
+      await page
+        .getByRole("combobox", { name: "Session", exact: true })
+        .count(),
+      0,
+      "The retired session dropdown must not return",
+    );
     assert.equal(
       await page
         .getByRole("button", { name: /^Mark .* (Late|Excused)$/ })
@@ -205,7 +237,8 @@ try {
       true,
     );
     await page
-      .getByRole("button", { name: "Go to page 2", exact: true })
+      .getByRole("navigation", { name: "Pagination", exact: true })
+      .getByRole("button", { name: "Next page", exact: true })
       .click();
     await page.getByText("Student 21", { exact: true }).waitFor();
     conflict = true;

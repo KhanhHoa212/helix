@@ -3,13 +3,20 @@
 @tailwind utilities;
 
 :root {
-  --blue-950: #062b4a;
-  --blue-900: #073b66;
-  --blue-800: #0b4f85;
-  --blue-700: #0d66ad;
-  --blue-600: #1683d2;
-  --blue-100: #dceefe;
-  --blue-50: #eff7fd;
+  /* Match WorkBridge's visible blue page surface, not its overridden body color.
+     Keep the reference's faint static grid; no moving blobs or card lifts.
+     600 keeps small white labels readable. */
+  --blue-950: #082e4f;
+  --blue-900: #0c4a7a;
+  --blue-800: #0b588f;
+  --blue-700: #0b6fbb;
+  --blue-600: #0d79c7;
+  --blue-500: #1392ec;
+  --blue-400: #44acf1;
+  --blue-300: #7fc6f7;
+  --blue-200: #b6defa;
+  --blue-100: #dceefd;
+  --blue-50: #eff8fe;
   --orange-700: #d95324;
   --orange-600: #f3703f;
   --orange-500: #ff8754;
@@ -20,23 +27,41 @@
   --red-100: #fae8e7;
   --yellow-800: #8a5a00;
   --yellow-100: #fff4d6;
-  --ink: #12283a;
-  --ink-2: #455d6d;
-  --ink-3: #708695;
-  --line: #d8e5ed;
-  --line-dark: #c4d5df;
-  --canvas: #eef6fb;
+  --ink: #0f0e17;
+  --ink-2: #475569;
+  --ink-3: #64748b;
+  --line: #e2e8f0;
+  --line-dark: #cbd5e1;
+  --canvas: #f0f9ff;
+  --canvas-ambient:
+    linear-gradient(rgba(19, 146, 236, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(19, 146, 236, 0.055) 1px, transparent 1px),
+    radial-gradient(
+      ellipse 700px 500px at 12% 0%,
+      rgba(125, 211, 252, 0.22) 0%,
+      transparent 70%
+    ),
+    linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 55%, #cffafe 100%);
+  --canvas-background-size: 112px 112px, 112px 112px, 100% 100%, 100% 100%;
   --surface: #ffffff;
-  --surface-2: #f6fafc;
+  --surface-2: #f8fafc;
+  --hero-blue: linear-gradient(135deg, var(--blue-700), var(--blue-600));
+  --hero-surface: linear-gradient(
+    115deg,
+    var(--surface) 45%,
+    var(--blue-50) 100%
+  );
+  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-shadow: 0 4px 18px rgb(8 47 73 / 6%);
   /* shadcn semantic aliases mapped to the existing HELIX design system. */
-  --background: var(--surface);
+  --background: var(--canvas);
   --foreground: var(--ink);
   --card: var(--surface);
   --card-foreground: var(--ink);
   --popover: var(--surface);
   --popover-foreground: var(--ink);
-  --primary: var(--orange-600);
-  --primary-foreground: var(--ink);
+  --primary: var(--blue-600);
+  --primary-foreground: #ffffff;
   --secondary: var(--blue-50);
   --secondary-foreground: var(--blue-900);
   --muted: var(--surface-2);
@@ -48,7 +73,7 @@
   --border: var(--line);
   --input: var(--line-dark);
   --ring: var(--blue-600);
-  --chart-1: var(--blue-700);
+  --chart-1: var(--blue-600);
   --chart-2: var(--orange-600);
   --chart-3: var(--green-700);
   --chart-4: var(--yellow-800);
@@ -56,8 +81,8 @@
   --radius-sm: 4px;
   --radius: 6px;
   --radius-lg: 8px;
-  --shadow-sm: 0 3px 10px rgb(7 50 74 / 5.5%);
-  --shadow-md: 0 14px 34px rgb(7 50 74 / 10%);
+  --shadow-sm: 0 3px 10px rgb(19 146 236 / 5.5%);
+  --shadow-md: 0 14px 34px rgb(19 146 236 / 10%);
   --timetable-row-height: 82px;
   --app-font: "Inter", ui-sans-serif, system-ui, sans-serif;
   color: var(--ink);
@@ -65,6 +90,7 @@
   font-family: var(--app-font);
   font-synthesis: none;
   text-rendering: optimizelegibility;
+  color-scheme: light;
 }
 
 html {
@@ -75,7 +101,24 @@ html {
 body {
   min-width: 320px;
   min-height: 100vh;
-  background: var(--canvas);
+  background-color: var(--canvas);
+  background-image: var(--canvas-ambient);
+  background-size: var(--canvas-background-size);
+  background-repeat: repeat, repeat, no-repeat, no-repeat;
+}
+
+/* Full-page roots use the same reference canvas. Inner workspace panes stay
+   transparent so solid nested backgrounds cannot hide the ambient light. */
+.app-canvas {
+  background-color: var(--canvas);
+  background-image: var(--canvas-ambient);
+  background-size: var(--canvas-background-size);
+  background-repeat: repeat, repeat, no-repeat, no-repeat;
+}
+
+.dashboard-hero-surface {
+  background-color: var(--surface);
+  background-image: var(--hero-surface);
 }
 
 button,
@@ -93,8 +136,24 @@ a {
   }
 }
 
-/* Modern minimalist scrollbars */
+/* Modern minimalist scrollbars & glass utility */
 @layer utilities {
+  .glass {
+    background: var(--surface);
+    box-shadow: var(--glass-shadow);
+  }
+  @supports (
+    (backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px))
+  ) {
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+  }
+  .hero-blue {
+    background-image: var(--hero-blue);
+  }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
@@ -122,4 +181,102 @@ a {
 * {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
+}
+
+/* WorkBridge toast surface. Sonner owns stacking, focus/hover pause and exit
+   animation; notifications never occupy or move the page layout. */
+.app-toaster[data-sonner-toaster] {
+  --width: 400px;
+  font-family: inherit;
+}
+.app-toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  min-height: 64px;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -2px rgb(0 0 0 / 0.05);
+  font-size: 14px;
+}
+.app-toaster[data-sonner-toaster] [data-sonner-toast] [data-icon] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.app-toaster[data-sonner-toaster] [data-title] {
+  font-weight: 600;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.app-toaster[data-sonner-toaster] [data-sonner-toast] [data-description] {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.app-toaster[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+  position: static;
+  order: 3;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  transform: none;
+}
+.app-toaster[data-sonner-toaster]
+  [data-sonner-toast]:hover
+  [data-close-button]:hover {
+  background: var(--blue-50);
+  color: var(--ink);
+}
+.app-toaster[data-sonner-toaster] [data-sonner-toast] [data-button] {
+  height: 32px;
+  border-radius: 8px;
+  background: var(--blue-50);
+  color: var(--blue-700);
+  transition: background-color 150ms;
+}
+.app-toaster[data-sonner-toaster] [data-sonner-toast] [data-button]:hover {
+  background: var(--blue-100);
+}
+
+/* Adapt to the available panel width, not only the browser viewport. */
+.pagination-shell {
+  container: pagination / inline-size;
+}
+@container pagination (max-width: 799px) {
+  .pagination-pages,
+  .pagination-step-label,
+  .pagination-size-label {
+    display: none;
+  }
+  .pagination-position {
+    display: inline;
+  }
+  .pagination-step {
+    min-width: 32px;
+    padding-inline: 6px;
+  }
+}
+@container pagination (max-width: 479px) {
+  .pagination-layout {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .pagination-controls {
+    gap: 8px;
+  }
+  .pagination-range {
+    display: none;
+  }
+  .pagination-size select {
+    max-width: 64px;
+  }
 }

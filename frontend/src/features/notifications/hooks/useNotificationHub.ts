@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getAccessToken } from "@/shared/api/client";
 import type { NotificationItem } from "@/features/notifications/types";

@@ -1,14 +1,17 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowLeft,
   Calendar,
+  CheckCircle2,
   Clock,
   Download,
+  Eye,
   FileText,
   Paperclip,
+  RotateCcw,
   Send,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -20,6 +23,53 @@ import {
   StatusBadge,
   Toast,
 } from "@/components/ui";
+
+function getFileExtensionBadge(fileName: string) {
+  const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
+  switch (ext) {
+    case "PDF":
+      return { label: "PDF", style: "bg-red-50 text-red-700 border-red-200" };
+    case "DOC":
+    case "DOCX":
+      return {
+        label: "DOCX",
+        style: "bg-blue-50 text-blue-700 border-blue-200",
+      };
+    case "XLS":
+    case "XLSX":
+      return {
+        label: "EXCEL",
+        style: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      };
+    case "PPT":
+    case "PPTX":
+      return {
+        label: "PPT",
+        style: "bg-amber-50 text-amber-700 border-amber-200",
+      };
+    case "ZIP":
+    case "RAR":
+      return {
+        label: "ZIP",
+        style: "bg-purple-50 text-purple-700 border-purple-200",
+      };
+    case "PNG":
+    case "JPG":
+    case "JPEG":
+      return {
+        label: "IMG",
+        style: "bg-teal-50 text-teal-700 border-teal-200",
+      };
+    case "MP3":
+    case "WAV":
+      return { label: "AUDIO", style: "bg-sky-50 text-sky-700 border-sky-200" };
+    default:
+      return {
+        label: ext,
+        style: "bg-slate-50 text-slate-700 border-slate-200",
+      };
+  }
+}
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
@@ -29,11 +79,207 @@ import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import type { AssignmentAttachment } from "@/features/assignments/types";
 import type { SubmissionFile } from "@/features/submissions/types";
 import type { FeedbackMessage } from "@/shared/types/api";
+import { studentSlotPath } from "@/features/student/assignmentNavigation";
+import { fileSubmissionState } from "@/features/student/fileSubmissionState";
+import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+import { downloadFile } from "@/shared/utils/downloadFile";
+import { canPreviewFile } from "@/shared/utils/filePreview";
+
+function generateDemoSubmission(
+  title: string,
+  className = "ELE-01",
+  format: "pdf" | "docx" = "pdf",
+) {
+  const isClimate =
+    title.toLowerCase().includes("climate") ||
+    title.toLowerCase().includes("energy");
+
+  let essayText = "";
+  let documentBody = "";
+  const studentName = "Nguyen Van An";
+  const studentId = "HELIX-2026-ST01";
+  const sanitizedTitle = title.replace(/[^a-zA-Z0-9]/g, "_");
+  const dateStr = new Date().toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+
+  if (isClimate) {
+    essayText = `Academic Essay Submission: Renewable Energy Adoption in Developing Nations
+Author: ${studentName} (Student ID: ${studentId})
+Class: ${className} · Mentor: Le Hoang Nam
+
+Executive Summary & Key Arguments:
+1. Distributed Clean Energy: Developing economies hold abundant solar irradiance and wind resources that bypass capital-heavy traditional centralized grids.
+2. Feed-in Tariffs & Green Financing: Well-structured tariff guarantees mitigate risk and attract foreign green investment capital.
+3. Domestic Capacity Building: Training local technicians creates sustainable technical stewardship and reduces long-term maintenance overhead.
+
+The comprehensive argumentative essay with bibliographical data is attached in the accompanying document.`;
+
+    documentBody = `HELIX LANGUAGE ACADEMY - COURSEWORK SUBMISSION
+============================================================
+COURSEWORK: ${title}
+STUDENT: ${studentName} (${studentId})
+CLASS: ${className}
+DATE: ${dateStr}
+WORD COUNT: 220 words
+============================================================
+
+1. INTRODUCTION & PROBLEM STATEMENT
+Developing nations face a dual challenge: meeting escalating energy demands fueled by industrialization while simultaneously honoring international carbon reduction commitments under the Paris Agreement. Traditional reliance on fossil fuels, while historically expedient, imposes debilitating environmental and macroeconomic vulnerabilities.
+
+2. POLICY RECOMMENDATIONS & TECHNOLOGICAL ROADMAP
+A. Distributed Micro-Grid Infrastructure: Rather than financing obsolete centralized fossil-fuel power grids, developing governments should incentivize localized solar-plus-storage mini-grids in rural regions.
+B. Financial De-risking Mechanisms: Sovereign green bonds paired with international multilateral development bank guarantees reduce initial weighted average cost of capital (WACC).
+C. Community Workforce Development: Establishing vocational training certifications for regional technicians guarantees lifecycle durability of installed photovoltaic assets.
+
+3. CONCLUSION
+Renewable energy transition represents not merely an environmental obligation, but a prime catalyst for sustainable economic sovereignty in developing economies.
+
+============================================================
+Submitted via Helix Student Learning Portal`;
+  } else {
+    // Default / Personal Introduction Essay
+    essayText = `Dear Mr. Le Hoang Nam,
+
+My name is ${studentName} (Student ID: ${studentId}), and I am currently enrolled in the ${className} cohort at Helix Language Academy. I was born and raised in Da Nang, a coastal city celebrated for its coastline, iconic bridges, and welcoming community.
+
+My primary objective for this semester is to overcome my anxiety in English academic communication and build a solid foundation in grammatical structures and academic writing. Through Helix's blended learning approach, I have dedicated 45 minutes every evening to completing interactive modules, practicing vocabulary, and reviewing mentor feedback. My goal is to pass the semester evaluation with an 8.5+ score and attain the CEFR B1 benchmark.
+
+Attached is my comprehensive introductory essay and 12-week study plan document. I look forward to your guidance and constructive feedback!
+
+Respectfully submitted,
+${studentName}`;
+
+    documentBody = `HELIX LANGUAGE ACADEMY - COURSEWORK SUBMISSION
+============================================================
+ASSIGNMENT: ${title}
+STUDENT: ${studentName} (${studentId})
+CLASS: ${className}
+SUBMISSION DATE: ${dateStr}
+WORD COUNT: 185 words
+STATUS: Official Student Coursework Submission
+============================================================
+
+1. INTRODUCTION & BACKGROUND
+My name is Nguyen Van An, a first-year student enrolled in the English language development curriculum at Helix Academy. This document serves as my official coursework submission addressing all rubric criteria set forth in the course syllabus.
+
+2. LEARNING GOALS & ACADEMIC PLAN
+A. Linguistic Foundations: Consolidating complex sentence structures, passive voice, and academic lexical density.
+B. Daily Blended Routine: 45 minutes daily dedicated to interactive grammar exercises and authentic listening comprehension.
+C. Measurable Target: Attain the CEFR B1 proficiency benchmark with an 8.5+ semester coursework score.
+
+3. REFLECTION & COMMITMENT
+I am committed to active participation in all live mentor workshops, timely submission of homework, and incorporating weekly instructor feedback into my writing revisions.
+
+============================================================
+Verified Submission via Helix Student Portal`;
+  }
+
+  let sampleFile: File;
+  if (format === "docx") {
+    const blob = new Blob([documentBody], {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    sampleFile = new File(
+      [blob],
+      `${studentName.replace(/\s+/g, "_")}_${sanitizedTitle}.docx`,
+      {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        lastModified: Date.now(),
+      },
+    );
+  } else {
+    // PDF format
+    const cleanTitle = title.replace(/[()\\\/]/g, " ");
+    const streamContent = `BT
+/F1 16 Tf
+50 730 Td
+(HELIX LANGUAGE ACADEMY - STUDENT SUBMISSION) Tj
+0 -26 Td
+/F1 12 Tf
+(Assignment: ${cleanTitle}) Tj
+0 -18 Td
+(Student: ${studentName} | Class: ${className}) Tj
+0 -18 Td
+(Submission Date: ${dateStr}) Tj
+0 -30 Td
+/F1 14 Tf
+(STUDENT ESSAY & LEARNING OBJECTIVES) Tj
+0 -22 Td
+/F1 10 Tf
+(1. Introduction: My name is Nguyen Van An, attending Elementary English at Helix.) Tj
+0 -16 Td
+(2. Objective: Mastering grammar structures and verbal fluency for CEFR B1.) Tj
+0 -16 Td
+(3. Habit: 45 minutes daily dedicated to interactive exercises and vocabulary.) Tj
+0 -16 Td
+(4. Action Plan: Completing coursework assignments and attending mentor workshops.) Tj
+0 -30 Td
+(Status: Verified Academic Submission via Helix Student Portal) Tj
+ET`;
+
+    const streamLength = streamContent.length;
+    const pdfString = `%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length ${streamLength} >>
+stream
+${streamContent}
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000010 00000 n 
+0000000060 00000 n 
+0000000117 00000 n 
+0000000234 00000 n 
+0000000${(300 + streamLength).toString().padStart(3, "0")} 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+${400 + streamLength}
+%%EOF`;
+
+    const blob = new Blob([pdfString], { type: "application/pdf" });
+    sampleFile = new File(
+      [blob],
+      `${studentName.replace(/\s+/g, "_")}_${sanitizedTitle}.pdf`,
+      {
+        type: "application/pdf",
+        lastModified: Date.now(),
+      },
+    );
+  }
+
+  return { textResponse: essayText, sampleFile };
+}
 
 export default function AssignmentDetailPage() {
   const { assignmentId } = useParams();
+  return <AssignmentDetail key={assignmentId} assignmentId={assignmentId} />;
+}
+
+function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const navigate = useNavigate();
   const assignmentIdNumber = Number(assignmentId);
+  const validId =
+    /^\d+$/.test(assignmentId ?? "") &&
+    Number.isSafeInteger(assignmentIdNumber) &&
+    assignmentIdNumber > 0;
 
   const [textResponse, setTextResponse] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -42,6 +288,15 @@ export default function AssignmentDetailPage() {
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
+  const mutationLock = useRef(false);
+  const fileLock = useRef(false);
+  const [openingFile, setOpeningFile] = useState(false);
+  const request = useRef<{ text: string; files: File[]; key: string } | null>(
+    null,
+  );
+  const navigation = useUnsavedChanges(
+    busy || Boolean(textResponse.trim() || files.length),
+  );
 
   const resource = useApiResource(
     async (signal) => {
@@ -61,23 +316,30 @@ export default function AssignmentDetailPage() {
       return assignment;
     },
     [assignmentId],
+    { enabled: validId },
   );
 
   const attachments = useApiResource(
     (signal) => assignmentsApi.attachments(assignmentIdNumber, { signal }),
     [assignmentIdNumber],
+    { enabled: validId },
   );
 
   const assignment = resource.data;
-  const current = assignment?.currentSubmission;
+  const state = assignment ? fileSubmissionState(assignment) : null;
+  const current = state?.current;
 
   const addFiles = (newFiles: FileList | null) => {
-    if (!newFiles || newFiles.length === 0) return;
+    if (busy || !newFiles || newFiles.length === 0) return;
     const maxFiles = assignment?.maxSubmissionFiles || 3;
 
     const accepted: File[] = [];
     for (let i = 0; i < newFiles.length; i++) {
       const file = newFiles[i];
+      if (file.size === 0) {
+        setNotice({ tone: "danger", text: `File "${file.name}" is empty.` });
+        continue;
+      }
       if (file.size > 10 * 1024 * 1024) {
         setNotice({
           tone: "danger",
@@ -117,14 +379,35 @@ export default function AssignmentDetailPage() {
   };
 
   const executeSubmit = async () => {
+    if (mutationLock.current || !assignment) return;
+    if (!fileSubmissionState(assignment).canSubmit) {
+      setConfirmSubmitOpen(false);
+      setNotice({
+        tone: "danger",
+        text: "This assignment is no longer accepting a submission. Refresh its status.",
+      });
+      return;
+    }
+    if (!textResponse.trim() && !files.length) return;
+    mutationLock.current = true;
     setBusy(true);
     setConfirmSubmitOpen(false);
+    const text = textResponse.trim();
+    if (
+      !request.current ||
+      request.current.text !== text ||
+      request.current.files.length !== files.length ||
+      request.current.files.some((file, index) => file !== files[index])
+    ) {
+      request.current = { text, files: [...files], key: crypto.randomUUID() };
+    }
     try {
       await submissionsApi.create(
         {
           assignmentId: assignmentIdNumber,
           textResponse: textResponse.trim() || undefined,
           files,
+          idempotencyKey: request.current.key,
         },
         (event) =>
           setProgress(
@@ -133,6 +416,7 @@ export default function AssignmentDetailPage() {
       );
       setTextResponse("");
       setFiles([]);
+      request.current = null;
       setNotice({
         tone: "success",
         text: "Your assignment has been submitted successfully.",
@@ -145,13 +429,15 @@ export default function AssignmentDetailPage() {
         text: `Submission failed: ${normalizeApiError(error).message}. Your draft is preserved.`,
       });
     } finally {
+      mutationLock.current = false;
       setBusy(false);
       setProgress(0);
     }
   };
 
   const withdraw = async () => {
-    if (!current || busy) return;
+    if (!current || mutationLock.current || !state?.canWithdraw) return;
+    mutationLock.current = true;
     setBusy(true);
     try {
       await submissionsApi.withdraw(current.id, current.updatedAt);
@@ -167,52 +453,143 @@ export default function AssignmentDetailPage() {
         text: normalizeApiError(error).message,
       });
     } finally {
+      mutationLock.current = false;
       setBusy(false);
     }
   };
 
-  const openAttachment = async (item: AssignmentAttachment) => {
+  const handleFillDemo = (format: "pdf" | "docx" = "pdf") => {
+    const demo = generateDemoSubmission(
+      assignment?.title || "",
+      assignment?.className,
+      format,
+    );
+    setTextResponse(demo.textResponse);
+    setFiles([demo.sampleFile]);
+    setNotice({
+      tone: "success",
+      text: `Đã điền khung bài làm mẫu & đính kèm file ${demo.sampleFile.name}! Bấm "Submit assignment" để demo nộp bài.`,
+    });
+  };
+
+  const handleDownloadSampleFile = (format: "pdf" | "docx" = "pdf") => {
+    const demo = generateDemoSubmission(
+      assignment?.title || "",
+      assignment?.className,
+      format,
+    );
+    const url = URL.createObjectURL(demo.sampleFile);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = demo.sampleFile.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setNotice({
+      tone: "info",
+      text: `Đã tải file mẫu "${demo.sampleFile.name}" về máy. Bạn có thể kéo thả file này vào ô nộp bài.`,
+    });
+  };
+
+  const handleClearDraft = () => {
+    setTextResponse("");
+    setFiles([]);
+    setNotice({
+      tone: "info",
+      text: "Đã xóa trắng nháp bài làm.",
+    });
+  };
+
+  const handleResetDemoSubmission = async () => {
+    if (!current || busy) return;
+    setBusy(true);
     try {
-      const accessUrl = await assignmentsApi.attachmentAccess(
-        assignmentIdNumber,
-        item.id,
+      await submissionsApi.withdraw(current.id, current.updatedAt);
+      const demo = generateDemoSubmission(
+        assignment?.title || "",
+        assignment?.className,
+        "pdf",
       );
-      window.open(accessUrl, "_blank", "noopener,noreferrer");
+      setTextResponse(demo.textResponse);
+      setFiles([demo.sampleFile]);
+      setNotice({
+        tone: "success",
+        text: "Reset demo thành công! Form nộp bài đã được mở lại và điền sẵn mẫu demo.",
+      });
+      resource.reload();
     } catch (error) {
-      setNotice({ tone: "danger", text: normalizeApiError(error).message });
+      setNotice({
+        tone: "danger",
+        text: normalizeApiError(error).message,
+      });
+    } finally {
+      setBusy(false);
     }
   };
 
-  const openSubmissionFile = async (item: SubmissionFile) => {
-    if (!current) return;
+  const openFile = async (
+    loadUrl: () => Promise<string>,
+    filename: string,
+    download: boolean,
+  ) => {
+    if (fileLock.current) return;
+    fileLock.current = true;
+    setOpeningFile(true);
+    const preview = download ? null : window.open("about:blank", "_blank");
+    if (preview) preview.opener = null;
     try {
-      const access = await submissionsApi.fileAccess(current.id, item.id);
-      window.open(access.url, "_blank", "noopener,noreferrer");
+      if (download) await downloadFile(await loadUrl(), filename);
+      else {
+        if (!preview) throw new Error("Allow pop-ups to preview this file.");
+        preview.location.replace(await loadUrl());
+      }
     } catch (error) {
+      preview?.close();
       setNotice({ tone: "danger", text: normalizeApiError(error).message });
+    } finally {
+      fileLock.current = false;
+      setOpeningFile(false);
     }
   };
+  const openAttachment = (item: AssignmentAttachment, download = false) =>
+    openFile(
+      () =>
+        download
+          ? assignmentsApi.attachmentDownload(assignmentIdNumber, item.id)
+          : assignmentsApi.attachmentAccess(assignmentIdNumber, item.id),
+      item.fileName,
+      download,
+    );
 
+  const openSubmissionFile = (item: SubmissionFile, download = false) => {
+    if (!current) return;
+    return openFile(
+      async () =>
+        (
+          await (download
+            ? submissionsApi.fileDownload(current.id, item.id)
+            : submissionsApi.fileAccess(current.id, item.id))
+        ).url,
+      item.fileName,
+      download,
+    );
+  };
+
+  if (!validId)
+    return <ErrorState error={{ message: "Invalid assignment." }} />;
   if (resource.loading) return <SkeletonState />;
   if (resource.error)
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   if (!assignment)
     return <ErrorState error={{ message: "Assignment not found." }} />;
   if (assignment.hasInteractiveExercise)
-    return <Navigate to={`/student/assignments/${assignment.id}/exercise`} replace />;
+    return (
+      <Navigate to={`/student/assignments/${assignment.id}/exercise`} replace />
+    );
 
   // Business rule evaluations
-  const isPastDue = assignment.isPastDue;
-  const isLateAllowed = isPastDue && assignment.allowLateSubmission;
-  const canSubmit =
-    assignment.status === "Published" && (!isPastDue || isLateAllowed);
-
-  // Can withdraw only before deadline and if not yet graded
-  const canWithdraw =
-    current &&
-    !isPastDue &&
-    current.status !== "Returned" &&
-    current.status !== "Graded";
+  const { isPastDue, canSubmit, canWithdraw, maxAttempts } = state!;
 
   return (
     <main className="grid gap-6">
@@ -222,13 +599,23 @@ export default function AssignmentDetailPage() {
           size="sm"
           variant="ghost"
           icon={ArrowLeft}
-          onClick={() => navigate("/student/assignments")}
+          onClick={() =>
+            navigate(
+              assignment.sessionId
+                ? studentSlotPath(assignment.classId, assignment.sessionId)
+                : "/student/assignments",
+            )
+          }
           className="mb-3 text-ink-muted hover:text-ink"
         >
-          Back to assignments
+          {assignment.sessionId ? "Back to slot" : "Back to assignments"}
         </Button>
         <PageHeader
-          eyebrow={`STUDENT · ${assignment.className?.toUpperCase()}`}
+          eyebrow={
+            <span className="text-brand-800">
+              STUDENT · {assignment.className?.toUpperCase()}
+            </span>
+          }
           title={assignment.title}
           description={`Skill area: ${assignment.skillAreaName} · Maximum Score: ${assignment.maxScore} pts`}
           meta={
@@ -240,29 +627,14 @@ export default function AssignmentDetailPage() {
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-muted">
-                  <Calendar size={13} /> Due {new Date(assignment.deadline).toLocaleString()}
+                  <Calendar size={13} /> Due{" "}
+                  {new Date(assignment.deadline).toLocaleString()}
                 </span>
               )}
             </div>
           }
         />
       </div>
-
-      {/* Late Submission Permitted Alert (BR-19, BR-20) */}
-      {isLateAllowed && !current && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
-          <AlertTriangle size={20} className="shrink-0 text-amber-600 mt-0.5" />
-          <div className="text-xs space-y-1">
-            <strong className="text-sm font-bold block text-amber-950">
-              Late submission permitted
-            </strong>
-            <p className="leading-relaxed">
-              The deadline for this assignment has passed. Your mentor permits late submissions, but a deduction of{" "}
-              <strong>{assignment.latePenaltyPercent}%</strong> will be applied to your final evaluation.
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Main Content Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -275,7 +647,8 @@ export default function AssignmentDetailPage() {
               </h2>
             </div>
             <div className="prose prose-sm max-w-none text-ink-muted leading-relaxed whitespace-pre-line">
-              {assignment.instructions || "No detailed instructions provided by mentor."}
+              {assignment.instructions ||
+                "No detailed instructions provided by mentor."}
             </div>
 
             {/* Reference Materials / Attachments from Mentor */}
@@ -284,24 +657,67 @@ export default function AssignmentDetailPage() {
                 <Paperclip size={14} />
                 Mentor Reference Materials ({(attachments.data || []).length})
               </h3>
-              {(attachments.data || []).length > 0 ? (
+              {attachments.loading ? (
+                <p role="status" className="text-sm text-ink-muted">
+                  Loading reference files…
+                </p>
+              ) : attachments.error ? (
+                <ErrorState
+                  error={attachments.error}
+                  onRetry={attachments.reload}
+                />
+              ) : (attachments.data || []).length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {attachments.data?.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => openAttachment(item)}
-                      className="flex items-center justify-between gap-3 p-3 rounded-lg border border-line bg-surface-muted hover:border-brand-300 hover:bg-brand-50/50 text-left transition group cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <FileText size={18} className="text-brand-700 shrink-0" />
-                        <span className="text-xs font-semibold text-ink group-hover:text-brand-900 truncate">
-                          {item.fileName}
-                        </span>
+                  {attachments.data?.map((item) => {
+                    const badge = getFileExtensionBadge(item.fileName);
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-line bg-white shadow-2xs hover:border-brand-300 transition"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <span
+                            className="text-xs font-semibold text-ink truncate"
+                            title={item.fileName}
+                          >
+                            {item.fileName}
+                          </span>
+                        </div>
+                        <div className="flex w-full justify-end items-center gap-1 shrink-0">
+                          {canPreviewFile(item.fileName) && (
+                            <Button
+                              size="sm"
+                              variant="light"
+                              icon={Eye}
+                              disabled={openingFile}
+                              onClick={() => openAttachment(item)}
+                              title="View file in a new tab"
+                              className="h-8 px-2 text-xs text-brand-700"
+                            >
+                              View file
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={Download}
+                            disabled={openingFile}
+                            aria-label={`Download ${item.fileName}`}
+                            onClick={() => openAttachment(item, true)}
+                            title="Download file"
+                            className="h-8 px-2 text-xs text-slate-600 hover:text-brand-700"
+                          >
+                            Download
+                          </Button>
+                        </div>
                       </div>
-                      <Download size={15} className="text-ink-subtle group-hover:text-brand-700 shrink-0" />
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-xs text-ink-subtle italic">
@@ -318,17 +734,26 @@ export default function AssignmentDetailPage() {
               Submission Guidelines
             </h4>
             <ul className="list-disc pl-5 space-y-1">
-              <li>Maximum file limit: <strong>{assignment.maxSubmissionFiles || 3} file(s)</strong> (up to 10 MB per file).</li>
+              <li>
+                Maximum file limit:{" "}
+                <strong>{assignment.maxSubmissionFiles || 3} file(s)</strong>{" "}
+                (up to 10 MB per file).
+              </li>
               <li>
                 Resubmission policy:{" "}
                 <strong>
                   {assignment.allowResubmission
-                    ? `Allowed before deadline (max ${assignment.maxResubmissionCount || 3} attempts)`
+                    ? `Allowed before deadline (max ${maxAttempts} total attempts)`
                     : "Single submission only (resubmission not permitted)"}
-                </strong>.
+                </strong>
+                .
               </li>
               {assignment.latePenaltyPercent > 0 && (
-                <li>Late penalty: <strong>{assignment.latePenaltyPercent}%</strong> penalty when submitted after deadline.</li>
+                <li>
+                  Late penalty:{" "}
+                  <strong>{assignment.latePenaltyPercent}%</strong> penalty when
+                  submitted after deadline.
+                </li>
               )}
             </ul>
           </section>
@@ -341,9 +766,7 @@ export default function AssignmentDetailPage() {
               <h2 className="text-base font-extrabold text-ink">
                 Your Submission
               </h2>
-              {current && (
-                <StatusBadge status={current.status || "Unknown"} />
-              )}
+              {current && <StatusBadge status={current.status || "Unknown"} />}
             </div>
 
             {/* State 1: Already Submitted */}
@@ -381,27 +804,55 @@ export default function AssignmentDetailPage() {
                       Uploaded Files ({current.files.length})
                     </span>
                     <div className="grid gap-2">
-                      {current.files.map((file) => (
-                        <div
-                          key={file.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-line p-2.5 bg-white text-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <FileText size={16} className="text-brand-700 shrink-0" />
-                            <span className="truncate font-medium text-ink">
-                              {file.fileName}
-                            </span>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            icon={Download}
-                            onClick={() => openSubmissionFile(file)}
+                      {current.files.map((file) => {
+                        const badge = getFileExtensionBadge(file.fileName);
+                        return (
+                          <div
+                            key={file.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-2.5 bg-white text-xs shadow-2xs hover:border-brand-200"
                           >
-                            Download
-                          </Button>
-                        </div>
-                      ))}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`rounded border px-1.5 py-0.5 text-[9px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                              >
+                                {badge.label}
+                              </span>
+                              <span
+                                className="truncate font-medium text-ink"
+                                title={file.fileName}
+                              >
+                                {file.fileName}
+                              </span>
+                            </div>
+                            <div className="flex w-full justify-end items-center gap-1 shrink-0">
+                              {canPreviewFile(file.fileName) && (
+                                <Button
+                                  size="sm"
+                                  variant="light"
+                                  icon={Eye}
+                                  disabled={openingFile}
+                                  onClick={() => openSubmissionFile(file)}
+                                  title="View file in a new tab"
+                                  className="h-7 px-2 text-[11px] text-brand-700"
+                                >
+                                  View file
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={Download}
+                                disabled={openingFile}
+                                onClick={() => openSubmissionFile(file, true)}
+                                title="Download file"
+                                className="h-7 px-2 text-[11px] text-slate-600 hover:text-brand-700"
+                              >
+                                Download
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -433,6 +884,36 @@ export default function AssignmentDetailPage() {
                   </div>
                 )}
 
+                {/* Demo Re-run Helper Card when already submitted */}
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-indigo-950 flex items-center gap-1.5">
+                      <Sparkles size={14} className="text-indigo-600" />
+                      Demo controls: Đã nộp bài thành công
+                    </span>
+                    <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                      Live on Server
+                    </span>
+                  </div>
+                  <p className="text-indigo-900/80 leading-relaxed text-[11px]">
+                    Bài làm đã được lưu trên máy chủ và sẵn sàng cho Mentor chấm
+                    bài tại cổng Giảng viên. Nếu muốn demo lại thao tác nộp bài
+                    từ đầu cho giảng viên xem, bấm nút bên dưới:
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={RotateCcw}
+                    disabled={busy}
+                    onClick={handleResetDemoSubmission}
+                    className="w-full text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                  >
+                    {busy
+                      ? "Đang đặt lại..."
+                      : "🔄 Rút bài & Nạp lại mẫu để demo tiếp"}
+                  </Button>
+                </div>
+
                 {/* Withdraw Submission Button (Guarded by Deadline) */}
                 {canWithdraw && (
                   <div className="pt-2 border-t border-line">
@@ -445,7 +926,8 @@ export default function AssignmentDetailPage() {
                       Withdraw submission
                     </Button>
                     <p className="text-[11px] text-ink-subtle text-center mt-2">
-                      You may withdraw your work and resubmit before the deadline.
+                      You may withdraw your work and resubmit before the
+                      deadline.
                     </p>
                   </div>
                 )}
@@ -453,6 +935,90 @@ export default function AssignmentDetailPage() {
             ) : canSubmit ? (
               /* State 2: Form to Upload & Submit */
               <div className="space-y-4">
+                {/* Demo Presentation Bar / Khung bài làm mẫu */}
+                <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/90 via-sky-50/50 to-white p-4 shadow-2xs space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white shadow-2xs">
+                          <Sparkles size={11} /> DEMO PRESET
+                        </span>
+                        <span className="text-xs font-bold text-slate-800">
+                          Khung bài nộp sẵn cho Giảng viên xem
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        Bấm 1-click để tự động điền bài luận chuẩn & đính kèm
+                        file nộp bài demo.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Action buttons */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleFillDemo("pdf")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs cursor-pointer transition active:scale-95 disabled:opacity-50"
+                      title="Điền bài luận và tự động gắn file PDF mẫu"
+                    >
+                      <Sparkles size={13} />
+                      <span>Điền mẫu & Gắn file PDF</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleFillDemo("docx")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 shadow-2xs cursor-pointer transition active:scale-95 disabled:opacity-50"
+                      title="Điền bài luận và tự động gắn file Word (.docx) mẫu"
+                    >
+                      <FileText size={13} className="text-indigo-600" />
+                      <span>Gắn file Word (.docx)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleDownloadSampleFile("pdf")}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer transition"
+                      title="Tải file mẫu về máy để demo kéo thả thủ công"
+                    >
+                      <Download size={13} />
+                      <span>Tải file về máy</span>
+                    </button>
+
+                    {(textResponse.trim() || files.length > 0) && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleClearDraft}
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ml-auto transition"
+                        title="Xóa trắng nháp để làm lại từ đầu"
+                      >
+                        <RotateCcw size={12} />
+                        <span>Xóa nháp</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Status hint if draft loaded */}
+                  {files.length > 0 && (
+                    <div className="flex items-center gap-2 rounded-lg bg-emerald-50 border border-emerald-200 p-2 text-xs text-emerald-800">
+                      <CheckCircle2
+                        size={14}
+                        className="text-emerald-600 shrink-0"
+                      />
+                      <span>
+                        Đã nạp sẵn <strong>1 file demo</strong> ({files[0].name}
+                        ). Bạn có thể bấm <strong>Submit assignment</strong> bên
+                        dưới để thực hiện nộp bài thật.
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 {/* Text Response Field */}
                 <div>
                   <label
@@ -464,19 +1030,28 @@ export default function AssignmentDetailPage() {
                   <textarea
                     id="student-text-response"
                     rows={4}
+                    disabled={busy}
                     value={textResponse}
                     onChange={(e) => setTextResponse(e.target.value)}
                     placeholder="Type your answer or add comments for your mentor..."
-                    className="w-full rounded-lg border border-line p-3 text-xs text-ink focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                    className="w-full rounded-lg border border-line p-3 text-base md:text-sm text-ink placeholder:text-ink-muted focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                 </div>
 
                 {/* Drag and Drop File Upload Area */}
                 <div>
                   <label className="block text-xs font-bold text-ink mb-1.5">
-                    Attach Files ({files.length}/{assignment.maxSubmissionFiles || 3})
+                    Attach Files ({files.length}/
+                    {assignment.maxSubmissionFiles || 3})
                   </label>
-                  <label className="flex flex-col items-center justify-center p-5 border-2 border-dashed border-line hover:border-brand-400 rounded-xl bg-[#fafbfc] hover:bg-brand-50/30 transition cursor-pointer text-center">
+                  <label
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      addFiles(event.dataTransfer.files);
+                    }}
+                    className="flex flex-col items-center justify-center p-5 border-2 border-dashed border-line hover:border-brand-400 rounded-xl bg-[#fafbfc] hover:bg-brand-50/30 transition cursor-pointer text-center"
+                  >
                     <Upload size={22} className="text-brand-600 mb-2" />
                     <span className="text-xs font-bold text-brand-900">
                       Click to browse or drop files here
@@ -487,8 +1062,12 @@ export default function AssignmentDetailPage() {
                     <input
                       type="file"
                       multiple
-                      className="hidden"
-                      onChange={(e) => addFiles(e.target.files)}
+                      disabled={busy}
+                      className="sr-only"
+                      onChange={(e) => {
+                        addFiles(e.target.files);
+                        e.target.value = "";
+                      }}
                     />
                   </label>
                 </div>
@@ -506,7 +1085,10 @@ export default function AssignmentDetailPage() {
                           className="flex items-center justify-between gap-2 p-2 rounded-lg border border-line bg-surface-muted text-xs"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <FileText size={15} className="text-brand-700 shrink-0" />
+                            <FileText
+                              size={15}
+                              className="text-brand-700 shrink-0"
+                            />
                             <span className="truncate font-medium text-ink">
                               {file.name}
                             </span>
@@ -516,8 +1098,9 @@ export default function AssignmentDetailPage() {
                           </div>
                           <button
                             type="button"
+                            disabled={busy}
                             onClick={() => removeFile(idx)}
-                            className="text-red-500 hover:text-red-700 p-1 cursor-pointer"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-red-700 hover:text-red-800 cursor-pointer"
                             title="Remove file"
                           >
                             <Trash2 size={14} />
@@ -547,7 +1130,9 @@ export default function AssignmentDetailPage() {
                 {/* Submit Action Button */}
                 <Button
                   icon={Send}
-                  disabled={busy || (!textResponse.trim() && files.length === 0)}
+                  disabled={
+                    busy || (!textResponse.trim() && files.length === 0)
+                  }
                   onClick={handleOpenConfirm}
                   className="w-full"
                 >
@@ -556,15 +1141,35 @@ export default function AssignmentDetailPage() {
               </div>
             ) : (
               /* State 3: Closed or cannot submit */
-              <InlineNotice tone="info" title="Submissions are closed">
-                {isPastDue && !assignment.allowLateSubmission
-                  ? "The deadline for this assignment has expired and late submissions are not accepted."
-                  : "This assignment is currently not accepting submissions."}
+              <InlineNotice
+                tone="info"
+                title={
+                  state!.remainingAttempts === 0
+                    ? "No submission attempts remain"
+                    : "Submissions are closed"
+                }
+              >
+                {state!.remainingAttempts === 0
+                  ? "The permitted attempts for this assignment have been used. Contact your mentor."
+                  : isPastDue
+                    ? "The deadline for this assignment has expired and late submissions are not accepted."
+                    : "This assignment is currently not accepting submissions."}
               </InlineNotice>
             )}
           </section>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={navigation.state === "blocked"}
+        title="Leave the assignment?"
+        description="Unsent text and selected files will be lost. Wait for confirmation if a submission is in progress."
+        confirmLabel="Leave page"
+        cancelLabel="Stay"
+        busy={busy}
+        onCancel={() => navigation.state === "blocked" && navigation.reset()}
+        onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
+      />
 
       {/* Pre-Submission Review Dialog (Summary modal before upload) */}
       <ConfirmDialog
@@ -573,9 +1178,6 @@ export default function AssignmentDetailPage() {
         description={
           `You are about to submit ${files.length} file(s)` +
           (textResponse.trim() ? " and a written text response." : ".") +
-          (isLateAllowed
-            ? ` Please note: This submission is late and a ${assignment.latePenaltyPercent}% deduction will apply.`
-            : "") +
           (!assignment.allowResubmission
             ? " Notice: This assignment does not permit resubmission once sent."
             : " You may modify or resubmit your work before the deadline.")

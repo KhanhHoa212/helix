@@ -141,8 +141,8 @@ try {
         const chevron = trigger.locator("svg.lucide-chevron-down");
         assert.equal(
           await chevron.evaluate((n) => getComputedStyle(n).transform),
-          "none",
-          "Open navigation chevron must point down",
+          "matrix(-1, 0, 0, -1, 0, 0)",
+          "Open navigation chevron must point up",
         );
         const panel = page.locator(
           `#${await trigger.getAttribute("aria-controls")}`,
@@ -158,10 +158,10 @@ try {
         assert.equal(
           await chevron.evaluate((n) => {
             const matrix = new DOMMatrixReadOnly(getComputedStyle(n).transform);
-            return matrix.a < -0.99 && matrix.d < -0.99;
+            return matrix.a > 0.99 && matrix.d > 0.99;
           }),
           true,
-          "Closed navigation chevron must point up",
+          "Closed navigation chevron must point down",
         );
         await page.mouse.move(5, 400);
         await trigger.focus();
@@ -221,6 +221,31 @@ try {
         false,
         `${role}: header overflow at ${width}`,
       );
+      const layout = await page
+        .locator("header.sticky > div")
+        .first()
+        .evaluate((n) => {
+          const bounds = n.getBoundingClientRect();
+          const first = n.firstElementChild.getBoundingClientRect();
+          const last = n.lastElementChild.getBoundingClientRect();
+          return {
+            width: bounds.width,
+            leftInset: first.left - bounds.left,
+            rightInset: bounds.right - last.right,
+          };
+        });
+      const inset = width >= 1024 ? 32 : width >= 640 ? 24 : 16;
+      assert.equal(
+        layout.width,
+        width,
+        `${role}: full-width header at ${width}`,
+      );
+      assert.equal(layout.leftInset, inset, `${role}: left gutter at ${width}`);
+      assert.equal(
+        layout.rightInset,
+        inset,
+        `${role}: right gutter at ${width}`,
+      );
       const toggle = page.getByRole("button", {
         name: "Open navigation",
         exact: true,
@@ -233,7 +258,7 @@ try {
         await page.keyboard.press("Escape");
         assert.equal(await toggle.getAttribute("aria-expanded"), "false");
       }
-      if (width === 375 || width === 1440)
+      if (width === 375 || width === 1440 || width === 1920)
         await page.locator("header.sticky").screenshot({
           path: join(tmpdir(), `helix-header-fixed-${role}-${width}.png`),
         });

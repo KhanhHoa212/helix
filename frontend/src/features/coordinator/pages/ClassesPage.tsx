@@ -134,7 +134,7 @@ export default function ClassesPage() {
             </div>
           </div>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-4 bg-[#f5f7fa] text-center">
+          <div className="flex h-full flex-col items-center justify-center gap-4 bg-transparent text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 text-brand-500">
               <Users size={32} strokeWidth={1.2} />
             </div>

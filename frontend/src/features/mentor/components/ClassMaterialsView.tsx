@@ -31,7 +31,7 @@ import { Button, Modal } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 
@@ -124,6 +124,7 @@ export function ClassMaterialsView({
     try {
       await openMaterialPreview(
         async () => (await materialsApi.access(material.id)).url,
+        material.fileType,
       );
     } catch (err) {
       toast.error(normalizeApiError(err, "Unable to preview file.").message);
@@ -240,7 +241,7 @@ export function ClassMaterialsView({
   };
 
   return (
-    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-canvas p-4 sm:p-6">
+    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-transparent p-4 sm:p-6">
       {/* 1. Header Bar */}
       <div className="flex min-w-0 flex-col gap-4 border-b border-line pb-4 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0">
@@ -348,47 +349,29 @@ export function ClassMaterialsView({
                 ? "No materials matched your search query or skill filter."
                 : "No learning resources have been added to this class yet."}
             </p>
-            {isMentor && !search && !skillAreaId && (
-              <div className="mt-4 flex flex-col items-stretch justify-center gap-2 sm:flex-row">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={FolderOpen}
-                  onClick={() => setLibraryOpen(true)}
-                >
-                  From library
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  icon={Upload}
-                  onClick={() => setUploadModalOpen(true)}
-                >
-                  Upload First Material
-                </Button>
-              </div>
-            )}
           </div>
         ) : (
           <MaterialTable
             materials={materials}
             actions={(m) => (
               <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="size-9 min-h-9 shrink-0 p-0"
-                  title={`Preview ${m.title}`}
-                  aria-label={`Preview file ${m.title}`}
-                  onClick={() => void handlePreview(m)}
-                  disabled={previewingId !== null}
-                >
-                  {previewingId === m.id ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : (
-                    <Eye className="size-4" aria-hidden />
-                  )}
-                </Button>
+                {m.fileType !== "Docx" && m.fileType !== "Link" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="size-9 min-h-9 shrink-0 p-0"
+                    title={`Preview ${m.title}`}
+                    aria-label={`Preview file ${m.title}`}
+                    onClick={() => void handlePreview(m)}
+                    disabled={previewingId !== null}
+                  >
+                    {previewingId === m.id ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                    ) : (
+                      <Eye className="size-4" aria-hidden />
+                    )}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -472,155 +455,158 @@ export function ClassMaterialsView({
           title="Upload Class Material"
           size="sm"
           closeOnBackdrop={false}
-          onClose={() => {
-            if (!uploadBusy) setUploadModalOpen(false);
-          }}
+          onClose={uploadBusy ? undefined : () => setUploadModalOpen(false)}
         >
-          <form onSubmit={handleUploadSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor={titleInputId}
-                className="block text-xs font-bold text-ink mb-1"
-              >
-                Material Title *
-              </label>
-              <input
-                id={titleInputId}
-                type="text"
-                required
-                value={uploadTitle}
-                onChange={(e) => setUploadTitle(e.target.value)}
-                placeholder="e.g. Unit 3 Reading Comprehension Handout"
-                className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <form
+            onSubmit={handleUploadSubmit}
+            className="space-y-4"
+            aria-busy={uploadBusy}
+          >
+            <fieldset disabled={uploadBusy} className="min-w-0 space-y-4">
               <div>
                 <label
-                  htmlFor={fileTypeSelectId}
+                  htmlFor={titleInputId}
                   className="block text-xs font-bold text-ink mb-1"
                 >
-                  Type
-                </label>
-                <select
-                  id={fileTypeSelectId}
-                  value={uploadFileType}
-                  onChange={(e) =>
-                    setUploadFileType(e.target.value as FileType)
-                  }
-                  className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
-                >
-                  <option value="Pdf">PDF Document</option>
-                  <option value="Docx">Word Document</option>
-                  <option value="Video">Video</option>
-                  <option value="Link">External Web Link</option>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor={skillAreaSelectId}
-                  className="block text-xs font-bold text-ink mb-1"
-                >
-                  Skill Area
-                </label>
-                <select
-                  id={skillAreaSelectId}
-                  value={uploadSkillAreaId}
-                  onChange={(e) =>
-                    setUploadSkillAreaId(
-                      e.target.value ? Number(e.target.value) : "",
-                    )
-                  }
-                  className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
-                >
-                  {skillAreas.map((skill) => (
-                    <option key={skill.id} value={skill.id}>
-                      {skill.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor={levelSelectId}
-                className="block text-xs font-bold text-ink mb-1"
-              >
-                Difficulty Level
-              </label>
-              <select
-                id={levelSelectId}
-                value={uploadLevel}
-                onChange={(e) =>
-                  setUploadLevel(e.target.value as MaterialLevel)
-                }
-                className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
-              >
-                <option value="Beginner">Beginner</option>
-                <option value="Elementary">Elementary</option>
-                <option value="Intermediate">Intermediate</option>
-                <option value="All">All Levels</option>
-              </select>
-            </div>
-
-            {uploadFileType === "Link" ? (
-              <div>
-                <label
-                  htmlFor={externalUrlInputId}
-                  className="block text-xs font-bold text-ink mb-1"
-                >
-                  External Resource URL *
+                  Material Title *
                 </label>
                 <input
-                  key="external-resource-url"
-                  id={externalUrlInputId}
-                  type="url"
+                  id={titleInputId}
+                  type="text"
                   required
-                  value={uploadExternalUrl}
-                  onChange={(e) => setUploadExternalUrl(e.target.value)}
-                  placeholder="https://example.com/lecture-notes"
+                  value={uploadTitle}
+                  onChange={(e) => setUploadTitle(e.target.value)}
+                  placeholder="e.g. Unit 3 Reading Comprehension Handout"
                   className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                 />
               </div>
-            ) : (
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor={fileTypeSelectId}
+                    className="block text-xs font-bold text-ink mb-1"
+                  >
+                    Type
+                  </label>
+                  <select
+                    id={fileTypeSelectId}
+                    value={uploadFileType}
+                    onChange={(e) =>
+                      setUploadFileType(e.target.value as FileType)
+                    }
+                    className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  >
+                    <option value="Pdf">PDF Document</option>
+                    <option value="Docx">Word Document</option>
+                    <option value="Video">Video</option>
+                    <option value="Link">External Web Link</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={skillAreaSelectId}
+                    className="block text-xs font-bold text-ink mb-1"
+                  >
+                    Skill Area
+                  </label>
+                  <select
+                    id={skillAreaSelectId}
+                    value={uploadSkillAreaId}
+                    onChange={(e) =>
+                      setUploadSkillAreaId(
+                        e.target.value ? Number(e.target.value) : "",
+                      )
+                    }
+                    className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  >
+                    {skillAreas.map((skill) => (
+                      <option key={skill.id} value={skill.id}>
+                        {skill.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label
-                  htmlFor={fileUploadInputId}
+                  htmlFor={levelSelectId}
                   className="block text-xs font-bold text-ink mb-1"
                 >
-                  File Binary *
+                  Difficulty Level
                 </label>
-                <input
-                  key="material-file"
-                  id={fileUploadInputId}
-                  type="file"
-                  required
-                  onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-                  className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
+                <select
+                  id={levelSelectId}
+                  value={uploadLevel}
+                  onChange={(e) =>
+                    setUploadLevel(e.target.value as MaterialLevel)
+                  }
+                  className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                >
+                  <option value="Beginner">Beginner</option>
+                  <option value="Elementary">Elementary</option>
+                  <option value="Intermediate">Intermediate</option>
+                  <option value="All">All Levels</option>
+                </select>
+              </div>
+
+              {uploadFileType === "Link" ? (
+                <div>
+                  <label
+                    htmlFor={externalUrlInputId}
+                    className="block text-xs font-bold text-ink mb-1"
+                  >
+                    External Resource URL *
+                  </label>
+                  <input
+                    key="external-resource-url"
+                    id={externalUrlInputId}
+                    type="url"
+                    required
+                    value={uploadExternalUrl}
+                    onChange={(e) => setUploadExternalUrl(e.target.value)}
+                    placeholder="https://example.com/lecture-notes"
+                    className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label
+                    htmlFor={fileUploadInputId}
+                    className="block text-xs font-bold text-ink mb-1"
+                  >
+                    File Binary *
+                  </label>
+                  <input
+                    key="material-file"
+                    id={fileUploadInputId}
+                    type="file"
+                    required
+                    onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                    className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor={descInputId}
+                  className="block text-xs font-bold text-ink mb-1"
+                >
+                  Description (Optional)
+                </label>
+                <textarea
+                  id={descInputId}
+                  rows={2}
+                  value={uploadDescription}
+                  onChange={(e) => setUploadDescription(e.target.value)}
+                  placeholder="Notes for students on how to use this material…"
+                  className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
                 />
               </div>
-            )}
-
-            <div>
-              <label
-                htmlFor={descInputId}
-                className="block text-xs font-bold text-ink mb-1"
-              >
-                Description (Optional)
-              </label>
-              <textarea
-                id={descInputId}
-                rows={2}
-                value={uploadDescription}
-                onChange={(e) => setUploadDescription(e.target.value)}
-                placeholder="Notes for students on how to use this material…"
-                className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
-              />
-            </div>
-
+            </fieldset>
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
               <Button
                 type="button"

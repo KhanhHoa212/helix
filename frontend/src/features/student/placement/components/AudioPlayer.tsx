@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { toast } from 'sonner'
+import { toast } from '@/shared/utils/toast'
 import { Headphones, Loader2 } from 'lucide-react'
 import { placementApi } from '../api/placementApi'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'

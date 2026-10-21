@@ -21,7 +21,7 @@ const featureClass =
 export default function PublicLandingPage() {
   const navigate = useNavigate();
   return (
-    <main className="min-h-screen overflow-hidden bg-[linear-gradient(105deg,#e6f4ff_0%,#f5f9fc_52%,#fff1e7_100%)] text-ink">
+    <main className="app-canvas min-h-screen overflow-hidden text-ink">
       <header className="mx-auto flex min-h-[86px] w-[min(1480px,calc(100%-40px))] items-center gap-7 border-b border-brand-900/10 max-sm:w-[calc(100%-32px)]">
         <button
           type="button"

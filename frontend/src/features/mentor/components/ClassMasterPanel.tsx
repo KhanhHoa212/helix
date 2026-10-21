@@ -33,6 +33,7 @@ export interface ClassMasterPanelProps {
   isSessionsError?: boolean;
   onRetrySessions?: () => void;
   selectedSessionId: number | null;
+  selectedSession?: Session;
   onSelectSession: (sessionId: number) => void;
   sessionStatusFilter: SessionStatus | "";
   onStatusFilterChange: (status: SessionStatus | "") => void;
@@ -48,6 +49,7 @@ export function ClassMasterPanel({
   isSessionsError = false,
   onRetrySessions,
   selectedSessionId,
+  selectedSession,
   onSelectSession,
   sessionStatusFilter,
   onStatusFilterChange,
@@ -114,6 +116,25 @@ export function ClassMasterPanel({
 
       {/* Slots List (Compact layout, 10 slots per page) */}
       <div className="flex-1 overflow-y-auto p-1.5 space-y-1 min-h-0">
+        {selectedSession &&
+          selectedSession.id === selectedSessionId &&
+          !sessions.some((session) => session.id === selectedSessionId) && (
+            <button
+              type="button"
+              aria-current="true"
+              onClick={() => onSelectSession(selectedSession.id)}
+              className="mb-2 w-full rounded-lg border border-brand-300 bg-brand-50 px-2 py-2 text-left text-xs text-brand-950"
+            >
+              <span className="block font-semibold">Selected session</span>
+              <span className="mt-1 block">
+                {formatSlotDate(selectedSession.sessionDate)} ·{" "}
+                {formatSlotTime(
+                  selectedSession.startTime,
+                  selectedSession.endTime,
+                )}
+              </span>
+            </button>
+          )}
         {loadingSessions ? (
           <div className="space-y-1.5 p-0.5">
             {[1, 2, 3, 4, 5, 6].map((n) => (

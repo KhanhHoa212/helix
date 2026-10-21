@@ -1,9 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  downloadMaterial,
-  materialDownloadName,
-} from "../src/features/materials/utils/downloadMaterial.ts";
+import { createServer } from "vite";
+
+// Resolve the application's @/ alias exactly as Vite does in the browser.
+const server = await createServer({
+  server: { middlewareMode: true },
+  appType: "custom",
+});
+let downloadMaterial, materialDownloadName;
+try {
+  ({ downloadMaterial, materialDownloadName } = await server.ssrLoadModule(
+    "/src/features/materials/utils/downloadMaterial.ts",
+  ));
+} finally {
+  await server.close();
+}
 
 test("download names keep the real file extension without duplicating it", () => {
   assert.equal(materialDownloadName("Unit 3", "Pdf"), "Unit 3.pdf");

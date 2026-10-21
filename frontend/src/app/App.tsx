@@ -86,14 +86,17 @@ const TeachingWorkspacePage = lazy(
 const SessionDetailPage = lazy(
   () => import("@/features/mentor/pages/SessionDetailPage"),
 );
-const AttendancePage = lazy(
-  () => import("@/features/mentor/pages/AttendancePage"),
+const AttendanceRouteRedirectPage = lazy(
+  () => import("@/features/mentor/pages/AttendanceRouteRedirectPage"),
 );
 const MaterialsPage = lazy(() => import("@/pages/shared/MaterialLibraryPage"));
 const AssignmentsPage = lazy(
   () => import("@/features/mentor/pages/AssignmentsPage"),
 );
 const GradingPage = lazy(() => import("@/features/mentor/pages/GradingPage"));
+const StudentSessionWorkspacePage = lazy(
+  () => import("@/features/student/pages/SessionWorkspacePage"),
+);
 const ExerciseEditorPage = lazy(
   () => import("@/features/mentor/pages/ExerciseEditorPage"),
 );
@@ -579,10 +582,18 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/mentor/attendance/:sessionId?"
+        path="/mentor/attendance"
         element={
-          <Guarded allow={roles.mentor} view="mentor-attendance">
-            <AttendancePage />
+          <Guarded allow={roles.mentor} view="mentor-classes">
+            <Navigate to="/mentor/classes" replace />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/attendance/:sessionId"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-teaching-workspace">
+            <AttendanceRouteRedirectPage />
           </Guarded>
         }
       />
@@ -693,6 +704,14 @@ function AppRoutes() {
       <Route
         path="/student/sessions"
         element={<Navigate to="/student/timetable" replace />}
+      />
+      <Route
+        path="/student/classes/:classId/sessions/:sessionId"
+        element={
+          <Guarded allow={roles.student} view="student-timetable">
+            <StudentSessionWorkspacePage />
+          </Guarded>
+        }
       />
       <Route
         path="/student/timetable"

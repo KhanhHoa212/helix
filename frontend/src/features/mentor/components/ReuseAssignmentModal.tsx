@@ -5,6 +5,7 @@ import { Button, Field, Modal } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { exerciseTemplatesApi } from "@/features/exercises/api/exerciseTemplatesApi";
 import type { Assignment } from "@/features/assignments/types";
 import type { ExerciseTemplate } from "@/features/exercises/types/template";
@@ -41,6 +42,19 @@ export default function ReuseAssignmentModal({
     classId ? String(classId) : "",
   );
   const [title, setTitle] = useState(sourceAssignment?.title ?? "");
+  const [targetSlot, setTargetSlot] = useState("");
+  const [slotPage, setSlotPage] = useState(1);
+  const selectedSessionId =
+    sessionId ?? (targetSlot ? Number(targetSlot) : null);
+  const slots = useQuery({
+    queryKey: ["reuse-assignment-slots", targetClass, slotPage],
+    queryFn: ({ signal }) =>
+      sessionsApi.list(
+        { classId: Number(targetClass), pageNumber: slotPage, pageSize: 20 },
+        { signal },
+      ),
+    enabled: Boolean(source && targetClass && !sessionId),
+  });
   const [deadline, setDeadline] = useState("");
   const [busy, setBusy] = useState(false);
   const [assignmentStarted, setAssignmentStarted] = useState(false);
@@ -100,10 +114,13 @@ export default function ReuseAssignmentModal({
     if (
       !title.trim() ||
       !targetClass ||
+      !selectedSessionId ||
       !Number.isFinite(date.getTime()) ||
       date <= new Date()
     ) {
-      setError("Enter a title, choose a class and set a future deadline.");
+      setError(
+        "Enter a title, choose a class and slot, and set a future deadline.",
+      );
       return;
     }
     lock.current = true;
@@ -139,7 +156,7 @@ export default function ReuseAssignmentModal({
           snapshot.current.id,
           {
             classId: Number(targetClass),
-            sessionId: sessionId ?? null,
+            sessionId: selectedSessionId,
             title: title.trim(),
             deadline: date.toISOString(),
             idempotencyKey: key.current,
@@ -209,7 +226,11 @@ export default function ReuseAssignmentModal({
               form="reuse-assignment-form"
               type="submit"
               disabled={
-                busy || !options.data?.classes.length || options.isError
+                busy ||
+                !options.data?.classes.length ||
+                options.isError ||
+                !selectedSessionId ||
+                (!sessionId && slots.isError)
               }
               isLoading={busy}
             >
@@ -278,7 +299,11 @@ export default function ReuseAssignmentModal({
                 required
                 value={targetClass}
                 disabled={Boolean(classId)}
-                onChange={(event) => setTargetClass(event.target.value)}
+                onChange={(event) => {
+                  setTargetClass(event.target.value);
+                  setTargetSlot("");
+                  setSlotPage(1);
+                }}
               >
                 <option value="">Select a class</option>
                 {options.data?.classes.map((item) => (
@@ -288,6 +313,54 @@ export default function ReuseAssignmentModal({
                 ))}
               </select>
             </Field>
+            {!sessionId && (
+              <div className="space-y-2">
+                <Field label="Slot" required>
+                  <select
+                    required
+                    aria-label="Slot"
+                    value={targetSlot}
+                    disabled={!targetClass || slots.isFetching}
+                    onChange={(event) => setTargetSlot(event.target.value)}
+                  >
+                    <option value="">
+                      {slots.isFetching ? "Loading slots…" : "Select a slot"}
+                    </option>
+                    {targetSlot &&
+                      !slots.data?.items.some(
+                        (item) => String(item.id) === targetSlot,
+                      ) && (
+                        <option value={targetSlot}>
+                          Selected session #{targetSlot}
+                        </option>
+                      )}
+                    {slots.data?.items
+                      .filter((item) => item.status !== "Cancelled")
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.sessionDate} · {item.startTime.slice(0, 5)}–
+                          {item.endTime.slice(0, 5)}
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+                {slots.isError && (
+                  <ErrorState
+                    error={normalizeApiError(slots.error)}
+                    onRetry={() => void slots.refetch()}
+                  />
+                )}
+                {(slots.data?.totalPages ?? 0) > 1 && (
+                  <Pagination
+                    page={slotPage}
+                    totalPages={slots.data?.totalPages}
+                    totalCount={slots.data?.totalCount}
+                    pageSize={20}
+                    onChange={setSlotPage}
+                  />
+                )}
+              </div>
+            )}
             <Field label="Assignment title" required>
               <input
                 aria-label="Assignment title"

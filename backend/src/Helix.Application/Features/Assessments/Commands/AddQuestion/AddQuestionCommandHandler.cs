@@ -89,9 +89,6 @@ public class AddQuestionCommandHandler : IRequestHandler<AddQuestionCommand, lon
                 .ToList()
         };
 
-        _context.Questions.Add(question);
-        await _context.SaveChangesAsync(cancellationToken);
-
         // Placement always uses one fixed question set. Other assessment types may use stages.
         var stage = assessment.Purpose == AssessmentPurpose.Placement
             ? AssessmentStaging.RoutingStage
@@ -105,10 +102,12 @@ public class AddQuestionCommandHandler : IRequestHandler<AddQuestionCommand, lon
         _context.AssessmentQuestions.Add(new AssessmentQuestion
         {
             AssessmentId = request.AssessmentId,
-            QuestionId = question.Id,
+            Question = question,
             Order = maxOrder + 1,
             Stage = stage
         });
+        // The link tracks its new question/options graph. A single EF transaction
+        // prevents an unlinked bank question when the link insert fails.
         await _context.SaveChangesAsync(cancellationToken);
 
         return question.Id;

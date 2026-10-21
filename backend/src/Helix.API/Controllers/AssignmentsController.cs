@@ -102,8 +102,9 @@ public class AssignmentsController : BaseApiController
     public async Task<IActionResult> GetAttachmentAccess(
         long assignmentId,
         long attachmentId,
-        CancellationToken cancellationToken) =>
-        Ok(await _mediator.Send(new GetAssignmentAttachmentAccessQuery(assignmentId, attachmentId), cancellationToken));
+        CancellationToken cancellationToken,
+        [FromQuery] bool download = false) =>
+        Ok(await _mediator.Send(new GetAssignmentAttachmentAccessQuery(assignmentId, attachmentId, download), cancellationToken));
 
     [HttpDelete("{assignmentId:long}/attachments/{attachmentId:long}")]
     [Authorize(Roles = Roles.Mentor)]

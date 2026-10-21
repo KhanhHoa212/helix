@@ -113,7 +113,7 @@ export default function ResetPasswordPage() {
               Password reset complete!
             </h2>
             <p className="m-0 text-sm text-ink-muted leading-relaxed">
-              Your password has been successfully updated. All existing sessions have been signed out for security.
+              Your password has been successfully updated. For security, other devices can no longer renew their session.
             </p>
           </div>
 

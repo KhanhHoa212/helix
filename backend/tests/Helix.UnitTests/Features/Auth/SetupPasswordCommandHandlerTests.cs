@@ -229,6 +229,29 @@ public class SetupPasswordCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenTokenHasNoExpiry_ReturnsFailure()
+    {
+        var user = new User
+        {
+            Id = 5,
+            Email = "no-expiry@helix.local",
+            Status = UserStatus.Pending,
+            ActivationToken = "no_expiry_token",
+            ActivationTokenExpiresAt = null
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+
+        var result = await _handler.Handle(
+            new SetupPasswordCommand("no_expiry_token", "MyNewPassword123!"),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("expired", result.Message, StringComparison.OrdinalIgnoreCase);
+        _contextMock.Verify(c => c.ConsumeActivationTokenAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_WhenTokenExpired_ReturnsFailure()
     {
         // Arrange

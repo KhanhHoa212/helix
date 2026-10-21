@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -12,7 +12,6 @@ import {
   Copy,
   Plus,
   Search,
-  MoreVertical,
   Eye,
   FileCheck,
   Tv,
@@ -25,14 +24,16 @@ import type {
 } from "@/features/assignments/types";
 import type { ClassRecord } from "@/features/coordinator/types";
 import { CreateExerciseModal } from "./CreateExerciseModal";
+import AssignmentFormDialog from "@/features/mentor/components/AssignmentFormDialog";
 import { EditDeadlineModal } from "./EditDeadlineModal";
 import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
 import { ExercisePreviewModal } from "./ExercisePreviewModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { StatusBadge, Button } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
+import ActionMenu from "@/components/common/ActionMenu";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 interface ClassAssignmentsViewProps {
@@ -43,6 +44,7 @@ export function ClassAssignmentsView({
   currentClass,
 }: ClassAssignmentsViewProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -54,7 +56,8 @@ export function ClassAssignmentsView({
   const selectedSessionFilter: number | "" = rawSession
     ? Number(rawSession)
     : "";
-  const page = searchParams.get("page") ? Number(searchParams.get("page")) : 1;
+  const rawPage = Number(searchParams.get("page") || 1);
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
 
   const updateFilters = useCallback(
     (updates: {
@@ -104,7 +107,6 @@ export function ClassAssignmentsView({
     useState<Assignment | null>(null);
   const [deletingAssignment, setDeletingAssignment] =
     useState<Assignment | null>(null);
-  const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
   // 1. Fetch Class Sessions for filtering
@@ -201,9 +203,14 @@ export function ClassAssignmentsView({
 
   const assignments = assignmentsPage?.items || [];
   const totalPages = assignmentsPage?.totalPages || 1;
+  useEffect(() => {
+    if (assignmentsPage && page > totalPages)
+      updateFilters({ page: totalPages });
+  }, [assignmentsPage, page, totalPages, updateFilters]);
 
   // Actions
   const handlePublish = async (assignment: Assignment) => {
+    if (actionLoadingId !== null) return;
     setActionLoadingId(assignment.id);
     try {
       await assignmentsApi.open(assignment.id, assignment.updatedAt);
@@ -220,7 +227,7 @@ export function ClassAssignmentsView({
   };
 
   const handleClose = async () => {
-    if (!closingAssignment) return;
+    if (!closingAssignment || actionLoadingId !== null) return;
     setActionLoadingId(closingAssignment.id);
     try {
       await assignmentsApi.close(
@@ -241,7 +248,7 @@ export function ClassAssignmentsView({
   };
 
   const handleDelete = async () => {
-    if (!deletingAssignment) return;
+    if (!deletingAssignment || actionLoadingId !== null) return;
     setActionLoadingId(deletingAssignment.id);
     try {
       await assignmentsApi.delete(
@@ -262,7 +269,7 @@ export function ClassAssignmentsView({
   };
 
   return (
-    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-canvas p-4 sm:p-6">
+    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-transparent p-4 sm:p-6">
       {/* 1. Header & Actions Bar */}
       <div className="flex min-w-0 flex-col gap-4 pb-4 xl:flex-row xl:items-start xl:justify-between border-b border-line">
         <div className="min-w-0">
@@ -302,7 +309,7 @@ export function ClassAssignmentsView({
             icon={Plus}
             onClick={() => setCreateModalOpen(true)}
           >
-            Create Exercise
+            Create assignment
           </Button>
         </div>
       </div>
@@ -444,22 +451,6 @@ export function ClassAssignmentsView({
                 ? "Try adjusting your search query or selecting a different filter."
                 : "Create an assignment or reuse an existing exercise to get started."}
             </p>
-            <div className="mt-4 flex items-center justify-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setLibraryModalOpen(true)}
-              >
-                Reuse assignment
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => setCreateModalOpen(true)}
-              >
-                + Create Assignment
-              </Button>
-            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3.5">
@@ -536,12 +527,22 @@ export function ClassAssignmentsView({
                         variant="secondary"
                         icon={Edit}
                         onClick={() =>
-                          navigate(
-                            `/mentor/assignments/${assignment.id}/exercise`,
-                          )
+                          assignment.hasInteractiveExercise
+                            ? navigate(
+                                `/mentor/assignments/${assignment.id}/exercise`,
+                                {
+                                  state: {
+                                    returnTo:
+                                      location.pathname + location.search,
+                                  },
+                                },
+                              )
+                            : setDeadlineModalAssignment(assignment)
                         }
                       >
-                        Continue Editing
+                        {assignment.hasInteractiveExercise
+                          ? "Edit questions"
+                          : "Edit details & deadline"}
                       </Button>
                     ) : needsGrading ? (
                       <Button
@@ -573,15 +574,17 @@ export function ClassAssignmentsView({
                     )}
 
                     {/* Student Preview Button (Opens Mentor-authorized Preview Modal) */}
-                    <button
-                      type="button"
-                      title="Preview as Student"
-                      aria-label={`Preview ${assignment.title} as Student`}
-                      onClick={() => setPreviewAssignment(assignment)}
-                      className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
-                    >
-                      <Eye className="h-4 w-4" />
-                    </button>
+                    {assignment.hasInteractiveExercise && (
+                      <button
+                        type="button"
+                        title="Preview as Student"
+                        aria-label={`Preview ${assignment.title} as Student`}
+                        onClick={() => setPreviewAssignment(assignment)}
+                        className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                    )}
 
                     {/* Practice Mode Button */}
                     {assignment.hasInteractiveExercise && (
@@ -592,6 +595,11 @@ export function ClassAssignmentsView({
                         onClick={() =>
                           navigate(
                             `/mentor/assignments/${assignment.id}/exercise?mode=practice`,
+                            {
+                              state: {
+                                returnTo: location.pathname + location.search,
+                              },
+                            },
                           )
                         }
                         className="p-2 rounded-lg border border-brand-200/80 bg-brand-50 hover:bg-brand-100 text-brand-700 hover:text-brand-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
@@ -600,117 +608,77 @@ export function ClassAssignmentsView({
                       </button>
                     )}
 
-                    {/* Secondary Actions Dropdown (···) */}
-                    <div className="relative">
-                      <button
-                        type="button"
-                        aria-label="More options"
-                        onClick={() =>
-                          setActiveMenuId(
-                            activeMenuId === assignment.id
-                              ? null
-                              : assignment.id,
-                          )
-                        }
-                        className="p-2 rounded-lg border border-line bg-surface hover:bg-surface-2 text-ink-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
-
-                      {activeMenuId === assignment.id && (
-                        <div
-                          className="absolute right-0 top-10 z-30 w-48 rounded-xl border border-line bg-surface p-1 shadow-lg text-xs animate-in fade-in"
-                          onMouseLeave={() => setActiveMenuId(null)}
-                        >
-                          {assignment.status === "Draft" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveMenuId(null);
-                                void handlePublish(assignment);
-                              }}
-                              disabled={actionLoadingId === assignment.id}
-                              className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                            >
-                              <BookOpen className="h-3.5 w-3.5 text-brand-600" />
-                              Publish Now
-                            </button>
-                          )}
-
-                          {assignment.status === "Published" && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuId(null);
-                                  setDeadlineModalAssignment(assignment);
-                                }}
-                                className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                              >
-                                <Clock className="h-3.5 w-3.5 text-ink-muted" />
-                                Edit Deadline
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuId(null);
-                                  setClosingAssignment(assignment);
-                                }}
-                                className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                              >
-                                <Lock className="h-3.5 w-3.5 text-ink-muted" />
-                                Close Assignment
-                              </button>
-                            </>
-                          )}
-
-                          {assignment.status === "Closed" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveMenuId(null);
-                                setReopeningAssignment(assignment);
-                              }}
-                              className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                            >
-                              <RotateCcw className="h-3.5 w-3.5 text-ink-muted" />
-                              Reopen
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveMenuId(null);
-                              setReuseSource(assignment);
-                              setLibraryModalOpen(true);
-                            }}
-                            disabled={
-                              actionLoadingId === assignment.id ||
-                              !assignment.hasInteractiveExercise
-                            }
-                            className="w-full text-left px-3 py-2 rounded-md hover:bg-surface-2 flex items-center gap-2 text-ink"
-                          >
-                            <Copy className="h-3.5 w-3.5 text-ink-muted" />
-                            Reuse assignment
-                          </button>
-
-                          <div className="my-1 border-t border-line" />
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveMenuId(null);
-                              setDeletingAssignment(assignment);
-                            }}
-                            className="w-full text-left px-3 py-2 rounded-md hover:bg-red-50 flex items-center gap-2 text-red-700"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Delete
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                    <ActionMenu
+                      label="More options"
+                      size="sm"
+                      items={[
+                        ...(assignment.status === "Draft"
+                          ? [
+                              {
+                                label: "Publish Now",
+                                icon: BookOpen,
+                                onSelect: () => void handlePublish(assignment),
+                              },
+                            ]
+                          : []),
+                        ...(assignment.status !== "Closed" &&
+                        !(
+                          assignment.status === "Draft" &&
+                          !assignment.hasInteractiveExercise
+                        )
+                          ? [
+                              {
+                                label: "Edit details & deadline",
+                                icon: Clock,
+                                onSelect: () =>
+                                  setDeadlineModalAssignment(assignment),
+                              },
+                            ]
+                          : []),
+                        ...(["Published", "PastDue"].includes(assignment.status)
+                          ? [
+                              {
+                                label: "Close Assignment",
+                                icon: Lock,
+                                onSelect: () =>
+                                  setClosingAssignment(assignment),
+                              },
+                            ]
+                          : []),
+                        ...(assignment.status === "Closed"
+                          ? [
+                              {
+                                label: "Reopen",
+                                icon: RotateCcw,
+                                onSelect: () =>
+                                  setReopeningAssignment(assignment),
+                              },
+                            ]
+                          : []),
+                        ...(assignment.hasInteractiveExercise
+                          ? [
+                              {
+                                label: "Reuse assignment",
+                                icon: Copy,
+                                onSelect: () => {
+                                  setReuseSource(assignment);
+                                  setLibraryModalOpen(true);
+                                },
+                              },
+                            ]
+                          : []),
+                        {
+                          label: "Delete",
+                          icon: Trash2,
+                          tone: "danger" as const,
+                          divider: true,
+                          onSelect: () => setDeletingAssignment(assignment),
+                        },
+                      ].map((item) => ({
+                        ...item,
+                        disabled: actionLoadingId !== null,
+                      }))}
+                    />
                   </div>
                 </div>
               );
@@ -778,10 +746,10 @@ export function ClassAssignmentsView({
       )}
 
       {deadlineModalAssignment && (
-        <EditDeadlineModal
+        <AssignmentFormDialog
           assignment={deadlineModalAssignment}
           onClose={() => setDeadlineModalAssignment(null)}
-          onSuccess={() => {
+          onSaved={() => {
             setDeadlineModalAssignment(null);
             void refetch();
           }}

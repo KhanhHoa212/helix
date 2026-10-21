@@ -2,6 +2,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Common.Exceptions;
 using Helix.Domain.Common;
 using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -228,10 +229,27 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 lockout_end = NULL,
                 updated_at = {timestamp}
             WHERE password_reset_token = {token}
-              AND (password_reset_token_expires_at IS NULL OR password_reset_token_expires_at >= {timestamp})
+              AND password_reset_token_expires_at IS NOT NULL
+              AND password_reset_token_expires_at >= {timestamp}
             """, cancellationToken);
 
         return affected == 1;
+    }
+
+    // Set-based revocation: no tracked rows means the revoked_at concurrency token cannot
+    // fail the password reset when a refresh request rotates a token in parallel.
+    public Task<int> RevokeUserRefreshTokensAsync(long userId, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE refresh_tokens
+            SET is_revoked = TRUE,
+                revoked_reason = {reason},
+                revoked_at = {timestamp}
+            WHERE user_id = {userId}
+              AND is_revoked = FALSE
+            """, cancellationToken);
     }
 
     public async Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
@@ -246,10 +264,47 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 activation_token_expires_at = NULL,
                 updated_at = {timestamp}
             WHERE activation_token = {token}
-              AND (activation_token_expires_at IS NULL OR activation_token_expires_at >= {timestamp})
+              AND status = 'pending'
+              AND activation_token_expires_at IS NOT NULL
+              AND activation_token_expires_at >= {timestamp}
             """, cancellationToken);
 
         return affected == 1;
+    }
+
+    public async Task<FailedLoginAttemptState?> RegisterFailedLoginAttemptAsync(long userId,
+        int maxFailedAttempts, DateTimeOffset lockoutUntil, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var lockoutTimestamp = PersistenceTimestamp.ToDatabasePrecision(lockoutUntil.ToUniversalTime());
+
+        var affected = await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE users
+            SET failed_login_attempts = CASE
+                    WHEN lockout_end IS NOT NULL AND lockout_end <= {timestamp} THEN 1
+                    ELSE failed_login_attempts + 1
+                END,
+                lockout_end = CASE
+                    WHEN (CASE WHEN lockout_end IS NOT NULL AND lockout_end <= {timestamp}
+                               THEN 1 ELSE failed_login_attempts + 1 END) >= {maxFailedAttempts}
+                        THEN {lockoutTimestamp}
+                    WHEN lockout_end IS NOT NULL AND lockout_end <= {timestamp} THEN NULL
+                    ELSE lockout_end
+                END,
+                updated_at = {timestamp}
+            WHERE user_id = {userId}
+            """, cancellationToken);
+
+        if (affected == 0)
+        {
+            return null;
+        }
+
+        return await Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new FailedLoginAttemptState(u.FailedLoginAttempts, u.LockoutEnd))
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
     // Set-based update: bounded DTO-facing mutation should cost one roundtrip even when
@@ -262,6 +317,96 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             WHERE user_id = {userId}
               AND is_read = FALSE
             """, cancellationToken);
+    }
+
+    // Outbox claiming is one atomic UPDATE per step, so two processor instances can never
+    // hold the same job. FOR UPDATE SKIP LOCKED lets competing claimants take other rows
+    // instead of queueing behind the same batch; the lease releases jobs abandoned by a
+    // crashed instance, and the retry backoff is evaluated in the claim so a backlog of
+    // failing jobs cannot delay fresh mail.
+    public async Task<IReadOnlyList<OutboxEmailJob>> ClaimPendingOutboxJobsAsync(string claimantId,
+        int batchSize, TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'pending', claimed_at = NULL, claimed_by = NULL
+            WHERE status = 'processing'
+              AND claimed_at < {timestamp} - make_interval(secs => {lease.TotalSeconds})
+            """, cancellationToken);
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'processing', claimed_at = {timestamp}, claimed_by = {claimantId}
+            WHERE outbox_email_job_id IN (
+                SELECT outbox_email_job_id
+                FROM outbox_email_jobs
+                WHERE status = 'pending'
+                  AND retry_count < 3
+                  AND (retry_count = 0 OR updated_at <= {timestamp} - CASE
+                          WHEN retry_count = 1 THEN interval '1 minute'
+                          ELSE interval '5 minutes' END)
+                ORDER BY retry_count, created_at, outbox_email_job_id
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """, cancellationToken);
+
+        return await OutboxEmailJobs
+            .Where(job => job.ClaimedBy == claimantId && job.Status == OutboxEmailStatus.Processing)
+            .OrderBy(job => job.RetryCount)
+            .ThenBy(job => job.CreatedAt)
+            .ThenBy(job => job.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> HeartbeatOutboxClaimsAsync(string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET claimed_at = {timestamp}
+            WHERE claimed_by = {claimantId}
+              AND status = 'processing'
+            """, cancellationToken);
+    }
+
+    public Task<int> ReleaseOutboxClaimsAsync(string claimantId, CancellationToken cancellationToken = default)
+    {
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'pending', claimed_at = NULL, claimed_by = NULL
+            WHERE claimed_by = {claimantId}
+              AND status = 'processing'
+            """, cancellationToken);
+    }
+
+    // The claim is the UPDATE itself: pushing RetryAt forward by the lease gives every row
+    // a visibility timeout, and the read-back matches the exact claimed timestamp so an
+    // instance only ever processes rows it just won.
+    public async Task<IReadOnlyList<AssignmentFileDeletion>> ClaimAssignmentFileDeletionsAsync(int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var claimedUntil = PersistenceTimestamp.ToDatabasePrecision(now.Add(lease).ToUniversalTime());
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE assignment_file_deletions
+            SET retry_at = {claimedUntil}
+            WHERE id IN (
+                SELECT id
+                FROM assignment_file_deletions
+                WHERE retry_at <= {timestamp}
+                ORDER BY retry_at, id
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """, cancellationToken);
+
+        return await AssignmentFileDeletions
+            .Where(job => job.RetryAt == claimedUntil)
+            .OrderBy(job => job.Id)
+            .ToListAsync(cancellationToken);
     }
 
     private async Task ExecuteLockedAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
@@ -284,6 +429,14 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
         }
     }
+
+    public Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) => ExecuteLockedAsync(async token =>
+    {
+        // Conflicts with the parent SHARE lock taken by every class timetable mutation.
+        await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM programs WHERE program_id = {programId} FOR NO KEY UPDATE", token);
+        await operation(token);
+    }, cancellationToken);
 
     public async Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default)

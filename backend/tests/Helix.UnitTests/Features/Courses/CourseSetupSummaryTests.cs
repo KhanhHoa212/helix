@@ -25,7 +25,8 @@ public class CourseSetupSummaryTests
         Class Item(long id, ClassStatus classStatus, long? mentor = null) => new()
         {
             Id = id, Name = $"Class {id}", Course = course, CourseId = 1,
-            Status = classStatus, MentorId = mentor, Capacity = 20
+            Status = classStatus, MentorId = mentor, Capacity = 20,
+            Mentor = mentor.HasValue ? new User { Id = mentor.Value, Role = UserRole.Mentor, Status = UserStatus.Active } : null
         };
         var missing = Item(1, ClassStatus.Upcoming);
         var whitespace = Item(2, ClassStatus.InProgress, 10);

@@ -13,6 +13,7 @@ import type {
 } from "@/features/coordinator/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
+import Pagination from "@/components/common/Pagination";
 
 type DuplicateSource = ClassRecord | ClassDetail;
 
@@ -48,25 +49,42 @@ function DuplicateClassDialogContent({
   const [copyMaterials, setCopyMaterials] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
 
   const courses = useApiResource(
     (signal) =>
       coursesApi.list(
-        { status: "Active", pageNumber: 1, pageSize: 100 },
+        {
+          status: "Active",
+          pageNumber: page,
+          pageSize: 20,
+          search: search.trim() || undefined,
+        },
         { signal },
       ),
-    [],
+    [page, search],
     {
-      queryKey: coordinatorQueryKeys.courses.list(["duplicate-class-options"]),
+      queryKey: coordinatorQueryKeys.courses.list([
+        "duplicate-class-options",
+        page,
+        search,
+      ]),
     },
   );
   const courseOptions = pageItems(courses.data);
-  const targetCourseIsAvailable = courseOptions.some(
-    (course) =>
-      course.id === Number(targetCourseId) &&
-      course.programStatus !== "Completed" &&
-      course.programStatus !== "Archived",
+  const target = useApiResource(
+    (signal) => coursesApi.get(Number(targetCourseId), { signal }),
+    [targetCourseId],
+    {
+      queryKey: coordinatorQueryKeys.courses.detail(Number(targetCourseId)),
+      enabled: Number(targetCourseId) > 0,
+    },
   );
+  const targetCourseIsAvailable =
+    target.data?.status === "Active" &&
+    target.data.programStatus !== "Completed" &&
+    target.data.programStatus !== "Archived";
   const trimmedName = newName.trim();
   const nameError =
     newName.length > 200 ? "Class name cannot exceed 200 characters." : "";
@@ -74,6 +92,8 @@ function DuplicateClassDialogContent({
     !busy &&
     !courses.loading &&
     !courses.error &&
+    !target.loading &&
+    !target.error &&
     Boolean(targetCourseId) &&
     targetCourseIsAvailable &&
     Boolean(trimmedName) &&
@@ -154,6 +174,33 @@ function DuplicateClassDialogContent({
       ) : null}
 
       <div className="grid gap-5">
+        <Field label="Search destination courses">
+          <input
+            value={search}
+            disabled={busy}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Search courses…"
+          />
+        </Field>
+        {courses.data && (
+          <Pagination
+            page={page}
+            totalPages={courses.data.totalPages}
+            totalCount={courses.data.totalCount}
+            pageSize={20}
+            onChange={setPage}
+            disabled={busy || courses.refreshing}
+            hideOnSinglePage
+          />
+        )}
+        {target.error && (
+          <InlineNotice tone="danger" title="Destination unavailable">
+            {target.error.message}
+          </InlineNotice>
+        )}
         <Field label="Source class">
           <input value={sourceClass.name} disabled readOnly />
         </Field>
@@ -167,6 +214,14 @@ function DuplicateClassDialogContent({
             <option value="">
               {courses.loading ? "Loading courses…" : "Select a course"}
             </option>
+            {targetCourseId &&
+              !courseOptions.some(
+                (course) => course.id === Number(targetCourseId),
+              ) && (
+                <option value={targetCourseId}>
+                  {target.data?.name ?? `Course #${targetCourseId}`} · selected
+                </option>
+              )}
             {courseOptions.map((course) => (
               <option
                 key={course.id}

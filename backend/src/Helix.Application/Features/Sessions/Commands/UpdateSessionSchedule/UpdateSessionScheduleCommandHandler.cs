@@ -65,6 +65,7 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
         AcademicDeliveryPolicy.RequireUnstartedSession(session, hasAttendance, _clock.UtcNow);
         AcademicDeliveryPolicy.RequireFutureSession(request.SessionDate, request.StartTime, _clock.UtcNow);
 
+        AcademicPeriodPolicy.RequireClassPeriod(session.Class, session.Class.StartDate, session.Class.EndDate);
         if (session.Class.StartDate.HasValue && request.SessionDate < session.Class.StartDate.Value
             || session.Class.EndDate.HasValue && request.SessionDate > session.Class.EndDate.Value)
         {

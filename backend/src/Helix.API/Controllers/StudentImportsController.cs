@@ -1,4 +1,5 @@
 using Helix.Application.Features.Enrollments.Commands.EnrollBatchStudents;
+using Helix.Application.Features.Enrollments.Queries.GetBatchEnrollmentPreview;
 using Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
 using Helix.Application.Features.StudentImports.Commands.CancelImportBatch;
 using Helix.Application.Features.StudentImports.Commands.RejectImportBatch;
@@ -19,7 +20,7 @@ namespace Helix.API.Controllers;
 public record ApproveStudentImportRequest(DateTimeOffset ExpectedUpdatedAt, bool UpdateExistingProfiles = false);
 public record RejectStudentImportRequest(DateTimeOffset ExpectedUpdatedAt, string RejectionReason);
 public record CancelStudentImportRequest(DateTimeOffset ExpectedUpdatedAt);
-public record EnrollBatchStudentsRequest(long ClassId, IReadOnlyList<long>? StudentUserIds = null);
+public record EnrollBatchStudentsRequest(long ClassId, IReadOnlyList<long>? StudentUserIds = null, string? ExpectedPreviewVersion = null);
 
 [Route("api/student-imports")]
 [Authorize(Policy = Policies.StudentImportsRead)]
@@ -91,7 +92,12 @@ public class StudentImportsController : BaseApiController
     [HttpPost("{id:long}/enroll")]
     [Authorize(Policy = Policies.CoordinatorOrAbove)]
     public async Task<IActionResult> Enroll(long id, [FromBody] EnrollBatchStudentsRequest request, CancellationToken cancellationToken)
-        => Ok(await _sender.Send(new EnrollBatchStudentsCommand(id, request.ClassId, request.StudentUserIds), cancellationToken));
+        => Ok(await _sender.Send(new EnrollBatchStudentsCommand(id, request.ClassId, request.StudentUserIds, request.ExpectedPreviewVersion), cancellationToken));
+
+    [HttpGet("{id:long}/enrollment-preview")]
+    [Authorize(Policy = Policies.CoordinatorOrAbove)]
+    public async Task<IActionResult> PreviewEnrollment(long id, [FromQuery] long classId, CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new GetBatchEnrollmentPreviewQuery(id, classId), cancellationToken));
 }
 
 public class ValidateStudentImportFileRequest

@@ -137,9 +137,6 @@ export function EditUserModal({
             <div className="flex items-center gap-2 px-3.5 h-11 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-600">
               <Mail className="w-4 h-4 text-slate-400 shrink-0" />
               <span className="truncate font-medium">{user.email}</span>
-              <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-200/60 px-2 py-0.5 rounded-md">
-                Verified
-              </span>
             </div>
           </div>
 
@@ -220,7 +217,7 @@ export function EditUserModal({
             <button
               type="button"
               onClick={handleClose}
-              className="h-9 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs"
+              className="h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs"
             >
               Cancel
             </button>
@@ -229,7 +226,7 @@ export function EditUserModal({
               form="edit-user-form"
               variant="primary"
               disabled={isSubmitting}
-              className="h-9 px-4 text-xs font-bold shadow-sm"
+              className="h-10 min-h-10 rounded-xl px-4 text-xs font-bold shadow-sm"
             >
               {isSubmitting ? 'Saving…' : 'Save Changes'}
             </Button>

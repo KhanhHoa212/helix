@@ -81,10 +81,19 @@ function ProgramEditorDialogContent({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const datesRequired =
+    !program ||
+    Boolean(
+      program.startDate || program.endDate || form.startDate || form.endDate,
+    ) ||
+    (form.status === "Active" && program.status !== "Active");
   const dateError =
-    form.startDate && form.endDate && form.endDate < form.startDate
-      ? "End date must be on or after start date."
-      : null;
+    (datesRequired && (!form.startDate || !form.endDate)) ||
+    Boolean(form.startDate) !== Boolean(form.endDate)
+      ? "Both start and end dates are required."
+      : form.startDate && form.endDate && form.endDate < form.startDate
+        ? "End date must be on or after start date."
+        : null;
 
   const nameError =
     form.name.trim().length > 200
@@ -206,10 +215,12 @@ function ProgramEditorDialogContent({
         </Field>
 
         {/* Row 2: Dates (50% - 50%) */}
-        <Field label="Start date">
+        <Field label="Start date" required={datesRequired}>
           <input
             type="date"
             value={form.startDate}
+            required={datesRequired}
+            disabled={program?.status === "Completed"}
             onChange={(event) =>
               setForm((current) => ({
                 ...current,
@@ -220,12 +231,18 @@ function ProgramEditorDialogContent({
           />
         </Field>
 
-        <Field label="End date" error={dateError || undefined}>
+        <Field
+          label="End date"
+          required={datesRequired}
+          error={dateError || undefined}
+        >
           <input
             type="date"
             min={form.startDate || undefined}
             aria-invalid={Boolean(dateError)}
             value={form.endDate}
+            required={datesRequired}
+            disabled={program?.status === "Completed"}
             onChange={(event) =>
               setForm((current) => ({
                 ...current,
@@ -252,6 +269,7 @@ function ProgramEditorDialogContent({
               />
               <select
                 value={form.status}
+                disabled={program?.status === "Completed"}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,

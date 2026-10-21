@@ -30,7 +30,8 @@ public class ProgramSetupSummaryTests
         Class NewClass(long id, ClassStatus classStatus, long? mentor = null) => new()
         {
             Id = id, CourseId = course.Id, Course = course,
-            Name = $"Class {id}", Status = classStatus, MentorId = mentor, Capacity = 10
+            Name = $"Class {id}", Status = classStatus, MentorId = mentor, Capacity = 10,
+            Mentor = mentor.HasValue ? new User { Id = mentor.Value, Role = UserRole.Mentor, Status = UserStatus.Active } : null
         };
         var missingBoth = NewClass(1, ClassStatus.Upcoming);
         var whitespaceSchedule = NewClass(2, ClassStatus.InProgress, 10);
@@ -52,11 +53,12 @@ public class ProgramSetupSummaryTests
             Classes = new List<Class> { new() { Id = 6, Name = "Archived child", Status = ClassStatus.Upcoming, Capacity = 10 } }
         };
         program.Courses = new List<Course> { course, archivedCourse };
+        foreach (var child in archivedCourse.Classes) { child.Course = archivedCourse; child.CourseId = archivedCourse.Id; }
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(c => c.Programs).Returns(new List<Program> { program }.BuildMockDbSet().Object);
         context.SetupGet(c => c.Courses).Returns(program.Courses.AsQueryable().BuildMockDbSet().Object);
 
-        var directory = await new GetProgramsQueryHandler(context.Object)
+        var directory = await new GetProgramsQueryHandler(context.Object, new FrozenClock())
             .Handle(new GetProgramsQuery(), CancellationToken.None);
         var detail = await new GetProgramByIdQueryHandler(context.Object, new FrozenClock())
             .Handle(new GetProgramByIdQuery(1), CancellationToken.None);

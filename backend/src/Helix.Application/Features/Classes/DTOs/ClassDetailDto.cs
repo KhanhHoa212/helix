@@ -54,5 +54,10 @@ public record ClassDetailDto(
     bool HasDeliveryStarted = false,
     bool CanRebuildSessions = false,
     bool CanReassignMentor = false,
-    bool CanGenerateSessions = false
+    bool CanGenerateSessions = false,
+    DateOnly? ProgramStartDate = null,
+    DateOnly? ProgramEndDate = null,
+    bool MentorAvailable = false,
+    Helix.Application.Features.Classes.Common.AcademicTimeProgress TimeProgress = Helix.Application.Features.Classes.Common.AcademicTimeProgress.NotScheduled,
+    bool PeriodValid = false
 );

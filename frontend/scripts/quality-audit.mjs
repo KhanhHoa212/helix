@@ -65,8 +65,19 @@ const generalRules = [
   },
 ];
 
+// Auth session metadata (user id + role, never tokens) is a cross-tab
+// transport, not business state.
+const sessionTransportFiles = new Set(["features/auth/sessionChannel.ts"]);
+
 for (const file of [...sourceFiles, ...documentationFiles]) {
-  scan(file, await fs.readFile(file, "utf8"), generalRules);
+  const relative = path.relative(sourceRoot, file).replaceAll("\\", "/");
+  scan(
+    file,
+    await fs.readFile(file, "utf8"),
+    sessionTransportFiles.has(relative)
+      ? generalRules.filter((rule) => rule.name !== "business-local-storage")
+      : generalRules,
+  );
 }
 
 const userInterfaceRules = [

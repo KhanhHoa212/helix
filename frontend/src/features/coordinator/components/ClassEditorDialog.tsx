@@ -18,6 +18,7 @@ import type {
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
+import Pagination from "@/components/common/Pagination";
 
 type ClassEditorSource = ClassRecord | ClassDetail;
 
@@ -132,6 +133,8 @@ function ClassEditorDialogContent({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [coursePage, setCoursePage] = useState(1);
+  const [courseSearch, setCourseSearch] = useState("");
 
   const loadCourses = !isCourseFixed && courseOptions.length === 0;
   const courses = useApiResource(
@@ -140,16 +143,19 @@ function ClassEditorDialogContent({
         {
           status: "Active",
           programId,
-          pageNumber: 1,
-          pageSize: 100,
+          pageNumber: coursePage,
+          pageSize: 20,
+          search: courseSearch.trim() || undefined,
         },
         { signal },
       ),
-    [programId],
+    [programId, coursePage, courseSearch],
     {
       queryKey: coordinatorQueryKeys.courses.list([
         "class-editor-options",
         programId,
+        coursePage,
+        courseSearch,
       ]),
       enabled: loadCourses,
     },
@@ -167,6 +173,36 @@ function ClassEditorDialogContent({
             id: c.id,
             name: `${c.name} · ${c.programName}`,
           }));
+
+  const selectedCourse = useApiResource(
+    (signal) => coursesApi.get(Number(form.courseId), { signal }),
+    [form.courseId],
+    {
+      queryKey: coordinatorQueryKeys.courses.detail(Number(form.courseId)),
+      enabled: Number(form.courseId) > 0,
+    },
+  );
+  const parentStart = selectedCourse.data?.programStartDate;
+  const parentEnd = selectedCourse.data?.programEndDate;
+  const periodChanged =
+    !classItem ||
+    form.startDate !== (classItem.startDate || "") ||
+    form.endDate !== (classItem.endDate || "");
+  const needsDates =
+    !classItem ||
+    Boolean(classItem.startDate || classItem.endDate) ||
+    periodChanged;
+  const periodError =
+    needsDates && (!form.startDate || !form.endDate)
+      ? "Both start and end dates are required."
+      : periodChanged && !selectedCourse.loading && (!parentStart || !parentEnd)
+        ? "Set the parent program's start and end dates first."
+        : periodChanged &&
+            parentStart &&
+            parentEnd &&
+            (form.startDate < parentStart || form.endDate > parentEnd)
+          ? `Class dates must be within ${parentStart} – ${parentEnd}.`
+          : null;
 
   const mentors = useApiResource(
     (signal) => classesApi.availableMentors({}, { signal }),
@@ -214,12 +250,16 @@ function ClassEditorDialogContent({
     !nameError &&
     capacityValid &&
     !dateError &&
+    !periodError &&
+    (!periodChanged || (!selectedCourse.loading && !selectedCourse.error)) &&
     Number.isSafeInteger(Number(form.courseId)) &&
     Number(form.courseId) > 0 &&
     (isCourseFixed ||
       (!courses.loading &&
         !courses.error &&
-        effectiveCourseOptions.some((c) => c.id === Number(form.courseId)))) &&
+        selectedCourse.data?.status === "Active" &&
+        selectedCourse.data.programStatus !== "Completed" &&
+        selectedCourse.data.programStatus !== "Archived")) &&
     (!classItem && Boolean(form.mentorId)
       ? !mentors.loading && !mentors.error
       : true);
@@ -362,6 +402,32 @@ function ClassEditorDialogContent({
             </div>
           ) : (
             <div className="relative">
+              {loadCourses && (
+                <>
+                  <input
+                    type="search"
+                    aria-label="Search course options"
+                    value={courseSearch}
+                    onChange={(event) => {
+                      setCourseSearch(event.target.value);
+                      setCoursePage(1);
+                    }}
+                    placeholder="Search courses…"
+                    className="mb-2 w-full"
+                  />
+                  {courses.data && (
+                    <Pagination
+                      page={coursePage}
+                      totalPages={courses.data.totalPages}
+                      totalCount={courses.data.totalCount}
+                      pageSize={20}
+                      onChange={setCoursePage}
+                      disabled={courses.refreshing}
+                      hideOnSinglePage
+                    />
+                  )}
+                </>
+              )}
               {courses.error && (
                 <p role="alert" className="mb-2 text-xs text-red-700">
                   Courses could not be loaded.{" "}
@@ -393,6 +459,15 @@ function ClassEditorDialogContent({
                       ? "Select a course"
                       : "No active courses available"}
                 </option>
+                {form.courseId &&
+                  !effectiveCourseOptions.some(
+                    (c) => c.id === Number(form.courseId),
+                  ) && (
+                    <option value={form.courseId}>
+                      {selectedCourse.data?.name ?? `Course #${form.courseId}`}{" "}
+                      · selected
+                    </option>
+                  )}
                 {effectiveCourseOptions.map((course) => (
                   <option key={course.id} value={course.id}>
                     {course.name}
@@ -401,7 +476,7 @@ function ClassEditorDialogContent({
               </select>
               <ChevronDown
                 size={16}
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute right-3 bottom-[13px] text-slate-400"
               />
             </div>
           )}
@@ -433,18 +508,29 @@ function ClassEditorDialogContent({
         {/* Row 3: Start date (50%) & End date (50%) */}
         <Field
           label="Start date"
+          required={needsDates}
+          error={periodError || selectedCourse.error?.message || undefined}
           hint={
             existingTimetable && !deliveryStarted
               ? "Use Settings → Review and replace timetable to change delivery dates."
               : deliveryStarted
-                ? "Start date is locked after teaching starts."
+                ? classItem?.startDate
+                  ? "Start date is locked after teaching starts."
+                  : "Restore the missing start date without excluding existing sessions."
                 : undefined
           }
         >
           <input
             type="date"
-            disabled={deliveryStarted || existingTimetable}
+            disabled={
+              deliveryStarted
+                ? Boolean(classItem?.startDate)
+                : existingTimetable
+            }
             value={form.startDate}
+            required={needsDates}
+            min={parentStart || undefined}
+            max={parentEnd || undefined}
             onChange={(event) =>
               setForm((current) => ({
                 ...current,
@@ -457,6 +543,7 @@ function ClassEditorDialogContent({
 
         <Field
           label="End date"
+          required={needsDates}
           error={dateError || undefined}
           hint={
             deliveryStarted
@@ -473,6 +560,8 @@ function ClassEditorDialogContent({
             }
             aria-invalid={Boolean(dateError)}
             value={form.endDate}
+            required={needsDates}
+            max={parentEnd || undefined}
             onChange={(event) =>
               setForm((current) => ({
                 ...current,

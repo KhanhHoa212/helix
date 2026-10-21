@@ -47,9 +47,9 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_Representative_ReturnsScopedStudentsWithPlacementDetails()
+    public async Task Handle_Representative_ReturnsStudentsFromAllRepresentativeBatchesWithPlacementDetails()
     {
-        // Arrange
+        // Arrange — shared dataset: students imported by any representative are visible.
         const long repId = 10;
         var repUser = new User { Id = repId, FullName = "Rep User", Email = "rep@test.com", Role = UserRole.HopeSchoolRepresentative, Status = UserStatus.Active };
         var student1 = new User { Id = 101, FullName = "Alice Smith", Email = "alice@example.com", Phone = "0123456789", Role = UserRole.Student, Status = UserStatus.Active };
@@ -100,8 +100,8 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
 
         // Assert
         Assert.NotNull(result);
-        Assert.Equal(2, result.TotalCount); // Only Alice & Bob (from rep's batch)
-        Assert.Equal(2, result.Items.Count);
+        Assert.Equal(3, result.TotalCount); // Alice & Bob plus Charlie from the other rep's batch
+        Assert.Equal(3, result.Items.Count);
 
         var alice = result.Items.First(s => s.StudentId == 101);
         Assert.Equal("Alice Smith", alice.FullName);
@@ -118,6 +118,10 @@ public class GetHopeSchoolStudentsTrackingQueryHandlerTests
         var bob = result.Items.First(s => s.StudentId == 102);
         Assert.Equal("Bob Jones", bob.FullName);
         Assert.Empty(bob.Placements);
+
+        var charlie = result.Items.First(s => s.StudentId == 103);
+        Assert.Equal("Charlie Brown", charlie.FullName);
+        Assert.Empty(charlie.Placements);
     }
 
     [Fact]

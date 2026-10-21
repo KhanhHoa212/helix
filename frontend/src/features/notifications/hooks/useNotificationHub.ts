@@ -52,6 +52,14 @@ export function useNotificationHub() {
       if (!disposed) receiveNotification(notification);
     });
 
+    // Messages sent while the socket was down are never replayed by SignalR;
+    // refetch the list after reconnecting so the badge cannot stay stale.
+    connection.onreconnected(() => {
+      if (!disposed) {
+        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      }
+    });
+
     connection.start().catch((err) => {
       if (!disposed)
         console.warn("SignalR NotificationHub connection failed:", err);
@@ -65,5 +73,5 @@ export function useNotificationHub() {
         console.warn("SignalR NotificationHub cleanup failed:", error);
       });
     };
-  }, [userId]);
+  }, [queryClient, userId]);
 }

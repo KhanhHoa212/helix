@@ -51,5 +51,7 @@ public record CourseDetailDto(
     int ClassesMissingScheduleCount,
     IReadOnlyList<ClassSummaryDto> Classes,
     IReadOnlyList<CourseReadinessIssueDto> ReadinessIssues,
-    ProgramStatus ProgramStatus = ProgramStatus.Draft
+    ProgramStatus ProgramStatus = ProgramStatus.Draft,
+    DateOnly? ProgramStartDate = null,
+    DateOnly? ProgramEndDate = null
 );

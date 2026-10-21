@@ -93,7 +93,7 @@ public class UpdateCourseCommandHandlerTests
         var handler = new UpdateCourseCommandHandler(_contextMock.Object);
 
         var result = await handler.Handle(
-            new UpdateCourseCommand(10, "Updated name", CourseLevel.Elementary, null, null),
+            new UpdateCourseCommand(10, "Updated name", CourseLevel.Beginner, null, null),
             CancellationToken.None);
 
         Assert.Equal(CourseStatus.Archived, course.Status);

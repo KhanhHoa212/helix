@@ -162,7 +162,7 @@ public class BulkImportUsersCommandHandler
         var details =
             $"Accounts: {users.Count} student accounts added\n" +
             fileLine +
-            "Status: Pending (Activation links sent)\n" +
+            "Status: Pending (Activation emails queued)\n" +
             $"Emails: {string.Join(", ", users.Select(u => u.Email))}";
         if (details.Length > 1000)
         {

@@ -18,6 +18,7 @@ import ActionMenu from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
+import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriodHint";
 import DuplicateClassDialog from "@/features/coordinator/components/DuplicateClassDialog";
 import {
   AcademicEntityLink as Link,
@@ -223,6 +224,10 @@ export default function ClassWorkspacePane({
                     {classDetail.name}
                   </h1>
                   <StatusBadge status={classDetail.status} />
+                  <AcademicPeriodHint
+                    progress={classDetail.timeProgress}
+                    status={classDetail.status}
+                  />
                 </div>
               </div>
             </div>

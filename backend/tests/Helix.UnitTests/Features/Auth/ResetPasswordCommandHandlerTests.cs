@@ -131,6 +131,35 @@ public class ResetPasswordCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenTokenHasNoExpiry_RejectsAndClearsToken()
+    {
+        var user = new User
+        {
+            Id = 23,
+            Email = "no-expiry@helix.local",
+            PasswordHash = "OLD_HASH",
+            Status = UserStatus.Active,
+            PasswordResetToken = "no_expiry_token",
+            PasswordResetTokenExpiresAt = null
+        };
+
+        _contextMock.Setup(c => c.Users)
+            .Returns(new List<User> { user }.BuildMockDbSet().Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var result = await _handler.Handle(
+            new ResetPasswordCommand("no_expiry_token", "BrandNewPass123!"),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Null(user.PasswordResetToken);
+        Assert.Null(user.PasswordResetTokenExpiresAt);
+        Assert.Equal("OLD_HASH", user.PasswordHash);
+        _contextMock.Verify(c => c.ConsumePasswordResetTokenAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_WhenTokenExpired_ClearsTokenAndReturnsFailure()
     {
         // Arrange — Token expired 2 minutes ago

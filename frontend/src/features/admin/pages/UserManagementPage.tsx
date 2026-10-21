@@ -166,7 +166,7 @@ export default function UserManagementPage() {
         tone: "success",
         text: hasManualPassword
           ? "User created with active status."
-          : `User created. Activation email sent to ${data.email} with password setup link (valid for 72 hours).`,
+          : `User created. Activation email queued for ${data.email} with a password setup link valid for 72 hours.`,
       });
     } catch (error) {
       setNotice({
@@ -344,18 +344,34 @@ export default function UserManagementPage() {
                 },
               ]
             : []),
-          {
-            label:
-              row.status === "Active" ? "Deactivate user" : "Activate user",
-            icon: row.status === "Active" ? UserX : UserCheck,
-            tone: row.status === "Active" ? "danger" : undefined,
-            disabled: isSelf,
-            title: isSelf
-              ? "You cannot change your own account status"
-              : undefined,
-            divider: true,
-            onSelect: () => setTarget(row),
-          },
+          ...(row.status === "Active"
+            ? [
+                {
+                  label: "Deactivate user",
+                  icon: UserX,
+                  tone: "danger" as const,
+                  disabled: isSelf,
+                  title: isSelf
+                    ? "You cannot change your own account status"
+                    : undefined,
+                  divider: true,
+                  onSelect: () => setTarget(row),
+                },
+              ]
+            : row.status === "Inactive"
+              ? [
+                  {
+                    label: "Activate user",
+                    icon: UserCheck,
+                    disabled: isSelf,
+                    title: isSelf
+                      ? "You cannot change your own account status"
+                      : undefined,
+                    divider: true,
+                    onSelect: () => setTarget(row),
+                  },
+                ]
+              : []),
         ];
 
         return (

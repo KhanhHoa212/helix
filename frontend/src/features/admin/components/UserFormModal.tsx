@@ -385,7 +385,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
             <span className={`w-2 h-2 rounded-full ${provisionMethod === 'invite' ? 'bg-sky-500' : 'bg-emerald-500'}`} />
             <span>
               {provisionMethod === 'invite'
-                ? 'Invited user receives activation email'
+                ? 'Activation email will be queued after creation'
                 : 'Account active immediately'}
             </span>
           </div>
@@ -408,7 +408,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
               {isSubmitting
                 ? 'Creating…'
                 : provisionMethod === 'invite'
-                  ? 'Create & Send Invitation'
+                  ? 'Create & Queue Invitation'
                   : 'Create Account'}
             </Button>
           </div>

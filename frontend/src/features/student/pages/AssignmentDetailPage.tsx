@@ -4,11 +4,16 @@ import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
+  CheckCircle2,
   Clock,
   Download,
+  ExternalLink,
+  Eye,
   FileText,
   Paperclip,
+  RotateCcw,
   Send,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -20,6 +25,35 @@ import {
   StatusBadge,
   Toast,
 } from "@/components/ui";
+
+function getFileExtensionBadge(fileName: string) {
+  const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
+  switch (ext) {
+    case "PDF":
+      return { label: "PDF", style: "bg-red-50 text-red-700 border-red-200" };
+    case "DOC":
+    case "DOCX":
+      return { label: "DOCX", style: "bg-blue-50 text-blue-700 border-blue-200" };
+    case "XLS":
+    case "XLSX":
+      return { label: "EXCEL", style: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+    case "PPT":
+    case "PPTX":
+      return { label: "PPT", style: "bg-amber-50 text-amber-700 border-amber-200" };
+    case "ZIP":
+    case "RAR":
+      return { label: "ZIP", style: "bg-purple-50 text-purple-700 border-purple-200" };
+    case "PNG":
+    case "JPG":
+    case "JPEG":
+      return { label: "IMG", style: "bg-teal-50 text-teal-700 border-teal-200" };
+    case "MP3":
+    case "WAV":
+      return { label: "AUDIO", style: "bg-sky-50 text-sky-700 border-sky-200" };
+    default:
+      return { label: ext, style: "bg-slate-50 text-slate-700 border-slate-200" };
+  }
+}
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
@@ -29,6 +63,189 @@ import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import type { AssignmentAttachment } from "@/features/assignments/types";
 import type { SubmissionFile } from "@/features/submissions/types";
 import type { FeedbackMessage } from "@/shared/types/api";
+
+function generateDemoSubmission(
+  title: string,
+  className = "ELE-01",
+  format: "pdf" | "docx" = "pdf",
+) {
+  const isClimate =
+    title.toLowerCase().includes("climate") ||
+    title.toLowerCase().includes("energy");
+
+  let essayText = "";
+  let documentBody = "";
+  const studentName = "Nguyen Van An";
+  const studentId = "HELIX-2026-ST01";
+  const sanitizedTitle = title.replace(/[^a-zA-Z0-9]/g, "_");
+  const dateStr = new Date().toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+
+  if (isClimate) {
+    essayText = `Academic Essay Submission: Renewable Energy Adoption in Developing Nations
+Author: ${studentName} (Student ID: ${studentId})
+Class: ${className} · Mentor: Le Hoang Nam
+
+Executive Summary & Key Arguments:
+1. Distributed Clean Energy: Developing economies hold abundant solar irradiance and wind resources that bypass capital-heavy traditional centralized grids.
+2. Feed-in Tariffs & Green Financing: Well-structured tariff guarantees mitigate risk and attract foreign green investment capital.
+3. Domestic Capacity Building: Training local technicians creates sustainable technical stewardship and reduces long-term maintenance overhead.
+
+The comprehensive argumentative essay with bibliographical data is attached in the accompanying document.`;
+
+    documentBody = `HELIX LANGUAGE ACADEMY - COURSEWORK SUBMISSION
+============================================================
+COURSEWORK: ${title}
+STUDENT: ${studentName} (${studentId})
+CLASS: ${className}
+DATE: ${dateStr}
+WORD COUNT: 220 words
+============================================================
+
+1. INTRODUCTION & PROBLEM STATEMENT
+Developing nations face a dual challenge: meeting escalating energy demands fueled by industrialization while simultaneously honoring international carbon reduction commitments under the Paris Agreement. Traditional reliance on fossil fuels, while historically expedient, imposes debilitating environmental and macroeconomic vulnerabilities.
+
+2. POLICY RECOMMENDATIONS & TECHNOLOGICAL ROADMAP
+A. Distributed Micro-Grid Infrastructure: Rather than financing obsolete centralized fossil-fuel power grids, developing governments should incentivize localized solar-plus-storage mini-grids in rural regions.
+B. Financial De-risking Mechanisms: Sovereign green bonds paired with international multilateral development bank guarantees reduce initial weighted average cost of capital (WACC).
+C. Community Workforce Development: Establishing vocational training certifications for regional technicians guarantees lifecycle durability of installed photovoltaic assets.
+
+3. CONCLUSION
+Renewable energy transition represents not merely an environmental obligation, but a prime catalyst for sustainable economic sovereignty in developing economies.
+
+============================================================
+Submitted via Helix Student Learning Portal`;
+  } else {
+    // Default / Personal Introduction Essay
+    essayText = `Dear Mr. Le Hoang Nam,
+
+My name is ${studentName} (Student ID: ${studentId}), and I am currently enrolled in the ${className} cohort at Helix Language Academy. I was born and raised in Da Nang, a coastal city celebrated for its coastline, iconic bridges, and welcoming community.
+
+My primary objective for this semester is to overcome my anxiety in English academic communication and build a solid foundation in grammatical structures and academic writing. Through Helix's blended learning approach, I have dedicated 45 minutes every evening to completing interactive modules, practicing vocabulary, and reviewing mentor feedback. My goal is to pass the semester evaluation with an 8.5+ score and attain the CEFR B1 benchmark.
+
+Attached is my comprehensive introductory essay and 12-week study plan document. I look forward to your guidance and constructive feedback!
+
+Respectfully submitted,
+${studentName}`;
+
+    documentBody = `HELIX LANGUAGE ACADEMY - COURSEWORK SUBMISSION
+============================================================
+ASSIGNMENT: ${title}
+STUDENT: ${studentName} (${studentId})
+CLASS: ${className}
+SUBMISSION DATE: ${dateStr}
+WORD COUNT: 185 words
+STATUS: Official Student Coursework Submission
+============================================================
+
+1. INTRODUCTION & BACKGROUND
+My name is Nguyen Van An, a first-year student enrolled in the English language development curriculum at Helix Academy. This document serves as my official coursework submission addressing all rubric criteria set forth in the course syllabus.
+
+2. LEARNING GOALS & ACADEMIC PLAN
+A. Linguistic Foundations: Consolidating complex sentence structures, passive voice, and academic lexical density.
+B. Daily Blended Routine: 45 minutes daily dedicated to interactive grammar exercises and authentic listening comprehension.
+C. Measurable Target: Attain the CEFR B1 proficiency benchmark with an 8.5+ semester coursework score.
+
+3. REFLECTION & COMMITMENT
+I am committed to active participation in all live mentor workshops, timely submission of homework, and incorporating weekly instructor feedback into my writing revisions.
+
+============================================================
+Verified Submission via Helix Student Portal`;
+  }
+
+  let sampleFile: File;
+  if (format === "docx") {
+    const blob = new Blob([documentBody], {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    sampleFile = new File(
+      [blob],
+      `${studentName.replace(/\s+/g, "_")}_${sanitizedTitle}.docx`,
+      {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        lastModified: Date.now(),
+      },
+    );
+  } else {
+    // PDF format
+    const cleanTitle = title.replace(/[()\\\/]/g, " ");
+    const streamContent = `BT
+/F1 16 Tf
+50 730 Td
+(HELIX LANGUAGE ACADEMY - STUDENT SUBMISSION) Tj
+0 -26 Td
+/F1 12 Tf
+(Assignment: ${cleanTitle}) Tj
+0 -18 Td
+(Student: ${studentName} | Class: ${className}) Tj
+0 -18 Td
+(Submission Date: ${dateStr}) Tj
+0 -30 Td
+/F1 14 Tf
+(STUDENT ESSAY & LEARNING OBJECTIVES) Tj
+0 -22 Td
+/F1 10 Tf
+(1. Introduction: My name is Nguyen Van An, attending Elementary English at Helix.) Tj
+0 -16 Td
+(2. Objective: Mastering grammar structures and verbal fluency for CEFR B1.) Tj
+0 -16 Td
+(3. Habit: 45 minutes daily dedicated to interactive exercises and vocabulary.) Tj
+0 -16 Td
+(4. Action Plan: Completing coursework assignments and attending mentor workshops.) Tj
+0 -30 Td
+(Status: Verified Academic Submission via Helix Student Portal) Tj
+ET`;
+
+    const streamLength = streamContent.length;
+    const pdfString = `%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length ${streamLength} >>
+stream
+${streamContent}
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000010 00000 n 
+0000000060 00000 n 
+0000000117 00000 n 
+0000000234 00000 n 
+0000000${(300 + streamLength).toString().padStart(3, "0")} 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+${400 + streamLength}
+%%EOF`;
+
+    const blob = new Blob([pdfString], { type: "application/pdf" });
+    sampleFile = new File(
+      [blob],
+      `${studentName.replace(/\s+/g, "_")}_${sanitizedTitle}.pdf`,
+      {
+        type: "application/pdf",
+        lastModified: Date.now(),
+      },
+    );
+  }
+
+  return { textResponse: essayText, sampleFile };
+}
 
 export default function AssignmentDetailPage() {
   const { assignmentId } = useParams();
@@ -171,6 +388,76 @@ export default function AssignmentDetailPage() {
     }
   };
 
+  const handleFillDemo = (format: "pdf" | "docx" = "pdf") => {
+    const demo = generateDemoSubmission(
+      assignment?.title || "",
+      assignment?.className,
+      format,
+    );
+    setTextResponse(demo.textResponse);
+    setFiles([demo.sampleFile]);
+    setNotice({
+      tone: "success",
+      text: `Đã điền khung bài làm mẫu & đính kèm file ${demo.sampleFile.name}! Bấm "Submit assignment" để demo nộp bài.`,
+    });
+  };
+
+  const handleDownloadSampleFile = (format: "pdf" | "docx" = "pdf") => {
+    const demo = generateDemoSubmission(
+      assignment?.title || "",
+      assignment?.className,
+      format,
+    );
+    const url = URL.createObjectURL(demo.sampleFile);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = demo.sampleFile.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setNotice({
+      tone: "info",
+      text: `Đã tải file mẫu "${demo.sampleFile.name}" về máy. Bạn có thể kéo thả file này vào ô nộp bài.`,
+    });
+  };
+
+  const handleClearDraft = () => {
+    setTextResponse("");
+    setFiles([]);
+    setNotice({
+      tone: "info",
+      text: "Đã xóa trắng nháp bài làm.",
+    });
+  };
+
+  const handleResetDemoSubmission = async () => {
+    if (!current || busy) return;
+    setBusy(true);
+    try {
+      await submissionsApi.withdraw(current.id, current.updatedAt);
+      const demo = generateDemoSubmission(
+        assignment?.title || "",
+        assignment?.className,
+        "pdf",
+      );
+      setTextResponse(demo.textResponse);
+      setFiles([demo.sampleFile]);
+      setNotice({
+        tone: "success",
+        text: "Reset demo thành công! Form nộp bài đã được mở lại và điền sẵn mẫu demo.",
+      });
+      resource.reload();
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        text: normalizeApiError(error).message,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openAttachment = async (item: AssignmentAttachment) => {
     try {
       const accessUrl = await assignmentsApi.attachmentAccess(
@@ -183,11 +470,47 @@ export default function AssignmentDetailPage() {
     }
   };
 
+  const downloadAttachment = async (item: AssignmentAttachment) => {
+    try {
+      const accessUrl = await assignmentsApi.attachmentAccess(
+        assignmentIdNumber,
+        item.id,
+      );
+      const a = document.createElement("a");
+      a.href = accessUrl;
+      a.download = item.fileName;
+      a.target = "_blank";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setNotice({ tone: "info", text: `Đang tải xuống: ${item.fileName}` });
+    } catch (error) {
+      setNotice({ tone: "danger", text: normalizeApiError(error).message });
+    }
+  };
+
   const openSubmissionFile = async (item: SubmissionFile) => {
     if (!current) return;
     try {
       const access = await submissionsApi.fileAccess(current.id, item.id);
       window.open(access.url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      setNotice({ tone: "danger", text: normalizeApiError(error).message });
+    }
+  };
+
+  const downloadSubmissionFile = async (item: SubmissionFile) => {
+    if (!current) return;
+    try {
+      const access = await submissionsApi.fileAccess(current.id, item.id);
+      const a = document.createElement("a");
+      a.href = access.url;
+      a.download = item.fileName;
+      a.target = "_blank";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setNotice({ tone: "info", text: `Đang tải xuống file bài nộp: ${item.fileName}` });
     } catch (error) {
       setNotice({ tone: "danger", text: normalizeApiError(error).message });
     }
@@ -286,22 +609,48 @@ export default function AssignmentDetailPage() {
               </h3>
               {(attachments.data || []).length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {attachments.data?.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => openAttachment(item)}
-                      className="flex items-center justify-between gap-3 p-3 rounded-lg border border-line bg-surface-muted hover:border-brand-300 hover:bg-brand-50/50 text-left transition group cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <FileText size={18} className="text-brand-700 shrink-0" />
-                        <span className="text-xs font-semibold text-ink group-hover:text-brand-900 truncate">
-                          {item.fileName}
-                        </span>
+                  {attachments.data?.map((item) => {
+                    const badge = getFileExtensionBadge(item.fileName);
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl border border-line bg-white shadow-2xs hover:border-brand-300 transition"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <span className="text-xs font-semibold text-ink truncate" title={item.fileName}>
+                            {item.fileName}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="light"
+                            icon={Eye}
+                            onClick={() => openAttachment(item)}
+                            title="Xem trực tiếp trong tab mới"
+                            className="h-8 px-2 text-xs text-brand-700"
+                          >
+                            Xem
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={Download}
+                            onClick={() => downloadAttachment(item)}
+                            title="Tải tệp tin về máy"
+                            className="h-8 px-2 text-xs text-slate-600 hover:text-brand-700"
+                          >
+                            Tải về
+                          </Button>
+                        </div>
                       </div>
-                      <Download size={15} className="text-ink-subtle group-hover:text-brand-700 shrink-0" />
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-xs text-ink-subtle italic">
@@ -381,27 +730,48 @@ export default function AssignmentDetailPage() {
                       Uploaded Files ({current.files.length})
                     </span>
                     <div className="grid gap-2">
-                      {current.files.map((file) => (
-                        <div
-                          key={file.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-line p-2.5 bg-white text-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <FileText size={16} className="text-brand-700 shrink-0" />
-                            <span className="truncate font-medium text-ink">
-                              {file.fileName}
-                            </span>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            icon={Download}
-                            onClick={() => openSubmissionFile(file)}
+                      {current.files.map((file) => {
+                        const badge = getFileExtensionBadge(file.fileName);
+                        return (
+                          <div
+                            key={file.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-line p-2.5 bg-white text-xs shadow-2xs hover:border-brand-200"
                           >
-                            Download
-                          </Button>
-                        </div>
-                      ))}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`rounded border px-1.5 py-0.5 text-[9px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                              >
+                                {badge.label}
+                              </span>
+                              <span className="truncate font-medium text-ink" title={file.fileName}>
+                                {file.fileName}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button
+                                size="sm"
+                                variant="light"
+                                icon={Eye}
+                                onClick={() => openSubmissionFile(file)}
+                                title="Xem trực tiếp trong tab mới"
+                                className="h-7 px-2 text-[11px] text-brand-700"
+                              >
+                                Xem
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={Download}
+                                onClick={() => downloadSubmissionFile(file)}
+                                title="Tải tệp tin về máy"
+                                className="h-7 px-2 text-[11px] text-slate-600 hover:text-brand-700"
+                              >
+                                Tải về
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -433,6 +803,32 @@ export default function AssignmentDetailPage() {
                   </div>
                 )}
 
+                {/* Demo Re-run Helper Card when already submitted */}
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-indigo-950 flex items-center gap-1.5">
+                      <Sparkles size={14} className="text-indigo-600" />
+                      Demo controls: Đã nộp bài thành công
+                    </span>
+                    <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                      Live on Server
+                    </span>
+                  </div>
+                  <p className="text-indigo-900/80 leading-relaxed text-[11px]">
+                    Bài làm đã được lưu trên máy chủ và sẵn sàng cho Mentor chấm bài tại cổng Giảng viên. Nếu muốn demo lại thao tác nộp bài từ đầu cho giảng viên xem, bấm nút bên dưới:
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={RotateCcw}
+                    disabled={busy}
+                    onClick={handleResetDemoSubmission}
+                    className="w-full text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                  >
+                    {busy ? "Đang đặt lại..." : "🔄 Rút bài & Nạp lại mẫu để demo tiếp"}
+                  </Button>
+                </div>
+
                 {/* Withdraw Submission Button (Guarded by Deadline) */}
                 {canWithdraw && (
                   <div className="pt-2 border-t border-line">
@@ -453,6 +849,84 @@ export default function AssignmentDetailPage() {
             ) : canSubmit ? (
               /* State 2: Form to Upload & Submit */
               <div className="space-y-4">
+                {/* Demo Presentation Bar / Khung bài làm mẫu */}
+                <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/90 via-sky-50/50 to-white p-4 shadow-2xs space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white shadow-2xs">
+                          <Sparkles size={11} /> DEMO PRESET
+                        </span>
+                        <span className="text-xs font-bold text-slate-800">
+                          Khung bài nộp sẵn cho Giảng viên xem
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        Bấm 1-click để tự động điền bài luận chuẩn & đính kèm file nộp bài demo.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Action buttons */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleFillDemo("pdf")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs cursor-pointer transition active:scale-95 disabled:opacity-50"
+                      title="Điền bài luận và tự động gắn file PDF mẫu"
+                    >
+                      <Sparkles size={13} />
+                      <span>Điền mẫu & Gắn file PDF</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleFillDemo("docx")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 shadow-2xs cursor-pointer transition active:scale-95 disabled:opacity-50"
+                      title="Điền bài luận và tự động gắn file Word (.docx) mẫu"
+                    >
+                      <FileText size={13} className="text-indigo-600" />
+                      <span>Gắn file Word (.docx)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleDownloadSampleFile("pdf")}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer transition"
+                      title="Tải file mẫu về máy để demo kéo thả thủ công"
+                    >
+                      <Download size={13} />
+                      <span>Tải file về máy</span>
+                    </button>
+
+                    {(textResponse.trim() || files.length > 0) && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleClearDraft}
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ml-auto transition"
+                        title="Xóa trắng nháp để làm lại từ đầu"
+                      >
+                        <RotateCcw size={12} />
+                        <span>Xóa nháp</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Status hint if draft loaded */}
+                  {files.length > 0 && (
+                    <div className="flex items-center gap-2 rounded-lg bg-emerald-50 border border-emerald-200 p-2 text-xs text-emerald-800">
+                      <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                      <span>
+                        Đã nạp sẵn <strong>1 file demo</strong> ({files[0].name}). Bạn có thể bấm <strong>Submit assignment</strong> bên dưới để thực hiện nộp bài thật.
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 {/* Text Response Field */}
                 <div>
                   <label

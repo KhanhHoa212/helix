@@ -71,6 +71,8 @@ export interface StudentQuestion {
   options: ExerciseOption[];
   points: number;
   hasImage: boolean;
+  acceptedAnswers?: string[];
+  explanation?: string | null;
 }
 export interface StudentExercise {
   assignmentId: number;

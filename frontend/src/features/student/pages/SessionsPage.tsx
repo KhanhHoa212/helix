@@ -29,15 +29,21 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
-import { EmptyState, ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonState,
+} from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
+import {
+  downloadMaterial,
+  materialDownloadName,
+} from "@/features/materials/utils/downloadMaterial";
+import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import { useAuth } from "@/features/auth/AuthContext";
-import {
-  pageItems,
-  useApiResource,
-} from "@/shared/hooks/useApiResource";
+import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { Session } from "@/features/sessions/types";
@@ -79,7 +85,11 @@ export default function SessionsPage() {
     async (signal) => {
       if (!activeSession) return null;
       try {
-        const paged = await attendanceApi.list(activeSession.id, { pageSize: 100 }, { signal });
+        const paged = await attendanceApi.list(
+          activeSession.id,
+          { pageSize: 100 },
+          { signal },
+        );
         const list = pageItems<Attendance>(paged);
         return list.find((a) => a.studentId === user?.id) || null;
       } catch {
@@ -91,8 +101,17 @@ export default function SessionsPage() {
 
   const openMaterial = async (item: SessionMaterial) => {
     try {
-      const access = await materialsApi.access(item.material.id);
-      window.open(access.url, "_blank", "noopener,noreferrer");
+      const material = item.material;
+      if (material.fileType === "Link") {
+        await openMaterialPreview(
+          async () => (await materialsApi.access(material.id)).url,
+          material.fileType,
+        );
+      } else
+        await downloadMaterial(
+          (await materialsApi.download(material.id)).url,
+          materialDownloadName(material.title, material.fileType),
+        );
     } catch (error) {
       setNotice({ tone: "danger", text: normalizeApiError(error).message });
     }
@@ -152,7 +171,8 @@ export default function SessionsPage() {
         <div className="grid gap-0.5">
           <span className="text-sm font-bold text-ink">{row.className}</span>
           <span className="text-xs text-ink-muted flex items-center gap-1">
-            <User size={12} className="text-brand-700" /> Mentor: {row.mentorName}
+            <User size={12} className="text-brand-700" /> Mentor:{" "}
+            {row.mentorName}
           </span>
         </div>
       ),
@@ -172,7 +192,11 @@ export default function SessionsPage() {
               size="sm"
               icon={Video}
               onClick={() =>
-                window.open(row.meetingLink || undefined, "_blank", "noopener,noreferrer")
+                window.open(
+                  row.meetingLink || undefined,
+                  "_blank",
+                  "noopener,noreferrer",
+                )
               }
             >
               Join live
@@ -301,7 +325,10 @@ export default function SessionsPage() {
         </div>
 
         <div className="relative sm:w-72">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
+          <Search
+            size={16}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle"
+          />
           <input
             type="text"
             className={filterControlClassName}
@@ -342,15 +369,15 @@ export default function SessionsPage() {
             searchTerm
               ? "No sessions found"
               : activeTab !== "all"
-              ? `No ${activeTab.toLowerCase()} sessions found`
-              : "No learning sessions scheduled yet"
+                ? `No ${activeTab.toLowerCase()} sessions found`
+                : "No learning sessions scheduled yet"
           }
           description={
             searchTerm
               ? "No sessions matched your search criteria."
               : activeTab !== "all"
-              ? "There are no sessions in this status category right now."
-              : "Once you are assigned to an active class, your weekly live lessons, Zoom/Meet links, and course materials will appear here."
+                ? "There are no sessions in this status category right now."
+                : "Once you are assigned to an active class, your weekly live lessons, Zoom/Meet links, and course materials will appear here."
           }
           action={
             searchTerm ? (
@@ -387,7 +414,11 @@ export default function SessionsPage() {
       <Modal
         open={Boolean(activeSession)}
         onClose={() => setActiveSession(null)}
-        title={activeSession ? `${activeSession.className} · Session Details` : "Session Details"}
+        title={
+          activeSession
+            ? `${activeSession.className} · Session Details`
+            : "Session Details"
+        }
         footer={
           <Button variant="secondary" onClick={() => setActiveSession(null)}>
             Close
@@ -403,12 +434,15 @@ export default function SessionsPage() {
                   Scheduled Time:
                 </span>
                 <span className="font-semibold text-ink">
-                  {new Date(activeSession.sessionDate).toLocaleDateString(undefined, {
-                    weekday: "long",
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
+                  {new Date(activeSession.sessionDate).toLocaleDateString(
+                    undefined,
+                    {
+                      weekday: "long",
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    },
+                  )}
                   {" · "}
                   {activeSession.startTime} – {activeSession.endTime}
                 </span>
@@ -417,7 +451,9 @@ export default function SessionsPage() {
                 <span className="font-bold text-ink-subtle uppercase text-[11px]">
                   Instructor:
                 </span>
-                <span className="font-semibold text-ink">{activeSession.mentorName}</span>
+                <span className="font-semibold text-ink">
+                  {activeSession.mentorName}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="font-bold text-ink-subtle uppercase text-[11px]">
@@ -447,15 +483,22 @@ export default function SessionsPage() {
             <div className="rounded-xl border border-line bg-white p-4 space-y-2">
               <div className="flex items-center gap-2 border-b border-line pb-2">
                 <UserCheck size={16} className="text-brand-700" />
-                <h3 className="font-bold text-ink text-sm">Your Attendance Record</h3>
+                <h3 className="font-bold text-ink text-sm">
+                  Your Attendance Record
+                </h3>
               </div>
 
               {sessionAttendance.loading ? (
-                <p className="text-xs text-ink-subtle italic">Checking attendance records...</p>
-              ) : sessionAttendance.data && sessionAttendance.data.isRecorded ? (
+                <p className="text-xs text-ink-subtle italic">
+                  Checking attendance records...
+                </p>
+              ) : sessionAttendance.data &&
+                sessionAttendance.data.isRecorded ? (
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-ink-muted">Recorded Status:</span>
+                    <span className="text-xs text-ink-muted">
+                      Recorded Status:
+                    </span>
                     {sessionAttendance.data.status === "Present" && (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-bold text-emerald-800">
                         <CheckCircle2 size={13} /> Present
@@ -505,11 +548,17 @@ export default function SessionsPage() {
               </div>
 
               {sessionMaterials.loading ? (
-                <p className="text-xs text-ink-subtle italic">Loading files...</p>
+                <p className="text-xs text-ink-subtle italic">
+                  Loading files...
+                </p>
               ) : sessionMaterials.error ? (
-                <p className="text-xs text-red-600">Failed to load materials for this session.</p>
+                <p className="text-xs text-red-600">
+                  Failed to load materials for this session.
+                </p>
               ) : !(sessionMaterials.data || []).length ? (
-                <p className="text-xs text-ink-subtle italic">No materials attached to this session.</p>
+                <p className="text-xs text-ink-subtle italic">
+                  No materials attached to this session.
+                </p>
               ) : (
                 <div className="grid gap-2">
                   {sessionMaterials.data?.map((item) => (
@@ -517,15 +566,31 @@ export default function SessionsPage() {
                       key={item.material.id}
                       type="button"
                       onClick={() => openMaterial(item)}
+                      aria-label={`${item.material.fileType === "Link" ? "Open link" : "Download"} ${item.material.title}`}
                       className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-line bg-surface-muted hover:border-brand-300 hover:bg-brand-50/50 text-left transition group cursor-pointer"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <FileText size={16} className="text-brand-700 shrink-0" />
+                        <FileText
+                          size={16}
+                          className="text-brand-700 shrink-0"
+                        />
                         <span className="text-xs font-semibold text-ink group-hover:text-brand-900 truncate">
                           {item.material.title}
                         </span>
                       </div>
-                      <Download size={14} className="text-ink-subtle group-hover:text-brand-700 shrink-0" />
+                      {item.material.fileType === "Link" ? (
+                        <ExternalLink
+                          size={14}
+                          className="shrink-0"
+                          aria-hidden
+                        />
+                      ) : (
+                        <Download
+                          size={14}
+                          className="text-ink-subtle group-hover:text-brand-700 shrink-0"
+                          aria-hidden
+                        />
+                      )}
                     </button>
                   ))}
                 </div>
@@ -543,4 +608,3 @@ export default function SessionsPage() {
     </main>
   );
 }
-

@@ -1,5 +1,6 @@
 // Opt-in real PostgreSQL/API/R2 acceptance. Never seeds or migrates the project DB.
 using System.Net;
+using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -15,6 +16,8 @@ using Helix.API.Middlewares;
 using Helix.Application;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Exercises;
+using Helix.Application.Features.Exercises.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.Infrastructure;
@@ -67,9 +70,29 @@ try
     app = builder.Build();
     var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)) + "a!";
     User mentor, outsider, student;
-    Assignment assignment, editable, racing, replaceable;
-    Submission submission;
+    Assignment assignment, editable, racing, replaceable, retryCollision, quiz, wordAssignment;
+    Material wordMaterial;
+    AssignmentAttachment wordAttachment;
+    Submission submission, quizSubmission;
     byte[] fileBytes = Encoding.ASCII.GetBytes("%PDF-1.4\n% HELIX disposable grading acceptance file\n%%EOF");
+    byte[] wordBytes;
+    using (var document = new MemoryStream())
+    {
+        using (var zip = new ZipArchive(document, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, xml) in new[]
+            {
+                ("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>"),
+                ("_rels/.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"),
+                ("word/document.xml", "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>Owned Word download verification.</w:t></w:r></w:p></w:body></w:document>")
+            })
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(xml);
+            }
+        }
+        wordBytes = document.ToArray();
+    }
     using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -91,15 +114,47 @@ try
         replaceable = Task("Owned file submission and replacement verification");
         replaceable.AllowResubmission = true;
         replaceable.MaxResubmissionCount = 1;
-        db.Assignments.AddRange(assignment, editable, racing, replaceable);
+        retryCollision = Task("Owned retry collision verification");
+        quiz = Task("Owned legacy multi-choice review verification");
+        wordAssignment = Task("Owned Word download verification");
+        quiz.Exercise = new AssignmentExercise
+        {
+            Status = "approved", ApprovedAt = DateTimeOffset.UtcNow,
+            DraftJson = ExerciseJson.Write(new ExerciseDraftDto(
+                [new("q1", "MultipleChoice", "Select colors.", "",
+                    [new("A", "Red"), new("B", "Blue"), new("C", "Green")], ["A", "C"], 10, 1, true, null, "SECRET explanation")], [1], "Reviewed"))
+        };
+        db.Assignments.AddRange(assignment, editable, racing, replaceable, retryCollision, quiz, wordAssignment);
+        quizSubmission = new Submission
+        {
+            Assignment = quiz, Student = student, Status = SubmissionStatus.Submitted, SubmittedAt = DateTimeOffset.UtcNow,
+            TextResponse = "1. Select colors.\nAnswer: B,C",
+            ExerciseAnswersJson = ExerciseJson.Write(new ExerciseAnswerDto[] { new("q1", "B,C") }), ExerciseSuggestedScore = 0
+        };
+        db.Submissions.Add(quizSubmission);
         submission = new Submission { Assignment = assignment, Student = student, Status = SubmissionStatus.Submitted, SubmittedAt = DateTimeOffset.UtcNow, TextResponse = "My favourite animal is a cat. It is friendly.", ExerciseSuggestedScore = 5 };
         db.Submissions.Add(submission);
         await db.SaveChangesAsync();
+        quiz.Exercise.ApprovedBy = mentor.Id; // Database-generated actor ID is available only after the first save.
         var storage = scope.ServiceProvider.GetRequiredService<IFileStorageService>();
         var key = storage.GenerateStorageKey("grading-verification.pdf");
         ownedKeys.Add(key); // Record the exact owned key before the remote write.
         await storage.UploadFileAtKeyAsync(new MemoryStream(fileBytes), "grading-verification.pdf", "application/pdf", key);
         db.SubmissionFiles.Add(new SubmissionFile { Submission = submission, FileName = "grading-verification.pdf", FileUrl = key, FileSize = fileBytes.Length });
+        var materialKey = storage.GenerateStorageKey("word-material.docx");
+        var attachmentKey = storage.GenerateStorageKey("word-attachment.docx");
+        foreach (var wordKey in new[] { materialKey, attachmentKey })
+        {
+            ownedKeys.Add(wordKey);
+            await storage.UploadFileAtKeyAsync(new MemoryStream(wordBytes), "word-verification.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", wordKey);
+        }
+        wordMaterial = new Material { Title = "Owned Word document", FileType = FileType.Docx,
+            FileUrl = materialKey, FileSize = wordBytes.Length, SkillArea = skill, Uploader = mentor,
+            LibraryOwnerId = mentor.Id, ClassMaterials = [new() { Class = classroom, AttachedBy = mentor.Id }] };
+        wordAttachment = new AssignmentAttachment { Assignment = wordAssignment, FileName = "word-verification.docx", FileUrl = attachmentKey };
+        db.Materials.Add(wordMaterial);
+        db.AssignmentAttachments.Add(wordAttachment);
         await db.SaveChangesAsync();
     }
     app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -119,9 +174,59 @@ try
         using var response = await http.SendAsync(request);
         if (response.StatusCode != expected) throw new InvalidOperationException($"{method} {path}: expected {(int)expected}, received {(int)response.StatusCode}");
         var text = await response.Content.ReadAsStringAsync();
+        if (response.Content.Headers.ContentType?.MediaType == "text/plain") return System.Text.Json.Nodes.JsonValue.Create(text);
         return text.Length == 0 ? null : JsonNode.Parse(text);
     }
     async Task<JsonNode> Detail() => (await Request(HttpMethod.Get, $"/api/submissions/{submission.Id}", mentorToken))!;
+    using (var request = new HttpRequestMessage(HttpMethod.Post, "/api/submissions"))
+    {
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", studentToken);
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(wordAssignment.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), "AssignmentId");
+        var file = new ByteArrayContent(wordBytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        form.Add(file, "Files", "word-verification.docx");
+        request.Content = form;
+        using var response = await http.SendAsync(request);
+        Require(response.IsSuccessStatusCode, "Actual Student multipart Word upload succeeds");
+        var uploadedWord = (await response.Content.ReadFromJsonAsync<JsonNode>())!;
+        foreach (var token in new[] { mentorToken, studentToken })
+        foreach (var path in new[]
+        {
+            $"/api/materials/{wordMaterial.Id}/access-url?download=true",
+            $"/api/assignments/{wordAssignment.Id}/attachments/{wordAttachment.Id}/access-url?download=true",
+            $"/api/submissions/{uploadedWord["id"]!.GetValue<long>()}/files/{uploadedWord["files"]![0]!["id"]!.GetValue<long>()}/access-url?download=true"
+        })
+        {
+            var wordAccess = (await Request(HttpMethod.Get, path, token))!;
+            var signedUrl = wordAccess is System.Text.Json.Nodes.JsonValue ? wordAccess.GetValue<string>() : wordAccess["url"]!.GetValue<string>();
+            using var download = await http.GetAsync(signedUrl);
+            Require(download.IsSuccessStatusCode && download.Content.Headers.ContentDisposition?.DispositionType == "attachment" &&
+                (download.Content.Headers.ContentDisposition?.FileNameStar ?? "").EndsWith(".docx", StringComparison.OrdinalIgnoreCase) &&
+                (await download.Content.ReadAsByteArrayAsync()).SequenceEqual(wordBytes),
+                "Authorized Mentor/Student Word download returns attachment disposition, .docx filename and exact original bytes");
+        }
+    }
+    foreach (var (token, maySeeSuggestion) in new[] { (mentorToken, true), (studentToken, false) })
+    {
+        var quizDetail = (await Request(HttpMethod.Get, $"/api/submissions/{quizSubmission.Id}", token))!;
+        var quizPage = (await Request(HttpMethod.Get, $"/api/submissions?assignmentId={quiz.Id}", token))!;
+        foreach (var result in new[] { quizDetail, quizPage["items"]![0]! })
+        {
+            Require(result["textResponse"]!.GetValue<string>() == "1. Select colors.\nAnswer: Blue; Green" &&
+                !result.ToJsonString().Contains("SECRET", StringComparison.Ordinal) &&
+                (result["exerciseSuggestedScore"] is not null) == maySeeSuggestion,
+                "Actual submission detail/list expands legacy selected choices and preserves Student/Mentor score privacy");
+        }
+    }
+    using (var scope = app.Services.CreateScope())
+    {
+        var persisted = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Submissions.AsNoTracking()
+            .SingleAsync(s => s.Id == quizSubmission.Id);
+        Require(persisted.TextResponse == "1. Select colors.\nAnswer: B,C" && persisted.ExerciseSuggestedScore == 0,
+            "Reading legacy multi-choice work does not rewrite submitted text or alter the suggested score");
+    }
     var detail = await Detail();
     Require(detail["textResponse"]!.GetValue<string>() == submission.TextResponse && detail["files"]!.AsArray().Count == 1, "Persisted text and file metadata are readable by assigned Mentor");
     Require(detail["exerciseSuggestedScore"]!.GetValue<decimal>() == 5, "Mentor detail retains suggested exercise score");
@@ -190,22 +295,47 @@ try
         await transaction.CommitAsync(); await pending;
         Require(true, "Revert rechecks committed submissions after acquiring the parent lock and rejects safely");
     }
-    async Task<JsonNode> SubmitFile(Guid retryKey)
+    async Task<JsonNode> SubmitPayload(long assignmentId, Guid retryKey, string text, bool includeFile, HttpStatusCode expected = HttpStatusCode.OK)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/submissions");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", studentToken);
         request.Headers.Add("Idempotency-Key", retryKey.ToString());
         using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(replaceable.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), "AssignmentId");
-        form.Add(new StringContent("Owned multipart answer."), "TextResponse");
-        var file = new ByteArrayContent(fileBytes);
-        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
-        form.Add(file, "Files", "replacement-verification.pdf");
+        form.Add(new StringContent(assignmentId.ToString(System.Globalization.CultureInfo.InvariantCulture)), "AssignmentId");
+        form.Add(new StringContent(text), "TextResponse");
+        if (includeFile)
+        {
+            var file = new ByteArrayContent(fileBytes);
+            file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+            form.Add(file, "Files", "replacement-verification.pdf");
+        }
         request.Content = form;
         using var response = await http.SendAsync(request);
-        Require(response.StatusCode == HttpStatusCode.OK, "Student multipart submission/replay succeeds through actual HTTP and R2");
+        Require(response.StatusCode == expected, $"Student multipart request returns expected HTTP {(int)expected}");
         return (await response.Content.ReadFromJsonAsync<JsonNode>())!;
     }
+    Task<JsonNode> SubmitFile(Guid retryKey) => SubmitPayload(replaceable.Id, retryKey, "Owned multipart answer.", true);
+
+    // Previously the text-only body below and the PDF body produced the same hash.
+    var collisionKey = Guid.NewGuid();
+    var collisionText = $"Answer\nreplacement-verification.pdf|application/pdf|{fileBytes.Length}|{Convert.ToHexString(SHA256.HashData(fileBytes))}";
+    var textOnly = await SubmitPayload(retryCollision.Id, collisionKey, collisionText, false);
+    await SubmitPayload(retryCollision.Id, collisionKey, "Answer", true, HttpStatusCode.Conflict);
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var persisted = await db.Submissions.Include(s => s.Files).SingleAsync(s => s.AssignmentId == retryCollision.Id);
+        Require(persisted.Id == textOnly["id"]!.GetValue<long>() && persisted.TextResponse == collisionText && persisted.Files.Count == 0,
+            "Different text/PDF retry is rejected without changing the original attempt or adding file rows");
+        Require(persisted.RequestFingerprint!.StartsWith("v2:") && persisted.RequestFingerprint.Length <= 64,
+            "Versioned full SHA-256 fingerprint persists in the existing database column");
+        persisted.RequestFingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(collisionText)));
+        await db.SaveChangesAsync(); // Owned disposable data only: emulate a pre-fix submission.
+    }
+    await SubmitPayload(retryCollision.Id, collisionKey, "Answer", true, HttpStatusCode.Conflict);
+    var legacyReplay = await SubmitPayload(retryCollision.Id, collisionKey, collisionText, false);
+    Require(legacyReplay["id"]!.GetValue<long>() == textOnly["id"]!.GetValue<long>(),
+        "Legacy fingerprint accepts an exact retry but rejects the colliding PDF payload");
 
     var retryKey = Guid.NewGuid();
     var firstUpload = await SubmitFile(retryKey);
@@ -327,8 +457,26 @@ finally
     if (created && storageClean)
     {
         NpgsqlConnection.ClearPool(new NpgsqlConnection(isolated));
-        await Ddl(false);
-        Console.WriteLine("Owned disposable DB and uploaded verification file removed. No project records removed.");
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            try
+            {
+                await Ddl(false);
+                Console.WriteLine("Owned disposable DB and uploaded verification file removed. No project records removed.");
+                break;
+            }
+            catch (NpgsqlException cleanupFailure) when (attempt < 4 && cleanupFailure.IsTransient)
+            {
+                Console.WriteLine("Transient connection failure while removing the owned test DB; retrying cleanup.");
+                await System.Threading.Tasks.Task.Delay(1000);
+            }
+            catch (Exception cleanupFailure)
+            {
+                Environment.ExitCode = 1;
+                Console.Error.WriteLine($"Owned DB cleanup failed ({cleanupFailure.GetType().Name}); recover only this retained test DB: {database}");
+                break;
+            }
+        }
     }
 }
 void Require(bool condition, string label)
@@ -342,6 +490,6 @@ async System.Threading.Tasks.Task Ddl(bool create)
     var adminConnection = new NpgsqlConnectionStringBuilder(sourceConnection) { Pooling = false }.ConnectionString;
     await using var connection = new NpgsqlConnection(adminConnection); await connection.OpenAsync();
     var quoted = new NpgsqlCommandBuilder().QuoteIdentifier(database);
-    await using var command = new NpgsqlCommand(create ? "CREATE DATABASE " + quoted : "DROP DATABASE " + quoted + " WITH (FORCE)", connection);
+    await using var command = new NpgsqlCommand(create ? "CREATE DATABASE " + quoted : "DROP DATABASE IF EXISTS " + quoted + " WITH (FORCE)", connection);
     await command.ExecuteNonQueryAsync();
 }

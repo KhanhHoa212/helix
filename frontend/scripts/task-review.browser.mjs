@@ -87,8 +87,12 @@ export async function studentFixture(page, options = {}) {
       state.current = { ...state.current, status: "NotSubmitted", files: [] };
       return route.fulfill({ status: 204 });
     }
-    if (path.endsWith("/access-url"))
-      return route.fulfill({ json: { url: origin + "/file-preview" } });
+    if (path.endsWith("/access-url")) {
+      assert.equal(url.searchParams.get("download"), "true");
+      return route.fulfill({
+        json: { url: "https://files.example.invalid/response.pdf" },
+      });
+    }
     return route.fallback();
   });
   return state;
@@ -173,11 +177,18 @@ async function main() {
         state.postKeys[1],
         "Retry of unchanged content must reuse its idempotency key",
       );
-      const popupPromise = page.waitForEvent("popup");
+      await page.route("https://files.example.invalid/response.pdf", (route) =>
+        route.fulfill({
+          contentType: "application/pdf",
+          headers: {
+            "Content-Disposition": 'attachment; filename="response.pdf"',
+          },
+          body: "%PDF-1.4 synthetic",
+        }),
+      );
+      const downloadPromise = page.waitForEvent("download");
       await page.getByRole("button", { name: "Download", exact: true }).click();
-      const popup = await popupPromise;
-      await popup.waitForURL(origin + "/file-preview");
-      await popup.close();
+      assert.equal((await downloadPromise).suggestedFilename(), "response.pdf");
       await page
         .getByRole("button", { name: "Withdraw submission", exact: true })
         .click();
@@ -207,7 +218,7 @@ async function main() {
       );
       assert.deepEqual(errors, []);
       console.log(
-        `PASS ${width}: leave guard, upload retry key, popup download, withdrawal restores form`,
+        `PASS ${width}: leave guard, upload retry key, attachment download without a preview tab, withdrawal restores form`,
       );
       await page.close();
     }

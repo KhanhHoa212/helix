@@ -31,6 +31,7 @@ import type { FeedbackMessage } from "@/shared/types/api";
 import { studentSlotPath } from "@/features/student/assignmentNavigation";
 import { fileSubmissionState } from "@/features/student/fileSubmissionState";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+import { downloadFile } from "@/shared/utils/downloadFile";
 
 export default function AssignmentDetailPage() {
   const { assignmentId } = useParams();
@@ -222,18 +223,13 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     }
   };
 
-  const openFile = async (loadUrl: () => Promise<string>) => {
+  const openFile = async (loadUrl: () => Promise<string>, filename: string) => {
     if (fileLock.current) return;
     fileLock.current = true;
     setOpeningFile(true);
-    // Open synchronously inside the click so browsers do not block the signed URL.
-    const tab = window.open("about:blank", "_blank");
-    if (tab) tab.opener = null;
     try {
-      if (!tab) throw new Error("Allow pop-ups to open the file.");
-      tab.location.replace(await loadUrl());
+      await downloadFile(await loadUrl(), filename);
     } catch (error) {
-      tab?.close();
       setNotice({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
       fileLock.current = false;
@@ -241,14 +237,16 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     }
   };
   const openAttachment = (item: AssignmentAttachment) =>
-    openFile(() =>
-      assignmentsApi.attachmentAccess(assignmentIdNumber, item.id),
+    openFile(
+      () => assignmentsApi.attachmentDownload(assignmentIdNumber, item.id),
+      item.fileName,
     );
 
   const openSubmissionFile = (item: SubmissionFile) => {
     if (!current) return;
     return openFile(
-      async () => (await submissionsApi.fileAccess(current.id, item.id)).url,
+      async () => (await submissionsApi.fileDownload(current.id, item.id)).url,
+      item.fileName,
     );
   };
 
@@ -349,6 +347,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                       key={item.id}
                       type="button"
                       disabled={openingFile}
+                      aria-label={`Download ${item.fileName}`}
                       onClick={() => openAttachment(item)}
                       className="flex items-center justify-between gap-3 p-3 rounded-lg border border-line bg-surface-muted hover:border-brand-300 hover:bg-brand-50/50 text-left transition group cursor-pointer"
                     >

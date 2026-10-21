@@ -460,6 +460,31 @@ public class ExerciseWorkflowTests
         Assert.Contains("Blank 1: had lived; Blank 2: moved", submission.TextResponse);
     }
 
+    [Theory]
+    [InlineData("A,C", 10, "Red; Green")]
+    [InlineData("C, A", 10, "Green; Red")]
+    [InlineData("B,C", 0, "Blue; Green")]
+    [InlineData("", 0, "")]
+    public async Task Submit_MultipleChoice_ShowsOnlySelectedOptionTextAndKeepsScoring(string value, decimal score, string display)
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with
+        {
+            Questions = [f.Question with { Kind = "MultipleChoice", Prompt = "Select colors.",
+                Options = [new("A", "Red"), new("B", "Blue"), new("C", "Green")], AcceptedAnswers = ["A", "C"] }]
+        });
+
+        var result = await f.Submit().Handle(new(10, null, [], Guid.NewGuid(), [new("q1", value)]), CancellationToken.None);
+
+        var submission = Assert.Single(f.Submissions);
+        Assert.Equal($"1. Select colors.\nAnswer: {display}", result.TextResponse);
+        Assert.Equal(score, submission.ExerciseSuggestedScore);
+        Assert.Contains(value, ExerciseJson.Read<List<ExerciseAnswerDto>>(submission.ExerciseAnswersJson!).Select(a => a.Value));
+        Assert.Null(result.CurrentGrade);
+        Assert.DoesNotContain("SECRET", ExerciseJson.Write(result));
+        Assert.DoesNotContain("exerciseSuggestedScore", ExerciseJson.Write(result));
+    }
+
     [Fact]
     public async Task Submit_LegacyTextEndpoint_CannotBypassInteractiveAnswers()
     {
@@ -482,6 +507,86 @@ public class ExerciseWorkflowTests
         await f.Submit().Handle(command, CancellationToken.None);
         await f.Submit().Handle(command, CancellationToken.None);
         Assert.Single(f.Submissions);
+    }
+
+    [Fact]
+    public async Task Submit_LegacyKeyRetry_ReturnsExistingQuizWithoutExposingKeys()
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        var command = new CreateSubmissionCommand(10, null, [], Guid.NewGuid(), [new("q1", "A")]);
+        await f.Submit().Handle(command, CancellationToken.None);
+        var submission = Assert.Single(f.Submissions);
+        submission.RequestFingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes("\n" + ExerciseJson.Write(command.ExerciseAnswers!.OrderBy(a => a.QuestionId, StringComparer.Ordinal)))));
+
+        var replay = await f.Submit().Handle(command, CancellationToken.None);
+        await Assert.ThrowsAsync<ConflictException>(() => f.Submit().Handle(
+            command with { ExerciseAnswers = [new("q1", "B")] }, CancellationToken.None));
+
+        Assert.Single(f.Submissions);
+        Assert.Null(replay.CurrentGrade);
+        Assert.DoesNotContain("SECRET", ExerciseJson.Write(replay));
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Submit_RetryWithReorderedAnswers_ReturnsOneAttempt(bool legacy)
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with
+        {
+            Questions = [f.Question with { Points = 5 }, f.Question with { Id = "q2", Points = 5 }]
+        });
+        var command = new CreateSubmissionCommand(10, null, [], Guid.NewGuid(), [new("q2", "B"), new("q1", "A")]);
+        await f.Submit().Handle(command, CancellationToken.None);
+        if (legacy) f.Submissions.Single().RequestFingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes("\n" + ExerciseJson.Write(command.ExerciseAnswers!.OrderBy(a => a.QuestionId, StringComparer.Ordinal)))));
+
+        await f.Submit().Handle(command with { ExerciseAnswers = [new("q1", "A"), new("q2", "B")] }, CancellationToken.None);
+
+        Assert.Single(f.Submissions);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Mentor, SubmissionStatus.Graded)]
+    [InlineData(UserRole.Student, SubmissionStatus.Graded)]
+    [InlineData(UserRole.Student, SubmissionStatus.Returned)]
+    public async Task Read_LegacyMultipleChoice_ExpandsChoicesWithoutRewritingWorkOrChangingGradePrivacy(UserRole role, SubmissionStatus status)
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with
+        {
+            Questions = [f.Question with { Kind = "MultipleChoice", Prompt = "Select colors.",
+                Options = [new("A", "Red"), new("B", "Blue"), new("C", "Green")], AcceptedAnswers = ["A", "C"] }]
+        });
+        await f.Submit().Handle(new(10, null, [], Guid.NewGuid(), [new("q1", "B,C")]), CancellationToken.None);
+        var submission = Assert.Single(f.Submissions);
+        submission.Id = 5;
+        submission.Assignment = f.Assignment;
+        submission.Student = new() { FullName = "Student" };
+        submission.TextResponse = "1. Select colors.\nAnswer: B,C";
+        submission.Status = status;
+        submission.Grades = [new() { Id = 1, IsCurrent = true, Score = 8, Feedback = "Reviewed" }];
+        f.User.SetupGet(u => u.UserId).Returns(role == UserRole.Mentor ? "1" : "2");
+
+        var detail = await new Helix.Application.Features.Submissions.Queries.GetSubmissionById.GetSubmissionByIdQueryHandler(f.Context.Object, f.User.Object)
+            .Handle(new(5), CancellationToken.None);
+        var page = await new Helix.Application.Features.Submissions.Queries.GetSubmissions.GetSubmissionsQueryHandler(f.Context.Object, f.User.Object)
+            .Handle(new(10), CancellationToken.None);
+
+        foreach (var result in new[] { detail, Assert.Single(page.Items) })
+        {
+            Assert.Equal("1. Select colors.\nAnswer: Blue; Green", result.TextResponse);
+            Assert.Equal(role == UserRole.Mentor || status == SubmissionStatus.Returned, result.CurrentGrade is not null);
+            Assert.Equal(role == UserRole.Mentor, result.ExerciseSuggestedScore is not null);
+            Assert.DoesNotContain("SECRET", ExerciseJson.Write(result));
+            Assert.DoesNotContain("Red", result.TextResponse); // Correct but unselected option must stay absent.
+        }
+        Assert.Equal("1. Select colors.\nAnswer: B,C", submission.TextResponse);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

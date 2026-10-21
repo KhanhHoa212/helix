@@ -26,7 +26,7 @@ public class GetSubmissionsQueryHandler : IRequestHandler<GetSubmissionsQuery, P
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var assignment = await _context.Assignments.AsNoTracking()
             .Where(item => item.Id == request.AssignmentId)
-            .Select(item => new { item.Class.MentorId })
+            .Select(item => new { item.Class.MentorId, ExerciseDraftJson = item.Exercise == null ? null : item.Exercise.DraftJson })
             .SingleOrDefaultAsync(cancellationToken);
         if (assignment is null)
         {
@@ -50,34 +50,43 @@ public class GetSubmissionsQueryHandler : IRequestHandler<GetSubmissionsQuery, P
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
+        var rows = await query
             .OrderByDescending(item => item.AttemptNumber)
             .ThenBy(item => item.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(item => new SubmissionDto(
-                item.Id,
-                item.AssignmentId,
-                item.Assignment.Title,
-                item.StudentId,
-                item.Student.FullName,
-                item.AttemptNumber,
-                item.TextResponse,
-                item.SubmittedAt,
-                item.Status,
-                item.Files.Select(file => new SubmissionFileDto(file.Id, file.FileName, file.FileSize)).ToList(),
-                actor.Role == UserRole.Mentor || item.Status == SubmissionStatus.Returned
-                    ? item.Grades.Where(grade => grade.IsCurrent)
-                        .Select(grade => new SubmissionGradeDto(
-                            grade.Id, grade.Score, grade.Feedback, grade.ChangeReason, grade.GradedAt))
-                        .SingleOrDefault()
-                    : null,
-                item.CreatedAt,
-                item.UpdatedAt)
+            .Select(item => new
             {
-                ExerciseSuggestedScore = actor.Role == UserRole.Mentor ? item.ExerciseSuggestedScore : null
+                item.ExerciseAnswersJson,
+                Dto = new SubmissionDto(
+                    item.Id,
+                    item.AssignmentId,
+                    item.Assignment.Title,
+                    item.StudentId,
+                    item.Student.FullName,
+                    item.AttemptNumber,
+                    item.TextResponse,
+                    item.SubmittedAt,
+                    item.Status,
+                    item.Files.Select(file => new SubmissionFileDto(file.Id, file.FileName, file.FileSize)).ToList(),
+                    actor.Role == UserRole.Mentor || item.Status == SubmissionStatus.Returned
+                        ? item.Grades.Where(grade => grade.IsCurrent)
+                            .Select(grade => new SubmissionGradeDto(
+                                grade.Id, grade.Score, grade.Feedback, grade.ChangeReason, grade.GradedAt))
+                            .SingleOrDefault()
+                        : null,
+                    item.CreatedAt,
+                    item.UpdatedAt)
+                {
+                    ExerciseSuggestedScore = actor.Role == UserRole.Mentor ? item.ExerciseSuggestedScore : null
+                }
             })
             .ToListAsync(cancellationToken);
+
+        var items = rows.Select(row => row.Dto with
+        {
+            TextResponse = SubmissionAnswerText.ForRead(row.Dto.TextResponse, row.ExerciseAnswersJson, assignment.ExerciseDraftJson)
+        }).ToList();
 
         return new PagedResponse<SubmissionDto>
         {

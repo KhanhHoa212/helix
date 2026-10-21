@@ -145,4 +145,18 @@ export const assignmentsApi = {
         config,
       )
     ).data,
+  attachmentDownload: async (
+    id: number,
+    attachmentId: number,
+    config: ApiRequestConfig = {},
+  ): Promise<string> =>
+    (
+      await client.get<string>(
+        `/assignments/${id}/attachments/${attachmentId}/access-url`,
+        {
+          ...config,
+          params: { ...config.params, download: true },
+        },
+      )
+    ).data,
 };

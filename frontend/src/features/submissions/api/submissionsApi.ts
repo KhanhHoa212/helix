@@ -65,4 +65,18 @@ export const submissionsApi = {
         config,
       )
     ).data,
+  fileDownload: async (
+    id: number,
+    fileId: number,
+    config: ApiRequestConfig = {},
+  ): Promise<AccessUrlResponse> =>
+    (
+      await client.get<AccessUrlResponse>(
+        `/submissions/${id}/files/${fileId}/access-url`,
+        {
+          ...config,
+          params: { ...config.params, download: true },
+        },
+      )
+    ).data,
 };

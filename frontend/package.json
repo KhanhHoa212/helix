@@ -50,6 +50,8 @@
     "test:grading": "node scripts/grading-directory.browser.mjs && node scripts/grading.browser.mjs",
     "test:session-workflow": "node --experimental-strip-types --test scripts/student-assignment-navigation.unit.test.mjs && node scripts/session-workflow.browser.mjs",
     "test:task-review": "node --experimental-strip-types --test scripts/file-submission-state.unit.test.mjs && node scripts/task-review.browser.mjs",
+    "test:class-material-upload": "node scripts/class-material-upload.browser.mjs",
+    "test:file-actions": "node --experimental-strip-types --test scripts/material-preview.unit.test.mjs scripts/material-download.unit.test.mjs && node scripts/file-actions.browser.mjs",
     "test:grading:live": "node scripts/grading-live.browser.mjs",
     "test:toasts": "node --experimental-strip-types --test scripts/toast.unit.test.mjs && node scripts/toast.browser.mjs",
     "test:pagination": "node scripts/pagination.browser.mjs",

@@ -75,6 +75,7 @@ try {
           fileName: "Reading-and-writing-assignment-student-response.pdf",
           fileSize: 5000,
         },
+        { id: 32, fileName: "answer.docx", fileSize: 5000 },
       ],
       currentGrade: null,
       updatedAt: "2026-10-18T03:00:00Z",
@@ -125,6 +126,15 @@ try {
             json: { message: "Synthetic detail unavailable" },
           });
         json = detail;
+      } else if (endpoint.endsWith("/files/32/access-url")) {
+        assert.equal(
+          new URL(request.url()).searchParams.get("download"),
+          "true",
+        );
+        json = {
+          url: "https://files.example.invalid/answer.docx",
+          expiresInMinutes: 15,
+        };
       } else if (endpoint.endsWith("/files/31/access-url")) {
         if (failFile)
           return route.fulfill({
@@ -185,7 +195,7 @@ try {
     await dialog.getByRole("button", { name: /Try again|Retry/i }).click();
     await dialog.getByText(detail.textResponse, { exact: true }).waitFor();
     await dialog
-      .getByRole("button", { name: "Open file", exact: true })
+      .getByRole("button", { name: "View file", exact: true })
       .click();
     await dialog
       .getByText("Synthetic file unavailable", { exact: true })
@@ -194,6 +204,28 @@ try {
       await dialog.getByText(detail.textResponse, { exact: true }).isVisible(),
       true,
     );
+    const wordRow = dialog.locator("li").filter({ hasText: "answer.docx" });
+    assert.equal(
+      await wordRow
+        .getByRole("button", { name: "View file", exact: true })
+        .count(),
+      0,
+    );
+    await page.route("https://files.example.invalid/answer.docx", (route) =>
+      route.fulfill({
+        contentType:
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers: {
+          "Content-Disposition": 'attachment; filename="answer.docx"',
+        },
+        body: "owned synthetic Word download",
+      }),
+    );
+    const wordDownload = page.waitForEvent("download");
+    await wordRow
+      .getByRole("button", { name: "Download", exact: true })
+      .click();
+    assert.equal((await wordDownload).suggestedFilename(), "answer.docx");
     const score = dialog.getByRole("spinbutton", {
       name: "Score",
       exact: true,

@@ -33,6 +33,7 @@ public class GetSubmissionFileAccessUrlQueryHandler : IRequestHandler<GetSubmiss
             .Select(item => new
             {
                 item.FileUrl,
+                item.FileName,
                 StudentId = item.Submission.StudentId,
                 MentorId = item.Submission.Assignment.Class.MentorId
             })
@@ -50,6 +51,8 @@ public class GetSubmissionFileAccessUrlQueryHandler : IRequestHandler<GetSubmiss
             throw new ForbiddenAccessException("The file is outside the user's allowed scope.");
         }
 
-        return await _storage.GetPresignedUrlAsync(file.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
+        return request.Download
+            ? await _storage.GetPresignedDownloadUrlAsync(file.FileUrl, file.FileName, TimeSpan.FromMinutes(15), cancellationToken)
+            : await _storage.GetPresignedUrlAsync(file.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
     }
 }

@@ -4,7 +4,9 @@ import type {
   QuestionType,
 } from "@/features/student/placement/types";
 
-export type AiPracticeMode = "roleplay" | "workout";
+export type PracticeCategory = "roleplay" | "workout" | "skill-drill";
+
+export type SkillFocus = "grammar-vocabulary" | "listening-reading";
 
 export interface StudentAiContextSummary {
   effectiveCefrLevel: CefrLevel;
@@ -26,6 +28,7 @@ export interface AiScenarioPreset {
   aiRole: string;
   openingPrompt: string;
   suggestedStarters: string[];
+  focusTags?: string[];
 }
 
 export interface AiTurnFeedback {
@@ -43,6 +46,8 @@ export interface AiConversationTurn {
   audioUrl?: string | null;
   feedback?: AiTurnFeedback | null;
   suggestedReplies?: string[];
+  /** Local optimistic turn while the backend is still transcribing/replying. */
+  isPending?: boolean;
 }
 
 export interface AiPracticeSession {

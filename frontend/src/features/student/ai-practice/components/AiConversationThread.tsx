@@ -1,0 +1,347 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowDown,
+  Bot,
+  ChevronDown,
+  ChevronUp,
+  Headphones,
+  Loader2,
+  RotateCcw,
+  Sparkles,
+  Volume2,
+} from "lucide-react";
+import { cn } from "@/shared/utils/cn";
+import type { AiConversationTurn } from "../types";
+
+interface AiConversationThreadProps {
+  turns: AiConversationTurn[];
+  isAiResponding: boolean;
+  isElementary?: boolean;
+  onRecordAgain?: () => void;
+}
+
+export function AiConversationThread({
+  turns,
+  isAiResponding,
+  isElementary = false,
+  onRecordAgain,
+}: AiConversationThreadProps) {
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const [showScrollBottomPill, setShowScrollBottomPill] = useState(false);
+  const [expandedFeedbackIds, setExpandedFeedbackIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [playingAudioUrl, setPlayingAudioUrl] = useState<string | null>(null);
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Helper to read English using TTS
+  const speakEnglish = (text: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "en-US";
+    utterance.rate = isElementary ? 0.88 : 1.0;
+    window.speechSynthesis.speak(utterance);
+  };
+
+  // Helper to play back student recorded audio
+  const playUserAudio = (audioUrl: string) => {
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause();
+      activeAudioRef.current = null;
+    }
+
+    if (playingAudioUrl === audioUrl) {
+      setPlayingAudioUrl(null);
+      return;
+    }
+
+    const audio = new Audio(audioUrl);
+    activeAudioRef.current = audio;
+    setPlayingAudioUrl(audioUrl);
+
+    audio.onended = () => {
+      setPlayingAudioUrl(null);
+      activeAudioRef.current = null;
+    };
+    audio.onerror = () => {
+      setPlayingAudioUrl(null);
+      activeAudioRef.current = null;
+    };
+    audio.play().catch(() => {
+      setPlayingAudioUrl(null);
+      activeAudioRef.current = null;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      activeAudioRef.current?.pause();
+      activeAudioRef.current = null;
+    };
+  }, []);
+
+  const renderUserAudioButton = (turn: AiConversationTurn) => {
+    if (!turn.audioUrl) return null;
+
+    return (
+      <button
+        type="button"
+        onClick={() => playUserAudio(turn.audioUrl!)}
+        aria-label="Listen to your audio"
+        aria-pressed={playingAudioUrl === turn.audioUrl}
+        title="Listen to your recording"
+        className={cn(
+          "grid h-7 w-7 shrink-0 place-items-center rounded-md border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 cursor-pointer",
+          playingAudioUrl === turn.audioUrl && "bg-white/30 ring-2 ring-white/50",
+        )}
+      >
+        <Headphones size={13} />
+      </button>
+    );
+  };
+
+  // Auto-scroll logic: only scroll if within 120px from bottom
+  const scrollToBottom = (smooth = true) => {
+    bottomRef.current?.scrollIntoView({
+      behavior: smooth ? "smooth" : "instant",
+      block: "end",
+    });
+  };
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+
+    if (distanceFromBottom < 120) {
+      scrollToBottom();
+      setShowScrollBottomPill(false);
+    } else {
+      setShowScrollBottomPill(true);
+    }
+  }, [turns.length, isAiResponding]);
+
+  const handleScroll = () => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (distanceFromBottom < 60) {
+      setShowScrollBottomPill(false);
+    }
+  };
+
+  const toggleFeedbackExpand = (turnId: string) => {
+    setExpandedFeedbackIds((prev) => ({
+      ...prev,
+      [turnId]: !prev[turnId],
+    }));
+  };
+
+  return (
+    <div className="relative flex h-full flex-1 min-h-0 flex-col">
+      {/* Scrollable thread */}
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        aria-live="polite"
+        className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+      >
+        <div className="mx-auto max-w-[760px] space-y-5">
+          {turns.map((turn) => {
+            const isAi = turn.role === "assistant";
+            const isFeedbackExpanded = !!expandedFeedbackIds[turn.id];
+
+            if (isAi) {
+              return (
+                <div key={turn.id} className="flex items-start gap-3">
+                  {/* AI Avatar 32px */}
+                  <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-900 text-white shadow-sm">
+                    <Bot size={18} />
+                  </div>
+
+                  {/* AI Bubble */}
+                  <div className="group relative max-w-[85%] rounded-xl border border-line bg-white p-3.5 sm:p-4 text-ink shadow-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-[15px] leading-relaxed text-brand-950 break-words">
+                        {turn.content}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => speakEnglish(turn.content)}
+                        aria-label="Listen to AI pronunciation"
+                        title="Listen to pronunciation"
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line bg-surface-muted text-brand-800 transition-colors hover:border-brand-600 hover:bg-brand-50 cursor-pointer"
+                      >
+                        <Volume2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            // User Turn
+            const isTranscriptEmpty = !turn.content || !turn.content.trim();
+
+            return (
+              <div
+                key={turn.id}
+                className="flex flex-col items-end space-y-2 ml-auto max-w-[85%]"
+              >
+                {/* User Bubble */}
+                <div className="w-full rounded-xl bg-brand-800 text-white p-3.5 sm:p-4 shadow-sm">
+                  {isTranscriptEmpty && !turn.isPending ? (
+                    <div className="flex items-center justify-between gap-3 text-xs text-white/80 italic">
+                      <span>[Speech could not be recognized]</span>
+                      {onRecordAgain && (
+                        <button
+                          type="button"
+                          onClick={onRecordAgain}
+                          className="inline-flex items-center gap-1 rounded bg-white/20 px-2 py-1 text-[11px] font-bold text-white hover:bg-white/30 cursor-pointer not-italic"
+                        >
+                          <RotateCcw size={12} />
+                          <span>Record again</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-start justify-between gap-3">
+                      {turn.isPending && !turn.content ? (
+                        <p className="inline-flex items-center gap-1.5 text-[13px] italic text-white/75">
+                          <Loader2 size={12} className="animate-spin" />
+                          Recognizing speech...
+                        </p>
+                      ) : (
+                        <p className="text-[15px] leading-relaxed break-words">
+                          {turn.content}
+                        </p>
+                      )}
+                      {renderUserAudioButton(turn)}
+                    </div>
+                  )}
+                </div>
+
+                {/* Instant Feedback Card */}
+                {turn.feedback && (
+                  <div className="w-full rounded-xl border border-brand-100 bg-brand-50/70 p-3 sm:p-3.5 text-xs text-brand-950 space-y-2 shadow-sm">
+                    {/* Row 1: Score */}
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-brand-900">
+                        <Sparkles size={13} className="text-brand-700" />
+                        Improvement Feedback
+                      </span>
+                      <span className="rounded-md border border-brand-100 bg-white px-2 py-0.5 text-[11px] font-extrabold text-brand-800">
+                        Turn score: {turn.feedback.score}
+                      </span>
+                    </div>
+
+                    {/* Row 2: Natural corrected phrasing */}
+                    {turn.feedback.correctedSentence && (
+                      <div className="rounded-lg border border-brand-100 bg-white p-2.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block mb-1">
+                          More natural phrasing:
+                        </span>
+                        <div className="flex items-start justify-between gap-2">
+                          <strong className="text-[13px] leading-snug text-brand-950 font-semibold">
+                            &ldquo;{turn.feedback.correctedSentence}&rdquo;
+                          </strong>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              speakEnglish(turn.feedback!.correctedSentence!)
+                            }
+                            aria-label="Listen to natural phrasing"
+                            title="Listen to phrasing"
+                            className="grid h-6 w-6 shrink-0 place-items-center rounded text-brand-700 hover:bg-brand-50 cursor-pointer"
+                          >
+                            <Volume2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Row 3: Collapsible details */}
+                    {(turn.feedback.grammarNote ||
+                      turn.feedback.pronunciationNote) && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => toggleFeedbackExpand(turn.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:text-brand-900 cursor-pointer"
+                        >
+                          <span>Details</span>
+                          {isFeedbackExpanded ? (
+                            <ChevronUp size={13} />
+                          ) : (
+                            <ChevronDown size={13} />
+                          )}
+                        </button>
+
+                        {isFeedbackExpanded && (
+                          <div className="mt-2 space-y-1.5 border-t border-brand-100 pt-2 text-[12px] leading-relaxed text-ink">
+                            {turn.feedback.grammarNote && (
+                              <p>
+                                <strong className="text-brand-900">
+                                  Grammar:
+                                </strong>{" "}
+                                {turn.feedback.grammarNote}
+                              </p>
+                            )}
+                            {turn.feedback.pronunciationNote && (
+                              <p>
+                                <strong className="text-brand-900">
+                                  Pronunciation:
+                                </strong>{" "}
+                                {turn.feedback.pronunciationNote}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {/* AI Responding Indicator */}
+          {isAiResponding && (
+            <div className="flex items-center gap-2.5 text-xs text-ink-muted py-1">
+              <div className="grid h-7 w-7 place-items-center rounded-lg bg-brand-900 text-white">
+                <Bot size={14} />
+              </div>
+              <div className="flex items-center gap-1.5 font-medium">
+                <span>AI is replying</span>
+                <span className="flex gap-0.5">
+                  <span className="h-1 w-1 rounded-full bg-brand-600 animate-bounce" />
+                  <span className="h-1 w-1 rounded-full bg-brand-600 animate-bounce delay-100" />
+                  <span className="h-1 w-1 rounded-full bg-brand-600 animate-bounce delay-200" />
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div ref={bottomRef} className="h-px" />
+        </div>
+      </div>
+
+      {/* Scroll to bottom button */}
+      {showScrollBottomPill && (
+        <button
+          type="button"
+          onClick={() => scrollToBottom(true)}
+          className="absolute bottom-4 right-6 inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-brand-900 shadow-md transition hover:bg-surface-muted cursor-pointer z-10"
+        >
+          <span>New message</span>
+          <ArrowDown size={13} />
+        </button>
+      )}
+    </div>
+  );
+}

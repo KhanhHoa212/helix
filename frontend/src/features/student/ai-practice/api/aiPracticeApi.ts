@@ -9,7 +9,7 @@ import type {
 
 export interface StartAiPracticeSessionInput {
   scenarioId: string;
-  scenarioTitle: string;
+  scenarioTitle?: string;
   aiRole?: string;
   cefrLevel?: string;
   targetSkillName?: string;
@@ -32,11 +32,16 @@ export const aiPracticeApi = {
 
   sendTurn: async (
     sessionId: number,
-    input: { text?: string; audioBlob?: Blob },
+    input: { text?: string; audioBlob?: Blob; fileName?: string },
   ): Promise<AiConversationTurn[]> => {
     const form = new FormData();
     if (input.text) form.append("Text", input.text);
-    if (input.audioBlob) form.append("Audio", input.audioBlob, "speech.webm");
+    if (input.audioBlob) {
+      const fileName =
+        input.fileName ||
+        (input.audioBlob.type.includes("mp4") ? "speech.m4a" : "speech.webm");
+      form.append("Audio", input.audioBlob, fileName);
+    }
     return (
       await client.post<AiConversationTurn[]>(
         `/student/ai-practice/sessions/${sessionId}/turns`,

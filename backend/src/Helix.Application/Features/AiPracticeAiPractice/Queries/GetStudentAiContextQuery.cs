@@ -63,17 +63,22 @@ public sealed class GetStudentAiContextQueryHandler
             await _context.SaveChangesAsync(cancellationToken);
         }
 
-        // 2. Lấy nhận xét gần nhất của Mentor từ bài nộp đã trả điểm (Returned)
-        var latestFeedback = await _context.Submissions
-            .AsNoTracking()
-            .Where(s => s.StudentId == studentId && s.Status == SubmissionStatus.Returned)
-            .OrderByDescending(s => s.UpdatedAt)
-            .Select(s => s.ExerciseAnswersJson) // Hoặc lấy từ bảng Grades tùy mapping hiện tại
-            .FirstOrDefaultAsync(cancellationToken);
-
         var memoryData = DeserializeSafe<MemoryPayload>(memory.LearningMemoryJson) ?? new MemoryPayload();
         var profileData = DeserializeSafe<CoreProfilePayload>(memory.CoreProfileJson) ?? new CoreProfilePayload();
         var masteryData = DeserializeSafe<SkillMasteryPayload>(memory.SkillMasteryJson) ?? new SkillMasteryPayload();
+
+        // 2. Chỉ truy vấn nhận xét Mentor khi memory chưa có sẵn.
+        // Đây là query DB cuối cùng trong luồng context, nên bỏ được một roundtrip ~100ms.
+        var latestFeedback = memoryData.LastMentorFeedback;
+        if (latestFeedback is null)
+        {
+            latestFeedback = await _context.Submissions
+                .AsNoTracking()
+                .Where(s => s.StudentId == studentId && s.Status == SubmissionStatus.Returned)
+                .OrderByDescending(s => s.UpdatedAt)
+                .Select(s => s.ExerciseAnswersJson) // Hoặc lấy từ bảng Grades tùy mapping hiện tại
+                .FirstOrDefaultAsync(cancellationToken);
+        }
 
         return new StudentAiContextSummaryDto(
             EffectiveCefrLevel: memory.EffectiveCefrLevel,
@@ -87,10 +92,10 @@ public sealed class GetStudentAiContextQueryHandler
             ActiveWeaknesses: memoryData.ActiveWeaknesses.Count > 0
                 ? memoryData.ActiveWeaknesses
                 : [
-                    "Chú ý chia động từ thì quá khứ đơn (Past Simple) khi kể lại sự việc",
-                    "Nghe bắt từ khóa trong các câu giao tiếp hàng ngày"
+                    "Pay attention to past simple verb forms when narrating events",
+                    "Catch key words in daily conversations"
                 ],
-            LastMentorFeedback: memoryData.LastMentorFeedback ?? latestFeedback);
+            LastMentorFeedback: latestFeedback);
     }
 
     private static T? DeserializeSafe<T>(string json) where T : class

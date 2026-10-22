@@ -79,6 +79,7 @@ public sealed class SendAiPracticeTurnCommandHandler
         // 2. Đọc bytes âm thanh (để truyền trực tiếp cho Gemini 2.5 Flash) và upload lên Cloudflare R2
         byte[]? audioBytes = null;
         string? uploadedStorageKey = null;
+        Task<string>? uploadTask = null;
 
         if (request.AudioStream is not null)
         {
@@ -86,9 +87,8 @@ public sealed class SendAiPracticeTurnCommandHandler
             await request.AudioStream.CopyToAsync(memoryStream, cancellationToken);
             audioBytes = memoryStream.ToArray();
 
-            using var uploadStream = new MemoryStream(audioBytes);
-            uploadedStorageKey = await _storage.UploadFileAsync(
-                uploadStream,
+            uploadTask = UploadAudioAsync(
+                audioBytes,
                 request.AudioFileName ?? "speech.webm",
                 request.AudioContentType ?? "audio/webm",
                 cancellationToken);
@@ -109,13 +109,22 @@ public sealed class SendAiPracticeTurnCommandHandler
             ActiveWeaknesses: studentContext.ActiveWeaknesses,
             RecentTurns: recentHistory);
 
-        // 4. Gọi Gemini 2.5 Flash chấm lỗi + sinh câu trả lời tiếp theo
-        var evaluation = await _aiService.EvaluateAndReplyTurnAsync(
+        // 4. Upload R2 và gọi Gemini song song: Gemini thường chậm hơn nhiều,
+        // nên không cần chờ upload xong mới bắt đầu sinh phản hồi.
+        var evaluationTask = _aiService.EvaluateAndReplyTurnAsync(
             promptContext,
             request.Text?.Trim(),
             audioBytes,
             request.AudioContentType ?? "audio/webm",
             cancellationToken);
+
+        if (uploadTask is not null)
+        {
+            await Task.WhenAll(uploadTask, evaluationTask);
+            uploadedStorageKey = await uploadTask;
+        }
+
+        var evaluation = await evaluationTask;
 
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
 
@@ -189,5 +198,19 @@ public sealed class SendAiPracticeTurnCommandHandler
                 null,
                 evaluation.SuggestedReplies)
         ];
+    }
+
+    private async Task<string> UploadAudioAsync(
+        byte[] audioBytes,
+        string fileName,
+        string contentType,
+        CancellationToken cancellationToken)
+    {
+        using var uploadStream = new MemoryStream(audioBytes);
+        return await _storage.UploadFileAsync(
+            uploadStream,
+            fileName,
+            contentType,
+            cancellationToken);
     }
 }

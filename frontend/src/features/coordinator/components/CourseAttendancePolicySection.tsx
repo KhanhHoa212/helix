@@ -1,9 +1,9 @@
 import { useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { ShieldCheck, Pencil } from "lucide-react";
 import {
   Button,
   Field,
-  Section,
   Toast,
   fieldControlClassName,
 } from "@/components/ui";
@@ -32,59 +32,87 @@ export default function CourseAttendancePolicySection({
   );
   const canManage =
     !archived && (user?.role === "Coordinator" || user?.role === "Admin");
+
   return (
-    <Section
-      title="Course attendance limit"
-      description="One shared limit for every class in this course. Mentor attendance summaries use this limit to highlight students who need a reminder."
-    >
-      {editingPolicy && canManage ? (
-        <PolicyEditor
-          policy={editingPolicy}
-          onCancel={() => {
-            setEditingPolicy(null);
-            resource.reload();
-          }}
-          onSaved={(policy) => {
-            resource.setData(policy);
-            setEditingPolicy(null);
-            setSaved(true);
-          }}
-        />
-      ) : resource.loading ? (
-        <SkeletonState />
-      ) : resource.error ? (
-        <ErrorState error={resource.error} onRetry={resource.reload} />
-      ) : resource.data ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-ink">
-            {resource.data.maxAbsences === null
-              ? "No limit configured"
-              : `${resource.data.maxAbsences} absences allowed per student in each class`}
+    <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 transition-all">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+            <ShieldCheck size={14} className="text-slate-500 shrink-0" />
+            <span>Course attendance limit</span>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Applied per student in each class to flag attendance warnings.
           </p>
-          {canManage && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setSaved(false);
-                setEditingPolicy(resource.data);
-              }}
-            >
-              Edit absence limit
-            </Button>
-          )}
         </div>
-      ) : null}
-      {archived && (
-        <p className="mt-2 text-sm text-ink-muted">
-          Restore this course to change its limit.
-        </p>
-      )}
-      {saved && (
-        <Toast tone="success" onClose={() => setSaved(false)}>
-          Attendance limit saved for all classes in this course.
-        </Toast>
-      )}
-    </Section>
+        {canManage && !editingPolicy && resource.data && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="shrink-0 text-xs h-7 px-2.5"
+            onClick={() => {
+              setSaved(false);
+              setEditingPolicy(resource.data);
+            }}
+          >
+            <Pencil size={12} className="mr-1" />
+            {resource.data.maxAbsences === null ? "Set limit" : "Edit limit"}
+          </Button>
+        )}
+      </div>
+
+      <div className="mt-3">
+        {editingPolicy && canManage ? (
+          <PolicyEditor
+            policy={editingPolicy}
+            onCancel={() => {
+              setEditingPolicy(null);
+              resource.reload();
+            }}
+            onSaved={(policy) => {
+              resource.setData(policy);
+              setEditingPolicy(null);
+              setSaved(true);
+            }}
+          />
+        ) : resource.loading ? (
+          <SkeletonState />
+        ) : resource.error ? (
+          <ErrorState error={resource.error} onRetry={resource.reload} />
+        ) : resource.data ? (
+          <div>
+            {resource.data.maxAbsences === null ? (
+              <p className="text-xs italic text-slate-400">
+                No limit configured — students can incur absences without automatic alert thresholds.
+              </p>
+            ) : resource.data.maxAbsences === 0 ? (
+              <p className="text-xs font-semibold text-amber-800">
+                0 absences allowed (Zero tolerance) per student in each class
+              </p>
+            ) : (
+              <p className="text-xs font-medium text-slate-700">
+                <span className="font-bold text-slate-900">{resource.data.maxAbsences}</span>{" "}
+                absences allowed per student in each class
+              </p>
+            )}
+          </div>
+        ) : null}
+
+        {archived && (
+          <p className="mt-2 text-xs text-slate-400">
+            Restore this course to change its attendance limit.
+          </p>
+        )}
+
+        {saved && (
+          <div className="mt-2">
+            <Toast tone="success" onClose={() => setSaved(false)}>
+              Attendance limit saved for all classes in this course.
+            </Toast>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -108,9 +136,10 @@ function PolicyEditor({
   const [conflict, setConflict] = useState(false);
   const valid =
     value === "" || (/^\d+$/.test(value) && Number(value) <= 2_147_483_647);
+
   return (
     <form
-      className="space-y-4"
+      className="space-y-3 pt-1 border-t border-slate-200/60"
       onSubmit={async (event) => {
         event.preventDefault();
         if (!valid || saving.current || conflict) return;
@@ -136,7 +165,7 @@ function PolicyEditor({
         }
       }}
     >
-      <div className="max-w-sm">
+      <div className="max-w-xs">
         <Field
           label="Maximum absences"
           error={!valid ? "Enter a whole number between 0 and 2147483647." : ""}
@@ -151,34 +180,33 @@ function PolicyEditor({
             value={value}
             disabled={busy}
             onChange={(event) => setValue(event.target.value)}
+            placeholder="No limit"
           />
         </Field>
-        <p id={hintId} className="mt-2 text-xs text-ink-muted text-pretty">
-          Blank means no limit. Zero allows no absences.
+        <p id={hintId} className="mt-1 text-[11px] text-slate-500">
+          Leave blank for no limit. Enter 0 for zero tolerance.
         </p>
       </div>
-      <p className="text-sm text-ink-muted">
-        Saving changes the warning threshold for all classes, including
-        historical attendance. It does not mark students absent or remove them
-        from a class.
+      <p className="text-[11px] text-slate-500">
+        Changes warning thresholds for all classes in this course. Does not remove students or mark them absent.
       </p>
       {error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-xs text-red-700">
           {error}
           {conflict &&
             " Your input is kept. Cancel to reload the latest policy before editing again."}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 pt-1">
         <Button
           type="submit"
-          variant="secondary"
-          className="bg-brand-700 text-white hover:bg-brand-800"
+          size="sm"
+          className="bg-brand-700 text-white hover:bg-brand-800 text-xs"
           disabled={busy || !valid || conflict}
         >
           {busy ? "Saving…" : "Save limit"}
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={onCancel}>
+        <Button size="sm" variant="secondary" disabled={busy} onClick={onCancel} className="text-xs">
           Cancel
         </Button>
       </div>

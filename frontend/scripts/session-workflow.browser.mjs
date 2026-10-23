@@ -439,7 +439,15 @@ async function run() {
     );
     state.hideSelectedSession = true;
     await page.reload();
-    await page.getByRole("button", { name: /Selected session/ }).waitFor();
+    // Deep links keep the authoritative session in the detail area, but paging
+    // must not inject an extra selected row outside the server's slot page.
+    await page
+      .locator('#session-slots button[title="Writing lesson"]')
+      .waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: /Selected session/ }).count(),
+      0,
+    );
     assert.equal(
       await page
         .getByRole("heading", { name: "Reading lesson", exact: true })

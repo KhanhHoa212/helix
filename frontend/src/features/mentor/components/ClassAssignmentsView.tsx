@@ -269,7 +269,7 @@ export function ClassAssignmentsView({
   };
 
   return (
-    <div className="flex-1 flex min-w-0 flex-col h-full overflow-y-auto bg-transparent p-4 sm:p-6">
+    <div className="flex min-w-0 flex-col bg-transparent p-4 sm:p-6">
       {/* 1. Header & Actions Bar */}
       <div className="flex min-w-0 flex-col gap-4 pb-4 xl:flex-row xl:items-start xl:justify-between border-b border-line">
         <div className="min-w-0">
@@ -285,9 +285,9 @@ export function ClassAssignmentsView({
                 : "assignments"}
             </span>
           </div>
-          <h1 className="mt-2 text-xl font-semibold text-ink">
+          <h2 className="mt-2 text-xl font-semibold text-ink">
             Class Assignments
-          </h1>
+          </h2>
           <p className="mt-1 text-sm leading-5 text-ink-muted text-pretty">
             Manage assignments, track student submissions, and grade answers for
             this class.
@@ -482,9 +482,9 @@ export function ClassAssignmentsView({
                       )}
                     </div>
 
-                    <h2 className="text-base font-bold text-ink truncate hover:text-brand-700">
+                    <h3 className="text-base font-bold text-ink truncate hover:text-brand-700">
                       {assignment.title}
-                    </h2>
+                    </h3>
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted">
                       <span className="flex items-center gap-1">

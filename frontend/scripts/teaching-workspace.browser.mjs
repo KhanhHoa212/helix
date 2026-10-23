@@ -113,20 +113,36 @@ export async function installWorkspaceFixtures(context, state = {}) {
       return route.fulfill({ json: paged([]) });
     if (pathname === "/api/classes")
       return route.fulfill({
-        json: paged([{ ...classItem, sessionsCount: state.sessions.length }]),
+        json: paged([
+          {
+            ...classItem,
+            sessionsCount: state.sessions.filter(
+              (row) => row.status !== "Cancelled",
+            ).length,
+          },
+        ]),
       });
     if (pathname === "/api/classes/13")
       return route.fulfill({
-        json: { ...classItem, sessionsCount: state.sessions.length },
+        json: {
+          ...classItem,
+          sessionsCount: state.sessions.length,
+          nonCancelledSessionsCount: state.sessions.filter(
+            (row) => row.status !== "Cancelled",
+          ).length,
+        },
       });
     if (pathname === "/api/sessions") {
       const pageNumber = Number(url.searchParams.get("pageNumber") || 1);
       const pageSize = Number(url.searchParams.get("pageSize") || 10);
-      state.sessionRequests.push({ pageNumber, pageSize });
+      const excludeCancelled =
+        url.searchParams.get("excludeCancelled") === "true";
+      state.sessionRequests.push({ pageNumber, pageSize, excludeCancelled });
       const filtered = state.sessions.filter(
         (row) =>
-          !url.searchParams.get("status") ||
-          row.status === url.searchParams.get("status"),
+          (!excludeCancelled || row.status !== "Cancelled") &&
+          (!url.searchParams.get("status") ||
+            row.status === url.searchParams.get("status")),
       );
       return route.fulfill({
         json: {
@@ -225,13 +241,21 @@ async function checkSlotLayout(browser, origin, out) {
     });
     const twentySlots = Array.from({ length: 20 }, (_, index) => ({
       ...sessions[index % 10],
+      status: "Upcoming",
       id: 901 + index,
       sessionDate: new Date(Date.UTC(2026, 9, 25 + index * 7))
         .toISOString()
         .slice(0, 10),
     }));
     const state = await installWorkspaceFixtures(context, {
-      sessions: twentySlots,
+      sessions: [
+        ...twentySlots,
+        ...twentySlots.slice(0, 10).map((row, index) => ({
+          ...row,
+          id: 800 + index,
+          status: "Cancelled",
+        })),
+      ],
     });
     const page = await context.newPage();
     const errors = [];
@@ -331,7 +355,7 @@ async function checkSlotLayout(browser, origin, out) {
     // Class picker must paint above the sidebar, not behind it (the reported overlap).
     await panel
       .getByRole("combobox", { name: "Slot status", exact: true })
-      .selectOption("Cancelled");
+      .selectOption("Upcoming");
     await page.getByText("Selected session", { exact: true }).waitFor();
     assert.equal(
       await panel.locator('button[title^="Slot #"]').count(),
@@ -345,7 +369,7 @@ async function checkSlotLayout(browser, origin, out) {
           .getByRole("button", { name: /Slots/ })
           .innerText()
       ).replace(/\s+/g, ""),
-      `Slots${state.sessions.length}`,
+      `Slots${state.sessions.filter((row) => row.status !== "Cancelled").length}`,
     );
     await panel
       .getByRole("combobox", { name: "Slot status", exact: true })
@@ -387,9 +411,11 @@ async function checkSlotLayout(browser, origin, out) {
     });
     await page.keyboard.press("Escape");
     assert.equal(
-      state.sessionRequests.every((request) => request.pageSize === 10),
+      state.sessionRequests.every(
+        (request) => request.pageSize === 10 && request.excludeCancelled,
+      ),
       true,
-      "Slot paging always requests ten rows",
+      "Slot paging requests ten non-cancelled rows and filters on the server",
     );
     for (const [label, title] of [
       ["Materials", "Class Materials"],
@@ -687,6 +713,44 @@ async function run() {
         .getByRole("button", { name: "Grade", exact: true })
         .waitFor();
       assert.equal(state.writes.length, 1);
+      await page.goto(`${origin}/mentor/classes/13/sessions/907?view=session`);
+      await page
+        .getByText("This session was cancelled", { exact: true })
+        .waitFor();
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Create assignment", exact: true })
+          .count(),
+        0,
+      );
+      await page
+        .getByRole("button", { name: "Back to class schedule", exact: true })
+        .click();
+      await page.waitForURL(`${origin}/mentor/classes/13?view=session`);
+      if (width < 1024)
+        await page
+          .getByRole("button", { name: "Show session slots", exact: true })
+          .click();
+      assert.equal(
+        await page
+          .locator('#slot-status-filter option[value="Cancelled"]')
+          .count(),
+        0,
+      );
+      assert.equal(
+        await page
+          .locator("#session-slots")
+          .getByText("Cancelled", { exact: true })
+          .count(),
+        0,
+      );
+      state.sessions = state.sessions.map((row) => ({
+        ...row,
+        status: "Cancelled",
+      }));
+      await page.goto(`${origin}/mentor/classes/13?view=session`);
+      await page.getByText(/No session slots scheduled yet/).waitFor();
+      assert.equal(await page.locator("#session-slots").count(), 0);
       assert.deepEqual(state.unexpected, []);
       assert.deepEqual(errors, []);
       console.log(

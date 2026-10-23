@@ -47,6 +47,8 @@
     "test:header-navigation": "node scripts/header-navigation.browser.mjs",
     "test:auth-multitab": "node scripts/auth-multitab.browser.mjs",
     "test:class-pages": "node scripts/class-pages-regression.browser.mjs",
+    "test:my-classes-header": "node scripts/my-classes-header.browser.mjs",
+    "test:cancelled-timetable": "node scripts/cancelled-timetable.browser.mjs",
     "test:header-assignment": "node scripts/header-assignment-regression.browser.mjs",
     "test:reuse-assignments": "node scripts/reuse-assignment.browser.mjs",
     "test:grading": "node scripts/grading-directory.browser.mjs && node scripts/grading.browser.mjs",

@@ -135,7 +135,7 @@ export default function TeachingWorkspacePage() {
     error: classesError,
     refetch: refetchClasses,
   } = useQuery({
-    queryKey: ["mentor-classes", user?.id],
+    queryKey: ["mentor-classes", user?.id, "non-cancelled-count"],
     queryFn: () =>
       classesApi.list({
         mentorId: user?.id,
@@ -209,6 +209,7 @@ export default function TeachingWorkspacePage() {
       selectedClassId,
       sessionStatusFilter,
       sessionPage,
+      "non-cancelled",
     ],
     queryFn: () =>
       sessionsApi.list({
@@ -216,6 +217,7 @@ export default function TeachingWorkspacePage() {
         status: sessionStatusFilter,
         pageNumber: sessionPage,
         pageSize: 10,
+        excludeCancelled: true,
       }),
     enabled: !!selectedClassId,
   });
@@ -597,7 +599,11 @@ export default function TeachingWorkspacePage() {
                     label: "Slots",
                     icon: Calendar,
                     count:
-                      currentClass?.sessionsCount ??
+                      (currentClass &&
+                      "nonCancelledSessionsCount" in currentClass &&
+                      typeof currentClass.nonCancelledSessionsCount === "number"
+                        ? currentClass.nonCancelledSessionsCount
+                        : currentClass?.sessionsCount) ??
                       sessionsData?.totalCount ??
                       sessions.length,
                   },
@@ -834,6 +840,23 @@ export default function TeachingWorkspacePage() {
                         }}
                       />
                     </div>
+                  ) : activeSession?.status === "Cancelled" ? (
+                    <div className="p-6">
+                      <EmptyState
+                        title="This session was cancelled"
+                        description="Choose an available slot from the class schedule. Cancelled sessions are kept in the coordinator's history."
+                      />
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          navigate(
+                            `/mentor/classes/${selectedClassId}?view=session`,
+                          )
+                        }
+                      >
+                        Back to class schedule
+                      </Button>
+                    </div>
                   ) : activeSession ? (
                     <div className="flex min-w-0 flex-1 flex-col">
                       {/* Session Top Bar */}
@@ -869,9 +892,7 @@ export default function TeachingWorkspacePage() {
                                   tone={
                                     activeSession.status === "Done"
                                       ? "success"
-                                      : activeSession.status === "Cancelled"
-                                        ? "danger"
-                                        : "warning"
+                                      : "warning"
                                   }
                                   className="text-xs font-medium"
                                 >

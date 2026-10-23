@@ -189,7 +189,6 @@ export function ClassMasterPanel({
           <option value="">All slots</option>
           <option value="Upcoming">Upcoming</option>
           <option value="Done">Completed</option>
-          <option value="Cancelled">Cancelled</option>
         </select>
       </div>
       <div className="space-y-1 px-2 pb-4">

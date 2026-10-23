@@ -16,4 +16,5 @@ public record GetSessionsQuery(
     int PageNumber = 1,
     int PageSize = 20,
     bool NotStartedOnly = false,
-    bool NotEndedOnly = false) : IRequest<PagedResponse<SessionDto>>;
+    bool NotEndedOnly = false,
+    bool ExcludeCancelled = false) : IRequest<PagedResponse<SessionDto>>;

@@ -1,3 +1,4 @@
+import { useInspectorFocusReturn } from "@/features/coordinator/hooks/useInspectorFocusReturn";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -50,37 +51,7 @@ import {
   invalidateAcademicOperations,
 } from "@/features/coordinator/queryKeys";
 import { cn } from "@/shared/utils/cn";
-
-function ProgramStatusBadge({ status }: { status: string }) {
-  let color = "bg-slate-100 text-slate-700 ring-slate-200/70";
-  let dot = "bg-slate-400";
-
-  if (status === "Active") {
-    color = "bg-emerald-50 text-emerald-700 ring-emerald-200/80";
-    dot = "bg-emerald-500";
-  } else if (status === "Completed") {
-    color = "bg-purple-50 text-purple-700 ring-purple-200/80";
-    dot = "bg-purple-500";
-  } else if (status === "Draft") {
-    color = "bg-slate-100 text-slate-600 ring-slate-200/70";
-    dot = "bg-slate-400";
-  } else if (status === "Archived") {
-    color = "bg-rose-50 text-rose-700 ring-rose-200/80";
-    dot = "bg-rose-500";
-  }
-
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset",
-        color,
-      )}
-    >
-      <span className={cn("h-1.5 w-1.5 rounded-full", dot)} />
-      {status}
-    </span>
-  );
-}
+import { ProgramStatusBadge } from "@/features/coordinator/components/ProgramStatusBadge";
 
 const programStatuses = [
   { value: "", label: "All programs" },
@@ -89,6 +60,51 @@ const programStatuses = [
   { value: "Completed", label: "Completed" },
   { value: "Archived", label: "Archived" },
 ];
+
+function ProgramReadinessLabel({
+  program,
+  totalGaps,
+}: {
+  program: Program;
+  totalGaps: number;
+}) {
+  if (program.status === "Completed" || program.status === "Archived") {
+    return <span className="text-slate-500">Delivery closed</span>;
+  }
+  if (program.classesCount === 0) {
+    return (
+      <span className="text-slate-400 italic">
+        {program.status === "Draft" ? "Planning classes" : "No classes yet"}
+      </span>
+    );
+  }
+  if (totalGaps > 0) {
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 font-semibold",
+          program.status === "Draft" ? "text-slate-600" : "text-amber-800",
+        )}
+      >
+        <span>{program.status === "Draft" ? "Preparation: " : ""}</span>
+        <span>
+          {program.classesMissingMentorCount > 0 &&
+          program.classesMissingScheduleCount > 0
+            ? `${totalGaps} setup gaps`
+            : program.classesMissingMentorCount > 0
+              ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
+              : `${program.classesMissingScheduleCount} ${program.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+      <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
+      <span>No mentor/schedule gaps</span>
+    </span>
+  );
+}
 
 export default function ProgramsPage() {
   const queryClient = useQueryClient();
@@ -186,6 +202,10 @@ export default function ProgramsPage() {
   const hasActiveFilters = Boolean(filters.search || filters.status);
 
   const selectedProgramId = validRouteId;
+  const requestFocusReturn = useInspectorFocusReturn(
+    selectedProgramId,
+    "program",
+  );
   const directoryUrl = `${coordinatorRoutes.programs}${location.search}`;
   const dialogOpen =
     editing !== null ||
@@ -289,21 +309,12 @@ export default function ProgramsPage() {
   };
 
   const closeInspector = () => {
+    requestFocusReturn();
     if (location.state?.programDirectoryOrigin === directoryUrl) {
       navigate(-1);
     } else {
       navigate(directoryUrl, { replace: true, state: location.state });
     }
-    requestAnimationFrame(() => {
-      const trigger = document.getElementById(
-        `program-select-${selectedProgramId}`,
-      );
-      if (trigger) trigger.focus();
-      else
-        document
-          .querySelector<HTMLInputElement>('[aria-label="Search programs…"]')
-          ?.focus();
-    });
   };
 
   const applyLifecycleAction = async () => {
@@ -383,7 +394,7 @@ export default function ProgramsPage() {
 
   return (
     <>
-      <div className="grid gap-6">
+      <div className="grid gap-4">
         {/* Page Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 px-2">
           <div>
@@ -415,7 +426,7 @@ export default function ProgramsPage() {
           <div className="overflow-hidden rounded-[20px] border border-slate-200/90 bg-white shadow-[0_4px_20px_rgb(6,43,74,0.03)]">
             {/* Integrated Control Toolbar */}
             <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-100 p-3.5 sm:px-5">
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative flex-1 min-w-[200px] max-w-md">
                 <Search
                   size={15}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
@@ -459,9 +470,6 @@ export default function ProgramsPage() {
                   ? "—"
                   : (resource.data?.totalCount ?? programs.length)}{" "}
                 programs · {filters.status || "All statuses"}
-              </span>
-              <span className="hidden sm:inline text-[11px] text-slate-400 font-normal">
-                Click any row to inspect details
               </span>
             </div>
             {selectedProgramId &&
@@ -607,7 +615,7 @@ export default function ProgramsPage() {
                       key={program.id}
                       onClick={() => selectProgram(program.id)}
                       className={cn(
-                        "group relative cursor-pointer px-4 py-3.5 sm:px-5 transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3",
+                        "group relative cursor-pointer px-4 py-3.5 sm:px-5 transition-all",
                         isSelected ? "bg-[#eff7fd]" : "hover:bg-slate-50/70",
                       )}
                     >
@@ -617,120 +625,254 @@ export default function ProgramsPage() {
                           aria-hidden="true"
                         />
                       )}
-                      {/* Left Block */}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <ProgramStatusBadge status={program.status} />
-                          <button
-                            id={`program-select-${program.id}`}
-                            type="button"
-                            aria-pressed={isSelected}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              selectProgram(program.id);
-                            }}
-                            className={cn(
-                              "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
-                              isSelected ? "text-brand-900" : "text-brand-950",
-                            )}
-                          >
-                            {program.name}
-                          </button>
-                        </div>
+                      {!isInspectorOpen ? (
+                        <>
+                          {/* Desktop xl+: 4 structured columns */}
+                          <div className="hidden xl:grid xl:grid-cols-[minmax(280px,1.8fr)_minmax(170px,1fr)_minmax(220px,1.3fr)_minmax(140px,0.9fr)_auto] xl:items-center xl:gap-4 w-full">
+                            {/* Col 1: Identity */}
+                            <div className="flex items-center gap-2 min-w-0 pr-2">
+                              <ProgramStatusBadge status={program.status} />
+                              <button
+                                id={`program-select-${program.id}`}
+                                type="button"
+                                data-program-id={program.id}
+                                aria-pressed={isSelected}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  selectProgram(program.id);
+                                }}
+                                className={cn(
+                                  "min-w-0 truncate border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  isSelected
+                                    ? "text-brand-900"
+                                    : "text-brand-950",
+                                )}
+                                title={program.name}
+                              >
+                                {program.name}
+                              </button>
+                            </div>
 
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          <span className="font-medium text-slate-600">
-                            {program.coursesCount} courses ·{" "}
-                            {program.classesCount} classes
-                          </span>
-                          <span className="text-slate-300">·</span>
-                          {program.classesCount === 0 ? (
-                            <span className="text-slate-400 italic">
-                              {program.status === "Draft"
-                                ? "Planning classes"
-                                : "No classes yet"}
-                            </span>
-                          ) : program.status === "Completed" ||
-                            program.status === "Archived" ? (
-                            <span className="text-slate-500">
-                              Delivery closed
-                            </span>
-                          ) : totalGaps > 0 ? (
-                            <span
-                              className={cn(
-                                "inline-flex items-center gap-1 font-semibold",
-                                program.status === "Draft"
-                                  ? "text-slate-600"
-                                  : "text-amber-800",
-                              )}
+                            {/* Col 2: Period */}
+                            <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                              <CalendarClock
+                                size={13}
+                                className="text-slate-400 shrink-0"
+                              />
+                              <span
+                                className={cn(
+                                  program.startDate || program.endDate
+                                    ? "text-slate-700 font-medium"
+                                    : "text-slate-400 font-normal",
+                                )}
+                              >
+                                {period}
+                              </span>
+                            </div>
+
+                            {/* Col 3: Scale & Readiness */}
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                              <div className="text-xs font-medium text-slate-600">
+                                {program.coursesCount} courses ·{" "}
+                                {program.classesCount} classes
+                              </div>
+                              <div className="text-xs">
+                                <ProgramReadinessLabel
+                                  program={program}
+                                  totalGaps={totalGaps}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Col 4: Capacity */}
+                            <div className="flex flex-col gap-1 min-w-0">
+                              <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                                {program.activeEnrollmentsCount}{" "}
+                                <span className="text-[11px] font-normal text-slate-400">
+                                  / {program.totalCapacity} seats
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  className="h-full rounded-full bg-sky-500 transition-all"
+                                  style={{ width: `${progressPct}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Col 5: Action Menu */}
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0 flex justify-end"
                             >
-                              <span>
-                                {program.status === "Draft"
-                                  ? "Preparation: "
-                                  : ""}
-                              </span>
-                              <span>
-                                {program.classesMissingMentorCount > 0 &&
-                                program.classesMissingScheduleCount > 0
-                                  ? `${totalGaps} setup gaps`
-                                  : program.classesMissingMentorCount > 0
-                                    ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
-                                    : `${program.classesMissingScheduleCount} ${program.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                              <CheckCircle2
-                                size={12}
-                                className="text-emerald-600"
+                              <ActionMenu
+                                label={`Actions for ${program.name}`}
+                                items={actionMenuItems}
                               />
-                              <span>No mentor/schedule gaps</span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Right Block */}
-                      <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 shrink-0">
-                        <div className="flex items-center gap-3">
-                          <div className="text-left sm:text-right">
-                            <div className="text-[12.5px] font-bold text-brand-950 tabular-nums">
-                              {program.activeEnrollmentsCount}{" "}
-                              <span className="text-[11px] font-normal text-slate-400">
-                                / {program.totalCapacity} seats
-                              </span>
                             </div>
-                            <div className="h-1 w-16 overflow-hidden rounded-full bg-slate-100 sm:ml-auto mt-1">
+                          </div>
+
+                          {/* Mobile/Tablet (< xl): Compact 2-block */}
+                          <div className="xl:hidden w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <ProgramStatusBadge status={program.status} />
+                                <button
+                                  type="button"
+                                  data-program-id={program.id}
+                                  aria-pressed={isSelected}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    selectProgram(program.id);
+                                  }}
+                                  className={cn(
+                                    "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                    isSelected
+                                      ? "text-brand-900"
+                                      : "text-brand-950",
+                                  )}
+                                >
+                                  {program.name}
+                                </button>
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                <span className="font-medium text-slate-600">
+                                  {program.coursesCount} courses ·{" "}
+                                  {program.classesCount} classes
+                                </span>
+                                <span className="text-slate-300">·</span>
+                                <ProgramReadinessLabel
+                                  program={program}
+                                  totalGaps={totalGaps}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                              <div className="flex flex-col sm:items-end gap-1">
+                                <div className="flex items-center gap-1.5 text-[11.5px]">
+                                  <CalendarClock
+                                    size={12}
+                                    className="text-slate-400 shrink-0"
+                                  />
+                                  <span
+                                    className={cn(
+                                      program.startDate || program.endDate
+                                        ? "text-slate-700 font-medium"
+                                        : "text-slate-400 font-normal",
+                                    )}
+                                  >
+                                    {period}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[11.5px] font-semibold text-slate-700 tabular-nums">
+                                    {program.activeEnrollmentsCount}{" "}
+                                    <span className="text-[11px] font-normal text-slate-400">
+                                      / {program.totalCapacity} seats
+                                    </span>
+                                  </span>
+                                  <div className="h-1 w-14 overflow-hidden rounded-full bg-slate-100">
+                                    <div
+                                      className="h-full rounded-full bg-sky-500 transition-all"
+                                      style={{ width: `${progressPct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
                               <div
-                                className="h-full rounded-full bg-sky-500 transition-all"
-                                style={{ width: `${progressPct}%` }}
+                                onClick={(e) => e.stopPropagation()}
+                                className="shrink-0"
+                              >
+                                <ActionMenu
+                                  label={`Actions for ${program.name}`}
+                                  items={actionMenuItems}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        /* When Inspector is open: Always compact 2-block */
+                        <div className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <ProgramStatusBadge status={program.status} />
+                              <button
+                                type="button"
+                                data-program-id={program.id}
+                                aria-pressed={isSelected}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  selectProgram(program.id);
+                                }}
+                                className={cn(
+                                  "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  isSelected
+                                    ? "text-brand-900"
+                                    : "text-brand-950",
+                                )}
+                              >
+                                {program.name}
+                              </button>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                              <span className="font-medium text-slate-600">
+                                {program.coursesCount} courses ·{" "}
+                                {program.classesCount} classes
+                              </span>
+                              <span className="text-slate-300">·</span>
+                              <ProgramReadinessLabel
+                                program={program}
+                                totalGaps={totalGaps}
                               />
                             </div>
                           </div>
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="shrink-0"
-                          >
-                            <ActionMenu
-                              label={`Actions for ${program.name}`}
-                              items={actionMenuItems}
-                            />
+
+                          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                            <div className="flex flex-col sm:items-end gap-1">
+                              <div className="flex items-center gap-1.5 text-[11.5px]">
+                                <CalendarClock
+                                  size={12}
+                                  className="text-slate-400 shrink-0"
+                                />
+                                <span
+                                  className={cn(
+                                    program.startDate || program.endDate
+                                      ? "text-slate-700 font-medium"
+                                      : "text-slate-400 font-normal",
+                                  )}
+                                >
+                                  {period}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11.5px] font-semibold text-slate-700 tabular-nums">
+                                  {program.activeEnrollmentsCount}{" "}
+                                  <span className="text-[11px] font-normal text-slate-400">
+                                    / {program.totalCapacity} seats
+                                  </span>
+                                </span>
+                                <div className="h-1 w-14 overflow-hidden rounded-full bg-slate-100">
+                                  <div
+                                    className="h-full rounded-full bg-sky-500 transition-all"
+                                    style={{ width: `${progressPct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0"
+                            >
+                              <ActionMenu
+                                label={`Actions for ${program.name}`}
+                                items={actionMenuItems}
+                              />
+                            </div>
                           </div>
                         </div>
-
-                        <div className="flex items-center gap-1 text-[11px] text-slate-500">
-                          <CalendarClock size={11} className="text-slate-400" />
-                          <span
-                            className={cn(
-                              program.startDate || program.endDate
-                                ? "text-slate-500 font-medium"
-                                : "italic text-slate-400",
-                            )}
-                          >
-                            {period}
-                          </span>
-                        </div>
-                      </div>
+                      )}
                     </li>
                   );
                 })}

@@ -1,14 +1,16 @@
+import { useInspectorFocusReturn } from "@/features/coordinator/hooks/useInspectorFocusReturn";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
-  BookOpen,
   CheckCircle2,
   Copy,
+  Folder,
   Trash2,
   Pencil,
   Plus,
   RotateCcw,
+  Search,
 } from "lucide-react";
 import {
   useLocation,
@@ -25,14 +27,7 @@ import {
   CoordinatorSelectDropdown,
   type DropdownOption,
 } from "@/features/coordinator/components/CoordinatorSelectDropdown";
-import {
-  Button,
-  EmptyState,
-  Modal,
-  SearchField,
-  StatusBadge,
-  Toast,
-} from "@/components/ui";
+import { Button, EmptyState, Modal, StatusBadge, Toast } from "@/components/ui";
 import StatusFilterTabs from "@/components/common/StatusFilterTabs";
 import { cn } from "@/shared/utils/cn";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -200,6 +195,10 @@ export default function CoursesPage() {
   const courses = pageItems(resource.data);
   const rawSelection = routeParams.courseId ?? searchParams.get("courseId");
   const selectedCourseId = positiveId(rawSelection);
+  const requestFocusReturn = useInspectorFocusReturn(
+    selectedCourseId,
+    "course",
+  );
   useEffect(() => {
     // Remove the deleted cache only once its inspector has unmounted.
     const deletedCourseId = pendingDeletedCourse.current;
@@ -236,20 +235,9 @@ export default function CoursesPage() {
   };
 
   const closeInspector = () => {
+    requestFocusReturn();
     if (location.state?.courseDirectoryOrigin === directoryUrl) navigate(-1);
     else navigate(directoryUrl, { replace: true, state: location.state });
-    requestAnimationFrame(() => {
-      const trigger = document.getElementById(
-        `course-select-${selectedCourseId}`,
-      );
-      if (trigger) trigger.focus();
-      else
-        document
-          .querySelector<HTMLInputElement>(
-            '[aria-label="Search courses by name..."]',
-          )
-          ?.focus();
-    });
   };
 
   useEffect(() => {
@@ -397,7 +385,7 @@ export default function CoursesPage() {
 
   return (
     <>
-      <div className="grid gap-6">
+      <div className="grid gap-4">
         <WorkspaceBackLink />
         {/* Page Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 px-2">
@@ -453,14 +441,27 @@ export default function CoursesPage() {
 
               {/* Filters Bar: Search + Program + Level */}
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="flex-1 min-w-[200px]">
-                  <SearchField
-                    value={filters.search}
-                    onChange={(search) =>
-                      setFilters((c) => ({ ...c, search, pageNumber: 1 }))
-                    }
-                    placeholder="Search courses by name..."
-                  />
+                <div className="flex-1 min-w-[200px] max-w-md">
+                  <div className="relative">
+                    <Search
+                      size={15}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                    />
+                    <input
+                      type="text"
+                      value={filters.search}
+                      onChange={(e) =>
+                        setFilters((c) => ({
+                          ...c,
+                          search: e.target.value,
+                          pageNumber: 1,
+                        }))
+                      }
+                      placeholder="Search courses by name…"
+                      aria-label="Search courses"
+                      className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
+                    />
+                  </div>
                 </div>
 
                 <CoordinatorSelectDropdown<string>
@@ -501,8 +502,8 @@ export default function CoursesPage() {
                       label: p.name,
                     })),
                   ]}
-                  size="md"
-                  className="w-full sm:w-auto min-w-[160px]"
+                  size="lg"
+                  className="w-full sm:w-48 sm:shrink-0 min-w-0"
                 />
 
                 <CoordinatorSelectDropdown<CourseLevel | "">
@@ -516,8 +517,8 @@ export default function CoursesPage() {
                     }))
                   }
                   options={courseLevelOptions}
-                  size="md"
-                  className="w-full sm:w-auto min-w-[130px]"
+                  size="lg"
+                  className="w-full sm:w-36 sm:shrink-0 min-w-0"
                 />
               </div>
             </div>
@@ -690,7 +691,7 @@ export default function CoursesPage() {
                       key={course.id}
                       onClick={() => selectCourse(course.id)}
                       className={cn(
-                        "group relative flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 px-4 sm:px-5 py-3.5 cursor-pointer transition-all duration-150",
+                        "group relative cursor-pointer px-4 py-3.5 sm:px-5 transition-all",
                         isSelected ? "bg-[#eff7fd]" : "hover:bg-slate-50/70",
                       )}
                     >
@@ -700,116 +701,327 @@ export default function CoursesPage() {
                           aria-hidden="true"
                         />
                       )}
-                      {/* Left: Book Icon + Identity + Readiness info */}
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <div
-                          className={cn(
-                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors mt-0.5 sm:mt-0",
-                            isSelected
-                              ? "bg-brand-100/90 text-brand-700"
-                              : "bg-slate-100 text-slate-500 group-hover:bg-slate-200/70 group-hover:text-slate-700",
-                          )}
-                          aria-hidden="true"
-                        >
-                          <BookOpen size={16} />
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              id={`course-select-${course.id}`}
-                              aria-pressed={isSelected}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                selectCourse(course.id);
-                              }}
-                              className={cn(
-                                "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug break-words transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
-                                isSelected
-                                  ? "text-brand-900"
-                                  : "text-brand-950",
+                      {!isInspectorOpen ? (
+                        <>
+                          {/* Desktop xl+: 4 structured columns */}
+                          <div className="hidden xl:grid xl:grid-cols-[minmax(280px,1.8fr)_minmax(180px,1.1fr)_minmax(220px,1.3fr)_minmax(140px,0.9fr)_auto] xl:items-center xl:gap-4 w-full">
+                            {/* Col 1: Course Identity */}
+                            <div className="flex items-center gap-2 min-w-0 pr-2">
+                              {course.status !== "Active" && (
+                                <StatusBadge status={course.status} />
                               )}
+                              <button
+                                id={`course-select-${course.id}`}
+                                type="button"
+                                data-course-id={course.id}
+                                aria-pressed={isSelected}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  selectCourse(course.id);
+                                }}
+                                className={cn(
+                                  "min-w-0 truncate border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  isSelected
+                                    ? "text-brand-900"
+                                    : "text-brand-950",
+                                )}
+                                title={course.name}
+                              >
+                                {course.name}
+                              </button>
+                              <span className="shrink-0 rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                                {course.level}
+                              </span>
+                            </div>
+
+                            {/* Col 2: Program Name */}
+                            <div className="min-w-0">
+                              {course.programName ? (
+                                <div
+                                  className="flex items-center gap-1.5 text-xs text-slate-600 truncate"
+                                  title={course.programName}
+                                >
+                                  <Folder
+                                    size={13}
+                                    className="text-slate-400 shrink-0"
+                                  />
+                                  <span className="font-medium text-slate-700 truncate">
+                                    {course.programName}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-slate-400 italic">
+                                  No program
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Col 3: Classes & Readiness */}
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                              <div className="text-xs font-medium text-slate-600">
+                                {course.classesCount}{" "}
+                                {course.classesCount === 1
+                                  ? "class"
+                                  : "classes"}
+                              </div>
+                              <div className="text-xs">
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1 font-medium",
+                                    readiness.closed || readiness.preparing
+                                      ? "text-slate-500"
+                                      : readiness.hasGaps
+                                        ? "text-amber-800"
+                                        : "text-slate-600",
+                                  )}
+                                >
+                                  {!readiness.closed &&
+                                    !readiness.hasGaps &&
+                                    course.operationalClassesCount > 0 && (
+                                      <CheckCircle2
+                                        size={12}
+                                        className="text-emerald-600 shrink-0"
+                                      />
+                                    )}
+                                  <span className="truncate">
+                                    {readiness.text}
+                                  </span>
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Col 4: Capacity */}
+                            <div className="flex flex-col gap-1 min-w-0">
+                              <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                                {course.activeEnrollmentsCount}{" "}
+                                <span className="text-[11px] font-normal text-slate-400">
+                                  / {course.totalCapacity || "—"} seats
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  className="h-full rounded-full bg-sky-500 transition-all"
+                                  style={{ width: `${progressPct}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Col 5: Action Menu */}
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0 flex justify-end"
                             >
-                              {course.name}
-                            </button>
-                            {course.status !== "Active" && (
-                              <StatusBadge status={course.status} />
-                            )}
-                            <span className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
-                              {course.level}
-                            </span>
+                              <ActionMenu
+                                label={`Actions for ${course.name}`}
+                                items={actionMenuItems}
+                                size="sm"
+                              />
+                            </div>
                           </div>
 
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                            {course.programName && (
-                              <>
-                                <span className="font-medium text-slate-600 truncate max-w-[200px]">
-                                  {course.programName}
+                          {/* Mobile/Tablet (< xl): Compact 2-block */}
+                          <div className="xl:hidden w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  data-course-id={course.id}
+                                  aria-pressed={isSelected}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    selectCourse(course.id);
+                                  }}
+                                  className={cn(
+                                    "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug break-words transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                    isSelected
+                                      ? "text-brand-900"
+                                      : "text-brand-950",
+                                  )}
+                                >
+                                  {course.name}
+                                </button>
+                                {course.status !== "Active" && (
+                                  <StatusBadge status={course.status} />
+                                )}
+                                <span className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                                  {course.level}
+                                </span>
+                              </div>
+
+                              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                {course.programName && (
+                                  <>
+                                    <span
+                                      className="font-medium text-slate-600 truncate max-w-[200px]"
+                                      title={course.programName}
+                                    >
+                                      {course.programName}
+                                    </span>
+                                    <span className="text-slate-300">·</span>
+                                  </>
+                                )}
+                                <span className="font-medium text-slate-600">
+                                  {course.classesCount}{" "}
+                                  {course.classesCount === 1
+                                    ? "class"
+                                    : "classes"}
                                 </span>
                                 <span className="text-slate-300">·</span>
-                              </>
-                            )}
-                            <span className="font-medium text-slate-600">
-                              {course.classesCount}{" "}
-                              {course.classesCount === 1 ? "class" : "classes"}
-                            </span>
-                            <span className="text-slate-300">·</span>
-                            <span
-                              className={cn(
-                                "inline-flex items-center gap-1 font-medium",
-                                readiness.closed || readiness.preparing
-                                  ? "text-slate-500"
-                                  : readiness.hasGaps
-                                    ? "text-amber-800"
-                                    : "text-slate-600",
-                              )}
-                            >
-                              {!readiness.closed &&
-                                !readiness.hasGaps &&
-                                course.operationalClassesCount > 0 && (
-                                  <CheckCircle2
-                                    size={12}
-                                    className="text-emerald-600"
-                                  />
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1 font-medium",
+                                    readiness.closed || readiness.preparing
+                                      ? "text-slate-500"
+                                      : readiness.hasGaps
+                                        ? "text-amber-800"
+                                        : "text-slate-600",
+                                  )}
+                                >
+                                  {!readiness.closed &&
+                                    !readiness.hasGaps &&
+                                    course.operationalClassesCount > 0 && (
+                                      <CheckCircle2
+                                        size={12}
+                                        className="text-emerald-600"
+                                      />
+                                    )}
+                                  {readiness.text}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center justify-between sm:justify-end gap-3">
+                              <div className="text-left sm:text-right">
+                                <div className="text-[12.5px] font-bold text-brand-950 tabular-nums">
+                                  {course.activeEnrollmentsCount}{" "}
+                                  <span className="text-[11px] font-normal text-slate-400">
+                                    / {course.totalCapacity || "—"} seats
+                                  </span>
+                                </div>
+                                {course.totalCapacity > 0 ? (
+                                  <div className="text-[11px] font-medium text-slate-400 tabular-nums">
+                                    {progressPct}% capacity
+                                  </div>
+                                ) : (
+                                  <div className="text-[11px] text-slate-400">
+                                    No capacity
+                                  </div>
                                 )}
-                              {readiness.text}
-                            </span>
+                              </div>
+
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="shrink-0"
+                              >
+                                <ActionMenu
+                                  label={`Actions for ${course.name}`}
+                                  items={actionMenuItems}
+                                  size="sm"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        /* Inspector Open: Always compact 2-block */
+                        <div className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                data-course-id={course.id}
+                                aria-pressed={isSelected}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  selectCourse(course.id);
+                                }}
+                                className={cn(
+                                  "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug break-words transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  isSelected
+                                    ? "text-brand-900"
+                                    : "text-brand-950",
+                                )}
+                              >
+                                {course.name}
+                              </button>
+                              {course.status !== "Active" && (
+                                <StatusBadge status={course.status} />
+                              )}
+                              <span className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                                {course.level}
+                              </span>
+                            </div>
+
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                              {course.programName && (
+                                <>
+                                  <span
+                                    className="font-medium text-slate-600 truncate max-w-[180px]"
+                                    title={course.programName}
+                                  >
+                                    {course.programName}
+                                  </span>
+                                  <span className="text-slate-300">·</span>
+                                </>
+                              )}
+                              <span className="font-medium text-slate-600">
+                                {course.classesCount}{" "}
+                                {course.classesCount === 1
+                                  ? "class"
+                                  : "classes"}
+                              </span>
+                              <span className="text-slate-300">·</span>
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-1 font-medium",
+                                  readiness.closed || readiness.preparing
+                                    ? "text-slate-500"
+                                    : readiness.hasGaps
+                                      ? "text-amber-800"
+                                      : "text-slate-600",
+                                )}
+                              >
+                                {!readiness.closed &&
+                                  !readiness.hasGaps &&
+                                  course.operationalClassesCount > 0 && (
+                                    <CheckCircle2
+                                      size={12}
+                                      className="text-emerald-600"
+                                    />
+                                  )}
+                                {readiness.text}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center justify-between sm:justify-end gap-3">
+                            <div className="text-left sm:text-right">
+                              <div className="text-[12.5px] font-bold text-brand-950 tabular-nums">
+                                {course.activeEnrollmentsCount}{" "}
+                                <span className="text-[11px] font-normal text-slate-400">
+                                  / {course.totalCapacity || "—"}
+                                </span>
+                              </div>
+                              {course.totalCapacity > 0 && (
+                                <div className="text-[11px] font-medium text-slate-400 tabular-nums">
+                                  {progressPct}%
+                                </div>
+                              )}
+                            </div>
+
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0"
+                            >
+                              <ActionMenu
+                                label={`Actions for ${course.name}`}
+                                items={actionMenuItems}
+                                size="sm"
+                              />
+                            </div>
                           </div>
                         </div>
-                      </div>
-
-                      {/* Right: Enrollment Capacity + Action Menu */}
-                      <div className="flex shrink-0 items-center gap-3 sm:justify-end">
-                        <div className="text-left sm:text-right">
-                          <div className="text-[12.5px] font-bold text-brand-950 tabular-nums">
-                            {course.activeEnrollmentsCount}{" "}
-                            <span className="text-[11px] font-normal text-slate-400">
-                              / {course.totalCapacity} seats
-                            </span>
-                          </div>
-                          {course.totalCapacity > 0 ? (
-                            <div className="text-[11px] font-medium text-slate-400 tabular-nums">
-                              {progressPct}% capacity
-                            </div>
-                          ) : (
-                            <div className="text-[11px] text-slate-400">
-                              No capacity
-                            </div>
-                          )}
-                        </div>
-
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="shrink-0"
-                        >
-                          <ActionMenu
-                            label={`Actions for ${course.name}`}
-                            items={actionMenuItems}
-                            size="sm"
-                          />
-                        </div>
-                      </div>
+                      )}
                     </li>
                   );
                 })}

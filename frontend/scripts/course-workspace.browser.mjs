@@ -272,6 +272,38 @@ try {
       "C:/Program Files/Google/Chrome/Application/chrome.exe",
     headless: true,
   });
+  courses.set(90, {
+    ...makeCourse(90, "Description regression"),
+    description: "First line\nSecond line\nThird line\nFourth line",
+  });
+  for (const width of [390, 1280]) {
+    const regression = await open(
+      "/coordinator/courses/90?search=Description",
+      width,
+    );
+    await inspector(regression).waitFor();
+    await inspector(regression)
+      .getByRole("button", { name: "Show more", exact: true })
+      .click();
+    assert.equal(
+      await inspector(regression)
+        .getByRole("button", { name: "Show less", exact: true })
+        .getAttribute("aria-expanded"),
+      "true",
+    );
+    await inspector(regression)
+      .getByRole("button", { name: "Close inspector panel", exact: true })
+      .click();
+    await inspector(regression).waitFor({ state: "hidden" });
+    await regression.waitForFunction(
+      () => document.activeElement?.getAttribute("data-course-id") === "90",
+    );
+    await regression.close();
+  }
+  courses.delete(90);
+  check(
+    "Multiline descriptions expand and closing restores visible row focus on desktop/mobile",
+  );
   const page = await open(
     "/coordinator/courses?programId=1&search=Alpha&status=Active",
   );

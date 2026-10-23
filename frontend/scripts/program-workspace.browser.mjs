@@ -238,6 +238,38 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
   assert.ok(ready, "Vite did not start");
+  programs.set(90, {
+    ...program(90, "Description regression", "Draft"),
+    description: "First line\nSecond line\nThird line\nFourth line",
+  });
+  for (const width of [390, 1280]) {
+    const regression = await open(
+      "/coordinator/programs/90?search=Description",
+      width,
+    );
+    await inspector(regression).waitFor();
+    await inspector(regression)
+      .getByRole("button", { name: "Show more", exact: true })
+      .click();
+    assert.equal(
+      await inspector(regression)
+        .getByRole("button", { name: "Show less", exact: true })
+        .getAttribute("aria-expanded"),
+      "true",
+    );
+    await inspector(regression)
+      .getByRole("button", { name: "Close inspector panel", exact: true })
+      .click();
+    await inspector(regression).waitFor({ state: "hidden" });
+    await regression.waitForFunction(
+      () => document.activeElement?.getAttribute("data-program-id") === "90",
+    );
+    await regression.close();
+  }
+  programs.delete(90);
+  check(
+    "Multiline descriptions expand and closing restores visible row focus on desktop/mobile",
+  );
   const page = await open(
     "/coordinator/programs?status=Draft&search=Draft&pageSize=10",
   );

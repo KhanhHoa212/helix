@@ -42,7 +42,7 @@ public class GeminiPersonalizationServiceTests
                     "content": {
                         "parts": [
                             {
-                                "text": "{\"studentTranscript\":\"Hello teacher\",\"feedback\":{\"score\":85,\"grammarNote\":\"Rất tốt\",\"pronunciationNote\":\"Rõ ràng\",\"correctedSentence\":\"Hello teacher!\"},\"aiReplyText\":\"Hi! How are you today?\",\"suggestedReplies\":[\"I am good\",\"Not bad\"]}"
+                                "text": "{\"studentTranscript\":\"Hello teacher\",\"feedback\":{\"score\":85,\"grammarNote\":\"Good job\",\"pronunciationNote\":\"Clear\",\"correctedSentence\":\"Hello teacher!\"},\"aiReplyText\":\"Hi! How are you today?\",\"suggestedReplies\":[\"I am good\",\"Not bad\"]}"
                             }
                         ]
                     }
@@ -53,7 +53,7 @@ public class GeminiPersonalizationServiceTests
 
         var handler = new TestHttpMessageHandler(req =>
         {
-            Assert.Contains("models/gemini-3.5-flash:generateContent", req.RequestUri!.ToString());
+            Assert.Contains("models/gemini-2.5-flash:generateContent", req.RequestUri!.ToString());
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json")
@@ -63,8 +63,7 @@ public class GeminiPersonalizationServiceTests
         var options = Options.Create(new GeminiOptions
         {
             ApiKey = "test-key",
-            AnalysisModel = "gemini-3.5-flash",
-            ThinkingLevel = "minimal"
+            Model = "gemini-2.5-flash"
         });
 
         var client = new HttpClient(handler);
@@ -101,7 +100,7 @@ public class GeminiPersonalizationServiceTests
                         "content": {
                             "parts": [
                                 {
-                                    "text": "{\"studentTranscript\":\"Hi\",\"feedback\":{\"score\":90,\"grammarNote\":\"Tốt\",\"pronunciationNote\":\"Tốt\",\"correctedSentence\":\"Hi!\"},\"aiReplyText\":\"Hello!\",\"suggestedReplies\":[\"A\",\"B\"]}"
+                                    "text": "{\"studentTranscript\":\"Hi\",\"feedback\":{\"score\":90,\"grammarNote\":\"Good\",\"pronunciationNote\":\"Good\",\"correctedSentence\":\"Hi!\"},\"aiReplyText\":\"Hello!\",\"suggestedReplies\":[\"A\",\"B\"]}"
                                 }
                             ]
                         }
@@ -119,7 +118,7 @@ public class GeminiPersonalizationServiceTests
         var options = Options.Create(new GeminiOptions
         {
             ApiKey = "test-key",
-            AnalysisModel = "gemini-3.5-flash"
+            Model = "gemini-2.5-flash"
         });
 
         var client = new HttpClient(handler);
@@ -133,36 +132,56 @@ public class GeminiPersonalizationServiceTests
     }
 
     [Fact]
-    public async Task EvaluateAndReplyTurnAsync_PrimaryModelPersistentRateLimit_FallsBackToFallbackModel()
+    public async Task EvaluateAndReplyTurnAsync_PersistentRateLimit_ThrowsConflictException()
     {
         var attempts = 0;
         var handler = new TestHttpMessageHandler(req =>
         {
             attempts++;
-            if (req.RequestUri!.ToString().Contains("gemini-3.8-flash"))
+            return new HttpResponseMessage(HttpStatusCode.TooManyRequests)
             {
-                return new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                Content = new StringContent("{\"error\":{\"message\":\"Resource exhausted\"}}", Encoding.UTF8, "application/json")
+            };
+        });
+
+        var options = Options.Create(new GeminiOptions
+        {
+            ApiKey = "test-key",
+            Model = "gemini-2.5-flash"
+        });
+
+        var client = new HttpClient(handler);
+        var service = new GeminiPersonalizationService(client, options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null));
+
+        Assert.Contains("quá tải", ex.Message);
+        Assert.Equal(2, attempts); // 2 attempts (initial + 1 retry)
+    }
+
+    [Fact]
+    public async Task GenerateSkillWorkoutAsync_SuccessfulResponse_ReturnsQuestions()
+    {
+        var jsonResponse = """
+        {
+            "candidates": [
                 {
-                    Content = new StringContent("{\"error\":{\"message\":\"Resource exhausted\"}}", Encoding.UTF8, "application/json")
-                };
-            }
-
-            var jsonResponse = """
-            {
-                "candidates": [
-                    {
-                        "content": {
-                            "parts": [
-                                {
-                                    "text": "{\"studentTranscript\":\"Hi\",\"feedback\":{\"score\":90,\"grammarNote\":\"Tốt\",\"pronunciationNote\":\"Tốt\",\"correctedSentence\":\"Hi!\"},\"aiReplyText\":\"Hello!\",\"suggestedReplies\":[\"A\",\"B\"]}"
-                                }
-                            ]
-                        }
+                    "content": {
+                        "parts": [
+                            {
+                                "text": "[{\"id\":\"q1\",\"skillAreaName\":\"Grammar\",\"type\":\"multiple_choice\",\"prompt\":\"Choose the correct verb\",\"options\":[{\"id\":\"A\",\"content\":\"goes\"},{\"id\":\"B\",\"content\":\"went\"}],\"acceptedAnswers\":[\"B\"],\"explanation\":\"Past tense of go is went.\"}]"
+                            }
+                        ]
                     }
-                ]
-            }
-            """;
+                }
+            ]
+        }
+        """;
 
+        var handler = new TestHttpMessageHandler(req =>
+        {
+            Assert.Contains("models/gemini-2.5-flash:generateContent", req.RequestUri!.ToString());
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json")
@@ -172,20 +191,28 @@ public class GeminiPersonalizationServiceTests
         var options = Options.Create(new GeminiOptions
         {
             ApiKey = "test-key",
-            AnalysisModel = "gemini-3.8-flash",
-            FallbackModel = "gemini-3.5-flash-lite",
-            ThinkingLevel = "minimal"
+            Model = "gemini-2.5-flash"
         });
 
         var client = new HttpClient(handler);
         var service = new GeminiPersonalizationService(client, options, NullLogger<GeminiPersonalizationService>.Instance);
 
-        var result = await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+        var summary = new StudentAiContextSummaryDto(
+            EffectiveCefrLevel: "B1",
+            EffectiveCourseLevel: "Intermediate",
+            LearningGoals: new[] { "Grammar" },
+            DeviceAvailability: new[] { "Laptop" },
+            StrongestSkill: null,
+            WeakestSkill: null,
+            ActiveWeaknesses: new[] { "Past Tense" },
+            LastMentorFeedback: null);
+
+        var result = await service.GenerateSkillWorkoutAsync(summary, "Grammar");
 
         Assert.NotNull(result);
-        Assert.Equal("Hello!", result.AiReplyText);
-        // 2 attempts for primary model (initial + retry) + 1 attempt for fallback model = 3
-        Assert.Equal(3, attempts);
+        Assert.Single(result);
+        Assert.Equal("q1", result[0].Id);
+        Assert.Equal("Grammar", result[0].SkillAreaName);
     }
 
     private sealed class TestHttpMessageHandler : HttpMessageHandler

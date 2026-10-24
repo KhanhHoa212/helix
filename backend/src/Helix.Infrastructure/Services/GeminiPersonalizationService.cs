@@ -107,7 +107,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         };
 
         return await SendGeminiStructuredRequestAsync<GeminiRoleplayEvaluationResult>(
-            _options.AnalysisModel,
             systemPrompt,
             userParts,
             responseSchema,
@@ -171,7 +170,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         };
 
         return await SendGeminiStructuredRequestAsync<List<AiWorkoutQuestionDto>>(
-            _options.FastModel,
             systemPrompt,
             userParts,
             responseSchema,
@@ -187,7 +185,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
     }
 
     private async Task<TResult> SendGeminiStructuredRequestAsync<TResult>(
-        string model,
         string systemInstruction,
         List<object> userParts,
         object responseSchema,
@@ -201,37 +198,8 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         try
         {
             return await ExecuteWithRetryAsync(
-                () => SendGeminiAttemptAsync<TResult>(model, systemInstruction, userParts, responseSchema, cancellationToken),
-                model,
+                () => SendGeminiAttemptAsync<TResult>(systemInstruction, userParts, responseSchema, cancellationToken),
                 cancellationToken);
-        }
-        catch (GeminiTransientException ex) when (!string.IsNullOrWhiteSpace(_options.FallbackModel) &&
-                                                   !string.Equals(model, _options.FallbackModel, StringComparison.OrdinalIgnoreCase))
-        {
-            _logger.LogWarning(
-                "Gemini primary model {Model} temporarily busy ({StatusCode}). Seamlessly switching to fallback model {FallbackModel}...",
-                model,
-                ex.StatusCode,
-                _options.FallbackModel);
-
-            try
-            {
-                return await ExecuteWithRetryAsync(
-                    () => SendGeminiAttemptAsync<TResult>(_options.FallbackModel, systemInstruction, userParts, responseSchema, cancellationToken),
-                    _options.FallbackModel,
-                    cancellationToken);
-            }
-            catch (GeminiTransientException fallbackEx)
-            {
-                _logger.LogError(
-                    fallbackEx,
-                    "Gemini fallback model {FallbackModel} also failed after primary model {Model} failed.",
-                    _options.FallbackModel,
-                    model);
-
-                HandleGeminiFailure(fallbackEx);
-                throw;
-            }
         }
         catch (GeminiTransientException ex)
         {
@@ -242,7 +210,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
 
     private async Task<TResult> ExecuteWithRetryAsync<TResult>(
         Func<Task<TResult>> action,
-        string model,
         CancellationToken cancellationToken,
         int maxRetries = 2)
     {
@@ -257,8 +224,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                                                        ex.StatusCode == HttpStatusCode.TooManyRequests))
             {
                 _logger.LogWarning(
-                    "Gemini model {Model} returned temporary {StatusCode} (Spike in demand). Retrying in {Delay}ms (attempt {Attempt}/{MaxRetries})...",
-                    model,
+                    "Gemini API returned temporary {StatusCode} (Spike in demand). Retrying in {Delay}ms (attempt {Attempt}/{MaxRetries})...",
                     ex.StatusCode,
                     attempt * 1000,
                     attempt,
@@ -287,63 +253,25 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
     }
 
     private async Task<TResult> SendGeminiAttemptAsync<TResult>(
-        string model,
         string systemInstruction,
         List<object> userParts,
         object responseSchema,
         CancellationToken cancellationToken)
     {
+        var model = _options.Model;
         var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={_options.ApiKey}";
-
-        object generationConfig;
-        if (model.Contains("2.5", StringComparison.OrdinalIgnoreCase))
-        {
-            generationConfig = new
-            {
-                temperature = 0.3,
-                responseMimeType = "application/json",
-                responseSchema,
-                thinkingConfig = new { thinkingBudget = _options.ThinkingBudget }
-            };
-        }
-        else if (model.Contains("3.8", StringComparison.OrdinalIgnoreCase))
-        {
-            generationConfig = new
-            {
-                temperature = 0.3,
-                responseMimeType = "application/json",
-                responseSchema,
-                thinkingConfig = new { thinkingLevel = "low" }
-            };
-        }
-        else if (model.Contains("3", StringComparison.OrdinalIgnoreCase))
-        {
-            generationConfig = new
-            {
-                temperature = 0.3,
-                responseMimeType = "application/json",
-                responseSchema,
-                thinkingConfig = new
-                {
-                    thinkingLevel = string.IsNullOrWhiteSpace(_options.ThinkingLevel) ? "minimal" : _options.ThinkingLevel
-                }
-            };
-        }
-        else
-        {
-            generationConfig = new
-            {
-                temperature = 0.3,
-                responseMimeType = "application/json",
-                responseSchema
-            };
-        }
 
         var payload = new
         {
             system_instruction = new { parts = new[] { new { text = systemInstruction } } },
             contents = new[] { new { role = "user", parts = userParts } },
-            generationConfig
+            generationConfig = new
+            {
+                temperature = 0.3,
+                responseMimeType = "application/json",
+                responseSchema,
+                thinkingConfig = new { thinkingBudget = 0 }
+            }
         };
 
         HttpResponseMessage response;
@@ -373,23 +301,11 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
 
                 if (response.StatusCode is HttpStatusCode.TooManyRequests
                     or HttpStatusCode.ServiceUnavailable
-                    or HttpStatusCode.GatewayTimeout
-                    or HttpStatusCode.NotFound)
+                    or HttpStatusCode.GatewayTimeout)
                 {
                     throw new GeminiTransientException(
                         response.StatusCode,
                         $"Gemini error ({response.StatusCode}): {errorBody}");
-                }
-
-                if (response.StatusCode == HttpStatusCode.BadRequest &&
-                    (errorBody.Contains("not available", StringComparison.OrdinalIgnoreCase) ||
-                     errorBody.Contains("not supported", StringComparison.OrdinalIgnoreCase) ||
-                     errorBody.Contains("deprecated", StringComparison.OrdinalIgnoreCase) ||
-                     errorBody.Contains("legacy", StringComparison.OrdinalIgnoreCase)))
-                {
-                    throw new GeminiTransientException(
-                        response.StatusCode,
-                        $"Gemini model {model} not supported: {errorBody}");
                 }
 
                 throw new ConflictException($"Không thể kết nối với dịch vụ AI ({response.StatusCode}). Vui lòng thử lại sau.");

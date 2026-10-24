@@ -50,12 +50,20 @@ public sealed class GetStudentAiContextQueryHandler
 
         if (memory is null)
         {
+            // Seed the effective level from the latest placement result when available.
+            var placement = await _context.AssessmentResults
+                .AsNoTracking()
+                .Where(r => r.StudentId == studentId && r.UsedForMatching)
+                .OrderByDescending(r => r.CreatedAt)
+                .Select(r => new { r.CefrLevel, r.SuggestedLevel })
+                .FirstOrDefaultAsync(cancellationToken);
+
             var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
             memory = new StudentAiMemory
             {
                 StudentId = studentId,
-                EffectiveCefrLevel = "A2",
-                EffectiveCourseLevel = CourseLevel.Elementary,
+                EffectiveCefrLevel = placement?.CefrLevel.ToString() ?? "A1",
+                EffectiveCourseLevel = placement?.SuggestedLevel ?? CourseLevel.Beginner,
                 CreatedAt = now,
                 UpdatedAt = now
             };
@@ -83,18 +91,11 @@ public sealed class GetStudentAiContextQueryHandler
         return new StudentAiContextSummaryDto(
             EffectiveCefrLevel: memory.EffectiveCefrLevel,
             EffectiveCourseLevel: memory.EffectiveCourseLevel.ToString(),
-            LearningGoals: profileData.Goals.Count > 0
-                ? profileData.Goals
-                : ["Confident Everyday Conversation", "Understand English Music & Movies"],
-            DeviceAvailability: profileData.Devices.Count > 0 ? profileData.Devices : ["Laptop"],
+            LearningGoals: profileData.Goals,
+            DeviceAvailability: profileData.Devices,
             StrongestSkill: masteryData.StrongestSkill,
-            WeakestSkill: masteryData.WeakestSkill ?? new SkillHighlightDto(1, "Listening", 48),
-            ActiveWeaknesses: memoryData.ActiveWeaknesses.Count > 0
-                ? memoryData.ActiveWeaknesses
-                : [
-                    "Pay attention to past simple verb forms when narrating events",
-                    "Catch key words in daily conversations"
-                ],
+            WeakestSkill: masteryData.WeakestSkill,
+            ActiveWeaknesses: memoryData.ActiveWeaknesses,
             LastMentorFeedback: latestFeedback);
     }
 

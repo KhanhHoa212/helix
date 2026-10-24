@@ -83,7 +83,7 @@ public class AcademicDeliveryGuardTests
         var mock = Context(target);
         Func<Task> act = operation switch
         {
-            "assign" => async () => { await new AssignMentorToClassCommandHandler(mock.Object, Mock.Of<INotificationRealtimeService>(), _clock).Handle(new(1, 5), default); }
+            "assign" => async () => { await new AssignMentorToClassCommandHandler(mock.Object, Mock.Of<IAppNotificationPublisher>(), _clock).Handle(new(1, 5), default); }
             ,
             "generate" => async () => { await new GenerateSessionsCommandHandler(mock.Object, _clock).Handle(new(1, target.StartDate!.Value, target.EndDate!.Value, [], Slots: [new ClassScheduleSlotDto(DayOfWeek.Tuesday, new(19, 0), new(20, 0))]), default); }
             ,

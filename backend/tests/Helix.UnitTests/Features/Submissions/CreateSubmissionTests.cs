@@ -401,7 +401,24 @@ public class CreateSubmissionTests
         Mock<IFileStorageService> Storage,
         IList<Submission> Submissions)
     {
-        public CreateSubmissionCommandHandler CreateHandler() =>
-            new(Context.Object, CurrentUser.Object, Clock.Object, Storage.Object);
+        public CreateSubmissionCommandHandler CreateHandler(IAppNotificationPublisher? publisher = null) =>
+            new(Context.Object, CurrentUser.Object, Clock.Object, Storage.Object, publisher ?? Mock.Of<IAppNotificationPublisher>());
+    }
+
+    [Fact]
+    public async Task Handle_ValidSubmission_EnqueuesSubmissionReceivedNotificationForMentor()
+    {
+        var fixture = CreateFixture();
+        var publisher = new Mock<IAppNotificationPublisher>();
+        var handler = fixture.CreateHandler(publisher.Object);
+        byte[] bytes = [1, 2, 3];
+
+        var result = await handler.Handle(
+            new CreateSubmissionCommand(1, "My response", [new(new MemoryStream(bytes), "essay.pdf", "application/pdf", bytes.Length)], RequestKey),
+            CancellationToken.None);
+
+        Assert.NotNull(result);
+        publisher.Verify(p => p.Enqueue(2, NotificationType.SubmissionReceived, It.IsAny<string>(), It.IsAny<string>(), "/mentor/grading?assignmentId=1"), Times.Once);
+        publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

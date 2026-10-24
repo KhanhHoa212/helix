@@ -16,6 +16,7 @@ internal sealed class AcademicCoreFixture
     public Mock<INotificationRealtimeService> Realtime { get; } = new();
     public IDateTimeService Clock { get; } = Mock.Of<IDateTimeService>(c =>
         c.UtcNow == new DateTime(2026, 10, 6, 12, 0, 0, DateTimeKind.Utc));
+    public IAppNotificationPublisher Publisher { get; }
     public List<Program> Programs { get; } = [];
     public List<Course> Courses { get; } = [];
     public List<Class> Classes { get; } = [];
@@ -42,6 +43,8 @@ internal sealed class AcademicCoreFixture
         Db.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         Realtime.Setup(r => r.PushNotificationAsync(It.IsAny<long>(), It.IsAny<NotificationDto>(),
             It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        Publisher = new Helix.Application.Common.Notifications.AppNotificationPublisher(
+            Db.Object, Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<Helix.Application.Common.Notifications.AppNotificationPublisher>.Instance, Realtime.Object);
     }
 
     public Program AddProgram(ProgramStatus status = ProgramStatus.Active)

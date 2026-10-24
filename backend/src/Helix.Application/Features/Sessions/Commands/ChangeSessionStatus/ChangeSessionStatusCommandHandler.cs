@@ -16,15 +16,18 @@ public class ChangeSessionStatusCommandHandler : IRequestHandler<ChangeSessionSt
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly IAppNotificationPublisher _publisher;
 
     public ChangeSessionStatusCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
+        _publisher = publisher;
     }
 
     public async Task<SessionDto> Handle(ChangeSessionStatusCommand request, CancellationToken cancellationToken)
@@ -35,6 +38,7 @@ public class ChangeSessionStatusCommandHandler : IRequestHandler<ChangeSessionSt
         SessionDto result = null!;
         await _context.ExecuteClassScheduleAsync(classId, async token =>
             result = await ChangeLockedAsync(request, token), cancellationToken);
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
         return result;
     }
 
@@ -87,6 +91,23 @@ public class ChangeSessionStatusCommandHandler : IRequestHandler<ChangeSessionSt
         }
 
         session.Status = request.Status;
+
+        if (request.Status == SessionStatus.Cancelled)
+        {
+            var studentIds = await _context.Enrollments.AsNoTracking()
+                .Where(e => e.ClassId == session.ClassId && e.Status == EnrollmentStatus.Active && e.StudentId != actor.Id)
+                .Select(e => e.StudentId)
+                .ToListAsync(cancellationToken);
+
+            var title = $"Hủy buổi học - {session.Class.Name}";
+            var content = $"Buổi học ngày {session.SessionDate:dd/MM/yyyy} ({session.StartTime:HH\\:mm} - {session.EndTime:HH\\:mm}) đã bị hủy.";
+
+            _publisher.EnqueueMany(studentIds, NotificationType.SessionCancelled, title, content, "/student/timetable");
+            if (session.MentorId != actor.Id)
+            {
+                _publisher.Enqueue(session.MentorId, NotificationType.SessionCancelled, title, content, "/mentor/timetable");
+            }
+        }
 
         try
         {

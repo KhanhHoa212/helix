@@ -232,7 +232,7 @@ public class SessionScheduleReportCoverageTests
         {
             Helix.UnitTests.Features.Classes.AcademicTestData.Prepare(Db);
             var clock = now.HasValue ? Mock.Of<IDateTimeService>(c => c.UtcNow == now.Value) : Helix.UnitTests.Features.Classes.AcademicTestData.Clock;
-            return new UpdateSessionScheduleCommandHandler(Db.Object, _current.Object, clock).Handle(command, CancellationToken.None);
+            return new UpdateSessionScheduleCommandHandler(Db.Object, _current.Object, clock, Mock.Of<IAppNotificationPublisher>()).Handle(command, CancellationToken.None);
         }
         public void SavedOnce() => Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         public void AddOtherSession(long classId, long mentorId, SessionStatus status = SessionStatus.Upcoming, TimeOnly? start = null)

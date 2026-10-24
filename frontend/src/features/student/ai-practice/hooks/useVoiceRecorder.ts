@@ -79,7 +79,7 @@ export function useVoiceRecorder({
     if (typeof MediaRecorder === "undefined") {
       return { mimeType: "", fileName: "speech.webm" };
     }
-    if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
+    if (MediaRecorder.isTypeSupported("audio/webm; codecs=opus")) {
       return { mimeType: "audio/webm;codecs=opus", fileName: "speech.webm" };
     }
     if (MediaRecorder.isTypeSupported("audio/webm")) {
@@ -189,7 +189,11 @@ export function useVoiceRecorder({
           return;
         }
 
-        const blobType = recorder.mimeType || mimeType || "audio/webm";
+        // MediaRecorder reports "audio/webm;codecs=opus". Keep the codec parameter on
+        // recorderOptions (it selects the encoder) but not on the uploaded Blob's MIME
+        // type: HttpClient rewrites ";" to "; " on the wire, which breaks the SigV4
+        // signature computed by the backend for the R2 PUT request.
+        const blobType = (recorder.mimeType || mimeType || "audio/webm").split(";")[0].trim();
         const audioBlob = new Blob(chunksRef.current, { type: blobType });
         chunksRef.current = [];
         setRecordingSeconds(0);

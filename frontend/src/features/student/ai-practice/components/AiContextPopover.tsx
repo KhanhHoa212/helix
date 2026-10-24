@@ -11,7 +11,7 @@ import {
 import type { StudentAiContextSummary } from "../types";
 
 interface AiContextPopoverProps {
-  context: StudentAiContextSummary;
+  context: StudentAiContextSummary | null;
   isOpen: boolean;
   onClose: () => void;
   anchorRef?: React.RefObject<HTMLButtonElement | null>;
@@ -58,10 +58,10 @@ export function AiContextPopover({
 
   if (!isOpen) return null;
 
-  const displayGoals = context.learningGoals.slice(0, 2);
-  const displayWeaknesses = context.activeWeaknesses.slice(0, 2);
+  const displayGoals = context?.learningGoals.slice(0, 2) ?? [];
+  const displayWeaknesses = context?.activeWeaknesses.slice(0, 2) ?? [];
   const remainingWeaknessesCount =
-    context.activeWeaknesses.length - displayWeaknesses.length;
+    (context?.activeWeaknesses.length ?? 0) - displayWeaknesses.length;
 
   return (
     <div
@@ -89,69 +89,80 @@ export function AiContextPopover({
       </div>
 
       <div className="space-y-3 pt-3 text-xs">
-        {/* Current Level */}
-        <div className="flex items-center justify-between">
-          <span className="text-ink-muted">Level:</span>
-          <span className="rounded-md border border-brand-100 bg-brand-50 px-2 py-0.5 font-bold text-brand-900">
-            {context.effectiveCefrLevel} · {context.effectiveCourseLevel}
-          </span>
-        </div>
-
-        {/* Priority Skill */}
-        {context.weakestSkill && (
-          <div className="rounded-lg border border-brand-100 bg-brand-50/50 p-2.5">
-            <div className="flex items-center gap-1.5 font-bold text-brand-900">
-              <AlertTriangle size={13} className="text-accent-600" />
-              <span>
-                Priority: {context.weakestSkill.name} ({context.weakestSkill.percent}%)
+        {context ? (
+          <>
+            {/* Current Level */}
+            <div className="flex items-center justify-between">
+              <span className="text-ink-muted">Level:</span>
+              <span className="rounded-md border border-brand-100 bg-brand-50 px-2 py-0.5 font-bold text-brand-900">
+                {context.effectiveCefrLevel} · {context.effectiveCourseLevel}
               </span>
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
-              AI adjusts speaking pace and sentence patterns to help you practice this skill.
-            </p>
-          </div>
-        )}
 
-        {/* Learning Goals */}
-        {displayGoals.length > 0 && (
-          <div className="space-y-1">
-            <span className="flex items-center gap-1 font-semibold text-ink-muted text-[11px]">
-              <Compass size={12} className="text-brand-700" />
-              Learning Goals:
-            </span>
-            <div className="flex flex-wrap gap-1">
-              {displayGoals.map((goal, idx) => (
-                <span
-                  key={idx}
-                  className="rounded-md border border-line bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-brand-950"
-                >
-                  {goal}
+            {/* Priority Skill */}
+            {context.weakestSkill && (
+              <div className="rounded-lg border border-brand-100 bg-brand-50/50 p-2.5">
+                <div className="flex items-center gap-1.5 font-bold text-brand-900">
+                  <AlertTriangle size={13} className="text-accent-600" />
+                  <span>
+                    Priority: {context.weakestSkill.name} (
+                    {context.weakestSkill.percent}%)
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
+                  AI adjusts speaking pace and sentence patterns to help you
+                  practice this skill.
+                </p>
+              </div>
+            )}
+
+            {/* Learning Goals */}
+            {displayGoals.length > 0 && (
+              <div className="space-y-1">
+                <span className="flex items-center gap-1 font-semibold text-ink-muted text-[11px]">
+                  <Compass size={12} className="text-brand-700" />
+                  Learning Goals:
                 </span>
-              ))}
-            </div>
-          </div>
-        )}
+                <div className="flex flex-wrap gap-1">
+                  {displayGoals.map((goal, idx) => (
+                    <span
+                      key={idx}
+                      className="rounded-md border border-line bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-brand-950"
+                    >
+                      {goal}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
-        {/* Tracked Weaknesses */}
-        {displayWeaknesses.length > 0 && (
-          <div className="space-y-1 border-t border-line pt-2.5">
-            <span className="flex items-center gap-1 font-semibold text-ink-subtle text-[10px] uppercase tracking-wider">
-              <Sparkles size={11} className="text-accent-600" />
-              Tracked Weaknesses:
-            </span>
-            <ul className="space-y-1 text-[11px] text-ink-muted">
-              {displayWeaknesses.map((item, idx) => (
-                <li key={idx} className="line-clamp-1">
-                  • {item}
-                </li>
-              ))}
-              {remainingWeaknessesCount > 0 && (
-                <li className="text-[10px] text-ink-subtle">
-                  +{remainingWeaknessesCount} more areas to note
-                </li>
-              )}
-            </ul>
-          </div>
+            {/* Tracked Weaknesses */}
+            {displayWeaknesses.length > 0 && (
+              <div className="space-y-1 border-t border-line pt-2.5">
+                <span className="flex items-center gap-1 font-semibold text-ink-subtle text-[10px] uppercase tracking-wider">
+                  <Sparkles size={11} className="text-accent-600" />
+                  Tracked Weaknesses:
+                </span>
+                <ul className="space-y-1 text-[11px] text-ink-muted">
+                  {displayWeaknesses.map((item, idx) => (
+                    <li key={idx} className="line-clamp-1">
+                      • {item}
+                    </li>
+                  ))}
+                  {remainingWeaknessesCount > 0 && (
+                    <li className="text-[10px] text-ink-subtle">
+                      +{remainingWeaknessesCount} more areas to note
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="leading-relaxed text-ink-muted">
+            Personalization is not available yet. Complete your learning profile
+            or a placement test so AI can adapt to your level.
+          </p>
         )}
 
         {/* Link to view Learning Profile */}

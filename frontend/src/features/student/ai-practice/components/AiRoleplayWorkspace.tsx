@@ -14,7 +14,7 @@ import type {
 } from "../types";
 
 interface AiRoleplayWorkspaceProps {
-  context: StudentAiContextSummary;
+  context: StudentAiContextSummary | null;
   session: AiPracticeSession | null;
   selectedScenario: AiScenarioPreset | null;
   turns: AiConversationTurn[];
@@ -22,7 +22,10 @@ interface AiRoleplayWorkspaceProps {
   isSendingTurn: boolean;
   sessionError: string | null;
   onStartSession: (scenario: AiScenarioPreset) => Promise<void>;
-  onSendTurn: (payload: { audioBlob?: Blob; fileName?: string }) => Promise<void>;
+  onSendTurn: (payload: {
+    audioBlob?: Blob;
+    fileName?: string;
+  }) => Promise<void>;
   onResetSession: () => Promise<void>;
   onBackToHub: () => void;
 }
@@ -46,7 +49,8 @@ export function AiRoleplayWorkspace({
   const infoButtonRef = useRef<HTMLButtonElement>(null);
 
   const isElementary =
-    context.effectiveCefrLevel === "A1" || context.effectiveCefrLevel === "A2";
+    context?.effectiveCefrLevel === "A1" ||
+    context?.effectiveCefrLevel === "A2";
 
   // Recorder hook
   const {
@@ -99,7 +103,7 @@ export function AiRoleplayWorkspace({
     return (
       <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
         <AiSpeakingHeader
-          cefrLevel={context.effectiveCefrLevel}
+          cefrLevel={context?.effectiveCefrLevel}
           hasActiveSession={false}
           onBackToHub={onBackToHub}
           onToggleContext={() => setIsContextOpen((v) => !v)}
@@ -132,7 +136,7 @@ export function AiRoleplayWorkspace({
       {/* Speaking Header */}
       <AiSpeakingHeader
         currentScenarioTitle={selectedScenario?.title || session.scenarioTitle}
-        cefrLevel={context.effectiveCefrLevel}
+        cefrLevel={context?.effectiveCefrLevel}
         hasActiveSession={true}
         isSending={isSendingTurn}
         onBackToHub={onBackToHub}
@@ -159,8 +163,8 @@ export function AiRoleplayWorkspace({
               Start a new session?
             </h3>
             <p className="text-xs text-ink-muted leading-relaxed">
-              Starting a new session will reset all speaking turns and suggestions for this topic.
-              Are you sure you want to continue?
+              Starting a new session will reset all speaking turns and
+              suggestions for this topic. Are you sure you want to continue?
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-line">
               <Button
@@ -170,11 +174,7 @@ export function AiRoleplayWorkspace({
               >
                 Cancel
               </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleConfirmReset}
-              >
+              <Button variant="primary" size="sm" onClick={handleConfirmReset}>
                 Restart
               </Button>
             </div>

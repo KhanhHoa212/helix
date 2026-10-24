@@ -3,7 +3,7 @@ import { Button } from "@/components/ui";
 
 interface AiSpeakingHeaderProps {
   currentScenarioTitle?: string;
-  cefrLevel: string;
+  cefrLevel?: string;
   hasActiveSession: boolean;
   isSending?: boolean;
   onBackToHub: () => void;
@@ -70,9 +70,11 @@ export function AiSpeakingHeader({
 
       {/* Right column: CEFR + AI Context Button + New Session Button */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-extrabold text-brand-900 border border-brand-100">
-          {cefrLevel}
-        </span>
+        {cefrLevel && (
+          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-extrabold text-brand-900 border border-brand-100">
+            {cefrLevel}
+          </span>
+        )}
 
         {/* Button to toggle AI Context popover */}
         <button

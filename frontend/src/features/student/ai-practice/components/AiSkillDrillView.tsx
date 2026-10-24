@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CheckCircle2,
   Layers,
@@ -13,34 +13,58 @@ import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import type { SkillArea } from "@/features/student/placement/types";
-import type { AiWorkoutQuestion, StudentAiContextSummary } from "../types";
+import type {
+  AiWorkoutQuestion,
+  SkillFocus,
+  StudentAiContextSummary,
+} from "../types";
 
 interface AiSkillDrillViewProps {
-  context: StudentAiContextSummary;
+  context: StudentAiContextSummary | null;
   skillAreas: SkillArea[];
   isLoadingSkills?: boolean;
+  initialFocus?: SkillFocus | null;
 }
 
 export function AiSkillDrillView({
   context,
   skillAreas,
   isLoadingSkills = false,
+  initialFocus = null,
 }: AiSkillDrillViewProps) {
-  const [userSelectedSkillId, setUserSelectedSkillId] = useState<number | null>(null);
+  const [userSelectedSkillId, setUserSelectedSkillId] = useState<number | null>(
+    null,
+  );
   const [questions, setQuestions] = useState<AiWorkoutQuestion[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
+  const [selectedAnswers, setSelectedAnswers] = useState<
+    Record<string, string>
+  >({});
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
-  // Đặt kỹ năng mặc định ban đầu là kỹ năng yếu nhất của học sinh (nếu có trong danh sách)
+  const visibleSkillAreas = useMemo(() => {
+    if (!initialFocus) return skillAreas;
+
+    const pattern =
+      initialFocus === "grammar-vocabulary" ? /grammar|vocab/i : /listen|read/i;
+    const matches = skillAreas.filter((skill) => pattern.test(skill.name));
+
+    return matches.length > 0 ? matches : skillAreas;
+  }, [initialFocus, skillAreas]);
+
+  // Default initial skill to student's weakest skill (if available in list)
   const fallbackSkillId =
-    skillAreas.find((s) => s.id === context.weakestSkill?.id)?.id ??
-    skillAreas[0]?.id ??
+    visibleSkillAreas.find((s) => s.id === context?.weakestSkill?.id)?.id ??
+    visibleSkillAreas[0]?.id ??
     null;
 
-  const selectedSkillId = userSelectedSkillId ?? fallbackSkillId;
+  const selectedSkillId =
+    userSelectedSkillId !== null &&
+    visibleSkillAreas.some((skill) => skill.id === userSelectedSkillId)
+      ? userSelectedSkillId
+      : fallbackSkillId;
 
-  const activeSkill = skillAreas.find((s) => s.id === selectedSkillId);
+  const activeSkill = visibleSkillAreas.find((s) => s.id === selectedSkillId);
 
   const fetchQuestionsForSkill = async (skillId: number) => {
     setIsGenerating(true);
@@ -53,7 +77,7 @@ export function AiSkillDrillView({
       toast.error(
         getApiErrorMessage(
           err,
-          "Không thể tạo bộ câu hỏi luyện tập cho kỹ năng này. Vui lòng thử lại.",
+          "Could not generate practice questions for this skill. Please try again.",
         ),
       );
     } finally {
@@ -81,17 +105,19 @@ export function AiSkillDrillView({
     <div className="h-full overflow-y-auto bg-canvas p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
         {/* Header & Skill Selector */}
-        <div className="rounded-3xl border border-line bg-white p-5 sm:p-6 shadow-2xs space-y-4">
+        <div className="rounded-xl border border-line bg-white p-5 sm:p-6 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
             <div className="space-y-1">
               <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
                 <Layers size={14} /> SKILL-FOCUSED TRAINING
               </span>
               <h3 className="text-lg font-extrabold text-brand-950">
-                Luyện tập theo từng Kỹ năng cụ thể
+                Skill-Focused Training
               </h3>
               <p className="text-xs text-ink-muted">
-                Chọn một kỹ năng bạn muốn rèn luyện chuyên sâu. AI sẽ tự động sinh bộ 5 câu hỏi sát với trình độ CEFR {context.effectiveCefrLevel} của bạn.
+                {context
+                  ? `Choose a skill you want to practice in depth. AI will automatically generate 5 questions tailored to your CEFR ${context.effectiveCefrLevel} level.`
+                  : "Choose a skill you want to practice in depth. AI will automatically generate 5 questions for that skill."}
               </p>
             </div>
 
@@ -102,7 +128,7 @@ export function AiSkillDrillView({
                 disabled={isGenerating}
                 onClick={() => fetchQuestionsForSkill(selectedSkillId)}
               >
-                {isGenerating ? "Đang tạo..." : "Sinh bộ câu hỏi mới"}
+                {isGenerating ? "Generating..." : "Generate New Set"}
               </Button>
             )}
           </div>
@@ -110,19 +136,19 @@ export function AiSkillDrillView({
           {/* Skill Selector Pills */}
           <div className="space-y-2">
             <span className="text-xs font-bold text-ink">
-              Chọn kỹ năng cần luyện:
+              Select a skill to practice:
             </span>
             <div className="flex flex-wrap gap-2.5">
               {isLoadingSkills ? (
                 <div className="flex items-center gap-2 py-2 text-xs text-ink-muted">
                   <Loader2 size={14} className="animate-spin" />
-                  <span>Đang tải danh sách kỹ năng...</span>
+                  <span>Loading skill areas...</span>
                 </div>
               ) : (
-                skillAreas.map((skill) => {
+                visibleSkillAreas.map((skill) => {
                   const isSelected = skill.id === selectedSkillId;
-                  const isWeakest = skill.id === context.weakestSkill?.id;
-                  const isStrongest = skill.id === context.strongestSkill?.id;
+                  const isWeakest = skill.id === context?.weakestSkill?.id;
+                  const isStrongest = skill.id === context?.strongestSkill?.id;
 
                   return (
                     <button
@@ -131,21 +157,21 @@ export function AiSkillDrillView({
                       disabled={isGenerating}
                       onClick={() => handleSelectSkill(skill.id)}
                       className={cn(
-                        "flex items-center gap-2 rounded-2xl border px-4 py-2 text-xs font-bold transition-all cursor-pointer",
+                        "flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-all cursor-pointer",
                         isSelected
-                          ? "border-indigo-600 bg-indigo-50 text-indigo-950 shadow-xs ring-2 ring-indigo-600/20"
+                          ? "border-indigo-600 bg-indigo-50 text-indigo-950 shadow-sm ring-2 ring-indigo-600/20"
                           : "border-line bg-surface-muted text-ink-muted hover:border-indigo-300 hover:bg-white hover:text-ink",
                       )}
                     >
                       <span>{skill.name}</span>
                       {isWeakest && (
-                        <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-[9px] font-extrabold text-accent-800">
-                          Điểm yếu
+                        <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-[9px] font-extrabold text-accent-700">
+                          Weakness
                         </span>
                       )}
                       {isStrongest && (
                         <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-800">
-                          Thế mạnh
+                          Strength
                         </span>
                       )}
                     </button>
@@ -158,45 +184,51 @@ export function AiSkillDrillView({
 
         {/* Loading card */}
         {isGenerating && questions.length === 0 && (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-line bg-white p-12 text-center shadow-2xs">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-line bg-white p-12 text-center shadow-sm">
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-600/30">
               <Loader2 size={24} className="animate-spin" />
             </div>
             <div className="space-y-1">
               <h4 className="text-sm font-extrabold text-brand-950">
-                HELIX AI đang tạo 5 câu hỏi cho kỹ năng {activeSkill?.name || ""}...
+                HELIX AI is generating 5 questions for {activeSkill?.name || ""}
+                ...
               </h4>
               <p className="text-xs text-ink-muted">
-                Điều chỉnh độ khó phù hợp với cấp độ {context.effectiveCefrLevel} ({context.effectiveCourseLevel}).
+                {context
+                  ? `Calibrating difficulty for level ${context.effectiveCefrLevel} (${context.effectiveCourseLevel}).`
+                  : "Adapting questions to the selected skill."}
               </p>
             </div>
           </div>
         )}
 
         {/* Empty state when haven't started generation */}
-        {!isGenerating && questions.length === 0 && selectedSkillId !== null && (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-line bg-white/70 p-12 text-center">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-700">
-              <Sparkles size={24} />
+        {!isGenerating &&
+          questions.length === 0 &&
+          selectedSkillId !== null && (
+            <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-line bg-white/70 p-12 text-center">
+              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-700">
+                <Sparkles size={24} />
+              </div>
+              <div className="space-y-1">
+                <h4 className="text-sm font-extrabold text-brand-950">
+                  Ready to practice {activeSkill?.name}?
+                </h4>
+                <p className="text-xs text-ink-muted">
+                  Click below to generate a tailored multiple-choice workout for
+                  this skill.
+                </p>
+              </div>
+              <Button
+                variant="primary"
+                icon={RefreshCw}
+                onClick={() => fetchQuestionsForSkill(selectedSkillId)}
+                className="mt-2"
+              >
+                Generate Practice Questions
+              </Button>
             </div>
-            <div className="space-y-1">
-              <h4 className="text-sm font-extrabold text-brand-950">
-                Sẵn sàng rèn luyện kỹ năng {activeSkill?.name}?
-              </h4>
-              <p className="text-xs text-ink-muted">
-                Bấm nút bên dưới để AI tổng hợp bài tập trắc nghiệm riêng biệt cho kỹ năng này.
-              </p>
-            </div>
-            <Button
-              variant="primary"
-              icon={RefreshCw}
-              onClick={() => fetchQuestionsForSkill(selectedSkillId)}
-              className="mt-2"
-            >
-              Bắt đầu tạo câu hỏi
-            </Button>
-          </div>
-        )}
+          )}
 
         {/* Question Cards */}
         {questions.map((q, index) => {
@@ -276,7 +308,7 @@ export function AiSkillDrillView({
                         disabled={!picked}
                         onClick={() => handleCheckAnswer(q.id)}
                       >
-                        Kiểm tra đáp án
+                        Check Answer
                       </Button>
                     </div>
                   ) : (
@@ -292,8 +324,8 @@ export function AiSkillDrillView({
                         <Sparkles size={14} />
                         <span>
                           {isCorrect
-                            ? "Chính xác! Làm rất tốt."
-                            : `Đáp án đúng: ${q.acceptedAnswers.join(", ")}`}
+                            ? "Correct! Well done."
+                            : `Correct answer: ${q.acceptedAnswers.join(", ")}`}
                         </span>
                       </div>
                       <p className="leading-relaxed">{q.explanation}</p>

@@ -9,7 +9,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Materials.Commands.AttachLibraryMaterials;
 
-public class AttachLibraryMaterialsCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+public class AttachLibraryMaterialsCommandHandler(
+    IApplicationDbContext context,
+    ICurrentUserService currentUser,
+    IAppNotificationPublisher publisher)
     : IRequestHandler<AttachLibraryMaterialsCommand, int>
 {
     public async Task<int> Handle(AttachLibraryMaterialsCommand request, CancellationToken cancellationToken)
@@ -68,8 +71,30 @@ public class AttachLibraryMaterialsCommandHandler(IApplicationDbContext context,
                     added++;
                 }
             }
+
+            if (added > 0)
+            {
+                var studentIds = await context.Enrollments.AsNoTracking()
+                    .Where(e => e.ClassId == request.ClassId && e.Status == EnrollmentStatus.Active && e.StudentId != actor.Id)
+                    .Select(e => e.StudentId)
+                    .ToListAsync(token);
+
+                var title = "Tài liệu học tập mới";
+                var content = request.SessionId.HasValue
+                    ? (added == 1 ? "1 tài liệu mới đã được thêm vào buổi học." : $"{added} tài liệu mới đã được thêm vào buổi học.")
+                    : (added == 1 ? "1 tài liệu mới đã được thêm vào lớp học." : $"{added} tài liệu mới đã được thêm vào lớp học.");
+
+                publisher.EnqueueMany(studentIds, NotificationType.MaterialAdded, title, content, "/student/courses");
+            }
+
             await context.SaveChangesAsync(token);
         }, cancellationToken);
+
+        if (added > 0)
+        {
+            await publisher.DispatchQueuedRealtimeAsync(cancellationToken);
+        }
+
         return added;
     }
 }

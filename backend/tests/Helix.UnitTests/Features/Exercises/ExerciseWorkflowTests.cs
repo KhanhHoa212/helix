@@ -1008,6 +1008,6 @@ public class ExerciseWorkflowTests
         public ImportExerciseCommandHandler Import() => new(Context.Object, User.Object, Storage.Object, SourceStorage.Object, Pdf.Object, Word.Object);
         public SaveExerciseCommandHandler Save() => new(Context.Object, User.Object, Storage.Object, Pdf.Object);
         public SaveExerciseResponseCommandHandler Response() => new(Context.Object, User.Object, Clock.Object);
-        public CreateSubmissionCommandHandler Submit() => new(Context.Object, User.Object, Clock.Object, Storage.Object);
+        public CreateSubmissionCommandHandler Submit() => new(Context.Object, User.Object, Clock.Object, Storage.Object, Mock.Of<IAppNotificationPublisher>());
     }
 }

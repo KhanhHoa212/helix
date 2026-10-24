@@ -46,6 +46,7 @@
     "test:header": "node scripts/header-regression.mjs compare",
     "test:header-navigation": "node scripts/header-navigation.browser.mjs",
     "test:auth-multitab": "node scripts/auth-multitab.browser.mjs",
+    "test:login-layout": "node scripts/login-layout.browser.mjs",
     "test:class-pages": "node scripts/class-pages-regression.browser.mjs",
     "test:my-classes-header": "node scripts/my-classes-header.browser.mjs",
     "test:cancelled-timetable": "node scripts/cancelled-timetable.browser.mjs",

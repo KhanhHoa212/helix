@@ -9,7 +9,7 @@ namespace Helix.UnitTests.Features.AcademicCore;
 [Trait("Report", "UT-ACAD-09")]
 public class AssignMentorCoreTests
 {
-    private static AssignMentorToClassCommandHandler Handler(AcademicCoreFixture f) => new(f.Db.Object, f.Realtime.Object, f.Clock);
+    private static AssignMentorToClassCommandHandler Handler(AcademicCoreFixture f) => new(f.Db.Object, f.Publisher, f.Clock);
 
     [Fact]
     public async Task Assign_WithActiveMentor_AssignsAndNotifiesMentor()

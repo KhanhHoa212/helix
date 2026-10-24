@@ -6,5 +6,9 @@ public enum NotificationType
     GradeReturned = 1,
     DeadlineReminder = 2,
     Enrollment = 3,
-    System = 4
+    System = 4,
+    SessionChanged = 5,
+    SessionCancelled = 6,
+    SubmissionReceived = 7,
+    MaterialAdded = 8
 }

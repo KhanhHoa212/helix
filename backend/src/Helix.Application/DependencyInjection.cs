@@ -27,6 +27,7 @@ public static class DependencyInjection
 
         // Per-request audit enrichment bridge (scoped: carries the pending AuditLog row).
         services.AddScoped<IAuditScope, AuditScope>();
+        services.AddScoped<Helix.Application.Contracts.Services.IAppNotificationPublisher, Helix.Application.Common.Notifications.AppNotificationPublisher>();
 
         services.AddAutoMapper(cfg => cfg.AddMaps(assembly));
 

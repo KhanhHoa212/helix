@@ -12,7 +12,7 @@ import { cn } from "@/shared/utils/cn";
 import type { AiWorkoutQuestion, StudentAiContextSummary } from "../types";
 
 interface AiSkillWorkoutViewProps {
-  context: StudentAiContextSummary;
+  context: StudentAiContextSummary | null;
   questions: AiWorkoutQuestion[];
   isGenerating: boolean;
   onRegenerate: () => void;
@@ -24,9 +24,9 @@ export function AiSkillWorkoutView({
   isGenerating,
   onRegenerate,
 }: AiSkillWorkoutViewProps) {
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>(
-    {},
-  );
+  const [selectedAnswers, setSelectedAnswers] = useState<
+    Record<string, string>
+  >({});
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   const handleSelectOption = (questionId: string, optionId: string) => {
@@ -43,19 +43,19 @@ export function AiSkillWorkoutView({
     <div className="h-full overflow-y-auto bg-canvas p-4 sm:p-6">
       <div className="mx-auto max-w-3xl space-y-5">
         {/* Header Card */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-white p-5 shadow-sm">
           <div className="space-y-1">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-brand-700 flex items-center gap-1.5">
               <Target size={13} /> TARGETED SKILL WORKOUT
             </span>
             <h3 className="text-lg font-extrabold text-brand-950">
-              Strengthening:{" "}
-              {context.weakestSkill?.name || "Grammar & Vocabulary"} (
-              {context.effectiveCefrLevel})
+              Strengthening: {context?.weakestSkill?.name || "your skills"}
+              {context ? ` (${context.effectiveCefrLevel})` : ""}
             </h3>
             <p className="text-xs text-ink-muted">
-              Questions are tailored to your placement breakdown and recent
-              assignment mistakes.
+              {context
+                ? "Questions are tailored to your placement breakdown and recent assignment mistakes."
+                : "Five questions to practice your current skills."}
             </p>
           </div>
 
@@ -74,7 +74,7 @@ export function AiSkillWorkoutView({
         </div>
 
         {isGenerating && questions.length === 0 && (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-white p-12 text-center shadow-2xs">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-line bg-white p-12 text-center shadow-sm">
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-900 text-white">
               <Loader2 size={24} className="animate-spin" />
             </div>
@@ -83,7 +83,9 @@ export function AiSkillWorkoutView({
                 AI is crafting your tailored practice questions...
               </h4>
               <p className="text-xs text-ink-muted">
-                Analyzing your CEFR level and common errors to build 5 customized questions.
+                {context
+                  ? "Analyzing your CEFR level and common errors to build 5 customized questions."
+                  : "Building 5 questions for your practice set."}
               </p>
             </div>
           </div>
@@ -96,10 +98,12 @@ export function AiSkillWorkoutView({
             </div>
             <div className="space-y-1">
               <h4 className="text-sm font-extrabold text-brand-950">
-                Ready to strengthen {context.weakestSkill?.name || "your skills"}?
+                Ready to strengthen{" "}
+                {context?.weakestSkill?.name || "your skills"}?
               </h4>
               <p className="text-xs text-ink-muted">
-                Click below to have HELIX AI generate a targeted 5-question workout set.
+                Click below to have HELIX AI generate a targeted 5-question
+                workout set.
               </p>
             </div>
             <Button
@@ -150,7 +154,7 @@ export function AiSkillWorkoutView({
                             !revealed &&
                               (active
                                 ? "border-brand-600 bg-brand-50 font-bold text-brand-950"
-                                : "border-line bg-white text-ink hover:border-brand-300"),
+                                : "border-line bg-white text-ink hover:border-brand-600"),
                             revealed &&
                               isRightOption &&
                               "border-emerald-500 bg-emerald-50 font-bold text-emerald-950",

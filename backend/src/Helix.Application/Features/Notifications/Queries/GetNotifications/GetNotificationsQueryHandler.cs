@@ -38,11 +38,16 @@ public class GetNotificationsQueryHandler : IRequestHandler<GetNotificationsQuer
             var category = request.Category.Trim().ToLowerInvariant();
             query = category switch
             {
-                "classes" => query.Where(n => n.Type == NotificationType.Enrollment),
+                "classes" => query.Where(n =>
+                    n.Type == NotificationType.Enrollment ||
+                    n.Type == NotificationType.SessionChanged ||
+                    n.Type == NotificationType.SessionCancelled ||
+                    n.Type == NotificationType.MaterialAdded),
                 "assignments" => query.Where(n =>
                     n.Type == NotificationType.NewAssignment ||
                     n.Type == NotificationType.GradeReturned ||
-                    n.Type == NotificationType.DeadlineReminder),
+                    n.Type == NotificationType.DeadlineReminder ||
+                    n.Type == NotificationType.SubmissionReceived),
                 "system" => query.Where(n => n.Type == NotificationType.System),
                 _ => query
             };

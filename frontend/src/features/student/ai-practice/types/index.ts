@@ -19,6 +19,14 @@ export interface StudentAiContextSummary {
   lastMentorFeedback?: string | null;
 }
 
+export type AiTopicCategory =
+  | "All"
+  | "Daily Life"
+  | "Travel"
+  | "Workplace"
+  | "Academic"
+  | "Social";
+
 export interface AiScenarioPreset {
   id: string;
   title: string;
@@ -26,9 +34,42 @@ export interface AiScenarioPreset {
   targetSkill: string;
   cefrLevel: CefrLevel;
   aiRole: string;
+  voiceName?: string;
   openingPrompt: string;
   suggestedStarters: string[];
   focusTags?: string[];
+  category?: "Daily Life" | "Travel" | "Workplace" | "Academic" | "Social";
+  estimatedMinutes?: number;
+  description?: string;
+}
+
+export interface StudentAiPracticeSessionSummary {
+  id: number;
+  scenarioId: string;
+  scenarioTitle: string;
+  aiRole: string;
+  cefrLevel: CefrLevel;
+  targetSkillName: string;
+  status: "Active" | "Completed" | "Abandoned";
+  overallScore?: number | null;
+  turnsCount: number;
+  createdAt: string;
+  completedAt?: string | null;
+}
+
+export interface StudentAiPracticeSessionDetail {
+  id: number;
+  scenarioId: string;
+  scenarioTitle: string;
+  aiRole: string;
+  cefrLevel: CefrLevel;
+  targetSkillName: string;
+  status: "Active" | "Completed" | "Abandoned";
+  overallScore?: number | null;
+  createdAt: string;
+  completedAt?: string | null;
+  turns: AiConversationTurn[];
+  summary?: AiSessionSummary | null;
 }
 
 export interface AiTurnFeedback {
@@ -56,8 +97,52 @@ export interface AiPracticeSession {
   scenarioTitle: string;
   cefrLevel: CefrLevel;
   targetSkillName: string;
+  status?: "Active" | "Completed" | "Abandoned";
+  overallScore?: number | null;
+  completedAt?: string | null;
   turns: AiConversationTurn[];
 }
+
+export interface AiRecordedMistakeItem {
+  id: string;
+  sessionId: number;
+  mistakeType: string;
+  originalExcerpt: string;
+  correctedExcerpt: string;
+  explanation: string;
+  grammarRuleTag: string;
+  masteryStatus: "New" | "Reviewing" | "Mastered";
+  practiceCount: number;
+  correctCount: number;
+  consecutiveCorrectCount: number;
+  createdAt: string;
+  lastPracticedAt?: string | null;
+}
+
+export interface AiSessionSummary {
+  sessionId: number;
+  isAbandoned: boolean;
+  overallScore: number;
+  fluencyScore: number;
+  accuracyScore: number;
+  encouragingFeedback: string;
+  newMistakes: AiRecordedMistakeItem[];
+  allUnmasteredMistakes: AiRecordedMistakeItem[];
+}
+
+export interface WorkoutAnswerResultItem {
+  mistakeId: string;
+  isCorrect: boolean;
+}
+
+export interface WorkoutMasteryUpdateSummary {
+  totalSubmitted: number;
+  masteredCount: number;
+  reviewingCount: number;
+  newlyMasteredTags: string[];
+}
+
+export type WorkoutMode = "adaptive_mix" | "direct_errors" | "similar_patterns";
 
 export interface AiWorkoutQuestion {
   id: string;
@@ -67,4 +152,7 @@ export interface AiWorkoutQuestion {
   options: { id: string; content: string }[];
   acceptedAnswers: string[];
   explanation: string;
+  mistakeId?: string | null;
+  grammarRuleTag?: string | null;
+  sourceSessionCreatedAt?: string | null;
 }

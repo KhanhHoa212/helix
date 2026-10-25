@@ -1,10 +1,16 @@
 import client from "@/shared/api/client";
-import type { ApiRequestConfig } from "@/shared/types/api";
+import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
   AiConversationTurn,
   AiPracticeSession,
+  AiSessionSummary,
   AiWorkoutQuestion,
   StudentAiContextSummary,
+  StudentAiPracticeSessionDetail,
+  StudentAiPracticeSessionSummary,
+  WorkoutAnswerResultItem,
+  WorkoutMasteryUpdateSummary,
+  WorkoutMode,
 } from "../types";
 
 export interface StartAiPracticeSessionInput {
@@ -57,5 +63,57 @@ export const aiPracticeApi = {
       await client.post<AiWorkoutQuestion[]>("/student/ai-practice/workout", {
         skillAreaId,
       })
+    ).data,
+
+  completeSession: async (sessionId: number): Promise<AiSessionSummary> =>
+    (
+      await client.post<AiSessionSummary>(
+        `/student/ai-practice/sessions/${sessionId}/complete`,
+      )
+    ).data,
+
+  generateMistakeWorkout: async (options?: {
+    mode?: WorkoutMode;
+    fromSessionId?: number;
+  }): Promise<AiWorkoutQuestion[]> =>
+    (
+      await client.post<AiWorkoutQuestion[]>(
+        "/student/ai-practice/workout/mistakes",
+        {
+          mode: options?.mode ?? "adaptive_mix",
+          fromSessionId: options?.fromSessionId,
+        },
+      )
+    ).data,
+
+  submitWorkoutResults: async (
+    results: WorkoutAnswerResultItem[],
+  ): Promise<WorkoutMasteryUpdateSummary> =>
+    (
+      await client.post<WorkoutMasteryUpdateSummary>(
+        "/student/ai-practice/workout/submit-results",
+        { results },
+      )
+    ).data,
+
+  getSessions: async (params?: {
+    pageNumber?: number;
+    pageSize?: number;
+    status?: string;
+  }): Promise<PagedResponse<StudentAiPracticeSessionSummary>> =>
+    (
+      await client.get<PagedResponse<StudentAiPracticeSessionSummary>>(
+        "/student/ai-practice/sessions",
+        { params },
+      )
+    ).data,
+
+  getSessionDetail: async (
+    sessionId: number,
+  ): Promise<StudentAiPracticeSessionDetail> =>
+    (
+      await client.get<StudentAiPracticeSessionDetail>(
+        `/student/ai-practice/sessions/${sessionId}`,
+      )
     ).data,
 };

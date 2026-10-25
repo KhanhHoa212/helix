@@ -17,6 +17,9 @@ interface AiConversationThreadProps {
   turns: AiConversationTurn[];
   isAiResponding: boolean;
   isElementary?: boolean;
+  isAiSpeaking?: boolean;
+  speakingText?: string | null;
+  onSpeak?: (text: string) => void;
   onRecordAgain?: () => void;
 }
 
@@ -24,6 +27,9 @@ export function AiConversationThread({
   turns,
   isAiResponding,
   isElementary = false,
+  isAiSpeaking = false,
+  speakingText = null,
+  onSpeak,
   onRecordAgain,
 }: AiConversationThreadProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -170,15 +176,34 @@ export function AiConversationThread({
                       <p className="text-[15px] leading-relaxed text-brand-950 break-words">
                         {turn.content}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => speakEnglish(turn.content)}
-                        aria-label="Listen to AI pronunciation"
-                        title="Listen to pronunciation"
-                        className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line bg-surface-muted text-brand-800 transition-colors hover:border-brand-600 hover:bg-brand-50 cursor-pointer"
-                      >
-                        <Volume2 size={14} />
-                      </button>
+                      {(() => {
+                        const isThisSpeaking =
+                          isAiSpeaking && speakingText === turn.content;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSpeak
+                                ? onSpeak(turn.content)
+                                : speakEnglish(turn.content)
+                            }
+                            aria-label="Listen to AI pronunciation"
+                            title={
+                              isThisSpeaking
+                                ? "Playing AI voice"
+                                : "Listen to pronunciation"
+                            }
+                            className={cn(
+                              "grid h-7 w-7 shrink-0 place-items-center rounded-md border transition-all cursor-pointer",
+                              isThisSpeaking
+                                ? "border-brand-500 bg-brand-100 text-brand-900 ring-2 ring-brand-500/30 animate-pulse"
+                                : "border-line bg-surface-muted text-brand-800 hover:border-brand-600 hover:bg-brand-50",
+                            )}
+                          >
+                            <Volume2 size={14} />
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>

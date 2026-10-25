@@ -1,5 +1,14 @@
 import { useEffect, useRef } from "react";
-import { AlertCircle, Loader2, Mic, RotateCcw, Square, X } from "lucide-react";
+import {
+  AlertCircle,
+  Loader2,
+  Mic,
+  RotateCcw,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import type { RecorderStatus } from "../hooks/useVoiceRecorder";
 import { AiHintPopover } from "./AiHintPopover";
@@ -13,6 +22,10 @@ interface AiVoiceDockProps {
   isAiResponding: boolean;
   lastTurn?: AiConversationTurn | null;
   isElementary?: boolean;
+  autoSpeechEnabled?: boolean;
+  isAiSpeaking?: boolean;
+  onToggleAutoSpeech?: () => void;
+  onStopSpeech?: () => void;
   onStartRecord: () => void;
   onStopRecord: () => void;
   onCancelRecord: () => void;
@@ -34,6 +47,10 @@ export function AiVoiceDock({
   isAiResponding,
   lastTurn,
   isElementary = false,
+  autoSpeechEnabled = true,
+  isAiSpeaking = false,
+  onToggleAutoSpeech,
+  onStopSpeech,
   onStartRecord,
   onStopRecord,
   onCancelRecord,
@@ -116,9 +133,9 @@ export function AiVoiceDock({
 
         {/* Main controls row: Cancel on left, Mic in center, Hint on right */}
         <div className="relative flex w-full items-center justify-center">
-          {/* Cancel recording button */}
+          {/* Left action button: Cancel when recording, or Auto-speech toggle */}
           <div className="absolute left-4">
-            {isRecording && (
+            {isRecording ? (
               <button
                 type="button"
                 onClick={onCancelRecord}
@@ -128,7 +145,43 @@ export function AiVoiceDock({
               >
                 <X size={18} />
               </button>
-            )}
+            ) : onToggleAutoSpeech ? (
+              <button
+                type="button"
+                onClick={isAiSpeaking ? onStopSpeech : onToggleAutoSpeech}
+                aria-label={
+                  isAiSpeaking
+                    ? "Stop speaking"
+                    : autoSpeechEnabled
+                      ? "Mute AI auto-speech"
+                      : "Enable AI auto-speech"
+                }
+                title={
+                  isAiSpeaking
+                    ? "Stop speaking"
+                    : autoSpeechEnabled
+                      ? "AI Voice: Auto-playing (Click to mute)"
+                      : "AI Voice: Muted (Click to auto-play)"
+                }
+                className={cn(
+                  "grid h-10 w-10 place-items-center rounded-xl border transition-all cursor-pointer",
+                  isAiSpeaking
+                    ? "border-brand-500 bg-brand-50 text-brand-900 ring-2 ring-brand-500/30 animate-pulse"
+                    : autoSpeechEnabled
+                      ? "border-line bg-white text-brand-800 hover:border-brand-500 hover:bg-brand-50"
+                      : "border-line bg-surface-muted text-ink-muted hover:border-line hover:bg-white hover:text-ink",
+                )}
+              >
+                {autoSpeechEnabled ? (
+                  <Volume2
+                    size={18}
+                    className={isAiSpeaking ? "text-brand-700" : ""}
+                  />
+                ) : (
+                  <VolumeX size={18} />
+                )}
+              </button>
+            ) : null}
           </div>
 
           {/* Central mic unit */}

@@ -1,14 +1,19 @@
-import { ArrowLeft, Info, RotateCcw } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Info, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui";
 
 interface AiSpeakingHeaderProps {
   currentScenarioTitle?: string;
   cefrLevel?: string;
+  voiceName?: string;
   hasActiveSession: boolean;
+  hasUserTurns?: boolean;
   isSending?: boolean;
+  isCompleting?: boolean;
   onBackToHub: () => void;
+  onExitToSpeakingHub?: () => void;
   onChangeTopic?: () => void;
   onResetSession?: () => void;
+  onCompleteSession?: () => void;
   onToggleContext: () => void;
   isContextOpen: boolean;
   infoButtonRef?: React.RefObject<HTMLButtonElement | null>;
@@ -17,11 +22,16 @@ interface AiSpeakingHeaderProps {
 export function AiSpeakingHeader({
   currentScenarioTitle,
   cefrLevel,
+  voiceName,
   hasActiveSession,
+  hasUserTurns = false,
   isSending = false,
+  isCompleting = false,
   onBackToHub,
+  onExitToSpeakingHub,
   onChangeTopic,
   onResetSession,
+  onCompleteSession,
   onToggleContext,
   isContextOpen,
   infoButtonRef,
@@ -30,15 +40,28 @@ export function AiSpeakingHeader({
     <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-3 sm:px-5 shadow-sm z-20">
       {/* Left column: Back button */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={ArrowLeft}
-          onClick={onBackToHub}
-          className="font-bold text-ink hover:text-brand-900 cursor-pointer"
-        >
-          <span className="max-sm:hidden">AI Practice</span>
-        </Button>
+        {hasActiveSession ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ArrowLeft}
+            onClick={onExitToSpeakingHub ?? onBackToHub}
+            title="Return to Speaking Hub"
+            className="font-bold text-ink hover:text-brand-900 cursor-pointer shrink-0"
+          >
+            <span>Speaking Hub</span>
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ArrowLeft}
+            onClick={onBackToHub}
+            className="font-bold text-ink hover:text-brand-900 cursor-pointer"
+          >
+            <span className="max-sm:hidden">AI Practice</span>
+          </Button>
+        )}
 
         {/* Middle column: Topic title + Change topic (when in session) */}
         {hasActiveSession && currentScenarioTitle && (
@@ -68,8 +91,23 @@ export function AiSpeakingHeader({
         )}
       </div>
 
-      {/* Right column: CEFR + AI Context Button + New Session Button */}
+      {/* Right column: Voice Persona + CEFR + AI Context Button + New Session Button */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {hasActiveSession && voiceName && (
+          <span
+            className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[10px] font-bold text-ink-muted border border-line max-md:hidden"
+            title={`Speaking Voice: ${voiceName}`}
+          >
+            Voice:{" "}
+            {voiceName.replace(/en-(US|GB|AU)-/, "").replace("Neural", "")} (
+            {voiceName.includes("GB")
+              ? "UK"
+              : voiceName.includes("AU")
+                ? "AU"
+                : "US"}
+            )
+          </span>
+        )}
         {cefrLevel && (
           <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-extrabold text-brand-900 border border-brand-100">
             {cefrLevel}
@@ -96,11 +134,43 @@ export function AiSpeakingHeader({
             variant="ghost"
             icon={RotateCcw}
             onClick={onResetSession}
-            disabled={isSending}
+            disabled={isSending || isCompleting}
             title="Start new session"
             className="text-ink-muted hover:text-brand-900 cursor-pointer"
           >
             <span className="max-md:hidden">New Session</span>
+          </Button>
+        )}
+
+        {/* Button to End and Review conversation */}
+        {hasActiveSession && onCompleteSession && (
+          <Button
+            size="sm"
+            variant={hasUserTurns ? "primary" : "outline"}
+            icon={isCompleting ? Loader2 : CheckCircle2}
+            onClick={onCompleteSession}
+            disabled={isSending || isCompleting}
+            title={
+              hasUserTurns
+                ? "End conversation and review coaching feedback"
+                : "End session"
+            }
+            className={
+              hasUserTurns
+                ? "bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-xs cursor-pointer"
+                : "border-line text-ink-muted hover:text-ink cursor-pointer"
+            }
+          >
+            {isCompleting ? (
+              <span>Analyzing...</span>
+            ) : hasUserTurns ? (
+              <>
+                <span className="sm:hidden">End</span>
+                <span className="max-sm:hidden">End &amp; Review</span>
+              </>
+            ) : (
+              <span>End</span>
+            )}
           </Button>
         )}
       </div>

@@ -46,7 +46,7 @@ const createUserSchema = z.object({
     .max(150, 'Email cannot exceed 150 characters.'),
   password: z.string().optional(),
   role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
-    errorMap: () => ({ message: 'Invalid role selected.' }),
+    message: 'Invalid role selected.',
   }),
   phone: phoneSchema,
 })

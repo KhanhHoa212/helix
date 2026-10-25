@@ -523,7 +523,15 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const resource = useApiResource(
     (signal: AbortSignal) =>
       sessionsApi.listAll(
-        { classId, courseId, programId, mentorId, fromDate, toDate },
+        {
+          classId,
+          courseId,
+          programId,
+          mentorId,
+          fromDate,
+          toDate,
+          excludeCancelled: true,
+        },
         { signal },
       ),
     [classId, courseId, programId, mentorId, fromDate, toDate],
@@ -531,6 +539,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       queryKey: [
         "sessions",
         "timetable",
+        "non-cancelled",
         role,
         classId,
         courseId,

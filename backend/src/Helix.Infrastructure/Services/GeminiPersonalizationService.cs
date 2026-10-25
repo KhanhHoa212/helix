@@ -53,6 +53,12 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                - Provide a natural 'correctedSentence' in English at {context.CefrLevel} level.
             3. Reply naturally in character ('aiReplyText') in English using {context.CefrLevel} vocabulary (1-2 short sentences, ending with an easy follow-up question).
             4. Provide 2 'suggestedReplies' in English that the student can use for their next turn.
+            5. OFF-TOPIC HANDLING (Gentle In-Character Steering):
+               - If the student's response is off-topic, random, or unrelated to scenario "{context.ScenarioTitle}":
+                 * DO NOT reject or break character.
+                 * Still evaluate their grammar and pronunciation constructively.
+                 * In 'aiReplyText', acknowledge what they said with warmth or humor IN CHARACTER, then smoothly steer the conversation back to the scenario with a direct on-topic question (e.g., "Haha, that sounds interesting! But back to our cafe order, would you prefer coffee or tea?").
+                 * In 'suggestedReplies', provide 2 on-topic phrases to guide the student back on track.
             """;
 
         var userParts = new List<object>();
@@ -145,6 +151,169 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                 properties = new
                 {
                     id = new { type = "STRING" },
+                    skillAreaName = new { type = "STRING" },
+                    type = new { type = "STRING" },
+                    prompt = new { type = "STRING" },
+                    options = new
+                    {
+                        type = "ARRAY",
+                        items = new
+                        {
+                            type = "OBJECT",
+                            properties = new
+                            {
+                                id = new { type = "STRING" },
+                                content = new { type = "STRING" }
+                            },
+                            required = new[] { "id", "content" }
+                        }
+                    },
+                    acceptedAnswers = new { type = "ARRAY", items = new { type = "STRING" } },
+                    explanation = new { type = "STRING" }
+                },
+                required = new[] { "id", "skillAreaName", "type", "prompt", "options", "acceptedAnswers", "explanation" }
+            }
+        };
+
+        return await SendGeminiStructuredRequestAsync<List<AiWorkoutQuestionDto>>(
+            systemPrompt,
+            userParts,
+            responseSchema,
+            cancellationToken);
+    }
+
+    public async Task<GeminiSessionSummaryResult> AnalyzeSessionSummaryAsync(
+        AiRoleplayPromptContext context,
+        IReadOnlyList<(string Role, string Content, AiTurnFeedbackDto? Feedback)> allTurns,
+        CancellationToken cancellationToken = default)
+    {
+        var transcriptLines = allTurns.Select(t =>
+        {
+            var prefix = t.Role == "user" ? "Student" : "AI Partner";
+            var feedbackNote = t.Feedback is not null
+                ? $" [Score: {t.Feedback.Score}, Note: {t.Feedback.GrammarNote ?? t.Feedback.PronunciationNote ?? ""}]"
+                : "";
+            return $"{prefix}: {t.Content}{feedbackNote}";
+        });
+
+        var systemPrompt = $"""
+            You are an empathetic, encouraging English speech coach for Hope School students (HELIX platform).
+            Analyze this completed roleplay conversation:
+            - Scenario: {context.ScenarioTitle} (AI Role: {context.AiRole})
+            - Student Target Level: {context.CefrLevel}
+            - Student Goals: {string.Join(", ", context.LearningGoals)}
+
+            Your task:
+            1. Evaluate the student's conversation performance on a 0-100 scale:
+               - overallScore (0-100)
+               - fluencyScore (0-100): conversational flow, willingness to speak
+               - accuracyScore (0-100): grammar and lexical correctness
+            2. Write encouraging, constructive feedback in simple, clear English suitable for an A1-B2 learner (2-3 sentences).
+            3. Extract 2 to 5 specific, high-priority language mistakes made by the student during this session:
+               - mistakeType: "Grammar" | "Vocabulary" | "Pronunciation"
+               - originalExcerpt: the exact or close phrase the student said incorrectly (max 200 chars).
+               - correctedExcerpt: a more natural, correct way to express that idea (max 200 chars).
+               - explanation: a short, clear grammatical/lexical reason why the correction works (max 250 chars).
+               - grammarRuleTag: a concise slug identifying the rule (e.g. "past-simple-irregular", "subject-verb-agreement", "preposition-time", max 50 chars).
+            If the student spoke very well with no clear mistakes, extractedMistakes can be empty or have 1 minor polish suggestion.
+            """;
+
+        var userParts = new List<object>
+        {
+            new { text = $"Here is the full conversation transcript:\n\n{string.Join("\n", transcriptLines)}" }
+        };
+
+        var responseSchema = new
+        {
+            type = "OBJECT",
+            properties = new
+            {
+                overallScore = new { type = "INTEGER" },
+                fluencyScore = new { type = "INTEGER" },
+                accuracyScore = new { type = "INTEGER" },
+                encouragingFeedback = new { type = "STRING" },
+                extractedMistakes = new
+                {
+                    type = "ARRAY",
+                    items = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            mistakeType = new { type = "STRING" },
+                            originalExcerpt = new { type = "STRING" },
+                            correctedExcerpt = new { type = "STRING" },
+                            explanation = new { type = "STRING" },
+                            grammarRuleTag = new { type = "STRING" }
+                        },
+                        required = new[] { "mistakeType", "originalExcerpt", "correctedExcerpt", "explanation", "grammarRuleTag" }
+                    }
+                }
+            },
+            required = new[] { "overallScore", "fluencyScore", "accuracyScore", "encouragingFeedback", "extractedMistakes" }
+        };
+
+        return await SendGeminiStructuredRequestAsync<GeminiSessionSummaryResult>(
+            systemPrompt,
+            userParts,
+            responseSchema,
+            cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateMistakeWorkoutAsync(
+        StudentAiContextSummaryDto context,
+        string mode,
+        IReadOnlyList<AiRecordedMistakeItem> targetMistakes,
+        CancellationToken cancellationToken = default)
+    {
+        var mistakesContext = targetMistakes.Select(m =>
+            $"- [ID: {m.Id}] Rule: {m.GrammarRuleTag} ({m.MistakeType}). Student said: \"{m.OriginalExcerpt}\" -> Correct: \"{m.CorrectedExcerpt}\". Note: {m.Explanation}");
+
+        var modeInstruction = mode switch
+        {
+            "direct_errors" => "Create questions directly testing the student's ability to spot and fix their exact past mistakes.",
+            "similar_patterns" => "Create fresh, new questions that test the same grammar/vocabulary rules (grammarRuleTag) in new everyday contexts.",
+            _ => "Combine both: 2-3 questions directly reviewing the student's mistakes and 2-3 questions testing similar patterns in new situations."
+        };
+
+        var systemPrompt = $"""
+            You are an English assessment designer for Hope School (HELIX platform).
+            Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
+            - CEFR Level: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Practice Mode: {mode} ({modeInstruction})
+            - Target Mistakes to address:
+            {(targetMistakes.Count > 0 ? string.Join("\n", mistakesContext) : "No previous mistakes recorded yet. Target general weaknesses: " + string.Join("; ", context.ActiveWeaknesses))}
+
+            Rules:
+            1. Return exactly 5 questions.
+            2. Each question has:
+               - id: a unique string like "q_1", "q_2", etc.
+               - mistakeId: the exact [ID: ...] from the target mistake this question addresses (or null if it's a general question).
+               - grammarRuleTag: the relevant rule slug (e.g. "past-simple-irregular").
+               - skillAreaName: e.g. "Grammar" or "Vocabulary" or "Speaking".
+               - type: "SingleChoice".
+               - prompt: the question prompt (e.g. "Choose the correct sentence to complete the sentence: ...").
+               - options: array of 4 options with id "A", "B", "C", "D" and content string.
+               - acceptedAnswers: array with the 1 correct option id like ["A"].
+               - explanation: a warm, clear explanation of why the correct option is right.
+            """;
+
+        var userParts = new List<object>
+        {
+            new { text = "Generate 5 personalized workout questions for this student now." }
+        };
+
+        var responseSchema = new
+        {
+            type = "ARRAY",
+            items = new
+            {
+                type = "OBJECT",
+                properties = new
+                {
+                    id = new { type = "STRING" },
+                    mistakeId = new { type = "STRING" },
+                    grammarRuleTag = new { type = "STRING" },
                     skillAreaName = new { type = "STRING" },
                     type = new { type = "STRING" },
                     prompt = new { type = "STRING" },

@@ -1,7 +1,13 @@
+using Helix.Application.Features.AiPractice.Commands.CompleteAiPracticeSession;
 using Helix.Application.Features.AiPractice.Commands.GenerateAiSkillWorkout;
+using Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
 using Helix.Application.Features.AiPractice.Commands.SendAiPracticeTurn;
 using Helix.Application.Features.AiPractice.Commands.StartAiPracticeSession;
+using Helix.Application.Features.AiPractice.Commands.SubmitWorkoutResults;
+using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
+using Helix.Application.Features.AiPractice.Queries.GetStudentAiPracticeSessionDetail;
+using Helix.Application.Features.AiPractice.Queries.GetStudentAiPracticeSessions;
 using Helix.Shared.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -25,6 +31,30 @@ public sealed class StudentAiPracticeController : ControllerBase
     public async Task<IActionResult> GetContext(CancellationToken cancellationToken)
     {
         var result = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("sessions")]
+    public async Task<IActionResult> GetSessions(
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? status = null,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _sender.Send(
+            new GetStudentAiPracticeSessionsQuery(pageNumber, pageSize, status),
+            cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("sessions/{sessionId:long}")]
+    public async Task<IActionResult> GetSessionDetail(
+        long sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _sender.Send(
+            new GetStudentAiPracticeSessionDetailQuery(sessionId),
+            cancellationToken);
         return Ok(result);
     }
 
@@ -57,11 +87,43 @@ public sealed class StudentAiPracticeController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPost("sessions/{sessionId:long}/complete")]
+    public async Task<IActionResult> CompleteSession(
+        long sessionId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new CompleteAiPracticeSessionCommand(sessionId), cancellationToken);
+        return Ok(result);
+    }
+
     [HttpPost("workout")]
     public async Task<IActionResult> GenerateWorkout(
         [FromBody] GenerateAiSkillWorkoutCommand command,
         CancellationToken cancellationToken)
     {
+        var result = await _sender.Send(command, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("workout/mistakes")]
+    public async Task<IActionResult> GenerateMistakeWorkout(
+        [FromBody] GenerateMistakeWorkoutRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var command = new GenerateMistakeWorkoutCommand(
+            Mode: request?.Mode ?? "adaptive_mix",
+            FromSessionId: request?.FromSessionId);
+
+        var result = await _sender.Send(command, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("workout/submit-results")]
+    public async Task<IActionResult> SubmitWorkoutResults(
+        [FromBody] SubmitWorkoutResultsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var command = new SubmitWorkoutResultsCommand(request.Results ?? []);
         var result = await _sender.Send(command, cancellationToken);
         return Ok(result);
     }
@@ -72,3 +134,7 @@ public sealed class SendAiTurnFormRequest
     public string? Text { get; set; }
     public IFormFile? Audio { get; set; }
 }
+
+public sealed record GenerateMistakeWorkoutRequest(string? Mode, long? FromSessionId);
+
+public sealed record SubmitWorkoutResultsRequest(IReadOnlyList<WorkoutAnswerResultItem>? Results);

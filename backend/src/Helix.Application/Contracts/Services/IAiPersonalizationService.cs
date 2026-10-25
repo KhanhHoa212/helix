@@ -15,4 +15,15 @@ public interface IAiPersonalizationService
         StudentAiContextSummaryDto context,
         string targetSkillName,
         CancellationToken cancellationToken = default);
+
+    Task<GeminiSessionSummaryResult> AnalyzeSessionSummaryAsync(
+        AiRoleplayPromptContext context,
+        IReadOnlyList<(string Role, string Content, AiTurnFeedbackDto? Feedback)> allTurns,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateMistakeWorkoutAsync(
+        StudentAiContextSummaryDto context,
+        string mode,
+        IReadOnlyList<AiRecordedMistakeItem> targetMistakes,
+        CancellationToken cancellationToken = default);
 }

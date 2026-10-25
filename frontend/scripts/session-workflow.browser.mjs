@@ -19,6 +19,7 @@ export async function installFixtures(context, role = "Student") {
     quizSubmitted: false,
     fileSubmitted: false,
     hideSelectedSession: false,
+    cancelledSessionId: null,
   };
   const sessions = [3, 4].map((id, i) => ({
     id,
@@ -164,7 +165,18 @@ export async function installFixtures(context, role = "Student") {
     else if (path === "/api/sessions")
       json = paged(
         Number(params.get("classId") || 1) === 1
-          ? sessions.filter((s) => !state.hideSelectedSession || s.id !== 3)
+          ? sessions
+              .filter((s) => !state.hideSelectedSession || s.id !== 3)
+              .filter(
+                (s) =>
+                  params.get("excludeCancelled") !== "true" ||
+                  s.id !== state.cancelledSessionId,
+              )
+              .map((s) =>
+                s.id === state.cancelledSessionId
+                  ? { ...s, status: "Cancelled" }
+                  : s,
+              )
           : [],
         params,
       );
@@ -439,7 +451,15 @@ async function run() {
     );
     state.hideSelectedSession = true;
     await page.reload();
-    await page.getByRole("button", { name: /Selected session/ }).waitFor();
+    // Deep links keep the authoritative session in the detail area, but paging
+    // must not inject an extra selected row outside the server's slot page.
+    await page
+      .locator('#session-slots button[title="Writing lesson"]')
+      .waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: /Selected session/ }).count(),
+      0,
+    );
     assert.equal(
       await page
         .getByRole("heading", { name: "Reading lesson", exact: true })

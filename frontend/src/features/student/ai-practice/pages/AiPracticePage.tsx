@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Layers, Target } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui";
@@ -18,9 +18,11 @@ import type {
   PracticeCategory,
   SkillFocus,
   StudentAiContextSummary,
+  WorkoutMode,
 } from "../types";
 
 export default function AiPracticePage() {
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCategory = searchParams.get(
     "category",
@@ -31,6 +33,13 @@ export default function AiPracticePage() {
       ? focusParam
       : null;
 
+  const fromSessionIdParam = searchParams.get("fromSessionId");
+  const fromSessionId = fromSessionIdParam ? Number(fromSessionIdParam) : null;
+  const modeParam = searchParams.get("mode") as WorkoutMode | null;
+  const [workoutMode, setWorkoutMode] = useState<WorkoutMode>(
+    modeParam || "adaptive_mix",
+  );
+
   // Roleplay Session Hook
   const {
     currentSession,
@@ -38,10 +47,15 @@ export default function AiPracticePage() {
     turns,
     isLoadingSession,
     isSendingTurn,
+    isCompletingSession,
+    sessionSummary,
     sessionError,
     startSession,
     sendTurn,
     resetSession,
+    completeSession,
+    clearSessionSummary,
+    clearSession,
   } = useAiRoleplaySession();
 
   // Workout state
@@ -80,32 +94,43 @@ export default function AiPracticePage() {
     };
   }, [contextQuery.data]);
 
-  // 3. Generate quiz workout targeting weaknesses
-  const handleGenerateWorkout = useCallback(async () => {
-    setIsGeneratingWorkout(true);
-    try {
-      const questions = await aiPracticeApi.generateSkillWorkout(
-        contextSummary.weakestSkill?.id,
-      );
-      setWorkoutQuestions(questions);
-    } catch (err) {
-      toast.error(
-        getApiErrorMessage(
-          err,
-          "Could not generate quiz workout. Please try again.",
-        ),
-      );
-    } finally {
-      setIsGeneratingWorkout(false);
-    }
-  }, [contextSummary.weakestSkill]);
+  // 3. Generate quiz workout targeting weaknesses and speaking mistakes
+  const handleGenerateWorkout = useCallback(
+    async (mode?: WorkoutMode, targetSessionId?: number) => {
+      setIsGeneratingWorkout(true);
+      try {
+        const effectiveMode = mode ?? workoutMode;
+        const effectiveSessionId =
+          targetSessionId !== undefined ? targetSessionId : fromSessionId;
+
+        const questions = await aiPracticeApi.generateMistakeWorkout({
+          mode: effectiveMode,
+          fromSessionId: effectiveSessionId ?? undefined,
+        });
+        setWorkoutQuestions(questions);
+      } catch (err) {
+        toast.error(
+          getApiErrorMessage(
+            err,
+            "Could not generate workout questions. Please try again.",
+          ),
+        );
+      } finally {
+        setIsGeneratingWorkout(false);
+      }
+    },
+    [fromSessionId, workoutMode],
+  );
 
   // Auto-generate questions when accessing workout mode via URL
   useEffect(() => {
     if (activeCategory !== "workout" || workoutQuestions.length > 0) return;
     let ignore = false;
     aiPracticeApi
-      .generateSkillWorkout(contextSummary.weakestSkill?.id)
+      .generateMistakeWorkout({
+        mode: workoutMode,
+        fromSessionId: fromSessionId ?? undefined,
+      })
       .then((questions) => {
         if (!ignore) {
           setWorkoutQuestions(questions);
@@ -121,11 +146,23 @@ export default function AiPracticePage() {
     return () => {
       ignore = true;
     };
-  }, [
-    activeCategory,
-    workoutQuestions.length,
-    contextSummary.weakestSkill?.id,
-  ]);
+  }, [activeCategory, fromSessionId, workoutMode, workoutQuestions.length]);
+
+  const handleNavigateToWorkout = (
+    sessionId: number,
+    mode: WorkoutMode = "adaptive_mix",
+  ) => {
+    setWorkoutMode(mode);
+    setWorkoutQuestions([]);
+    setSearchParams(
+      new URLSearchParams({
+        category: "workout",
+        fromSessionId: String(sessionId),
+        mode,
+      }),
+    );
+    handleGenerateWorkout(mode, sessionId);
+  };
 
   const handleSelectCategory = (
     category: PracticeCategory,
@@ -142,7 +179,13 @@ export default function AiPracticePage() {
   };
 
   const handleBackToHub = () => {
+    clearSession();
     setSearchParams({});
+  };
+
+  const handleExitToSpeakingHub = () => {
+    clearSession();
+    setSearchParams(new URLSearchParams({ category: "roleplay" }));
   };
 
   // Hub screen when no category selected
@@ -167,11 +210,17 @@ export default function AiPracticePage() {
         turns={turns}
         isLoadingSession={isLoadingSession}
         isSendingTurn={isSendingTurn}
+        isCompletingSession={isCompletingSession}
+        sessionSummary={sessionSummary}
         sessionError={sessionError}
         onStartSession={startSession}
         onSendTurn={sendTurn}
         onResetSession={resetSession}
+        onCompleteSession={completeSession}
+        onClearSummary={clearSessionSummary}
+        onNavigateToWorkout={handleNavigateToWorkout}
         onBackToHub={handleBackToHub}
+        onExitToSpeakingHub={handleExitToSpeakingHub}
       />
     );
   }
@@ -219,15 +268,37 @@ export default function AiPracticePage() {
       {/* Top Header for Workout / Skill Drill */}
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 shadow-sm">
         <div className="flex items-center gap-3 min-w-0">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={ArrowLeft}
-            onClick={handleBackToHub}
-            className="font-bold text-ink hover:text-brand-900 cursor-pointer"
-          >
-            All Practice Modes
-          </Button>
+          {fromSessionId ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={ArrowLeft}
+              onClick={handleExitToSpeakingHub}
+              className="font-bold text-ink hover:text-brand-900 cursor-pointer"
+            >
+              Speaking Hub
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={ArrowLeft}
+              onClick={handleBackToHub}
+              className="font-bold text-ink hover:text-brand-900 cursor-pointer"
+            >
+              All Practice Modes
+            </Button>
+          )}
+          {fromSessionId && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleBackToHub}
+              className="font-medium text-xs text-ink-muted hover:text-ink cursor-pointer max-sm:hidden"
+            >
+              All Modes
+            </Button>
+          )}
           <div className="h-4 w-px bg-line max-sm:hidden" />
           <div className="flex items-center gap-2 min-w-0 max-sm:hidden">
             <span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-50 text-brand-800">
@@ -257,7 +328,33 @@ export default function AiPracticePage() {
             context={contextSummary}
             questions={workoutQuestions}
             isGenerating={isGeneratingWorkout}
-            onRegenerate={handleGenerateWorkout}
+            currentMode={workoutMode}
+            fromSessionId={fromSessionId}
+            onChangeMode={(newMode) => {
+              setWorkoutMode(newMode);
+              const nextParams = new URLSearchParams(searchParams);
+              nextParams.set("mode", newMode);
+              setSearchParams(nextParams);
+              setWorkoutQuestions([]);
+              handleGenerateWorkout(newMode, fromSessionId ?? undefined);
+            }}
+            onClearSessionFilter={() => {
+              const nextParams = new URLSearchParams(searchParams);
+              nextParams.delete("fromSessionId");
+              setSearchParams(nextParams);
+              setWorkoutQuestions([]);
+              handleGenerateWorkout(workoutMode, undefined);
+            }}
+            onRegenerate={() =>
+              handleGenerateWorkout(workoutMode, fromSessionId ?? undefined)
+            }
+            onSubmitResults={async (results) => {
+              const res = await aiPracticeApi.submitWorkoutResults(results);
+              queryClient.invalidateQueries({
+                queryKey: ["ai-practice", "context"],
+              });
+              return res;
+            }}
           />
         )}
 

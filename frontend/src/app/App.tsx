@@ -678,7 +678,11 @@ function AppRoutes() {
       />
       <Route
         path="/student/sessions"
-        element={<Navigate to="/student/timetable" replace />}
+        element={
+          <Guarded allow={roles.student} view="student-timetable">
+            <Navigate to="/student/timetable" replace />
+          </Guarded>
+        }
       />
       <Route
         path="/student/timetable"

@@ -7,6 +7,7 @@ import type {
   AiConversationTurn,
   AiPracticeSession,
   AiScenarioPreset,
+  AiSessionSummary,
 } from "../types";
 
 export function useAiRoleplaySession() {
@@ -18,6 +19,8 @@ export function useAiRoleplaySession() {
   const [turns, setTurns] = useState<AiConversationTurn[]>([]);
   const [isLoadingSession, setIsLoadingSession] = useState(false);
   const [isSendingTurn, setIsSendingTurn] = useState(false);
+  const [isCompletingSession, setIsCompletingSession] = useState(false);
+  const [sessionSummary, setSessionSummary] = useState<AiSessionSummary | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const localAudioUrlsRef = useRef<Set<string>>(new Set());
 
@@ -150,14 +153,40 @@ export function useAiRoleplaySession() {
 
   const resetSession = useCallback(async () => {
     if (!selectedScenario) return;
+    setSessionSummary(null);
     await startSession(selectedScenario);
   }, [selectedScenario, startSession]);
+
+  const completeSession = useCallback(async () => {
+    if (!currentSession) return null;
+    setIsCompletingSession(true);
+    try {
+      const summary = await aiPracticeApi.completeSession(currentSession.id);
+      setSessionSummary(summary);
+      queryClient.invalidateQueries({ queryKey: ["ai-practice", "context"] });
+      return summary;
+    } catch (err) {
+      const message = getApiErrorMessage(
+        err,
+        "Failed to complete practice session. Please try again.",
+      );
+      toast.error(message);
+      throw err;
+    } finally {
+      setIsCompletingSession(false);
+    }
+  }, [currentSession, queryClient]);
+
+  const clearSessionSummary = useCallback(() => {
+    setSessionSummary(null);
+  }, []);
 
   const clearSession = useCallback(() => {
     releaseLocalAudioUrls();
     setCurrentSession(null);
     setSelectedScenario(null);
     setTurns([]);
+    setSessionSummary(null);
     setSessionError(null);
   }, [releaseLocalAudioUrls]);
 
@@ -170,11 +199,15 @@ export function useAiRoleplaySession() {
     turns,
     isLoadingSession,
     isSendingTurn,
+    isCompletingSession,
+    sessionSummary,
     sessionError,
     hasUserTurns,
     startSession,
     sendTurn,
     resetSession,
+    completeSession,
+    clearSessionSummary,
     clearSession,
     clearError: () => setSessionError(null),
   };

@@ -22,6 +22,137 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Helix.Domain.Entities.AiPracticeSession", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AiRole")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ai_role");
+
+                    b.Property<string>("CefrLevel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("cefr_level");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("OverallScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("overall_score");
+
+                    b.Property<string>("ScenarioId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("scenario_id");
+
+                    b.Property<string>("ScenarioTitle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("scenario_title");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Active")
+                        .HasColumnName("status");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("SummaryFeedbackJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("summary_feedback_json");
+
+                    b.Property<string>("TargetSkillName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("target_skill_name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "Status");
+
+                    b.ToTable("ai_practice_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_ai_practice_sessions_overall_score", "overall_score IS NULL OR (overall_score BETWEEN 0 AND 100)");
+
+                            t.HasCheckConstraint("ck_ai_practice_sessions_status", "status IN ('Active', 'Completed', 'Abandoned')");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AiPracticeTurn", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AudioStorageKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("audio_storage_key");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FeedbackJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("feedback_json");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("role");
+
+                    b.Property<long>("SessionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("SuggestedRepliesJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("suggested_replies_json");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.ToTable("ai_practice_turns", (string)null);
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Assessment", b =>
                 {
                     b.Property<long>("Id")
@@ -2525,6 +2656,52 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("skill_areas", (string)null);
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.StudentAiMemory", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CoreProfileJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EffectiveCefrLevel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<int>("EffectiveCourseLevel")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LearningMemoryJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("SkillMasteryJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId")
+                        .IsUnique();
+
+                    b.ToTable("student_ai_memories", (string)null);
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Submission", b =>
                 {
                     b.Property<long>("Id")
@@ -2785,6 +2962,28 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'pending')");
                         });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AiPracticeSession", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AiPracticeTurn", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.AiPracticeSession", "Session")
+                        .WithMany("Turns")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Assessment", b =>
@@ -3401,6 +3600,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Session");
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.StudentAiMemory", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithOne()
+                        .HasForeignKey("Helix.Domain.Entities.StudentAiMemory", "StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Submission", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.Assignment", "Assignment")
@@ -3429,6 +3639,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Submission");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AiPracticeSession", b =>
+                {
+                    b.Navigation("Turns");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Assessment", b =>

@@ -11,6 +11,10 @@ public class AiPracticeSession
     public string AiRole { get; set; } = string.Empty;
     public string CefrLevel { get; set; } = "A2";
     public string TargetSkillName { get; set; } = "Speaking & Listening";
+    public string Status { get; set; } = "Active"; // "Active" | "Completed" | "Abandoned"
+    public DateTimeOffset? CompletedAt { get; set; }
+    public int? OverallScore { get; set; }
+    public string? SummaryFeedbackJson { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

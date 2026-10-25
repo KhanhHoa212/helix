@@ -29,6 +29,11 @@ export default defineConfig(({ mode }) => {
           ),
           changeOrigin: true,
         },
+        "/ai-voice": {
+          target: env.VITE_AI_VOICE_URL || "http://localhost:5050",
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/ai-voice/, ""),
+        },
         "/hubs": {
           target: normalizeProxyTarget(
             env.VITE_API_URL || env.VITE_API_BASE_URL,

@@ -73,6 +73,9 @@ public sealed class SendAiPracticeTurnCommandHandler
             .FirstOrDefaultAsync(s => s.Id == request.SessionId && s.StudentId == studentId, cancellationToken)
             ?? throw new NotFoundException("AI practice session not found.");
 
+        if (!string.Equals(session.Status, "Active", StringComparison.OrdinalIgnoreCase))
+            throw new ConflictException("Phiên hội thoại đã kết thúc.");
+
         // 1. Lấy ngữ cảnh cá nhân hóa hiện tại của học sinh
         var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
 

@@ -69,6 +69,13 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
         var pageNumber = request.PageNumber > 0 ? request.PageNumber : 1;
         var pageSize = request.PageSize > 0 ? request.PageSize : 20;
 
+        // Reuse the action-center predicates; the directory must not invent a second
+        // readiness rule or flag draft/historical parents. Composed into the page query.
+        var operational = ClassSetupIssues.Operational(_context.Classes.AsNoTracking());
+        var mentorIssues = ClassSetupIssues.Filter(operational, ClassSetupIssueFilter.Mentor).Select(c => c.Id);
+        var periodIssues = ClassSetupIssues.Filter(operational, ClassSetupIssueFilter.Period).Select(c => c.Id);
+        var scheduleIssues = ClassSetupIssues.Filter(operational, ClassSetupIssueFilter.Schedule).Select(c => c.Id);
+
         // Match the Overview action queue while retaining directory ordering outside setup scope.
         var orderedQuery = request.SetupIssue.HasValue
             ? query.OrderBy(c => c.Status == ClassStatus.InProgress ? 0 : 1).ThenBy(c => c.Name).ThenBy(c => c.Id)
@@ -86,6 +93,9 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
                 c.Name,
                 c.Capacity,
                 c.Status,
+                MentorNeedsReview = mentorIssues.Contains(c.Id),
+                PeriodNeedsReview = periodIssues.Contains(c.Id),
+                ScheduleNeedsReview = scheduleIssues.Contains(c.Id),
                 c.MentorId,
                 MentorName = c.Mentor != null ? c.Mentor.FullName : null,
                 c.StartDate,
@@ -136,7 +146,13 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
             c.UpcomingSessionsCount,
             c.NextSessionDate,
             c.NextSessionStartTime,
-            AcademicPeriodPolicy.Progress(c.StartDate, c.EndDate, _clock.UtcNow)
+            AcademicPeriodPolicy.Progress(c.StartDate, c.EndDate, _clock.UtcNow),
+            new[]
+            {
+                (Issue: ClassSetupIssueFilter.Mentor, Missing: c.MentorNeedsReview),
+                (Issue: ClassSetupIssueFilter.Period, Missing: c.PeriodNeedsReview),
+                (Issue: ClassSetupIssueFilter.Schedule, Missing: c.ScheduleNeedsReview)
+            }.Where(issue => issue.Missing).Select(issue => issue.Issue).ToArray()
         )).ToList();
 
         return new PagedResponse<ClassDto>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
+  ArrowUpRight,
   CalendarClock,
   CheckCircle2,
   Copy,
@@ -13,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  Link,
   useLocation,
   useNavigate,
   useParams,
@@ -22,6 +24,7 @@ import ProgramEditorDialog from "@/features/coordinator/components/ProgramEditor
 import DuplicateProgramDialog from "@/features/coordinator/components/DuplicateProgramDialog";
 import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
 import ProgramInspector from "@/features/coordinator/components/ProgramInspector";
+import StatusFilterTabs from "@/components/common/StatusFilterTabs";
 import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { Button, EmptyState, Modal, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -79,23 +82,30 @@ function ProgramReadinessLabel({
     );
   }
   if (totalGaps > 0) {
+    const text =
+      program.classesMissingMentorCount > 0 &&
+      program.classesMissingScheduleCount > 0
+        ? `${totalGaps} setup gaps`
+        : program.classesMissingMentorCount > 0
+          ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
+          : `${program.classesMissingScheduleCount} ${program.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`;
+
     return (
-      <span
+      <Link
+        to={`${coordinatorRoutes.classes}?programId=${program.id}${program.status === "Draft" ? "" : "&setupIssue=All"}`}
+        onClick={(e) => e.stopPropagation()}
+        title={`View ${text} in Classes workspace`}
         className={cn(
-          "inline-flex items-center gap-1 font-semibold",
-          program.status === "Draft" ? "text-slate-600" : "text-amber-800",
+          "inline-flex items-center gap-1 font-semibold transition-colors hover:underline",
+          program.status === "Draft"
+            ? "text-slate-600 hover:text-slate-900"
+            : "text-amber-800 hover:text-amber-950",
         )}
       >
         <span>{program.status === "Draft" ? "Preparation: " : ""}</span>
-        <span>
-          {program.classesMissingMentorCount > 0 &&
-          program.classesMissingScheduleCount > 0
-            ? `${totalGaps} setup gaps`
-            : program.classesMissingMentorCount > 0
-              ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
-              : `${program.classesMissingScheduleCount} ${program.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`}
-        </span>
-      </span>
+        <span>{text}</span>
+        <ArrowUpRight size={11} className="shrink-0 opacity-70" />
+      </Link>
     );
   }
   return (
@@ -392,26 +402,52 @@ export default function ProgramsPage() {
     </div>
   );
 
+  const totalProgramsCount = resource.data?.totalCount ?? programs.length;
+
   return (
     <>
       <div className="grid gap-4">
-        {/* Page Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 px-2">
-          <div>
-            <h1 className="text-[24px] font-extrabold text-brand-950">
-              Programs
-            </h1>
-            <p className="mt-1 text-[14px] text-ink-muted">
+        {/* 1. Header Banner (Page Hero Card) */}
+        <header
+          aria-labelledby="programs-page-heading"
+          aria-busy={resource.loading || resource.refreshing}
+          className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 sm:px-6 shadow-[0_4px_20px_rgb(6,43,74,0.03)] lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1
+                id="programs-page-heading"
+                className="text-xl sm:text-[22px] font-extrabold text-brand-950 tracking-tight"
+              >
+                Programs
+              </h1>
+              {!resource.loading && !resource.error && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200/80">
+                  {totalProgramsCount}{" "}
+                  {filters.search || filters.status
+                    ? "matching"
+                    : totalProgramsCount === 1
+                      ? "program"
+                      : "programs"}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">
               Find programs, review their delivery readiness, and continue into
               the academic structure.
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <Button icon={Plus} onClick={() => openForm()}>
+
+          <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
+            <Button
+              icon={Plus}
+              onClick={() => openForm()}
+              className="h-10 px-4 shrink-0 shadow-sm"
+            >
               Create program
             </Button>
           </div>
-        </div>
+        </header>
 
         {/* Master-Detail Workspace Grid */}
         <div
@@ -425,52 +461,86 @@ export default function ProgramsPage() {
           {/* Master List Card */}
           <div className="overflow-hidden rounded-[20px] border border-slate-200/90 bg-white shadow-[0_4px_20px_rgb(6,43,74,0.03)]">
             {/* Integrated Control Toolbar */}
-            <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-100 p-3.5 sm:px-5">
-              <div className="relative flex-1 min-w-[200px] max-w-md">
-                <Search
-                  size={15}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                />
-                <input
-                  type="text"
-                  value={filters.search}
-                  onChange={(e) =>
+            <div
+              className={cn(
+                "border-b border-slate-100 p-3 sm:px-5",
+                isInspectorOpen && docked
+                  ? "flex flex-col gap-2.5"
+                  : "flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3",
+              )}
+            >
+              {/* Status Filter Tabs */}
+              <div className="hidden min-w-0 overflow-x-auto md:block">
+                <StatusFilterTabs
+                  items={programStatuses.map((item) => ({
+                    ...item,
+                    count:
+                      item.value === filters.status && !resource.refreshing
+                        ? resource.data?.totalCount
+                        : undefined,
+                  }))}
+                  value={filters.status}
+                  disabled={resource.loading}
+                  onChange={(status) =>
                     setFilters((current) => ({
                       ...current,
-                      search: e.target.value,
+                      status: status as ProgramStatus | "",
                       pageNumber: 1,
                     }))
                   }
-                  placeholder="Search programs…"
-                  aria-label="Search programs"
-                  className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
                 />
               </div>
-              <CoordinatorSelectDropdown<string>
-                ariaLabel="Program status"
-                value={filters.status}
-                disabled={resource.loading}
-                onChange={(val) =>
-                  setFilters((current) => ({
-                    ...current,
-                    status: val as ProgramStatus | "",
-                    pageNumber: 1,
-                  }))
-                }
-                options={programStatuses}
-                size="lg"
-                className="w-full sm:w-44 shrink-0"
-              />
-            </div>
 
-            {/* Program count strip */}
-            <div className="flex items-center justify-between border-b border-slate-100/80 bg-slate-50/50 px-5 py-2 text-[11.5px] font-semibold text-slate-500">
-              <span>
-                {resource.loading || resource.error
-                  ? "—"
-                  : (resource.data?.totalCount ?? programs.length)}{" "}
-                programs · {filters.status || "All statuses"}
-              </span>
+              {/* Search & Status Dropdown */}
+              <div className="flex flex-wrap items-center gap-2.5 xl:justify-end">
+                <div
+                  className={cn(
+                    "relative min-w-[180px]",
+                    isInspectorOpen && docked
+                      ? "flex-1"
+                      : "flex-1 sm:w-64 lg:w-72 sm:flex-none",
+                  )}
+                >
+                  <Search
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={filters.search}
+                    onChange={(e) =>
+                      setFilters((current) => ({
+                        ...current,
+                        search: e.target.value,
+                        pageNumber: 1,
+                      }))
+                    }
+                    placeholder="Search programs by name…"
+                    aria-label="Search programs"
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  />
+                </div>
+
+                <CoordinatorSelectDropdown<string>
+                  ariaLabel="Program status"
+                  value={filters.status}
+                  disabled={resource.loading}
+                  onChange={(val) =>
+                    setFilters((current) => ({
+                      ...current,
+                      status: val as ProgramStatus | "",
+                      pageNumber: 1,
+                    }))
+                  }
+                  options={programStatuses}
+                  size="md"
+                  buttonClassName="!h-10 text-sm"
+                  className={cn(
+                    "shrink-0 md:hidden",
+                    isInspectorOpen && docked ? "w-40" : "w-full sm:w-44",
+                  )}
+                />
+              </div>
             </div>
             {selectedProgramId &&
               !resource.loading &&

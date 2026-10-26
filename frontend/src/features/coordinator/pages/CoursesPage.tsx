@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
+  ArrowUpRight,
   CheckCircle2,
   Copy,
   Folder,
@@ -13,6 +14,7 @@ import {
   Search,
 } from "lucide-react";
 import {
+  Link,
   useLocation,
   useNavigate,
   useParams,
@@ -383,27 +385,56 @@ export default function CoursesPage() {
     </div>
   );
 
+  const totalCoursesCount = resource.data?.totalCount ?? courses.length;
+
   return (
     <>
       <div className="grid gap-4">
         <WorkspaceBackLink />
-        {/* Page Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 px-2">
-          <div>
-            <h1 className="text-[24px] font-extrabold text-brand-950">
-              Courses
-            </h1>
-            <p className="mt-1 text-[14px] text-ink-muted">
+        {/* 1. Header Banner (Page Hero Card) */}
+        <header
+          aria-labelledby="courses-page-heading"
+          aria-busy={resource.loading || resource.refreshing}
+          className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 sm:px-6 shadow-[0_4px_20px_rgb(6,43,74,0.03)] lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1
+                id="courses-page-heading"
+                className="text-xl sm:text-[22px] font-extrabold text-brand-950 tracking-tight"
+              >
+                Courses
+              </h1>
+              {!resource.loading && !resource.error && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200/80">
+                  {totalCoursesCount}{" "}
+                  {filters.search ||
+                  filters.status ||
+                  filters.programId ||
+                  filters.level
+                    ? "matching"
+                    : totalCoursesCount === 1
+                      ? "course"
+                      : "courses"}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">
               Explore courses across programs and inspect their delivery
               readiness.
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <Button icon={Plus} onClick={() => openForm()}>
+
+          <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
+            <Button
+              icon={Plus}
+              onClick={() => openForm()}
+              className="h-10 px-4 shrink-0 shadow-sm"
+            >
               Create course
             </Button>
           </div>
-        </div>
+        </header>
 
         {/* Master-Detail Workspace Grid */}
         <div
@@ -417,8 +448,16 @@ export default function CoursesPage() {
           {/* Master List Card */}
           <div className="overflow-hidden rounded-[20px] border border-slate-200/90 bg-white shadow-[0_4px_20px_rgb(6,43,74,0.03)]">
             {/* Integrated Control Toolbar */}
-            <div className="flex flex-col gap-3.5 border-b border-slate-100 p-3.5 sm:px-5">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div
+              className={cn(
+                "border-b border-slate-100 p-3 sm:px-5",
+                isInspectorOpen && docked
+                  ? "flex flex-col gap-2.5"
+                  : "flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3",
+              )}
+            >
+              {/* Status Filter Tabs */}
+              <div className="min-w-0 overflow-x-auto">
                 <StatusFilterTabs
                   items={courseStatuses.map((item) => ({
                     ...item,
@@ -439,29 +478,34 @@ export default function CoursesPage() {
                 />
               </div>
 
-              {/* Filters Bar: Search + Program + Level */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="flex-1 min-w-[200px] max-w-md">
-                  <div className="relative">
-                    <Search
-                      size={15}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                    />
-                    <input
-                      type="text"
-                      value={filters.search}
-                      onChange={(e) =>
-                        setFilters((c) => ({
-                          ...c,
-                          search: e.target.value,
-                          pageNumber: 1,
-                        }))
-                      }
-                      placeholder="Search courses by name…"
-                      aria-label="Search courses"
-                      className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
-                    />
-                  </div>
+              {/* Search & Specific Filters: Program + Level */}
+              <div className="flex flex-wrap items-center gap-2.5 xl:justify-end">
+                <div
+                  className={cn(
+                    "relative min-w-[180px]",
+                    isInspectorOpen && docked
+                      ? "flex-1 min-w-[200px]"
+                      : "flex-1 sm:w-60 lg:w-64 sm:flex-none",
+                  )}
+                >
+                  <Search
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={filters.search}
+                    onChange={(e) =>
+                      setFilters((c) => ({
+                        ...c,
+                        search: e.target.value,
+                        pageNumber: 1,
+                      }))
+                    }
+                    placeholder="Search courses by name…"
+                    aria-label="Search courses"
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  />
                 </div>
 
                 <CoordinatorSelectDropdown<string>
@@ -502,8 +546,12 @@ export default function CoursesPage() {
                       label: p.name,
                     })),
                   ]}
-                  size="lg"
-                  className="w-full sm:w-48 sm:shrink-0 min-w-0"
+                  size="md"
+                  buttonClassName="!h-10 text-sm"
+                  className={cn(
+                    "shrink-0 min-w-0",
+                    isInspectorOpen && docked ? "w-44" : "w-full sm:w-48",
+                  )}
                 />
 
                 <CoordinatorSelectDropdown<CourseLevel | "">
@@ -517,8 +565,12 @@ export default function CoursesPage() {
                     }))
                   }
                   options={courseLevelOptions}
-                  size="lg"
-                  className="w-full sm:w-36 sm:shrink-0 min-w-0"
+                  size="md"
+                  buttonClassName="!h-10 text-sm"
+                  className={cn(
+                    "shrink-0 min-w-0",
+                    isInspectorOpen && docked ? "w-32" : "w-full sm:w-36",
+                  )}
                 />
               </div>
             </div>
@@ -765,28 +817,46 @@ export default function CoursesPage() {
                                   : "classes"}
                               </div>
                               <div className="text-xs">
-                                <span
-                                  className={cn(
-                                    "inline-flex items-center gap-1 font-medium",
-                                    readiness.closed || readiness.preparing
-                                      ? "text-slate-500"
-                                      : readiness.hasGaps
-                                        ? "text-amber-800"
+                                {readiness.hasGaps ? (
+                                  <Link
+                                    to={`${coordinatorRoutes.classes}?courseId=${course.id}${readiness.preparing ? "" : "&setupIssue=All"}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    title={
+                                      readiness.preparing
+                                        ? "Review class preparation in this course"
+                                        : "View classes needing setup in this course"
+                                    }
+                                    className="inline-flex items-center gap-1 font-semibold text-amber-800 hover:text-amber-950 hover:underline transition-colors truncate"
+                                  >
+                                    <span className="truncate">
+                                      {readiness.text}
+                                    </span>
+                                    <ArrowUpRight
+                                      size={11}
+                                      className="shrink-0 opacity-70"
+                                    />
+                                  </Link>
+                                ) : (
+                                  <span
+                                    className={cn(
+                                      "inline-flex items-center gap-1 font-medium",
+                                      readiness.closed || readiness.preparing
+                                        ? "text-slate-500"
                                         : "text-slate-600",
-                                  )}
-                                >
-                                  {!readiness.closed &&
-                                    !readiness.hasGaps &&
-                                    course.operationalClassesCount > 0 && (
-                                      <CheckCircle2
-                                        size={12}
-                                        className="text-emerald-600 shrink-0"
-                                      />
                                     )}
-                                  <span className="truncate">
-                                    {readiness.text}
+                                  >
+                                    {!readiness.closed &&
+                                      course.operationalClassesCount > 0 && (
+                                        <CheckCircle2
+                                          size={12}
+                                          className="text-emerald-600 shrink-0"
+                                        />
+                                      )}
+                                    <span className="truncate">
+                                      {readiness.text}
+                                    </span>
                                   </span>
-                                </span>
+                                )}
                               </div>
                             </div>
 
@@ -867,26 +937,44 @@ export default function CoursesPage() {
                                     : "classes"}
                                 </span>
                                 <span className="text-slate-300">·</span>
-                                <span
-                                  className={cn(
-                                    "inline-flex items-center gap-1 font-medium",
-                                    readiness.closed || readiness.preparing
-                                      ? "text-slate-500"
-                                      : readiness.hasGaps
-                                        ? "text-amber-800"
+                                {readiness.hasGaps ? (
+                                  <Link
+                                    to={`${coordinatorRoutes.classes}?courseId=${course.id}${readiness.preparing ? "" : "&setupIssue=All"}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    title={
+                                      readiness.preparing
+                                        ? "Review class preparation in this course"
+                                        : "View classes needing setup in this course"
+                                    }
+                                    className="inline-flex items-center gap-1 font-semibold text-amber-800 hover:text-amber-950 hover:underline transition-colors truncate"
+                                  >
+                                    <span className="truncate">
+                                      {readiness.text}
+                                    </span>
+                                    <ArrowUpRight
+                                      size={11}
+                                      className="shrink-0 opacity-70"
+                                    />
+                                  </Link>
+                                ) : (
+                                  <span
+                                    className={cn(
+                                      "inline-flex items-center gap-1 font-medium",
+                                      readiness.closed || readiness.preparing
+                                        ? "text-slate-500"
                                         : "text-slate-600",
-                                  )}
-                                >
-                                  {!readiness.closed &&
-                                    !readiness.hasGaps &&
-                                    course.operationalClassesCount > 0 && (
-                                      <CheckCircle2
-                                        size={12}
-                                        className="text-emerald-600"
-                                      />
                                     )}
-                                  {readiness.text}
-                                </span>
+                                  >
+                                    {!readiness.closed &&
+                                      course.operationalClassesCount > 0 && (
+                                        <CheckCircle2
+                                          size={12}
+                                          className="text-emerald-600"
+                                        />
+                                      )}
+                                    {readiness.text}
+                                  </span>
+                                )}
                               </div>
                             </div>
 

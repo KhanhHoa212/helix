@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronDown, GraduationCap, Lock } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
@@ -113,6 +113,7 @@ function CourseEditorDialogContent({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const programErrorId = useId();
 
   const resolvedProgramName =
     programName ||
@@ -224,15 +225,10 @@ function CourseEditorDialogContent({
 
       <fieldset
         disabled={busy}
-        className="m-0 min-w-0 [min-inline-size:0] grid grid-cols-2 gap-3.5 border-0 p-0 max-md:grid-cols-1"
+        className="m-0 min-w-0 [min-inline-size:0] flex flex-col gap-4 border-0 p-0"
       >
         {/* Row 1: Course name (Full width) */}
-        <Field
-          label="Course name"
-          required
-          error={nameError}
-          className="col-span-2 max-md:col-span-1"
-        >
+        <Field label="Course name" required error={nameError}>
           <input
             placeholder="e.g. Academic Writing & Critical Reading"
             value={form.name}
@@ -244,90 +240,124 @@ function CourseEditorDialogContent({
                 name: event.target.value,
               }))
             }
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
           />
         </Field>
 
-        {/* Row 2: Program (50%) & Level (50%) */}
-        <Field
-          label="Program"
-          required
-          className="min-w-0"
-          hint={
-            !isProgramFixed &&
-            !optionsLoading &&
-            !optionsError &&
-            form.programId &&
-            !effectiveProgramOptions.some(
-              (p) => p.id === Number(form.programId),
-            )
-              ? "This program cannot accept new courses. Select a Draft or Active program."
-              : ""
-          }
-        >
-          {isProgramFixed ? (
-            <div
-              title={`${resolvedProgramName} (Program cannot be changed)`}
-              className="flex h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <GraduationCap size={16} className="shrink-0 text-brand-700" />
-                <span className="truncate font-semibold text-slate-800">
-                  {resolvedProgramName}
+        {/* Row 2: Program & Level (50% - 50%) */}
+        <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
+          <Field
+            label="Program"
+            required
+            className="min-w-0"
+            hint={
+              !isProgramFixed &&
+              !optionsLoading &&
+              !optionsError &&
+              form.programId &&
+              !effectiveProgramOptions.some(
+                (p) => p.id === Number(form.programId),
+              )
+                ? "This program cannot accept new courses. Select a Draft or Active program."
+                : ""
+            }
+          >
+            {isProgramFixed ? (
+              <div
+                title={`${resolvedProgramName} (Program cannot be changed)`}
+                className="flex h-[42px] min-h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <GraduationCap
+                    size={16}
+                    className="shrink-0 text-brand-700"
+                  />
+                  <span className="truncate font-semibold text-slate-800">
+                    {resolvedProgramName}
+                  </span>
+                </div>
+                <span
+                  title="This program is locked and cannot be changed"
+                  className="shrink-0 text-slate-400"
+                >
+                  <Lock size={14} />
                 </span>
               </div>
-              <span
-                title="This program is locked and cannot be changed"
-                className="shrink-0 text-slate-400"
-              >
-                <Lock size={14} />
-              </span>
-            </div>
-          ) : (
+            ) : (
+              <div className="relative">
+                <select
+                  value={form.programId}
+                  required
+                  disabled={optionsLoading || Boolean(optionsError)}
+                  aria-describedby={optionsError ? programErrorId : undefined}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      programId: event.target.value,
+                    }))
+                  }
+                  className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  <option value="" disabled>
+                    {optionsLoading
+                      ? "Loading programs…"
+                      : optionsError
+                        ? "Programs could not be loaded"
+                        : effectiveProgramOptions.length
+                          ? "Select a program"
+                          : "No open programs available"}
+                  </option>
+                  {!optionsLoading &&
+                    form.programId &&
+                    !effectiveProgramOptions.some(
+                      (p) => p.id === Number(form.programId),
+                    ) && (
+                      <option value={form.programId} disabled>
+                        Program #{form.programId} (unavailable)
+                      </option>
+                    )}
+                  {effectiveProgramOptions.map((prog) => (
+                    <option key={prog.id} value={prog.id}>
+                      {prog.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={16}
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+              </div>
+            )}
+          </Field>
+
+          <Field label="Level" required>
             <div className="relative">
-              {optionsError && (
-                <p role="alert" className="mb-2 text-xs text-red-700">
-                  Programs could not be loaded.{" "}
-                  <button
-                    type="button"
-                    onClick={programsResource.reload}
-                    className="underline"
-                  >
-                    Try again
-                  </button>
-                </p>
-              )}
+              <span
+                className={cn(
+                  "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full",
+                  form.level === "Beginner"
+                    ? "bg-emerald-500"
+                    : form.level === "Elementary"
+                      ? "bg-sky-500"
+                      : "bg-indigo-500",
+                )}
+              />
               <select
-                value={form.programId}
-                required
-                disabled={optionsLoading || Boolean(optionsError)}
+                value={form.level}
+                disabled={deliveryLocked}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,
-                    programId: event.target.value,
+                    level: event.target.value as CourseLevel,
                   }))
                 }
-                className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
+                className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer disabled:bg-slate-100 disabled:text-slate-400"
               >
-                <option value="" disabled>
-                  {optionsLoading
-                    ? "Loading programs…"
-                    : effectiveProgramOptions.length
-                      ? "Select a program"
-                      : "No open programs available"}
-                </option>
-                {!optionsLoading &&
-                  form.programId &&
-                  !effectiveProgramOptions.some(
-                    (p) => p.id === Number(form.programId),
-                  ) && (
-                    <option value={form.programId} disabled>
-                      Program #{form.programId} (unavailable)
-                    </option>
-                  )}
-                {effectiveProgramOptions.map((prog) => (
-                  <option key={prog.id} value={prog.id}>
-                    {prog.name}
+                {(
+                  ["Beginner", "Elementary", "Intermediate"] as CourseLevel[]
+                ).map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
                   </option>
                 ))}
               </select>
@@ -336,79 +366,56 @@ function CourseEditorDialogContent({
                 className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
             </div>
-          )}
-        </Field>
+          </Field>
+        </div>
 
-        <Field label="Level" required>
-          <div className="relative">
-            <span
-              className={cn(
-                "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full",
-                form.level === "Beginner"
-                  ? "bg-emerald-500"
-                  : form.level === "Elementary"
-                    ? "bg-sky-500"
-                    : "bg-indigo-500",
-              )}
-            />
-            <select
-              value={form.level}
-              disabled={deliveryLocked}
+        {optionsError && (
+          <p id={programErrorId} role="alert" className="text-xs text-red-700">
+            Programs could not be loaded.{" "}
+            <button
+              type="button"
+              onClick={programsResource.reload}
+              className="underline"
+            >
+              Try again
+            </button>
+          </p>
+        )}
+
+        {/* Row 3: Learning goal & Description (50% - 50%) */}
+        <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
+          <Field label="Learning goal" error={goalError}>
+            <textarea
+              rows={3}
+              maxLength={500}
+              placeholder="Key learning outcomes or competency goals..."
+              value={form.goal}
+              className="w-full min-h-[96px] rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
               onChange={(event) =>
                 setForm((current) => ({
                   ...current,
-                  level: event.target.value as CourseLevel,
+                  goal: event.target.value,
                 }))
               }
-              className="w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
-            >
-              {(
-                ["Beginner", "Elementary", "Intermediate"] as CourseLevel[]
-              ).map((lvl) => (
-                <option key={lvl} value={lvl}>
-                  {lvl}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={16}
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
             />
-          </div>
-        </Field>
+          </Field>
 
-        {/* Row 3: Learning goal (50%) & Description (50%) */}
-        <Field label="Learning goal" error={goalError}>
-          <textarea
-            rows={3}
-            maxLength={500}
-            placeholder="Key learning outcomes or competency goals..."
-            value={form.goal}
-            className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                goal: event.target.value,
-              }))
-            }
-          />
-        </Field>
-
-        <Field label="Description" error={descriptionError}>
-          <textarea
-            rows={3}
-            maxLength={2000}
-            placeholder="Brief syllabus overview, prerequisites, or topics..."
-            value={form.description}
-            className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                description: event.target.value,
-              }))
-            }
-          />
-        </Field>
+          <Field label="Description" error={descriptionError}>
+            <textarea
+              rows={3}
+              maxLength={2000}
+              placeholder="Brief syllabus overview, prerequisites, or topics..."
+              value={form.description}
+              className="w-full min-h-[96px] rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  description: event.target.value,
+                }))
+              }
+            />
+          </Field>
+        </div>
       </fieldset>
     </Modal>
   );

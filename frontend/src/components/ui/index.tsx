@@ -946,6 +946,7 @@ function labelFieldControls(
 
 export function Field({
   label,
+  labelSuffix,
   required = false,
   error = "",
   hint = "",
@@ -953,6 +954,7 @@ export function Field({
   children,
 }: {
   label: ReactNode;
+  labelSuffix?: ReactNode;
   required?: boolean;
   error?: string;
   hint?: string;
@@ -961,20 +963,32 @@ export function Field({
 }) {
   const labelId = useId();
   const messageId = useId();
+  const suffixId = useId();
   const hasMessage = Boolean(error || hint);
+  const describedBy =
+    [labelSuffix ? suffixId : undefined, hasMessage ? messageId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return (
-    <div className={cn("grid min-w-0 gap-[7px]", className)}>
-      <span id={labelId} className="text-[13px] font-[720] text-ink">
-        {label}
-        {required ? (
-          <b className="text-[var(--red-700)]" aria-hidden="true">
-            {" "}
-            *
-          </b>
+    <div className={cn("grid min-w-0 content-start gap-[7px]", className)}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span id={labelId} className="text-[13px] font-[720] text-ink">
+          {label}
+          {required ? (
+            <b className="text-[var(--red-700)]" aria-hidden="true">
+              {" "}
+              *
+            </b>
+          ) : null}
+        </span>
+        {labelSuffix ? (
+          <span id={suffixId} className="text-[11px] text-ink-subtle">
+            {labelSuffix}
+          </span>
         ) : null}
-      </span>
+      </div>
       {React.Children.map(children, (child) =>
-        labelFieldControls(child, labelId, hasMessage ? messageId : undefined),
+        labelFieldControls(child, labelId, describedBy),
       )}
       {error ? (
         <span

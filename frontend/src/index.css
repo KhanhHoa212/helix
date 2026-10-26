@@ -121,6 +121,80 @@ body {
   background-image: var(--hero-surface);
 }
 
+/* Animate the login scrim and card independently, keeping the Welcome scene
+   static. Separate opacity avoids a doubled fade on the dialog contents. */
+.login-modal {
+  isolation: isolate;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.login-modal::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--blue-900) 22%, transparent);
+  animation: login-scrim-in 150ms ease-out both;
+}
+
+.login-card {
+  box-shadow: 0 24px 80px color-mix(in srgb, var(--blue-950) 20%, transparent);
+  animation: login-card-in 150ms ease-out both;
+}
+
+.login-modal-closing::before {
+  animation: login-scrim-out 100ms ease-in both;
+}
+.login-modal-closing .login-card {
+  animation: login-card-out 100ms ease-in both;
+}
+
+@keyframes login-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes login-scrim-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes login-card-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes login-card-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-card,
+  .login-modal::before {
+    animation: none;
+  }
+}
+
 button,
 a {
   -webkit-tap-highlight-color: transparent;

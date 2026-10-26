@@ -67,7 +67,8 @@ export default function SessionsPage() {
   const [openingMaterial, setOpeningMaterial] = useState(false);
 
   const resource = useApiResource(
-    (signal) => sessionsApi.list({ pageSize: 100 }, { signal }),
+    (signal) =>
+      sessionsApi.list({ pageSize: 100, excludeCancelled: true }, { signal }),
     [],
   );
 

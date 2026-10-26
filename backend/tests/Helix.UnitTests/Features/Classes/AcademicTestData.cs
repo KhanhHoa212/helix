@@ -65,5 +65,7 @@ internal static class AcademicTestData
             mock.SetupGet(c => c.SessionMaterials).Returns(new List<SessionMaterial>().BuildMockDbSet().Object);
         if (mock.Object.Assignments is null)
             mock.SetupGet(c => c.Assignments).Returns(new List<Assignment>().BuildMockDbSet().Object);
+        if (mock.Object.Enrollments is null)
+            mock.SetupGet(c => c.Enrollments).Returns(new List<Enrollment>().BuildMockDbSet().Object);
     }
 }

@@ -170,66 +170,62 @@ export default function ClassWorkspacePane({
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* ─── Sticky header ─── */}
+      {/* ─── Compact Sticky header ─── */}
       <header
         aria-label="Class identity"
-        className="shrink-0 border-b border-line bg-white pt-3"
+        className="shrink-0 border-b border-line bg-white pt-2.5"
       >
         <div className="px-4 sm:px-6">
-          <WorkspaceBackLink />
-          {/* 1. Subtle breadcrumbs */}
-          <nav
-            className="mb-3 flex min-w-0 items-center gap-1.5 overflow-x-auto text-[11px] font-medium text-ink-muted [&>a]:shrink-0 [&>a]:min-h-8 [&>a]:inline-flex [&>a]:items-center [&>svg]:shrink-0"
-            aria-label="Breadcrumb"
-          >
-            <Link
-              to={coordinatorRoutes.programs}
-              className="hover:text-brand-600"
+          {/* 1. Integrated Navigation: Stateful BackLink + Breadcrumbs */}
+          <div className="mb-2 flex min-w-0 items-center gap-2 overflow-x-auto text-[11px] font-medium text-ink-muted">
+            <WorkspaceBackLink className="shrink-0" />
+            <nav
+              className="flex min-w-0 items-center gap-1.5 overflow-x-auto text-[11px] font-medium text-ink-muted [&>a]:shrink-0 [&>a]:inline-flex [&>a]:items-center [&>svg]:shrink-0"
+              aria-label="Breadcrumb"
             >
-              Programs
-            </Link>
-            <ChevronRight size={10} className="text-ink-muted/50" />
-            <Link
-              to={coordinatorRoutes.program(classDetail.programId)}
-              className="max-w-[150px] truncate hover:text-brand-600"
-              title={classDetail.programName}
-            >
-              {classDetail.programName}
-            </Link>
-            <ChevronRight size={10} className="text-ink-muted/50" />
-            <Link
-              to={coordinatorRoutes.course(classDetail.courseId)}
-              className="max-w-[150px] truncate hover:text-brand-600"
-              title={classDetail.courseName}
-            >
-              {classDetail.courseName}
-            </Link>
-            <ChevronRight size={10} className="text-ink-muted/50" />
-            <span
-              className="max-w-[150px] truncate text-ink-muted"
-              title={classDetail.name}
-            >
-              {classDetail.name}
-            </span>
-          </nav>
+              <Link
+                to={coordinatorRoutes.programs}
+                className="hover:text-brand-600"
+              >
+                Programs
+              </Link>
+              <ChevronRight size={10} className="text-ink-muted/50" />
+              <Link
+                to={coordinatorRoutes.program(classDetail.programId)}
+                className="max-w-[150px] truncate hover:text-brand-600"
+                title={classDetail.programName}
+              >
+                {classDetail.programName}
+              </Link>
+              <ChevronRight size={10} className="text-ink-muted/50" />
+              <Link
+                to={coordinatorRoutes.course(classDetail.courseId)}
+                className="max-w-[150px] truncate hover:text-brand-600"
+                title={classDetail.courseName}
+              >
+                {classDetail.courseName}
+              </Link>
+              <ChevronRight size={10} className="text-ink-muted/50" />
+              <span
+                className="max-w-[150px] truncate text-ink-muted"
+                title={classDetail.name}
+              >
+                {classDetail.name}
+              </span>
+            </nav>
+          </div>
 
-          {/* 2. Clear title hierarchy & 4. De-emphasized action */}
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-                <Users size={22} strokeWidth={2} />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] text-xl font-bold leading-tight text-brand-950">
-                    {classDetail.name}
-                  </h1>
-                  <StatusBadge status={classDetail.status} />
-                  <AcademicPeriodHint
-                    progress={classDetail.timeProgress}
-                    status={classDetail.status}
-                  />
-                </div>
-              </div>
+          {/* 2. Class Identity & Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+              <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] text-[18px] font-extrabold leading-snug text-brand-950 tracking-tight">
+                {classDetail.name}
+              </h1>
+              <StatusBadge status={classDetail.status} />
+              <AcademicPeriodHint
+                progress={classDetail.timeProgress}
+                status={classDetail.status}
+              />
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
@@ -239,6 +235,7 @@ export default function ClassWorkspacePane({
                   icon={Pencil}
                   size="sm"
                   onClick={() => setEditingClass(true)}
+                  className="h-8 text-xs font-bold"
                 >
                   Edit class
                 </Button>
@@ -291,39 +288,64 @@ export default function ClassWorkspacePane({
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-ink-muted">
+          {/* 3. Compact Meta Line */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
             <button
               type="button"
               onClick={() => openTab("students")}
-              className="inline-flex min-h-8 items-center gap-1.5 hover:text-brand-700"
+              className="inline-flex items-center gap-1.5 hover:text-brand-700 transition-colors"
             >
-              <Users size={13} />
-              <strong className="text-ink">
+              <Users size={12} className="text-slate-400" />
+              <span className="font-semibold text-slate-700">
                 {classDetail.activeEnrollmentsCount}/{classDetail.capacity}
-              </strong>{" "}
+              </span>{" "}
               enrolled
             </button>
+            <span className="text-slate-300">·</span>
             <button
               type="button"
               onClick={() => openTab("sessions")}
-              className="inline-flex min-h-8 items-center gap-1.5 hover:text-brand-700"
+              className="inline-flex items-center gap-1.5 hover:text-brand-700 transition-colors"
             >
-              <CalendarDays size={13} />
-              <strong className="text-ink">
-                {classDetail.sessionsCount}
-              </strong>{" "}
+              <CalendarDays size={12} className="text-slate-400" />
+              <span className="font-semibold text-slate-700">
+                {classDetail.nonCancelledSessionsCount}
+              </span>{" "}
               sessions
+              {classDetail.cancelledSessionsCount > 0 && (
+                <span className="text-[11px] text-slate-400">
+                  ({classDetail.cancelledSessionsCount} cancelled)
+                </span>
+              )}
             </button>
-            <span className="inline-flex min-h-8 items-center gap-1.5">
-              <CalendarClock size={13} />
-              {classDetail.startDate
-                ? `${formatDate(classDetail.startDate, "DD MMM YYYY")}${classDetail.endDate ? ` – ${formatDate(classDetail.endDate, "DD MMM YYYY")}` : ""}`
-                : "Delivery period not set"}
-            </span>
+            <span className="text-slate-300">·</span>
+            <button
+              type="button"
+              onClick={() =>
+                !workspace.closed ? openTab("settings", "period") : undefined
+              }
+              className={cn(
+                "inline-flex items-center gap-1.5 transition-colors",
+                !workspace.closed && "hover:text-brand-700",
+              )}
+            >
+              <CalendarClock size={12} className="text-slate-400" />
+              <span
+                className={cn(
+                  classDetail.startDate && classDetail.endDate
+                    ? "text-slate-700 font-medium"
+                    : "text-amber-800 font-medium bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/60",
+                )}
+              >
+                {classDetail.startDate && classDetail.endDate
+                  ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
+                  : "Delivery period not set"}
+              </span>
+            </button>
           </div>
         </div>
 
-        {/* 5. Clear tab separation */}
+        {/* 4. Tab navigation */}
         <nav
           className="mt-2 flex min-w-0 gap-1 overflow-x-auto px-4 sm:px-6"
           aria-label="Class workspace"
@@ -340,8 +362,8 @@ export default function ClassWorkspacePane({
                 }}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "relative flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-3 text-[13px] font-semibold transition-colors",
-                  "after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full",
+                  "relative flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-[13px] font-semibold transition-colors",
+                  "after:absolute after:inset-x-0 after:bottom-0 after:h-[2.5px] after:rounded-t-full",
                   isActive
                     ? "text-brand-700 after:bg-brand-600"
                     : "text-ink-muted hover:text-brand-950 hover:bg-brand-50/50 rounded-t-lg after:bg-transparent",
@@ -392,7 +414,7 @@ export default function ClassWorkspacePane({
             onConfigureSchedule={() => goToSettings("schedule")}
             onGenerateSessions={() => goToSettings("generate")}
             onEditClass={() => setEditingClass(true)}
-            onSwitchToSettings={() => goToSettings()}
+            onSwitchToSettings={(section) => goToSettings(section)}
             onSwitchToSessions={() => openTab("sessions")}
             onSwitchToStudents={() => openTab("students")}
           />

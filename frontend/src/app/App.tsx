@@ -206,7 +206,9 @@ const queryClient = new QueryClient({
 const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
   const isContained =
     view === "coordinator-classes" || view === "mentor-teaching-workspace";
-  const isFullBleed = view === "mentor-teaching-workspace";
+  // coordinator-classes is a full-viewport 2-column workspace — no max-width centering
+  const isFullBleed =
+    view === "mentor-teaching-workspace" || view === "coordinator-classes";
 
   return (
     <AppShell containedContent={isContained}>
@@ -214,7 +216,7 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
         className={
           isFullBleed
             ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
-            : `relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px] ${view === "coordinator-classes" ? "h-full min-h-0" : ""}`
+            : "relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
         }
         data-view={view}
       >

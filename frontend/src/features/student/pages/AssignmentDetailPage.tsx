@@ -468,7 +468,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     setFiles([demo.sampleFile]);
     setNotice({
       tone: "success",
-      text: `Đã điền khung bài làm mẫu & đính kèm file ${demo.sampleFile.name}! Bấm "Submit assignment" để demo nộp bài.`,
+      text: `Loaded sample response and attached file ${demo.sampleFile.name}! Click "Submit assignment" to test submission.`,
     });
   };
 
@@ -488,7 +488,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     URL.revokeObjectURL(url);
     setNotice({
       tone: "info",
-      text: `Đã tải file mẫu "${demo.sampleFile.name}" về máy. Bạn có thể kéo thả file này vào ô nộp bài.`,
+      text: `Downloaded sample file "${demo.sampleFile.name}". You can drag and drop it into the submission area.`,
     });
   };
 
@@ -497,7 +497,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     setFiles([]);
     setNotice({
       tone: "info",
-      text: "Đã xóa trắng nháp bài làm.",
+      text: "Draft response cleared.",
     });
   };
 
@@ -515,7 +515,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       setFiles([demo.sampleFile]);
       setNotice({
         tone: "success",
-        text: "Reset demo thành công! Form nộp bài đã được mở lại và điền sẵn mẫu demo.",
+        text: "Demo reset successfully! Submission form is reopened with sample response.",
       });
       resource.reload();
     } catch (error) {
@@ -885,20 +885,20 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                 )}
 
                 {/* Demo Re-run Helper Card when already submitted */}
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 space-y-2.5 text-xs">
+                <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-3.5 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-indigo-950 flex items-center gap-1.5">
-                      <Sparkles size={14} className="text-indigo-600" />
-                      Demo controls: Đã nộp bài thành công
+                    <span className="font-bold text-brand-950 flex items-center gap-1.5">
+                      <Sparkles size={14} className="text-brand-600" />
+                      Demo controls: Submission active
                     </span>
                     <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
                       Live on Server
                     </span>
                   </div>
-                  <p className="text-indigo-900/80 leading-relaxed text-[11px]">
-                    Bài làm đã được lưu trên máy chủ và sẵn sàng cho Mentor chấm
-                    bài tại cổng Giảng viên. Nếu muốn demo lại thao tác nộp bài
-                    từ đầu cho giảng viên xem, bấm nút bên dưới:
+                  <p className="text-brand-900/80 leading-relaxed text-[11px]">
+                    Your work is recorded on the server and ready for mentor
+                    grading. To test or demonstrate the student submission
+                    workflow again from scratch, click the button below:
                   </p>
                   <Button
                     size="sm"
@@ -906,11 +906,11 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                     icon={RotateCcw}
                     disabled={busy}
                     onClick={handleResetDemoSubmission}
-                    className="w-full text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                    className="w-full text-brand-700 border-brand-200 hover:bg-brand-100"
                   >
                     {busy
-                      ? "Đang đặt lại..."
-                      : "🔄 Rút bài & Nạp lại mẫu để demo tiếp"}
+                      ? "Resetting..."
+                      : "Withdraw & reload sample for demo"}
                   </Button>
                 </div>
 
@@ -1011,9 +1011,8 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         className="text-emerald-600 shrink-0"
                       />
                       <span>
-                        Đã nạp sẵn <strong>1 file demo</strong> ({files[0].name}
-                        ). Bạn có thể bấm <strong>Submit assignment</strong> bên
-                        dưới để thực hiện nộp bài thật.
+                        Loaded demo file: <strong>{files[0].name}</strong>. Click{" "}
+                        <strong>Submit assignment</strong> below to test real submission.
                       </span>
                     </div>
                   )}

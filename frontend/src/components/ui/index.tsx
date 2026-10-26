@@ -8,6 +8,7 @@ import React, {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   type SVGProps,
 } from "react";
 import { createPortal } from "react-dom";
@@ -681,6 +682,9 @@ interface ModalProps {
   contentClassName?: string;
   closeOnBackdrop?: boolean;
   compact?: boolean;
+  overlayClassName?: string;
+  dialogClassName?: string;
+  initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function Modal({
@@ -696,6 +700,9 @@ export function Modal({
   contentClassName,
   closeOnBackdrop = true,
   compact = false,
+  overlayClassName,
+  dialogClassName,
+  initialFocusRef,
 }: ModalProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -749,7 +756,7 @@ export function Modal({
       }
     };
     window.addEventListener("keydown", handler);
-    headingRef.current?.focus();
+    (initialFocusRef?.current ?? headingRef.current)?.focus();
     return () => {
       window.removeEventListener("keydown", handler);
       document.body.style.overflow = previousOverflow;
@@ -762,7 +769,7 @@ export function Modal({
           )
           ?.focus();
     };
-  }, [open, headingId]);
+  }, [open, headingId, initialFocusRef]);
   if (!open) return null;
   const content = (
     <div
@@ -771,6 +778,7 @@ export function Modal({
         presentation === "sheet"
           ? "flex items-end justify-center p-0 sm:p-4"
           : "grid place-items-center p-4 md:p-6",
+        overlayClassName,
       )}
       role="presentation"
       onMouseDown={(e) =>
@@ -784,6 +792,7 @@ export function Modal({
           presentation === "sheet"
             ? "max-h-[90dvh] w-full max-w-[580px] rounded-t-2xl sm:rounded-2xl"
             : `my-auto max-h-[min(840px,calc(100vh-48px))] rounded-xl ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`,
+          dialogClassName,
         )}
         role="dialog"
         aria-modal="true"

@@ -4,16 +4,20 @@ import {
   BellOff,
   BookOpen,
   Calendar,
+  CalendarX,
   Check,
   CheckCheck,
   Clock,
   ExternalLink,
   FileText,
+  FolderDown,
+  Inbox,
   Award,
   Loader2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/features/auth/AuthContext";
 import { toast } from "@/shared/utils/toast";
 import { Button, PageHeader } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
@@ -36,6 +40,14 @@ function getNotificationIcon(type: NotificationType) {
       return <FileText className="text-brand-600" size={18} />;
     case "DeadlineReminder":
       return <Clock className="text-rose-600" size={18} />;
+    case "SessionChanged":
+      return <Calendar className="text-amber-600" size={18} />;
+    case "SessionCancelled":
+      return <CalendarX className="text-rose-600" size={18} />;
+    case "SubmissionReceived":
+      return <Inbox className="text-indigo-600" size={18} />;
+    case "MaterialAdded":
+      return <FolderDown className="text-teal-600" size={18} />;
     case "System":
     default:
       return <Bell className="text-blue-600" size={18} />;
@@ -52,6 +64,14 @@ function getNotificationBadgeStyle(type: NotificationType) {
       return "bg-brand-50 text-brand-700 border-brand-200";
     case "DeadlineReminder":
       return "bg-rose-50 text-rose-700 border-rose-200";
+    case "SessionChanged":
+      return "bg-amber-50 text-amber-700 border-amber-200";
+    case "SessionCancelled":
+      return "bg-rose-50 text-rose-700 border-rose-200";
+    case "SubmissionReceived":
+      return "bg-indigo-50 text-indigo-700 border-indigo-200";
+    case "MaterialAdded":
+      return "bg-teal-50 text-teal-700 border-teal-200";
     case "System":
     default:
       return "bg-blue-50 text-blue-700 border-blue-200";
@@ -68,6 +88,14 @@ function getNotificationTypeLabel(type: NotificationType) {
       return "Assignment";
     case "DeadlineReminder":
       return "Reminder";
+    case "SessionChanged":
+      return "Schedule Update";
+    case "SessionCancelled":
+      return "Session Cancelled";
+    case "SubmissionReceived":
+      return "New Submission";
+    case "MaterialAdded":
+      return "Course Material";
     case "System":
     default:
       return "System Notice";
@@ -77,12 +105,55 @@ function getNotificationTypeLabel(type: NotificationType) {
 export default function NotificationCenterPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [activeCategory, setActiveCategory] =
     useState<NotificationCategory>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
   const [markingId, setMarkingId] = useState<number | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+
+  const getRoleCta = () => {
+    switch (user?.role) {
+      case "Mentor":
+        return {
+          primaryText: "Go to teaching dashboard",
+          primaryUrl: "/mentor",
+          secondaryText: "View timetable",
+          secondaryUrl: "/mentor/timetable",
+        };
+      case "Coordinator":
+        return {
+          primaryText: "Go to coordinator overview",
+          primaryUrl: "/coordinator",
+          secondaryText: "View timetable",
+          secondaryUrl: "/coordinator/timetable",
+        };
+      case "HopeSchoolRepresentative":
+        return {
+          primaryText: "Go to representative dashboard",
+          primaryUrl: "/hope-school-rep",
+          secondaryText: "View student list",
+          secondaryUrl: "/hope-school-rep/students",
+        };
+      case "Admin":
+        return {
+          primaryText: "Go to admin console",
+          primaryUrl: "/admin",
+          secondaryText: "Manage users",
+          secondaryUrl: "/admin/users",
+        };
+      case "Student":
+      default:
+        return {
+          primaryText: "Go to learning dashboard",
+          primaryUrl: "/student",
+          secondaryText: "View schedule",
+          secondaryUrl: "/student/timetable",
+        };
+    }
+  };
+  const roleCta = getRoleCta();
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["notifications", activeCategory, unreadOnly, pageNumber],
@@ -245,19 +316,28 @@ export default function NotificationCenterPage() {
           <p className="max-w-md text-xs leading-relaxed text-ink-muted mb-6">
             {unreadOnly
               ? "All notifications in this category have been marked as read."
-              : "There are no notifications in this category yet. Class placements, evaluations, and updates will appear here."}
+              : user?.role === "Mentor"
+                ? "There are no notifications in this category yet. Schedule changes and student submissions will appear here."
+                : user?.role === "Coordinator"
+                  ? "There are no notifications in this category yet. Operational and class notices will appear here."
+                  : user?.role === "Admin" || user?.role === "HopeSchoolRepresentative"
+                    ? "There are no notifications in this category yet. Important system updates will appear here."
+                    : "There are no notifications in this category yet. Class placements, evaluations, and updates will appear here."}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3">
-            <Button variant="primary" onClick={() => navigate("/student")}>
-              Go to learning dashboard
+            <Button
+              variant="primary"
+              onClick={() => navigate(roleCta.primaryUrl)}
+            >
+              {roleCta.primaryText}
             </Button>
             <Button
               variant="secondary"
               icon={Calendar}
-              onClick={() => navigate("/student/timetable")}
+              onClick={() => navigate(roleCta.secondaryUrl)}
             >
-              View schedule
+              {roleCta.secondaryText}
             </Button>
           </div>
         </div>

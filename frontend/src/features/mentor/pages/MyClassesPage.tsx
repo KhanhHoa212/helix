@@ -3,9 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   Calendar,
-  CalendarDays,
   Clock,
-  Layers,
   LayoutGrid,
   List,
   Search,
@@ -75,6 +73,10 @@ export default function MyClassesPage() {
     );
     return { totalCount, totalStudents, upcomingSessions };
   }, [resource.data, classes]);
+
+  const summaryAvailable = resource.data !== null && !resource.error;
+  const summaryValue = (value: number) =>
+    summaryAvailable ? value.toLocaleString("en-US") : "—";
 
   const columns: DataTableColumn<ClassRecord>[] = [
     {
@@ -173,66 +175,62 @@ export default function MyClassesPage() {
 
   return (
     <div className="space-y-5">
-      {/* 1. Sleek, Compact Page Header (Evon UI/UX standard: h1 text-xl, no bloated banners) */}
-      <header className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-1 border-b border-line/60">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold tracking-tight text-ink">
-              My Classes
-            </h1>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-800 border border-brand-200/70">
-              {stats.totalCount} {stats.totalCount === 1 ? "Class" : "Classes"}
+      <header
+        aria-labelledby="my-classes-heading"
+        aria-busy={resource.loading || resource.refreshing}
+        className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+      >
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-brand-700 px-4 py-3 text-primary-foreground">
+            <span className="text-xl font-semibold leading-none tabular-nums sm:text-2xl">
+              {summaryValue(stats.totalCount)}
+            </span>
+            <span className="text-xs font-medium">
+              {search || statusFilter
+                ? "Matching"
+                : stats.totalCount === 1
+                  ? "Class"
+                  : "Classes"}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            Active workspaces, session schedules, and student rosters under your
-            mentor supervision.
-          </p>
+          <div className="min-w-0">
+            <h1 id="my-classes-heading" className="text-xl font-bold text-ink">
+              My Classes
+            </h1>
+            <p className="mt-1 text-sm text-ink-muted">
+              Your lessons, students and class workspaces.
+            </p>
+          </div>
         </div>
 
-        {/* Compact, High-Contrast Metrics Cluster (Eliminates dull washed-out boxes) */}
-        <div className="grid w-full min-w-0 grid-cols-3 gap-2 xl:w-auto [&>div]:min-w-0 [&>div]:flex-col [&>div]:items-start sm:[&>div]:flex-row sm:[&>div]:items-center">
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-              <Layers className="h-3.5 w-3.5" />
+        <div className="min-w-0 rounded-xl bg-brand-50 px-4 py-2 lg:w-80 lg:shrink-0">
+          <dl
+            aria-describedby="class-summary-scope"
+            className="grid min-w-0 grid-cols-2 divide-x divide-line text-center"
+          >
+            <div className="flex min-w-0 flex-col gap-1 pr-3">
+              <dt className="text-xs font-medium leading-4 text-ink-muted">
+                Students
+              </dt>
+              <dd className="order-first break-words text-xl font-semibold leading-none text-brand-800 tabular-nums">
+                {summaryValue(stats.totalStudents)}
+              </dd>
             </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
-                Classes
-              </div>
-              <div className="text-sm font-extrabold text-ink mt-0.5 leading-none">
-                {stats.totalCount}
-              </div>
+            <div className="flex min-w-0 flex-col gap-1 pl-3">
+              <dt className="text-xs font-medium leading-4 text-ink-muted">
+                Upcoming lessons
+              </dt>
+              <dd className="order-first break-words text-xl font-semibold leading-none text-brand-800 tabular-nums">
+                {summaryValue(stats.upcomingSessions)}
+              </dd>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-              <Users className="h-3.5 w-3.5" />
-            </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
-                Students · page
-              </div>
-              <div className="text-sm font-extrabold text-emerald-800 mt-0.5 leading-none">
-                {stats.totalStudents}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-1.5 shadow-2xs">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-              <CalendarDays className="h-3.5 w-3.5" />
-            </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold tracking-wider text-ink-muted leading-none">
-                Upcoming · page
-              </div>
-              <div className="text-sm font-extrabold text-amber-800 mt-0.5 leading-none">
-                {stats.upcomingSessions}
-              </div>
-            </div>
-          </div>
+          </dl>
+          <p
+            id="class-summary-scope"
+            className="mt-1 text-center text-xs leading-4 text-ink-muted"
+          >
+            On this page
+          </p>
         </div>
       </header>
 

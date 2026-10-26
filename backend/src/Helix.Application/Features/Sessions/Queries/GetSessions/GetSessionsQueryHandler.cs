@@ -78,6 +78,11 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
             query = query.Where(session => session.Status == request.Status.Value);
         }
 
+        if (request.ExcludeCancelled)
+        {
+            query = query.Where(session => session.Status != SessionStatus.Cancelled);
+        }
+
         if (request.NotStartedOnly)
         {
             var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);

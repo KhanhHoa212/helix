@@ -25,10 +25,10 @@ const updateUserSchema = z.object({
     .max(150, 'Full name cannot exceed 150 characters.'),
   phone: phoneSchema,
   role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
-    errorMap: () => ({ message: 'Invalid role selected.' }),
+    message: 'Invalid role selected.',
   }),
   status: z.enum(USER_STATUSES as [UserStatus, ...UserStatus[]], {
-    errorMap: () => ({ message: 'Invalid status selected.' }),
+    message: 'Invalid status selected.',
   }),
 })
 

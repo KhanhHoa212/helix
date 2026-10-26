@@ -103,7 +103,9 @@ public class GetClassesQueryHandler : IRequestHandler<GetClassesQuery, PagedResp
                 c.SchedulePattern,
                 c.ScheduleSlots,
                 ActiveEnrollmentsCount = c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active),
-                SessionsCount = c.Sessions.Count,
+                SessionsCount = actor.Role == UserRole.Mentor || actor.Role == UserRole.Student
+                    ? c.Sessions.Count(s => s.Status != SessionStatus.Cancelled)
+                    : c.Sessions.Count,
                 UpcomingSessionsCount = c.Sessions.Count(s => s.Status == SessionStatus.Upcoming),
                 NextSessionDate = c.Sessions
                     .Where(s => s.Status == SessionStatus.Upcoming

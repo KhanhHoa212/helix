@@ -320,11 +320,20 @@ try {
   );
   check("Keyboard selection preserves filters and mounts one inspector");
   await inspector(page)
-    .getByText(
-      "Showing 4 of 6 classes. Open the class workspace for the full list.",
-      { exact: true },
-    )
+    .getByText("Showing 4 of 6 classes.", { exact: true })
     .waitFor();
+  assert.equal(
+    await inspector(page)
+      .getByRole("link", { name: "View all 6 classes", exact: true })
+      .getAttribute("href"),
+    "/coordinator/classes?courseId=1",
+  );
+  assert.doesNotMatch(
+    await page
+      .locator('header[aria-labelledby="courses-page-heading"]')
+      .innerText(),
+    /All ready|setup gaps|\d+ Active/,
+  );
   await inspector(page)
     .getByText("Learn to communicate clearly", { exact: true })
     .waitFor();
@@ -511,6 +520,17 @@ try {
   );
   await draft.close();
   check("Closed delivery is locked and Draft uses preparation context");
+  const preparationDirectory = await open("/coordinator/courses");
+  assert.equal(
+    await preparationDirectory
+      .getByRole("link", { name: /^Preparation:/ })
+      .getAttribute("href"),
+    "/coordinator/classes?courseId=4",
+  );
+  await preparationDirectory.close();
+  check(
+    "Draft directory warnings do not apply the operational-only setup filter",
+  );
   const sheet = await open("/coordinator/courses/1", 1100);
   await sheet.getByRole("dialog").waitFor();
   await inspector(sheet).waitFor();

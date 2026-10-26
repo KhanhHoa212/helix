@@ -402,8 +402,7 @@ export default function ProgramInspector({
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
             Courses in Program
           </span>
-          {(program.coursesCount ?? program.courses.length) > 0 &&
-            program.status !== "Archived" &&
+          {program.status !== "Archived" &&
             program.status !== "Completed" && (
               <button
                 type="button"

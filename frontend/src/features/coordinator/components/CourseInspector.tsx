@@ -284,8 +284,8 @@ export default function CourseInspector({
           />
         )}
 
-        {/* Primary Action Buttons: Edit course + ActionMenu */}
-        <div className="mt-1 flex items-center justify-between gap-2">
+        {/* Primary Action Buttons: Edit course + Create class + ActionMenu */}
+        <div className="mt-1 flex items-center gap-2">
           <button
             type="button"
             onClick={() => onEdit(course)}
@@ -295,11 +295,30 @@ export default function CourseInspector({
             <span>Edit course</span>
           </button>
 
-          <ActionMenu
-            label={`Actions for ${course.name}`}
-            items={actionMenuItems}
-            size="sm"
-          />
+          {course.status !== "Archived" && (
+            <button
+              type="button"
+              onClick={() => onCreateClass(course)}
+              disabled={!canCreateClass}
+              title={
+                !canCreateClass
+                  ? "New classes require an active course in a Draft or Active program."
+                  : undefined
+              }
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent bg-brand-900 px-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Plus size={13} />
+              <span>Create class</span>
+            </button>
+          )}
+
+          <div className="ml-auto">
+            <ActionMenu
+              label={`Actions for ${course.name}`}
+              items={actionMenuItems}
+              size="sm"
+            />
+          </div>
         </div>
       </div>
 
@@ -414,52 +433,11 @@ export default function CourseInspector({
             )}
           </div>
         )}
-
-        {/* Context-aware Next Actions */}
-        <div className="pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
-          {course.classesCount === 0 ? (
-            canCreateClass ? (
-              <button
-                type="button"
-                onClick={() => onCreateClass(course)}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-brand-900 px-3 py-2 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950"
-              >
-                <Plus size={13} />
-                <span>Create first class for this course</span>
-              </button>
-            ) : (
-              <span className="text-xs text-slate-400 italic">
-                Classes cannot be created (course or program is closed).
-              </span>
-            )
-          ) : (
-            <>
-              <AcademicEntityLink
-                to={`${coordinatorRoutes.classes}?courseId=${course.id}`}
-                className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:text-brand-900 hover:underline"
-              >
-                <span>View all {course.classesCount} classes in Workspace</span>
-                <ArrowRight size={12} />
-              </AcademicEntityLink>
-
-              {canCreateClass && (
-                <button
-                  type="button"
-                  onClick={() => onCreateClass(course)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-brand-900 px-2.5 py-1.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950"
-                >
-                  <Plus size={12} />
-                  <span>Create class</span>
-                </button>
-              )}
-            </>
-          )}
-        </div>
       </div>
 
       {/* ── 3. Classes in this course ────────────────────────────────────── */}
       <div id="classes" className="flex scroll-mt-24 flex-col gap-2.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Classes in course
@@ -468,6 +446,15 @@ export default function CourseInspector({
               {course.classesCount}
             </span>
           </div>
+          {course.classesCount > 0 && (
+            <AcademicEntityLink
+              to={`${coordinatorRoutes.classes}?courseId=${course.id}`}
+              className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:text-brand-900 hover:underline"
+            >
+              View all {course.classesCount} classes
+              <ArrowRight size={12} />
+            </AcademicEntityLink>
+          )}
         </div>
 
         {course.classesCount > course.classes.length && (
@@ -481,6 +468,16 @@ export default function CourseInspector({
             <p className="text-xs text-slate-500">
               No classes under this course yet.
             </p>
+            {canCreateClass && (
+              <button
+                type="button"
+                onClick={() => onCreateClass(course)}
+                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:underline"
+              >
+                <Plus size={13} />
+                <span>Create first class</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white overflow-hidden max-h-[300px] overflow-y-auto">

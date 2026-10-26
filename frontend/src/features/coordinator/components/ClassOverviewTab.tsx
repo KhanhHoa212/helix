@@ -21,7 +21,7 @@ interface ClassOverviewTabProps {
   onConfigureSchedule: () => void;
   onGenerateSessions: () => void;
   onEditClass: () => void;
-  onSwitchToSettings: () => void;
+  onSwitchToSettings: (section?: string) => void;
   onSwitchToSessions: () => void;
   onSwitchToStudents?: () => void;
 }
@@ -55,13 +55,15 @@ export default function ClassOverviewTab({
           ? { label: "Configure weekly template", run: onConfigureSchedule }
           : state.nextSection === "sessions" && state.canGenerate
             ? { label: "Review & generate sessions", run: onGenerateSessions }
-            : { label: "Review settings", run: onSwitchToSettings };
+            : { label: "Review settings", run: () => onSwitchToSettings() };
   const checklist = [
     { label: "Delivery period", done: state.hasPeriod, run: onEditClass },
     {
       label: "Class mentor",
       done: state.hasMentor,
-      run: state.canAssignMentor ? onAssignMentor : onSwitchToSettings,
+      run: state.canAssignMentor
+        ? onAssignMentor
+        : () => onSwitchToSettings("mentor"),
     },
     ...(!state.hasSessions
       ? [
@@ -70,14 +72,16 @@ export default function ClassOverviewTab({
             done: state.hasTemplate,
             run: state.canEditTemplate
               ? onConfigureSchedule
-              : onSwitchToSettings,
+              : () => onSwitchToSettings("schedule"),
           },
         ]
       : []),
     {
       label: "Dated sessions",
       done: state.hasSessions,
-      run: state.hasSessions ? onSwitchToSessions : onSwitchToSettings,
+      run: state.hasSessions
+        ? onSwitchToSessions
+        : () => onSwitchToSettings("sessions"),
     },
   ];
   const progress =
@@ -239,25 +243,38 @@ export default function ClassOverviewTab({
           </ul>
         </section>
       )}
-      {state.context === "delivery" && !state.hasSessions && (
-        <section
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
-          aria-label="Timetable needs review"
-        >
-          <div>
-            <h2 className="text-sm font-semibold text-amber-950">
-              No non-cancelled sessions in this class
-            </h2>
-            <p className="mt-1 text-xs text-amber-900">
-              Teaching has started. Bulk generation is locked; review history or
-              add individual sessions.
-            </p>
-          </div>
-          <Button variant="secondary" size="sm" onClick={onSwitchToSessions}>
-            Open sessions
-          </Button>
-        </section>
-      )}
+      {!state.closed &&
+        state.context === "delivery" &&
+        (!state.hasSessions || !state.hasPeriod) && (
+          <section
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
+            aria-label="Delivery setup needs review"
+          >
+            <div>
+              <h2 className="text-sm font-semibold text-amber-950">
+                {!state.hasPeriod
+                  ? "Delivery period not configured for this active class"
+                  : "No non-cancelled sessions in this class"}
+              </h2>
+              <p className="mt-1 text-xs text-amber-900">
+                {!state.hasPeriod
+                  ? "This class is marked In Progress, but delivery dates have not been configured. Set the delivery period in Settings first."
+                  : "Teaching has started. Bulk generation is locked; review history or add individual sessions."}
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={
+                !state.hasPeriod
+                  ? () => onSwitchToSettings("period")
+                  : onSwitchToSessions
+              }
+            >
+              {!state.hasPeriod ? "Configure delivery period" : "Open sessions"}
+            </Button>
+          </section>
+        )}
       <div
         className={cn(
           "grid items-start gap-5",

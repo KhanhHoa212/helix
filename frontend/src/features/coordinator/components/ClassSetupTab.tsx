@@ -65,10 +65,31 @@ function SettingsSection({
   children: ReactNode;
 }) {
   const panelId = useId();
+
+  const getStatusBadgeTone = (s: string) => {
+    switch (s) {
+      case "Set":
+      case "Assigned":
+      case "Saved":
+      case "Created":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "Not set":
+      case "Not assigned":
+      case "Needs review":
+      case "Unavailable":
+      case "Not scheduled":
+        return "bg-amber-50 text-amber-700 border-amber-200";
+      case "Locked":
+        return "bg-slate-100 text-slate-700 border-slate-200";
+      default:
+        return "bg-surface-muted text-ink-muted border-line";
+    }
+  };
+
   return (
     <section
       data-setup-section={section}
-      className="scroll-mt-4 overflow-hidden rounded-xl border border-line bg-white"
+      className="scroll-mt-4 overflow-hidden rounded-xl border border-line bg-white shadow-2xs"
     >
       <h3>
         <button
@@ -86,11 +107,21 @@ function SettingsSection({
               {summary}
             </span>
           </span>
-          <span className="flex shrink-0 items-center gap-2 text-xs font-medium text-ink-muted">
-            <span>{status}</span>
+          <span className="flex shrink-0 items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-wide",
+                getStatusBadgeTone(status),
+              )}
+            >
+              {status}
+            </span>
             <ChevronDown
               size={15}
-              className={cn("transition-transform", open && "rotate-180")}
+              className={cn(
+                "text-ink-muted transition-transform",
+                open && "rotate-180",
+              )}
             />
           </span>
         </button>
@@ -121,7 +152,11 @@ export default function ClassSetupTab({
   const [expanded, setExpanded] = useState<Set<string>>(
     () =>
       new Set([
-        ...(workspace.context === "preparation"
+        ...(!workspace.closed &&
+        (workspace.context === "preparation" ||
+          !workspace.hasPeriod ||
+          !workspace.hasMentor ||
+          !workspace.hasSessions)
           ? [
               ...(!workspace.hasPeriod ? ["period"] : []),
               ...(!workspace.hasMentor ? ["mentor"] : []),
@@ -299,7 +334,7 @@ export default function ClassSetupTab({
   };
 
   return (
-    <div ref={sectionRef} className="min-w-0 p-4 pb-20 sm:p-6 sm:pb-20">
+    <div ref={sectionRef} className="min-w-0 p-4 pb-16 sm:p-5 sm:pb-16">
       <div className="mb-5">
         <h2 className="text-lg font-bold text-brand-950">Class settings</h2>
         <p className="mt-1 text-sm text-ink-muted">
@@ -309,7 +344,7 @@ export default function ClassSetupTab({
               ? "Manage individual sessions for delivery changes. The class mentor and bulk generation are locked."
               : workspace.draftProgram
                 ? "Prepare the class while its program is in draft. Missing configuration is preparation work."
-                : "Set the delivery period, assign a mentor, then prepare the timetable."}
+                : "Set the delivery period, assign a mentor, configure the weekly schedule, then generate sessions."}
         </p>
       </div>
       <div className="space-y-3">
@@ -501,7 +536,7 @@ export default function ClassSetupTab({
           <p className="text-xs leading-relaxed text-ink-muted">
             {hasSessions && !workspace.started && !workspace.closed
               ? "Review changes to the period and weekly pattern before replacing unused sessions. Configuration and the timetable will be updated together."
-              : "This is a recurring template, not the actual calendar. Initial configuration does not create dated sessions."}
+              : "The weekly template defines recurring day & time slots. Dated calendar sessions are created in the next step via bulk generation or added individually in Sessions."}
           </p>
           {hasSchedule || classDetail.schedulePattern?.trim() ? (
             <div className="rounded-lg bg-surface-muted p-3">

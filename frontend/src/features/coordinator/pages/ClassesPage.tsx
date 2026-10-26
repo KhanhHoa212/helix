@@ -91,7 +91,7 @@ export default function ClassesPage() {
       {/* ─── Left: Class Navigator ─── */}
       <div
         className={cn(
-          "w-full shrink-0 overflow-hidden md:w-[280px]",
+          "w-full shrink-0 overflow-hidden md:w-[295px]",
           selectedClassId && "hidden md:block",
         )}
       >

@@ -13,6 +13,32 @@ namespace Helix.UnitTests.Features.Sessions;
 public class CreateSessionCommandHandlerTests
 {
     [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    public async Task CreateSession_OccupiedTime_OnlyAllowsAnotherClassAndAnotherMentor(bool sameClass, bool sameMentor, bool allowed)
+    {
+        var fixture = CreateFixture();
+        var group = sameClass ? fixture.TargetClass : CreateClass(20, 3, 1);
+        var existing = ExistingSession(group, new(19, 0), new(20, 0));
+        existing.MentorId = sameMentor ? fixture.Mentor.Id : 3;
+        fixture.Sessions.Add(existing);
+        if (allowed)
+        {
+            var result = await fixture.CreateHandler().Handle(ValidCommand(), default);
+            Assert.Equal(fixture.TargetClass.Id, result.ClassId);
+            Assert.Equal(2, fixture.Sessions.Count);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(ValidCommand(), default));
+            Assert.Single(fixture.Sessions);
+            fixture.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+    }
+
+    [Theory]
     [InlineData(ProgramStatus.Completed)]
     [InlineData(ProgramStatus.Archived)]
     public async Task CreateSession_ClosedParentProgram_RejectsNewDelivery(ProgramStatus status)
@@ -233,7 +259,7 @@ public class CreateSessionCommandHandlerTests
         var classes = new List<Class> { targetClass };
         var sessions = new List<Session>();
 
-        var context = new Mock<IApplicationDbContext>();
+        var context = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(users).Object);
         context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(classes).Object);
         context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(sessions).Object);

@@ -227,9 +227,10 @@ export function ClassMasterPanel({
           sessions.map((session, index) =>
             renderSlot(
               session,
-              sessionStatusFilter
-                ? undefined
-                : (sessionPage - 1) * 10 + index + 1,
+              session.classSessionNumber ??
+                (sessionStatusFilter
+                  ? undefined
+                  : (sessionPage - 1) * 10 + index + 1),
             ),
           )
         )}

@@ -27,6 +27,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   DataTable,
+  PageHeader,
   StatusBadge,
   filterControlClassName,
   type DataTableColumn,
@@ -652,32 +653,15 @@ export default function AssignmentListPage() {
 
   return (
     <main className="grid min-w-0 grid-cols-1 gap-6">
-      {/* Modern Hero Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
-        {/* Decorative left accent stripe */}
-        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-brand-500 via-sky-500 to-brand-700 rounded-l-2xl" />
-
-        {/* Subtle radial texture background */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
-
-        <div className="relative flex flex-col gap-4 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/90">
-              STUDENT · COURSEWORK & ASSIGNMENTS
-            </p>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
-              Assignments & Interactive Exercises
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-600 max-w-2xl">
-              Select your class to track coursework, submit homework essays,
-              take daily interactive quizzes, and receive mentor grading
-              feedback.
-            </p>
-          </div>
-
+      {/* Standardized Page Header */}
+      <PageHeader
+        eyebrow="STUDENT · COURSEWORK & ASSIGNMENTS"
+        title="Assignments & interactive exercises"
+        description="Select your class to track coursework, submit homework essays, take daily interactive quizzes, and receive mentor grading feedback."
+        actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              variant="light"
+              variant="secondary"
               size="sm"
               icon={GraduationCap}
               onClick={() => navigate("/student/courses")}
@@ -685,16 +669,16 @@ export default function AssignmentListPage() {
               My courses
             </Button>
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
               icon={Award}
               onClick={() => navigate("/student/grades")}
             >
-              Grades & Feedback
+              Grades & feedback
             </Button>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* Class Filter Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
@@ -833,10 +817,10 @@ export default function AssignmentListPage() {
                   setActiveTab(key);
                   setPageNumber(1);
                 }}
-                className={`group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] text-left transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
+                className={`group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border p-5 shadow-xs text-left transition-colors cursor-pointer ${
                   isActive
-                    ? "border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20 shadow-md"
-                    : "border-slate-200/80 bg-white hover:border-brand-300 hover:shadow-md"
+                    ? "border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20"
+                    : "border-line bg-white hover:border-brand-300"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2.5">
@@ -1053,7 +1037,7 @@ export default function AssignmentListPage() {
               <button
                 type="button"
                 onClick={() => setViewMode("session")}
-                title="Edunext: Nhóm theo buổi học (Slots)"
+                title="Group by session slots"
                 className={cn(
                   "px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5",
                   viewMode === "session"
@@ -1072,7 +1056,7 @@ export default function AssignmentListPage() {
               <button
                 type="button"
                 onClick={() => setViewMode("table")}
-                title="Xem danh sách bảng dữ liệu"
+                title="View tabular list"
                 className={cn(
                   "px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5",
                   viewMode === "table"

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import RoleDashboardHero from "@/components/common/RoleDashboardHero";
 import { Button, Progress } from "@/components/ui";
 import { SkeletonState } from "@/components/common/AsyncStates";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -191,65 +192,42 @@ export default function StudentDashboardPage() {
 
   return (
     <main className="grid gap-6">
-      {/* Modern Hero Greeting Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
-        {/* Decorative left accent stripe */}
-        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-brand-500 via-sky-500 to-brand-700 rounded-l-2xl" />
-
-        {/* Subtle radial texture background */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
-
-        <div className="relative flex flex-col gap-5 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
-          {/* Left: Greeting block */}
-          <div className="min-w-0">
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/90">
-              STUDENT LEARNING DAY · OVERVIEW
-            </p>
-
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
-              {greeting}
-              {firstName ? (
-                <>
-                  , <span className="text-brand-700">{firstName}</span>
-                </>
-              ) : (
-                ""
-              )}
-            </h1>
-
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-              <span className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-                <span className="relative flex h-2 w-2 shrink-0">
-                  <span className="absolute inline-flex h-full w-full rounded-full opacity-75 motion-safe:animate-ping bg-emerald-400" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                </span>
-                <span className="font-medium">
-                  {nextSession
-                    ? `Next lesson: ${nextSession.className} (${nextSession.startTime})`
-                    : isNewStudent
-                      ? "Welcome to Hope English Initiative"
-                      : "All caught up on scheduled live classes"}
-                </span>
-              </span>
-
-              <span
-                className="hidden text-slate-200 sm:inline"
-                aria-hidden="true"
-              >
-                |
-              </span>
-
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700">
-                <Sparkles size={14} className="text-brand-500" />
-                <span>Hope English Initiative · 2026</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Right: Quick shortcuts */}
-          <div className="flex flex-wrap items-center gap-2.5">
+      {/* Standardized Role Dashboard Hero */}
+      <RoleDashboardHero
+        role="student"
+        eyebrow="STUDENT LEARNING DASHBOARD"
+        title={<>{greeting}, </>}
+        accent={firstName || user?.fullName || "Student"}
+        description="Track your enrolled courses, scheduled live sessions, pending assignments, and learning progress."
+        image="/assets/student/english-class-hero.jpg"
+        imageAlt="Hope School students in interactive English class"
+        meta={[
+          { icon: Sparkles, label: "Hope English Initiative · 2026" },
+          {
+            icon: Clock3,
+            label: nextSession
+              ? `Next: ${nextSession.className} (${nextSession.startTime})`
+              : "All scheduled lessons caught up",
+          },
+        ]}
+        status={{
+          short: nextSession ? monthStr : "OK",
+          title: nextSession
+            ? `${nextSession.className} · ${nextSession.startTime}`
+            : isNewStudent
+              ? "Welcome to Hope English"
+              : "All Caught Up",
+          detail: nextSession
+            ? `${weekdayStr}, ${dayStr} ${monthStr}`
+            : isNewStudent
+              ? "Profile and intake completed"
+              : "No upcoming sessions today",
+          state: nextSession ? "Upcoming" : "Active",
+        }}
+        actions={
+          <>
             <Button
-              variant="light"
+              variant="primary"
               size="sm"
               icon={Calendar}
               onClick={() => navigate("/student/timetable")}
@@ -257,16 +235,24 @@ export default function StudentDashboardPage() {
               Timetable
             </Button>
             <Button
-              variant="primary"
+              variant="secondary"
+              size="sm"
+              icon={GraduationCap}
+              onClick={() => navigate("/student/courses")}
+            >
+              My courses
+            </Button>
+            <Button
+              variant="secondary"
               size="sm"
               icon={Target}
               onClick={() => navigate("/student/learning-profile")}
             >
-              Learning Profile
+              Learning profile
             </Button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Placement Test Pending Banner */}
       {placementTest && !isPlacementDone && (
@@ -307,7 +293,7 @@ export default function StudentDashboardPage() {
         <button
           type="button"
           onClick={() => navigate("/student/courses")}
-          className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md cursor-pointer"
+          className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-xs text-left transition-colors hover:border-brand-300 cursor-pointer"
         >
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
@@ -342,7 +328,7 @@ export default function StudentDashboardPage() {
         <button
           type="button"
           onClick={() => navigate("/student/timetable")}
-          className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md cursor-pointer"
+          className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-xs text-left transition-colors hover:border-amber-300 cursor-pointer"
         >
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
@@ -385,7 +371,7 @@ export default function StudentDashboardPage() {
         <button
           type="button"
           onClick={() => navigate("/student/assignments")}
-          className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md cursor-pointer"
+          className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-xs text-left transition-colors hover:border-emerald-300 cursor-pointer"
         >
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
@@ -420,7 +406,7 @@ export default function StudentDashboardPage() {
         <button
           type="button"
           onClick={() => navigate("/student/grades")}
-          className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md cursor-pointer"
+          className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-xs text-left transition-colors hover:border-purple-300 cursor-pointer"
         >
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">

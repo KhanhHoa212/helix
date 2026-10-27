@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Domain.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -540,6 +541,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                      .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
         {
             entry.Entity.UpdatedAt = now;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<Notification>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.LinkUrl = NotificationUrlSanitizer.Sanitize(entry.Entity.LinkUrl);
         }
 
         try

@@ -57,9 +57,9 @@ export function ExercisePreviewModal({
       onClose={onClose}
       size="lg"
       hideHeader
-      contentClassName="p-0"
+      contentClassName="flex flex-col overflow-hidden p-0"
     >
-      <div className="relative flex flex-col w-full max-w-4xl max-h-[90vh] rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="relative flex min-h-0 flex-1 flex-col w-full max-w-4xl rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-line bg-surface shrink-0">
           <div className="flex items-center gap-2.5">
@@ -107,7 +107,7 @@ export function ExercisePreviewModal({
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6 space-y-6">
           {isLoading ? (
             <SkeletonState />
           ) : isError ? (

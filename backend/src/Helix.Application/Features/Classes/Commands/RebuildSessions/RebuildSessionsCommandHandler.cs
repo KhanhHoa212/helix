@@ -31,6 +31,7 @@ public class RebuildSessionsCommandHandler(IApplicationDbContext context, IDateT
             var upcoming = item.Sessions.Where(s => s.Status == SessionStatus.Upcoming).ToList();
             var replacedIds = upcoming.Select(s => s.Id).ToList();
             var candidate = ClassSessionPlan.Candidate(item, request.Schedule);
+            await Sessions.Timetable.TimetableSlotPolicy.RequireAsync(context, candidate.ScheduleSlots, token);
             var sessions = ClassSessionPlan.Build(candidate, request.MeetingLink, request.Notes);
             ClassSessionPlan.RequireFuture(sessions, clock.UtcNow);
             await ClassSessionPlan.RequireNoConflictsAsync(context, candidate, sessions, replacedIds, token);

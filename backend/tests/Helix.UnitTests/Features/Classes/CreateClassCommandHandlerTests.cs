@@ -18,7 +18,7 @@ public class CreateClassCommandHandlerTests
             .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
     }
 
-    private readonly Mock<IApplicationDbContext> _contextMock = new();
+    private readonly Mock<IApplicationDbContext> _contextMock = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
 
     [Fact]
     public async Task Handle_WithValidCommand_CreatesAndReturnsClassDto()

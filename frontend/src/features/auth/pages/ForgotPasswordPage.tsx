@@ -1,135 +1,143 @@
-import { useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Mail } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import AuthLayout from "@/layouts/AuthLayout";
 import { Button, Field, InlineNotice } from "@/components/ui";
 import { authApi } from "@/features/auth/api/authApi";
 import { normalizeApiError } from "@/shared/api/apiError";
 
 export default function ForgotPasswordPage() {
+  const emailId = useId();
+  const emailRef = useRef<HTMLInputElement>(null);
+  const pending = useRef(false);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!email.trim() || loading) return;
-
+    if (!email.trim() || pending.current) return;
+    pending.current = true;
     setLoading(true);
     setError(null);
-
+    const submittedEmail = email.trim();
     try {
-      await authApi.forgotPassword(email.trim());
+      await authApi.forgotPassword(submittedEmail);
+      setEmail(submittedEmail);
       setSubmitted(true);
-    } catch (err) {
-      const normalized = normalizeApiError(
-        err,
-        "Failed to send password reset email. Please try again.",
+    } catch (failure) {
+      setError(
+        normalizeApiError(
+          failure,
+          "Unable to send a reset link. Please try again.",
+        ).message,
       );
-      setError(normalized.message);
     } finally {
+      pending.current = false;
       setLoading(false);
     }
   };
-
   return (
-    <AuthLayout centered>
-      <div className="w-full">
-        <div className="mb-7">
-          <span className="mb-3 inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.12em] text-accent-700">
-            <KeyRound size={13} /> PASSWORD RECOVERY
-          </span>
-          <h2 className="mb-2 text-[34px] font-extrabold tracking-[-0.04em] text-ink">
-            Reset your password.
-          </h2>
-          <p className="m-0 text-sm text-ink-muted">
-            Enter your email and we'll send you a link to reset your password.
-          </p>
-        </div>
-
-        {submitted ? (
-          <div className="space-y-6">
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 text-center">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                <CheckCircle2 size={28} />
-              </div>
-              <h3 className="mb-1 text-base font-bold text-ink">
-                Check your inbox
-              </h3>
-              <p className="m-0 text-sm text-ink-muted leading-relaxed">
-                If an account exists with{" "}
-                <strong className="font-semibold text-ink">{email}</strong>, a
-                password reset link has been sent.
+    <AuthLayout
+      title={submitted ? "Check your inbox." : "Forgot your password?"}
+      note={
+        submitted
+          ? "Your next step is in your email."
+          : "Enter your account email to receive a reset link."
+      }
+      busy={loading}
+      initialFocusRef={emailRef}
+    >
+      {submitted ? (
+        <div className="space-y-5">
+          <div
+            className="flex items-start gap-3 rounded-xl border border-line bg-brand-50 p-4"
+            role="status"
+          >
+            <CheckCircle2
+              className="mt-0.5 size-5 shrink-0 text-[var(--green-700)]"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 space-y-2 text-sm leading-6 text-ink-muted">
+              <p className="m-0">
+                If an account exists for{" "}
+                <strong className="break-words text-ink [overflow-wrap:anywhere]">
+                  {email}
+                </strong>
+                , a password reset link has been sent.
               </p>
-              <p className="mt-2 text-xs font-medium text-amber-700">
-                The link expires in <strong>15 minutes</strong> for security reasons.
+              <p className="m-0 text-xs">
+                The link expires in 15 minutes. Check your spam folder too.
               </p>
-            </div>
-
-            <div className="flex flex-col gap-3">
-              <Button
-                variant="secondary"
-                className="w-full"
-                onClick={() => {
-                  setSubmitted(false);
-                }}
-              >
-                Send another link
-              </Button>
-              <div className="text-center pt-2">
-                <Link
-                  to="/login"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-accent-700 hover:underline"
-                >
-                  <ArrowLeft size={14} /> Back to sign in
-                </Link>
-              </div>
             </div>
           </div>
-        ) : (
-          <form className="grid gap-[18px]" onSubmit={handleSubmit}>
-            {error && (
-              <InlineNotice tone="danger" title="Error">
+          <Button
+            className="min-h-12 w-full"
+            variant="outline"
+            onClick={() => {
+              setSubmitted(false);
+              setError(null);
+            }}
+          >
+            Send another link
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} aria-busy={loading}>
+          <fieldset
+            disabled={loading}
+            className="m-0 grid min-w-0 gap-5 border-0 p-0"
+          >
+            <legend className="sr-only">Password recovery</legend>
+            {error ? (
+              <InlineNotice tone="danger" title="Reset link could not be sent">
                 {error}
               </InlineNotice>
-            )}
-
-            <Field label="Email" required>
-              <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
-                <Mail size={18} aria-hidden="true" />
-                <input
-                  className="pl-10"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="your.email@example.com"
-                  autoComplete="email"
-                  required
-                />
-              </div>
+            ) : null}
+            <Field
+              label={
+                <label htmlFor={emailId} className="cursor-pointer">
+                  Email
+                </label>
+              }
+              required
+            >
+              <input
+                id={emailId}
+                aria-label="Email"
+                ref={emailRef}
+                type="email"
+                autoComplete="email"
+                autoFocus
+                required
+                className="min-h-12 text-base"
+                placeholder="Enter your email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
             </Field>
-
             <Button
               type="submit"
-              className="w-full"
-              icon={ArrowRight}
+              className="min-h-12 w-full"
+              isLoading={loading}
               disabled={!email.trim() || loading}
             >
-              {loading ? "Sending link…" : "Send reset link"}
+              Send reset link
             </Button>
-
-            <div className="text-center pt-2">
-              <Link
-                to="/login"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-subtle hover:text-ink hover:underline"
-              >
-                <ArrowLeft size={14} /> Back to sign in
-              </Link>
-            </div>
-          </form>
-        )}
-      </div>
+          </fieldset>
+        </form>
+      )}
+      <Link
+        to="/login"
+        aria-disabled={loading}
+        tabIndex={loading ? -1 : undefined}
+        onClick={(event) => {
+          if (loading) event.preventDefault();
+        }}
+        className="mt-5 inline-flex min-h-10 items-center gap-2 text-sm font-medium text-brand-800 hover:underline"
+      >
+        <ArrowLeft size={16} aria-hidden="true" /> Back to sign in
+      </Link>
     </AuthLayout>
   );
 }

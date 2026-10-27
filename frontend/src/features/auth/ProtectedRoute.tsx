@@ -17,9 +17,11 @@ export default function ProtectedRoute({
   if (!isAuthenticated)
     return (
       <Navigate
-        to="/login"
+        to="/welcome"
         replace
-        state={{ returnTo: location.pathname + location.search }}
+        state={{
+          returnTo: location.pathname + location.search + location.hash,
+        }}
       />
     );
   if (roles && (!role || !roles.includes(role)))

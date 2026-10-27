@@ -8,7 +8,7 @@ import {
   Mic2,
   Sparkles,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import BrandLogo from "@/components/common/BrandLogo";
 import { buttonClassName } from "@/components/ui";
 
@@ -19,6 +19,9 @@ export default function WelcomeIntro({
   decorative?: boolean;
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const signIn = () =>
+    navigate("/login", { state: { returnTo: location.state?.returnTo } });
   const Heading = decorative ? "h2" : "h1";
   return (
     <>
@@ -37,7 +40,7 @@ export default function WelcomeIntro({
         <button
           type="button"
           className={buttonClassName({ variant: "secondary" })}
-          onClick={() => navigate("/login")}
+          onClick={signIn}
         >
           <LogIn size={17} /> Sign in
         </button>
@@ -63,7 +66,7 @@ export default function WelcomeIntro({
             <button
               type="button"
               className={buttonClassName({ size: "lg" })}
-              onClick={() => navigate("/login")}
+              onClick={signIn}
             >
               Start learning <ArrowRight size={18} />
             </button>

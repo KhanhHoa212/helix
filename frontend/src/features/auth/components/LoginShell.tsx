@@ -10,10 +10,12 @@ export default function LoginShell({
   children,
   busy,
   initialFocusRef,
+  title = "Sign in to HELIX",
 }: {
   children: ReactNode;
   busy: boolean;
-  initialFocusRef: RefObject<HTMLInputElement | null>;
+  initialFocusRef?: RefObject<HTMLInputElement | null>;
+  title?: string;
 }) {
   const navigate = useNavigate();
   const [closing, setClosing] = useState(false);
@@ -42,7 +44,7 @@ export default function LoginShell({
       </div>
       <Modal
         open
-        title="Sign in to HELIX"
+        title={title}
         hideHeader
         onClose={busy ? undefined : close}
         closeOnBackdrop={false}

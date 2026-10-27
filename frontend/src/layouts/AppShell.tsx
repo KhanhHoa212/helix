@@ -31,6 +31,8 @@ import { useQuery } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
 import { useAuth } from "@/features/auth/AuthContext";
+import { toast } from "@/shared/utils/toast";
+import { normalizeApiError } from "@/shared/api/apiError";
 import { useAcademicCalendarRefresh } from "@/features/coordinator/hooks/useAcademicCalendarRefresh";
 import type { UserRole } from "@/features/auth/types";
 import { StudentLearningProfileGate } from "@/features/student/components/LearningProfileDialog";
@@ -1079,8 +1081,15 @@ export default function AppShell({
                     onClick={async () => {
                       try {
                         await logout();
+                      } catch (error) {
+                        toast.error(
+                          normalizeApiError(
+                            error,
+                            "Server sign-out could not be confirmed.",
+                          ).message,
+                        );
                       } finally {
-                        navigate("/login", { replace: true });
+                        navigate("/welcome", { replace: true });
                       }
                     }}
                   >

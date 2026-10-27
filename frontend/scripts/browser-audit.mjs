@@ -427,8 +427,10 @@ try {
   const expiredPage = await expiredContext.newPage();
   await mockFailure(expiredPage, 401);
   await expiredPage.goto(`${origin}/admin/users`, { waitUntil: "networkidle" });
-  await expiredPage.waitForURL("**/login");
-  findings.checks.push("401 refresh failure redirects to login");
+  await expiredPage.waitForURL("**/welcome");
+  findings.checks.push(
+    "401 refresh failure returns to Welcome without opening sign in",
+  );
   await expiredContext.close();
 
   const modalContext = await browser.newContext({

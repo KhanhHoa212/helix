@@ -165,7 +165,7 @@ try {
       return route.continue();
     });
     await page.goto(origin + "/coordinator/classes/1/students");
-    await page.waitForURL("**/login");
+    await page.waitForURL("**/welcome");
     await page
       .getByRole("button", { name: /sign in/i })
       .first()
@@ -184,7 +184,7 @@ try {
     await page.close();
   }
   checks.push(
-    "The published React build loads assets, protects deep links and reloads login at mobile/desktop widths (auth mocked)",
+    "The published React build protects deep links and reloads Welcome without opening sign in at mobile/desktop widths (auth mocked)",
   );
   const files = await readdir(publishDir);
   assert(

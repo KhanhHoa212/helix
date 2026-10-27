@@ -85,7 +85,8 @@ async function unauthenticatedPage(context, options = {}) {
       json: { success: false, message: "Outside login audit scope." },
     });
   });
-  await page.goto(`${origin}/login`);
+  await page.goto(`${origin}/welcome`);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   try {
     await page
       .getByRole("dialog", { name: "Sign in to HELIX" })
@@ -277,7 +278,8 @@ try {
   await page.getByRole("link", { name: "Forgot password?" }).click();
   await page.waitForURL("**/forgot-password");
   checks.push("recovery route preserved");
-  await page.goto(`${origin}/login`);
+  await page.goto(`${origin}/welcome`);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page
     .getByRole("button", { name: "Back to welcome", exact: true })
     .click();
@@ -289,7 +291,8 @@ try {
     "hidden",
   );
   checks.push("close returns to Welcome and restores document scroll");
-  await page.goto(`${origin}/login`);
+  await page.goto(`${origin}/welcome`);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("dialog").waitFor();
   await page.keyboard.press("Escape");
   await page.waitForURL("**/welcome");

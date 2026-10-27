@@ -687,6 +687,20 @@ interface ModalProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
+const mountedDialogs = new Set<HTMLElement>();
+let modalScrollStyles: {
+  bodyOverflow: string;
+  rootOverflow: string;
+  rootOverscroll: string;
+  rootGutter: string;
+} | null = null;
+
+function topModal() {
+  return [...document.querySelectorAll<HTMLElement>("[data-modal-dialog]")].at(
+    -1,
+  );
+}
+
 export function Modal({
   open,
   title,
@@ -715,10 +729,26 @@ export function Modal({
   }, [onClose]);
   useEffect(() => {
     if (!open) return undefined;
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
     returnFocusRef.current = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const root = document.documentElement;
+    if (mountedDialogs.size === 0) {
+      modalScrollStyles = {
+        bodyOverflow: document.body.style.overflow,
+        rootOverflow: root.style.overflow,
+        rootOverscroll: root.style.overscrollBehavior,
+        rootGutter: root.style.scrollbarGutter,
+      };
+      if (root.scrollHeight > root.clientHeight)
+        root.style.scrollbarGutter = "stable";
+      document.body.style.overflow = "hidden";
+      root.style.overflow = "hidden";
+      root.style.overscrollBehavior = "none";
+    }
+    mountedDialogs.add(dialog);
     const handler = (event: globalThis.KeyboardEvent) => {
+      if (topModal() !== dialog) return;
       if (event.key === "Escape") {
         if (
           document.querySelector(
@@ -738,46 +768,78 @@ export function Modal({
         ...document.querySelectorAll<HTMLElement>(
           `[role="menu"][data-dialog-owner="${headingId}"] button:not(:disabled)`,
         ),
-      ];
+      ].filter(
+        (element) =>
+          element.tabIndex >= 0 &&
+          !element.matches(":disabled") &&
+          !element.closest("[inert]") &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility !== "hidden",
+      );
       if (!focusable.length) {
         event.preventDefault();
-        headingRef.current?.focus();
+        headingRef.current?.focus({ preventScroll: true });
         return;
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (
+        event.shiftKey &&
+        (document.activeElement === first ||
+          !focusable.includes(document.activeElement as HTMLElement))
+      ) {
         event.preventDefault();
-        last.focus();
+        last.focus({ preventScroll: true });
       }
-      if (!event.shiftKey && document.activeElement === last) {
+      if (
+        !event.shiftKey &&
+        (document.activeElement === last ||
+          (!dialog.contains(document.activeElement) &&
+            !focusable.includes(document.activeElement as HTMLElement)))
+      ) {
         event.preventDefault();
-        first.focus();
+        first.focus({ preventScroll: true });
       }
     };
     window.addEventListener("keydown", handler);
-    (initialFocusRef?.current ?? headingRef.current)?.focus();
+    (initialFocusRef?.current ?? headingRef.current)?.focus({
+      preventScroll: true,
+    });
     return () => {
       window.removeEventListener("keydown", handler);
-      document.body.style.overflow = previousOverflow;
+      mountedDialogs.delete(dialog);
+      if (mountedDialogs.size === 0 && modalScrollStyles) {
+        document.body.style.overflow = modalScrollStyles.bodyOverflow;
+        root.style.overflow = modalScrollStyles.rootOverflow;
+        root.style.overscrollBehavior = modalScrollStyles.rootOverscroll;
+        root.style.scrollbarGutter = modalScrollStyles.rootGutter;
+        modalScrollStyles = null;
+      }
       const trigger = returnFocusRef.current;
-      if (trigger?.isConnected) trigger.focus();
+      const remaining = topModal();
+      if (remaining && (!trigger?.isConnected || !remaining.contains(trigger)))
+        remaining
+          .querySelector<HTMLElement>(
+            "h2[tabindex], button:not(:disabled), [tabindex='0']",
+          )
+          ?.focus({ preventScroll: true });
+      else if (trigger?.isConnected) trigger.focus({ preventScroll: true });
       else
         document
           .querySelector<HTMLElement>(
             'main button:not(:disabled), main a[href], main [tabindex="0"]',
           )
-          ?.focus();
+          ?.focus({ preventScroll: true });
     };
   }, [open, headingId, initialFocusRef]);
   if (!open) return null;
   const content = (
     <div
       className={cn(
-        "fixed inset-0 z-[9999] overflow-y-auto bg-slate-950/60 backdrop-blur-sm",
+        "fixed inset-0 z-[9999] flex overflow-hidden overscroll-none bg-slate-950/60 backdrop-blur-sm",
         presentation === "sheet"
           ? "flex items-end justify-center p-0 sm:p-4"
-          : "grid place-items-center p-4 md:p-6",
+          : "items-center justify-center p-4 md:p-6",
         overlayClassName,
       )}
       role="presentation"
@@ -787,11 +849,12 @@ export function Modal({
     >
       <div
         ref={dialogRef}
+        data-modal-dialog
         className={cn(
-          "overflow-auto bg-white shadow-2xl border border-line",
+          "relative flex min-h-0 min-w-0 max-w-full flex-col overflow-hidden bg-white shadow-2xl border border-line",
           presentation === "sheet"
-            ? "max-h-[90dvh] w-full max-w-[580px] rounded-t-2xl sm:rounded-2xl"
-            : `my-auto max-h-[min(840px,calc(100vh-48px))] rounded-xl ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`,
+            ? "max-h-[90dvh] w-full max-w-[580px] rounded-t-2xl sm:max-h-[min(90dvh,calc(100dvh-32px))] sm:rounded-2xl"
+            : `max-h-[min(840px,calc(100dvh-32px))] rounded-xl md:max-h-[min(840px,calc(100dvh-48px))] ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`,
           dialogClassName,
         )}
         role="dialog"
@@ -806,7 +869,7 @@ export function Modal({
         ) : (
           <div
             className={cn(
-              "sticky top-0 z-[2] flex items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm",
+              "z-[2] flex shrink-0 items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm",
               compact && "items-center px-4 py-3 sm:px-5",
             )}
           >
@@ -839,11 +902,19 @@ export function Modal({
             </button>
           </div>
         )}
-        <div className={cn("p-[22px]", contentClassName)}>{children}</div>
+        <div
+          data-modal-body
+          className={cn(
+            "min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain p-[22px]",
+            contentClassName,
+          )}
+        >
+          {children}
+        </div>
         {footer ? (
           <div
             className={cn(
-              "sticky bottom-0 flex justify-end gap-[9px] rounded-b-xl border-t border-solid border-line bg-white px-[22px] py-[15px]",
+              "flex shrink-0 flex-wrap justify-end gap-[9px] rounded-b-xl border-t border-solid border-line bg-white px-[22px] py-[15px]",
               compact && "px-4 py-3 sm:px-5",
             )}
           >

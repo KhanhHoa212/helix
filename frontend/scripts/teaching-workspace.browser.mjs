@@ -317,7 +317,7 @@ async function checkSlotLayout(browser, origin, out) {
       true,
     );
     await panel.locator('button[title="Slot #12"]').click();
-    await page.waitForURL("**/sessions/912?view=session&tab=exercises");
+    await page.waitForURL("**/sessions/912?view=session&tab=overview");
     if (width < 1024)
       await page
         .getByRole("button", { name: "Show session slots", exact: true })
@@ -497,7 +497,7 @@ async function run() {
             status: response.status(),
           });
       });
-      const target = `${origin}/mentor/classes/13/sessions/901?view=session`;
+      const target = `${origin}/mentor/classes/13/sessions/901?view=session&tab=exercises`;
       await page.goto(target);
       await page
         .getByRole("heading", { name: titles[0], exact: true })

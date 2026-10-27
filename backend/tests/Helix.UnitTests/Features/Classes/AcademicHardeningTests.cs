@@ -171,7 +171,7 @@ public class AcademicHardeningTests
 
     private sealed class Fixture
     {
-        public Mock<IApplicationDbContext> Db { get; } = new();
+        public Mock<IApplicationDbContext> Db { get; } = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         public Helix.Domain.Entities.Program Program { get; } = new() { Id = 1, Status = ProgramStatus.Active,
             StartDate = new(2026, 1, 1), EndDate = new(2026, 12, 31) };
         public Class Class { get; }

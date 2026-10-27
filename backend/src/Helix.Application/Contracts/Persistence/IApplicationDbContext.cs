@@ -16,6 +16,9 @@ public interface IApplicationDbContext
     DbSet<CourseAttendancePolicy> CourseAttendancePolicies { get; }
     DbSet<Class> Classes { get; }
     DbSet<Session> Sessions { get; }
+    DbSet<TimetableConfiguration> TimetableConfigurations { get; }
+    Task ExecuteTimetableConfigurationAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
     DbSet<SessionMaterial> SessionMaterials { get; }
     DbSet<Enrollment> Enrollments { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }

@@ -56,6 +56,8 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
         }
 
         SessionAccess.RequireCoordinator(actor);
+        await Timetable.TimetableSlotPolicy.RequireAsync(_context,
+            [(request.StartTime, request.EndTime)], cancellationToken);
 
         if (session.Status != SessionStatus.Upcoming)
         {

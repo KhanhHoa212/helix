@@ -26,6 +26,7 @@ public class GenerateSessionsCommandHandler(IApplicationDbContext context, IDate
             ClassSessionPlan.RequireVersion(item, request.ExpectedClassUpdatedAt);
             if (item.Sessions.Any(s => s.Status != SessionStatus.Cancelled))
                 throw new ConflictException("A timetable already exists. Use Rebuild before teaching starts, or manage individual sessions.");
+            await Sessions.Timetable.TimetableSlotPolicy.RequireAsync(context, item.ScheduleSlots, token);
             var sessions = ClassSessionPlan.Build(item, request.MeetingLink, request.Notes);
             RequireMatchingLegacyInput(request, item);
             ClassSessionPlan.RequireFuture(sessions, clock.UtcNow);

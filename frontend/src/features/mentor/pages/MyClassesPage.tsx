@@ -48,7 +48,6 @@ export default function MyClassesPage() {
           status: statusFilter || undefined,
           pageNumber,
           pageSize,
-          mentorId,
         },
         { signal },
       ),

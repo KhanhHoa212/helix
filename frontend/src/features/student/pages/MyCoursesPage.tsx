@@ -12,6 +12,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import {
   Button,
+  PageHeader,
   StatusBadge,
   filterControlClassName,
 } from "@/components/ui";
@@ -116,30 +117,15 @@ export default function MyCoursesPage() {
 
   return (
     <main className="grid gap-6">
-      {/* Modern Hero Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
-        {/* Decorative left accent stripe */}
-        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-brand-500 via-sky-500 to-brand-700 rounded-l-2xl" />
-
-        {/* Subtle radial texture background */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
-
-        <div className="relative flex flex-col gap-4 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/90">
-              STUDENT · ACADEMIC OVERVIEW
-            </p>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
-              My Courses & Live Classes
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-600 max-w-2xl">
-              Review your active enrolled classes, scheduled live sessions, assigned mentors, and the Hope School English curriculum.
-            </p>
-          </div>
-
+      {/* Standardized Page Header */}
+      <PageHeader
+        eyebrow="STUDENT · ACADEMIC OVERVIEW"
+        title="My courses & live classes"
+        description="Review your active enrolled classes, scheduled live sessions, assigned mentors, and the Hope School English curriculum."
+        actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              variant="light"
+              variant="secondary"
               size="sm"
               icon={Calendar}
               onClick={() => navigate("/student/timetable")}
@@ -152,16 +138,16 @@ export default function MyCoursesPage() {
               icon={BookOpen}
               onClick={() => navigate("/student/learning-profile")}
             >
-              Learning Profile
+              Learning profile
             </Button>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* 3 Bento KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* 1. Enrolled Classes */}
-        <div className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md">
+        <div className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-xs transition-colors hover:border-brand-300">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 ring-1 ring-brand-600/10 transition-colors group-hover:bg-brand-100">
@@ -190,7 +176,7 @@ export default function MyCoursesPage() {
         </div>
 
         {/* 2. Total Sessions */}
-        <div className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md">
+        <div className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-xs transition-colors hover:border-amber-300">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-amber-600/10 transition-colors group-hover:bg-amber-100">
@@ -217,7 +203,7 @@ export default function MyCoursesPage() {
         </div>
 
         {/* 3. Curriculum Catalog */}
-        <div className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md">
+        <div className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-xs transition-colors hover:border-emerald-300">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-emerald-600/10 transition-colors group-hover:bg-emerald-100">
@@ -295,7 +281,7 @@ export default function MyCoursesPage() {
             {filteredEnrolled.map((item) => (
               <div
                 key={item.classId}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-white p-6 shadow-xs transition-colors hover:border-brand-300"
               >
                 <div className="space-y-3.5">
                   <div className="flex items-start justify-between gap-3">
@@ -414,7 +400,7 @@ export default function MyCoursesPage() {
           {filteredCurriculum.map((course) => (
             <div
               key={course.id}
-              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md"
+              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-white p-6 shadow-xs transition-colors hover:border-brand-300"
             >
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">

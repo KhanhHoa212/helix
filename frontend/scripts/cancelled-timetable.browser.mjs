@@ -48,16 +48,23 @@ try {
       await page
         .getByRole("button", { name: "Table View", exact: true })
         .click();
-      await page
-        .getByRole("row")
-        .filter({ hasText: "Foundation B2" })
-        .waitFor();
+      if (width >= 768)
+        await page
+          .getByRole("row")
+          .filter({ hasText: "Foundation B2" })
+          .waitFor();
+      else
+        await page
+          .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
+          .filter({ visible: true })
+          .waitFor();
       assert.equal(
         await page
           .getByRole("row")
           .filter({ hasText: "Foundation B2" })
+          .filter({ visible: true })
           .count(),
-        1,
+        width >= 768 ? 1 : 0,
       );
       assert.equal(
         await page

@@ -12,7 +12,7 @@ using Program = Helix.Domain.Entities.Program;
 
 internal sealed class AcademicCoreFixture
 {
-    public Mock<IApplicationDbContext> Db { get; } = new();
+    public Mock<IApplicationDbContext> Db { get; } = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
     public Mock<INotificationRealtimeService> Realtime { get; } = new();
     public IDateTimeService Clock { get; } = Mock.Of<IDateTimeService>(c =>
         c.UtcNow == new DateTime(2026, 10, 6, 12, 0, 0, DateTimeKind.Utc));

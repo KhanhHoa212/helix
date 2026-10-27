@@ -70,7 +70,7 @@ public class UpdateSessionScheduleCommandHandlerTests
         var selectedMentor = changeMentor ? substitute : mentor;
         var users = new List<User> { coordinator, mentor, substitute };
         var sessions = new List<Session> { session };
-        var context = new Mock<IApplicationDbContext>();
+        var context = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(users).Object);
         context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(sessions).Object);
         context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);
@@ -147,7 +147,7 @@ public class UpdateSessionScheduleCommandHandlerTests
             Status = SessionStatus.Upcoming,
             UpdatedAt = updatedAt
         };
-        var context = new Mock<IApplicationDbContext>();
+        var context = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { coordinator, mentor }).Object);
         context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { session }).Object);
         context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);
@@ -212,7 +212,7 @@ public class UpdateSessionScheduleCommandHandlerTests
             Status = SessionStatus.Upcoming,
             UpdatedAt = updatedAt
         };
-        var context = new Mock<IApplicationDbContext>();
+        var context = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { coordinator, mentor }).Object);
         context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { session }).Object);
         context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);
@@ -279,7 +279,7 @@ public class UpdateSessionScheduleCommandHandlerTests
             Status = SessionStatus.Upcoming,
             UpdatedAt = updatedAt
         };
-        var context = new Mock<IApplicationDbContext>();
+        var context = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         context.SetupGet(item => item.Users).Returns(MockDbSetFactory.Create(new List<User> { coordinator, mentor }).Object);
         context.SetupGet(item => item.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { session }).Object);
         context.SetupGet(item => item.Classes).Returns(MockDbSetFactory.Create(new List<Class> { classEntity }).Object);

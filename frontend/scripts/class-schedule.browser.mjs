@@ -124,6 +124,16 @@ async function open(mode) {
     const url = new URL(route.request().url()),
       path = url.pathname;
     if (!path.startsWith("/api/")) return route.continue();
+    if (path === "/api/timetable/configuration")
+      return route.fulfill({
+        json: {
+          version: "00000000-0000-0000-0000-000000000001",
+          slots: [
+            { number: 1, startTime: "18:00:00", endTime: "19:30:00" },
+            { number: 2, startTime: "19:30:00", endTime: "21:00:00" },
+          ],
+        },
+      });
     if (path === "/api/auth/refresh")
       return route.fulfill({
         json: {
@@ -246,6 +256,10 @@ async function open(mode) {
         mode === "replace-success" ? "2027-01-10" : base.endDate,
       );
       assert.equal(body.schedule.slots.length, 2);
+      if (mode === "replace-success") {
+        assert.equal(body.schedule.slots[0].startTime, "19:30");
+        assert.equal(body.schedule.slots[0].endTime, "21:00");
+      }
       await new Promise((resolve) => setTimeout(resolve, 100));
       if (mode === "race") {
         state.blocked = true;
@@ -461,6 +475,11 @@ try {
   {
     const { page, state } = await open("replace-success");
     const dialog = await rebuildDialog(page);
+    assert.equal(await dialog.locator('input[type="time"]').count(), 0);
+    await dialog
+      .getByRole("combobox", { name: "School time slot", exact: true })
+      .first()
+      .selectOption("2");
     await dialog.getByLabel("Start date", { exact: false }).fill("2027-01-04");
     await dialog.getByLabel("End date", { exact: false }).fill("2027-01-10");
     await dialog

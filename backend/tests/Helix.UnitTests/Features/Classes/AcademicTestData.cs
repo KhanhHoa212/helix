@@ -39,6 +39,8 @@ internal static class AcademicTestData
 
     public static void ConfigureScheduleLock(Mock<IApplicationDbContext> mock)
     {
+        if (mock.Object.TimetableConfigurations is null)
+            mock.SetupGet(c => c.TimetableConfigurations).Returns(new List<TimetableConfiguration>().BuildMockDbSet().Object);
         foreach (var item in mock.Object.Classes?.Where(_ => true).ToList() ?? [])
         {
             if (item.Course?.Program is { } program)

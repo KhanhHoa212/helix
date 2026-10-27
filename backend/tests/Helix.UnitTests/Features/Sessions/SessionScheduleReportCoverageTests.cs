@@ -193,7 +193,7 @@ public class SessionScheduleReportCoverageTests
     private sealed class Fixture
     {
         public static readonly DateTimeOffset Version = new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
-        public Mock<IApplicationDbContext> Db { get; } = new();
+        public Mock<IApplicationDbContext> Db { get; } = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
         public User Actor { get; } = new() { Id = 1, Role = UserRole.Coordinator, Status = UserStatus.Active };
         public User Mentor { get; } = new() { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active, FullName = "Mentor" };
         public List<User> Users { get; } = [];

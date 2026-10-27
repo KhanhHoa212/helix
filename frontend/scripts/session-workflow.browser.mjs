@@ -23,6 +23,7 @@ export async function installFixtures(context, role = "Student") {
   };
   const sessions = [3, 4].map((id, i) => ({
     id,
+    classSessionNumber: i + 1,
     classId: 1,
     className: "Foundation B2",
     mentorId: 7,
@@ -127,6 +128,11 @@ export async function installFixtures(context, role = "Student") {
         },
       };
     else if (path.endsWith("unread-count")) json = { count: 0 };
+    else if (path === "/api/timetable/configuration")
+      json = {
+        version: "00000000-0000-0000-0000-000000000001",
+        slots: [{ number: 1, startTime: "07:00:00", endTime: "09:00:00" }],
+      };
     else if (path === "/api/learningprofiles/me") json = { isCompleted: true };
     else if (path === "/api/assessments/active") json = [];
     else if (path === "/api/classes")
@@ -422,12 +428,18 @@ async function run() {
       await page
         .getByRole("button", { name: "Table View", exact: true })
         .click();
-      await page
-        .getByRole("row")
-        .filter({ hasText: "Foundation B2" })
-        .first()
-        .getByRole("button", { name: "Details", exact: true })
-        .click();
+      if (width >= 768)
+        await page
+          .getByRole("row")
+          .filter({ hasText: "Foundation B2" })
+          .first()
+          .getByRole("button", { name: "Open", exact: true })
+          .click();
+      else
+        await page
+          .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
+          .filter({ visible: true })
+          .click();
       await page.waitForURL(origin + "/student/classes/1/sessions/3");
       assert.deepEqual(errors, []);
       await context.close();
@@ -447,7 +459,7 @@ async function run() {
       .filter({ visible: true })
       .click();
     await page.waitForURL(
-      origin + "/mentor/classes/1/sessions/3?view=session&tab=exercises",
+      origin + "/mentor/classes/1/sessions/3?view=session&tab=overview",
     );
     state.hideSelectedSession = true;
     await page.reload();
@@ -467,6 +479,10 @@ async function run() {
       true,
     );
     state.hideSelectedSession = false;
+    await page
+      .getByRole("navigation", { name: "Session workspace", exact: true })
+      .getByRole("button", { name: "Quizzes & Exercises", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "Create assignment", exact: true })
       .click();

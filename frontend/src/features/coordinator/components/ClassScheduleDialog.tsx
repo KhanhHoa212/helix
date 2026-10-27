@@ -12,6 +12,11 @@ import type {
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { dayjs, formatDate } from "@/shared/utils/date";
+import TimetableSlotSelect from "@/features/sessions/components/TimetableSlotSelect";
+import {
+  matchesSlot,
+  useTimetableConfiguration,
+} from "@/features/sessions/api/timetableApi";
 
 const days = [
   "Sunday",
@@ -102,7 +107,7 @@ function initialForm(
           startTime: slot.startTime.slice(0, 5),
           endTime: slot.endTime.slice(0, 5),
         }))
-      : [{ dayOfWeek: "Monday", startTime: "19:00", endTime: "20:00" }],
+      : [{ dayOfWeek: "Monday", startTime: "", endTime: "" }],
     meetingLink: "",
     notes: "",
   };
@@ -146,6 +151,7 @@ export default function ClassScheduleDialog({
   onRebuilt,
 }: ClassScheduleDialogProps) {
   const queryClient = useQueryClient();
+  const schoolConfiguration = useTimetableConfiguration();
   const [form, setForm] = useState(() => ({
     ...initialForm(startDate, endDate, scheduleSlots),
     ...(mode === "generate" && !scheduleSlots?.length ? { slots: [] } : {}),
@@ -173,7 +179,7 @@ export default function ClassScheduleDialog({
       ...current,
       slots: [
         ...current.slots,
-        { dayOfWeek: "Monday", startTime: "19:00", endTime: "20:00" },
+        { dayOfWeek: "Monday", startTime: "", endTime: "" },
       ],
     }));
   const removeSlot = (index: number) =>
@@ -198,7 +204,12 @@ export default function ClassScheduleDialog({
         slot.dayOfWeek &&
         slot.startTime &&
         slot.endTime &&
-        slot.endTime > slot.startTime,
+        slot.endTime > slot.startTime &&
+        Boolean(
+          schoolConfiguration.data?.slots.some((item) =>
+            matchesSlot(item, slot.startTime, slot.endTime),
+          ),
+        ),
     ) &&
     !hasOverlappingSlots;
   const dateRangeValid =
@@ -492,7 +503,7 @@ export default function ClassScheduleDialog({
           <div className="grid gap-3">
             {form.slots.map((slot, index) => (
               <div
-                className="grid grid-cols-[minmax(140px,1fr)_minmax(110px,0.7fr)_minmax(110px,0.7fr)_auto] items-end gap-3 rounded-md bg-surface-muted p-3 max-sm:grid-cols-2"
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] items-end gap-3 rounded-xl border border-line p-3 max-sm:grid-cols-1"
                 key={index}
               >
                 <Field label="Day" required>
@@ -510,35 +521,28 @@ export default function ClassScheduleDialog({
                     ))}
                   </select>
                 </Field>
-                <Field label="Start" required>
-                  <input
-                    type="time"
-                    disabled={mode === "generate" || busy}
-                    value={slot.startTime}
-                    onChange={(event) =>
-                      updateSlot(index, "startTime", event.target.value)
-                    }
-                  />
-                </Field>
-                <Field
-                  label="End"
-                  required
-                  error={
-                    slot.endTime &&
-                    slot.startTime &&
-                    slot.endTime <= slot.startTime
-                      ? "Must be after start"
-                      : ""
-                  }
-                >
-                  <input
-                    type="time"
-                    disabled={mode === "generate" || busy}
-                    value={slot.endTime}
-                    onChange={(event) =>
-                      updateSlot(index, "endTime", event.target.value)
-                    }
-                  />
+                <Field label="School time slot" required>
+                  {mode === "generate" ? (
+                    <p className="m-0 py-3 text-sm tabular-nums">
+                      {slot.startTime}–{slot.endTime}
+                    </p>
+                  ) : (
+                    <TimetableSlotSelect
+                      disabled={busy}
+                      startTime={slot.startTime}
+                      endTime={slot.endTime}
+                      onChange={(startTime, endTime) =>
+                        setForm((current) => ({
+                          ...current,
+                          slots: current.slots.map((item, i) =>
+                            i === index
+                              ? { ...item, startTime, endTime }
+                              : item,
+                          ),
+                        }))
+                      }
+                    />
+                  )}
                 </Field>
                 {mode !== "generate" && (
                   <Button
@@ -555,6 +559,14 @@ export default function ClassScheduleDialog({
               </div>
             ))}
           </div>
+          {mode === "generate" &&
+          !slotsValid &&
+          !schoolConfiguration.loading ? (
+            <InlineNotice tone="warning" title="Review the saved slots">
+              The saved class schedule must match the school-wide slots. Update
+              the class schedule before generating sessions.
+            </InlineNotice>
+          ) : null}
           {hasOverlappingSlots ? (
             <p className="mb-0 mt-2 text-xs font-medium text-red-600">
               Schedule slots on the same day must not overlap.

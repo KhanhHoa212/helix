@@ -47,11 +47,8 @@ export default function LoginShell({
         onClose={busy ? undefined : close}
         closeOnBackdrop={false}
         initialFocusRef={initialFocusRef}
-        overlayClassName={cn(
-          "login-modal grid-cols-[minmax(0,1fr)]",
-          closing && "login-modal-closing",
-        )}
-        dialogClassName="login-card min-w-0 w-full max-w-[560px] max-h-none overflow-visible rounded-[24px] border-0"
+        overlayClassName={cn("login-modal", closing && "login-modal-closing")}
+        dialogClassName="login-card min-w-0 w-full max-w-[560px] rounded-[24px] border-0"
         contentClassName="p-5 sm:p-8"
       >
         <div className="mb-5 flex items-center justify-between gap-4">

@@ -1,7 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { GoogleLogin } from "@react-oauth/google";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from "react-router-dom";
 import LoginShell from "@/features/auth/components/LoginShell";
 import { Button, Field, InlineNotice } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -38,6 +44,7 @@ function safeDestination(
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const {
     isAuthenticated,
     role,
@@ -81,6 +88,17 @@ export default function LoginPage() {
       />
     );
   }
+
+  // Opening/reloading a saved login URL must never summon the dialog.
+  // In-app Sign in and recovery links are explicit PUSH navigations.
+  if (navigationType === "POP")
+    return (
+      <Navigate
+        to="/welcome"
+        replace
+        state={{ returnTo: location.state?.returnTo }}
+      />
+    );
 
   const finish = (user: AuthUser) => {
     const fallback = getDefaultRouteForRole(user.role);
@@ -191,6 +209,11 @@ export default function LoginPage() {
             </Field>
             <Link
               to="/forgot-password"
+              aria-disabled={busy}
+              tabIndex={busy ? -1 : undefined}
+              onClick={(event) => {
+                if (busy) event.preventDefault();
+              }}
               className="absolute right-0 top-0 min-h-8 text-sm leading-5 text-ink underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
             >
               Forgot password?

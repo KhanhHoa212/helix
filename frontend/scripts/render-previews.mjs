@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import React from "react";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { renderToReadableStream } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Router } from "react-router-dom";
 import { createServer, loadEnv } from "vite";
 
 const environment = loadEnv("development", process.cwd(), "VITE_");
@@ -139,8 +139,21 @@ async function render(path) {
       }
     : null;
   const application = React.createElement(
-    MemoryRouter,
-    { initialEntries: [path] },
+    path === "/login" ? Router : MemoryRouter,
+    path === "/login"
+      ? {
+          // SSR models an explicit Sign in click; browser tests cover POP/reload.
+          location: path,
+          navigationType: "PUSH",
+          navigator: {
+            createHref: (to) =>
+              typeof to === "string" ? to : (to.pathname ?? "/"),
+            go() {},
+            push() {},
+            replace() {},
+          },
+        }
+      : { initialEntries: [path] },
     React.createElement(App, { initialSession, restore: false }),
   );
   const googleClientId = environment.VITE_GOOGLE_CLIENT_ID;

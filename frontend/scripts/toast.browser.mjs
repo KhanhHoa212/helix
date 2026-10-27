@@ -305,13 +305,13 @@ try {
   const signOut = page.getByRole("button", { name: "Sign out", exact: true });
   await signOut.focus();
   await signOut.press("Enter");
-  await page.waitForURL("**/login");
-  await page.waitForFunction(
-    () =>
-      !document.querySelector('[data-sonner-toast]:not([data-removed="true"])'),
-  );
+  await page.waitForURL("**/welcome");
+  await page
+    .getByText("See you soon, Toast review!", { exact: true })
+    .waitFor();
   await page.waitForTimeout(250);
-  assert.equal(await visible.count(), 0);
+  assert.equal(await visible.count(), 1);
+  assert.equal(await visible.filter({ hasText: "Pending fifth" }).count(), 0);
   console.log(
     "PASS real action handler releases a slot; logout clears visible and queued messages",
   );

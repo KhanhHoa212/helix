@@ -125,8 +125,8 @@ export function AuthProvider({
     setIsRestoring(false);
     if (!hadUser) return;
     toast.info("You were signed out in another tab.");
-    if (window.location.pathname !== "/login") {
-      navigate("/login", { replace: true });
+    if (window.location.pathname !== "/welcome") {
+      navigate("/welcome", { replace: true });
     }
   });
 
@@ -171,7 +171,7 @@ export function AuthProvider({
         if (version !== getAuthSessionVersion()) return;
         applyUser(null);
         setIsRestoring(false);
-        navigate("/login", { replace: true });
+        navigate("/welcome", { replace: true });
       }
     })();
 
@@ -282,6 +282,8 @@ export function AuthProvider({
       applyUser(result.user);
       setIsRestoring(false);
       announceAuthSession(identityOf(result.user));
+      const name = result.user.fullName.trim();
+      toast.success(name ? `Welcome back, ${name}!` : "Welcome back!");
       return result.user;
     },
     [applyUser, queryClient],
@@ -297,10 +299,13 @@ export function AuthProvider({
     [establish],
   );
   const logout = useCallback(async () => {
+    const name = userRef.current?.fullName.trim();
     const version = beginAuthSessionTransition();
+    let completed = false;
     setIsRestoring(false);
     try {
       await authApi.logout();
+      completed = true;
     } finally {
       if (getAuthSessionVersion() !== version) return;
       clearDismissibleStorage();
@@ -308,6 +313,7 @@ export function AuthProvider({
       queryClient.clear();
       applyUser(null);
       announceAuthSessionEnded();
+      if (completed) toast.success(`See you soon${name ? `, ${name}` : ""}!`);
     }
   }, [applyUser, queryClient]);
 

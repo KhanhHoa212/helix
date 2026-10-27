@@ -47,6 +47,7 @@
     "test:header": "node scripts/header-regression.mjs compare",
     "test:header-navigation": "node scripts/header-navigation.browser.mjs",
     "test:auth-multitab": "node scripts/auth-multitab.browser.mjs",
+    "test:auth-recovery": "node scripts/auth-recovery.browser.mjs",
     "test:login-layout": "node scripts/login-layout.browser.mjs",
     "test:modal-scroll": "node scripts/modal-scroll.browser.mjs",
     "test:class-pages": "node scripts/class-pages-regression.browser.mjs",

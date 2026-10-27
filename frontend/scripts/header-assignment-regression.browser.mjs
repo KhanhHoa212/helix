@@ -349,7 +349,7 @@ try {
       await page.waitForURL("**/mentor/assignments");
       await page.locator('header button[aria-haspopup="menu"]').click();
       await page.getByRole("button", { name: "Sign out", exact: true }).click();
-      await page.waitForURL("**/login");
+      await page.waitForURL("**/welcome");
       await page.waitForTimeout(300);
       assert.equal(
         await page.evaluate(() => window.__hubStats.active),

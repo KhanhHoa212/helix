@@ -15,17 +15,20 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
     private readonly IIdentityService _identityService;
     private readonly IDateTimeService _clock;
     private readonly ILogger<SetupPasswordCommandHandler> _logger;
+    private readonly IAppNotificationPublisher _publisher;
 
     public SetupPasswordCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
         IDateTimeService clock,
-        ILogger<SetupPasswordCommandHandler> logger)
+        ILogger<SetupPasswordCommandHandler> logger,
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _identityService = identityService;
         _clock = clock;
         _logger = logger;
+        _publisher = publisher;
     }
 
     public async Task<SetupPasswordResult> Handle(
@@ -91,18 +94,16 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
             _ => "/"
         };
 
-        _context.Notifications.Add(new Notification
-        {
-            UserId = user.Id,
-            Type = NotificationType.System,
-            Title = "Chào mừng bạn đến với HELIX!",
-            Content = $"Xin chào {user.FullName}, tài khoản của bạn đã được kích hoạt thành công. Hãy bắt đầu hành trình học tập ngay hôm nay!",
-            LinkUrl = welcomeLink,
-            CreatedAt = nowOffset,
-            IsRead = false
-        });
+        _publisher.Enqueue(
+            user.Id,
+            NotificationType.System,
+            "Chào mừng bạn đến với HELIX!",
+            $"Xin chào {user.FullName}, tài khoản của bạn đã được kích hoạt thành công. Hãy bắt đầu hành trình học tập ngay hôm nay!",
+            welcomeLink);
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
 
         _logger.LogInformation(
             "User {UserId} ({Email}) activated their account via activation token.",

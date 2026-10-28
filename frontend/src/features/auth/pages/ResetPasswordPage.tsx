@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -11,9 +12,11 @@ import {
 import AuthLayout from "@/layouts/AuthLayout";
 import { Button, Field, InlineNotice } from "@/components/ui";
 import { authApi } from "@/features/auth/api/authApi";
-import { normalizeApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 
 export default function ResetPasswordPage() {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
   const navigate = useNavigate();
@@ -23,7 +26,7 @@ export default function ResetPasswordPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
   const [success, setSuccess] = useState(false);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -31,17 +34,33 @@ export default function ResetPasswordPage() {
     setError(null);
 
     if (!token) {
-      setError("Reset token is missing. Please click the link received in your email.");
+      setError(
+        new ApiError({
+          message:
+            "Reset token is missing. Please click the link received in your email.",
+          code: "RESET_TOKEN_MISSING",
+        }),
+      );
       return;
     }
 
     if (password.length < 8) {
-      setError("Password must be at least 8 characters long.");
+      setError(
+        new ApiError({
+          message: "Password must be at least 8 characters long.",
+          code: "PASSWORD_TOO_SHORT",
+        }),
+      );
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError(
+        new ApiError({
+          message: "Passwords do not match.",
+          code: "PASSWORD_MISMATCH",
+        }),
+      );
       return;
     }
 
@@ -55,7 +74,7 @@ export default function ResetPasswordPage() {
         err,
         "Failed to reset password. The link may have expired or is invalid.",
       );
-      setError(normalized.message);
+      setError(normalized);
     } finally {
       setLoading(false);
     }
@@ -67,15 +86,16 @@ export default function ResetPasswordPage() {
         <div className="w-full">
           <div className="mb-6">
             <span className="mb-3 inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.12em] text-accent-700">
-              <ShieldCheck size={13} /> PASSWORD RESET
+              <ShieldCheck size={13} />
+              {t("auth:resetHeading")}
             </span>
             <h2 className="mb-2 text-[34px] font-extrabold tracking-[-0.04em] text-ink">
-              Invalid reset link.
+              {t("auth:invalidReset")}
             </h2>
           </div>
           <div className="space-y-4">
-            <InlineNotice tone="danger" title="Missing token">
-              The password reset link is invalid or incomplete. Please request a new password reset link.
+            <InlineNotice tone="danger" title={t("auth:missingToken")}>
+              {t("auth:invalidResetDescription")}
             </InlineNotice>
             <div className="pt-2 flex flex-col gap-2">
               <Button
@@ -83,14 +103,14 @@ export default function ResetPasswordPage() {
                 onClick={() => navigate("/forgot-password")}
                 className="w-full"
               >
-                Request new link
+                {t("auth:requestNew")}
               </Button>
               <div className="text-center pt-2">
                 <Link
                   to="/login"
                   className="text-xs font-bold text-accent-700 hover:underline"
                 >
-                  Back to sign in
+                  {t("auth:backSignIn")}
                 </Link>
               </div>
             </div>
@@ -110,10 +130,10 @@ export default function ResetPasswordPage() {
 
           <div>
             <h2 className="mb-2 text-[30px] font-extrabold tracking-[-0.03em] text-ink">
-              Password reset complete!
+              {t("auth:resetComplete")}
             </h2>
             <p className="m-0 text-sm text-ink-muted leading-relaxed">
-              Your password has been successfully updated. For security, other devices can no longer renew their session.
+              {t("auth:resetCompleteDescription")}
             </p>
           </div>
 
@@ -123,7 +143,7 @@ export default function ResetPasswordPage() {
             icon={ArrowRight}
             onClick={() => navigate("/login")}
           >
-            Sign in with new password
+            {t("auth:signInNew")}
           </Button>
         </div>
       </AuthLayout>
@@ -135,36 +155,37 @@ export default function ResetPasswordPage() {
       <div className="w-full">
         <div className="mb-7">
           <span className="mb-3 inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.12em] text-accent-700">
-            <ShieldCheck size={13} /> NEW CREDENTIALS
+            <ShieldCheck size={13} />
+            {t("auth:newCredentials")}
           </span>
           <h2 className="mb-2 text-[34px] font-extrabold tracking-[-0.04em] text-ink">
-            Create new password.
+            {t("auth:createPassword")}
           </h2>
           <p className="m-0 text-sm text-ink-muted">
-            Your new password must be at least 8 characters long.
+            {t("auth:newPasswordRule")}
           </p>
         </div>
 
-        <form className="grid gap-[18px]" onSubmit={handleSubmit}>
+        <form noValidate className="grid gap-[18px]" onSubmit={handleSubmit}>
           {error && (
             <div className="space-y-2">
-              <InlineNotice tone="danger" title="Reset failed">
-                {error}
+              <InlineNotice tone="danger" title={t("auth:resetFailed")}>
+                {getErrorMessage(error)}
               </InlineNotice>
-              {error.toLowerCase().includes("expired") && (
+              {error.message.toLowerCase().includes("expired") && (
                 <div className="text-center pt-1">
                   <Link
                     to="/forgot-password"
                     className="text-xs font-bold text-accent-700 hover:underline"
                   >
-                    Request a new 15-minute reset link &rarr;
+                    {t("auth:requestResetLink")}
                   </Link>
                 </div>
               )}
             </div>
           )}
 
-          <Field label="New Password" required>
+          <Field label={t("auth:newPassword")} required>
             <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
               <LockKeyhole size={18} aria-hidden="true" />
               <input
@@ -172,7 +193,7 @@ export default function ResetPasswordPage() {
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 8 characters"
+                placeholder={t("auth:atLeastEight")}
                 autoComplete="new-password"
                 required
                 minLength={8}
@@ -181,14 +202,16 @@ export default function ResetPasswordPage() {
                 className="absolute right-1 grid h-9 w-9 place-items-center border-0 bg-transparent text-ink-subtle hover:text-ink"
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={
+                  showPassword ? t("auth:hidePassword") : t("auth:showPassword")
+                }
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
           </Field>
 
-          <Field label="Confirm New Password" required>
+          <Field label={t("auth:confirmNew")} required>
             <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
               <LockKeyhole size={18} aria-hidden="true" />
               <input
@@ -196,7 +219,7 @@ export default function ResetPasswordPage() {
                 type={showConfirmPassword ? "text" : "password"}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Repeat new password"
+                placeholder={t("auth:repeatNew")}
                 autoComplete="new-password"
                 required
                 minLength={8}
@@ -205,7 +228,11 @@ export default function ResetPasswordPage() {
                 className="absolute right-1 grid h-9 w-9 place-items-center border-0 bg-transparent text-ink-subtle hover:text-ink"
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                aria-label={
+                  showConfirmPassword
+                    ? t("auth:hidePassword")
+                    : t("auth:showPassword")
+                }
               >
                 {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -218,7 +245,7 @@ export default function ResetPasswordPage() {
             icon={ArrowRight}
             disabled={!password || !confirmPassword || loading}
           >
-            {loading ? "Resetting password…" : "Reset password"}
+            {loading ? t("auth:resetting") : t("auth:resetAction")}
           </Button>
 
           <div className="text-center pt-2">
@@ -226,7 +253,7 @@ export default function ResetPasswordPage() {
               to="/login"
               className="text-xs font-bold text-ink-subtle hover:text-ink hover:underline"
             >
-              Cancel and return to sign in
+              {t("auth:cancelSignIn")}
             </Link>
           </div>
         </form>

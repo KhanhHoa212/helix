@@ -1,3 +1,6 @@
+import { useTranslation } from "@/shared/i18n";
+import { translate } from "@/shared/i18n/config";
+import { UiNotice, normalizeUiError } from "@/shared/i18n/message";
 import { useState } from "react";
 import {
   Bell,
@@ -81,28 +84,29 @@ function getNotificationBadgeStyle(type: NotificationType) {
 function getNotificationTypeLabel(type: NotificationType) {
   switch (type) {
     case "Enrollment":
-      return "Class Placement";
+      return translate("notifications:types.enrollment");
     case "GradeReturned":
-      return "Grading Feedback";
+      return translate("notifications:types.gradeReturned");
     case "NewAssignment":
-      return "Assignment";
+      return translate("notifications:types.assignment");
     case "DeadlineReminder":
-      return "Reminder";
+      return translate("notifications:types.reminder");
     case "SessionChanged":
-      return "Schedule Update";
+      return translate("notifications:types.scheduleUpdate");
     case "SessionCancelled":
-      return "Session Cancelled";
+      return translate("notifications:types.sessionCancelled");
     case "SubmissionReceived":
-      return "New Submission";
+      return translate("notifications:types.submission");
     case "MaterialAdded":
-      return "Course Material";
+      return translate("notifications:types.material");
     case "System":
     default:
-      return "System Notice";
+      return translate("notifications:types.system");
   }
 }
 
 export default function NotificationCenterPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -117,38 +121,38 @@ export default function NotificationCenterPage() {
     switch (user?.role) {
       case "Mentor":
         return {
-          primaryText: "Go to teaching dashboard",
+          primaryText: t("notifications:cta.teachingDashboard"),
           primaryUrl: "/mentor",
-          secondaryText: "View timetable",
+          secondaryText: t("notifications:cta.timetable"),
           secondaryUrl: "/mentor/timetable",
         };
       case "Coordinator":
         return {
-          primaryText: "Go to coordinator overview",
+          primaryText: t("notifications:cta.coordinatorOverview"),
           primaryUrl: "/coordinator",
-          secondaryText: "View timetable",
+          secondaryText: t("notifications:cta.timetable"),
           secondaryUrl: "/coordinator/timetable",
         };
       case "HopeSchoolRepresentative":
         return {
-          primaryText: "Go to representative dashboard",
+          primaryText: t("notifications:cta.representativeDashboard"),
           primaryUrl: "/hope-school-rep",
-          secondaryText: "View student list",
+          secondaryText: t("notifications:cta.students"),
           secondaryUrl: "/hope-school-rep/students",
         };
       case "Admin":
         return {
-          primaryText: "Go to admin console",
+          primaryText: t("notifications:cta.adminConsole"),
           primaryUrl: "/admin",
-          secondaryText: "Manage users",
+          secondaryText: t("notifications:cta.users"),
           secondaryUrl: "/admin/users",
         };
       case "Student":
       default:
         return {
-          primaryText: "Go to learning dashboard",
+          primaryText: t("notifications:cta.learningDashboard"),
           primaryUrl: "/student",
-          secondaryText: "View schedule",
+          secondaryText: t("notifications:cta.timetable"),
           secondaryUrl: "/student/timetable",
         };
     }
@@ -177,8 +181,12 @@ export default function NotificationCenterPage() {
       setMarkingId(item.id);
       await notificationsApi.markAsRead(item.id);
       await queryClient.invalidateQueries({ queryKey: ["notifications"] });
-    } catch {
-      toast.error("Failed to mark notification as read.");
+    } catch (error) {
+      toast.error(
+        <UiNotice
+          message={normalizeUiError(error, { key: "notifications:markFailed" })}
+        />,
+      );
     } finally {
       setMarkingId(null);
     }
@@ -190,12 +198,22 @@ export default function NotificationCenterPage() {
       const count = await notificationsApi.markAllAsRead();
       await queryClient.invalidateQueries({ queryKey: ["notifications"] });
       toast.success(
-        count > 0
-          ? `Marked ${count} notification${count > 1 ? "s" : ""} as read.`
-          : "All notifications are already marked as read.",
+        <UiNotice
+          message={
+            count > 0
+              ? { key: "notifications:marked", values: { count } }
+              : { key: "notifications:alreadyRead" }
+          }
+        />,
       );
-    } catch {
-      toast.error("Failed to mark all as read.");
+    } catch (error) {
+      toast.error(
+        <UiNotice
+          message={normalizeUiError(error, {
+            key: "notifications:markAllFailed",
+          })}
+        />,
+      );
     } finally {
       setMarkingAll(false);
     }
@@ -219,11 +237,11 @@ export default function NotificationCenterPage() {
   const totalPages = data?.totalPages || 1;
 
   return (
-    <main className="mx-auto max-w-5xl grid gap-6 p-4 sm:p-6">
+    <main className="mx-auto max-w-5xl grid gap-6 p-4 sm:p-6 [&>header]:flex-col [&>header]:gap-3 sm:[&>header]:flex-row sm:[&>header]:gap-8">
       <PageHeader
-        eyebrow="ACCOUNT · NOTIFICATION CENTER"
-        title="Notifications"
-        description="Stay updated with announcements, class schedule changes, and assignment grading feedback."
+        eyebrow={t("notifications:eyebrow")}
+        title={t("notifications:title")}
+        description={t("notifications:intro")}
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -231,9 +249,11 @@ export default function NotificationCenterPage() {
               icon={markingAll ? Loader2 : CheckCheck}
               onClick={handleMarkAllAsRead}
               disabled={markingAll || totalCount === 0}
-              className="text-xs font-semibold"
+              className="whitespace-nowrap text-xs font-semibold"
             >
-              {markingAll ? "Marking..." : "Mark all as read"}
+              {markingAll
+                ? t("notifications:marking")
+                : t("notifications:markAll")}
             </Button>
           </div>
         }
@@ -245,10 +265,13 @@ export default function NotificationCenterPage() {
         <div className="flex flex-wrap items-center gap-1">
           {(
             [
-              { id: "all", label: "All" },
-              { id: "classes", label: "Classes & Sessions" },
-              { id: "assignments", label: "Assignments & Grades" },
-              { id: "system", label: "System Announcements" },
+              { id: "all", label: t("notifications:categories.all") },
+              { id: "classes", label: t("notifications:categories.classes") },
+              {
+                id: "assignments",
+                label: t("notifications:categories.assignments"),
+              },
+              { id: "system", label: t("notifications:categories.system") },
             ] as const
           ).map((tab) => (
             <button
@@ -280,7 +303,7 @@ export default function NotificationCenterPage() {
             }}
             className="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
           />
-          <span>Unread only</span>
+          <span>{t("notifications:unreadOnly")}</span>
         </label>
       </div>
 
@@ -289,20 +312,20 @@ export default function NotificationCenterPage() {
         <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white p-16 text-center shadow-xs">
           <Loader2 className="animate-spin text-brand-600 mb-3" size={32} />
           <p className="text-xs font-bold text-ink-muted">
-            Loading notifications...
+            {t("notifications:loading")}
           </p>
         </div>
       ) : isError ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/50 p-12 text-center">
           <p className="text-sm font-bold text-rose-800 mb-3">
-            Unable to load notifications at this time.
+            {t("notifications:loadFailed")}
           </p>
           <Button
             variant="secondary"
             onClick={() => refetch()}
             className="text-xs"
           >
-            Try again
+            {t("notifications:retry")}
           </Button>
         </div>
       ) : notifications.length === 0 && totalCount === 0 ? (
@@ -311,18 +334,21 @@ export default function NotificationCenterPage() {
             <BellOff size={28} />
           </div>
           <h2 className="text-lg font-extrabold text-ink mb-1">
-            {unreadOnly ? "No unread notifications" : "You're all caught up!"}
+            {unreadOnly
+              ? t("notifications:noUnread")
+              : t("notifications:emptyTitle")}
           </h2>
           <p className="max-w-md text-xs leading-relaxed text-ink-muted mb-6">
             {unreadOnly
-              ? "All notifications in this category have been marked as read."
+              ? t("notifications:emptyUnread")
               : user?.role === "Mentor"
-                ? "There are no notifications in this category yet. Schedule changes and student submissions will appear here."
+                ? t("notifications:emptyMentor")
                 : user?.role === "Coordinator"
-                  ? "There are no notifications in this category yet. Operational and class notices will appear here."
-                  : user?.role === "Admin" || user?.role === "HopeSchoolRepresentative"
-                    ? "There are no notifications in this category yet. Important system updates will appear here."
-                    : "There are no notifications in this category yet. Class placements, evaluations, and updates will appear here."}
+                  ? t("notifications:emptyCoordinator")
+                  : user?.role === "Admin" ||
+                      user?.role === "HopeSchoolRepresentative"
+                    ? t("notifications:emptySystem")
+                    : t("notifications:emptyStudent")}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3">
@@ -387,7 +413,7 @@ export default function NotificationCenterPage() {
                     {!item.isRead && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-[9px] font-extrabold text-white">
                         <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-                        NEW
+                        {t("notifications:new")}
                       </span>
                     )}
                     <span
@@ -421,7 +447,7 @@ export default function NotificationCenterPage() {
                     type="button"
                     onClick={(e) => handleMarkAsRead(item, e)}
                     disabled={markingId === item.id}
-                    title="Mark as read"
+                    title={t("notifications:markRead")}
                     className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-ink-muted hover:border-brand-300 hover:text-brand-700 hover:shadow-2xs transition-colors"
                   >
                     {markingId === item.id ? (
@@ -433,7 +459,7 @@ export default function NotificationCenterPage() {
                 )}
                 {item.linkUrl && (
                   <div
-                    title="View details"
+                    title={t("notifications:details")}
                     className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-ink-muted group-hover:border-slate-200 group-hover:bg-white group-hover:text-brand-700 transition-colors"
                   >
                     <ExternalLink size={14} />

@@ -284,15 +284,17 @@ function ReviewForm({
                 </p>
               )}
               {assignment.hasInteractiveExercise && (
-                <Link
-                  className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-brand-700 hover:underline"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  to={`/mentor/assignments/${assignment.id}/exercise`}
-                >
-                  Exercise and answer keys{" "}
-                  <ExternalLink size={16} aria-hidden="true" />
-                </Link>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Link
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50/80 px-3 py-1.5 text-xs font-bold text-brand-800 hover:bg-brand-100 transition shadow-2xs"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    to={`/mentor/assignments/${assignment.id}/exercise`}
+                  >
+                    <span>View question answer keys & explanations</span>
+                    <ExternalLink size={13} aria-hidden="true" />
+                  </Link>
+                </div>
               )}
             </section>
             <section aria-label="Submitted files" className="min-w-0 space-y-3">

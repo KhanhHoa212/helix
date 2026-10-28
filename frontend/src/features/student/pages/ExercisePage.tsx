@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -74,6 +74,7 @@ function ExerciseForm({
   onSubmitted: () => Promise<StudentExercise>;
   slotPath?: string;
 }) {
+  const navigate = useNavigate();
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(data.answers.map((a) => [a.questionId, a.value])),
   );
@@ -347,12 +348,15 @@ function ExerciseForm({
         onCancel={() => navigation.state === "blocked" && navigation.reset()}
         onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
       />
-      <Link
-        to={slotPath || "/student/assignments"}
-        className="inline-flex items-center gap-2 text-sm text-brand-700"
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={ArrowLeft}
+        onClick={() => navigate(slotPath || "/student/assignments")}
+        className="text-ink-muted hover:text-ink -ml-2 self-start"
       >
-        <ArrowLeft size={16} /> {slotPath ? "Back to slot" : "My assignments"}
-      </Link>
+        {slotPath ? "Back to slot" : "My assignments"}
+      </Button>
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
           <PageHeader

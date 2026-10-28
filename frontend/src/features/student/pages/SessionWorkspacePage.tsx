@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Calendar, Clock } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  Clock,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  Paperclip,
+  Sparkles,
+} from "lucide-react";
 import { Button, StatusBadge } from "@/components/ui";
 import {
   EmptyState,
@@ -10,6 +21,12 @@ import {
 import Pagination from "@/components/common/Pagination";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { materialsApi } from "@/features/materials/api/materialsApi";
+import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
+import {
+  downloadMaterial,
+  materialDownloadName,
+} from "@/features/materials/utils/downloadMaterial";
 import {
   useApiResource,
   pageItems,
@@ -17,6 +34,7 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { formatDate, formatDateTime } from "@/shared/utils/date";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { normalizeApiError } from "@/shared/api/apiError";
 
 export default function SessionWorkspacePage() {
   const params = useParams();
@@ -65,6 +83,13 @@ function SessionWorkspace({
     [classId, sessionId, page, pageSize],
     { enabled: valid && correctClass && !session.error },
   );
+  const materials = useApiResource(
+    (signal) => sessionsApi.materials(sessionId, { signal }),
+    [sessionId],
+    { enabled: valid && correctClass && !session.error },
+  );
+  const [openingMaterial, setOpeningMaterial] = useState(false);
+  const [materialError, setMaterialError] = useState("");
 
   return (
     <div className="flex min-h-[calc(100dvh-170px)] min-w-0 flex-col gap-5">
@@ -121,6 +146,107 @@ function SessionWorkspace({
                 <span>Mentor: {session.data.mentorName}</span>
               </div>
             </header>
+
+            {/* Slot Materials Section */}
+            <section aria-label="Slot materials" className="space-y-3">
+              <div className="flex items-center gap-2 border-b border-line pb-2">
+                <Paperclip size={18} className="text-brand-700" />
+                <h2 className="text-base font-semibold text-ink">
+                  Lesson Materials & Handouts ({(materials.data || []).length})
+                </h2>
+              </div>
+              {materials.loading ? (
+                <SkeletonState />
+              ) : materials.error ? (
+                <ErrorState error={materials.error} onRetry={materials.reload} />
+              ) : !(materials.data || []).length ? (
+                <p className="text-xs text-ink-muted italic">
+                  No reference slides or documents attached to this slot.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {materials.data?.map((item) => (
+                    <div
+                      key={item.material.id}
+                      className="flex flex-col justify-between gap-3 p-3.5 rounded-xl border border-line bg-white shadow-2xs hover:border-brand-300 transition"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <FileText size={18} className="text-brand-700 shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-ink truncate" title={item.material.title}>
+                            {item.material.title}
+                          </p>
+                          <span className="text-[11px] text-ink-subtle">
+                            {item.material.fileType}
+                            {item.material.fileSize
+                              ? ` · ${Math.round(item.material.fileSize / 1024)} KB`
+                              : ""}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-line/60">
+                        {item.material.fileType !== "Docx" && (
+                          <Button
+                            size="sm"
+                            variant="light"
+                            icon={item.material.fileType === "Link" ? ExternalLink : Eye}
+                            disabled={openingMaterial}
+                            onClick={async () => {
+                              setOpeningMaterial(true);
+                              try {
+                                await openMaterialPreview(
+                                  async () => (await materialsApi.access(item.material.id)).url,
+                                  item.material.fileType,
+                                );
+                              } catch (err) {
+                                setMaterialError(normalizeApiError(err).message);
+                              } finally {
+                                setOpeningMaterial(false);
+                              }
+                            }}
+                            className="h-7 px-2 text-xs text-brand-700"
+                          >
+                            {item.material.fileType === "Link" ? "Open link" : "View"}
+                          </Button>
+                        )}
+                        {item.material.fileType !== "Link" && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={Download}
+                            disabled={openingMaterial}
+                            onClick={async () => {
+                              setOpeningMaterial(true);
+                              try {
+                                const res = await materialsApi.download(item.material.id);
+                                if (!res?.url) throw new Error("File download link is unavailable.");
+                                await downloadMaterial(
+                                  res.url,
+                                  materialDownloadName(item.material.title, item.material.fileType),
+                                );
+                              } catch (err) {
+                                setMaterialError(normalizeApiError(err).message);
+                              } finally {
+                                setOpeningMaterial(false);
+                              }
+                            }}
+                            className="h-7 px-2 text-xs text-slate-600 hover:text-brand-700"
+                          >
+                            Download
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {materialError && (
+                <p role="alert" className="text-xs text-rose-600">
+                  {materialError}
+                </p>
+              )}
+            </section>
+
             <section aria-label="Slot assignments" className="flex-1 space-y-4">
               <h2 className="text-base font-semibold text-ink">
                 Assignments & tests

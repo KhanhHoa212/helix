@@ -19,7 +19,7 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IMediator _mediator;
-    private readonly INotificationRealtimeService _realtimeService;
+    private readonly IAppNotificationPublisher _publisher;
     private readonly IFileStorageService _storage;
 
     public ChangeAssignmentStatusCommandHandler(
@@ -27,14 +27,14 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         ICurrentUserService currentUser,
         IDateTimeService clock,
         IMediator mediator,
-        INotificationRealtimeService realtimeService,
+        IAppNotificationPublisher publisher,
         IFileStorageService storage)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _mediator = mediator;
-        _realtimeService = realtimeService;
+        _publisher = publisher;
         _storage = storage;
     }
 
@@ -68,15 +68,7 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
         // Realtime delivery must not announce a publication before its transaction commits.
         if (studentIds.Count > 0)
         {
-            await _realtimeService.PushNotificationsAsync(studentIds, new Helix.Application.Features.Notifications.DTOs.NotificationDto
-            {
-                Type = NotificationType.NewAssignment,
-                Title = "Bài tập mới",
-                Content = result.Title,
-                LinkUrl = $"/student/assignments/{request.AssignmentId}",
-                CreatedAt = UtcNow(_clock),
-                IsRead = false
-            }, cancellationToken);
+            await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
         }
         return result;
     }
@@ -151,17 +143,15 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
                 .Where(item => item.ClassId == assignment.ClassId && item.Status == EnrollmentStatus.Active)
                 .Select(item => item.StudentId)
                 .ToListAsync(cancellationToken));
-            foreach (var studentId in studentIds)
+
+            if (studentIds.Count > 0)
             {
-                _context.Notifications.Add(new Notification
-                {
-                    UserId = studentId,
-                    Type = NotificationType.NewAssignment,
-                    Title = "Bài tập mới",
-                    Content = assignment.Title,
-                    LinkUrl = $"/student/assignments/{assignment.Id}",
-                    CreatedAt = now
-                });
+                _publisher.EnqueueMany(
+                    studentIds,
+                    NotificationType.NewAssignment,
+                    "Bài tập mới",
+                    assignment.Title,
+                    $"/student/assignments/{assignment.Id}");
             }
         }
 

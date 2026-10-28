@@ -2698,6 +2698,30 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.TimetableConfiguration", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Slots")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("slots");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("timetable_configuration", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_timetable_configuration_singleton", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.User", b =>
                 {
                     b.Property<long>("Id")

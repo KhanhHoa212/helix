@@ -1,117 +1,54 @@
 import { useState } from "react";
 import {
-  Bell,
   BellOff,
-  BookOpen,
   Calendar,
-  CalendarX,
   Check,
   CheckCheck,
-  Clock,
   ExternalLink,
-  FileText,
-  FolderDown,
-  Inbox,
-  Award,
+  Eye,
   Loader2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/AuthContext";
-import { toast } from "@/shared/utils/toast";
 import { Button, PageHeader } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
 import type {
   NotificationCategory,
   NotificationItem,
-  NotificationType,
 } from "@/features/notifications/types";
+import {
+  getNotificationIcon,
+  getNotificationBadgeStyle,
+  getNotificationTypeLabel,
+} from "@/features/notifications/utils/notificationHelpers";
+import { useNotificationActions } from "@/features/notifications/hooks/useNotificationActions";
+import { NotificationDetailModal } from "@/features/notifications/components/NotificationDetailModal";
+import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
 
-function getNotificationIcon(type: NotificationType) {
-  switch (type) {
-    case "Enrollment":
-      return <BookOpen className="text-emerald-600" size={18} />;
-    case "GradeReturned":
-      return <Award className="text-amber-600" size={18} />;
-    case "NewAssignment":
-      return <FileText className="text-brand-600" size={18} />;
-    case "DeadlineReminder":
-      return <Clock className="text-rose-600" size={18} />;
-    case "SessionChanged":
-      return <Calendar className="text-amber-600" size={18} />;
-    case "SessionCancelled":
-      return <CalendarX className="text-rose-600" size={18} />;
-    case "SubmissionReceived":
-      return <Inbox className="text-indigo-600" size={18} />;
-    case "MaterialAdded":
-      return <FolderDown className="text-teal-600" size={18} />;
-    case "System":
-    default:
-      return <Bell className="text-blue-600" size={18} />;
-  }
-}
-
-function getNotificationBadgeStyle(type: NotificationType) {
-  switch (type) {
-    case "Enrollment":
-      return "bg-emerald-50 text-emerald-700 border-emerald-200";
-    case "GradeReturned":
-      return "bg-amber-50 text-amber-700 border-amber-200";
-    case "NewAssignment":
-      return "bg-brand-50 text-brand-700 border-brand-200";
-    case "DeadlineReminder":
-      return "bg-rose-50 text-rose-700 border-rose-200";
-    case "SessionChanged":
-      return "bg-amber-50 text-amber-700 border-amber-200";
-    case "SessionCancelled":
-      return "bg-rose-50 text-rose-700 border-rose-200";
-    case "SubmissionReceived":
-      return "bg-indigo-50 text-indigo-700 border-indigo-200";
-    case "MaterialAdded":
-      return "bg-teal-50 text-teal-700 border-teal-200";
-    case "System":
-    default:
-      return "bg-blue-50 text-blue-700 border-blue-200";
-  }
-}
-
-function getNotificationTypeLabel(type: NotificationType) {
-  switch (type) {
-    case "Enrollment":
-      return "Class Placement";
-    case "GradeReturned":
-      return "Grading Feedback";
-    case "NewAssignment":
-      return "Assignment";
-    case "DeadlineReminder":
-      return "Reminder";
-    case "SessionChanged":
-      return "Schedule Update";
-    case "SessionCancelled":
-      return "Session Cancelled";
-    case "SubmissionReceived":
-      return "New Submission";
-    case "MaterialAdded":
-      return "Course Material";
-    case "System":
-    default:
-      return "System Notice";
-  }
-}
-
 export default function NotificationCenterPage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [activeCategory, setActiveCategory] =
     useState<NotificationCategory>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
-  const [markingId, setMarkingId] = useState<number | null>(null);
-  const [markingAll, setMarkingAll] = useState(false);
+
+  const {
+    selectedNotification,
+    isDetailOpen,
+    markingId,
+    isMarkingAll,
+    openDetail,
+    closeDetail,
+    markAsRead,
+    markAllAsRead,
+    handleNotificationClick,
+  } = useNotificationActions();
 
   const getRoleCta = () => {
     switch (user?.role) {
@@ -166,52 +103,8 @@ export default function NotificationCenterPage() {
       }),
   });
 
-  const handleMarkAsRead = async (
-    item: NotificationItem,
-    e?: React.MouseEvent,
-  ) => {
-    e?.stopPropagation();
-    if (item.isRead) return;
-
-    try {
-      setMarkingId(item.id);
-      await notificationsApi.markAsRead(item.id);
-      await queryClient.invalidateQueries({ queryKey: ["notifications"] });
-    } catch {
-      toast.error("Failed to mark notification as read.");
-    } finally {
-      setMarkingId(null);
-    }
-  };
-
-  const handleMarkAllAsRead = async () => {
-    try {
-      setMarkingAll(true);
-      const count = await notificationsApi.markAllAsRead();
-      await queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      toast.success(
-        count > 0
-          ? `Marked ${count} notification${count > 1 ? "s" : ""} as read.`
-          : "All notifications are already marked as read.",
-      );
-    } catch {
-      toast.error("Failed to mark all as read.");
-    } finally {
-      setMarkingAll(false);
-    }
-  };
-
-  const handleItemClick = async (item: NotificationItem) => {
-    if (!item.isRead) {
-      await handleMarkAsRead(item);
-    }
-    if (item.linkUrl) {
-      if (item.linkUrl.startsWith("http")) {
-        window.open(item.linkUrl, "_blank");
-      } else {
-        navigate(item.linkUrl);
-      }
-    }
+  const handleItemClick = (item: NotificationItem) => {
+    void handleNotificationClick(item);
   };
 
   const notifications = data?.items || [];
@@ -228,12 +121,12 @@ export default function NotificationCenterPage() {
           <div className="flex items-center gap-2">
             <Button
               variant="secondary"
-              icon={markingAll ? Loader2 : CheckCheck}
-              onClick={handleMarkAllAsRead}
-              disabled={markingAll || totalCount === 0}
+              icon={isMarkingAll ? Loader2 : CheckCheck}
+              onClick={() => void markAllAsRead()}
+              disabled={isMarkingAll || totalCount === 0}
               className="text-xs font-semibold"
             >
-              {markingAll ? "Marking..." : "Mark all as read"}
+              {isMarkingAll ? "Marking..." : "Mark all as read"}
             </Button>
           </div>
         }
@@ -285,7 +178,12 @@ export default function NotificationCenterPage() {
       </div>
 
       {/* Notification List State */}
-      {isLoading ? (
+      <NotificationErrorBoundary
+        onReset={() => {
+          void queryClient.resetQueries({ queryKey: ["notifications"] });
+        }}
+      >
+        {isLoading ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white p-16 text-center shadow-xs">
           <Loader2 className="animate-spin text-brand-600 mb-3" size={32} />
           <p className="text-xs font-bold text-ink-muted">
@@ -416,13 +314,27 @@ export default function NotificationCenterPage() {
 
               {/* Right Action buttons */}
               <div className="flex items-center gap-1.5 shrink-0 self-center">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openDetail(item);
+                  }}
+                  title="View full details"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-ink-muted hover:border-slate-200 hover:bg-white hover:text-brand-700 transition-colors cursor-pointer"
+                >
+                  <Eye size={14} />
+                </button>
                 {!item.isRead && (
                   <button
                     type="button"
-                    onClick={(e) => handleMarkAsRead(item, e)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void markAsRead(item);
+                    }}
                     disabled={markingId === item.id}
                     title="Mark as read"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-ink-muted hover:border-brand-300 hover:text-brand-700 hover:shadow-2xs transition-colors"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-ink-muted hover:border-brand-300 hover:text-brand-700 hover:shadow-2xs transition-colors cursor-pointer"
                   >
                     {markingId === item.id ? (
                       <Loader2 size={14} className="animate-spin" />
@@ -433,7 +345,7 @@ export default function NotificationCenterPage() {
                 )}
                 {item.linkUrl && (
                   <div
-                    title="View details"
+                    title="Attached destination"
                     className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-ink-muted group-hover:border-slate-200 group-hover:bg-white group-hover:text-brand-700 transition-colors"
                   >
                     <ExternalLink size={14} />
@@ -457,6 +369,15 @@ export default function NotificationCenterPage() {
           </div>
         </div>
       )}
-    </main>
+
+      {/* Notification Detail Modal */}
+      <NotificationDetailModal
+        open={isDetailOpen}
+        notification={selectedNotification}
+        onClose={closeDetail}
+        onMarkAsRead={markAsRead}
+      />
+    </NotificationErrorBoundary>
+  </main>
   );
 }

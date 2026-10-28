@@ -194,6 +194,7 @@ public class UpdateClassCommandHandler : IRequestHandler<UpdateClassCommand, Cla
                 }
             }
 
+            await Sessions.Timetable.TimetableSlotPolicy.RequireAsync(_context, domainSlots, cancellationToken);
             targetClass.ScheduleSlots = domainSlots;
         }
 

@@ -1,8 +1,10 @@
+import { useTranslation } from "@/shared/i18n";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/shared/utils/cn";
 
 /** Measure rendered overflow: character counts cannot account for newlines or mobile widths. */
 export default function InspectorDescription({ text }: { text: string }) {
+  const { t } = useTranslation();
   const id = useId();
   const ref = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -37,7 +39,9 @@ export default function InspectorDescription({ text }: { text: string }) {
           onClick={() => setExpanded(!expanded)}
           className="mt-1 min-h-8 text-xs font-semibold text-brand-700 hover:underline"
         >
-          {expanded ? "Show less" : "Show more"}
+          {expanded
+            ? t("academic:actions.showLess")
+            : t("academic:actions.showMore")}
         </button>
       )}
     </div>

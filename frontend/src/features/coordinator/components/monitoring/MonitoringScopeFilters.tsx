@@ -1,3 +1,5 @@
+import { useTranslation } from "@/shared/i18n";
+
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
@@ -6,12 +8,13 @@ import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { readMonitoringScope } from "@/features/coordinator/types/monitoring";
 import { Button } from "@/components/ui";
-
 export function MonitoringScopeFilters({
   period = false,
 }: {
   period?: boolean;
 }) {
+  const { t } = useTranslation();
+
   const [params, setParams] = useSearchParams();
   const scope = readMonitoringScope(params);
   const update = (key: string, value: string) => {
@@ -24,11 +27,11 @@ export function MonitoringScopeFilters({
   };
   return (
     <section
-      aria-label="Live monitoring scope"
-      className="flex items-center gap-3 rounded-xl border border-line bg-white px-4 py-3"
+      aria-label={t("monitoring:liveScopeAria")}
+      className="relative flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white px-4 py-3"
     >
       <span className="mr-auto text-xs font-semibold text-brand-950">
-        Live scope
+        {t("monitoring:liveScope")}
       </span>
       <ScopePicker
         key={`program-${scope.programId}`}
@@ -45,13 +48,13 @@ export function MonitoringScopeFilters({
       />
       {period && (
         <select
-          aria-label="Live analytics period"
+          aria-label={t("monitoring:periodAria")}
           value={scope.weeks}
           onChange={(e) => update("weeks", e.target.value)}
           className="h-9 rounded-lg border border-line px-3 text-xs"
         >
-          <option value={4}>Last 4 weeks</option>
-          <option value={8}>Last 8 weeks</option>
+          <option value={4}>{t("monitoring:last4")}</option>
+          <option value={8}>{t("monitoring:last8")}</option>
         </select>
       )}
       <Button
@@ -63,12 +66,11 @@ export function MonitoringScopeFilters({
           setParams(next, { replace: true });
         }}
       >
-        Clear scope
+        {t("monitoring:clearScope")}
       </Button>
     </section>
   );
 }
-
 function ScopePicker({
   kind,
   programId,
@@ -80,6 +82,8 @@ function ScopePicker({
   selected?: number;
   onChange: (id: string) => void;
 }) {
+  const { t } = useTranslation();
+
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const resource = useApiResource(
@@ -107,52 +111,86 @@ function ScopePicker({
   );
   const label = resource.data?.items.find((item) => item.id === selected)?.name;
   return (
-    <details className="group relative">
+    <details
+      name="monitoring-live-scope"
+      className="group static min-w-0 max-w-full sm:relative"
+    >
       <summary
-        aria-label={`Choose live ${kind}`}
+        aria-label={t(
+          kind === "program"
+            ? "monitoring:chooseProgram"
+            : "monitoring:chooseCourse",
+        )}
         className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-2 text-xs text-brand-950 transition hover:border-brand-600/40 focus-visible:outline-brand-600 [&::-webkit-details-marker]:hidden"
       >
         <span>
           {selected
             ? (label ??
-              `${kind === "program" ? "Program" : "Course"} #${selected}`)
-            : `All ${kind}s`}
+              t(
+                kind === "program"
+                  ? "monitoring:programId"
+                  : "monitoring:courseId",
+                { id: selected },
+              ))
+            : t(
+                kind === "program"
+                  ? "monitoring:allProgram"
+                  : "monitoring:allCourse",
+              )}
         </span>
         <ChevronDown
           size={14}
           className="shrink-0 text-ink-muted transition-transform group-open:rotate-180"
         />
       </summary>
-      <div className="absolute right-0 top-full z-30 mt-2 w-80 rounded-xl border border-line bg-white p-3 shadow-md">
+      <div className="absolute left-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-4rem))] sm:left-auto sm:right-0 rounded-xl border border-line bg-white p-3 shadow-md">
         <input
-          aria-label={`Search live ${kind}s`}
+          aria-label={t(
+            kind === "program"
+              ? "monitoring:searchAriaProgram"
+              : "monitoring:searchAriaCourse",
+          )}
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
           }}
           className="mb-2 w-full rounded-md border border-line px-3 py-2 text-xs"
-          placeholder={`Search ${kind}s…`}
+          placeholder={t(
+            kind === "program"
+              ? "monitoring:searchProgram"
+              : "monitoring:searchCourse",
+          )}
         />
         <button
           className="block w-full px-2 py-2 text-left text-xs font-semibold text-brand-700"
           onClick={() => onChange("")}
         >
-          All {kind}s
+          {t(
+            kind === "program"
+              ? "monitoring:allProgram"
+              : "monitoring:allCourse",
+          )}
         </button>
         {resource.loading ? (
           <p role="status" className="p-2 text-xs">
-            Loading options…
+            {t("monitoring:optionsLoading")}
           </p>
         ) : resource.error ? (
           <p role="alert" className="p-2 text-xs">
-            Options unavailable.{" "}
+            {t("monitoring:optionsUnavailable")}
             <button onClick={resource.reload} className="underline">
-              Retry
+              {t("monitoring:retry")}
             </button>
           </p>
         ) : resource.data?.items.length === 0 ? (
-          <p className="p-2 text-xs">No matching {kind}s.</p>
+          <p className="p-2 text-xs">
+            {t(
+              kind === "program"
+                ? "monitoring:noneProgram"
+                : "monitoring:noneCourse",
+            )}
+          </p>
         ) : (
           resource.data?.items.map((item) => (
             <button
@@ -170,7 +208,7 @@ function ScopePicker({
               disabled={page <= 1 || resource.refreshing}
               onClick={() => setPage(page - 1)}
             >
-              Previous
+              {t("monitoring:previous")}
             </button>
             <span>
               {page}/{resource.data.totalPages}
@@ -179,7 +217,7 @@ function ScopePicker({
               disabled={page >= resource.data.totalPages || resource.refreshing}
               onClick={() => setPage(page + 1)}
             >
-              Next
+              {t("monitoring:next")}
             </button>
           </div>
         )}

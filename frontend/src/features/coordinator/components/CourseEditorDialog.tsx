@@ -1,3 +1,7 @@
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { academicLevel } from "@/features/coordinator/utils/academicMessage";
+import type { ApiError } from "@/shared/api/apiError";
+import { useTranslation } from "@/shared/i18n";
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronDown, GraduationCap, Lock } from "lucide-react";
@@ -73,6 +77,7 @@ function CourseEditorDialogContent({
   onClose,
   onSaved,
 }: CourseEditorDialogProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const isProgramFixed = Boolean(programId || course);
   const deliveryLocked = Boolean(
@@ -112,7 +117,7 @@ function CourseEditorDialogContent({
         },
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
   const programErrorId = useId();
 
   const resolvedProgramName =
@@ -120,19 +125,17 @@ function CourseEditorDialogContent({
     course?.programName ||
     effectiveProgramOptions.find((p) => String(p.id) === String(form.programId))
       ?.name ||
-    (form.programId ? `Program #${form.programId}` : "Assigned Program");
+    (form.programId
+      ? t("academic:fields.programNumber", { id: form.programId })
+      : t("academic:fields.assignedProgram"));
 
   const nameError =
-    form.name.trim().length > 200
-      ? "Course name must not exceed 200 characters."
-      : undefined;
+    form.name.trim().length > 200 ? t("academic:courses.nameMax") : undefined;
   const goalError =
-    form.goal.length > 500
-      ? "Learning goal must not exceed 500 characters."
-      : undefined;
+    form.goal.length > 500 ? t("academic:courses.goalMax") : undefined;
   const descriptionError =
     form.description.trim().length > 2000
-      ? "Description must not exceed 2000 characters."
+      ? t("academic:fields.descriptionMax")
       : undefined;
 
   const isFormValid =
@@ -169,7 +172,7 @@ function CourseEditorDialogContent({
       onClose();
       onSaved?.(saved);
     } catch (submitError) {
-      setError(normalizeApiError(submitError).message);
+      setError(normalizeApiError(submitError));
     } finally {
       setBusy(false);
     }
@@ -185,14 +188,14 @@ function CourseEditorDialogContent({
             <BookOpen size={20} />
           </span>
           <span className="block text-[17px] font-extrabold tracking-tight text-brand-950">
-            {course ? "Edit course" : "Create course"}
+            {course ? t("academic:courses.edit") : t("academic:courses.create")}
           </span>
         </span>
       }
       description={
         course
-          ? "Update course curriculum details, proficiency level, and learning goals"
-          : "Configure curriculum information, proficiency level, and learning objectives"
+          ? t("academic:courses.editIntro")
+          : t("academic:courses.createIntro")
       }
       footer={
         <div className="flex w-full items-center justify-end gap-2.5 pt-1">
@@ -202,14 +205,18 @@ function CourseEditorDialogContent({
             onClick={onClose}
             className="h-[38px] rounded-lg border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
           >
-            Cancel
+            {t("academic:actions.cancel")}
           </Button>
           <Button
             disabled={busy || !isFormValid}
             onClick={submit}
             className="h-[38px] rounded-lg border border-transparent bg-brand-900 px-5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
           >
-            {busy ? "Saving…" : course ? "Save changes" : "Create course"}
+            {busy
+              ? t("academic:actions.saving")
+              : course
+                ? t("academic:actions.saveChanges")
+                : t("academic:courses.create")}
           </Button>
         </div>
       }
@@ -219,7 +226,7 @@ function CourseEditorDialogContent({
           role="alert"
           className="mb-3.5 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-700"
         >
-          {error}
+          {getErrorMessage(error)}
         </p>
       )}
 
@@ -228,9 +235,9 @@ function CourseEditorDialogContent({
         className="m-0 min-w-0 [min-inline-size:0] flex flex-col gap-4 border-0 p-0"
       >
         {/* Row 1: Course name (Full width) */}
-        <Field label="Course name" required error={nameError}>
+        <Field label={t("academic:courses.name")} required error={nameError}>
           <input
-            placeholder="e.g. Academic Writing & Critical Reading"
+            placeholder={t("academic:courses.nameExample")}
             value={form.name}
             maxLength={200}
             required
@@ -247,7 +254,7 @@ function CourseEditorDialogContent({
         {/* Row 2: Program & Level (50% - 50%) */}
         <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
           <Field
-            label="Program"
+            label={t("academic:fields.program")}
             required
             className="min-w-0"
             hint={
@@ -258,13 +265,15 @@ function CourseEditorDialogContent({
               !effectiveProgramOptions.some(
                 (p) => p.id === Number(form.programId),
               )
-                ? "This program cannot accept new courses. Select a Draft or Active program."
+                ? t("academic:courses.closedProgram")
                 : ""
             }
           >
             {isProgramFixed ? (
               <div
-                title={`${resolvedProgramName} (Program cannot be changed)`}
+                title={t("academic:fields.programReadonly", {
+                  name: resolvedProgramName,
+                })}
                 className="flex h-[42px] min-h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -277,7 +286,7 @@ function CourseEditorDialogContent({
                   </span>
                 </div>
                 <span
-                  title="This program is locked and cannot be changed"
+                  title={t("academic:courses.programLocked")}
                   className="shrink-0 text-slate-400"
                 >
                   <Lock size={14} />
@@ -300,12 +309,12 @@ function CourseEditorDialogContent({
                 >
                   <option value="" disabled>
                     {optionsLoading
-                      ? "Loading programs…"
+                      ? t("academic:fields.loadingPrograms")
                       : optionsError
-                        ? "Programs could not be loaded"
+                        ? t("academic:fields.programsErrorTitle")
                         : effectiveProgramOptions.length
-                          ? "Select a program"
-                          : "No open programs available"}
+                          ? t("academic:fields.selectProgram")
+                          : t("academic:fields.noOpenPrograms")}
                   </option>
                   {!optionsLoading &&
                     form.programId &&
@@ -313,7 +322,10 @@ function CourseEditorDialogContent({
                       (p) => p.id === Number(form.programId),
                     ) && (
                       <option value={form.programId} disabled>
-                        Program #{form.programId} (unavailable)
+                        {t("academic:fields.programNumber", {
+                          id: form.programId,
+                        })}{" "}
+                        {t("academic:fields.unavailable")}
                       </option>
                     )}
                   {effectiveProgramOptions.map((prog) => (
@@ -330,7 +342,7 @@ function CourseEditorDialogContent({
             )}
           </Field>
 
-          <Field label="Level" required>
+          <Field label={t("academic:fields.level")} required>
             <div className="relative">
               <span
                 className={cn(
@@ -357,7 +369,7 @@ function CourseEditorDialogContent({
                   ["Beginner", "Elementary", "Intermediate"] as CourseLevel[]
                 ).map((lvl) => (
                   <option key={lvl} value={lvl}>
-                    {lvl}
+                    {academicLevel(lvl)}
                   </option>
                 ))}
               </select>
@@ -371,24 +383,24 @@ function CourseEditorDialogContent({
 
         {optionsError && (
           <p id={programErrorId} role="alert" className="text-xs text-red-700">
-            Programs could not be loaded.{" "}
+            {t("academic:fields.programsError")}{" "}
             <button
               type="button"
               onClick={programsResource.reload}
               className="underline"
             >
-              Try again
+              {t("academic:actions.retry")}
             </button>
           </p>
         )}
 
         {/* Row 3: Learning goal & Description (50% - 50%) */}
         <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
-          <Field label="Learning goal" error={goalError}>
+          <Field label={t("academic:courses.goal")} error={goalError}>
             <textarea
               rows={3}
               maxLength={500}
-              placeholder="Key learning outcomes or competency goals..."
+              placeholder={t("academic:courses.goalPlaceholder")}
               value={form.goal}
               className="w-full min-h-[96px] rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
               onChange={(event) =>
@@ -400,11 +412,14 @@ function CourseEditorDialogContent({
             />
           </Field>
 
-          <Field label="Description" error={descriptionError}>
+          <Field
+            label={t("academic:fields.description")}
+            error={descriptionError}
+          >
             <textarea
               rows={3}
               maxLength={2000}
-              placeholder="Brief syllabus overview, prerequisites, or topics..."
+              placeholder={t("academic:courses.descriptionPlaceholder")}
               value={form.description}
               className="w-full min-h-[96px] rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
               onChange={(event) =>

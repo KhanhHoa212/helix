@@ -1,3 +1,7 @@
+import { academicStatus } from "@/features/coordinator/utils/academicMessage";
+import { classNavigatorMessage } from "@/features/coordinator/utils/classMessages";
+import { translate } from "@/shared/i18n/config";
+import { useTranslation } from "@/shared/i18n";
 import { useEffect, useId, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Plus, Search } from "lucide-react";
@@ -13,10 +17,7 @@ import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
 import type { ClassRecord, ClassStatus } from "@/features/coordinator/types";
 import { parseSetupFilter } from "@/features/coordinator/types/dashboard";
-import {
-  classNavigatorNoticeMessages,
-  getClassNavigatorNotice,
-} from "@/features/coordinator/utils/classNavigatorNotice";
+import { getClassNavigatorNotice } from "@/features/coordinator/utils/classNavigatorNotice";
 
 import {
   CoordinatorSelectDropdown,
@@ -30,44 +31,35 @@ const STATUS_DOT: Record<string, string> = {
   Archived: "bg-slate-300",
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  Upcoming: "Upcoming",
-  InProgress: "In progress",
-  Completed: "Completed",
-  Archived: "Archived",
-};
-
-const STATUS_OPTIONS: DropdownOption<string>[] = [
-  { value: "", label: "All status" },
-  { value: "Upcoming", label: "Upcoming" },
-  { value: "InProgress", label: "In progress" },
-  { value: "Completed", label: "Completed" },
-  { value: "Archived", label: "Archived" },
+const getStatusOptions = (): DropdownOption<string>[] => [
+  { value: "", label: translate("academic:classNav.allStatuses") },
+  { value: "Upcoming", label: translate("academic:status.Upcoming") },
+  { value: "InProgress", label: translate("academic:classNav.inProgress") },
+  { value: "Completed", label: translate("academic:status.Completed") },
+  { value: "Archived", label: translate("academic:status.Archived") },
 ];
 
-const SETUP_ISSUE_LABELS: Record<
-  "Mentor" | "Period" | "Schedule",
-  { label: string; desc: string }
-> = {
+const SETUP_ISSUE_LABELS = {
   Mentor: {
-    label: "Mentor",
-    desc: "Mentor unassigned or account unavailable",
+    label: "academic:fields.mentor",
+    desc: "academic:classNav.mentorIssue",
   },
   Period: {
-    label: "Delivery period",
-    desc: "Start or end dates need review",
+    label: "academic:classNav.period",
+    desc: "academic:classNav.periodIssue",
   },
   Schedule: {
-    label: "Schedule",
-    desc: "No weekly timetable and no non-cancelled sessions",
+    label: "academic:classNav.schedule",
+    desc: "academic:classNav.scheduleIssue",
   },
-};
+} as const;
 
 function ClassSetupWarningBadge({
   issues,
 }: {
   issues: Array<"Mentor" | "Period" | "Schedule">;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [placeAbove, setPlaceAbove] = useState(false);
   const tooltipId = useId();
@@ -77,10 +69,10 @@ function ClassSetupWarningBadge({
   const fullDescription = issues
     .map((issue) =>
       issue === "Mentor"
-        ? "mentor missing or unavailable"
+        ? t("academic:classNav.mentorShort")
         : issue === "Period"
-          ? "delivery dates need review"
-          : "no weekly schedule or non-cancelled sessions",
+          ? t("academic:classNav.periodShort")
+          : t("academic:classNav.scheduleShort"),
     )
     .join("; ");
 
@@ -112,7 +104,9 @@ function ClassSetupWarningBadge({
             setOpen(false);
           }
         }}
-        aria-label={`Setup needs review: ${fullDescription}`}
+        aria-label={t("academic:classNav.warningAria", {
+          description: fullDescription,
+        })}
         aria-describedby={open ? tooltipId : undefined}
         aria-expanded={open}
         className="inline-flex shrink-0 items-center gap-0.5 rounded border border-amber-300/80 bg-amber-50 px-1 py-0.5 text-[10px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
@@ -140,7 +134,9 @@ function ClassSetupWarningBadge({
               className="text-amber-600 shrink-0"
               aria-hidden="true"
             />
-            <span>Setup attention needed ({issues.length})</span>
+            <span>
+              {t("academic:classNav.warningTitle", { count: issues.length })}
+            </span>
           </div>
           <ul className="space-y-1 text-[11px] text-slate-600">
             {issues.map((key) => {
@@ -152,9 +148,9 @@ function ClassSetupWarningBadge({
                   </span>
                   <span>
                     <strong className="font-semibold text-slate-800">
-                      {info?.label || key}:
+                      {t(info.label)}:
                     </strong>{" "}
-                    {info?.desc || key}
+                    {t(info.desc)}
                   </span>
                 </li>
               );
@@ -175,6 +171,7 @@ function ClassNavItem({
   isSelected: boolean;
   onSelect: (id: number) => void;
 }) {
+  const { t } = useTranslation();
   const setupIssues = item.setupIssues ?? [];
   const setupDescriptionId = useId();
 
@@ -209,8 +206,14 @@ function ClassNavItem({
           <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
             <span
               className="font-medium text-ink tabular-nums text-[11px]"
-              aria-label={`${item.activeEnrollmentsCount} enrolled of ${item.capacity} capacity`}
-              title={`${item.activeEnrollmentsCount}/${item.capacity} students`}
+              aria-label={t("academic:classNav.enrolledAria", {
+                enrolled: item.activeEnrollmentsCount,
+                capacity: item.capacity,
+              })}
+              title={t("academic:classNav.studentsRatio", {
+                enrolled: item.activeEnrollmentsCount,
+                capacity: item.capacity,
+              })}
             >
               {item.activeEnrollmentsCount}/{item.capacity}
             </span>
@@ -219,8 +222,8 @@ function ClassNavItem({
                 "h-1.5 w-1.5 rounded-full shrink-0",
                 STATUS_DOT[item.status],
               )}
-              title={STATUS_LABEL[item.status] || item.status}
-              aria-label={STATUS_LABEL[item.status] || item.status}
+              title={academicStatus(item.status)}
+              aria-label={academicStatus(item.status)}
             />
           </div>
         </div>
@@ -246,7 +249,7 @@ function ClassNavItem({
             </span>
             <span className="text-slate-300 shrink-0 select-none">·</span>
             <span
-              title={item.mentorName || "No class mentor assigned"}
+              title={item.mentorName || t("academic:classNav.noMentorAssigned")}
               className={cn(
                 "truncate",
                 !item.mentorName
@@ -254,7 +257,7 @@ function ClassNavItem({
                   : "text-slate-600",
               )}
             >
-              {item.mentorName || "No class mentor"}
+              {item.mentorName || t("academic:classNav.noMentor")}
             </span>
           </div>
         </div>
@@ -262,9 +265,9 @@ function ClassNavItem({
       {setupIssues.length > 0 && (
         <>
           <span id={setupDescriptionId} className="sr-only">
-            Setup needs review:{" "}
+            {t("academic:classNav.warningPrefix")}{" "}
             {setupIssues
-              .map((issue) => SETUP_ISSUE_LABELS[issue].desc)
+              .map((issue) => t(SETUP_ISSUE_LABELS[issue].desc))
               .join("; ")}
           </span>
           <div className="absolute bottom-2 right-3">
@@ -287,6 +290,7 @@ export default function ClassNavigatorPane({
   onSelect,
   onCreateNew,
 }: ClassNavigatorPaneProps) {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const { pageNumber, pageSize, setPageNumber } = useWorkspacePagination();
@@ -437,21 +441,23 @@ export default function ClassNavigatorPane({
       : selectedCourseQuery.data?.id === selectedCourseId
         ? `${selectedCourseQuery.data.name} · ${selectedCourseQuery.data.programName}`
         : selectedCourseQuery.loading
-          ? "Loading selected course…"
-          : `Course #${courseFilter}`;
+          ? t("academic:classNav.loadingCourse")
+          : t("academic:fields.courseNumber", { id: courseFilter });
 
   return (
     <div
       role="region"
-      aria-label="Class directory"
+      aria-label={t("academic:classNav.directory")}
       className="flex h-full min-h-0 flex-col border-r border-line bg-white"
     >
       {/* ── Header ── */}
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5">
         <div>
-          <h2 className="text-[15px] font-bold text-brand-950">Classes</h2>
+          <h2 className="text-[15px] font-bold text-brand-950">
+            {t("academic:classWorkspace.title")}
+          </h2>
           <p className="text-[11px] text-ink-muted">
-            {totalCount} class{totalCount !== 1 ? "es" : ""}
+            {t("academic:classNav.count", { count: totalCount })}
           </p>
         </div>
         <Button
@@ -460,7 +466,7 @@ export default function ClassNavigatorPane({
           icon={Plus}
           className="shadow-sm"
         >
-          New class
+          {t("academic:classNav.new")}
         </Button>
       </div>
 
@@ -471,23 +477,23 @@ export default function ClassNavigatorPane({
             <div className="flex items-center justify-between gap-2 text-amber-900">
               <span className="font-semibold">
                 {setupIssue === "All"
-                  ? "Setup attention"
+                  ? t("academic:classNav.setupAttention")
                   : setupIssue === "Mentor"
-                    ? "Mentor issues"
+                    ? t("academic:classNav.mentorIssues")
                     : setupIssue === "Period"
-                      ? "Delivery dates need attention"
-                      : "Missing schedule"}
+                      ? t("academic:classNav.datesAttention")
+                      : t("academic:classNav.missingSchedule")}
               </span>
               <button
                 type="button"
                 onClick={() => updateFilter("setupIssue", "")}
                 className="text-brand-700 hover:underline focus-visible:outline-brand-600"
               >
-                Clear
+                {t("academic:classNav.clear")}
               </button>
             </div>
             <p className="mt-1 text-[11px] text-amber-800">
-              Upcoming and in-progress classes in active programs.
+              {t("academic:classNav.scopeHint")}
             </p>
           </div>
         )}
@@ -497,11 +503,11 @@ export default function ClassNavigatorPane({
               className="truncate font-medium text-[11px]"
               title={classes[0]?.programName || selectedProgramQuery.data?.name}
             >
-              Program:{" "}
+              {t("academic:classNav.programPrefix")}{" "}
               {classes[0]?.programName ||
                 selectedProgramQuery.data?.name ||
                 (selectedProgramQuery.loading
-                  ? "Loading program…"
+                  ? t("academic:classNav.loadingProgram")
                   : `#${programId}`)}
             </span>
             <button
@@ -520,7 +526,7 @@ export default function ClassNavigatorPane({
               }}
               className="shrink-0 text-brand-700 hover:text-brand-900 hover:underline text-[11px]"
             >
-              Clear scope
+              {t("academic:classNav.clearScope")}
             </button>
           </div>
         )}
@@ -533,8 +539,8 @@ export default function ClassNavigatorPane({
             type="text"
             value={search}
             onChange={(e) => updateFilter("search", e.target.value)}
-            aria-label="Search classes"
-            placeholder="Search classes..."
+            aria-label={t("academic:classNav.search")}
+            placeholder={t("academic:classNav.searchPlaceholder")}
             className="h-8 w-full rounded-lg border border-line bg-white pl-8 pr-3 text-[12px] placeholder:text-ink-muted focus:border-brand-700 focus:outline-none focus:ring-1 focus:ring-brand-700 transition-all"
           />
         </div>
@@ -542,9 +548,9 @@ export default function ClassNavigatorPane({
           <CoordinatorSelectDropdown<string>
             value={courseFilter}
             onChange={(val) => updateFilter("courseId", val)}
-            ariaLabel="Filter classes by course"
+            ariaLabel={t("academic:classNav.filterCourse")}
             options={[
-              { value: "", label: "All courses" },
+              { value: "", label: t("academic:courses.all") },
               ...(courseFilter && !selectedCourseInList
                 ? [
                     {
@@ -564,8 +570,8 @@ export default function ClassNavigatorPane({
           <CoordinatorSelectDropdown<string>
             value={statusFilter}
             onChange={(val) => updateFilter("status", val)}
-            ariaLabel="Filter classes by status"
-            options={STATUS_OPTIONS}
+            ariaLabel={t("academic:classNav.filterStatus")}
+            options={getStatusOptions()}
             size="sm"
             align="right"
             className="min-w-0 flex-1"
@@ -591,7 +597,7 @@ export default function ClassNavigatorPane({
           <div className="space-y-2">
             <input
               type="search"
-              aria-label="Search course filter options"
+              aria-label={t("academic:classNav.searchCourses")}
               value={courseSearch}
               onChange={(event) =>
                 setCourseScope({
@@ -600,7 +606,7 @@ export default function ClassNavigatorPane({
                   search: event.target.value,
                 })
               }
-              placeholder="Find a course…"
+              placeholder={t("academic:classNav.findCourse")}
               className="w-full text-xs"
             />
             <div className="flex items-center justify-between text-[11px] text-ink-muted">
@@ -615,7 +621,7 @@ export default function ClassNavigatorPane({
                   })
                 }
               >
-                Previous courses
+                {t("academic:classNav.previousCourses")}
               </button>
               <span>
                 {coursePage} / {coursesQuery.data?.totalPages || 1}
@@ -634,7 +640,7 @@ export default function ClassNavigatorPane({
                   })
                 }
               >
-                More courses
+                {t("academic:classNav.moreCourses")}
               </button>
             </div>
           </div>
@@ -645,11 +651,11 @@ export default function ClassNavigatorPane({
       {selectionNotice && (
         <p
           role="status"
-          aria-label="Selected class visibility"
+          aria-label={t("academic:classNav.selectionVisibility")}
           aria-atomic="true"
           className="mx-2 mt-2 shrink-0 rounded-lg border border-line/70 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-ink-muted"
         >
-          {classNavigatorNoticeMessages[selectionNotice]}
+          {classNavigatorMessage(selectionNotice)}
         </p>
       )}
 
@@ -668,7 +674,7 @@ export default function ClassNavigatorPane({
           <ErrorState error={error} onRetry={reload} />
         ) : classes.length === 0 ? (
           <div className="py-10 text-center">
-            <EmptyState title="No classes found" />
+            <EmptyState title={t("academic:classNav.none")} />
           </div>
         ) : (
           <ul className="m-0 flex flex-col gap-0.5 p-0">

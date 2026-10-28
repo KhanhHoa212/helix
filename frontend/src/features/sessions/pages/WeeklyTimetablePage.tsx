@@ -1,3 +1,11 @@
+import { getLanguage } from "@/shared/i18n";
+import {
+  formatUiMessage,
+  type UiError,
+  type UiMessage,
+} from "@/shared/i18n/message";
+import { formatNumber } from "@/shared/i18n/formatting";
+import { useTranslation } from "@/shared/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -50,15 +58,6 @@ type Form = {
   meetingLink: string;
   notes: string;
 };
-const weekdays = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-];
 const emptyForm: Form = {
   classId: "",
   mentorId: "",
@@ -71,12 +70,17 @@ const emptyForm: Form = {
 function vietnamToday() {
   return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
-const titles: Record<PortalRole, string> = {
-  Coordinator: "School timetable",
-  Mentor: "Teaching timetable",
-  Student: "Learning timetable",
-  Admin: "School timetable",
-};
+function accessibleDate(value: string) {
+  return getLanguage() === "en"
+    ? value
+    : dayjs(value).locale(getLanguage()).format("D MMMM YYYY");
+}
+const titles = {
+  Coordinator: "schoolTitle",
+  Mentor: "mentorTitle",
+  Student: "studentTitle",
+  Admin: "schoolTitle",
+} as const;
 
 function SessionCard({
   session,
@@ -85,24 +89,28 @@ function SessionCard({
   session: Session;
   onSelect: (session: Session) => void;
 }) {
+  const { t } = useTranslation();
   const slotNumber = session.classSessionNumber ?? null;
-  const slotLabel = slotNumber !== null ? "Slot " + slotNumber : null;
+  const slotLabel =
+    slotNumber !== null
+      ? t("timetable:classSession", { number: formatNumber(slotNumber) })
+      : null;
   const online = hasOnlineMeeting(session.meetingLink);
+  const description = t("timetable:cardLabel", {
+    className: session.className,
+    session: slotLabel ?? t("timetable:session"),
+    date: accessibleDate(session.sessionDate),
+    start: slotTime(session.startTime),
+    end: slotTime(session.endTime),
+  });
   return (
     <button
       type="button"
       onClick={() => onSelect(session)}
       aria-label={
-        session.className +
-        ", " +
-        (slotLabel ?? "Session") +
-        ", " +
-        session.sessionDate +
-        ", " +
-        session.startTime +
-        " to " +
-        session.endTime +
-        (online ? ", Online" : "")
+        online
+          ? t("timetable:cardOnline", { description: description })
+          : description
       }
       className="grid w-full min-w-0 content-start gap-1 rounded-xl border border-line bg-brand-50 p-2.5 text-left transition-colors hover:bg-surface-muted"
     >
@@ -117,7 +125,7 @@ function SessionCard({
                 aria-hidden="true"
                 className="h-1.5 w-1.5 rounded-full bg-[var(--green-700)]"
               />
-              Online
+              {t("timetable:online")}
             </span>
           ) : null}
         </span>
@@ -151,6 +159,7 @@ function SessionCard({
 }
 
 export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useSearchParams();
@@ -172,8 +181,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const [cancelling, setCancelling] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const [error, setError] = useState("");
-  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState<UiError>(null);
+  const [feedback, setFeedback] = useState<UiMessage | null>(null);
   const [today, setToday] = useState(vietnamToday);
   useEffect(() => {
     const timer = window.setInterval(() => setToday(vietnamToday()), 60_000);
@@ -184,8 +193,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     requested &&
     dayjs(requested).isValid() &&
     dayjs(requested).format("YYYY-MM-DD") === requested
-      ? dayjs(requested)
-      : dayjs(today);
+      ? dayjs(requested).locale(getLanguage())
+      : dayjs(today).locale(getLanguage());
   const monday = date.subtract((date.day() + 6) % 7, "day");
   const weekKey = monday.format("YYYY-MM-DD");
   const days = Array.from({ length: 7 }, (_, index) =>
@@ -295,7 +304,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     else setSelected(session);
   };
   const openCreate = (sessionDate = weekKey, slot?: TimetableSlot) => {
-    setError("");
+    setError(null);
     setEditor({
       session: null,
       form: {
@@ -309,7 +318,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   };
   const openEdit = (session: Session) => {
     setSelected(null);
-    setError("");
+    setError(null);
     setEditor({
       session,
       form: {
@@ -335,7 +344,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       return;
     pending.current = true;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const input: SessionInput = {
         classId: Number(form.classId),
@@ -378,10 +387,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         setSearch(nextSearch);
       }
       setEditor(null);
-      setFeedback(editor.session ? "Session updated." : "Session created.");
+      setFeedback({
+        key: editor.session ? "timetable:updated" : "timetable:created",
+      });
       await refresh();
     } catch (failure) {
-      setError(normalizeApiError(failure).message);
+      setError(normalizeApiError(failure));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -391,14 +402,14 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     if (!cancelling || pending.current) return;
     pending.current = true;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await sessionsApi.cancel(cancelling.id, cancelling.updatedAt, reason);
       setCancelling(null);
-      setFeedback("Session cancelled.");
+      setFeedback({ key: "timetable:cancelled" });
       await refresh();
     } catch (failure) {
-      setError(normalizeApiError(failure).message);
+      setError(normalizeApiError(failure));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -456,14 +467,16 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               to={"/coordinator/classes/" + classId + "/sessions"}
               className="mb-3 inline-flex items-center gap-1 text-sm text-brand-700"
             >
-              <ChevronLeft size={16} /> Back to class sessions
+              <ChevronLeft size={16} /> {t("timetable:backClass")}
             </Link>
           ) : null}
-          <h1 className="m-0 text-xl font-bold">{titles[role]}</h1>
+          <h1 className="m-0 text-xl font-bold">
+            {t(`timetable:${titles[role]}`)}
+          </h1>
           <p className="mb-0 mt-2 text-sm text-ink-muted">
             {coordinator
-              ? "Manage classes using the school's daily time slots."
-              : "Your classes, at the times scheduled by your coordinator."}
+              ? t("timetable:manageDescription")
+              : t("timetable:ownDescription")}
           </p>
         </div>
         {coordinator ? (
@@ -474,7 +487,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               disabled={configuration.loading || Boolean(configuration.error)}
               onClick={() => setSettingsOpen(true)}
             >
-              Configure slots
+              {t("timetable:configure")}
             </Button>
             <Button
               icon={Plus}
@@ -483,35 +496,31 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               }
               onClick={() => openCreate()}
             >
-              Create session
+              {t("timetable:create")}
             </Button>
           </div>
         ) : null}
       </header>
 
       {configuration.error ? (
-        <InlineNotice
-          tone="warning"
-          title="School-wide slots could not be loaded"
-        >
-          Saved sessions are still shown at their actual times.{" "}
+        <InlineNotice tone="warning" title={t("timetable:slotsFailed")}>
+          {t("timetable:slotsFailedHelp")}{" "}
           <Button variant="outline" size="sm" onClick={configuration.reload}>
-            Try again
+            {t("common:actions.retry")}
           </Button>
         </InlineNotice>
       ) : coordinator && !configuration.loading && !slots.length ? (
-        <InlineNotice tone="info" title="Configure daily school slots">
-          Define slot start and end times before scheduling new sessions.
-          Existing sessions keep their saved times.
+        <InlineNotice tone="info" title={t("timetable:configureTitle")}>
+          {t("timetable:configureHelp")}
         </InlineNotice>
       ) : null}
 
       {coordinator ? (
         <section
           className="grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-4"
-          aria-label="Academic filters"
+          aria-label={t("timetable:filters")}
         >
-          <Field label="Program">
+          <Field label={t("timetable:program")}>
             <select
               value={programId ?? ""}
               disabled={options.loading || Boolean(options.error)}
@@ -519,7 +528,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 changeFilter("programId", event.target.value)
               }
             >
-              <option value="">All programs</option>
+              <option value="">{t("timetable:allPrograms")}</option>
               {programs.map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
@@ -527,13 +536,13 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               ))}
             </select>
           </Field>
-          <Field label="Course">
+          <Field label={t("timetable:course")}>
             <select
               value={courseId ?? ""}
               disabled={options.loading || Boolean(options.error)}
               onChange={(event) => changeFilter("courseId", event.target.value)}
             >
-              <option value="">All courses</option>
+              <option value="">{t("timetable:allCourses")}</option>
               {courses.map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
@@ -541,13 +550,13 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               ))}
             </select>
           </Field>
-          <Field label="Class">
+          <Field label={t("timetable:class")}>
             <select
               value={classId ?? ""}
               disabled={options.loading || Boolean(options.error)}
               onChange={(event) => changeFilter("classId", event.target.value)}
             >
-              <option value="">All classes</option>
+              <option value="">{t("timetable:allClasses")}</option>
               {filteredClasses.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -555,13 +564,13 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               ))}
             </select>
           </Field>
-          <Field label="Mentor">
+          <Field label={t("timetable:mentor")}>
             <select
               value={mentorId ?? ""}
               disabled={options.loading || Boolean(options.error)}
               onChange={(event) => changeFilter("mentorId", event.target.value)}
             >
-              <option value="">All mentors</option>
+              <option value="">{t("timetable:allMentors")}</option>
               {options.data?.mentors.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -571,12 +580,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           </Field>
           {options.error ? (
             <div className="sm:col-span-2 xl:col-span-4">
-              <InlineNotice
-                tone="warning"
-                title="Scheduling options could not be loaded"
-              >
+              <InlineNotice tone="warning" title={t("timetable:optionsFailed")}>
                 <Button variant="outline" size="sm" onClick={options.reload}>
-                  Try again
+                  {t("common:actions.retry")}
                 </Button>
               </InlineNotice>
             </div>
@@ -586,12 +592,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
 
       <section
         className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-4"
-        aria-label="Timetable navigation"
+        aria-label={t("timetable:navigation")}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <Button
             variant="outline"
-            aria-label="Previous week"
+            aria-label={t("timetable:previousWeek")}
             onClick={() =>
               changeWeek(monday.subtract(7, "day").format("YYYY-MM-DD"))
             }
@@ -604,7 +610,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           </strong>
           <Button
             variant="outline"
-            aria-label="Next week"
+            aria-label={t("timetable:nextWeek")}
             onClick={() =>
               changeWeek(monday.add(7, "day").format("YYYY-MM-DD"))
             }
@@ -614,10 +620,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={() => changeWeek(today)}>
-            Today
+            {t("timetable:today")}
           </Button>
           <label className="sr-only" htmlFor="timetable-week">
-            Choose week
+            {t("timetable:chooseWeek")}
           </label>
           <input
             id="timetable-week"
@@ -633,19 +639,19 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               variant={view === "grid" ? "secondary" : "ghost"}
               size="sm"
               aria-pressed={view === "grid"}
-              aria-label="Grid View"
+              aria-label={t("timetable:gridView")}
               onClick={() => setView("grid")}
             >
-              Week
+              {t("timetable:week")}
             </Button>
             <Button
               variant={view === "table" ? "secondary" : "ghost"}
               size="sm"
               aria-pressed={view === "table"}
-              aria-label="Table View"
+              aria-label={t("timetable:tableView")}
               onClick={() => setView("table")}
             >
-              List
+              {t("timetable:list")}
             </Button>
           </div>
         </div>
@@ -658,32 +664,35 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       ) : !all.length && (!slots.length || view === "table") ? (
         <div className="rounded-2xl border border-line bg-white px-5 py-16 text-center">
           <CalendarDays size={28} className="mx-auto mb-4 text-brand-700" />
-          <h2 className="text-base font-semibold">No sessions this week</h2>
-          <p className="text-sm text-ink-muted">
-            Choose another week to see scheduled classes.
-          </p>
+          <h2 className="text-base font-semibold">{t("timetable:empty")}</h2>
+          <p className="text-sm text-ink-muted">{t("timetable:emptyHelp")}</p>
         </div>
       ) : view === "table" ? (
         <section
           className="overflow-hidden rounded-2xl border border-line bg-white"
-          aria-label="Weekly sessions"
+          aria-label={t("timetable:weeklySessions")}
         >
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full table-fixed text-left text-sm">
               <thead className="border-b border-line bg-surface-muted text-ink-muted">
                 <tr>
-                  {["Date", "Slot & time", "Class", "Mentor", "Status", ""].map(
-                    (text, index) => (
-                      <th
-                        className={
-                          "px-4 py-3 font-medium " + (index === 5 ? "w-24" : "")
-                        }
-                        key={index}
-                      >
-                        {text}
-                      </th>
-                    ),
-                  )}
+                  {[
+                    t("timetable:date"),
+                    t("timetable:slotTime"),
+                    t("timetable:class"),
+                    t("timetable:mentor"),
+                    t("timetable:status"),
+                    "",
+                  ].map((text, index) => (
+                    <th
+                      className={
+                        "px-4 py-3 font-medium " + (index === 5 ? "w-24" : "")
+                      }
+                      key={index}
+                    >
+                      {text}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -693,12 +702,16 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                     className="border-b border-line last:border-0"
                   >
                     <td className="px-4 py-4 tabular-nums">
-                      {dayjs(session.sessionDate).format("ddd, D MMM")}
+                      {dayjs(session.sessionDate)
+                        .locale(getLanguage())
+                        .format("ddd, D MMM")}
                     </td>
                     <td className="px-4 py-4">
                       <div className="text-xs text-ink-muted">
                         {session.classSessionNumber != null
-                          ? "Slot " + session.classSessionNumber
+                          ? t("timetable:classSession", {
+                              number: formatNumber(session.classSessionNumber),
+                            })
                           : null}
                       </div>
                       <span className="tabular-nums">
@@ -721,7 +734,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                         size="sm"
                         onClick={() => openSession(session)}
                       >
-                        Open
+                        {t("timetable:open")}
                       </Button>
                     </td>
                   </tr>
@@ -733,7 +746,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             {all.map((session) => (
               <div key={session.id}>
                 <p className="mb-2 mt-0 text-xs font-semibold">
-                  {dayjs(session.sessionDate).format("ddd, D MMM")}
+                  {dayjs(session.sessionDate)
+                    .locale(getLanguage())
+                    .format("ddd, D MMM")}
                 </p>
                 <SessionCard session={session} onSelect={openSession} />
               </div>
@@ -748,10 +763,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           >
             <section
               className="grid grid-cols-[90px_repeat(7,minmax(0,1fr))]"
-              aria-label={titles[role]}
+              aria-label={t(`timetable:${titles[role]}`)}
             >
               <div className="grid content-center border-b border-line bg-surface-muted px-3 py-4 text-xs text-ink-muted">
-                School slots
+                {t("timetable:schoolSlots")}
               </div>
               {days.map((day, index) => (
                 <header
@@ -764,7 +779,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   }
                 >
                   <span className="block text-xs text-ink-muted">
-                    {weekdays[index].slice(0, 3)}
+                    {day.format("ddd")}
                   </span>
                   <strong
                     className={
@@ -781,7 +796,11 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               {rows.map((row) => (
                 <div className="contents" key={row.key}>
                   <div className="grid content-start gap-1 border-b border-line px-3 py-5 text-xs text-ink-muted">
-                    <strong className="font-semibold">{row.label}</strong>
+                    <strong className="font-semibold">
+                      {t("timetable:schoolSlot", {
+                        number: formatNumber(row.number),
+                      })}
+                    </strong>
                     <span className="tabular-nums">
                       {slotTime(row.startTime)}
                     </span>
@@ -836,18 +855,18 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                             }
                             variant="ghost"
                             size="sm"
-                            aria-label={
-                              "Create session on " +
-                              day.format("YYYY-MM-DD") +
-                              ", " +
-                              row.label
-                            }
+                            aria-label={t("timetable:assignLabel", {
+                              date: accessibleDate(day.format("YYYY-MM-DD")),
+                              slot: t("timetable:schoolSlot", {
+                                number: formatNumber(row.number),
+                              }),
+                            })}
                             onClick={() =>
                               openCreate(day.format("YYYY-MM-DD"), row)
                             }
                           >
                             <Plus size={16} />
-                            <span>Assign</span>
+                            <span>{t("timetable:assign")}</span>
                           </Button>
                         ) : null}
                       </div>
@@ -860,20 +879,21 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           {outsideHours.length ? (
             <section
               className="hidden rounded-2xl border border-line bg-white p-4 min-[1100px]:block"
-              aria-label="Sessions outside configured hours"
+              aria-label={t("timetable:outside")}
             >
               <h2 className="mb-1 mt-0 text-sm font-semibold">
-                Sessions outside configured hours
+                {t("timetable:outside")}
               </h2>
               <p className="mb-4 mt-0 text-sm text-ink-muted">
-                These sessions keep their assigned times. Select one to review
-                its schedule.
+                {t("timetable:outsideHelp")}
               </p>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {outsideHours.map((session) => (
                   <div key={session.id}>
                     <p className="mb-2 mt-0 text-xs text-ink-muted">
-                      {dayjs(session.sessionDate).format("ddd, D MMM")}
+                      {dayjs(session.sessionDate)
+                        .locale(getLanguage())
+                        .format("ddd, D MMM")}
                     </p>
                     <SessionCard session={session} onSelect={openSession} />
                   </div>
@@ -883,7 +903,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           ) : null}
           <section
             className="grid gap-3 min-[1100px]:hidden"
-            aria-label={titles[role] + " mobile view"}
+            aria-label={t("timetable:mobileView", {
+              title: t(`timetable:${titles[role]}`),
+            })}
             data-testid="timetable-mobile"
           >
             {days.map((day) => {
@@ -903,9 +925,9 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                       <Button
                         variant="ghost"
                         size="sm"
-                        aria-label={
-                          "Create session on " + day.format("YYYY-MM-DD")
-                        }
+                        aria-label={t("timetable:createOnDate", {
+                          date: accessibleDate(day.format("YYYY-MM-DD")),
+                        })}
                         onClick={() => openCreate(day.format("YYYY-MM-DD"))}
                       >
                         <Plus size={16} />
@@ -923,7 +945,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                       ))
                     ) : (
                       <p className="m-0 text-sm text-ink-muted">
-                        No sessions scheduled
+                        {t("timetable:noScheduled")}
                       </p>
                     )}
                   </div>
@@ -933,15 +955,12 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           </section>
         </>
       )}
-      <p className="m-0 text-xs text-ink-muted">
-        Daily time slots are shared across the school. Slot numbers on cards
-        refer to sessions within each class.
-      </p>
+      <p className="m-0 text-xs text-ink-muted">{t("timetable:slotHelp")}</p>
 
       <Modal
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
-        title={selected?.className ?? "Session details"}
+        title={selected?.className ?? t("timetable:details")}
         footer={
           <>
             {selected && canSchedule ? (
@@ -955,7 +974,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   openCreate(day, row);
                 }}
               >
-                Assign another class
+                {t("timetable:assignAnother")}
               </Button>
             ) : null}
             {selected && editable(selected) ? (
@@ -964,7 +983,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 disabled={!canSchedule}
                 onClick={() => openEdit(selected)}
               >
-                Edit session
+                {t("timetable:edit")}
               </Button>
             ) : null}
             {selected ? (
@@ -972,11 +991,11 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 className="inline-flex min-h-10 items-center rounded-xl border border-line px-4 text-sm font-semibold text-brand-700"
                 to={"/coordinator/classes/" + selected.classId + "/sessions"}
               >
-                Open class sessions
+                {t("timetable:openClass")}
               </Link>
             ) : null}
             <Button variant="outline" onClick={() => setSelected(null)}>
-              Close
+              {t("common:actions.close")}
             </Button>
           </>
         }
@@ -984,12 +1003,14 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         {selected ? (
           <div className="grid min-w-0 gap-4 text-sm">
             <p className="m-0 font-semibold">
-              {dayjs(selected.sessionDate).format("dddd, D MMMM YYYY")} ·{" "}
-              {slotTime(selected.startTime)}–{slotTime(selected.endTime)}
+              {dayjs(selected.sessionDate)
+                .locale(getLanguage())
+                .format("dddd, D MMMM YYYY")}{" "}
+              · {slotTime(selected.startTime)}–{slotTime(selected.endTime)}
             </p>
             <StatusBadge status={selected.status} />
             <p className="m-0 break-words text-ink-muted">
-              Mentor: {selected.mentorName}
+              {t("timetable:mentorName", { name: selected.mentorName })}
             </p>
             {selected.title ? (
               <p className="m-0 break-words font-semibold">{selected.title}</p>
@@ -1007,7 +1028,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Open meeting link
+                {t("timetable:meeting")}
               </a>
             ) : null}
             {editable(selected) ? (
@@ -1019,7 +1040,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   setSelected(null);
                 }}
               >
-                Cancel session
+                {t("timetable:cancelSession")}
               </Button>
             ) : null}
           </div>
@@ -1029,8 +1050,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       <Modal
         open={Boolean(editor)}
         onClose={busy ? undefined : () => setEditor(null)}
-        title={editor?.session ? "Edit session" : "Create session"}
-        description="Choose a school-wide slot for this class."
+        title={editor?.session ? t("timetable:edit") : t("timetable:create")}
+        description={t("timetable:editorDescription")}
         footer={
           <>
             <Button
@@ -1038,7 +1059,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               disabled={busy}
               onClick={() => setEditor(null)}
             >
-              Cancel
+              {t("common:actions.cancel")}
             </Button>
             <Button
               isLoading={busy}
@@ -1055,15 +1076,17 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               }
               onClick={save}
             >
-              {editor?.session ? "Save changes" : "Create session"}
+              {editor?.session
+                ? t("common:actions.saveChanges")
+                : t("timetable:create")}
             </Button>
           </>
         }
       >
         {error ? (
           <div className="mb-4">
-            <InlineNotice tone="danger" title="Session could not be saved">
-              {error}
+            <InlineNotice tone="danger" title={t("timetable:saveFailed")}>
+              {formatUiMessage(error)}
             </InlineNotice>
           </div>
         ) : null}
@@ -1072,8 +1095,8 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             disabled={busy}
             className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2"
           >
-            <legend className="sr-only">Session schedule</legend>
-            <Field label="Class" required>
+            <legend className="sr-only">{t("timetable:schedule")}</legend>
+            <Field label={t("timetable:class")} required>
               <select
                 value={editor.form.classId}
                 disabled={Boolean(editor.session)}
@@ -1081,7 +1104,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   updateForm({ classId: event.target.value })
                 }
               >
-                <option value="">Select class</option>
+                <option value="">{t("timetable:selectClass")}</option>
                 {schedulable.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
@@ -1097,14 +1120,14 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 ) : null}
               </select>
             </Field>
-            <Field label="Mentor" required>
+            <Field label={t("timetable:mentor")} required>
               <select
                 value={editor.form.mentorId}
                 onChange={(event) =>
                   updateForm({ mentorId: event.target.value })
                 }
               >
-                <option value="">Select mentor</option>
+                <option value="">{t("timetable:selectMentor")}</option>
                 {options.data?.mentors.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
@@ -1112,7 +1135,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 ))}
               </select>
             </Field>
-            <Field label="Date" required>
+            <Field label={t("timetable:date")} required>
               <input
                 type="date"
                 value={editor.form.sessionDate}
@@ -1121,7 +1144,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 }
               />
             </Field>
-            <Field label="School time slot" required>
+            <Field label={t("timetable:schoolTimeSlot")} required>
               <TimetableSlotSelect
                 disabled={busy}
                 startTime={editor.form.startTime}
@@ -1132,7 +1155,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
               />
             </Field>
             <div className="sm:col-span-2">
-              <Field label="Meeting URL">
+              <Field label={t("timetable:meetingUrl")}>
                 <input
                   type="url"
                   value={editor.form.meetingLink}
@@ -1144,7 +1167,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             </div>
             {!editor.session ? (
               <div className="sm:col-span-2">
-                <Field label="Notes">
+                <Field label={t("timetable:notes")}>
                   <textarea
                     rows={3}
                     value={editor.form.notes}
@@ -1162,7 +1185,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         <TimetableConfigurationDialog
           configuration={configuration.data}
           onClose={closeSettings}
-          onSaved={() => setFeedback("School-wide slots saved.")}
+          onSaved={() => setFeedback({ key: "timetable:slotsSaved" })}
         />
       ) : null}
       {cancelling ? (
@@ -1170,17 +1193,17 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           key={cancelling.id}
           open
           busy={busy}
-          error={error}
+          error={formatUiMessage(error)}
           onCancel={() => {
             setCancelling(null);
-            setError("");
+            setError(null);
           }}
           onConfirm={cancelSession}
         />
       ) : null}
       {feedback ? (
-        <Toast tone="success" onClose={() => setFeedback("")}>
-          {feedback}
+        <Toast tone="success" onClose={() => setFeedback(null)}>
+          {formatUiMessage(feedback)}
         </Toast>
       ) : null}
     </div>

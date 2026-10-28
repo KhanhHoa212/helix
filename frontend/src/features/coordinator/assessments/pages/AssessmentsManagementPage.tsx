@@ -1,3 +1,7 @@
+import { validateAssessmentForm } from "../assessmentForm";
+import { fromVietnamDateTimeInput } from "@/shared/utils/vietnamTime";
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { useState } from "react";
 import Pagination from "@/components/common/Pagination";
 import { Link } from "react-router-dom";
@@ -15,18 +19,19 @@ import {
 import { Button, Card, ConfirmDialog, Input, Modal } from "@/components/ui";
 import { assessmentAdminApi } from "../api/assessmentAdminApi";
 import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
-import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
+
+import { UiNotice, normalizeUiError } from "@/shared/i18n/message";
 import { formatDate } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import { assessmentRoutes } from "../paths";
 import type { AdminAssessmentDto, AssessmentStatus } from "../types";
-
 const STATUS_STYLE: Record<string, string> = {
   Draft: "bg-slate-100 text-slate-700 border-slate-200",
   Published: "bg-emerald-50 text-emerald-700 border-emerald-200",
 };
-
 export function AssessmentsManagementPage() {
+  const { t } = useTranslation();
+
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<AssessmentStatus | "All">("All");
@@ -38,7 +43,6 @@ export function AssessmentsManagementPage() {
     action: "publish" | "delete";
     item: AdminAssessmentDto;
   } | null>(null);
-
   // Create form state
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -47,9 +51,7 @@ export function AssessmentsManagementPage() {
   const [questionCount, setQuestionCount] = useState<number | "">(20);
   const [timeLimit, setTimeLimit] = useState(30);
   const [deadline, setDeadline] = useState("");
-
   const programsQuery = useProgramOptions();
-
   const listQuery = useQuery({
     queryKey: [
       "coord-assessments",
@@ -67,28 +69,31 @@ export function AssessmentsManagementPage() {
         pageSize: 20,
       }),
   });
-
   const banksQuery = useQuery({
     queryKey: ["coord-banks", "Placement"],
     queryFn: () => assessmentAdminApi.getBanks("Placement"),
     enabled: showCreate,
   });
-
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["coord-assessments"] });
-
   const selectedBank = banksQuery.data?.find((b) => b.id === bankId);
-
+  const formErrors = validateAssessmentForm({
+    title,
+    timeLimit,
+    deadline,
+    questionCount,
+    available: selectedBank?.questionCount,
+  });
+  const hasFilters = status !== "All" || selectedProgramId !== "All";
   const handleBankChange = (newBankId: number | "") => {
     setBankId(newBankId);
     if (newBankId !== "") {
       const bank = banksQuery.data?.find((b) => b.id === newBankId);
-      if (bank?.questionCount && bank.questionCount > 0) {
-        setQuestionCount(Math.min(20, bank.questionCount));
-      }
+      setQuestionCount(
+        bank?.questionCount ? Math.min(20, bank.questionCount) : "",
+      );
     }
   };
-
   const createMutation = useMutation({
     mutationFn: () =>
       assessmentAdminApi.create({
@@ -103,14 +108,21 @@ export function AssessmentsManagementPage() {
         intermediateThreshold: 70,
         isStaged: false,
         branchThreshold: 50,
-        deadline: deadline ? new Date(deadline).toISOString() : null,
+        deadline: deadline ? fromVietnamDateTimeInput(deadline) : null,
         questionCount: questionCount ? Number(questionCount) : null,
       }),
     onSuccess: (data) => {
       toast.success(
-        data.questionCount > 0
-          ? `Created assessment with ${data.questionCount} randomized questions from bank.`
-          : "Assessment created successfully.",
+        data.questionCount > 0 ? (
+          <UiNotice
+            message={{
+              key: "assessments:createdFromBank",
+              values: { count: data.questionCount },
+            }}
+          />
+        ) : (
+          <UiNotice message={{ key: "assessments:created" }} />
+        ),
       );
       setShowCreate(false);
       setTitle("");
@@ -122,58 +134,66 @@ export function AssessmentsManagementPage() {
       invalidate();
     },
     onError: (e: unknown) =>
-      toast.error(getApiErrorMessage(e, "Failed to create assessment.")),
+      toast.error(
+        <UiNotice
+          message={normalizeUiError(e, { key: "assessments:createFailed" })}
+        />,
+      ),
   });
-
   const deleteMutation = useMutation({
     mutationFn: (id: number) => assessmentAdminApi.delete(id),
     onSuccess: () => {
-      toast.success("Assessment deleted successfully.");
+      toast.success(<UiNotice message={{ key: "assessments:deleted" }} />);
       setConfirm(null);
       invalidate();
     },
     onError: (e: unknown) => {
       setConfirm(null);
-      toast.error(getApiErrorMessage(e, "Failed to delete assessment."));
+      toast.error(
+        <UiNotice
+          message={normalizeUiError(e, { key: "assessments:deleteFailed" })}
+        />,
+      );
     },
   });
-
   const publishMutation = useMutation({
     mutationFn: (item: AdminAssessmentDto) =>
       assessmentAdminApi.publish(item.id, item.updatedAt),
     onSuccess: () => {
-      toast.success("Assessment published successfully.");
+      toast.success(<UiNotice message={{ key: "assessments:published" }} />);
       setConfirm(null);
       invalidate();
     },
     onError: (e: unknown) => {
       setConfirm(null);
-      toast.error(getApiErrorMessage(e, "Failed to publish assessment."));
+      toast.error(
+        <UiNotice
+          message={normalizeUiError(e, { key: "assessments:publishFailed" })}
+        />,
+      );
     },
   });
-
   const items = listQuery.data?.items ?? [];
-
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-left">
       <div className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600 block">
-            Proficiency Assessment
+            {t("assessments:eyebrow")}
           </span>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-            <ClipboardList className="w-7 h-7 text-sky-600" /> Placement Tests
+            <ClipboardList className="w-7 h-7 text-sky-600" />
+            {t("assessments:placementTests")}
           </h1>
           <p className="text-sm text-slate-500">
-            Manage placement tests and publish them for students to take their
-            initial evaluation.
+            {t("assessments:manageIntro")}
           </p>
         </div>
         <Button
           leadingIcon={<Plus className="w-4 h-4" />}
           onClick={() => setShowCreate(true)}
         >
-          Create assessment
+          {t("assessments:createAssessment")}
         </Button>
       </div>
 
@@ -193,16 +213,19 @@ export function AssessmentsManagementPage() {
                   : "bg-white text-slate-600 border-slate-200 hover:border-slate-300",
               )}
             >
-              {s}
+              {s === "All"
+                ? t("assessments:all")
+                : t(`assessments:status.${s}`)}
             </button>
           ))}
         </div>
 
         <div className="flex items-center gap-2">
           <label className="text-xs font-semibold text-slate-500 whitespace-nowrap">
-            Program:
+            {t("assessments:programFilter")}
           </label>
           <select
+            aria-label={t("assessments:programCohort")}
             value={selectedProgramId}
             onChange={(e) => {
               setSelectedProgramId(
@@ -212,7 +235,7 @@ export function AssessmentsManagementPage() {
             }}
             className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
           >
-            <option value="All">All Programs</option>
+            <option value="All">{t("assessments:allPrograms")}</option>
             {(programsQuery.data ?? []).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -228,17 +251,24 @@ export function AssessmentsManagementPage() {
         <div className="rounded-3xl bg-white border border-red-200 p-8 text-center space-y-4">
           <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
           <p className="font-semibold text-slate-900">
-            Failed to load assessments
+            {t("assessments:loadAssessmentsFailed")}
           </p>
           <Button variant="outline" onClick={() => listQuery.refetch()}>
-            <RotateCcw className="w-4 h-4" /> Try again
+            <RotateCcw className="w-4 h-4" />
+            {t("assessments:retry")}
           </Button>
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center">
-          <p className="font-semibold text-slate-900">No assessments found</p>
+          <p className="font-semibold text-slate-900">
+            {hasFilters
+              ? t("assessments:filteredTests")
+              : t("assessments:none")}
+          </p>
           <p className="text-sm text-slate-500 mt-1">
-            Click “Create assessment” to get started.
+            {hasFilters
+              ? t("assessments:filteredTestsHint")
+              : t("assessments:createHint")}
           </p>
         </div>
       ) : (
@@ -247,12 +277,20 @@ export function AssessmentsManagementPage() {
             <table className="w-full min-w-[720px] text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-slate-400 border-b border-slate-100">
-                  <th className="px-4 py-3 font-semibold">Assessment</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">Questions</th>
-                  <th className="px-4 py-3 font-semibold">Updated</th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t("assessments:assessment")}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t("assessments:statusLabel")}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t("assessments:questions")}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t("assessments:updated")}
+                  </th>
                   <th className="px-4 py-3 font-semibold text-right">
-                    Actions
+                    {t("assessments:actions")}
                   </th>
                 </tr>
               </thead>
@@ -276,17 +314,20 @@ export function AssessmentsManagementPage() {
                           </span>
                         ) : (
                           <span className="inline-flex items-center font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full text-[11px]">
-                            General
+                            {t("assessments:general")}
                           </span>
                         )}
                         <span>·</span>
-                        <span>{a.timeLimitMinutes} mins</span>
+                        <span>
+                          {t("assessments:minutes", {
+                            count: a.timeLimitMinutes,
+                          })}
+                        </span>
                         <span>·</span>
                         <span>
-                          {a.maxAttempts}{" "}
-                          {a.maxAttempts === 1 ? "attempt" : "attempts"}
+                          {t("assessments:attempts", { count: a.maxAttempts })}
                         </span>
-                        {a.isStaged && <span>· Staged</span>}
+                        {a.isStaged && <span>{t("assessments:staged")}</span>}
                       </div>
                     </td>
                     <td className="px-4 py-3">
@@ -296,11 +337,11 @@ export function AssessmentsManagementPage() {
                           STATUS_STYLE[a.status],
                         )}
                       >
-                        {a.status}
+                        {t(`assessments:status.${a.status}`)}
                       </span>
                     </td>
                     <td className="px-4 py-3 tabular-nums">
-                      {a.questionCount}
+                      {formatNumber(a.questionCount)}
                     </td>
                     <td className="px-4 py-3 text-slate-500 text-xs">
                       {formatDate(a.updatedAt)}
@@ -311,7 +352,7 @@ export function AssessmentsManagementPage() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            title="View details"
+                            title={t("assessments:viewDetails")}
                           >
                             <Eye className="w-4 h-4" />
                           </Button>
@@ -320,7 +361,7 @@ export function AssessmentsManagementPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            title="Publish"
+                            title={t("assessments:publish")}
                             onClick={() =>
                               setConfirm({ action: "publish", item: a })
                             }
@@ -331,7 +372,7 @@ export function AssessmentsManagementPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          title="Delete assessment"
+                          title={t("assessments:deleteAssessment")}
                           className="text-red-500 hover:text-red-700 hover:bg-red-50"
                           onClick={() =>
                             setConfirm({ action: "delete", item: a })
@@ -364,52 +405,58 @@ export function AssessmentsManagementPage() {
       <Modal
         open={showCreate}
         onClose={() => setShowCreate(false)}
-        title="Create New Placement Test"
-        description="Configure parameters and randomized question distribution for the placement test."
+        title={t("assessments:createTitle")}
+        description={t("assessments:createDescription")}
         size="md"
         footer={
           <>
             <Button variant="outline" onClick={() => setShowCreate(false)}>
-              Cancel
+              {t("assessments:cancel")}
             </Button>
             <Button
               isLoading={createMutation.isPending}
-              disabled={!title.trim() || bankId === ""}
+              disabled={
+                bankId === "" ||
+                !selectedBank ||
+                Object.keys(formErrors).length > 0
+              }
               onClick={() => createMutation.mutate()}
             >
-              Create
+              {t("assessments:create")}
             </Button>
           </>
         }
       >
         <div className="space-y-4">
           <Input
-            label="Assessment title"
+            label={t("assessments:assessmentTitle")}
+            error={title && formErrors.title ? t(formErrors.title) : undefined}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Placement Test - Oct 2026"
+            placeholder={t("assessments:titleExample")}
           />
           <div className="space-y-1.5">
             <label
               className="text-xs font-bold text-slate-700 tracking-wide"
               htmlFor="placement-description"
             >
-              Instructions / Description
+              {t("assessments:instructions")}
             </label>
             <textarea
               id="placement-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
-              placeholder="Purpose, target audience and student guidelines…"
+              placeholder={t("assessments:instructionsPlaceholder")}
               className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none focus:ring-3 focus:ring-sky-500/15"
             />
           </div>
           <div className="space-y-1.5">
             <label className="text-sm font-semibold text-slate-700">
-              Academic Program / Cohort
+              {t("assessments:programApplies")}
             </label>
             <select
+              aria-label={t("assessments:programApplies")}
               value={programId}
               onChange={(e) =>
                 setProgramId(
@@ -418,7 +465,7 @@ export function AssessmentsManagementPage() {
               }
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30"
             >
-              <option value="">— All Programs / General —</option>
+              <option value="">{t("assessments:allGeneral")}</option>
               {(programsQuery.data ?? []).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -426,16 +473,16 @@ export function AssessmentsManagementPage() {
               ))}
             </select>
             <p className="text-xs text-slate-500">
-              Assign to a specific student cohort, or leave general for all
-              incoming students.
+              {t("assessments:programHelp")}
             </p>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-sm font-semibold text-slate-700">
-              Question bank
+              {t("assessments:questionBank")}
             </label>
             <select
+              aria-label={t("assessments:questionBank")}
               value={bankId}
               onChange={(e) =>
                 handleBankChange(
@@ -444,11 +491,14 @@ export function AssessmentsManagementPage() {
               }
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30"
             >
-              <option value="">— Select question bank —</option>
+              <option value="">{t("assessments:chooseBank")}</option>
               {(banksQuery.data ?? []).map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.name} ({b.questionCount ?? 0} available questions)
-                  {b.isLocked ? " [locked]" : ""}
+                  {t("assessments:bankAvailable", {
+                    name: b.name,
+                    count: b.questionCount ?? 0,
+                    locked: b.isLocked ? t("assessments:bankLocked") : "",
+                  })}
                 </option>
               ))}
             </select>
@@ -458,18 +508,29 @@ export function AssessmentsManagementPage() {
             <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-sky-900">
-                  Question bank: {selectedBank.name}
+                  {t("assessments:bankName", { name: selectedBank.name })}
                 </span>
                 <span className="font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-full">
-                  {selectedBank.questionCount ?? 0} questions available
+                  {t("assessments:availableCount", {
+                    count: selectedBank.questionCount ?? 0,
+                  })}
                 </span>
               </div>
               <div>
                 <Input
-                  label="Number of randomized questions to draw"
+                  label={t("assessments:drawCount")}
                   type="number"
                   min={1}
-                  max={selectedBank.questionCount ?? 500}
+                  max={Math.min(500, selectedBank.questionCount ?? 500)}
+                  error={
+                    formErrors.questionCount
+                      ? t(formErrors.questionCount, {
+                          available: formatNumber(
+                            Math.min(500, selectedBank.questionCount ?? 500),
+                          ),
+                        })
+                      : undefined
+                  }
                   value={String(questionCount)}
                   onChange={(e) =>
                     setQuestionCount(
@@ -478,8 +539,10 @@ export function AssessmentsManagementPage() {
                   }
                 />
                 <p className="text-xs text-sky-800/80 mt-1">
-                  HELIX will automatically select {questionCount || 0} random
-                  questions from this bank into the test.
+                  {t("assessments:randomDrawHelp", {
+                    count: questionCount || 0,
+                  })}{" "}
+                  {t("assessments:drawOptional")}
                 </p>
               </div>
             </div>
@@ -488,31 +551,35 @@ export function AssessmentsManagementPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Input
-                label="Time limit (mins)"
+                label={t("assessments:timeLimit")}
                 type="number"
-                min={5}
+                min={1}
+                max={480}
+                error={
+                  formErrors.timeLimit ? t(formErrors.timeLimit) : undefined
+                }
                 value={String(timeLimit)}
                 onChange={(e) => setTimeLimit(Number(e.target.value))}
               />
               <p className="text-xs text-slate-500 mt-1">
-                Recommended 20–45 mins
+                {t("assessments:recommended")}
               </p>
             </div>
             <div>
               <Input
-                label="Deadline (optional)"
+                label={t("assessments:deadline")}
                 type="datetime-local"
+                error={formErrors.deadline ? t(formErrors.deadline) : undefined}
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
               />
               <p className="text-xs text-slate-500 mt-1">
-                Leave empty for open test
+                {t("assessments:noDeadline")}
               </p>
             </div>
           </div>
           <p className="text-xs text-slate-400">
-            Placement tests default to a single attempt. Selected questions will
-            be randomly drawn from the chosen bank.
+            {t("assessments:singleAttemptHelp")}
           </p>
         </div>
       </Modal>
@@ -521,15 +588,19 @@ export function AssessmentsManagementPage() {
         isOpen={confirm !== null}
         title={
           confirm?.action === "delete"
-            ? "Delete assessment?"
-            : "Publish assessment?"
+            ? t("assessments:deleteQuestion")
+            : t("assessments:publishQuestion")
         }
         description={
           confirm?.action === "delete"
-            ? `Assessment "${confirm?.item.title}" will be permanently removed along with all linked questions and attempts. Are you sure you want to proceed?`
-            : "The assessment must contain at least 1 question. Once published, students will be able to take it."
+            ? t("assessments:deleteNamed", { name: confirm?.item.title ?? "" })
+            : t("assessments:publishHelp")
         }
-        confirmLabel={confirm?.action === "delete" ? "Delete" : "Publish"}
+        confirmLabel={
+          confirm?.action === "delete"
+            ? t("assessments:delete")
+            : t("assessments:publish")
+        }
         tone={confirm?.action === "delete" ? "danger" : "primary"}
         isPending={publishMutation.isPending || deleteMutation.isPending}
         onConfirm={() => {

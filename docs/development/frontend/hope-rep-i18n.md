@@ -146,3 +146,23 @@ build setting. This change does not deploy or alter runtime environment settings
   completion remains a manual check. Historical notification Title/Content are
   authored data; structured multilingual notification templates remain separate
   work rather than an inferred translation or an unplanned schema migration.
+
+
+## Branch synchronization verification (2026-10-28)
+
+The release preparation merges remote notification updates into the bilingual UI.
+Header popover, detail modal, safe-link handling, serialized optimistic actions,
+SignalR user mapping and backend notification dispatch remain from the remote
+implementation. New notification controls, fallback text and toast messages use
+the same English/Vietnamese catalogs. Authored title/content are preserved.
+
+- 43 i18n regression tests passed, including the merged notification bell and
+  detail controls, authored content and safe/unsupported destination handling.
+- 2,145 backend Release tests passed after synchronization.
+- TypeScript, ESLint, public environment tests and both production flag builds
+  passed. Runtime dependency audit reported zero vulnerabilities.
+- Security regression: 22 passed using bundled Node 24.22.1. The installed Windows
+  Node 24.11.1 crashes in the pre-existing patch-copy verification case with exit
+  code 3221226505; test sources and dependency safeguards were not weakened.
+- Existing Student quality findings and bundle-size warnings remain. The earlier
+  small-screen and physical-download verification limitations still apply.

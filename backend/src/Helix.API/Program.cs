@@ -94,6 +94,7 @@ builder.Services.AddHealthChecks()
         "database", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
 
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, Helix.API.Hubs.SignalRUserIdProvider>();
 builder.Services.AddScoped<Helix.Application.Contracts.Services.INotificationRealtimeService, Helix.API.Services.NotificationRealtimeService>();
 
 var app = builder.Build();

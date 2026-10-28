@@ -2200,3 +2200,114 @@ test("known import errors translate without parsing English while unknown detail
   }
   await runtime.changeLanguage("en");
 });
+
+test("merged notification detail translates controls while preserving authored messages and safe destinations", async () => {
+  const { NotificationDetailModal } = await vite.ssrLoadModule(
+    "/src/features/notifications/components/NotificationDetailModal.tsx",
+  );
+  const helpers = await vite.ssrLoadModule(
+    "/src/features/notifications/utils/notificationHelpers.tsx",
+  );
+  const notification = {
+    id: 27,
+    type: "Enrollment",
+    title: "Original English title",
+    content: "Original English learning update",
+    isRead: false,
+    createdAt: "2026-10-27T18:15:00Z",
+    linkUrl: "/hope-school-rep/students",
+  };
+  const render = (linkUrl) =>
+    renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(NotificationDetailModal, {
+          open: true,
+          notification: { ...notification, linkUrl },
+          onClose() {},
+          onMarkAsRead() {},
+        }),
+      ),
+    );
+  for (const language of ["en", "vi"]) {
+    await runtime.changeLanguage(language);
+    const html = render(notification.linkUrl);
+    for (const key of [
+      "markRead",
+      "close",
+      "goToPage",
+      "messageContent",
+      "sent",
+      "unread",
+    ]) {
+      assert.ok(html.includes(runtime.translate(`notifications:${key}`)), key);
+    }
+    assert.ok(html.includes(notification.title));
+    assert.ok(html.includes(notification.content));
+    assert.ok(html.includes("28/10/2026"));
+    assert.equal(
+      helpers.getNotificationTypeLabel("Enrollment"),
+      runtime.translate("notifications:types.enrollment"),
+    );
+    assert.ok(
+      render("javascript:alert(1)").includes(
+        runtime.translate("notifications:unsupportedLink"),
+      ),
+    );
+    assert.ok(
+      !render("javascript:alert(1)").includes(
+        runtime.translate("notifications:goToPage"),
+      ),
+    );
+    assert.ok(
+      render("https://example.test/update").includes(
+        runtime.translate("notifications:openLink"),
+      ),
+    );
+  }
+  assert.equal(helpers.isSafeInternalRoute("//example.test"), false);
+  assert.equal(helpers.isSafeExternalUrl("javascript:alert(1)"), false);
+  await runtime.changeLanguage("en");
+});
+
+test("merged notification bell keeps its translated unread count without losing the popover trigger", async () => {
+  const { NotificationPopover } = await vite.ssrLoadModule(
+    "/src/features/notifications/components/NotificationPopover.tsx",
+  );
+  const { AuthProvider } = await vite.ssrLoadModule(
+    "/src/features/auth/AuthContext.tsx",
+  );
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const render = () =>
+    renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client },
+        React.createElement(
+          MemoryRouter,
+          null,
+          React.createElement(
+            AuthProvider,
+            { restore: false, initialSession: null },
+            React.createElement(NotificationPopover, { unreadCount: 3 }),
+          ),
+        ),
+      ),
+    );
+  for (const language of ["en", "vi"]) {
+    await runtime.changeLanguage(language);
+    const html = render();
+    assert.ok(
+      html.includes(
+        runtime.translate("navigation:notificationsCount", { count: 3 }),
+      ),
+    );
+    assert.ok(html.includes('aria-haspopup="dialog"'));
+    assert.ok(html.includes('aria-expanded="false"'));
+  }
+  client.clear();
+  await runtime.changeLanguage("en");
+});

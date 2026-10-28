@@ -16,6 +16,7 @@ public class SetupPasswordCommandHandlerTests
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<IIdentityService> _identityMock = new();
     private readonly Mock<IDateTimeService> _clockMock = new();
+    private readonly Mock<IAppNotificationPublisher> _publisherMock = new();
     private readonly SetupPasswordCommandHandler _handler;
 
     public SetupPasswordCommandHandlerTests()
@@ -23,11 +24,32 @@ public class SetupPasswordCommandHandlerTests
         _clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
         _identityMock.Setup(i => i.HashPassword(It.IsAny<string>())).Returns("HASHED_PW");
         _contextMock.Setup(c => c.Notifications).Returns(new List<Notification>().BuildMockDbSet().Object);
+
+        _publisherMock.Setup(p => p.Enqueue(
+                It.IsAny<long>(),
+                It.IsAny<NotificationType>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string?>()))
+            .Callback<long, NotificationType, string, string, string?>((userId, type, title, content, link) =>
+            {
+                _contextMock.Object.Notifications.Add(new Notification
+                {
+                    UserId = userId,
+                    Type = type,
+                    Title = title,
+                    Content = content,
+                    LinkUrl = link,
+                    IsRead = false
+                });
+            });
+
         _handler = new SetupPasswordCommandHandler(
             _contextMock.Object,
             _identityMock.Object,
             _clockMock.Object,
-            Mock.Of<ILogger<SetupPasswordCommandHandler>>());
+            Mock.Of<ILogger<SetupPasswordCommandHandler>>(),
+            _publisherMock.Object);
     }
 
     [Fact]

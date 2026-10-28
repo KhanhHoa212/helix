@@ -1313,7 +1313,24 @@
       "students": "Xem danh sách học viên",
       "users": "Quản lý người dùng"
     },
-    "noUnread": "Không có thông báo chưa đọc"
+    "noUnread": "Không có thông báo chưa đọc",
+    "unreadCount": "Chưa đọc: {{count, number}}",
+    "read": "Đã đọc",
+    "unread": "Chưa đọc",
+    "viewAll": "Xem tất cả thông báo",
+    "popoverEmpty": "Thông báo mới sẽ xuất hiện tại đây.",
+    "messageContent": "Nội dung thông báo",
+    "noContent": "Không có nội dung bổ sung.",
+    "sent": "Gửi lúc:",
+    "readStatus": "Trạng thái đọc:",
+    "destination": "Liên kết liên quan",
+    "goToPage": "Mở trang liên quan",
+    "openLink": "Mở liên kết",
+    "unsupportedLink": "Liên kết không khả dụng",
+    "invalidLink": "Liên kết này không khả dụng. Bạn có thể xem nội dung thông báo tại đây.",
+    "serviceUnavailable": "Không thể hiển thị thông báo",
+    "serviceHelp": "Không thể hiển thị thông báo lúc này. Bạn vẫn có thể sử dụng các chức năng khác.",
+    "close": "Đóng"
   },
   "public": {
     "home": "Trang chủ HELIX",

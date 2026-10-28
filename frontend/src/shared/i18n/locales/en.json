@@ -1313,7 +1313,24 @@
       "students": "View student list",
       "users": "Manage users"
     },
-    "noUnread": "No unread notifications"
+    "noUnread": "No unread notifications",
+    "unreadCount": "Unread: {{count, number}}",
+    "read": "Read",
+    "unread": "Unread",
+    "viewAll": "View all notifications",
+    "popoverEmpty": "New notifications will appear here.",
+    "messageContent": "Message",
+    "noContent": "No additional message.",
+    "sent": "Sent:",
+    "readStatus": "Read status:",
+    "destination": "Related link",
+    "goToPage": "Go to page",
+    "openLink": "Open link",
+    "unsupportedLink": "Link unavailable",
+    "invalidLink": "This link is unavailable. You can read the notification details here.",
+    "serviceUnavailable": "Notifications unavailable",
+    "serviceHelp": "We could not display notifications. You can continue using the rest of your workspace.",
+    "close": "Close"
   },
   "public": {
     "home": "HELIX home",

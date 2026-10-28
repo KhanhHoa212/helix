@@ -1,7 +1,9 @@
+import { formatDate } from "@/shared/utils/date";
 import type { ReactNode } from "react";
 import { ExternalLink, FileText, Video } from "lucide-react";
 import type { FileType, Material } from "@/features/materials/types";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 
 const types = {
   Pdf: { label: "PDF", tone: "bg-blue-50 text-blue-700", icon: FileText },
@@ -14,6 +16,7 @@ const types = {
 >;
 
 export function MaterialTypeBadge({ type }: { type: FileType }) {
+  const { t } = useTranslation();
   const config = types[type];
   return (
     <span
@@ -22,7 +25,7 @@ export function MaterialTypeBadge({ type }: { type: FileType }) {
         config.tone,
       )}
     >
-      {config.label}
+      {type === "Link" ? t("academic:classContent.fileLink") : config.label}
     </span>
   );
 }
@@ -50,17 +53,28 @@ export function MaterialTable({
   materials: Material[];
   actions: (material: Material) => ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="rounded-xl border border-line bg-surface">
       <table className="block w-full text-left text-sm text-ink xl:table xl:table-fixed">
         <thead className="hidden border-b border-line bg-surface-muted text-xs text-ink-muted xl:table-header-group">
           <tr>
-            <th className="px-4 py-3 font-medium">Document / File</th>
-            <th className="w-20 px-2 py-3 font-medium">Format</th>
-            <th className="w-24 px-2 py-3 font-medium">Skill area</th>
-            <th className="w-24 px-2 py-3 font-medium">Level</th>
-            <th className="w-28 px-2 py-3 font-medium">Uploaded</th>
-            <th className="w-60 px-4 py-3 text-right font-medium">Actions</th>
+            <th className="px-4 py-3 font-medium">{t("materials:document")}</th>
+            <th className="w-20 px-2 py-3 font-medium">
+              {t("materials:format")}
+            </th>
+            <th className="w-24 px-2 py-3 font-medium">
+              {t("materials:skill")}
+            </th>
+            <th className="w-24 px-2 py-3 font-medium">
+              {t("materials:level")}
+            </th>
+            <th className="w-28 px-2 py-3 font-medium">
+              {t("materials:uploaded")}
+            </th>
+            <th className="w-60 px-4 py-3 text-right font-medium">
+              {t("materials:actions")}
+            </th>
           </tr>
         </thead>
         <tbody className="block divide-y divide-line xl:table-row-group">
@@ -86,27 +100,29 @@ export function MaterialTable({
               </td>
               <td className="min-w-0 xl:px-2 xl:py-4">
                 <span className="mb-1 block text-xs text-ink-muted xl:hidden">
-                  Format
+                  {t("materials:format")}
                 </span>
                 <MaterialTypeBadge type={material.fileType} />
               </td>
               <td className="min-w-0 break-words xl:px-2 xl:py-4">
                 <span className="mb-1 block text-xs text-ink-muted xl:hidden">
-                  Skill area
+                  {t("materials:skill")}
                 </span>
-                {material.skillAreaName || "General"}
+                {material.skillAreaName || t("materials:general")}
               </td>
               <td className="min-w-0 break-words xl:px-2 xl:py-4">
                 <span className="mb-1 block text-xs text-ink-muted xl:hidden">
-                  Level
+                  {t("materials:level")}
                 </span>
-                {material.level || "All"}
+                {!material.level || material.level === "All"
+                  ? t("materials:allLevels")
+                  : material.level}
               </td>
               <td className="min-w-0 text-xs tabular-nums text-ink-muted xl:px-2 xl:py-4">
-                <span className="mb-1 block xl:hidden">Uploaded</span>
-                {material.createdAt
-                  ? new Date(material.createdAt).toLocaleDateString()
-                  : "—"}
+                <span className="mb-1 block xl:hidden">
+                  {t("materials:uploaded")}
+                </span>
+                {material.createdAt ? formatDate(material.createdAt) : "—"}
               </td>
               <td className="col-span-2 xl:px-4 xl:py-4">
                 <div className="flex items-center gap-2 xl:justify-end">

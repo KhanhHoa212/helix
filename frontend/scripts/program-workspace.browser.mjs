@@ -90,8 +90,12 @@ const paged = (items, url) => {
 };
 async function open(routePath, width = 1440) {
   const page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width, height: 1000 },
     reducedMotion: "reduce",
+  });
+  await page.addInitScript(() => {
+    window.localStorage.setItem("helix.ui.language.v1", "en");
   });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/hubs/**", (route) => route.abort());

@@ -1,3 +1,6 @@
+import { formatNumber } from "@/shared/i18n/formatting";
+import { translate } from "@/shared/i18n/config";
+import { useTranslation } from "@/shared/i18n";
 import { useInspectorFocusReturn } from "@/features/coordinator/hooks/useInspectorFocusReturn";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -47,7 +50,12 @@ import type {
   ProgramListParams,
   ProgramStatus,
 } from "@/features/coordinator/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import {
+  AcademicNotice,
+  type AcademicFeedback,
+} from "@/features/coordinator/utils/academicMessage";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import type { ApiError } from "@/shared/api/apiError";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import {
   coordinatorQueryKeys,
@@ -56,12 +64,12 @@ import {
 import { cn } from "@/shared/utils/cn";
 import { ProgramStatusBadge } from "@/features/coordinator/components/ProgramStatusBadge";
 
-const programStatuses = [
-  { value: "", label: "All programs" },
-  { value: "Draft", label: "Draft" },
-  { value: "Active", label: "Active" },
-  { value: "Completed", label: "Completed" },
-  { value: "Archived", label: "Archived" },
+const getProgramStatuses = () => [
+  { value: "", label: translate("academic:programs.all") },
+  { value: "Draft", label: translate("academic:status.Draft") },
+  { value: "Active", label: translate("academic:status.Active") },
+  { value: "Completed", label: translate("academic:status.Completed") },
+  { value: "Archived", label: translate("academic:status.Archived") },
 ];
 
 function ProgramReadinessLabel({
@@ -71,13 +79,18 @@ function ProgramReadinessLabel({
   program: Program;
   totalGaps: number;
 }) {
+  const { t } = useTranslation();
   if (program.status === "Completed" || program.status === "Archived") {
-    return <span className="text-slate-500">Delivery closed</span>;
+    return (
+      <span className="text-slate-500">{t("academic:readiness.closed")}</span>
+    );
   }
   if (program.classesCount === 0) {
     return (
       <span className="text-slate-400 italic">
-        {program.status === "Draft" ? "Planning classes" : "No classes yet"}
+        {program.status === "Draft"
+          ? t("academic:readiness.planning")
+          : t("academic:readiness.noClasses")}
       </span>
     );
   }
@@ -85,16 +98,20 @@ function ProgramReadinessLabel({
     const text =
       program.classesMissingMentorCount > 0 &&
       program.classesMissingScheduleCount > 0
-        ? `${totalGaps} setup gaps`
+        ? t("academic:readiness.setupGaps", { count: totalGaps })
         : program.classesMissingMentorCount > 0
-          ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
-          : `${program.classesMissingScheduleCount} ${program.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`;
+          ? t("academic:readiness.mentorReview", {
+              count: program.classesMissingMentorCount,
+            })
+          : t("academic:readiness.scheduleReview", {
+              count: program.classesMissingScheduleCount,
+            });
 
     return (
       <Link
         to={`${coordinatorRoutes.classes}?programId=${program.id}${program.status === "Draft" ? "" : "&setupIssue=All"}`}
         onClick={(e) => e.stopPropagation()}
-        title={`View ${text} in Classes workspace`}
+        title={t("academic:actions.viewGaps", { text })}
         className={cn(
           "inline-flex items-center gap-1 font-semibold transition-colors hover:underline",
           program.status === "Draft"
@@ -102,7 +119,11 @@ function ProgramReadinessLabel({
             : "text-amber-800 hover:text-amber-950",
         )}
       >
-        <span>{program.status === "Draft" ? "Preparation: " : ""}</span>
+        <span>
+          {program.status === "Draft"
+            ? t("academic:readiness.preparationPrefix")
+            : ""}
+        </span>
         <span>{text}</span>
         <ArrowUpRight size={11} className="shrink-0 opacity-70" />
       </Link>
@@ -111,12 +132,14 @@ function ProgramReadinessLabel({
   return (
     <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
       <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
-      <span>No mentor/schedule gaps</span>
+      <span>{t("academic:readiness.none")}</span>
     </span>
   );
 }
 
 export default function ProgramsPage() {
+  const { t } = useTranslation();
+  const programStatuses = getProgramStatuses();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -191,8 +214,8 @@ export default function ProgramsPage() {
     type: "archive" | "restore" | "delete";
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+  const [lifecycleError, setLifecycleError] = useState<ApiError | null>(null);
+  const [feedback, setFeedback] = useState<AcademicFeedback | null>(null);
   const returningToDirectory = useRef(false);
 
   const resource = useApiResource(
@@ -267,7 +290,7 @@ export default function ProgramsPage() {
         if (active)
           setFeedback({
             tone: "danger",
-            text: normalizeApiError(error).message,
+            text: normalizeApiError(error),
           });
       });
     return () => {
@@ -346,12 +369,13 @@ export default function ProgramsPage() {
         tone: "success",
         text:
           completedAction === "archive"
-            ? "Program archived."
+            ? { key: "programs.archived" }
             : completedAction === "restore"
-              ? "Program restored as Draft."
-              : "Unused program permanently deleted.",
+              ? { key: "programs.restored" }
+              : { key: "programs.deleted" },
       });
-      const nextStatus = completedAction === "archive" ? "Archived" : "Draft";
+      const nextStatus: ProgramStatus =
+        completedAction === "archive" ? "Archived" : "Draft";
       if (
         selectedProgramId === targetId &&
         (completedAction === "delete" ||
@@ -368,7 +392,7 @@ export default function ProgramsPage() {
       }
       await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setLifecycleError(normalizeApiError(error).message);
+      setLifecycleError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
@@ -395,9 +419,9 @@ export default function ProgramsPage() {
     />
   ) : (
     <div className="rounded-xl border border-line bg-white p-5">
-      <ErrorState error={{ message: "Invalid program identifier." }} />
+      <ErrorState error={{ message: t("academic:programs.invalidId") }} />
       <Button variant="secondary" onClick={closeInspector}>
-        Back to programs
+        {t("academic:programs.back")}
       </Button>
     </div>
   );
@@ -419,22 +443,22 @@ export default function ProgramsPage() {
                 id="programs-page-heading"
                 className="text-xl sm:text-[22px] font-extrabold text-brand-950 tracking-tight"
               >
-                Programs
+                {t("academic:programs.title")}
               </h1>
               {!resource.loading && !resource.error && (
                 <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200/80">
-                  {totalProgramsCount}{" "}
                   {filters.search || filters.status
-                    ? "matching"
-                    : totalProgramsCount === 1
-                      ? "program"
-                      : "programs"}
+                    ? t("academic:fields.matching", {
+                        count: totalProgramsCount,
+                      })
+                    : t("academic:programs.count", {
+                        count: totalProgramsCount,
+                      })}
                 </span>
               )}
             </div>
             <p className="mt-1 text-sm text-ink-muted">
-              Find programs, review their delivery readiness, and continue into
-              the academic structure.
+              {t("academic:programs.intro")}
             </p>
           </div>
 
@@ -444,7 +468,7 @@ export default function ProgramsPage() {
               onClick={() => openForm()}
               className="h-10 px-4 shrink-0 shadow-sm"
             >
-              Create program
+              {t("academic:programs.create")}
             </Button>
           </div>
         </header>
@@ -515,14 +539,14 @@ export default function ProgramsPage() {
                         pageNumber: 1,
                       }))
                     }
-                    placeholder="Search programs by name…"
-                    aria-label="Search programs"
+                    placeholder={t("academic:programs.searchPlaceholder")}
+                    aria-label={t("academic:programs.search")}
                     className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
                   />
                 </div>
 
                 <CoordinatorSelectDropdown<string>
-                  ariaLabel="Program status"
+                  ariaLabel={t("academic:programs.filterStatus")}
                   value={filters.status}
                   disabled={resource.loading}
                   onChange={(val) =>
@@ -550,8 +574,7 @@ export default function ProgramsPage() {
                   className="border-b border-line px-5 py-2 text-xs text-ink-muted"
                   role="status"
                 >
-                  The selected program is outside this result page. Your filters
-                  are unchanged.
+                  {t("academic:programs.outside")}
                 </p>
               )}
 
@@ -568,13 +591,13 @@ export default function ProgramsPage() {
                 <EmptyState
                   title={
                     hasActiveFilters
-                      ? "No programs match these filters"
-                      : "No programs yet"
+                      ? t("academic:programs.emptyFiltered")
+                      : t("academic:programs.empty")
                   }
                   description={
                     hasActiveFilters
-                      ? "Clear the current filters or try a different search term."
-                      : "Create the first program to begin building the academic structure."
+                      ? t("academic:programs.filteredHelp")
+                      : t("academic:programs.emptyHelp")
                   }
                   action={
                     hasActiveFilters ? (
@@ -590,7 +613,7 @@ export default function ProgramsPage() {
                           }))
                         }
                       >
-                        Clear filters
+                        {t("academic:actions.clearFilters")}
                       </Button>
                     ) : undefined
                   }
@@ -604,13 +627,17 @@ export default function ProgramsPage() {
                     Number(program.id) === Number(selectedProgramId) &&
                     isInspectorOpen;
 
-                  let period = "Period not set";
+                  let period = t("academic:period.notSet");
                   if (program.startDate && program.endDate)
                     period = `${formatDate(program.startDate)} – ${formatDate(program.endDate)}`;
                   else if (program.startDate)
-                    period = `From ${formatDate(program.startDate)}`;
+                    period = t("academic:period.from", {
+                      date: formatDate(program.startDate),
+                    });
                   else if (program.endDate)
-                    period = `Until ${formatDate(program.endDate)}`;
+                    period = t("academic:period.until", {
+                      date: formatDate(program.endDate),
+                    });
 
                   const totalGaps =
                     program.classesMissingMentorCount +
@@ -620,21 +647,21 @@ export default function ProgramsPage() {
                     ...(program.status !== "Archived"
                       ? [
                           {
-                            label: "Edit program",
+                            label: t("academic:programs.edit"),
                             icon: Pencil,
                             onSelect: () => openForm(program),
                           },
                         ]
                       : []),
                     {
-                      label: "Duplicate program",
+                      label: t("academic:programs.duplicate"),
                       icon: Copy,
                       onSelect: () => setDuplicating(program),
                     },
                     ...(program.status !== "Archived"
                       ? [
                           {
-                            label: "Archive program",
+                            label: t("academic:programs.archive"),
                             icon: Archive,
                             tone: "danger" as const,
                             onSelect: () =>
@@ -646,7 +673,7 @@ export default function ProgramsPage() {
                         ]
                       : [
                           {
-                            label: "Restore as Draft",
+                            label: t("academic:programs.restore"),
                             icon: RotateCcw,
                             onSelect: () =>
                               setLifecycleAction({
@@ -658,7 +685,7 @@ export default function ProgramsPage() {
                     ...(program.coursesCount === 0
                       ? [
                           {
-                            label: "Delete permanently",
+                            label: t("academic:actions.delete"),
                             icon: Trash2,
                             tone: "danger" as const,
                             onSelect: () =>
@@ -743,8 +770,10 @@ export default function ProgramsPage() {
                             {/* Col 3: Scale & Readiness */}
                             <div className="flex flex-col gap-0.5 min-w-0">
                               <div className="text-xs font-medium text-slate-600">
-                                {program.coursesCount} courses ·{" "}
-                                {program.classesCount} classes
+                                {t("academic:programs.structure", {
+                                  courses: program.coursesCount,
+                                  classes: program.classesCount,
+                                })}
                               </div>
                               <div className="text-xs">
                                 <ProgramReadinessLabel
@@ -757,9 +786,10 @@ export default function ProgramsPage() {
                             {/* Col 4: Capacity */}
                             <div className="flex flex-col gap-1 min-w-0">
                               <div className="text-xs font-semibold text-slate-700 tabular-nums">
-                                {program.activeEnrollmentsCount}{" "}
+                                {formatNumber(program.activeEnrollmentsCount)}{" "}
                                 <span className="text-[11px] font-normal text-slate-400">
-                                  / {program.totalCapacity} seats
+                                  / {formatNumber(program.totalCapacity)}{" "}
+                                  {t("academic:fields.seats")}
                                 </span>
                               </div>
                               <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
@@ -776,7 +806,9 @@ export default function ProgramsPage() {
                               className="shrink-0 flex justify-end"
                             >
                               <ActionMenu
-                                label={`Actions for ${program.name}`}
+                                label={t("academic:actions.actionsFor", {
+                                  name: program.name,
+                                })}
                                 items={actionMenuItems}
                               />
                             </div>
@@ -807,8 +839,10 @@ export default function ProgramsPage() {
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                                 <span className="font-medium text-slate-600">
-                                  {program.coursesCount} courses ·{" "}
-                                  {program.classesCount} classes
+                                  {t("academic:programs.structure", {
+                                    courses: program.coursesCount,
+                                    classes: program.classesCount,
+                                  })}
                                 </span>
                                 <span className="text-slate-300">·</span>
                                 <ProgramReadinessLabel
@@ -837,9 +871,12 @@ export default function ProgramsPage() {
                                 </div>
                                 <div className="flex items-center gap-2">
                                   <span className="text-[11.5px] font-semibold text-slate-700 tabular-nums">
-                                    {program.activeEnrollmentsCount}{" "}
+                                    {formatNumber(
+                                      program.activeEnrollmentsCount,
+                                    )}{" "}
                                     <span className="text-[11px] font-normal text-slate-400">
-                                      / {program.totalCapacity} seats
+                                      / {formatNumber(program.totalCapacity)}{" "}
+                                      {t("academic:fields.seats")}
                                     </span>
                                   </span>
                                   <div className="h-1 w-14 overflow-hidden rounded-full bg-slate-100">
@@ -855,7 +892,9 @@ export default function ProgramsPage() {
                                 className="shrink-0"
                               >
                                 <ActionMenu
-                                  label={`Actions for ${program.name}`}
+                                  label={t("academic:actions.actionsFor", {
+                                    name: program.name,
+                                  })}
                                   items={actionMenuItems}
                                 />
                               </div>
@@ -888,8 +927,10 @@ export default function ProgramsPage() {
                             </div>
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                               <span className="font-medium text-slate-600">
-                                {program.coursesCount} courses ·{" "}
-                                {program.classesCount} classes
+                                {t("academic:programs.structure", {
+                                  courses: program.coursesCount,
+                                  classes: program.classesCount,
+                                })}
                               </span>
                               <span className="text-slate-300">·</span>
                               <ProgramReadinessLabel
@@ -918,9 +959,10 @@ export default function ProgramsPage() {
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className="text-[11.5px] font-semibold text-slate-700 tabular-nums">
-                                  {program.activeEnrollmentsCount}{" "}
+                                  {formatNumber(program.activeEnrollmentsCount)}{" "}
                                   <span className="text-[11px] font-normal text-slate-400">
-                                    / {program.totalCapacity} seats
+                                    / {formatNumber(program.totalCapacity)}{" "}
+                                    {t("academic:fields.seats")}
                                   </span>
                                 </span>
                                 <div className="h-1 w-14 overflow-hidden rounded-full bg-slate-100">
@@ -936,7 +978,9 @@ export default function ProgramsPage() {
                               className="shrink-0"
                             >
                               <ActionMenu
-                                label={`Actions for ${program.name}`}
+                                label={t("academic:actions.actionsFor", {
+                                  name: program.name,
+                                })}
                                 items={actionMenuItems}
                               />
                             </div>
@@ -982,7 +1026,7 @@ export default function ProgramsPage() {
       <Modal
         open={isInspectorOpen && !docked && !dialogOpen}
         onClose={closeInspector}
-        title="Program overview"
+        title={t("academic:programs.overview")}
         presentation="sheet"
         hideHeader
         contentClassName="p-0"
@@ -1008,7 +1052,10 @@ export default function ProgramsPage() {
           }
           setFeedback({
             tone: "success",
-            text: editing === "new" ? "Program created." : "Program updated.",
+            text:
+              editing === "new"
+                ? { key: "programs.created" }
+                : { key: "programs.updated" },
           });
         }}
       />
@@ -1034,7 +1081,7 @@ export default function ProgramsPage() {
           onSaved={() =>
             setFeedback({
               tone: "success",
-              text: "Course created in program.",
+              text: { key: "programs.courseCreated" },
             })
           }
         />
@@ -1044,28 +1091,28 @@ export default function ProgramsPage() {
         open={Boolean(lifecycleAction)}
         title={
           lifecycleAction?.type === "archive"
-            ? "Archive program?"
+            ? t("academic:programs.archiveTitle")
             : lifecycleAction?.type === "restore"
-              ? "Restore program as Draft?"
-              : "Delete unused program permanently?"
+              ? t("academic:programs.restoreTitle")
+              : t("academic:programs.deleteTitle")
         }
         description={
           lifecycleAction?.type === "archive"
-            ? "The program will become read-only. Active courses, operational classes, and active enrollments must be resolved first. Existing records are retained."
+            ? t("academic:programs.archiveHelp")
             : lifecycleAction?.type === "restore"
-              ? "The program will return as Draft so its structure can be reviewed before activation. Child courses remain archived."
-              : "This permanently removes the program and cannot be undone. Only a program with no courses can be deleted."
+              ? t("academic:programs.restoreHelp")
+              : t("academic:programs.deleteHelp")
         }
         confirmLabel={
           lifecycleAction?.type === "archive"
-            ? "Archive program"
+            ? t("academic:programs.archive")
             : lifecycleAction?.type === "restore"
-              ? "Restore as Draft"
-              : "Delete permanently"
+              ? t("academic:programs.restore")
+              : t("academic:actions.delete")
         }
         tone={lifecycleAction?.type === "restore" ? "primary" : "danger"}
         busy={busy}
-        error={lifecycleError}
+        error={lifecycleError ? getErrorMessage(lifecycleError) : null}
         onCancel={() => {
           setLifecycleAction(null);
           setLifecycleError(null);
@@ -1075,7 +1122,7 @@ export default function ProgramsPage() {
 
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
+          <AcademicNotice message={feedback.text} />
         </Toast>
       ) : null}
     </>

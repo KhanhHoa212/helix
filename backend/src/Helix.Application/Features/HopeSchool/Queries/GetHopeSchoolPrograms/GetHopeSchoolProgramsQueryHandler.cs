@@ -24,7 +24,7 @@ public class GetHopeSchoolProgramsQueryHandler(
             && actor.Role != UserRole.Coordinator
             && actor.Role != UserRole.Admin)
         {
-            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view programs.");
+            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view programs.", "HOPE_WORKSPACE_FORBIDDEN");
         }
 
         // All Hope School accounts share one dataset: enrollment counts cover students

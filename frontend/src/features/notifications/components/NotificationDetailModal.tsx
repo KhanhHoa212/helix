@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { useNavigate } from "react-router-dom";
 import {
   ExternalLink,
@@ -31,6 +32,7 @@ export function NotificationDetailModal({
   onClose,
   onMarkAsRead,
 }: NotificationDetailModalProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   if (!notification) return null;
@@ -83,7 +85,7 @@ export function NotificationDetailModal({
         </div>
       }
       footer={
-        <div className="flex items-center justify-between w-full">
+        <div className="flex flex-wrap gap-3 items-center justify-between w-full">
           <div>
             {!notification.isRead && onMarkAsRead ? (
               <Button
@@ -91,17 +93,21 @@ export function NotificationDetailModal({
                 variant="outline"
                 onClick={() => onMarkAsRead(notification)}
               >
-                Mark as read
+                {t("notifications:markRead")}
               </Button>
             ) : null}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="secondary" onClick={onClose}>
-              Close
+              {t("notifications:close")}
             </Button>
             {(hasSafeInternal || hasSafeExternal) && (
               <Button size="sm" variant="primary" onClick={handleNavigate}>
-                <span>{hasSafeInternal ? "Go to page" : "Open link"}</span>
+                <span>
+                  {hasSafeInternal
+                    ? t("notifications:goToPage")
+                    : t("notifications:openLink")}
+                </span>
                 {hasSafeInternal ? (
                   <ArrowRight size={14} />
                 ) : (
@@ -117,32 +123,32 @@ export function NotificationDetailModal({
         {/* Full Message Content */}
         <div className="rounded-xl border border-line bg-slate-50/70 p-4">
           <h4 className="text-[11px] font-bold uppercase tracking-wider text-ink-muted mb-2">
-            Message Content
+            {t("notifications:messageContent")}
           </h4>
           <div className="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap select-text break-words">
-            {notification.content || "No additional message text provided."}
+            {notification.content || t("notifications:noContent")}
           </div>
         </div>
 
         {/* Metadata Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted px-1">
           <div className="flex items-center gap-1.5">
-            <span>Sent:</span>
+            <span>{t("notifications:sent")}</span>
             <span className="font-semibold text-slate-700">
               {formatDateTime(notification.createdAt)}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span>Status:</span>
+            <span>{t("notifications:readStatus")}</span>
             {notification.isRead ? (
               <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                 <CheckCircle2 size={13} className="text-emerald-600" />
-                Read
+                {t("notifications:read")}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 font-semibold text-brand-700">
                 <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />
-                Unread
+                {t("notifications:unread")}
               </span>
             )}
           </div>
@@ -153,7 +159,7 @@ export function NotificationDetailModal({
           <div className="rounded-xl border border-brand-100 bg-brand-50/40 p-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0 text-xs">
               <div className="font-semibold text-brand-950">
-                Attached Destination
+                {t("notifications:destination")}
               </div>
               <div className="truncate text-brand-700 text-[11px] mt-0.5 font-mono">
                 {notification.linkUrl}
@@ -166,7 +172,7 @@ export function NotificationDetailModal({
                 onClick={handleNavigate}
                 className="shrink-0 text-xs"
               >
-                <span>Go to page</span>
+                <span>{t("notifications:goToPage")}</span>
                 <ArrowRight size={13} />
               </Button>
             ) : hasSafeExternal ? (
@@ -176,13 +182,13 @@ export function NotificationDetailModal({
                 onClick={handleNavigate}
                 className="shrink-0 text-xs"
               >
-                <span>Open link</span>
+                <span>{t("notifications:openLink")}</span>
                 <ExternalLink size={13} />
               </Button>
             ) : (
               <div className="flex items-center gap-1 text-xs text-amber-700 font-semibold shrink-0">
                 <AlertTriangle size={14} />
-                <span>Unsupported Link</span>
+                <span>{t("notifications:unsupportedLink")}</span>
               </div>
             )}
           </div>

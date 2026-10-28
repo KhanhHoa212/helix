@@ -1,3 +1,9 @@
+import {
+  formatAcademicMessage,
+  type AcademicError,
+} from "@/features/coordinator/utils/academicMessage";
+import { useTranslation } from "@/shared/i18n";
+import { classWeekdayLabel } from "@/features/coordinator/utils/classMessages";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Plus, Trash2 } from "lucide-react";
@@ -150,6 +156,7 @@ export default function ClassScheduleDialog({
   onGenerated,
   onRebuilt,
 }: ClassScheduleDialogProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const schoolConfiguration = useTimetableConfiguration();
   const [form, setForm] = useState(() => ({
@@ -157,7 +164,7 @@ export default function ClassScheduleDialog({
     ...(mode === "generate" && !scheduleSlots?.length ? { slots: [] } : {}),
   }));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<AcademicError>(null);
   const submitting = useRef(false);
   const [reviewedVersion] = useState(expectedClassUpdatedAt);
   const setupChanged =
@@ -277,7 +284,7 @@ export default function ClassScheduleDialog({
       return;
     submitting.current = true;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       if (mode === "rebuild") {
         if (!serverPreview.data || !onRebuilt) return;
@@ -308,7 +315,7 @@ export default function ClassScheduleDialog({
       await onGenerated(generated.length);
     } catch (caught) {
       const failure = normalizeApiError(caught);
-      setError(failure.message);
+      setError(failure);
       if (failure.status === 409)
         void invalidateAcademicOperations(queryClient);
     } finally {
@@ -324,22 +331,24 @@ export default function ClassScheduleDialog({
       size="lg"
       title={
         mode === "rebuild"
-          ? "Review and replace timetable"
+          ? t("academic:classSettings.replace")
           : mode === "schedule"
-            ? "Configure recurring schedule"
-            : "Generate sessions from recurring schedule"
+            ? t("academic:classSchedule.configureTitle")
+            : t("academic:classSchedule.generateTitle")
       }
       description={
         mode === "rebuild"
-          ? "Before teaching starts, review a new period and weekly pattern, then replace unused sessions together."
+          ? t("academic:classSchedule.replaceIntro")
           : mode === "schedule"
-            ? `Set the weekly delivery pattern for ${className}. Saving this schedule does not create or change dated sessions.`
-            : `Review the saved delivery period and weekly schedule for ${className}. To change this plan, cancel and edit it in Settings. Existing sessions are not replaced.`
+            ? t("academic:classSchedule.configureIntro", { name: className })
+            : t("academic:classSchedule.generateIntro", { name: className })
       }
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={onClose}>
-            {mode === "rebuild" ? "Keep current timetable" : "Cancel"}
+            {mode === "rebuild"
+              ? t("academic:classSchedule.keep")
+              : t("academic:actions.cancel")}
           </Button>
           <Button
             disabled={
@@ -354,15 +363,15 @@ export default function ClassScheduleDialog({
           >
             {mode === "rebuild"
               ? busy
-                ? "Replacing…"
-                : "Replace timetable"
+                ? t("academic:classSchedule.replacing")
+                : t("academic:classSchedule.replace")
               : busy
                 ? mode === "schedule"
-                  ? "Saving…"
-                  : "Generating…"
+                  ? t("academic:actions.saving")
+                  : t("academic:classSchedule.generating")
                 : mode === "schedule"
-                  ? "Save schedule"
-                  : "Generate sessions"}
+                  ? t("academic:classSchedule.save")
+                  : t("academic:classSessions.generate")}
           </Button>
         </>
       }
@@ -372,19 +381,21 @@ export default function ClassScheduleDialog({
           tone="danger"
           title={
             mode === "schedule"
-              ? "Schedule could not be saved"
+              ? t("academic:classSchedule.saveError")
               : mode === "rebuild"
-                ? "Timetable could not be replaced"
-                : "Sessions could not be generated"
+                ? t("academic:classSchedule.replaceError")
+                : t("academic:classSchedule.generateError")
           }
         >
-          {error}
+          {formatAcademicMessage(error)}
         </InlineNotice>
       ) : null}
       {setupChanged && (
-        <InlineNotice tone="danger" title="Class setup changed">
-          Close this dialog and review the latest class configuration before
-          changing its timetable.
+        <InlineNotice
+          tone="danger"
+          title={t("academic:classSchedule.setupChanged")}
+        >
+          {t("academic:classSchedule.setupChangedHint")}
         </InlineNotice>
       )}
       {mode === "rebuild" && (
@@ -394,47 +405,55 @@ export default function ClassScheduleDialog({
             preview.count > 0 &&
             (serverPreview.loading || serverPreview.refreshing) && (
               <p role="status" className="text-sm text-ink-muted">
-                Checking the proposed timetable and linked content…
+                {t("academic:classSchedule.checking")}
               </p>
             )}
           {serverPreview.error && (
-            <InlineNotice tone="danger" title="Preview unavailable">
+            <InlineNotice
+              tone="danger"
+              title={t("academic:classSchedule.previewUnavailable")}
+            >
               <p>{serverPreview.error.message}</p>
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={serverPreview.reload}
               >
-                Retry preview
+                {t("academic:classSchedule.retryPreview")}
               </Button>
             </InlineNotice>
           )}
           {serverPreview.data && !serverPreview.error && (
             <>
               {serverPreview.data.preservesSessionIds ? (
-                <InlineNotice tone="info" title="Session dates are unchanged">
-                  Only timetable configuration needs updating. Existing session
-                  IDs and links will be preserved.
+                <InlineNotice
+                  tone="info"
+                  title={t("academic:classSchedule.unchangedDates")}
+                >
+                  {t("academic:classSchedule.unchangedHint")}
                 </InlineNotice>
               ) : (
-                <InlineNotice tone="warning" title="Replacement impact">
-                  {serverPreview.data.replacedSessionsCount} upcoming sessions
-                  will be deleted and {serverPreview.data.plannedSessionsCount}{" "}
-                  new sessions created. This includes individually added
-                  upcoming sessions. Existing cancelled history is kept; class
-                  enrollments and class-level resources are unchanged. Old
-                  session links will no longer work.
+                <InlineNotice
+                  tone="warning"
+                  title={t("academic:classSchedule.impact")}
+                >
+                  {t("academic:classSchedule.impactHint", {
+                    deleted: serverPreview.data.replacedSessionsCount,
+                    created: serverPreview.data.plannedSessionsCount,
+                  })}
                 </InlineNotice>
               )}
               {serverPreview.data.blockedReason && (
-                <InlineNotice tone="danger" title="Replacement blocked">
+                <InlineNotice
+                  tone="danger"
+                  title={t("academic:classSchedule.blocked")}
+                >
                   {serverPreview.data.blockedReason}
                 </InlineNotice>
               )}
               {serverPreview.data.hasChanges === false && (
                 <p className="text-sm text-ink-muted">
-                  The timetable already matches this plan. No replacement is
-                  needed.
+                  {t("academic:classSchedule.matches")}
                 </p>
               )}
             </>
@@ -442,7 +461,7 @@ export default function ClassScheduleDialog({
         </div>
       )}
       <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
-        <Field label="Start date" required>
+        <Field label={t("academic:fields.start")} required>
           <input
             type="date"
             disabled={mode === "generate" || busy}
@@ -455,11 +474,11 @@ export default function ClassScheduleDialog({
           />
         </Field>
         <Field
-          label="End date"
+          label={t("academic:fields.end")}
           required
           error={
             form.startDate && form.endDate && !dateRangeValid
-              ? "Use both dates in the correct order, within the program period."
+              ? t("academic:classSchedule.dateHint")
               : ""
           }
         >
@@ -479,13 +498,13 @@ export default function ClassScheduleDialog({
             <div>
               <h3 className="m-0 text-sm font-bold text-ink">
                 {mode !== "generate"
-                  ? "Weekly schedule slots"
-                  : "Saved weekly schedule"}
+                  ? t("academic:classSchedule.weeklySlots")
+                  : t("academic:classSchedule.savedWeekly")}
               </h3>
               <p className="mb-0 mt-1 text-xs text-ink-muted">
                 {mode !== "generate"
-                  ? "Each day can use a different time. Overlapping slots on the same day are not allowed."
-                  : "Read-only plan from Settings. The server rechecks the saved version before generating."}
+                  ? t("academic:classSchedule.slotHint")
+                  : t("academic:classSchedule.readOnlyHint")}
               </p>
             </div>
             {mode !== "generate" && (
@@ -496,7 +515,7 @@ export default function ClassScheduleDialog({
                 disabled={busy}
                 onClick={addSlot}
               >
-                Add slot
+                {t("academic:classSchedule.addSlot")}
               </Button>
             )}
           </div>
@@ -506,7 +525,7 @@ export default function ClassScheduleDialog({
                 className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] items-end gap-3 rounded-xl border border-line p-3 max-sm:grid-cols-1"
                 key={index}
               >
-                <Field label="Day" required>
+                <Field label={t("academic:classSchedule.day")} required>
                   <select
                     disabled={mode === "generate" || busy}
                     value={slot.dayOfWeek}
@@ -516,12 +535,12 @@ export default function ClassScheduleDialog({
                   >
                     {days.map((day) => (
                       <option key={day} value={day}>
-                        {day}
+                        {classWeekdayLabel(day)}
                       </option>
                     ))}
                   </select>
                 </Field>
-                <Field label="School time slot" required>
+                <Field label={t("academic:classSessions.schoolSlot")} required>
                   {mode === "generate" ? (
                     <p className="m-0 py-3 text-sm tabular-nums">
                       {slot.startTime}–{slot.endTime}
@@ -553,7 +572,7 @@ export default function ClassScheduleDialog({
                     disabled={busy || form.slots.length === 1}
                     onClick={() => removeSlot(index)}
                   >
-                    Remove
+                    {t("academic:classSchedule.remove")}
                   </Button>
                 )}
               </div>
@@ -562,20 +581,22 @@ export default function ClassScheduleDialog({
           {mode === "generate" &&
           !slotsValid &&
           !schoolConfiguration.loading ? (
-            <InlineNotice tone="warning" title="Review the saved slots">
-              The saved class schedule must match the school-wide slots. Update
-              the class schedule before generating sessions.
+            <InlineNotice
+              tone="warning"
+              title={t("academic:classSchedule.reviewSlots")}
+            >
+              {t("academic:classSchedule.schoolMismatch")}
             </InlineNotice>
           ) : null}
           {hasOverlappingSlots ? (
             <p className="mb-0 mt-2 text-xs font-medium text-red-600">
-              Schedule slots on the same day must not overlap.
+              {t("academic:classSchedule.overlap")}
             </p>
           ) : null}
         </div>
         {mode !== "schedule" ? (
           <>
-            <Field label="Meeting link">
+            <Field label={t("academic:classSchedule.meetingLink")}>
               <input
                 type="url"
                 disabled={busy}
@@ -586,7 +607,7 @@ export default function ClassScheduleDialog({
                 }
               />
             </Field>
-            <Field label="Notes">
+            <Field label={t("academic:classSessions.notes")}>
               <textarea
                 disabled={busy}
                 value={form.notes}
@@ -606,20 +627,20 @@ export default function ClassScheduleDialog({
               <div className="min-w-0">
                 <h3 className="m-0 text-sm font-extrabold text-ink">
                   {mode === "schedule"
-                    ? "Recurring schedule preview"
-                    : "Generation preview"}
+                    ? t("academic:classSchedule.preview")
+                    : t("academic:classSchedule.generationPreview")}
                 </h3>
                 {preview.count ? (
                   <>
                     <p className="mb-0 mt-1 text-sm text-ink-muted">
-                      <strong className="text-ink">{preview.count}</strong>{" "}
-                      session occurrence{preview.count === 1 ? "" : "s"} in this
-                      delivery period.
+                      {t("academic:classSchedule.occurrences", {
+                        count: preview.count,
+                      })}
                       {mode === "generate"
-                        ? " Existing cancelled history is kept."
+                        ? t("academic:classSchedule.keptCancelled")
                         : mode === "rebuild"
-                          ? " Configuration and unused sessions change together after confirmation."
-                          : " No dated session is created by saving."}
+                          ? t("academic:classSchedule.changeTogether")
+                          : t("academic:classSchedule.savingNoSessions")}
                     </p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {preview.firstSessions.map((session, index) => (
@@ -637,14 +658,15 @@ export default function ClassScheduleDialog({
                     </div>
                     {preview.count > preview.firstSessions.length ? (
                       <p className="mb-0 mt-2 text-xs text-ink-subtle">
-                        Showing the first {preview.firstSessions.length} planned
-                        sessions.
+                        {t("academic:classSchedule.showing", {
+                          count: preview.firstSessions.length,
+                        })}
                       </p>
                     ) : null}
                   </>
                 ) : (
                   <p className="mb-0 mt-1 text-sm text-amber-800">
-                    No selected weekday occurs in this date range.
+                    {t("academic:classSchedule.noDates")}
                   </p>
                 )}
               </div>

@@ -1,3 +1,7 @@
+import { academicLevel } from "@/features/coordinator/utils/academicMessage";
+import { formatPercent, formatNumber } from "@/shared/i18n/formatting";
+import { translate } from "@/shared/i18n/config";
+import { useTranslation } from "@/shared/i18n";
 import { useInspectorFocusReturn } from "@/features/coordinator/hooks/useInspectorFocusReturn";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -53,7 +57,12 @@ import type {
   CourseListParams,
   CourseStatus,
 } from "@/features/coordinator/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import {
+  AcademicNotice,
+  type AcademicFeedback,
+} from "@/features/coordinator/utils/academicMessage";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import type { ApiError } from "@/shared/api/apiError";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import {
   coordinatorQueryKeys,
@@ -70,17 +79,17 @@ type CourseLifecycleAction = {
   type: "archive" | "restore" | "delete";
 };
 
-const courseStatuses = [
-  { value: "", label: "All courses" },
-  { value: "Active", label: "Active" },
-  { value: "Archived", label: "Archived" },
+const getCourseStatuses = () => [
+  { value: "", label: translate("academic:courses.all") },
+  { value: "Active", label: translate("academic:status.Active") },
+  { value: "Archived", label: translate("academic:status.Archived") },
 ];
 
-const courseLevelOptions: DropdownOption<CourseLevel | "">[] = [
-  { value: "", label: "All levels" },
-  { value: "Beginner", label: "Beginner" },
-  { value: "Elementary", label: "Elementary" },
-  { value: "Intermediate", label: "Intermediate" },
+const getCourseLevelOptions = (): DropdownOption<CourseLevel | "">[] => [
+  { value: "", label: translate("academic:courses.allLevels") },
+  { value: "Beginner", label: translate("academic:level.Beginner") },
+  { value: "Elementary", label: translate("academic:level.Elementary") },
+  { value: "Intermediate", label: translate("academic:level.Intermediate") },
 ];
 
 function positiveId(raw: string | null | undefined) {
@@ -93,6 +102,9 @@ function positiveId(raw: string | null | undefined) {
 }
 
 export default function CoursesPage() {
+  const { t } = useTranslation();
+  const courseStatuses = getCourseStatuses();
+  const courseLevelOptions = getCourseLevelOptions();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -165,8 +177,8 @@ export default function CoursesPage() {
     programId: number;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+  const [lifecycleError, setLifecycleError] = useState<ApiError | null>(null);
+  const [feedback, setFeedback] = useState<AcademicFeedback | null>(null);
   const returningToDirectory = useRef(false);
   const pendingDeletedCourse = useRef<number | null>(null);
 
@@ -285,7 +297,7 @@ export default function CoursesPage() {
         if (active)
           setFeedback({
             tone: "danger",
-            text: normalizeApiError(error).message,
+            text: normalizeApiError(error),
           });
       });
     return () => {
@@ -328,12 +340,13 @@ export default function CoursesPage() {
         tone: "success",
         text:
           completedAction === "archive"
-            ? "Course archived."
+            ? { key: "courses.archived" }
             : completedAction === "restore"
-              ? "Course restored."
-              : "Unused course permanently deleted.",
+              ? { key: "courses.restored" }
+              : { key: "courses.deleted" },
       });
-      const nextStatus = completedAction === "archive" ? "Archived" : "Active";
+      const nextStatus: CourseStatus =
+        completedAction === "archive" ? "Archived" : "Active";
       if (
         selectedCourseId === targetId &&
         (completedAction === "delete" ||
@@ -348,7 +361,7 @@ export default function CoursesPage() {
       }
       await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setLifecycleError(normalizeApiError(error).message);
+      setLifecycleError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
@@ -378,9 +391,9 @@ export default function CoursesPage() {
     />
   ) : (
     <div className="rounded-xl border border-line bg-white p-5">
-      <ErrorState error={{ message: "Invalid course identifier." }} />
+      <ErrorState error={{ message: t("academic:courses.invalidId") }} />
       <Button variant="secondary" onClick={closeInspector}>
-        Back to courses
+        {t("academic:courses.back")}
       </Button>
     </div>
   );
@@ -403,25 +416,20 @@ export default function CoursesPage() {
                 id="courses-page-heading"
                 className="text-xl sm:text-[22px] font-extrabold text-brand-950 tracking-tight"
               >
-                Courses
+                {t("academic:courses.title")}
               </h1>
               {!resource.loading && !resource.error && (
                 <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200/80">
-                  {totalCoursesCount}{" "}
-                  {filters.search ||
-                  filters.status ||
-                  filters.programId ||
-                  filters.level
-                    ? "matching"
-                    : totalCoursesCount === 1
-                      ? "course"
-                      : "courses"}
+                  {hasActiveFilters
+                    ? t("academic:fields.matching", {
+                        count: totalCoursesCount,
+                      })
+                    : t("academic:courses.count", { count: totalCoursesCount })}
                 </span>
               )}
             </div>
             <p className="mt-1 text-sm text-ink-muted">
-              Explore courses across programs and inspect their delivery
-              readiness.
+              {t("academic:courses.intro")}
             </p>
           </div>
 
@@ -431,7 +439,7 @@ export default function CoursesPage() {
               onClick={() => openForm()}
               className="h-10 px-4 shrink-0 shadow-sm"
             >
-              Create course
+              {t("academic:courses.create")}
             </Button>
           </div>
         </header>
@@ -502,14 +510,14 @@ export default function CoursesPage() {
                         pageNumber: 1,
                       }))
                     }
-                    placeholder="Search courses by name…"
-                    aria-label="Search courses"
+                    placeholder={t("academic:courses.searchPlaceholder")}
+                    aria-label={t("academic:courses.search")}
                     className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
                   />
                 </div>
 
                 <CoordinatorSelectDropdown<string>
-                  ariaLabel="Filter by program"
+                  ariaLabel={t("academic:courses.filterProgram")}
                   disabled={
                     programResource.loading || Boolean(programResource.error)
                   }
@@ -525,10 +533,10 @@ export default function CoursesPage() {
                     {
                       value: "",
                       label: programResource.loading
-                        ? "Loading programs…"
+                        ? t("academic:fields.loadingPrograms")
                         : programResource.error
-                          ? "Programs unavailable"
-                          : "All programs",
+                          ? t("academic:fields.programsUnavailable")
+                          : t("academic:programs.all"),
                     },
                     ...(filters.programId &&
                     !(programResource.data ?? []).some(
@@ -537,7 +545,9 @@ export default function CoursesPage() {
                       ? [
                           {
                             value: String(filters.programId),
-                            label: `Program #${filters.programId}`,
+                            label: t("academic:fields.programNumber", {
+                              id: filters.programId,
+                            }),
                           },
                         ]
                       : []),
@@ -550,12 +560,12 @@ export default function CoursesPage() {
                   buttonClassName="!h-10 text-sm"
                   className={cn(
                     "shrink-0 min-w-0",
-                    isInspectorOpen && docked ? "w-44" : "w-full sm:w-48",
+                    isInspectorOpen && docked ? "w-48" : "w-full sm:w-48",
                   )}
                 />
 
                 <CoordinatorSelectDropdown<CourseLevel | "">
-                  ariaLabel="Filter by level"
+                  ariaLabel={t("academic:courses.filterLevel")}
                   value={filters.level}
                   onChange={(val) =>
                     setFilters((c) => ({
@@ -569,7 +579,7 @@ export default function CoursesPage() {
                   buttonClassName="!h-10 text-sm"
                   className={cn(
                     "shrink-0 min-w-0",
-                    isInspectorOpen && docked ? "w-32" : "w-full sm:w-36",
+                    isInspectorOpen && docked ? "w-40" : "w-full sm:w-44",
                   )}
                 />
               </div>
@@ -577,13 +587,13 @@ export default function CoursesPage() {
 
             {programResource.error && (
               <div role="alert" className="px-5 py-2 text-xs text-red-700">
-                Program filters could not be loaded.{" "}
+                {t("academic:courses.programFiltersError")}{" "}
                 <button
                   type="button"
                   onClick={programResource.reload}
                   className="underline"
                 >
-                  Try again
+                  {t("academic:actions.retry")}
                 </button>
               </div>
             )}
@@ -595,8 +605,7 @@ export default function CoursesPage() {
                   role="status"
                   className="border-b border-line px-5 py-2 text-xs text-ink-muted"
                 >
-                  The selected course is outside this result page. Your filters
-                  are unchanged.
+                  {t("academic:courses.outside")}
                 </p>
               )}
             {/* List Body */}
@@ -604,7 +613,7 @@ export default function CoursesPage() {
               <div className="p-5">
                 <ErrorState
                   error={{
-                    message: "Invalid program identifier in the course filter.",
+                    message: t("academic:courses.invalidProgramId"),
                   }}
                 />
                 <Button
@@ -617,7 +626,7 @@ export default function CoursesPage() {
                     }))
                   }
                 >
-                  Clear program filter
+                  {t("academic:courses.clearProgram")}
                 </Button>
               </div>
             ) : resource.loading ? (
@@ -633,13 +642,13 @@ export default function CoursesPage() {
                 <EmptyState
                   title={
                     hasActiveFilters
-                      ? "No courses match these filters"
-                      : "No courses yet"
+                      ? t("academic:courses.emptyFiltered")
+                      : t("academic:courses.empty")
                   }
                   description={
                     hasActiveFilters
-                      ? "Clear the current filters or try searching for another course name."
-                      : "Create the first course to begin organizing learning content."
+                      ? t("academic:courses.filteredHelp")
+                      : t("academic:courses.emptyHelp")
                   }
                   action={
                     hasActiveFilters ? (
@@ -657,7 +666,7 @@ export default function CoursesPage() {
                           }))
                         }
                       >
-                        Clear filters
+                        {t("academic:actions.clearFilters")}
                       </Button>
                     ) : undefined
                   }
@@ -667,7 +676,7 @@ export default function CoursesPage() {
               <ul
                 className="divide-y divide-slate-100"
                 role="list"
-                aria-label="Courses list"
+                aria-label={t("academic:courses.list")}
               >
                 {courses.map((course) => {
                   const isSelected =
@@ -691,21 +700,21 @@ export default function CoursesPage() {
                     ...(course.status !== "Archived"
                       ? [
                           {
-                            label: "Edit course",
+                            label: t("academic:courses.edit"),
                             icon: Pencil,
                             onSelect: () => openForm(course),
                           },
                         ]
                       : []),
                     {
-                      label: "Duplicate course",
+                      label: t("academic:courses.duplicate"),
                       icon: Copy,
                       onSelect: () => setDuplicating(course),
                     },
                     ...(course.status !== "Archived"
                       ? [
                           {
-                            label: "Archive course",
+                            label: t("academic:courses.archive"),
                             icon: Archive,
                             tone: "danger" as const,
                             divider: true,
@@ -715,7 +724,7 @@ export default function CoursesPage() {
                         ]
                       : [
                           {
-                            label: "Restore course",
+                            label: t("academic:courses.restore"),
                             disabled:
                               course.programStatus === "Completed" ||
                               course.programStatus === "Archived",
@@ -728,7 +737,7 @@ export default function CoursesPage() {
                     ...(course.classesCount === 0
                       ? [
                           {
-                            label: "Delete permanently",
+                            label: t("academic:actions.delete"),
                             icon: Trash2,
                             tone: "danger" as const,
                             onSelect: () =>
@@ -782,7 +791,7 @@ export default function CoursesPage() {
                                 {course.name}
                               </button>
                               <span className="shrink-0 rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
-                                {course.level}
+                                {academicLevel(course.level)}
                               </span>
                             </div>
 
@@ -803,7 +812,7 @@ export default function CoursesPage() {
                                 </div>
                               ) : (
                                 <span className="text-xs text-slate-400 italic">
-                                  No program
+                                  {t("academic:courses.noProgram")}
                                 </span>
                               )}
                             </div>
@@ -811,10 +820,9 @@ export default function CoursesPage() {
                             {/* Col 3: Classes & Readiness */}
                             <div className="flex flex-col gap-0.5 min-w-0">
                               <div className="text-xs font-medium text-slate-600">
-                                {course.classesCount}{" "}
-                                {course.classesCount === 1
-                                  ? "class"
-                                  : "classes"}
+                                {t("academic:fields.classCount", {
+                                  count: course.classesCount,
+                                })}
                               </div>
                               <div className="text-xs">
                                 {readiness.hasGaps ? (
@@ -823,8 +831,10 @@ export default function CoursesPage() {
                                     onClick={(e) => e.stopPropagation()}
                                     title={
                                       readiness.preparing
-                                        ? "Review class preparation in this course"
-                                        : "View classes needing setup in this course"
+                                        ? t(
+                                            "academic:courses.reviewPreparation",
+                                          )
+                                        : t("academic:courses.reviewSetup")
                                     }
                                     className="inline-flex items-center gap-1 font-semibold text-amber-800 hover:text-amber-950 hover:underline transition-colors truncate"
                                   >
@@ -863,15 +873,18 @@ export default function CoursesPage() {
                             {/* Col 4: Capacity */}
                             <div className="flex flex-col gap-1 min-w-0">
                               <div className="text-xs font-semibold text-slate-700 tabular-nums">
-                                {course.activeEnrollmentsCount}{" "}
+                                {formatNumber(course.activeEnrollmentsCount)}{" "}
                                 <span className="text-[11px] font-normal text-slate-400">
-                                  / {course.totalCapacity || "—"} seats
+                                  / {course.totalCapacity || "—"}{" "}
+                                  {t("academic:fields.seats")}
                                 </span>
                               </div>
                               <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
                                 <div
                                   className="h-full rounded-full bg-sky-500 transition-all"
-                                  style={{ width: `${progressPct}%` }}
+                                  style={{
+                                    width: `${formatPercent(progressPct / 100)}`,
+                                  }}
                                 />
                               </div>
                             </div>
@@ -882,7 +895,9 @@ export default function CoursesPage() {
                               className="shrink-0 flex justify-end"
                             >
                               <ActionMenu
-                                label={`Actions for ${course.name}`}
+                                label={t("academic:actions.actionsFor", {
+                                  name: course.name,
+                                })}
                                 items={actionMenuItems}
                                 size="sm"
                               />
@@ -914,7 +929,7 @@ export default function CoursesPage() {
                                   <StatusBadge status={course.status} />
                                 )}
                                 <span className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
-                                  {course.level}
+                                  {academicLevel(course.level)}
                                 </span>
                               </div>
 
@@ -931,10 +946,9 @@ export default function CoursesPage() {
                                   </>
                                 )}
                                 <span className="font-medium text-slate-600">
-                                  {course.classesCount}{" "}
-                                  {course.classesCount === 1
-                                    ? "class"
-                                    : "classes"}
+                                  {t("academic:fields.classCount", {
+                                    count: course.classesCount,
+                                  })}
                                 </span>
                                 <span className="text-slate-300">·</span>
                                 {readiness.hasGaps ? (
@@ -943,8 +957,10 @@ export default function CoursesPage() {
                                     onClick={(e) => e.stopPropagation()}
                                     title={
                                       readiness.preparing
-                                        ? "Review class preparation in this course"
-                                        : "View classes needing setup in this course"
+                                        ? t(
+                                            "academic:courses.reviewPreparation",
+                                          )
+                                        : t("academic:courses.reviewSetup")
                                     }
                                     className="inline-flex items-center gap-1 font-semibold text-amber-800 hover:text-amber-950 hover:underline transition-colors truncate"
                                   >
@@ -981,18 +997,21 @@ export default function CoursesPage() {
                             <div className="flex shrink-0 items-center justify-between sm:justify-end gap-3">
                               <div className="text-left sm:text-right">
                                 <div className="text-[12.5px] font-bold text-brand-950 tabular-nums">
-                                  {course.activeEnrollmentsCount}{" "}
+                                  {formatNumber(course.activeEnrollmentsCount)}{" "}
                                   <span className="text-[11px] font-normal text-slate-400">
-                                    / {course.totalCapacity || "—"} seats
+                                    / {course.totalCapacity || "—"}{" "}
+                                    {t("academic:fields.seats")}
                                   </span>
                                 </div>
                                 {course.totalCapacity > 0 ? (
                                   <div className="text-[11px] font-medium text-slate-400 tabular-nums">
-                                    {progressPct}% capacity
+                                    {t("academic:courses.capacityUsed", {
+                                      percent: formatPercent(progressPct / 100),
+                                    })}
                                   </div>
                                 ) : (
                                   <div className="text-[11px] text-slate-400">
-                                    No capacity
+                                    {t("academic:courses.noCapacity")}
                                   </div>
                                 )}
                               </div>
@@ -1002,7 +1021,9 @@ export default function CoursesPage() {
                                 className="shrink-0"
                               >
                                 <ActionMenu
-                                  label={`Actions for ${course.name}`}
+                                  label={t("academic:actions.actionsFor", {
+                                    name: course.name,
+                                  })}
                                   items={actionMenuItems}
                                   size="sm"
                                 />
@@ -1036,7 +1057,7 @@ export default function CoursesPage() {
                                 <StatusBadge status={course.status} />
                               )}
                               <span className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
-                                {course.level}
+                                {academicLevel(course.level)}
                               </span>
                             </div>
 
@@ -1053,10 +1074,9 @@ export default function CoursesPage() {
                                 </>
                               )}
                               <span className="font-medium text-slate-600">
-                                {course.classesCount}{" "}
-                                {course.classesCount === 1
-                                  ? "class"
-                                  : "classes"}
+                                {t("academic:fields.classCount", {
+                                  count: course.classesCount,
+                                })}
                               </span>
                               <span className="text-slate-300">·</span>
                               <span
@@ -1085,14 +1105,14 @@ export default function CoursesPage() {
                           <div className="flex shrink-0 items-center justify-between sm:justify-end gap-3">
                             <div className="text-left sm:text-right">
                               <div className="text-[12.5px] font-bold text-brand-950 tabular-nums">
-                                {course.activeEnrollmentsCount}{" "}
+                                {formatNumber(course.activeEnrollmentsCount)}{" "}
                                 <span className="text-[11px] font-normal text-slate-400">
                                   / {course.totalCapacity || "—"}
                                 </span>
                               </div>
                               {course.totalCapacity > 0 && (
                                 <div className="text-[11px] font-medium text-slate-400 tabular-nums">
-                                  {progressPct}%
+                                  {formatPercent(progressPct / 100)}
                                 </div>
                               )}
                             </div>
@@ -1102,7 +1122,9 @@ export default function CoursesPage() {
                               className="shrink-0"
                             >
                               <ActionMenu
-                                label={`Actions for ${course.name}`}
+                                label={t("academic:actions.actionsFor", {
+                                  name: course.name,
+                                })}
                                 items={actionMenuItems}
                                 size="sm"
                               />
@@ -1148,7 +1170,7 @@ export default function CoursesPage() {
       <Modal
         open={isInspectorOpen && !docked && !dialogOpen}
         onClose={closeInspector}
-        title="Course overview"
+        title={t("academic:courses.overview")}
         presentation="sheet"
         hideHeader
         contentClassName="p-0"
@@ -1168,7 +1190,10 @@ export default function CoursesPage() {
           if (editing === "new") selectCourse(saved.id);
           setFeedback({
             tone: "success",
-            text: editing === "new" ? "Course created." : "Course updated.",
+            text:
+              editing === "new"
+                ? { key: "courses.created" }
+                : { key: "courses.updated" },
           });
         }}
       />
@@ -1195,7 +1220,7 @@ export default function CoursesPage() {
           onSaved={(saved) => {
             setFeedback({
               tone: "success",
-              text: "Class created successfully in course.",
+              text: { key: "courses.classCreated" },
             });
             const params = new URLSearchParams({
               courseId: String(saved.courseId),
@@ -1214,28 +1239,28 @@ export default function CoursesPage() {
         open={Boolean(lifecycleAction)}
         title={
           lifecycleAction?.type === "archive"
-            ? "Archive course?"
+            ? t("academic:courses.archiveTitle")
             : lifecycleAction?.type === "restore"
-              ? "Restore course?"
-              : "Delete unused course permanently?"
+              ? t("academic:courses.restoreTitle")
+              : t("academic:courses.deleteTitle")
         }
         description={
           lifecycleAction?.type === "archive"
-            ? "The course will become read-only in the workspace. Active enrollments and Upcoming or In Progress classes must be resolved first. Existing records are retained."
+            ? t("academic:courses.archiveHelp")
             : lifecycleAction?.type === "restore"
-              ? "The course will become active again. Its parent program must be Draft or Active. Child class statuses are unchanged."
-              : "This permanently removes the course and cannot be undone. Only a course with no classes can be deleted."
+              ? t("academic:courses.restoreHelp")
+              : t("academic:courses.deleteHelp")
         }
         confirmLabel={
           lifecycleAction?.type === "archive"
-            ? "Archive course"
+            ? t("academic:courses.archive")
             : lifecycleAction?.type === "restore"
-              ? "Restore course"
-              : "Delete permanently"
+              ? t("academic:courses.restore")
+              : t("academic:actions.delete")
         }
         tone={lifecycleAction?.type === "restore" ? "primary" : "danger"}
         busy={busy}
-        error={lifecycleError}
+        error={lifecycleError ? getErrorMessage(lifecycleError) : null}
         onCancel={() => {
           setLifecycleAction(null);
           setLifecycleError(null);
@@ -1245,7 +1270,7 @@ export default function CoursesPage() {
 
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
+          <AcademicNotice message={feedback.text} />
         </Toast>
       ) : null}
     </>

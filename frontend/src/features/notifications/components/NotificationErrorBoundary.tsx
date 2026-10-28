@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -8,6 +9,7 @@ interface NotificationErrorBoundaryProps {
   fallbackMessage?: string;
   compact?: boolean;
   onReset?: () => void;
+  retryLabel?: string;
 }
 
 interface NotificationErrorBoundaryState {
@@ -15,7 +17,7 @@ interface NotificationErrorBoundaryState {
   error: Error | null;
 }
 
-export class NotificationErrorBoundary extends Component<
+class NotificationErrorBoundaryInner extends Component<
   NotificationErrorBoundaryProps,
   NotificationErrorBoundaryState
 > {
@@ -27,7 +29,9 @@ export class NotificationErrorBoundary extends Component<
     };
   }
 
-  static getDerivedStateFromError(error: Error): NotificationErrorBoundaryState {
+  static getDerivedStateFromError(
+    error: Error,
+  ): NotificationErrorBoundaryState {
     return {
       hasError: true,
       error,
@@ -35,7 +39,11 @@ export class NotificationErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    console.error("Notification component error boundary caught an error:", error, errorInfo);
+    console.error(
+      "Notification component error boundary caught an error:",
+      error,
+      errorInfo,
+    );
   }
 
   handleRetry = (): void => {
@@ -48,10 +56,8 @@ export class NotificationErrorBoundary extends Component<
       return this.props.children;
     }
 
-    const title = this.props.fallbackTitle ?? "Notification service unavailable";
-    const message =
-      this.props.fallbackMessage ??
-      "An unexpected error occurred while displaying notifications. Your other workspace features remain unaffected.";
+    const title = this.props.fallbackTitle;
+    const message = this.props.fallbackMessage;
 
     if (this.props.compact) {
       return (
@@ -60,7 +66,9 @@ export class NotificationErrorBoundary extends Component<
             <AlertTriangle size={16} />
           </div>
           <p className="text-xs font-semibold text-slate-800">{title}</p>
-          <p className="mt-1 max-w-[220px] text-xs text-slate-500 line-clamp-2">{message}</p>
+          <p className="mt-1 max-w-[220px] text-xs text-slate-500 line-clamp-2">
+            {message}
+          </p>
           <Button
             size="sm"
             variant="outline"
@@ -68,7 +76,7 @@ export class NotificationErrorBoundary extends Component<
             onClick={this.handleRetry}
           >
             <RotateCcw size={12} className="mr-1" />
-            Retry
+            {this.props.retryLabel}
           </Button>
         </div>
       );
@@ -80,18 +88,33 @@ export class NotificationErrorBoundary extends Component<
           <AlertTriangle size={20} />
         </div>
         <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-        <p className="mx-auto mt-1 max-w-md text-xs text-slate-600">{message}</p>
+        <p className="mx-auto mt-1 max-w-md text-xs text-slate-600">
+          {message}
+        </p>
         <div className="mt-4 flex justify-center">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={this.handleRetry}
-          >
+          <Button size="sm" variant="outline" onClick={this.handleRetry}>
             <RotateCcw size={14} className="mr-1.5" />
-            Try again
+            {this.props.retryLabel}
           </Button>
         </div>
       </div>
     );
   }
+}
+
+/** Keep fallback copy reactive while the class boundary preserves its error state. */
+export function NotificationErrorBoundary(
+  props: NotificationErrorBoundaryProps,
+) {
+  const { t } = useTranslation();
+  return (
+    <NotificationErrorBoundaryInner
+      {...props}
+      fallbackTitle={
+        props.fallbackTitle ?? t("notifications:serviceUnavailable")
+      }
+      fallbackMessage={props.fallbackMessage ?? t("notifications:serviceHelp")}
+      retryLabel={props.retryLabel ?? t("notifications:retry")}
+    />
+  );
 }

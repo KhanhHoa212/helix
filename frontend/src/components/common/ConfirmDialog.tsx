@@ -1,18 +1,19 @@
 import React from "react";
 import { Button, Modal } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
 
 export default function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = "Confirm",
+  confirmLabel,
   tone = "danger",
   busy = false,
   error,
   onCancel,
   onConfirm,
-  cancelLabel = "Cancel",
-  helpText = "Please review the consequence before continuing.",
+  cancelLabel,
+  helpText,
 }: {
   open: boolean;
   title: string;
@@ -26,6 +27,7 @@ export default function ConfirmDialog({
   cancelLabel?: string;
   helpText?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <Modal
       open={open}
@@ -35,15 +37,19 @@ export default function ConfirmDialog({
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={onCancel}>
-            {cancelLabel}
+            {cancelLabel ?? t("actions.cancel")}
           </Button>
           <Button variant={tone} disabled={busy} onClick={onConfirm}>
-            {busy ? "Working…" : confirmLabel}
+            {busy
+              ? t("actions.working")
+              : (confirmLabel ?? t("actions.confirm"))}
           </Button>
         </>
       }
     >
-      {helpText && <p>{helpText}</p>}
+      {(helpText ?? t("confirmation.help")) && (
+        <p>{helpText ?? t("confirmation.help")}</p>
+      )}
       {error && (
         <p
           role="alert"

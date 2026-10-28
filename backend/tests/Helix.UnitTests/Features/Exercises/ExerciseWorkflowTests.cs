@@ -735,8 +735,7 @@ public class ExerciseWorkflowTests
         f.Exercise.ApprovedAt = approved ? f.Version : null;
         if (approved) f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with { Questions = [f.Question with { AcceptedAnswers = [] }] });
         var notifications = new List<Notification>();
-        f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(notifications).Object);
-        await Assert.ThrowsAsync<ConflictException>(() => new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>(), f.Storage.Object)
+        await Assert.ThrowsAsync<ConflictException>(() => f.ChangeStatus()
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None));
         Assert.Equal(AssignmentStatus.Draft, f.Assignment.Status);
         Assert.Empty(notifications);
@@ -751,7 +750,7 @@ public class ExerciseWorkflowTests
         f.Assignment.SkillArea = new() { Name = "Reading" };
         var notifications = new List<Notification>();
         f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(notifications).Object);
-        await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>(), f.Storage.Object)
+        await f.ChangeStatus()
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
         Assert.Equal(AssignmentStatus.Published, f.Assignment.Status);
         Assert.Equal(2, Assert.Single(notifications).UserId);
@@ -768,7 +767,7 @@ public class ExerciseWorkflowTests
         mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
             .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
 
-        await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object, Mock.Of<INotificationRealtimeService>(), f.Storage.Object)
+        await f.ChangeStatus(mediator.Object)
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
 
         Assert.Equal("approved", f.Exercise.Status);
@@ -791,7 +790,7 @@ public class ExerciseWorkflowTests
             .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
 
         await Assert.ThrowsAsync<ValidationException>(() =>
-            new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object, Mock.Of<INotificationRealtimeService>(), f.Storage.Object)
+            f.ChangeStatus(mediator.Object)
                 .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None));
 
         Assert.Equal(AssignmentStatus.Draft, f.Assignment.Status);
@@ -845,28 +844,33 @@ public class ExerciseWorkflowTests
                 try { await operation(token); committed = true; }
                 finally { inTransaction = false; }
             });
+        long nextNotifId = 1;
         f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
         {
             Assert.True(inTransaction);
+            foreach (var n in notifications.Where(x => x.Id == 0))
+            {
+                n.Id = nextNotifId++;
+            }
             return 1;
         });
         var mediator = new Mock<IMediator>();
         mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
             .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
         var realtime = new Mock<INotificationRealtimeService>();
-        realtime.Setup(r => r.PushNotificationsAsync(It.IsAny<IEnumerable<long>>(),
+        realtime.Setup(r => r.PushNotificationAsync(It.IsAny<long>(),
                 It.IsAny<Helix.Application.Features.Notifications.DTOs.NotificationDto>(), It.IsAny<CancellationToken>()))
             .Callback(() => { Assert.True(committed); Assert.False(inTransaction); })
             .Returns(Task.CompletedTask);
 
-        var result = await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object, realtime.Object, f.Storage.Object)
+        var result = await f.ChangeStatus(mediator.Object, realtime.Object)
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
 
         Assert.Equal(AssignmentStatus.Published, result.Status);
         f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
         Assert.True(result.HasInteractiveExercise);
-        realtime.Verify(r => r.PushNotificationsAsync(It.IsAny<IEnumerable<long>>(),
-            It.IsAny<Helix.Application.Features.Notifications.DTOs.NotificationDto>(), It.IsAny<CancellationToken>()), Times.Once);
+        realtime.Verify(r => r.PushNotificationAsync(It.IsAny<long>(),
+            It.Is<Helix.Application.Features.Notifications.DTOs.NotificationDto>(dto => dto.Id > 0), It.IsAny<CancellationToken>()), Times.AtLeastOnce);
     }
 
     [Theory]
@@ -897,8 +901,7 @@ public class ExerciseWorkflowTests
             .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
         var realtime = new Mock<INotificationRealtimeService>();
 
-        var error = await Record.ExceptionAsync(() => new ChangeAssignmentStatusCommandHandler(
-            f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object, realtime.Object, f.Storage.Object)
+        var error = await Record.ExceptionAsync(() => f.ChangeStatus(mediator.Object, realtime.Object)
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None));
 
         Assert.NotNull(error);
@@ -922,8 +925,7 @@ public class ExerciseWorkflowTests
         f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(new List<Notification>()).Object);
         var mediator = new Mock<IMediator>();
 
-        var result = await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object,
-            mediator.Object, Mock.Of<INotificationRealtimeService>(), f.Storage.Object)
+        var result = await f.ChangeStatus(mediator.Object)
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
 
         Assert.Equal(AssignmentStatus.Published, result.Status);
@@ -949,8 +951,7 @@ public class ExerciseWorkflowTests
         mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
             .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
 
-        var result = await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object,
-            mediator.Object, Mock.Of<INotificationRealtimeService>(), f.Storage.Object)
+        var result = await f.ChangeStatus(mediator.Object)
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
 
         Assert.Equal(AssignmentStatus.Published, result.Status);
@@ -1009,5 +1010,10 @@ public class ExerciseWorkflowTests
         public SaveExerciseCommandHandler Save() => new(Context.Object, User.Object, Storage.Object, Pdf.Object);
         public SaveExerciseResponseCommandHandler Response() => new(Context.Object, User.Object, Clock.Object);
         public CreateSubmissionCommandHandler Submit() => new(Context.Object, User.Object, Clock.Object, Storage.Object, Mock.Of<IAppNotificationPublisher>());
+        public ChangeAssignmentStatusCommandHandler ChangeStatus(IMediator? mediator = null, INotificationRealtimeService? realtime = null) =>
+            new(Context.Object, User.Object, Clock.Object, mediator ?? Mock.Of<IMediator>(),
+                new Helix.Application.Common.Notifications.AppNotificationPublisher(
+                    Context.Object, Clock.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<Helix.Application.Common.Notifications.AppNotificationPublisher>.Instance, realtime),
+                Storage.Object);
     }
 }

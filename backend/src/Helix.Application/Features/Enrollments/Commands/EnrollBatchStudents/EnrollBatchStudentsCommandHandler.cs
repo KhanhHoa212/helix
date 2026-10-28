@@ -18,21 +18,20 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IAuditScope _auditScope;
-
-    private readonly INotificationRealtimeService? _realtimeService;
+    private readonly IAppNotificationPublisher _publisher;
 
     public EnrollBatchStudentsCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
         IAuditScope auditScope,
-        INotificationRealtimeService? realtimeService = null)
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _auditScope = auditScope;
-        _realtimeService = realtimeService;
+        _publisher = publisher;
     }
 
     public async Task<BatchEnrollmentResultDto> Handle(EnrollBatchStudentsCommand request, CancellationToken cancellationToken)
@@ -40,16 +39,21 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         if (actor.Role is not (UserRole.Coordinator or UserRole.Admin))
             throw new ForbiddenAccessException("Only academic administrators may enroll students.");
-        EnrollmentOutcome? result = null;
+        BatchEnrollmentResultDto? result = null;
         await _context.ExecuteClassEnrollmentAsync(actor.Id, request.ClassId, request.ClassId,
             async token => result = await EnrollLockedAsync(request, token), cancellationToken);
         if (result is null) throw new InvalidOperationException("The enrollment transaction did not execute.");
-        if (_realtimeService is not null && result.Recipients.Count > 0)
-            await _realtimeService.PushNotificationsAsync(result.Recipients, result.Notification, cancellationToken);
-        return result.Result;
+
+        // Realtime delivery must not announce enrollments before the transaction commits.
+        if (result.EnrolledCount > 0)
+        {
+            await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
+        }
+
+        return result;
     }
 
-    private async Task<EnrollmentOutcome> EnrollLockedAsync(EnrollBatchStudentsCommand request, CancellationToken cancellationToken)
+    private async Task<BatchEnrollmentResultDto> EnrollLockedAsync(EnrollBatchStudentsCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         if (actor.Role != UserRole.Coordinator && actor.Role != UserRole.Admin)
@@ -120,47 +124,33 @@ public class EnrollBatchStudentsCommandHandler : IRequestHandler<EnrollBatchStud
                 EnrolledAt = now
             });
 
-            _context.Notifications.Add(new Notification
-            {
-                UserId = studentId,
-                Type = NotificationType.Enrollment,
-                Title = $"Enrolled in {targetClass.Name}",
-                Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
-                LinkUrl = "/student/courses",
-                CreatedAt = now,
-                IsRead = false
-            });
-
             newlyEnrolledCount++;
+        }
+
+        if (studentsToEnroll.Count > 0)
+        {
+            _publisher.EnqueueMany(
+                studentsToEnroll,
+                NotificationType.Enrollment,
+                $"Enrolled in {targetClass.Name}",
+                $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
+                "/student/courses");
         }
 
         _auditScope.Enrich(targetClass.Id.ToString(), $"Enrolled {newlyEnrolledCount} students from batch #{batch.Id} into class #{targetClass.Id} ({targetClass.Name}). Already enrolled: {alreadyEnrolledCount}.");
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        var notificationDto = new NotificationDto
-        {
-            Type = NotificationType.Enrollment,
-            Title = $"Enrolled in {targetClass.Name}",
-            Content = $"You have been enrolled in class {targetClass.Name} ({targetClass.Course.Name}).",
-            LinkUrl = "/student/courses",
-            CreatedAt = now,
-            IsRead = false
-        };
 
         var totalActiveInClass = currentActiveCount + newlyEnrolledCount;
 
-        return new EnrollmentOutcome(new BatchEnrollmentResultDto(
+        return new BatchEnrollmentResultDto(
             batch.Id,
             targetClass.Id,
             targetClass.Name,
             newlyEnrolledCount,
             alreadyEnrolledCount,
             totalActiveInClass,
-            targetClass.Capacity
-        ), studentsToEnroll, notificationDto);
+            targetClass.Capacity);
     }
-
-    private sealed record EnrollmentOutcome(BatchEnrollmentResultDto Result, List<long> Recipients,
-        NotificationDto Notification);
 }

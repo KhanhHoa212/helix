@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, UserPlus } from "lucide-react";
+import { Info, Search, UserPlus } from "lucide-react";
 import {
   Badge,
   Button,
@@ -87,60 +87,65 @@ export default function ClassStudentsTab({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* ─── Capacity & Occupancy Banner ─── */}
-      <div className="rounded-xl border border-line bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h3 className="text-base font-bold text-ink">Class roster</h3>
-            <p className="text-sm text-ink-muted">
-              {classDetail.activeEnrollmentsCount} student
-              {classDetail.activeEnrollmentsCount === 1 ? "" : "s"} enrolled out
-              of {classDetail.capacity} capacity (
-              {classDetail.capacity - classDetail.activeEnrollmentsCount} seats
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 py-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold text-ink">Class roster</span>
+            <span className="text-xs text-ink-muted">·</span>
+            <span className="text-xs font-semibold text-ink-dark">
+              {classDetail.activeEnrollmentsCount}/{classDetail.capacity}{" "}
+              students
+            </span>
+            <span className="text-xs text-ink-muted">
+              ({classDetail.capacity - classDetail.activeEnrollmentsCount} seats
               remaining)
-            </p>
+            </span>
           </div>
-          {!closed && (
-            <Link
-              to={`/coordinator/import-reviews?classId=${classDetail.id}`}
-              className={buttonClassName({ variant: "secondary", size: "sm" })}
-            >
-              <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              Enroll from import batch
-            </Link>
-          )}
+
+          <div className="flex items-center gap-2 min-w-[120px] sm:w-36">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  occupancyPercent >= 100
+                    ? "bg-destructive"
+                    : occupancyPercent >= 80
+                      ? "bg-amber-500"
+                      : "bg-brand-700"
+                }`}
+                style={{ width: `${occupancyPercent}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-semibold text-ink-muted shrink-0">
+              {occupancyPercent}%
+            </span>
+          </div>
         </div>
 
-        {/* Progress bar */}
-        <div className="mt-4">
-          <div className="mb-1 flex justify-between text-xs font-semibold text-ink-muted">
-            <span>Occupancy</span>
-            <span>{occupancyPercent}%</span>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${
-                occupancyPercent >= 100
-                  ? "bg-destructive"
-                  : occupancyPercent >= 80
-                    ? "bg-amber-500"
-                    : "bg-brand-700"
-              }`}
-              style={{ width: `${occupancyPercent}%` }}
-            />
-          </div>
-        </div>
+        {!closed && (
+          <Link
+            to={`/coordinator/import-reviews?classId=${classDetail.id}`}
+            className={buttonClassName({ variant: "secondary", size: "sm" })}
+          >
+            <UserPlus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            Enroll from import batch
+          </Link>
+        )}
       </div>
 
       {/* ─── Filter Tabs & Search Bar ─── */}
       {classTransferBlock && (
-        <p
+        <div
           role="status"
-          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-900"
         >
-          {classTransferBlock}
-        </p>
+          <Info
+            className="h-4 w-4 shrink-0 text-amber-600"
+            aria-hidden="true"
+          />
+          <span>{classTransferBlock}</span>
+        </div>
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

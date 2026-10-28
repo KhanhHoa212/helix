@@ -1,6 +1,8 @@
+import InspectorDescription from "@/features/coordinator/components/InspectorDescription";
 import {
   Archive,
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
   Copy,
   Pencil,
@@ -19,6 +21,7 @@ import { useApiResource } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import { StatusBadge } from "@/components/ui";
+import { ProgramStatusBadge } from "@/features/coordinator/components/ProgramStatusBadge";
 import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriodHint";
 import { useWorkspaceSection } from "@/features/coordinator/hooks/useWorkspaceSection";
 import type { ProgramDetail } from "@/features/coordinator/types";
@@ -34,37 +37,6 @@ export interface ProgramInspectorProps {
   onDelete: (program: ProgramDetail) => void;
   onAddCourse: (program: ProgramDetail) => void;
   className?: string;
-}
-
-function InspectorStatusPill({ status }: { status: string }) {
-  let color = "bg-slate-100 text-slate-700 border-slate-200/80";
-  let dot = "bg-slate-400";
-
-  if (status === "Active") {
-    color = "bg-emerald-50 text-emerald-800 border-emerald-200";
-    dot = "bg-emerald-500";
-  } else if (status === "Completed") {
-    color = "bg-purple-50 text-purple-800 border-purple-200";
-    dot = "bg-purple-500";
-  } else if (status === "Draft") {
-    color = "bg-slate-100 text-slate-700 border-slate-200";
-    dot = "bg-slate-400";
-  } else if (status === "Archived") {
-    color = "bg-rose-50 text-rose-800 border-rose-200";
-    dot = "bg-rose-500";
-  }
-
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold leading-normal",
-        color,
-      )}
-    >
-      <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", dot)} />
-      {status}
-    </span>
-  );
 }
 
 function InspectorSkeleton({ onClose }: { onClose: () => void }) {
@@ -225,13 +197,14 @@ export default function ProgramInspector({
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <InspectorStatusPill status={program.status} />
+            <ProgramStatusBadge status={program.status} />
             <AcademicPeriodHint
               progress={program.timeProgress}
               status={program.status}
             />
-            <span className="text-[12px] font-semibold text-slate-500">
-              📅 {period}
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
+              <CalendarClock size={13} className="text-slate-400 shrink-0" />
+              {period}
             </span>
           </div>
           <button
@@ -250,9 +223,10 @@ export default function ProgramInspector({
         </h2>
 
         {program.description ? (
-          <p className="text-[12.5px] leading-relaxed text-slate-500">
-            {program.description}
-          </p>
+          <InspectorDescription
+            key={program.id + program.description}
+            text={program.description}
+          />
         ) : null}
 
         <div className="mt-1 flex items-center gap-2">
@@ -372,25 +346,73 @@ export default function ProgramInspector({
             </span>
           )}
         </div>
+
+        {/* ── Context-Aware Next Actions ── */}
+        {(program.coursesCount ?? program.courses.length) === 0 ? (
+          program.status !== "Archived" &&
+          program.status !== "Completed" && (
+            <button
+              type="button"
+              onClick={() => onAddCourse(program)}
+              className="mt-1 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-brand-300 bg-brand-50/60 text-xs font-bold text-brand-800 transition-all hover:bg-brand-100 hover:border-brand-400"
+            >
+              <Plus size={14} />
+              <span>Add first course to program</span>
+            </button>
+          )
+        ) : program.classesCount > 0 ? (
+          <div className="flex flex-col gap-2 pt-1">
+            <AcademicEntityLink
+              to={`${coordinatorRoutes.classes}?programId=${program.id}`}
+              className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
+            >
+              <span>
+                View all {program.classesCount}{" "}
+                {program.classesCount === 1 ? "class" : "classes"}
+              </span>
+              <ArrowRight
+                size={14}
+                className="text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-950"
+                aria-hidden="true"
+              />
+            </AcademicEntityLink>
+
+            <AcademicEntityLink
+              to={`${coordinatorRoutes.sessions}?programId=${program.id}&programName=${encodeURIComponent(program.name)}&returnTo=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
+              className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
+            >
+              <span>Open timetable schedule</span>
+              <ArrowRight
+                size={14}
+                className="text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-950"
+                aria-hidden="true"
+              />
+            </AcademicEntityLink>
+          </div>
+        ) : setupRelevant ? (
+          <p className="text-xs text-slate-600">
+            Open a course below to create the first class.
+          </p>
+        ) : null}
       </div>
 
       {/* ── 3. Courses in Program (Divided Rows - NO Box-in-Box) ───────────── */}
       <div id="courses" className="flex scroll-mt-24 flex-col gap-2">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-            Courses in Program ({program.coursesCount ?? program.courses.length}
-            )
+            Courses in Program
           </span>
-          {program.status !== "Archived" && program.status !== "Completed" && (
-            <button
-              type="button"
-              onClick={() => onAddCourse(program)}
-              className="inline-flex items-center gap-1 text-[11.5px] font-bold text-brand-700 hover:text-brand-900 hover:underline"
-            >
-              <Plus size={12} />
-              <span>Add course</span>
-            </button>
-          )}
+          {program.status !== "Archived" &&
+            program.status !== "Completed" && (
+              <button
+                type="button"
+                onClick={() => onAddCourse(program)}
+                className="inline-flex items-center gap-1 text-[11.5px] font-bold text-brand-700 hover:text-brand-900 hover:underline"
+              >
+                <Plus size={12} />
+                <span>Add course</span>
+              </button>
+            )}
         </div>
 
         <div className="divide-y divide-slate-100 border-t border-slate-100">
@@ -470,45 +492,22 @@ export default function ProgramInspector({
           courses →
         </AcademicEntityLink>
       )}
-      <div className="flex flex-col gap-2.5 pt-2 border-t border-slate-100">
-        <AcademicEntityLink
-          to={`${coordinatorRoutes.classes}?programId=${program.id}`}
-          className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-sm transition-all hover:bg-slate-50 hover:border-slate-300"
-        >
-          <span>
-            View all {program.classesCount}{" "}
-            {program.classesCount === 1 ? "class" : "classes"}
-          </span>
-          <ArrowRight
-            size={14}
-            className="text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-950"
-            aria-hidden="true"
-          />
-        </AcademicEntityLink>
 
-        <div className="flex items-center justify-between px-1 text-xs text-slate-500">
-          <span>Timetable schedule</span>
-          <AcademicEntityLink
-            to={`${coordinatorRoutes.sessions}?programId=${program.id}&programName=${encodeURIComponent(program.name)}&returnTo=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
-            className="font-bold text-brand-700 hover:text-brand-900 hover:underline"
-          >
-            Open timetable →
-          </AcademicEntityLink>
-        </div>
-      </div>
-      <details className="border-t border-slate-100 pt-3 text-xs">
-        <summary className="cursor-pointer font-semibold text-slate-500">
+      <div className="border-t border-slate-100 pt-3 text-xs">
+        <h4 className="font-semibold text-slate-500 mb-2.5">
           Program information
-        </summary>
-        <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
-          <dt className="text-slate-500">Coordinator</dt>
-          <dd className="break-words">
+        </h4>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-slate-600">
+          <dt className="text-slate-400 font-medium">Coordinator</dt>
+          <dd className="break-words font-semibold text-slate-700">
             {program.coordinatorName || "Not assigned"}
           </dd>
-          <dt className="text-slate-500">School reference</dt>
-          <dd className="break-words">{program.hopeSchoolLink || "Not set"}</dd>
+          <dt className="text-slate-400 font-medium">School reference</dt>
+          <dd className="break-words text-slate-700">
+            {program.hopeSchoolLink || "Not set"}
+          </dd>
         </dl>
-      </details>
+      </div>
     </aside>
   );
 }

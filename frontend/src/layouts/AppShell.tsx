@@ -27,6 +27,7 @@ import {
   ClipboardList,
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
+import FullscreenToggle from "@/components/common/FullscreenToggle";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
@@ -949,6 +950,9 @@ export default function AppShell({
                 )}
               </div>
             )}
+
+            {/* Fullscreen Toggle */}
+            <FullscreenToggle />
 
             {/* Notifications */}
             <NotificationErrorBoundary

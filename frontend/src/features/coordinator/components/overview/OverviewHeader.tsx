@@ -1,3 +1,5 @@
+import { vietnamHour } from "@/shared/utils/vietnamTime";
+import { useTranslation } from "@/shared/i18n";
 import { RefreshCw, CheckCircle2, AlertTriangle, Plus } from "lucide-react";
 import { Button } from "@/components/ui";
 
@@ -24,11 +26,16 @@ export function OverviewHeader({
   onRefresh: () => void;
   onCreateProgram?: () => void;
 }) {
+  const { t } = useTranslation();
   const firstName = userName ? userName.trim().split(" ").pop() : "";
 
-  const hour = new Date().getHours();
+  const hour = vietnamHour();
   const greeting =
-    hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+    hour < 12
+      ? t("overview:greeting.morning")
+      : hour < 18
+        ? t("overview:greeting.afternoon")
+        : t("overview:greeting.evening");
 
   const hasIssues = attentionCount > 0;
 
@@ -45,7 +52,7 @@ export function OverviewHeader({
         <div className="min-w-0">
           {/* Eyebrow label */}
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/80">
-            Academic Coordinator · Dashboard
+            {t("overview:eyebrow")}
           </p>
 
           {/* Headline greeting */}
@@ -79,11 +86,11 @@ export function OverviewHeader({
               <span className="font-medium">
                 {!statusKnown
                   ? statusLoading
-                    ? "Checking overview…"
-                    : "Overview status unavailable"
+                    ? t("overview:checking")
+                    : t("overview:unavailable")
                   : sessionsToday > 0
-                    ? `${sessionsToday} ${sessionsToday === 1 ? "session" : "sessions"} today`
-                    : "No sessions scheduled today"}
+                    ? t("overview:sessionsToday", { count: sessionsToday })
+                    : t("overview:noToday")}
               </span>
             </span>
 
@@ -99,23 +106,21 @@ export function OverviewHeader({
             {!statusKnown ? null : hasIssues ? (
               <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700">
                 <AlertTriangle size={14} className="text-amber-500 shrink-0" />
-                {attentionCount}{" "}
-                {attentionCount === 1 ? "class needs" : "classes need"} setup
-                attention
+                {t("overview:needAttention", { count: attentionCount })}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
                 <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
                 {operationalClassesCount === 0
-                  ? "No operational classes to check"
-                  : "No class setup gaps detected"}
+                  ? t("overview:noOperational")
+                  : t("overview:noGaps")}
               </span>
             )}
           </div>
         </div>
 
         {/* Right: CTA cluster */}
-        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-center">
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
           <Button
             variant="secondary"
             size="sm"
@@ -126,7 +131,7 @@ export function OverviewHeader({
               refreshing ? "opacity-60" : ""
             }`}
           >
-            {refreshing ? "Refreshing…" : "Refresh"}
+            {refreshing ? t("overview:refreshing") : t("overview:refresh")}
           </Button>
 
           {onCreateProgram && (
@@ -137,7 +142,7 @@ export function OverviewHeader({
               onClick={onCreateProgram}
               className="rounded-xl shadow-sm transition-all hover:shadow-md hover:-translate-y-px active:translate-y-0 active:shadow-xs"
             >
-              <span>New Program</span>
+              <span>{t("overview:newProgram")}</span>
             </Button>
           )}
         </div>

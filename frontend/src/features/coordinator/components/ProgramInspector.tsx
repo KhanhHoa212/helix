@@ -1,3 +1,6 @@
+import { formatNumber } from "@/shared/i18n/formatting";
+import { academicLevel } from "@/features/coordinator/utils/academicMessage";
+import { useTranslation } from "@/shared/i18n";
 import InspectorDescription from "@/features/coordinator/components/InspectorDescription";
 import {
   Archive,
@@ -40,6 +43,7 @@ export interface ProgramInspectorProps {
 }
 
 function InspectorSkeleton({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   return (
     <div
       className="animate-pulse flex flex-col gap-5 p-6"
@@ -50,7 +54,7 @@ function InspectorSkeleton({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close inspector panel"
+          aria-label={t("academic:actions.closeInspector")}
           className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
         >
           <X size={16} />
@@ -82,6 +86,7 @@ export default function ProgramInspector({
   onAddCourse,
   className,
 }: ProgramInspectorProps) {
+  const { t } = useTranslation();
   const location = useLocation();
   const resource = useApiResource(
     (signal) => programsApi.get(programId, { signal }),
@@ -119,13 +124,13 @@ export default function ProgramInspector({
             type="button"
             onClick={onClose}
             className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            aria-label="Close inspector panel"
+            aria-label={t("academic:actions.closeInspector")}
           >
             <X size={16} />
           </button>
         </div>
         <ErrorState
-          error={resource.error ?? { message: "Program not found." }}
+          error={resource.error ?? { message: t("academic:programs.notFound") }}
           onRetry={resource.reload}
         />
       </aside>
@@ -134,13 +139,13 @@ export default function ProgramInspector({
 
   const program = resource.data;
 
-  let period = "Period not set";
+  let period = t("academic:period.notSet");
   if (program.startDate && program.endDate) {
     period = `${formatDate(program.startDate)} – ${formatDate(program.endDate)}`;
   } else if (program.startDate) {
-    period = `From ${formatDate(program.startDate)}`;
+    period = t("academic:period.from", { date: formatDate(program.startDate) });
   } else if (program.endDate) {
-    period = `Until ${formatDate(program.endDate)}`;
+    period = t("academic:period.until", { date: formatDate(program.endDate) });
   }
 
   const totalGaps =
@@ -151,14 +156,14 @@ export default function ProgramInspector({
 
   const actionMenuItems = [
     {
-      label: "Duplicate program",
+      label: t("academic:programs.duplicate"),
       icon: Copy,
       onSelect: () => onDuplicate(program),
     },
     ...(program.status !== "Archived"
       ? [
           {
-            label: "Archive program",
+            label: t("academic:programs.archive"),
             icon: Archive,
             tone: "danger" as const,
             divider: true,
@@ -167,7 +172,7 @@ export default function ProgramInspector({
         ]
       : [
           {
-            label: "Restore as Draft",
+            label: t("academic:programs.restore"),
             icon: RotateCcw,
             divider: true,
             onSelect: () => onRestore(program),
@@ -176,7 +181,7 @@ export default function ProgramInspector({
     ...((program.coursesCount ?? program.courses.length) === 0
       ? [
           {
-            label: "Delete permanently",
+            label: t("academic:actions.delete"),
             icon: Trash2,
             tone: "danger" as const,
             onSelect: () => onDelete(program),
@@ -211,8 +216,8 @@ export default function ProgramInspector({
             type="button"
             onClick={onClose}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-            title="Close inspector panel"
-            aria-label="Close inspector panel"
+            title={t("academic:actions.closeInspector")}
+            aria-label={t("academic:actions.closeInspector")}
           >
             <X size={16} />
           </button>
@@ -237,11 +242,11 @@ export default function ProgramInspector({
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-brand-950 shadow-sm transition-all hover:bg-slate-50 hover:border-slate-300"
             >
               <Pencil size={12} className="text-slate-500" />
-              <span>Edit program</span>
+              <span>{t("academic:programs.edit")}</span>
             </button>
           )}
           <ActionMenu
-            label={`Actions for ${program.name}`}
+            label={t("academic:actions.actionsFor", { name: program.name })}
             items={actionMenuItems}
             size="sm"
             triggerClassName="h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800 hover:border-slate-300 shadow-sm"
@@ -257,26 +262,26 @@ export default function ProgramInspector({
               {program.coursesCount ?? program.courses.length}
             </div>
             <div className="text-[11px] font-medium text-slate-500 mt-0.5">
-              Courses
+              {t("academic:courses.title")}
             </div>
           </div>
           <div className="px-3">
             <div className="text-[15px] font-black text-brand-950 tabular-nums">
-              {program.classesCount}
+              {formatNumber(program.classesCount)}
             </div>
             <div className="text-[11px] font-medium text-slate-500 mt-0.5">
-              Classes
+              {t("academic:fields.classes")}
             </div>
           </div>
           <div className="pl-3">
             <div className="text-[15px] font-black text-brand-950 tabular-nums">
-              {program.activeEnrollmentsCount}{" "}
+              {formatNumber(program.activeEnrollmentsCount)}{" "}
               <span className="text-[11px] font-normal text-slate-400">
-                / {program.totalCapacity}
+                / {formatNumber(program.totalCapacity)}
               </span>
             </div>
             <div className="text-[11px] font-medium text-slate-500 mt-0.5">
-              Enrolled / class capacity
+              {t("academic:fields.enrolledCapacity")}
             </div>
           </div>
         </div>
@@ -284,12 +289,14 @@ export default function ProgramInspector({
         {/* Setup readiness status line */}
         <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
           {!setupRelevant ? (
-            <span className="text-slate-500">Delivery closed</span>
+            <span className="text-slate-500">
+              {t("academic:readiness.closed")}
+            </span>
           ) : program.classesCount === 0 ? (
             <span className="text-slate-400 italic text-[11.5px]">
               {program.status === "Draft"
-                ? "Planning classes"
-                : "No classes created yet"}
+                ? t("academic:readiness.planning")
+                : t("academic:readiness.noClassesCreated")}
             </span>
           ) : totalGaps > 0 ? (
             <>
@@ -300,13 +307,23 @@ export default function ProgramInspector({
                 )}
               >
                 <span>
-                  {preparing && "Preparation: "}
+                  {preparing && t("academic:readiness.preparationPrefix")}
                   {program.classesMissingMentorCount > 0 &&
                   program.classesMissingScheduleCount > 0
-                    ? `${program.classesMissingMentorCount} mentor gaps · ${program.classesMissingScheduleCount} schedule gaps`
+                    ? t("academic:readiness.mentor", {
+                        count: program.classesMissingMentorCount,
+                      }) +
+                      " · " +
+                      t("academic:readiness.schedule", {
+                        count: program.classesMissingScheduleCount,
+                      })
                     : program.classesMissingMentorCount > 0
-                      ? `${program.classesMissingMentorCount} ${program.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
-                      : `${program.classesMissingScheduleCount} ${program.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`}
+                      ? t("academic:readiness.mentorReview", {
+                          count: program.classesMissingMentorCount,
+                        })
+                      : t("academic:readiness.scheduleReview", {
+                          count: program.classesMissingScheduleCount,
+                        })}
                 </span>
               </span>
               <div className="flex shrink-0 flex-col items-end gap-1 text-[11.5px] font-bold text-brand-700">
@@ -315,7 +332,7 @@ export default function ProgramInspector({
                     to={`${coordinatorRoutes.classes}?programId=${program.id}`}
                     className="whitespace-nowrap hover:underline"
                   >
-                    Review preparation →
+                    {t("academic:readiness.reviewPreparation")}
                   </AcademicEntityLink>
                 ) : (
                   <>
@@ -324,7 +341,7 @@ export default function ProgramInspector({
                         to={`${coordinatorRoutes.classes}?programId=${program.id}&setupIssue=Mentor`}
                         className="whitespace-nowrap hover:underline"
                       >
-                        Review mentors →
+                        {t("academic:readiness.reviewMentors")}
                       </AcademicEntityLink>
                     )}
                     {program.classesMissingScheduleCount > 0 && (
@@ -332,7 +349,7 @@ export default function ProgramInspector({
                         to={`${coordinatorRoutes.classes}?programId=${program.id}&setupIssue=Schedule`}
                         className="whitespace-nowrap hover:underline"
                       >
-                        Review schedules →
+                        {t("academic:readiness.reviewSchedules")}
                       </AcademicEntityLink>
                     )}
                   </>
@@ -342,7 +359,7 @@ export default function ProgramInspector({
           ) : (
             <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 text-[11.5px]">
               <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
-              <span>No mentor/schedule gaps</span>
+              <span>{t("academic:readiness.none")}</span>
             </span>
           )}
         </div>
@@ -357,7 +374,7 @@ export default function ProgramInspector({
               className="mt-1 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-brand-300 bg-brand-50/60 text-xs font-bold text-brand-800 transition-all hover:bg-brand-100 hover:border-brand-400"
             >
               <Plus size={14} />
-              <span>Add first course to program</span>
+              <span>{t("academic:programs.addFirstCourse")}</span>
             </button>
           )
         ) : program.classesCount > 0 ? (
@@ -367,8 +384,9 @@ export default function ProgramInspector({
               className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
             >
               <span>
-                View all {program.classesCount}{" "}
-                {program.classesCount === 1 ? "class" : "classes"}
+                {t("academic:fields.viewClasses", {
+                  count: program.classesCount,
+                })}
               </span>
               <ArrowRight
                 size={14}
@@ -381,7 +399,7 @@ export default function ProgramInspector({
               to={`${coordinatorRoutes.sessions}?programId=${program.id}&programName=${encodeURIComponent(program.name)}&returnTo=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
               className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
             >
-              <span>Open timetable schedule</span>
+              <span>{t("academic:programs.timetable")}</span>
               <ArrowRight
                 size={14}
                 className="text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-950"
@@ -391,7 +409,7 @@ export default function ProgramInspector({
           </div>
         ) : setupRelevant ? (
           <p className="text-xs text-slate-600">
-            Open a course below to create the first class.
+            {t("academic:programs.createClassHelp")}
           </p>
         ) : null}
       </div>
@@ -400,25 +418,24 @@ export default function ProgramInspector({
       <div id="courses" className="flex scroll-mt-24 flex-col gap-2">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-            Courses in Program
+            {t("academic:programs.coursesIn")}
           </span>
-          {program.status !== "Archived" &&
-            program.status !== "Completed" && (
-              <button
-                type="button"
-                onClick={() => onAddCourse(program)}
-                className="inline-flex items-center gap-1 text-[11.5px] font-bold text-brand-700 hover:text-brand-900 hover:underline"
-              >
-                <Plus size={12} />
-                <span>Add course</span>
-              </button>
-            )}
+          {program.status !== "Archived" && program.status !== "Completed" && (
+            <button
+              type="button"
+              onClick={() => onAddCourse(program)}
+              className="inline-flex items-center gap-1 text-[11.5px] font-bold text-brand-700 hover:text-brand-900 hover:underline"
+            >
+              <Plus size={12} />
+              <span>{t("academic:programs.addCourse")}</span>
+            </button>
+          )}
         </div>
 
         <div className="divide-y divide-slate-100 border-t border-slate-100">
           {(program.coursesCount ?? program.courses.length) === 0 ? (
             <div className="py-4 text-center text-xs text-slate-400">
-              No courses created in this program yet.
+              {t("academic:programs.noCourses")}
             </div>
           ) : (
             visibleCourses.map((course) => {
@@ -440,11 +457,12 @@ export default function ProgramInspector({
                       <StatusBadge status="Archived" variant="dot" />
                     )}
                     <div className="mt-0.5 text-[11.5px] text-slate-500 flex flex-wrap items-center gap-1.5">
-                      <span>{course.level}</span>
+                      <span>{academicLevel(course.level)}</span>
                       <span className="text-slate-300">·</span>
                       <span>
-                        {course.classesCount}{" "}
-                        {course.classesCount === 1 ? "class" : "classes"}
+                        {t("academic:fields.classCount", {
+                          count: course.classesCount,
+                        })}
                       </span>
                       {setupRelevant &&
                         course.status === "Active" &&
@@ -459,10 +477,20 @@ export default function ProgramInspector({
                             >
                               {course.classesMissingMentorCount > 0 &&
                               course.classesMissingScheduleCount > 0
-                                ? `${course.classesMissingMentorCount} mentor gaps · ${course.classesMissingScheduleCount} schedule gaps`
+                                ? t("academic:readiness.mentor", {
+                                    count: course.classesMissingMentorCount,
+                                  }) +
+                                  " · " +
+                                  t("academic:readiness.schedule", {
+                                    count: course.classesMissingScheduleCount,
+                                  })
                                 : course.classesMissingMentorCount > 0
-                                  ? `${course.classesMissingMentorCount} ${course.classesMissingMentorCount === 1 ? "class needs mentor review" : "classes need mentor review"}`
-                                  : `${course.classesMissingScheduleCount} ${course.classesMissingScheduleCount === 1 ? "class needs schedule" : "classes need schedule"}`}
+                                  ? t("academic:readiness.mentorReview", {
+                                      count: course.classesMissingMentorCount,
+                                    })
+                                  : t("academic:readiness.scheduleReview", {
+                                      count: course.classesMissingScheduleCount,
+                                    })}
                             </span>
                           </>
                         )}
@@ -487,24 +515,29 @@ export default function ProgramInspector({
           to={`${coordinatorRoutes.courses}?programId=${program.id}`}
           className="text-xs font-semibold text-brand-700 hover:underline"
         >
-          Showing {visibleCourses.length} of{" "}
-          {program.coursesCount ?? program.courses.length} courses · View all
-          courses →
+          {t("academic:programs.showingCourses", {
+            shown: visibleCourses.length,
+            total: program.coursesCount ?? program.courses.length,
+          })}
         </AcademicEntityLink>
       )}
 
       <div className="border-t border-slate-100 pt-3 text-xs">
         <h4 className="font-semibold text-slate-500 mb-2.5">
-          Program information
+          {t("academic:programs.information")}
         </h4>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-slate-600">
-          <dt className="text-slate-400 font-medium">Coordinator</dt>
+          <dt className="text-slate-400 font-medium">
+            {t("academic:programs.coordinator")}
+          </dt>
           <dd className="break-words font-semibold text-slate-700">
-            {program.coordinatorName || "Not assigned"}
+            {program.coordinatorName || t("academic:fields.notAssigned")}
           </dd>
-          <dt className="text-slate-400 font-medium">School reference</dt>
+          <dt className="text-slate-400 font-medium">
+            {t("academic:programs.reference")}
+          </dt>
           <dd className="break-words text-slate-700">
-            {program.hopeSchoolLink || "Not set"}
+            {program.hopeSchoolLink || t("academic:fields.notSet")}
           </dd>
         </dl>
       </div>

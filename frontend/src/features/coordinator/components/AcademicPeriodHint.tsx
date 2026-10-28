@@ -1,11 +1,13 @@
+import { translate } from "@/shared/i18n/config";
+import { useTranslation } from "@/shared/i18n";
 import type { AcademicTimeProgress } from "@/features/coordinator/types";
 
-const labels: Record<AcademicTimeProgress, string> = {
-  NotScheduled: "Delivery dates required",
-  BeforeStart: "Before planned start",
-  WithinPeriod: "Within planned delivery period",
-  PeriodEnded: "Past planned end · review completion",
-};
+const getLabels = (): Record<AcademicTimeProgress, string> => ({
+  NotScheduled: translate("academic:period.NotScheduled"),
+  BeforeStart: translate("academic:period.BeforeStart"),
+  WithinPeriod: translate("academic:period.WithinPeriod"),
+  PeriodEnded: translate("academic:period.PeriodEnded"),
+});
 
 /** Secondary calendar context; never replaces the business status or server capabilities. */
 export default function AcademicPeriodHint({
@@ -15,14 +17,21 @@ export default function AcademicPeriodHint({
   progress?: AcademicTimeProgress;
   status: string;
 }) {
+  const { t } = useTranslation();
+  const labels = getLabels();
   if (!progress || status === "Archived" || status === "Completed") return null;
   return (
     <span
       className="text-xs font-normal text-ink-muted"
-      title="Calendar progress in Vietnam time. This does not activate or complete the program/class."
+      title={t("academic:period.context")}
     >
       {status === "Draft"
-        ? `Preparation · ${progress === "PeriodEnded" ? "planned dates have passed" : labels[progress]}`
+        ? t("academic:period.preparation", {
+            progress:
+              progress === "PeriodEnded"
+                ? t("academic:period.passed")
+                : labels[progress],
+          })
         : labels[progress]}
     </span>
   );

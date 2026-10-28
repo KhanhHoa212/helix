@@ -1,3 +1,8 @@
+import { formatDate } from "@/shared/utils/date";
+import { academicStatus } from "@/features/coordinator/utils/academicMessage";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import type { ApiError } from "@/shared/api/apiError";
+import { useTranslation } from "@/shared/i18n";
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronDown, Lock, UserCheck, Users } from "lucide-react";
@@ -98,6 +103,7 @@ function ClassEditorDialogContent({
   onClose,
   onSaved,
 }: ClassEditorDialogProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const isCourseFixed = Boolean(courseId || classItem);
   const deliveryStarted = Boolean(
@@ -132,7 +138,7 @@ function ClassEditorDialogContent({
         },
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
   const dateErrorId = useId();
   const dateHintId = useId();
   const courseErrorId = useId();
@@ -213,6 +219,22 @@ function ClassEditorDialogContent({
     endDate: form.endDate,
     deliveryStarted,
     existingTimetable,
+    messages: {
+      endLocked: t("academic:classes.endLocked"),
+      order: t("academic:period.order"),
+      parentDates: t("academic:classes.parentDates"),
+      both: t("academic:period.both"),
+      withinDates: (start, end) =>
+        t("academic:classes.withinDates", {
+          start: formatDate(start),
+          end: formatDate(end),
+        }),
+      replaceTimetable: t("academic:classes.replaceTimetable"),
+      missingBoth: t("academic:classes.missingBoth"),
+      missingStart: t("academic:classes.missingStart"),
+      missingEnd: t("academic:classes.missingEnd"),
+      startedHint: t("academic:classes.startedHint"),
+    },
     parentPeriod:
       selectedCourse.data && !selectedCourse.error
         ? { startDate: parentStart, endDate: parentEnd }
@@ -241,13 +263,13 @@ function ClassEditorDialogContent({
     (classItem as ClassRecord | ClassDetail)?.courseName ||
     effectiveCourseOptions.find((c) => String(c.id) === String(form.courseId))
       ?.name ||
-    (form.courseId ? `Course #${form.courseId}` : "Assigned course");
+    (form.courseId
+      ? t("academic:fields.courseNumber", { id: form.courseId })
+      : t("academic:fields.assignedCourse"));
 
   // Validations
   const nameError =
-    form.name.trim().length > 200
-      ? "Class name must not exceed 200 characters."
-      : undefined;
+    form.name.trim().length > 200 ? t("academic:classes.nameMax") : undefined;
 
   const capacityNum = Number(form.capacity);
   const capacityValid =
@@ -256,7 +278,7 @@ function ClassEditorDialogContent({
     capacityNum >= 1 &&
     capacityNum <= 200;
   const capacityError = !capacityValid
-    ? "Capacity must be an integer between 1 and 200."
+    ? t("academic:classes.capacityError")
     : undefined;
 
   const isFormValid =
@@ -301,7 +323,7 @@ function ClassEditorDialogContent({
       onSaved?.(saved);
       onClose();
     } catch (submitError) {
-      setError(normalizeApiError(submitError).message);
+      setError(normalizeApiError(submitError));
     } finally {
       setBusy(false);
     }
@@ -317,14 +339,16 @@ function ClassEditorDialogContent({
             <Users size={20} />
           </span>
           <span className="block text-[17px] font-extrabold tracking-tight text-brand-950">
-            {classItem ? "Edit class" : "Create class"}
+            {classItem
+              ? t("academic:classes.edit")
+              : t("academic:classes.create")}
           </span>
         </span>
       }
       description={
         classItem
-          ? "Update class details, student capacity, delivery dates, and status"
-          : "Configure class name, parent course, student capacity, and delivery period"
+          ? t("academic:classes.editIntro")
+          : t("academic:classes.createIntro")
       }
       footer={
         <div className="flex w-full items-center justify-end gap-2.5 pt-1">
@@ -334,14 +358,18 @@ function ClassEditorDialogContent({
             onClick={onClose}
             className="h-[38px] rounded-lg border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
           >
-            Cancel
+            {t("academic:actions.cancel")}
           </Button>
           <Button
             disabled={busy || !isFormValid}
             onClick={submit}
             className="h-[38px] rounded-lg border border-transparent bg-brand-900 px-5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
           >
-            {busy ? "Saving…" : classItem ? "Save changes" : "Create class"}
+            {busy
+              ? t("academic:actions.saving")
+              : classItem
+                ? t("academic:actions.saveChanges")
+                : t("academic:classes.create")}
           </Button>
         </div>
       }
@@ -351,7 +379,7 @@ function ClassEditorDialogContent({
           role="alert"
           className="mb-3.5 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-700"
         >
-          {error}
+          {getErrorMessage(error)}
         </p>
       )}
 
@@ -360,9 +388,9 @@ function ClassEditorDialogContent({
         className="m-0 min-w-0 [min-inline-size:0] flex flex-col gap-4 border-0 p-0"
       >
         {/* Row 1: Class name (Full width) */}
-        <Field label="Class name" required error={nameError}>
+        <Field label={t("academic:classes.name")} required error={nameError}>
           <input
-            placeholder="e.g. ENG101-Morning-A or IELTS Preparation Cohort 1"
+            placeholder={t("academic:classes.nameExample")}
             value={form.name}
             maxLength={200}
             required
@@ -379,7 +407,7 @@ function ClassEditorDialogContent({
         {/* Row 2: Course & Capacity */}
         <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
           <Field
-            label="Course"
+            label={t("academic:fields.course")}
             required
             className="min-w-0"
             hint={
@@ -390,13 +418,15 @@ function ClassEditorDialogContent({
               !effectiveCourseOptions.some(
                 (c) => c.id === Number(form.courseId),
               )
-                ? "This course cannot accept new classes. Select an active course."
+                ? t("academic:classes.courseClosed")
                 : ""
             }
           >
             {isCourseFixed ? (
               <div
-                title={`${resolvedCourseName} (Course cannot be changed)`}
+                title={t("academic:fields.courseReadonly", {
+                  name: resolvedCourseName,
+                })}
                 className="flex h-[42px] min-h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -406,7 +436,7 @@ function ClassEditorDialogContent({
                   </span>
                 </div>
                 <span
-                  title="This course is locked and cannot be changed"
+                  title={t("academic:classes.courseLocked")}
                   className="shrink-0 text-slate-400"
                 >
                   <Lock size={14} />
@@ -429,12 +459,12 @@ function ClassEditorDialogContent({
                 >
                   <option value="" disabled>
                     {coursesLoading
-                      ? "Loading courses…"
+                      ? t("academic:fields.loadingCourses")
                       : coursesError
-                        ? "Courses could not be loaded"
+                        ? t("academic:fields.coursesError")
                         : effectiveCourseOptions.length
-                          ? "Select a course"
-                          : "No active courses available"}
+                          ? t("academic:fields.selectCourse")
+                          : t("academic:fields.noActiveCourses")}
                   </option>
                   {form.courseId &&
                     !effectiveCourseOptions.some(
@@ -442,8 +472,10 @@ function ClassEditorDialogContent({
                     ) && (
                       <option value={form.courseId} disabled>
                         {selectedCourse.data?.name ??
-                          `Course #${form.courseId}`}{" "}
-                        · unavailable
+                          t("academic:fields.courseNumber", {
+                            id: form.courseId,
+                          })}{" "}
+                        {t("academic:fields.unavailableDot")}
                       </option>
                     )}
                   {effectiveCourseOptions.map((course) => (
@@ -461,8 +493,8 @@ function ClassEditorDialogContent({
           </Field>
 
           <Field
-            label="Capacity"
-            labelSuffix="1–200 students"
+            label={t("academic:fields.capacity")}
+            labelSuffix={t("academic:classes.capacityRange")}
             required
             error={capacityError}
           >
@@ -487,19 +519,19 @@ function ClassEditorDialogContent({
 
         {coursesError && (
           <p id={courseErrorId} role="alert" className="text-xs text-red-700">
-            Courses could not be loaded. Check your connection and retry.{" "}
+            {t("academic:classes.coursesError")}{" "}
             <button
               type="button"
               onClick={courses.reload}
               className="underline"
             >
-              Try again
+              {t("academic:actions.retry")}
             </button>
           </p>
         )}
         {Number(form.courseId) > 0 && selectedCourse.loading && (
           <p role="status" className="text-xs text-ink-subtle">
-            Loading course delivery settings…
+            {t("academic:classes.loadingSettings")}
           </p>
         )}
         {selectedCourse.error && (
@@ -508,14 +540,13 @@ function ClassEditorDialogContent({
             role="alert"
             className="text-xs text-red-700"
           >
-            Course delivery settings could not be loaded. Retry before changing
-            delivery dates.{" "}
+            {t("academic:classes.settingsError")}{" "}
             <button
               type="button"
               onClick={selectedCourse.reload}
               className="underline"
             >
-              Try again
+              {t("academic:actions.retry")}
             </button>
           </p>
         )}
@@ -523,7 +554,7 @@ function ClassEditorDialogContent({
         {/* Row 3: Dates (Start & End) */}
         <div className="space-y-1.5">
           <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
-            <Field label="Start date" required={needsDates}>
+            <Field label={t("academic:fields.start")} required={needsDates}>
               <input
                 type="date"
                 aria-describedby={dateDescribedBy}
@@ -547,7 +578,7 @@ function ClassEditorDialogContent({
               />
             </Field>
 
-            <Field label="End date" required={needsDates}>
+            <Field label={t("academic:fields.end")} required={needsDates}>
               <input
                 type="date"
                 aria-describedby={dateDescribedBy}
@@ -594,25 +625,29 @@ function ClassEditorDialogContent({
         <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
           {classItem ? (
             <Field
-              label="Mentor"
-              labelSuffix={deliveryStarted ? "Locked" : "Settings"}
+              label={t("academic:fields.mentor")}
+              labelSuffix={
+                deliveryStarted
+                  ? t("academic:classes.locked")
+                  : t("academic:classes.settings")
+              }
               className="min-w-0"
             >
               <div
-                title={`${getMentorName(classItem) || "No mentor assigned"} (${deliveryStarted ? "Class mentor is locked after teaching starts; manage future session mentors in Sessions" : "Use Settings to assign or reassign the class mentor"})`}
+                title={`${getMentorName(classItem) || t("academic:classes.noMentor")} (${deliveryStarted ? t("academic:classes.mentorLockedHint") : t("academic:classes.mentorSetupHint")})`}
                 className="flex h-[42px] min-h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <UserCheck size={16} className="shrink-0 text-brand-700" />
                   <span className="truncate font-semibold text-slate-800">
-                    {getMentorName(classItem) || "No mentor assigned"}
+                    {getMentorName(classItem) || t("academic:classes.noMentor")}
                   </span>
                 </div>
                 <span
                   title={
                     deliveryStarted
-                      ? "Class mentor is locked after teaching starts"
-                      : "Mentor assignment is managed in Settings"
+                      ? t("academic:classes.mentorLocked")
+                      : t("academic:classes.mentorSettings")
                   }
                   className="shrink-0 text-slate-400"
                 >
@@ -621,7 +656,7 @@ function ClassEditorDialogContent({
               </div>
             </Field>
           ) : (
-            <Field label="Mentor">
+            <Field label={t("academic:fields.mentor")}>
               <div className="relative">
                 <select
                   value={form.mentorId}
@@ -636,13 +671,15 @@ function ClassEditorDialogContent({
                 >
                   <option value="">
                     {mentors.loading
-                      ? "Loading mentors…"
-                      : "No mentor assigned (optional)"}
+                      ? t("academic:classes.loadingMentors")
+                      : t("academic:classes.noMentorOptional")}
                   </option>
                   {(mentors.data || []).map((mentor) => (
                     <option key={mentor.id} value={mentor.id}>
-                      {mentor.fullName || mentor.name} (
-                      {mentor.assignedClassesCount ?? 0} active)
+                      {t("academic:classes.mentorOption", {
+                        name: mentor.fullName || mentor.name,
+                        count: mentor.assignedClassesCount ?? 0,
+                      })}
                     </option>
                   ))}
                 </select>
@@ -654,7 +691,7 @@ function ClassEditorDialogContent({
             </Field>
           )}
 
-          <Field label="Status">
+          <Field label={t("academic:fields.status")}>
             {classItem ? (
               <div className="relative">
                 <span
@@ -689,7 +726,7 @@ function ClassEditorDialogContent({
                         status === "Upcoming"
                       }
                     >
-                      {status}
+                      {academicStatus(status)}
                     </option>
                   ))}
                 </select>
@@ -702,10 +739,12 @@ function ClassEditorDialogContent({
               <div className="flex h-[42px] min-h-[42px] w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm">
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-sky-500" />
-                  <span className="font-semibold text-slate-700">Upcoming</span>
+                  <span className="font-semibold text-slate-700">
+                    {t("academic:status.Upcoming")}
+                  </span>
                 </div>
                 <span className="text-xs font-medium text-slate-400">
-                  Initial
+                  {t("academic:actions.initial")}
                 </span>
               </div>
             )}

@@ -1,6 +1,9 @@
+import { useLanguage } from "@/shared/i18n";
+import { academicStatus } from "@/features/coordinator/utils/academicMessage";
 import { cn } from "@/shared/utils/cn";
 
 export function ProgramStatusBadge({ status }: { status: string }) {
+  useLanguage();
   let color = "bg-slate-100 text-slate-700 ring-slate-200/70";
   let dot = "bg-slate-400";
 
@@ -26,7 +29,7 @@ export function ProgramStatusBadge({ status }: { status: string }) {
       )}
     >
       <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", dot)} />
-      {status}
+      {academicStatus(status)}
     </span>
   );
 }

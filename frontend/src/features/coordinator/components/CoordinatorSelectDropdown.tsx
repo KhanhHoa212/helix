@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import {
   useEffect,
   useId,
@@ -43,7 +44,7 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
   value,
   onChange,
   options,
-  ariaLabel = "Select option",
+  ariaLabel,
   disabled = false,
   className,
   buttonClassName,
@@ -52,6 +53,7 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
   align = "left",
   placeholder,
 }: CoordinatorSelectDropdownProps<T>) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -189,7 +191,7 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={menuId}
-        aria-label={ariaLabel}
+        aria-label={ariaLabel ?? t("academic:actions.select")}
         onClick={() => setIsOpen((prev) => !prev)}
         onKeyDown={handleButtonKeyDown}
         className={cn(
@@ -223,7 +225,7 @@ export function CoordinatorSelectDropdown<T extends string | number = string>({
             ref={menuRef}
             id={menuId}
             role="listbox"
-            aria-label={ariaLabel}
+            aria-label={ariaLabel ?? t("academic:actions.select")}
             onKeyDown={handleMenuKeyDown}
             className={cn(
               "fixed z-[100] max-h-64 w-max max-w-[min(100vw-32px,320px)] overflow-y-auto rounded-xl border border-slate-200/90 bg-white p-1 shadow-lg shadow-slate-900/5",

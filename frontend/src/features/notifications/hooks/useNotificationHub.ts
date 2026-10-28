@@ -1,11 +1,17 @@
 import { useEffect, useEffectEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
+import { HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/shared/utils/toast";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getAccessToken } from "@/shared/api/client";
 import type { NotificationItem } from "@/features/notifications/types";
+import {
+  isSafeInternalRoute,
+  isSafeExternalUrl,
+} from "../utils/notificationHelpers";
+
+const INITIAL_RETRY_DELAYS_MS = [2000, 5000, 10000];
 
 export function useNotificationHub() {
   const { user } = useAuth();
@@ -23,10 +29,10 @@ export function useNotificationHub() {
           ? {
               label: "View",
               onClick: () => {
-                if (notification.linkUrl?.startsWith("http")) {
-                  window.open(notification.linkUrl, "_blank");
-                } else if (notification.linkUrl) {
+                if (isSafeInternalRoute(notification.linkUrl)) {
                   navigate(notification.linkUrl);
+                } else if (isSafeExternalUrl(notification.linkUrl)) {
+                  window.open(notification.linkUrl, "_blank", "noopener,noreferrer");
                 }
               },
             }
@@ -39,6 +45,8 @@ export function useNotificationHub() {
   useEffect(() => {
     if (userId === undefined) return;
     let disposed = false;
+    let retryAttempt = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const connection = new HubConnectionBuilder()
       .withUrl("/hubs/notifications", {
@@ -60,13 +68,47 @@ export function useNotificationHub() {
       }
     });
 
-    connection.start().catch((err) => {
-      if (!disposed)
+    const tryStart = async () => {
+      if (disposed || connection.state !== HubConnectionState.Disconnected) return;
+      try {
+        await connection.start();
+        retryAttempt = 0;
+      } catch (err) {
+        if (disposed) return;
         console.warn("SignalR NotificationHub connection failed:", err);
-    });
+        if (retryAttempt < INITIAL_RETRY_DELAYS_MS.length) {
+          const delay = INITIAL_RETRY_DELAYS_MS[retryAttempt++];
+          retryTimer = setTimeout(() => {
+            void tryStart();
+          }, delay);
+        }
+      }
+    };
+
+    void tryStart();
+
+    // Re-sync unread count when user switches back to the tab, and retry connection if disconnected
+    const handleVisibilityOrOnline = () => {
+      if (disposed) return;
+      if (document.visibilityState === "visible") {
+        void queryClient.invalidateQueries({
+          queryKey: ["notifications", "unread-count"],
+        });
+        if (connection.state === HubConnectionState.Disconnected) {
+          retryAttempt = 0;
+          void tryStart();
+        }
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityOrOnline);
+    window.addEventListener("online", handleVisibilityOrOnline);
 
     return () => {
       disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityOrOnline);
+      window.removeEventListener("online", handleVisibilityOrOnline);
       // stop() also cancels Connecting/Reconnecting. StrictMode can clean up
       // before start() resolves; checking only Connected leaks that first socket.
       void connection.stop().catch((error: unknown) => {

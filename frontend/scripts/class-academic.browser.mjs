@@ -162,11 +162,15 @@ try {
   assert(ready, "Vite failed to start");
   browser = await chromium.launch({ channel: "chrome", headless: true });
   page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width: 1440, height: 1000 },
     timezoneId: "UTC",
     reducedMotion: "reduce",
   });
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.localStorage.setItem("helix.ui.language.v1", "en");
+  });
   await page.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",

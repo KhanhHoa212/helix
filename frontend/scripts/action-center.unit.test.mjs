@@ -33,8 +33,8 @@ test("NextAction_AllGaps_OffersDeliveryDatesFirst", () => {
 
 test("Existing dates outside the Program require review rather than claiming they are missing", () => {
   const row = { ...issue, periodInvalid: true };
-  assert.equal(setupAction(row, "Period").label, "Review delivery dates");
-  assert.equal(setupSummary(row, "Period").title, "Delivery dates need review");
+  assert.equal(setupAction(row, "Period").labelKey, "overview:reviewDates");
+  assert.equal(setupSummary(row, "Period").titleKey, "overview:datesReview");
 });
 
 test("Assigned unavailable mentor is a distinct, actionable issue", () => {
@@ -45,14 +45,14 @@ test("Assigned unavailable mentor is a distinct, actionable issue", () => {
     missingPeriod: false,
     missingSchedule: false,
   };
-  assert.equal(setupAction(row, "All").label, "Replace mentor");
+  assert.equal(setupAction(row, "All").labelKey, "overview:replaceMentor");
   assert.equal(
-    setupSummary(row, "Mentor").title,
-    "Assigned mentor unavailable",
+    setupSummary(row, "Mentor").titleKey,
+    "overview:mentorUnavailable",
   );
   assert.equal(
-    setupAction({ ...row, hasDeliveryStarted: true }, "Mentor").label,
-    "Review class",
+    setupAction({ ...row, hasDeliveryStarted: true }, "Mentor").labelKey,
+    "overview:reviewClass",
   );
 });
 test("NextAction_SelectedMentor_OffersMentorAssignment", () => {
@@ -60,9 +60,9 @@ test("NextAction_SelectedMentor_OffersMentorAssignment", () => {
 });
 test("NextAction_ScheduleWithoutDates_ExplainsPrerequisite", () => {
   const action = setupAction(issue, "Schedule");
-  assert.equal(action.title, "Weekly schedule missing");
+  assert.equal(action.titleKey, "overview:scheduleMissing");
   assert.equal(action.section, "period");
-  assert.match(action.description, /before configuring/);
+  assert.equal(action.descriptionKey, "overview:datesFirst");
 });
 test("NextAction_ScheduleWithDates_OffersConfiguration", () => {
   assert.equal(
@@ -76,7 +76,7 @@ test("NextAction_StartedClasses_NeverOffersClassMentorChanges", () => {
       { ...issue, hasDeliveryStarted: true },
       { ...issue, status: "InProgress" },
     ]) {
-      assert.equal(setupAction(item, filter).label, "Review class");
+      assert.equal(setupAction(item, filter).labelKey, "overview:reviewClass");
       assert.equal(setupAction(item, filter).section, "");
     }
   }
@@ -109,21 +109,24 @@ test("SetupCounts_AbsentOrInconsistentTotals_NeverInventsPreviewCounts", () => {
 });
 test("SetupSummary_ScheduleWithoutDates_HeadlineMatchesPrerequisiteAction", () => {
   const summary = setupSummary(issue, "Schedule");
-  assert.equal(summary.title, "Delivery period missing");
-  assert.equal(summary.action.label, "Set delivery period");
-  assert.deepEqual(summary.additionalGaps, ["mentor", "weekly schedule"]);
+  assert.equal(summary.titleKey, "overview:periodMissing");
+  assert.equal(summary.action.labelKey, "overview:setPeriod");
+  assert.deepEqual(summary.additionalGapKeys, [
+    "overview:gapMentor",
+    "overview:gapSchedule",
+  ]);
 });
 test("SetupSummary_MultipleGaps_PreservesSecondaryIssuesWithoutRepeatingHeadline", () => {
   const summary = setupSummary(issue, "Mentor");
-  assert.equal(summary.title, "Mentor not assigned");
-  assert.deepEqual(summary.additionalGaps, [
-    "delivery period",
-    "weekly schedule",
+  assert.equal(summary.titleKey, "overview:mentorMissing");
+  assert.deepEqual(summary.additionalGapKeys, [
+    "overview:gapPeriod",
+    "overview:gapSchedule",
   ]);
   const started = setupSummary(
     { ...issue, hasDeliveryStarted: true },
     "Schedule",
   );
-  assert.equal(started.title, "Weekly schedule missing");
-  assert.equal(started.action.label, "Review class");
+  assert.equal(started.titleKey, "overview:scheduleMissing");
+  assert.equal(started.action.labelKey, "overview:reviewClass");
 });

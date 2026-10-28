@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  Award,
   Calendar,
   CheckCircle2,
   Clock,
@@ -762,10 +763,17 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         {/* Right Column: Submission Status / Submission Action Card (1 Col) */}
         <div className="space-y-6">
           <section className="rounded-xl border border-line bg-white p-6 shadow-xs space-y-5">
-            <div className="border-b border-line pb-3 flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-ink">
-                Your Submission
-              </h2>
+            <div className="border-b border-line pb-3 flex items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="text-base font-extrabold text-ink">
+                  Your Submission
+                </h2>
+                {current && (
+                  <span className="inline-block text-[11px] font-bold text-brand-800 bg-brand-50 border border-brand-200/70 px-2 py-0.5 rounded-md">
+                    Attempt {current.attemptNumber || 1} of {maxAttempts}
+                  </span>
+                )}
+              </div>
               {current && <StatusBadge status={current.status || "Unknown"} />}
             </div>
 
@@ -881,6 +889,21 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         Adjustment note: {current.currentGrade.changeReason}
                       </p>
                     )}
+                    <div className="pt-2 border-t border-emerald-200/60 flex justify-end">
+                      <Button
+                        size="sm"
+                        variant="light"
+                        icon={Award}
+                        onClick={() =>
+                          navigate(
+                            `/student/assignments/${assignment.id}/grade-feedback`,
+                          )
+                        }
+                        className="text-xs text-emerald-800 hover:text-emerald-950"
+                      >
+                        Detailed evaluation report
+                      </Button>
+                    </div>
                   </div>
                 )}
 

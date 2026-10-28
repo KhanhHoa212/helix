@@ -5,18 +5,21 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  ExternalLink,
+  Eye,
   FileText,
   LayoutGrid,
   MapPin,
   Paperclip,
   Plus,
+  Sparkles,
   Table as TableIcon,
   Video,
   X,
   XCircle,
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Button, Field, InlineNotice, Modal, Toast } from "@/components/ui";
+import { Button, Field, InlineNotice, Modal, StatusBadge, Toast } from "@/components/ui";
 import Breadcrumbs, {
   type BreadcrumbItem,
 } from "@/components/common/Breadcrumbs";
@@ -25,9 +28,16 @@ import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
+import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import type { Attendance } from "@/features/attendance/types";
 import type { SessionMaterial } from "@/features/materials/types";
 import type { Session, SessionOptions } from "@/features/sessions/types";
+import type { Assignment } from "@/features/assignments/types";
+import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
+import {
+  downloadMaterial,
+  materialDownloadName,
+} from "@/features/materials/utils/downloadMaterial";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { useQueryClient } from "@tanstack/react-query";
 import { normalizeApiError } from "@/shared/api/apiError";
@@ -493,6 +503,19 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const loadingAttendance = attendanceResource.loading;
   const sessionMaterials: SessionMaterial[] = materialResource.data || [];
   const loadingMaterials = materialResource.loading;
+  const assignmentResource = useApiResource(
+    (signal) =>
+      selectedSession
+        ? assignmentsApi.list(
+            { sessionId: selectedSession.id, pageSize: 20 },
+            { signal },
+          )
+        : Promise.resolve(null),
+    [selectedSession?.id],
+  );
+  const sessionAssignments: Assignment[] =
+    pageItems<Assignment>(assignmentResource.data) || [];
+  const loadingAssignments = assignmentResource.loading;
   const weeks = useMemo(() => weeksInYear(calendar.year), [calendar.year]);
   const weekStart = weeks[calendar.weekIndex] || weeks[0];
   useEffect(() => {
@@ -1775,36 +1798,159 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                           </span>
                         </div>
                       </div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon={Download}
-                        onClick={async () => {
-                          try {
-                            const access = await materialsApi.access(
-                              item.material.id,
-                            );
-                            window.open(
-                              access.url,
-                              "_blank",
-                              "noopener,noreferrer",
-                            );
-                          } catch (err) {
-                            setFeedback({
-                              tone: "danger",
-                              text: normalizeApiError(err).message,
-                            });
-                          }
-                        }}
-                      >
-                        Download
-                      </Button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {item.material.fileType !== "Docx" && (
+                          <Button
+                            size="sm"
+                            variant="light"
+                            icon={item.material.fileType === "Link" ? ExternalLink : Eye}
+                            onClick={async () => {
+                              try {
+                                await openMaterialPreview(
+                                  async () => (await materialsApi.access(item.material.id)).url,
+                                  item.material.fileType,
+                                );
+                              } catch (err) {
+                                setFeedback({
+                                  tone: "danger",
+                                  text: normalizeApiError(err).message,
+                                });
+                              }
+                            }}
+                            className="h-7 px-2 text-xs text-brand-700"
+                          >
+                            {item.material.fileType === "Link" ? "Open link" : "View"}
+                          </Button>
+                        )}
+                        {item.material.fileType !== "Link" && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={Download}
+                            onClick={async () => {
+                              try {
+                                const res = await materialsApi.download(item.material.id);
+                                if (!res?.url) throw new Error("File download link is unavailable.");
+                                await downloadMaterial(
+                                  res.url,
+                                  materialDownloadName(item.material.title, item.material.fileType),
+                                );
+                              } catch (err) {
+                                setFeedback({
+                                  tone: "danger",
+                                  text: normalizeApiError(err).message,
+                                });
+                              }
+                            }}
+                            className="h-7 px-2 text-xs text-slate-600 hover:text-brand-700"
+                          >
+                            Download
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
               ) : (
                 <p className="m-0 text-ink-muted italic text-[11px]">
                   No slides or documents attached to this session yet.
+                </p>
+              )}
+            </div>
+
+            {/* Session Coursework & Assignments */}
+            <div className="rounded-lg border border-line p-3 text-xs space-y-2">
+              <span className="text-[10px] font-bold uppercase text-ink-subtle block flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Sparkles size={13} className="text-amber-600" />
+                  Session Coursework & Quizzes ({sessionAssignments.length})
+                </span>
+                {sessionAssignments.length > 0 && (
+                  <span className="text-[10px] text-ink-muted font-normal">
+                    Due for this slot
+                  </span>
+                )}
+              </span>
+              {loadingAssignments ? (
+                <span className="text-xs text-ink-muted italic">
+                  Loading session assignments…
+                </span>
+              ) : sessionAssignments.length > 0 ? (
+                <div className="grid gap-2">
+                  {sessionAssignments.map((a) => {
+                    const isQuiz = Boolean(a.hasInteractiveExercise);
+                    const sub = a.currentSubmission;
+                    const hasSub = Boolean(sub && sub.status !== "NotSubmitted");
+                    return (
+                      <div
+                        key={a.id}
+                        className="flex flex-col gap-2 p-2.5 rounded-md bg-slate-50 border border-line/60"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                  isQuiz
+                                    ? "bg-sky-50 text-sky-800 border border-sky-200"
+                                    : "bg-amber-50 text-amber-800 border border-amber-200"
+                                }`}
+                              >
+                                {isQuiz ? (
+                                  <>
+                                    <Sparkles size={10} className="text-sky-600" /> Quiz
+                                  </>
+                                ) : (
+                                  <>
+                                    <FileText size={10} className="text-amber-600" /> Written
+                                  </>
+                                )}
+                              </span>
+                              <span className="text-[10px] text-ink-subtle">
+                                {a.maxScore} pts
+                              </span>
+                            </div>
+                            <p className="font-semibold text-ink text-xs line-clamp-1 m-0">
+                              {a.title}
+                            </p>
+                            <span className="text-[10px] text-ink-muted flex items-center gap-1 mt-0.5">
+                              <Clock size={11} className="text-ink-subtle" />
+                              Due {formatDateTime(a.deadline)}
+                            </span>
+                          </div>
+                          {sub && <StatusBadge status={sub.status} />}
+                        </div>
+                        <div className="flex justify-end pt-1.5 border-t border-line/40">
+                          <Button
+                            size="sm"
+                            variant={hasSub ? "secondary" : "primary"}
+                            onClick={() => {
+                              if (role === "Student") {
+                                navigate(
+                                  `/student/assignments/${a.id}${isQuiz ? "/exercise" : ""}?sessionId=${selectedSession.id}&classId=${selectedSession.classId}`,
+                                );
+                              } else {
+                                navigate(
+                                  `/mentor/classes/${selectedSession.classId}/assignments/${a.id}`,
+                                );
+                              }
+                            }}
+                            className="h-7 px-2.5 text-[11px]"
+                          >
+                            {hasSub
+                              ? "View submission"
+                              : isQuiz
+                                ? "Take quiz"
+                                : "Submit work"}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="m-0 text-ink-muted italic text-[11px]">
+                  No homework or tests assigned to this session.
                 </p>
               )}
             </div>

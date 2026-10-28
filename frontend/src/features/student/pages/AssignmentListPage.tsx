@@ -349,14 +349,16 @@ export default function AssignmentListPage() {
     );
 
     for (const a of sorted) {
-      const key = a.sessionId ? `session-${a.sessionId}` : "general";
+      const key = a.sessionId ? `session-${a.sessionId}` : `general-${a.classId}`;
       if (!map.has(key)) {
         const foundSession = rawSessions.find((s) => s.id === a.sessionId);
         map.set(key, {
           sessionId: a.sessionId || null,
           title: a.sessionId
             ? a.sessionTitle || foundSession?.title || `Session #${a.sessionId}`
-            : "General Coursework & Extra Practice",
+            : a.className
+              ? `${a.className} · General Coursework`
+              : "General Coursework & Extra Practice",
           sessionDate: foundSession?.sessionDate,
           startTime: foundSession?.startTime,
           endTime: foundSession?.endTime,
@@ -1221,8 +1223,8 @@ export default function AssignmentListPage() {
                                 : "bg-amber-50 text-amber-700 border-amber-200",
                           )}
                         >
-                          {groupCompleted}/{groupTotal} Hoàn thành
-                          {groupOverdue > 0 ? ` · ${groupOverdue} Quá hạn` : ""}
+                          {groupCompleted}/{groupTotal} Completed
+                          {groupOverdue > 0 ? ` · ${groupOverdue} Overdue` : ""}
                         </span>
 
                         <button

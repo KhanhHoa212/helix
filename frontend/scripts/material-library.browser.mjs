@@ -24,8 +24,12 @@ try {
   for (const role of ["Mentor", "Coordinator"]) {
     for (const width of [375, 1440]) {
       const context = await browser.newContext({
+        locale: "en-GB",
         viewport: { width, height: 950 },
       });
+      await context.addInitScript(() =>
+        localStorage.setItem("helix.ui.language.v1", "en"),
+      );
       const page = await context.newPage();
       await page.route("**/hubs/**", (route) => route.abort());
       const errors = [];
@@ -221,8 +225,12 @@ try {
   // Exercise the real class Materials component through its workspace route.
   // Search must reach the API; filtering the first client page would miss Needle.
   const context = await browser.newContext({
+    locale: "en-GB",
     viewport: { width: 1440, height: 950 },
   });
+  await context.addInitScript(() =>
+    localStorage.setItem("helix.ui.language.v1", "en"),
+  );
   const page = await context.newPage();
   const errors = [];
   const materialRequests = [];
@@ -326,7 +334,9 @@ try {
   await page.getByText("Select a slot", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   await context.close();
-  console.log("PASS class materials: server search, pagination reset, invalid workspace URL fallback");
+  console.log(
+    "PASS class materials: server search, pagination reset, invalid workspace URL fallback",
+  );
 } finally {
   await browser.close();
 }

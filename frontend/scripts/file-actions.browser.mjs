@@ -31,8 +31,12 @@ try {
   for (const width of [375, 1440])
     for (const view of ["class", "session", "library", "attachments"]) {
       const context = await browser.newContext({
+        locale: "en-GB",
         viewport: { width, height: 950 },
       });
+      await context.addInitScript(() =>
+        localStorage.setItem("helix.ui.language.v1", "en"),
+      );
       await installFixtures(context, "Mentor");
       const errors = [],
         fileRequests = [];

@@ -90,9 +90,13 @@ function batch(id, fileName = "students.xlsx") {
 
 async function openPage(role, routePath, width = 1440) {
   const context = await browser.newContext({
+    locale: "en-GB",
     viewport: { width, height: 900 },
     reducedMotion: "reduce",
   });
+  await context.addInitScript(() =>
+    localStorage.setItem("helix.ui.language.v1", "en"),
+  );
   const page = await context.newPage();
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.route("**/hubs/**", (route) => route.abort());
@@ -345,7 +349,7 @@ try {
   };
   await representative.page.locator('input[type="file"]').setInputFiles(file);
   await representative.page
-    .getByRole("button", { name: /^Validate data/ })
+    .getByRole("button", { name: /^Check data/ })
     .click();
   await representative.page
     .getByText("Correct the duplicate student email.")
@@ -368,7 +372,7 @@ try {
     .locator('input[type="file"]')
     .setInputFiles({ ...file, name: "corrected-students.xlsx" });
   await representative.page
-    .getByRole("button", { name: /^Validate data/ })
+    .getByRole("button", { name: /^Check data/ })
     .click();
   const submit = representative.page
     .getByRole("button", {

@@ -32,8 +32,10 @@ jobs:
       - name: Test and package frontend and API
         env:
           HELIX_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          HELIX_ENABLE_VI_UI: ${{ vars.VITE_ENABLE_VI_UI || 'false' }}
         run: |
-          ./scripts/publish-azure.ps1 -GoogleClientId $env:HELIX_GOOGLE_CLIENT_ID -OutputDirectory (Join-Path $env:RUNNER_TEMP 'helix-release')
+          ./scripts/tests/public-frontend-environment.test.ps1
+          ./scripts/publish-azure.ps1 -GoogleClientId $env:HELIX_GOOGLE_CLIENT_ID -EnableVietnameseUi $env:HELIX_ENABLE_VI_UI -OutputDirectory (Join-Path $env:RUNNER_TEMP 'helix-release')
 
       - name: Smoke test the published app with isolated data
         run: |

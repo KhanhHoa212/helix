@@ -1,17 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { Plus, Search } from "lucide-react";
+import { AlertTriangle, Plus, Search } from "lucide-react";
 import { EmptyState, Button } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
 import { useWorkspacePagination } from "@/features/coordinator/hooks/useWorkspacePagination";
 import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
+import { programsApi } from "@/features/coordinator/api/programsApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
 import type { ClassRecord, ClassStatus } from "@/features/coordinator/types";
 import { parseSetupFilter } from "@/features/coordinator/types/dashboard";
+import {
+  classNavigatorNoticeMessages,
+  getClassNavigatorNotice,
+} from "@/features/coordinator/utils/classNavigatorNotice";
 
 import {
   CoordinatorSelectDropdown,
@@ -40,6 +45,127 @@ const STATUS_OPTIONS: DropdownOption<string>[] = [
   { value: "Archived", label: "Archived" },
 ];
 
+const SETUP_ISSUE_LABELS: Record<
+  "Mentor" | "Period" | "Schedule",
+  { label: string; desc: string }
+> = {
+  Mentor: {
+    label: "Mentor",
+    desc: "Mentor unassigned or account unavailable",
+  },
+  Period: {
+    label: "Delivery period",
+    desc: "Start or end dates need review",
+  },
+  Schedule: {
+    label: "Schedule",
+    desc: "No weekly timetable and no non-cancelled sessions",
+  },
+};
+
+function ClassSetupWarningBadge({
+  issues,
+}: {
+  issues: Array<"Mentor" | "Period" | "Schedule">;
+}) {
+  const [open, setOpen] = useState(false);
+  const [placeAbove, setPlaceAbove] = useState(false);
+  const tooltipId = useId();
+
+  if (!issues || issues.length === 0) return null;
+
+  const fullDescription = issues
+    .map((issue) =>
+      issue === "Mentor"
+        ? "mentor missing or unavailable"
+        : issue === "Period"
+          ? "delivery dates need review"
+          : "no weekly schedule or non-cancelled sessions",
+    )
+    .join("; ");
+
+  const handleOpen = (el: HTMLElement | null) => {
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      setPlaceAbove(rect.bottom + 140 > window.innerHeight);
+    }
+    setOpen(true);
+  };
+
+  return (
+    <div
+      className="relative inline-flex items-center"
+      onMouseEnter={(e) => handleOpen(e.currentTarget)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleOpen(e.currentTarget);
+        }}
+        onFocus={(e) => handleOpen(e.currentTarget)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        aria-label={`Setup needs review: ${fullDescription}`}
+        aria-describedby={open ? tooltipId : undefined}
+        aria-expanded={open}
+        className="inline-flex shrink-0 items-center gap-0.5 rounded border border-amber-300/80 bg-amber-50 px-1 py-0.5 text-[10px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
+      >
+        <AlertTriangle
+          size={10}
+          className="shrink-0 text-amber-600"
+          aria-hidden="true"
+        />
+        <span>{issues.length}</span>
+      </button>
+
+      {open && (
+        <div
+          id={tooltipId}
+          role="tooltip"
+          className={cn(
+            "absolute right-0 z-50 w-60 rounded-xl border border-amber-200 bg-white p-2.5 text-left text-xs shadow-xl ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95 pointer-events-none",
+            placeAbove ? "bottom-full mb-1.5" : "top-full mt-1.5",
+          )}
+        >
+          <div className="flex items-center gap-1.5 font-semibold text-amber-900 border-b border-amber-100 pb-1.5 mb-1.5 text-[11px]">
+            <AlertTriangle
+              size={12}
+              className="text-amber-600 shrink-0"
+              aria-hidden="true"
+            />
+            <span>Setup attention needed ({issues.length})</span>
+          </div>
+          <ul className="space-y-1 text-[11px] text-slate-600">
+            {issues.map((key) => {
+              const info = SETUP_ISSUE_LABELS[key];
+              return (
+                <li key={key} className="flex items-start gap-1.5">
+                  <span className="font-semibold text-amber-800 shrink-0 mt-0.5">
+                    •
+                  </span>
+                  <span>
+                    <strong className="font-semibold text-slate-800">
+                      {info?.label || key}:
+                    </strong>{" "}
+                    {info?.desc || key}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ClassNavItem({
   item,
   isSelected,
@@ -49,60 +175,104 @@ function ClassNavItem({
   isSelected: boolean;
   onSelect: (id: number) => void;
 }) {
+  const setupIssues = item.setupIssues ?? [];
+  const setupDescriptionId = useId();
+
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(item.id)}
-      aria-pressed={isSelected}
-      className={cn(
-        "relative w-full rounded-lg border-l-2 px-3 py-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600",
-        isSelected
-          ? "border-brand-600 bg-brand-50"
-          : "border-transparent hover:bg-surface-muted",
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span
-          title={item.name}
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => onSelect(item.id)}
+        aria-pressed={isSelected}
+        aria-describedby={setupIssues.length ? setupDescriptionId : undefined}
+        className={cn(
+          "relative w-full rounded-lg border-l-2 px-3 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 min-h-[64px] h-auto",
+          isSelected
+            ? "border-brand-600 bg-brand-50"
+            : "border-transparent hover:bg-surface-muted",
+        )}
+      >
+        {/* ── Row 1: Class Name & #ID (left) + Seats & Status dot (right) ── */}
+        <div className="flex items-start justify-between gap-2">
+          <p
+            title={`${item.name} #${item.id}`}
+            className={cn(
+              "min-w-0 flex-1 line-clamp-2 break-words text-[13px] font-semibold leading-snug",
+              isSelected ? "text-brand-700" : "text-brand-950",
+            )}
+          >
+            <span>{item.name}</span>
+            <span className="ml-1 font-mono text-[10px] font-normal text-slate-400 select-none">
+              #{item.id}
+            </span>
+          </p>
+          <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+            <span
+              className="font-medium text-ink tabular-nums text-[11px]"
+              aria-label={`${item.activeEnrollmentsCount} enrolled of ${item.capacity} capacity`}
+              title={`${item.activeEnrollmentsCount}/${item.capacity} students`}
+            >
+              {item.activeEnrollmentsCount}/{item.capacity}
+            </span>
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full shrink-0",
+                STATUS_DOT[item.status],
+              )}
+              title={STATUS_LABEL[item.status] || item.status}
+              aria-label={STATUS_LABEL[item.status] || item.status}
+            />
+          </div>
+        </div>
+
+        {/* ── Row 2: Full Course Name (Primary context) ── */}
+        <p
+          title={item.courseName}
+          className="mt-0.5 truncate text-[11px] font-medium text-slate-700 leading-tight"
+        >
+          {item.courseName}
+        </p>
+
+        {/* ── Row 3: Program & Mentor (left) + Warning Badge (right) ── */}
+        <div
           className={cn(
-            "min-w-0 break-words text-[13px] font-semibold leading-snug",
-            isSelected ? "text-brand-700" : "text-brand-950",
+            "mt-1 flex items-center justify-between gap-1.5 text-[10px] text-ink-muted leading-tight",
+            setupIssues.length > 0 && "pr-9",
           )}
         >
-          {item.name}
-        </span>
-        <span className="flex shrink-0 items-center gap-1 text-[10px] text-ink-muted">
-          <span
-            className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT[item.status])}
-          />
-          {STATUS_LABEL[item.status] || item.status}
-        </span>
-      </div>
-      <p
-        title={item.courseName}
-        className="mt-1 truncate text-[11px] text-ink-muted"
-      >
-        {item.courseName}
-      </p>
-      <p
-        title={item.programName}
-        className="truncate text-[10px] text-ink-subtle"
-      >
-        {item.programName}
-      </p>
-      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
-        <span
-          title={item.mentorName || "No class mentor"}
-          className="min-w-0 truncate"
-        >
-          {item.mentorName || "No class mentor"}
-        </span>
-        <span className="shrink-0 font-medium text-ink">
-          {item.activeEnrollmentsCount}/{item.capacity}{" "}
-          <span className="font-normal text-ink-muted">seats</span>
-        </span>
-      </div>
-    </button>
+          <div className="flex min-w-0 items-center gap-1 truncate text-slate-500">
+            <span className="truncate max-w-[125px]" title={item.programName}>
+              {item.programName}
+            </span>
+            <span className="text-slate-300 shrink-0 select-none">·</span>
+            <span
+              title={item.mentorName || "No class mentor assigned"}
+              className={cn(
+                "truncate",
+                !item.mentorName
+                  ? "italic font-medium text-amber-800"
+                  : "text-slate-600",
+              )}
+            >
+              {item.mentorName || "No class mentor"}
+            </span>
+          </div>
+        </div>
+      </button>
+      {setupIssues.length > 0 && (
+        <>
+          <span id={setupDescriptionId} className="sr-only">
+            Setup needs review:{" "}
+            {setupIssues
+              .map((issue) => SETUP_ISSUE_LABELS[issue].desc)
+              .join("; ")}
+          </span>
+          <div className="absolute bottom-2 right-3">
+            <ClassSetupWarningBadge issues={setupIssues} />
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -129,6 +299,14 @@ export default function ClassNavigatorPane({
     : "";
   const courseFilter = params.get("courseId") || "";
   const programId = Number(params.get("programId")) || undefined;
+  const selectedProgramQuery = useApiResource(
+    (signal) => programsApi.get(programId!, { signal }),
+    [programId],
+    {
+      queryKey: coordinatorQueryKeys.programs.detail(programId ?? 0),
+      enabled: Number.isSafeInteger(programId) && (programId ?? 0) > 0,
+    },
+  );
   const [courseScope, setCourseScope] = useState({
     programId,
     page: 1,
@@ -223,9 +401,51 @@ export default function ClassNavigatorPane({
 
   const classes = data ? pageItems(data) : [];
   const totalCount = data?.totalCount ?? 0;
+  const selectionNotice = getClassNavigatorNotice({
+    selectedClassId,
+    pageNumber,
+    page: data,
+    loading,
+    failed: Boolean(error),
+  });
+
+  const selectedCourseInList = pageItems(coursesQuery.data).find(
+    (c) => String(c.id) === courseFilter,
+  );
+  const selectedCourseInClasses = classes.find(
+    (c) => String(c.courseId) === courseFilter,
+  );
+  const selectedCourseId = Number(courseFilter);
+  const selectedCourseQuery = useApiResource(
+    (signal) => coursesApi.get(selectedCourseId, { signal }),
+    [selectedCourseId],
+    {
+      queryKey: coordinatorQueryKeys.courses.detail(selectedCourseId),
+      enabled:
+        Number.isSafeInteger(selectedCourseId) &&
+        selectedCourseId > 0 &&
+        !selectedCourseInList &&
+        !selectedCourseInClasses,
+    },
+  );
+  const selectedCourseLabel = selectedCourseInList
+    ? selectedCourseInList.programName
+      ? `${selectedCourseInList.name} · ${selectedCourseInList.programName}`
+      : selectedCourseInList.name
+    : selectedCourseInClasses
+      ? `${selectedCourseInClasses.courseName} · ${selectedCourseInClasses.programName}`
+      : selectedCourseQuery.data?.id === selectedCourseId
+        ? `${selectedCourseQuery.data.name} · ${selectedCourseQuery.data.programName}`
+        : selectedCourseQuery.loading
+          ? "Loading selected course…"
+          : `Course #${courseFilter}`;
 
   return (
-    <div className="flex h-full flex-col border-r border-line bg-white">
+    <div
+      role="region"
+      aria-label="Class directory"
+      className="flex h-full min-h-0 flex-col border-r border-line bg-white"
+    >
       {/* ── Header ── */}
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5">
         <div>
@@ -272,9 +492,17 @@ export default function ClassNavigatorPane({
           </div>
         )}
         {programId && (
-          <div className="flex items-center justify-between gap-2 text-xs text-brand-700">
-            <span className="truncate" title={classes[0]?.programName}>
-              Program: {classes[0]?.programName || `#${programId}`}
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-brand-50/80 px-2.5 py-1.5 text-xs text-brand-900 border border-brand-100">
+            <span
+              className="truncate font-medium text-[11px]"
+              title={classes[0]?.programName || selectedProgramQuery.data?.name}
+            >
+              Program:{" "}
+              {classes[0]?.programName ||
+                selectedProgramQuery.data?.name ||
+                (selectedProgramQuery.loading
+                  ? "Loading program…"
+                  : `#${programId}`)}
             </span>
             <button
               type="button"
@@ -290,7 +518,7 @@ export default function ClassNavigatorPane({
                   { replace: true, state: location.state },
                 );
               }}
-              className="shrink-0 hover:underline"
+              className="shrink-0 text-brand-700 hover:text-brand-900 hover:underline text-[11px]"
             >
               Clear scope
             </button>
@@ -317,15 +545,17 @@ export default function ClassNavigatorPane({
             ariaLabel="Filter classes by course"
             options={[
               { value: "", label: "All courses" },
-              ...(courseFilter &&
-              !pageItems(coursesQuery.data).some(
-                (course) => String(course.id) === courseFilter,
-              )
-                ? [{ value: courseFilter, label: `Course #${courseFilter}` }]
+              ...(courseFilter && !selectedCourseInList
+                ? [
+                    {
+                      value: courseFilter,
+                      label: selectedCourseLabel,
+                    },
+                  ]
                 : []),
               ...pageItems(coursesQuery.data).map((c) => ({
                 value: String(c.id),
-                label: c.name,
+                label: c.programName ? `${c.name} · ${c.programName}` : c.name,
               })),
             ]}
             size="sm"
@@ -347,6 +577,14 @@ export default function ClassNavigatorPane({
             onRetry={coursesQuery.reload}
           />
         )}
+        {selectedCourseQuery.error &&
+          !selectedCourseInList &&
+          !selectedCourseInClasses && (
+            <ErrorState
+              error={selectedCourseQuery.error}
+              onRetry={selectedCourseQuery.reload}
+            />
+          )}
         {((coursesQuery.data?.totalPages || 1) > 1 ||
           coursePage > 1 ||
           courseSearch) && (
@@ -403,21 +641,20 @@ export default function ClassNavigatorPane({
         )}
       </div>
 
+      {/* Keep selection context visible independently of directory scrolling/loading. */}
+      {selectionNotice && (
+        <p
+          role="status"
+          aria-label="Selected class visibility"
+          aria-atomic="true"
+          className="mx-2 mt-2 shrink-0 rounded-lg border border-line/70 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-ink-muted"
+        >
+          {classNavigatorNoticeMessages[selectionNotice]}
+        </p>
+      )}
+
       {/* ── Class list ── */}
-      <div className="flex-1 overflow-y-auto p-2">
-        {!loading &&
-          !error &&
-          selectedClassId &&
-          data &&
-          !classes.some((item) => item.id === selectedClassId) && (
-            <p
-              role="status"
-              className="mb-2 rounded-lg bg-surface-muted px-3 py-2 text-[11px] text-ink-muted"
-            >
-              The selected class is outside this page or filter. Its workspace
-              remains open.
-            </p>
-          )}
+      <div className="min-h-0 flex-1 overflow-y-auto p-2" aria-busy={loading}>
         {loading ? (
           <div className="space-y-2 p-1">
             {[0, 1, 2, 3, 4].map((i) => (
@@ -456,6 +693,7 @@ export default function ClassNavigatorPane({
           onChange={setPageNumber}
           disabled={loading || Boolean(error)}
           hideOnSinglePage
+          variant="docked"
         />
       )}
     </div>

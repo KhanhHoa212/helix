@@ -238,6 +238,38 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
   assert.ok(ready, "Vite did not start");
+  programs.set(90, {
+    ...program(90, "Description regression", "Draft"),
+    description: "First line\nSecond line\nThird line\nFourth line",
+  });
+  for (const width of [390, 1280]) {
+    const regression = await open(
+      "/coordinator/programs/90?search=Description",
+      width,
+    );
+    await inspector(regression).waitFor();
+    await inspector(regression)
+      .getByRole("button", { name: "Show more", exact: true })
+      .click();
+    assert.equal(
+      await inspector(regression)
+        .getByRole("button", { name: "Show less", exact: true })
+        .getAttribute("aria-expanded"),
+      "true",
+    );
+    await inspector(regression)
+      .getByRole("button", { name: "Close inspector panel", exact: true })
+      .click();
+    await inspector(regression).waitFor({ state: "hidden" });
+    await regression.waitForFunction(
+      () => document.activeElement?.getAttribute("data-program-id") === "90",
+    );
+    await regression.close();
+  }
+  programs.delete(90);
+  check(
+    "Multiline descriptions expand and closing restores visible row focus on desktop/mobile",
+  );
   const page = await open(
     "/coordinator/programs?status=Draft&search=Draft&pageSize=10",
   );
@@ -246,6 +278,12 @@ try {
     .waitFor();
   assert.equal(await inspector(page).count(), 0);
   check("Directory does not select a program implicitly");
+  assert.equal(
+    await page
+      .getByRole("link", { name: /^Preparation:/ })
+      .getAttribute("href"),
+    "/coordinator/classes?programId=1",
+  );
   await page.getByRole("button", { name: "Draft Alpha", exact: true }).click();
   await inspector(page).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("search"), "Draft");
@@ -295,14 +333,30 @@ try {
     name: "Program status",
     exact: true,
   });
-  await statusFilter.focus();
-  await statusFilter.press("ArrowDown");
-  await page.getByRole("option", { name: "Active", exact: true }).click();
+  assert.equal(await statusFilter.isVisible(), false);
+  await page
+    .getByRole("group", { name: "Filter by status", exact: true })
+    .getByRole("button", { name: "Active", exact: true })
+    .click();
   await page.waitForURL((url) => url.pathname === "/coordinator/programs");
   await inspector(page).waitFor({ state: "hidden" });
   assert.equal(await inspector(page).count(), 0);
   check(
     "Changing status closes selection without silently selecting another program",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await statusFilter.waitFor({ state: "visible" });
+  assert.match(await statusFilter.innerText(), /Active/);
+  assert.equal(
+    await page.getByRole("group", { name: "Filter by status" }).isVisible(),
+    false,
+  );
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("group", { name: "Filter by status" }).waitFor();
+  assert.equal(await statusFilter.isVisible(), false);
+  assert.equal(new URL(page.url()).searchParams.get("status"), "Active");
+  check(
+    "Only one status control is visible and resizing preserves the selected filter",
   );
   await page.close();
 
@@ -600,6 +654,17 @@ try {
     programs.set(id, program(id, `Program ${id}`, "Active"));
   const pagination = await open("/coordinator/programs/100?page=2&pageSize=20");
   await inspector(pagination).waitFor();
+  const banner = pagination.locator(
+    'header[aria-labelledby="programs-page-heading"]',
+  );
+  await banner.getByText("21 programs", { exact: true }).waitFor();
+  assert.doesNotMatch(
+    await banner.innerText(),
+    /All ready|setup gaps|\d+ Active/,
+  );
+  check(
+    "The banner uses the full result count, without readiness claims from one page",
+  );
   await inspector(pagination)
     .getByRole("button", { name: "Actions for Program 100", exact: true })
     .click();

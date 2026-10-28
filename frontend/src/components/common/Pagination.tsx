@@ -4,6 +4,7 @@ import {
   DEFAULT_PAGE_SIZE,
   PAGE_SIZE_OPTIONS,
 } from "@/shared/constants/pagination";
+import { cn } from "@/shared/utils/cn";
 
 const paginationButtonClasses =
   "pagination-step inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
@@ -44,6 +45,8 @@ export default function Pagination({
   onPageSizeChange = undefined,
   disabled = false,
   hideOnSinglePage = false,
+  variant = "default",
+  className = "",
 }: {
   page?: number;
   totalPages?: number;
@@ -53,6 +56,8 @@ export default function Pagination({
   onPageSizeChange?: (pageSize: number) => void;
   disabled?: boolean;
   hideOnSinglePage?: boolean;
+  variant?: "default" | "docked";
+  className?: string;
 }) {
   const lastPage = Math.max(1, totalPages || 1);
   const safePage = Math.min(Math.max(1, page || 1), lastPage);
@@ -77,9 +82,72 @@ export default function Pagination({
       ? Math.min(safePage * pageSize, totalCount)
       : safePage * pageSize;
 
+  if (variant === "docked") {
+    return (
+      <nav
+        className={cn(
+          "w-full min-w-0 shrink-0 border-t border-line bg-transparent px-3 py-2 text-xs text-ink-muted",
+          className,
+        )}
+        aria-label="Pagination"
+      >
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <span
+            aria-live="polite"
+            className="truncate text-[11px] font-medium text-ink-muted tabular-nums"
+          >
+            {totalCount !== undefined ? (
+              <>
+                <span>
+                  {startItem}–{endItem}
+                </span>{" "}
+                of{" "}
+                <span className="font-semibold text-ink">
+                  {totalCount.toLocaleString("en-US")}
+                </span>
+              </>
+            ) : (
+              <>
+                Page <span className="font-semibold text-ink">{safePage}</span>{" "}
+                of <span className="font-semibold text-ink">{lastPage}</span>
+              </>
+            )}
+          </span>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              disabled={disabled || safePage <= 1}
+              onClick={() => onChange?.(safePage - 1)}
+              aria-label="Previous page"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+            </button>
+            <span className="min-w-8 text-center text-[11px] font-semibold text-ink tabular-nums">
+              {safePage} / {lastPage}
+            </span>
+            <button
+              type="button"
+              disabled={disabled || safePage >= lastPage}
+              onClick={() => onChange?.(safePage + 1)}
+              aria-label="Next page"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            >
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </nav>
+    );
+  }
+
   return (
     <nav
-      className="pagination-shell w-full min-w-0 rounded-2xl border border-line bg-white text-sm text-ink-muted"
+      className={cn(
+        "pagination-shell w-full min-w-0 rounded-2xl border border-line bg-white text-sm text-ink-muted",
+        className,
+      )}
       aria-label="Pagination"
     >
       <div className="pagination-layout flex min-w-0 items-center justify-between gap-3 px-4 py-4 sm:px-5">

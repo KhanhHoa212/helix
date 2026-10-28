@@ -373,31 +373,31 @@ function ResourceBank({ classId, onFeedback }: ClassResourceBankProps) {
     "materials",
   );
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-xs">
+    <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/50 shadow-xs">
       <button
         type="button"
         aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-muted/40 sm:px-5"
+        className="flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors hover:bg-slate-100/60"
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <FolderOpen size={18} className="shrink-0 text-brand-700" />
-          <div>
-            <div className="text-[13px] font-bold text-brand-950">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <FolderOpen size={15} className="shrink-0 text-brand-700" />
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[12.5px] font-bold text-brand-950">
               General Class Resource Bank
-            </div>
-            <p className="text-[11px] text-ink-muted">
-              Class-wide materials and assignments · not linked to a session
-            </p>
+            </span>
+            <span className="text-[11px] text-ink-muted">
+              (Materials & assignments not linked to a specific session)
+            </span>
           </div>
         </div>
-        <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-brand-700">
-          {isOpen ? "Collapse" : "Explore"}
-          {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        <span className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-brand-700">
+          {isOpen ? "Collapse" : "Explore resources"}
+          {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </span>
       </button>
       {isOpen && (
-        <div className="space-y-4 border-t border-line bg-surface-muted/20 p-4 sm:p-5">
+        <div className="max-h-[380px] overflow-y-auto space-y-4 border-t border-line bg-surface-muted/20 p-4 sm:p-5">
           <Tabs
             label="Class-wide resources"
             items={[

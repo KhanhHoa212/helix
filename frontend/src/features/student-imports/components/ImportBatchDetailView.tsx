@@ -1,3 +1,7 @@
+import { buildImportReportCsv } from "@/features/student-imports/utils/importReport";
+import { UiNotice } from "@/shared/i18n/message";
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { useRef, useState, useMemo } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { toast } from "@/shared/utils/toast";
@@ -32,12 +36,6 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 
-function csvCell(value: string): string {
-  const text = value ?? "";
-  const guarded = /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
-  return `"${guarded.replace(/"/g, '""')}"`;
-}
-
 export default function ImportBatchDetailView({
   basePath,
   review = false,
@@ -45,6 +43,7 @@ export default function ImportBatchDetailView({
   basePath: string;
   review?: boolean;
 }) {
+  const { t } = useTranslation();
   const { id: routeId } = useParams();
   const id = Number(routeId);
   const location = useLocation();
@@ -84,49 +83,26 @@ export default function ImportBatchDetailView({
       className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 transition-colors hover:text-brand-900"
     >
       <ArrowLeft className="h-4 w-4" />
-      <span>Back to import list</span>
+      <span>{t("imports:backList")}</span>
     </Link>
   );
 
   function copyToClipboard(text: string) {
     void navigator.clipboard.writeText(text);
     setCopiedEmail(text);
-    toast.success("Email copied to clipboard");
+    toast.success(<UiNotice message={{ key: "imports:copied" }} />);
     setTimeout(() => setCopiedEmail(null), 2000);
   }
 
   function exportCsvReport() {
     if (!query.data) return;
     const batch = query.data;
-    const headers = [
-      "Excel Row",
-      "Full Name",
-      "Email",
-      "Phone",
-      "Account Status",
-      "User ID",
-    ];
-
-    const rows = batch.rows.map((row) => [
-      row.sourceRowNumber,
-      csvCell(row.fullName || ""),
-      csvCell(row.email || ""),
-      csvCell(row.phone || ""),
-      row.createdUserId
-        ? "New Account Created"
-        : batch.status === "Approved"
-          ? "Existing Account (Skipped)"
-          : batch.status,
-      row.createdUserId || "",
-    ]);
-
-    const csvContent =
-      "data:text/csv;charset=utf-8,\uFEFF" +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
+    const blob = new Blob([buildImportReportCsv(batch)], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute(
       "download",
       `student_import_batch_${batch.id}_report.csv`,
@@ -134,7 +110,8 @@ export default function ImportBatchDetailView({
     document.body.appendChild(link);
     link.click();
     link.remove();
-    toast.success("CSV report exported successfully.");
+    URL.revokeObjectURL(url);
+    toast.success(<UiNotice message={{ key: "imports:csvExported" }} />);
   }
 
   async function decide(action: "approve" | "reject") {
@@ -148,7 +125,7 @@ export default function ImportBatchDetailView({
       return;
 
     if (action === "reject" && (!reason.trim() || reason.trim().length > 500)) {
-      toast.error("Please provide a rejection reason (max 500 characters).");
+      toast.error(<UiNotice message={{ key: "imports:reasonRequired" }} />);
       return;
     }
 
@@ -164,9 +141,14 @@ export default function ImportBatchDetailView({
       setDialog(null);
       setReason("");
       toast.success(
-        action === "approve"
-          ? "Import approved! Accounts created and duplicate emails skipped."
-          : "Import rejected. The representative can view your feedback.",
+        <UiNotice
+          message={{
+            key:
+              action === "approve"
+                ? "imports:approvedFeedback"
+                : "imports:rejectedFeedback",
+          }}
+        />,
       );
     } catch (cause) {
       setError(cause);
@@ -197,7 +179,9 @@ export default function ImportBatchDetailView({
         expectedUpdatedAt: batch.updatedAt,
       });
       setDialog(null);
-      toast.success("Submission cancelled. Email reservations released.");
+      toast.success(
+        <UiNotice message={{ key: "imports:cancelledFeedback" }} />,
+      );
     } catch (cause) {
       setError(cause);
       if (normalizeApiError(cause).status === 409) {
@@ -215,7 +199,7 @@ export default function ImportBatchDetailView({
     if (!result.isError) {
       setConflict(false);
       setError(null);
-      toast.success("Batch details updated.");
+      toast.success(<UiNotice message={{ key: "imports:detailUpdated" }} />);
     }
   }
 
@@ -259,12 +243,13 @@ export default function ImportBatchDetailView({
     return (
       <div className="space-y-4">
         {backLink}
-        <ErrorState error={{ message: "This import batch does not exist." }} />
+        <ErrorState error={{ message: t("imports:notFound") }} />
       </div>
     );
   }
 
-  if (query.isPending) return <LoadingState label="Loading import details…" />;
+  if (query.isPending)
+    return <LoadingState label={t("imports:loadingDetail")} />;
 
   if (query.isError) {
     return (
@@ -290,14 +275,17 @@ export default function ImportBatchDetailView({
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-[24px] font-extrabold text-brand-950">
-              {batch.fileName || `Student Import #${batch.id}`}
+              {batch.fileName || t("imports:batchName", { id: batch.id })}
             </h1>
             <ImportBatchStatusBadge status={batch.status} />
           </div>
           <p className="mt-1 text-[14px] text-ink-muted">
-            Submitted by {batch.submittedByName} {fromNow(batch.createdAt)} (
-            {formatDateTime(batch.createdAt)}) · Total {batch.totalRecords}{" "}
-            students
+            {t("imports:submittedSummary", {
+              name: batch.submittedByName,
+              relative: fromNow(batch.createdAt),
+              time: formatDateTime(batch.createdAt),
+              count: batch.totalRecords,
+            })}
           </p>
         </div>
 
@@ -308,11 +296,11 @@ export default function ImportBatchDetailView({
             disabled={query.isFetching || busy}
             onClick={() => void reload()}
           >
-            {query.isFetching ? "Reloading…" : "Reload"}
+            {query.isFetching ? t("imports:reloading") : t("imports:reload")}
           </Button>
 
           <Button variant="secondary" icon={Download} onClick={exportCsvReport}>
-            Export report
+            {t("imports:export")}
           </Button>
 
           {review && batch.status === "Pending" && (
@@ -326,7 +314,7 @@ export default function ImportBatchDetailView({
                   setDialog("approve");
                 }}
               >
-                Approve import
+                {t("imports:approve")}
               </Button>
               <Button
                 variant="danger"
@@ -337,7 +325,7 @@ export default function ImportBatchDetailView({
                   setDialog("reject");
                 }}
               >
-                Reject import
+                {t("imports:reject")}
               </Button>
             </>
           )}
@@ -352,7 +340,7 @@ export default function ImportBatchDetailView({
                 setDialog("cancel");
               }}
             >
-              Cancel submission
+              {t("imports:cancelSubmission")}
             </Button>
           )}
 
@@ -363,7 +351,7 @@ export default function ImportBatchDetailView({
               disabled={busy || query.isFetching}
               onClick={() => setEnrollModalOpen(true)}
             >
-              Enroll into class
+              {t("imports:enroll")}
             </Button>
           )}
         </div>
@@ -371,9 +359,8 @@ export default function ImportBatchDetailView({
 
       {/* Conflict notice */}
       {conflict && (
-        <InlineNotice tone="warning" title="Concurrency Conflict Detected">
-          This batch was updated by another administrator or background job.
-          Please review the refreshed details before proceeding.
+        <InlineNotice tone="warning" title={t("imports:conflictTitle")}>
+          {t("imports:conflictHelp")}
         </InlineNotice>
       )}
 
@@ -381,59 +368,79 @@ export default function ImportBatchDetailView({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-line bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-xs font-semibold">Total Students</span>
+            <span className="text-xs font-semibold">
+              {t("imports:totalStudents")}
+            </span>
             <Users className="h-4 w-4 text-brand-600" />
           </div>
           <div className="mt-2 text-3xl font-extrabold text-ink">
-            {batch.totalRecords}
+            {formatNumber(batch.totalRecords)}
           </div>
           <span className="mt-1 block text-[11px] text-ink-subtle">
-            Rows submitted in Excel
+            {t("imports:excelRows")}
           </span>
         </div>
 
         <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/30 p-5 shadow-xs">
           <div className="flex items-center justify-between text-emerald-800">
-            <span className="text-xs font-semibold">Accounts Created</span>
+            <span className="text-xs font-semibold">
+              {t("imports:accountsCreated")}
+            </span>
             <UserCheck className="h-4 w-4 text-emerald-600" />
           </div>
           <div className="mt-2 text-3xl font-extrabold text-emerald-700">
-            {batch.status === "Approved" ? createdCount : 0}
+            {formatNumber(batch.status === "Approved" ? createdCount : 0)}
           </div>
           <span className="mt-1 block text-[11px] text-emerald-600">
             {batch.status === "Approved"
-              ? "New accounts awaiting activation"
-              : "Pending review approval"}
+              ? t("imports:newActivation")
+              : batch.status === "Pending"
+                ? t("imports:pendingApproval")
+                : t("imports:closedNoAccounts")}
           </span>
         </div>
 
         <div className="rounded-2xl border border-line bg-surface-2 p-5 shadow-xs">
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-xs font-semibold">Existing Accounts</span>
+            <span className="text-xs font-semibold">
+              {t("imports:existingAccounts")}
+            </span>
             <UserX className="h-4 w-4 text-ink-subtle" />
           </div>
           <div className="mt-2 text-3xl font-extrabold text-ink-muted">
-            {batch.status === "Approved" ? skippedCount : 0}
+            {batch.status === "Approved" ? formatNumber(skippedCount) : "—"}
           </div>
           <span className="mt-1 block text-[11px] text-ink-subtle">
             {batch.status === "Approved"
-              ? "Preserved & skipped gracefully"
-              : "Calculated upon approval"}
+              ? t("imports:existingPreserved")
+              : batch.status === "Pending"
+                ? t("imports:calculatedApproval")
+                : t("imports:notProcessed")}
           </span>
         </div>
 
         <div className="rounded-2xl border border-line bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-xs font-semibold">Batch Status</span>
+            <span className="text-xs font-semibold">
+              {t("imports:batchStatus")}
+            </span>
             <Clock className="h-4 w-4 text-brand-600" />
           </div>
           <div className="mt-2.5">
             <ImportBatchStatusBadge status={batch.status} />
           </div>
           <span className="mt-2 block text-[11px] text-ink-subtle">
-            {batch.reviewedAt
-              ? `Reviewed ${fromNow(batch.reviewedAt)}`
-              : "Awaiting Coordinator decision"}
+            {batch.status === "Cancelled"
+              ? t("imports:cancelledAt", {
+                  date: formatDateTime(batch.updatedAt),
+                })
+              : batch.reviewedAt
+                ? t("imports:reviewedRelative", {
+                    time: fromNow(batch.reviewedAt),
+                  })
+                : batch.status === "Pending"
+                  ? t("imports:awaitingDecision")
+                  : t("imports:reviewCompleted")}
           </span>
         </div>
       </div>
@@ -448,20 +455,30 @@ export default function ImportBatchDetailView({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-emerald-950">
-                  Import Approved &amp; Accounts Dispatched
+                  {t("imports:approvedTitle")}
                 </h3>
                 <p className="mt-0.5 text-xs leading-relaxed text-emerald-800">
                   {skippedCount > 0
                     ? createdCount > 0
-                      ? `${createdCount} new student accounts were created with activation emails queued in the outbox. ${skippedCount} students already had active accounts and were safely skipped.`
-                      : `All ${skippedCount} students in this batch already have existing accounts in HELIX. No duplicate credentials were generated.`
-                    : `All ${createdCount} student accounts were generated. Activation emails with secure 72-hour single-use links have been queued via Outbox.`}
+                      ? t("imports:approvedMixed", {
+                          created: formatNumber(createdCount),
+                          existing: formatNumber(skippedCount),
+                        })
+                      : t("imports:approvedExisting", {
+                          created: formatNumber(createdCount),
+                          existing: formatNumber(skippedCount),
+                        })
+                    : t("imports:approvedNew", {
+                        created: formatNumber(createdCount),
+                        existing: formatNumber(skippedCount),
+                      })}
                 </p>
                 {batch.reviewedAt && (
                   <p className="mt-1 text-[11px] text-emerald-700">
-                    Reviewed by{" "}
-                    <strong>{batch.reviewedByName || "Coordinator"}</strong> on{" "}
-                    {formatDateTime(batch.reviewedAt)}.
+                    {t("imports:reviewedBy", {
+                      name: batch.reviewedByName || t("imports:coordinator"),
+                      time: formatDateTime(batch.reviewedAt),
+                    })}
                   </p>
                 )}
               </div>
@@ -474,7 +491,7 @@ export default function ImportBatchDetailView({
                 onClick={() => setEnrollModalOpen(true)}
                 className="shrink-0 shadow-xs"
               >
-                Enroll into class
+                {t("imports:enroll")}
               </Button>
             )}
           </div>
@@ -489,12 +506,10 @@ export default function ImportBatchDetailView({
             </div>
             <div>
               <h3 className="text-sm font-bold text-amber-950">
-                Awaiting Coordinator Approval
+                {t("imports:awaitingTitle")}
               </h3>
               <p className="mt-0.5 text-xs text-amber-800">
-                Email addresses in this roster are temporarily reserved.
-                Accounts and activation tokens are only generated once approved
-                by a Coordinator or Admin.
+                {t("imports:pendingHelp")}
               </p>
             </div>
           </div>
@@ -509,18 +524,22 @@ export default function ImportBatchDetailView({
             </div>
             <div>
               <h3 className="text-sm font-bold text-rose-950">
-                Import Request Rejected
+                {t("imports:rejectedTitle")}
               </h3>
-              <p className="mt-0.5 text-xs text-rose-800">Reviewer feedback:</p>
+              <p className="mt-0.5 text-xs text-rose-800">
+                {t("imports:reviewerFeedback")}
+              </p>
               <div className="mt-2 rounded-xl border border-rose-200/80 bg-white p-3 text-xs italic text-rose-900 shadow-2xs">
                 &ldquo;
-                {batch.rejectionReason || "No specific feedback provided."}
+                {batch.rejectionReason || t("imports:noFeedback")}
                 &rdquo;
               </div>
               {batch.reviewedAt && (
                 <p className="mt-2 text-[11px] text-rose-700">
-                  Reviewed by {batch.reviewedByName || "Coordinator"} on{" "}
-                  {formatDateTime(batch.reviewedAt)}.
+                  {t("imports:reviewedBy", {
+                    name: batch.reviewedByName || t("imports:coordinator"),
+                    time: formatDateTime(batch.reviewedAt),
+                  })}
                 </p>
               )}
             </div>
@@ -536,12 +555,10 @@ export default function ImportBatchDetailView({
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Submission Cancelled
+                {t("imports:cancelledTitle")}
               </h3>
               <p className="mt-0.5 text-xs text-slate-600">
-                This batch was retracted by the submitter. All reserved email
-                slots were released immediately and no student profiles were
-                persisted.
+                {t("imports:cancelledHelp")}
               </p>
             </div>
           </div>
@@ -553,17 +570,18 @@ export default function ImportBatchDetailView({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-bold text-ink">
-              Student Roster ({batch.rows.length})
+              {t("imports:rosterTitle", { count: batch.rows.length })}
             </h2>
             <p className="text-xs text-ink-muted">
-              List of student records parsed from{" "}
-              {batch.fileName || "uploaded file"}.
+              {t("imports:rosterSource", {
+                name: batch.fileName || t("imports:uploadedFile"),
+              })}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             {batch.status === "Approved" && (
-              <div className="flex items-center gap-1 rounded-xl border border-line bg-surface-2 p-1 text-xs">
+              <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface-2 p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setAccountFilter("all")}
@@ -574,7 +592,7 @@ export default function ImportBatchDetailView({
                       : "text-ink-muted hover:text-ink",
                   )}
                 >
-                  All ({batch.rows.length})
+                  {t("imports:rowsAll", { count: batch.rows.length })}
                 </button>
                 <button
                   type="button"
@@ -586,7 +604,7 @@ export default function ImportBatchDetailView({
                       : "text-emerald-700 hover:bg-emerald-50",
                   )}
                 >
-                  Created ({createdCount})
+                  {t("imports:rowsCreated", { count: createdCount })}
                 </button>
                 <button
                   type="button"
@@ -598,18 +616,19 @@ export default function ImportBatchDetailView({
                       : "text-ink-muted hover:bg-surface-2",
                   )}
                 >
-                  Skipped ({skippedCount})
+                  {t("imports:rowsSkipped", { count: skippedCount })}
                 </button>
               </div>
             )}
 
-            <div className="relative min-w-[220px]">
+            <div className="relative min-w-0 w-full sm:w-auto sm:min-w-[220px]">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-subtle" />
               <input
                 type="search"
                 value={rowSearch}
                 onChange={(e) => setRowSearch(e.target.value)}
-                placeholder="Search students…"
+                placeholder={t("imports:searchStudents")}
+                aria-label={t("imports:searchStudents")}
                 className="h-9 w-full rounded-xl border border-line bg-white pl-9 pr-3 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
               />
             </div>
@@ -621,12 +640,12 @@ export default function ImportBatchDetailView({
           <DataTable<ImportBatchRow>
             rows={filteredRows}
             rowKey="id"
-            emptyTitle="No matching student rows"
-            emptyText="Try changing your search terms or filter selection."
+            emptyTitle={t("imports:noMatchingRows")}
+            emptyText={t("imports:noMatchingRowsHelp")}
             columns={[
               {
                 key: "sourceRowNumber",
-                label: "Excel Row",
+                label: t("imports:excelRow"),
                 render: (row) => (
                   <span className="font-mono text-xs font-semibold text-ink-muted">
                     #{row.sourceRowNumber}
@@ -635,7 +654,7 @@ export default function ImportBatchDetailView({
               },
               {
                 key: "fullName",
-                label: "Student Name",
+                label: t("imports:studentName"),
                 render: (row) => (
                   <div className="flex items-center gap-2.5">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-xs font-bold text-brand-800">
@@ -651,7 +670,7 @@ export default function ImportBatchDetailView({
               },
               {
                 key: "email",
-                label: "Email Address",
+                label: t("imports:emailAddress"),
                 render: (row) => (
                   <div className="flex items-center gap-1.5 text-xs text-ink">
                     <span>{row.email}</span>
@@ -659,7 +678,7 @@ export default function ImportBatchDetailView({
                       type="button"
                       onClick={() => copyToClipboard(row.email)}
                       className="rounded p-1 text-ink-subtle hover:bg-surface-2 hover:text-ink"
-                      title="Copy email"
+                      title={t("imports:copyEmail")}
                     >
                       {copiedEmail === row.email ? (
                         <Check className="h-3 w-3 text-emerald-600" />
@@ -672,7 +691,7 @@ export default function ImportBatchDetailView({
               },
               {
                 key: "phone",
-                label: "Phone",
+                label: t("imports:phone"),
                 render: (row) => (
                   <span className="text-xs text-ink-muted">
                     {row.phone || "—"}
@@ -683,17 +702,19 @@ export default function ImportBatchDetailView({
                 ? [
                     {
                       key: "createdUserId",
-                      label: "Account Status",
+                      label: t("imports:accountStatus"),
                       render: (row: ImportBatchRow) =>
                         row.createdUserId ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
                             <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                            <span>User #{row.createdUserId}</span>
+                            <span>
+                              {t("imports:userId", { id: row.createdUserId })}
+                            </span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
                             <Ban className="h-3 w-3 text-ink-subtle" />
-                            <span>Existing (Skipped)</span>
+                            <span>{t("imports:existingSkipped")}</span>
                           </span>
                         ),
                     },
@@ -707,8 +728,8 @@ export default function ImportBatchDetailView({
       {/* Approve Modal */}
       <Modal
         open={dialog === "approve"}
-        title="Approve Student Import Batch"
-        description="Verify the batch configuration before provisioning student credentials."
+        title={t("imports:approveTitle")}
+        description={t("imports:approveDescription")}
         onClose={busy ? undefined : () => setDialog(null)}
         footer={
           <>
@@ -717,14 +738,14 @@ export default function ImportBatchDetailView({
               disabled={busy}
               onClick={() => setDialog(null)}
             >
-              Cancel
+              {t("imports:cancel")}
             </Button>
             <Button
               variant="primary"
               disabled={busy}
               onClick={() => void decide("approve")}
             >
-              {busy ? "Approving batch…" : "Confirm & dispatch accounts"}
+              {busy ? t("imports:approving") : t("imports:confirmApprove")}
             </Button>
           </>
         }
@@ -735,22 +756,15 @@ export default function ImportBatchDetailView({
           <div className="space-y-4">
             <div className="rounded-xl border border-line bg-surface-2 p-4 text-xs leading-relaxed text-ink-muted">
               <p>
-                You are approving batch <strong>#{batch.id}</strong> (
-                {batch.totalRecords} students).
+                {t("imports:approvingSummary", {
+                  id: batch.id,
+                  count: batch.totalRecords,
+                })}
               </p>
               <ul className="mt-2 list-disc pl-4 space-y-1">
-                <li>
-                  Students who do not yet have an account will be created with
-                  the <strong>Student</strong> role.
-                </li>
-                <li>
-                  Activation emails with single-use tokens will be queued into
-                  the reliable Transactional Outbox.
-                </li>
-                <li>
-                  Students whose email already exists in the system will be
-                  skipped automatically without causing conflict errors.
-                </li>
+                <li>{t("imports:createStudentAccounts")}</li>
+                <li>{t("imports:activationQueued")}</li>
+                <li>{t("imports:skipExisting")}</li>
               </ul>
             </div>
 
@@ -764,11 +778,10 @@ export default function ImportBatchDetailView({
               />
               <div className="text-xs">
                 <span className="font-semibold text-ink">
-                  Update profile information for existing students
+                  {t("imports:updateProfiles")}
                 </span>
                 <p className="mt-0.5 text-ink-muted">
-                  If an email matches an existing student, overwrite their full
-                  name and phone number with values from this spreadsheet.
+                  {t("imports:updateProfilesHelp")}
                 </p>
               </div>
             </label>
@@ -779,8 +792,8 @@ export default function ImportBatchDetailView({
       {/* Reject Modal */}
       <Modal
         open={dialog === "reject"}
-        title="Reject Student Import Request"
-        description="Provide feedback to the Hope School representative detailing why this batch cannot be approved."
+        title={t("imports:rejectTitle")}
+        description={t("imports:rejectDescription")}
         onClose={busy ? undefined : () => setDialog(null)}
         footer={
           <>
@@ -789,53 +802,51 @@ export default function ImportBatchDetailView({
               disabled={busy}
               onClick={() => setDialog(null)}
             >
-              Cancel
+              {t("imports:cancel")}
             </Button>
             <Button
               variant="danger"
               disabled={busy || !reason.trim() || reason.trim().length > 500}
               onClick={() => void decide("reject")}
             >
-              {busy ? "Rejecting…" : "Confirm rejection"}
+              {busy ? t("imports:rejecting") : t("imports:confirmReject")}
             </Button>
           </>
         }
       >
         {error ? <ImportRequestError error={error} /> : null}
         <div className="space-y-3">
-          <Field label="Rejection reason / Feedback" required>
+          <Field label={t("imports:reasonLabel")} required>
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Several students have invalid phone numbers, please verify and re-upload…"
+              placeholder={t("imports:reasonExample")}
               maxLength={500}
               rows={4}
               disabled={busy}
               className="w-full rounded-xl border border-line bg-white p-3 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
             />
             <div className="mt-1 flex items-center justify-between text-[11px] text-ink-subtle">
-              <span>Quick tags:</span>
-              <span>{reason.length}/500</span>
+              <span>{t("imports:quickTags")}</span>
+              <span>{formatNumber(reason.length)}/500</span>
             </div>
           </Field>
 
           {/* Quick preset chips */}
           <div className="flex flex-wrap gap-1.5">
-            {[
-              "Incorrect class cohort",
-              "Invalid email addresses",
-              "Missing full names",
-              "Duplicate file submission",
-            ].map((tag) => (
+            {(["cohort", "email", "names", "duplicate"] as const).map((tag) => (
               <button
                 key={tag}
                 type="button"
                 onClick={() =>
-                  setReason((prev) => (prev ? `${prev}. ${tag}` : tag))
+                  setReason((prev) => {
+                    const text = t(`imports:quickReasons.${tag}`);
+                    return prev ? `${prev}. ${text}` : text;
+                  })
                 }
                 className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:bg-surface hover:text-ink transition-colors"
               >
-                + {tag}
+                + {t(`imports:quickReasons.${tag}`)}
               </button>
             ))}
           </div>
@@ -845,8 +856,8 @@ export default function ImportBatchDetailView({
       {/* Cancel Modal */}
       <Modal
         open={dialog === "cancel"}
-        title="Cancel Student Submission?"
-        description="Cancelling will release all pending email reservations immediately so you can submit a corrected list. This action cannot be undone."
+        title={t("imports:cancelTitle")}
+        description={t("imports:cancelDescription")}
         onClose={busy ? undefined : () => setDialog(null)}
         footer={
           <>
@@ -855,23 +866,24 @@ export default function ImportBatchDetailView({
               disabled={busy}
               onClick={() => setDialog(null)}
             >
-              Keep submission
+              {t("imports:keepSubmission")}
             </Button>
             <Button
               variant="danger"
               disabled={busy}
               onClick={() => void handleCancel()}
             >
-              {busy ? "Cancelling…" : "Confirm cancellation"}
+              {busy ? t("imports:cancelling") : t("imports:confirmCancel")}
             </Button>
           </>
         }
       >
         {error ? <ImportRequestError error={error} /> : null}
         <p className="text-xs text-ink-muted leading-relaxed">
-          Are you sure you want to cancel student import batch{" "}
-          <strong>#{batch.id}</strong> ({batch.totalRecords} students)? All
-          reserved emails will be freed for re-submission.
+          {t("imports:cancelSummary", {
+            id: batch.id,
+            count: batch.totalRecords,
+          })}
         </p>
       </Modal>
 
@@ -887,7 +899,17 @@ export default function ImportBatchDetailView({
         }
         onSuccess={(result) => {
           toast.success(
-            `Enrolled ${result.enrolledCount} students into ${result.className}! (${result.totalActiveInClass}/${result.classCapacity} seats filled)`,
+            <UiNotice
+              message={{
+                key: "imports:enrolledFeedback",
+                values: {
+                  count: result.enrolledCount,
+                  name: result.className,
+                  active: result.totalActiveInClass,
+                  capacity: result.classCapacity,
+                },
+              }}
+            />,
           );
           void reload();
         }}

@@ -24,7 +24,7 @@ public class GetHopeSchoolStudentsTrackingQueryHandler(
             && actor.Role != UserRole.Coordinator
             && actor.Role != UserRole.Admin)
         {
-            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view student tracking.");
+            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view student tracking.", "HOPE_WORKSPACE_FORBIDDEN");
         }
 
         // All Hope School accounts share one dataset: representatives see the students

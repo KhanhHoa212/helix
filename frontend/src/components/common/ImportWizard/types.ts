@@ -4,7 +4,12 @@ export interface ImportPreviewRowLike {
   email?: string | null;
   phone?: string | null;
   isValid: boolean;
-  errors: { field: string; message: string }[];
+  errors: {
+    field: string;
+    message: string;
+    code?: string | null;
+    parameters?: Record<string, unknown> | null;
+  }[];
 }
 
 export interface ImportValidationSummary {

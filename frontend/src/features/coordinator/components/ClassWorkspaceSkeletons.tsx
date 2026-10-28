@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 function Pulse({ className }: { className: string }) {
   return (
     <span
@@ -7,10 +8,11 @@ function Pulse({ className }: { className: string }) {
 }
 
 export function ClassDetailSkeleton() {
+  const { t } = useTranslation();
   return (
     <div
       className="grid gap-6"
-      aria-label="Loading class workspace"
+      aria-label={t("academic:classLoading.workspace")}
       role="status"
     >
       <div className="grid gap-3 py-3">
@@ -38,10 +40,11 @@ export function ClassDetailSkeleton() {
 }
 
 export function ClassDirectorySkeleton({ rows = 6 }: { rows?: number }) {
+  const { t } = useTranslation();
   return (
     <div
       className="divide-y divide-line border-y border-line"
-      aria-label="Loading class directory"
+      aria-label={t("academic:classLoading.directory")}
       role="status"
     >
       {Array.from({ length: rows }, (_, index) => (
@@ -61,10 +64,11 @@ export function ClassDirectorySkeleton({ rows = 6 }: { rows?: number }) {
 }
 
 export function ClassSessionListSkeleton({ rows = 5 }: { rows?: number }) {
+  const { t } = useTranslation();
   return (
     <div
       className="divide-y divide-line"
-      aria-label="Loading sessions"
+      aria-label={t("academic:classLoading.sessions")}
       role="status"
     >
       {Array.from({ length: rows }, (_, index) => (

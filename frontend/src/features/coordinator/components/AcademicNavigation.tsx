@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import type { ComponentProps } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
@@ -17,6 +18,7 @@ export function AcademicEntityLink(props: ComponentProps<typeof Link>) {
 }
 
 export function WorkspaceBackLink({ className }: { className?: string } = {}) {
+  const { t } = useTranslation();
   const location = useLocation();
   const state: unknown = location.state;
   const backTo =
@@ -43,14 +45,14 @@ export function WorkspaceBackLink({ className }: { className?: string } = {}) {
   const pathname = backTo.split(/[?#]/)[0];
   if (pathname === location.pathname) return null;
   const label = isOverview
-    ? "Back to overview"
+    ? t("academic:navigation.overview")
     : isMonitoring
-      ? "Back to monitoring"
+      ? t("academic:navigation.monitoring")
       : /^\/coordinator\/programs\/\d+$/.test(pathname)
-        ? "Back to program"
+        ? t("academic:navigation.program")
         : /^\/coordinator\/courses\/\d+$/.test(pathname)
-          ? "Back to course"
-          : "Back to results";
+          ? t("academic:navigation.course")
+          : t("academic:navigation.results");
   return (
     <Link
       to={backTo}

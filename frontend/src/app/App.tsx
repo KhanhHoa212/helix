@@ -11,6 +11,7 @@ import {
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
 import ScrollToHash from "@/components/common/ScrollToHash";
+import { useTranslation } from "@/shared/i18n";
 
 const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
 const SetupPasswordPage = lazy(
@@ -240,6 +241,7 @@ const Guarded = ({
 );
 
 function AppRoutes() {
+  const { t } = useTranslation();
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/welcome" replace />} />
@@ -880,8 +882,8 @@ function AppRoutes() {
         path="*"
         element={
           <UnavailableState
-            title="Page not found"
-            description="The page you requested does not exist."
+            title={t("states.pageNotFound")}
+            description={t("states.pageNotFoundDescription")}
           />
         }
       />
@@ -896,11 +898,12 @@ export default function App({
   initialSession?: AuthSession | null;
   restore?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
         <ScrollToHash />
-        <Suspense fallback={<LoadingState label="Loading page…" />}>
+        <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
           <AppRoutes />
         </Suspense>
       </AuthProvider>

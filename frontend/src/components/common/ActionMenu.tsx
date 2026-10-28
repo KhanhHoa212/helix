@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
+import { useTranslation } from "@/shared/i18n";
 
 export interface ActionMenuItem {
   label: string;
@@ -24,11 +25,12 @@ interface ActionMenuProps {
 
 export default function ActionMenu({
   items,
-  label = "More actions",
+  label,
   triggerClassName,
   triggerIcon: TriggerIcon = MoreHorizontal,
   size = "md",
 }: ActionMenuProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const [dialogOwner, setDialogOwner] = useState<string | undefined>(undefined);
@@ -107,7 +109,7 @@ export default function ActionMenu({
       <button
         ref={triggerRef}
         type="button"
-        aria-label={label}
+        aria-label={label ?? t("common:actions.more")}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

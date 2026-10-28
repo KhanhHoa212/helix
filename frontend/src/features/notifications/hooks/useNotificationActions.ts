@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { UiNotice } from "@/shared/i18n/message";
+import { createElement, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { notificationsApi } from "../api/notificationsApi";
@@ -50,10 +51,7 @@ export function useNotificationActions() {
       });
 
       // 2. Optimistically decrement unread count
-      if (
-        typeof previousUnreadCount === "number" &&
-        previousUnreadCount > 0
-      ) {
+      if (typeof previousUnreadCount === "number" && previousUnreadCount > 0) {
         queryClient.setQueryData(
           ["notifications", "unread-count"],
           Math.max(0, previousUnreadCount - 1),
@@ -101,7 +99,11 @@ export function useNotificationActions() {
           prev && prev.id === item.id ? { ...prev, isRead: false } : prev,
         );
         void queryClient.invalidateQueries({ queryKey: ["notifications"] });
-        toast.error("Failed to mark notification as read.");
+        toast.error(
+          createElement(UiNotice, {
+            message: { key: "notifications:markFailed" },
+          }),
+        );
         return false;
       } finally {
         setMarkingId(null);
@@ -144,9 +146,12 @@ export function useNotificationActions() {
         const count = await notificationsApi.markAllAsRead();
         void queryClient.invalidateQueries({ queryKey: ["notifications"] });
         toast.success(
-          count > 0
-            ? `Marked ${count} notification${count > 1 ? "s" : ""} as read.`
-            : "All notifications are already marked as read.",
+          createElement(UiNotice, {
+            message:
+              count > 0
+                ? { key: "notifications:marked", values: { count } }
+                : { key: "notifications:alreadyRead" },
+          }),
         );
         return count;
       } catch {
@@ -161,7 +166,11 @@ export function useNotificationActions() {
           queryClient.setQueryData(qKey, qData);
         });
         void queryClient.invalidateQueries({ queryKey: ["notifications"] });
-        toast.error("Failed to mark all as read.");
+        toast.error(
+          createElement(UiNotice, {
+            message: { key: "notifications:markAllFailed" },
+          }),
+        );
         return 0;
       } finally {
         setIsMarkingAll(false);
@@ -197,7 +206,11 @@ export function useNotificationActions() {
       }
 
       // Unsafe link (e.g. javascript:, data:, or malformed) -> fallback to modal
-      toast.warning("The notification link is invalid or unsupported. Showing details instead.");
+      toast.warning(
+        createElement(UiNotice, {
+          message: { key: "notifications:invalidLink" },
+        }),
+      );
       onBeforeNavigate?.();
       openDetail(item);
       return;

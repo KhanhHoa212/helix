@@ -1,3 +1,5 @@
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { useState, useRef, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -26,7 +28,10 @@ interface NotificationPopoverProps {
   unreadCount?: number;
 }
 
-export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProps) {
+export function NotificationPopover({
+  unreadCount = 0,
+}: NotificationPopoverProps) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -89,12 +94,7 @@ export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProp
   }, [isOpen]);
 
   // Fetch short list (top 6 notifications) only when popover is open
-  const {
-    data,
-    isLoading,
-    isError,
-    refetch,
-  } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["notifications", "popover"],
     queryFn: () =>
       notificationsApi.getNotifications({
@@ -134,12 +134,16 @@ export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProp
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         aria-controls="notification-popover-panel"
-        aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
+        aria-label={
+          unreadCount > 0
+            ? t("navigation:notificationsCount", { count: unreadCount })
+            : t("notifications:title")
+        }
       >
         <Bell size={16} />
         {unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white ring-2 ring-white shadow-xs">
-            {unreadCount > 99 ? "99+" : unreadCount}
+            {unreadCount > 99 ? "99+" : formatNumber(unreadCount)}
           </span>
         )}
       </button>
@@ -151,16 +155,18 @@ export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProp
           tabIndex={-1}
           id="notification-popover-panel"
           role="dialog"
-          aria-label="Notifications"
+          aria-label={t("notifications:title")}
           className="outline-none absolute right-0 top-full mt-2 w-80 sm:w-[380px] max-w-[calc(100vw-24px)] rounded-2xl border border-line bg-white shadow-xl ring-1 ring-black/5 z-50 overflow-hidden flex flex-col max-h-[500px] animate-in fade-in zoom-in-95 duration-150"
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-line px-4 py-3 bg-white/90 backdrop-blur-sm sticky top-0 z-10">
+          <div className="flex flex-wrap gap-2 items-center justify-between border-b border-line px-4 py-3 bg-white/90 backdrop-blur-sm sticky top-0 z-10">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-ink">Notifications</span>
+              <span className="text-sm font-bold text-ink">
+                {t("notifications:title")}
+              </span>
               {unreadCount > 0 && (
                 <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 border border-brand-200/60">
-                  {unreadCount} unread
+                  {t("notifications:unreadCount", { count: unreadCount })}
                 </span>
               )}
             </div>
@@ -171,14 +177,14 @@ export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProp
                 onClick={handleMarkAll}
                 disabled={isMarkingAll}
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 hover:text-brand-900 transition-colors disabled:opacity-50 cursor-pointer"
-                title="Mark all notifications as read"
+                title={t("notifications:markAll")}
               >
                 {isMarkingAll ? (
                   <Loader2 size={13} className="animate-spin" />
                 ) : (
                   <CheckCheck size={13} />
                 )}
-                <span>Mark all read</span>
+                <span>{t("notifications:markAll")}</span>
               </button>
             )}
           </div>
@@ -204,7 +210,7 @@ export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProp
             ) : isError ? (
               <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
                 <p className="text-xs font-semibold text-rose-700 mb-2">
-                  Unable to load notifications
+                  {t("notifications:loadFailed")}
                 </p>
                 <button
                   type="button"
@@ -212,7 +218,7 @@ export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProp
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 transition-colors cursor-pointer"
                 >
                   <RefreshCw size={12} />
-                  <span>Try again</span>
+                  <span>{t("notifications:retry")}</span>
                 </button>
               </div>
             ) : notifications.length === 0 ? (
@@ -220,9 +226,11 @@ export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProp
                 <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-600 mb-3 shadow-2xs">
                   <BellOff size={22} />
                 </div>
-                <p className="text-sm font-bold text-ink">No notifications</p>
+                <p className="text-sm font-bold text-ink">
+                  {t("notifications:emptyTitle")}
+                </p>
                 <p className="text-xs text-ink-muted mt-1 max-w-[220px]">
-                  You're all caught up! New notices and updates will appear here.
+                  {t("notifications:popoverEmpty")}
                 </p>
               </div>
             ) : (
@@ -291,7 +299,7 @@ export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProp
                   {!item.isRead && (
                     <span
                       className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-600 ring-2 ring-brand-200"
-                      aria-label="Unread"
+                      aria-label={t("notifications:unread")}
                     />
                   )}
                 </button>
@@ -309,7 +317,7 @@ export function NotificationPopover({ unreadCount = 0 }: NotificationPopoverProp
               }}
               className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs font-bold text-brand-700 hover:text-brand-900 hover:bg-brand-100/50 rounded-xl transition-colors cursor-pointer"
             >
-              <span>View all notifications</span>
+              <span>{t("notifications:viewAll")}</span>
               <ChevronRight size={14} />
             </button>
           </div>

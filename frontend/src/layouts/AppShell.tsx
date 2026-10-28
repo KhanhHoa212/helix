@@ -1,6 +1,9 @@
+import type { TFunction } from "i18next";
+import { useTranslation } from "@/shared/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+  Bell,
   LayoutDashboard,
   Users,
   Settings,
@@ -10,7 +13,6 @@ import {
   FolderOpen,
   FileCheck2,
   FileSpreadsheet,
-  Bell,
   UserRound,
   Menu,
   X,
@@ -28,6 +30,7 @@ import {
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
+import LanguageSelector from "@/components/common/LanguageSelector";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
@@ -56,313 +59,310 @@ interface NavItem {
   children?: NavSubItem[];
 }
 
-const navByRole: Record<PortalKey, NavItem[]> = {
-  admin: [
-    { to: "/admin", label: "Overview", icon: LayoutDashboard },
-    {
-      to: "/admin/users",
-      label: "Users & Access",
-      icon: Users,
-      children: [
-        {
-          to: "/admin/users",
-          label: "Users list",
-          icon: Users,
-          description: "Manage accounts, roles, and status",
-          accent: "sky",
-        },
-        {
-          to: "/admin/users/import",
-          label: "Import students",
-          icon: FileSpreadsheet,
-          description: "Bulk import student accounts from Excel",
-          accent: "teal",
-        },
-      ],
-    },
-    {
-      to: "/admin/audit",
-      label: "System & Audit",
-      icon: Settings,
-      children: [
-        {
-          to: "/admin/audit",
-          label: "Audit trail",
-          icon: ScrollText,
-          description: "Security and account event logs",
-          accent: "blue",
-        },
-        {
-          to: "/admin/import-reviews",
-          label: "Import reviews",
-          icon: FileCheck2,
-          description: "System-wide data import review requests",
-          accent: "purple",
-        },
-        {
-          to: "/admin/timetable",
-          label: "System schedule",
-          icon: CalendarDays,
-          description: "Global timetable and room assignments",
-          accent: "indigo",
-        },
-        {
-          to: "/admin/config",
-          label: "System settings",
-          icon: Settings,
-          description: "Global configurations and parameters",
-          accent: "amber",
-        },
-      ],
-    },
-  ],
-  coordinator: [
-    { to: "/coordinator", label: "Overview", icon: LayoutDashboard },
-    {
-      to: "/coordinator/programs",
-      label: "Curriculum",
-      icon: BookOpen,
-      children: [
-        {
-          to: "/coordinator/programs",
-          label: "Programs",
-          icon: Layers3,
-          description: "Academic programs and curriculum structure",
-          accent: "indigo",
-        },
-        {
-          to: "/coordinator/courses",
-          label: "Courses",
-          icon: BookOpen,
-          description: "Course syllabus, milestones, and modules",
-          accent: "sky",
-        },
-        {
-          to: "/coordinator/materials",
-          label: "Materials",
-          icon: FolderOpen,
-          description: "Shared educational resources and teaching assets",
-          accent: "teal",
-        },
-      ],
-    },
-    {
-      to: "/coordinator/classes",
-      label: "Operations",
-      icon: School,
-      children: [
-        {
-          to: "/coordinator/classes",
-          label: "Classes",
-          icon: School,
-          description: "Manage class cohorts and assigned mentors",
-          accent: "sky",
-        },
-        {
-          to: "/coordinator/sessions",
-          label: "Sessions",
-          icon: CalendarDays,
-          description: "Class session schedules, rooms, and timetables",
-          accent: "blue",
-        },
-        {
-          to: "/coordinator/import-reviews",
-          label: "Import reviews",
-          icon: FileCheck2,
-          description: "Review pending student and class import requests",
-          accent: "purple",
-        },
-      ],
-    },
-    {
-      to: "/coordinator/monitoring",
-      label: "Monitoring",
-      icon: ChartNoAxesCombined,
-    },
-    {
-      to: "/coordinator/assessments",
-      label: "Placement Test",
-      icon: ClipboardList,
-      children: [
-        {
-          to: "/coordinator/assessments",
-          label: "Manage tests",
-          icon: ClipboardList,
-          description: "Create tests, configure question bank, and publish",
-          tags: ["Reading", "Writing", "Listening", "Speaking"],
-          accent: "amber",
-        },
-        {
-          to: "/coordinator/assessments/results",
-          label: "Placement results",
-          icon: ClipboardCheck,
-          description: "View student scores and CEFR level placements",
-          accent: "emerald",
-        },
-      ],
-    },
-  ],
-  mentor: [
-    { to: "/mentor", label: "Overview", icon: LayoutDashboard },
-    {
-      to: "/mentor/classes",
-      label: "Classroom",
-      icon: School,
-      children: [
-        {
-          to: "/mentor/classes",
-          label: "My Classes",
-          icon: School,
-          description:
-            "Active classes, student rosters, and session workspaces",
-          accent: "sky",
-        },
-        {
-          to: "/mentor/timetable",
-          label: "Teaching Schedule",
-          icon: CalendarDays,
-          description: "Weekly timetable, scheduled slots, and Google Meet",
-          accent: "blue",
-        },
-      ],
-    },
-    {
-      to: "/mentor/materials",
-      label: "Curriculum",
-      icon: BookOpen,
-      children: [
-        {
-          to: "/mentor/materials",
-          label: "Class Materials",
-          icon: FolderOpen,
-          description: "Syllabi, lecture slides, audio files, and documents",
-          accent: "teal",
-        },
-      ],
-    },
-    {
-      to: "/mentor/assignments",
-      label: "Assessment",
-      icon: ClipboardCheck,
-      children: [
-        {
-          to: "/mentor/assignments",
-          label: "Assignments",
-          icon: ClipboardCheck,
-          description:
-            "Assign homework, track submissions, and enforce deadlines",
-          accent: "amber",
-        },
-        {
-          to: "/mentor/grading",
-          label: "Grading & Feedback",
-          icon: FileCheck2,
-          description: "Evaluate submissions, record scores, and give feedback",
-          accent: "emerald",
-        },
-      ],
-    },
-  ],
-  student: [
-    { to: "/student", label: "Overview", icon: LayoutDashboard },
-    {
-      to: "/student/courses",
-      label: "Classroom",
-      icon: School,
-      children: [
-        {
-          to: "/student/courses",
-          label: "My Classes",
-          icon: School,
-          description:
-            "Active classes, learning materials, and session workspaces",
-          accent: "sky",
-        },
-        {
-          to: "/student/timetable",
-          label: "Class Schedule",
-          icon: CalendarDays,
-          description: "Weekly timetable, scheduled slots, and Google Meet",
-          accent: "blue",
-        },
-      ],
-    },
-    {
-      to: "/student/assignments",
-      label: "Assessment",
-      icon: ClipboardCheck,
-      children: [
-        {
-          to: "/student/assignments",
-          label: "Assignments",
-          icon: ListChecks,
-          description:
-            "Homework tasks, submission status, and deadline countdown",
-          accent: "amber",
-        },
-        {
-          to: "/student/grades",
-          label: "Grades & Feedback",
-          icon: FileCheck2,
-          description:
-            "Academic performance, rubric scores, and mentor reviews",
-          accent: "emerald",
-        },
-        {
-          to: "/student/placement",
-          label: "Placement Test",
-          icon: ClipboardList,
-          description:
-            "English proficiency test, CEFR level, and skill assessment",
-          tags: ["Reading", "Writing", "Listening", "Speaking"],
-          accent: "purple",
-        },
-      ],
-    },
-    {
-      to: "/student/learning-profile",
-      label: "Profile",
-      icon: UserRound,
-      children: [
-        {
-          to: "/student/learning-profile",
-          label: "Learning Profile",
-          icon: UserRound,
-          description:
-            "Personal competency, learning goals, strengths & weaknesses",
-          tags: ["Profile", "Goals"],
-          accent: "indigo",
-        },
-      ],
-    },
-  ],
-  "hope-school": [
-    { to: "/hope-school-rep", label: "Overview", icon: LayoutDashboard },
-    { to: "/hope-school-rep/students", label: "Students", icon: Users },
-    { to: "/hope-school-rep/programs", label: "Programs", icon: BookOpen },
-    {
-      to: "/hope-school-rep/import/history",
-      label: "Student imports",
-      icon: FileSpreadsheet,
-      children: [
-        {
-          to: "/hope-school-rep/import",
-          label: "Import students",
-          icon: FileSpreadsheet,
-          description: "Submit a student list for review",
-          accent: "teal",
-        },
-        {
-          to: "/hope-school-rep/import/history",
-          label: "Import history",
-          icon: ClipboardCheck,
-          description: "Track submitted lists and decisions",
-          accent: "blue",
-        },
-      ],
-    },
-  ],
-};
+function buildNavigation(
+  t: TFunction<"navigation">,
+): Record<PortalKey, NavItem[]> {
+  return {
+    admin: [
+      { to: "/admin", label: t("overview"), icon: LayoutDashboard },
+      {
+        to: "/admin/users",
+        label: t("usersAccess"),
+        icon: Users,
+        children: [
+          {
+            to: "/admin/users",
+            label: t("usersList"),
+            icon: Users,
+            description: t("usersDescription"),
+            accent: "sky",
+          },
+          {
+            to: "/admin/users/import",
+            label: t("importStudents"),
+            icon: FileSpreadsheet,
+            description: t("bulkImportDescription"),
+            accent: "teal",
+          },
+        ],
+      },
+      {
+        to: "/admin/audit",
+        label: t("systemAudit"),
+        icon: Settings,
+        children: [
+          {
+            to: "/admin/audit",
+            label: t("auditTrail"),
+            icon: ScrollText,
+            description: t("auditDescription"),
+            accent: "blue",
+          },
+          {
+            to: "/admin/import-reviews",
+            label: t("importReviews"),
+            icon: FileCheck2,
+            description: t("importReviewsDescription"),
+            accent: "purple",
+          },
+          {
+            to: "/admin/timetable",
+            label: t("systemSchedule"),
+            icon: CalendarDays,
+            description: t("scheduleDescription"),
+            accent: "indigo",
+          },
+          {
+            to: "/admin/config",
+            label: t("systemSettings"),
+            icon: Settings,
+            description: t("settingsDescription"),
+            accent: "amber",
+          },
+        ],
+      },
+    ],
+    coordinator: [
+      { to: "/coordinator", label: t("overview"), icon: LayoutDashboard },
+      {
+        to: "/coordinator/programs",
+        label: t("curriculum"),
+        icon: BookOpen,
+        children: [
+          {
+            to: "/coordinator/programs",
+            label: t("programs"),
+            icon: Layers3,
+            description: t("programsDescription"),
+            accent: "indigo",
+          },
+          {
+            to: "/coordinator/courses",
+            label: t("courses"),
+            icon: BookOpen,
+            description: t("coursesDescription"),
+            accent: "sky",
+          },
+          {
+            to: "/coordinator/materials",
+            label: t("materials"),
+            icon: FolderOpen,
+            description: t("materialsDescription"),
+            accent: "teal",
+          },
+        ],
+      },
+      {
+        to: "/coordinator/classes",
+        label: t("operations"),
+        icon: School,
+        children: [
+          {
+            to: "/coordinator/classes",
+            label: t("classes"),
+            icon: School,
+            description: t("classesDescription"),
+            accent: "sky",
+          },
+          {
+            to: "/coordinator/sessions",
+            label: t("sessions"),
+            icon: CalendarDays,
+            description: t("sessionsDescription"),
+            accent: "blue",
+          },
+          {
+            to: "/coordinator/import-reviews",
+            label: t("importReviews"),
+            icon: FileCheck2,
+            description: t("reviewPendingDescription"),
+            accent: "purple",
+          },
+        ],
+      },
+      {
+        to: "/coordinator/monitoring",
+        label: t("monitoring"),
+        icon: ChartNoAxesCombined,
+      },
+      {
+        to: "/coordinator/assessments",
+        label: t("placementTest"),
+        icon: ClipboardList,
+        children: [
+          {
+            to: "/coordinator/assessments",
+            label: t("manageTests"),
+            icon: ClipboardList,
+            description: t("testsDescription"),
+            tags: [t("reading"), t("writing"), t("listening"), t("speaking")],
+            accent: "amber",
+          },
+          {
+            to: "/coordinator/assessments/results",
+            label: t("placementResults"),
+            icon: ClipboardCheck,
+            description: t("resultsDescription"),
+            accent: "emerald",
+          },
+        ],
+      },
+    ],
+    mentor: [
+      { to: "/mentor", label: t("overview"), icon: LayoutDashboard },
+      {
+        to: "/mentor/classes",
+        label: t("classroom"),
+        icon: School,
+        children: [
+          {
+            to: "/mentor/classes",
+            label: t("myClasses"),
+            icon: School,
+            description: t("mentorClassesDescription"),
+            accent: "sky",
+          },
+          {
+            to: "/mentor/timetable",
+            label: t("teachingSchedule"),
+            icon: CalendarDays,
+            description: t("teachingScheduleDescription"),
+            accent: "blue",
+          },
+        ],
+      },
+      {
+        to: "/mentor/materials",
+        label: t("curriculum"),
+        icon: BookOpen,
+        children: [
+          {
+            to: "/mentor/materials",
+            label: t("classMaterials"),
+            icon: FolderOpen,
+            description: t("classMaterialsDescription"),
+            accent: "teal",
+          },
+        ],
+      },
+      {
+        to: "/mentor/assignments",
+        label: t("assessment"),
+        icon: ClipboardCheck,
+        children: [
+          {
+            to: "/mentor/assignments",
+            label: t("assignments"),
+            icon: ClipboardCheck,
+            description: t("assignmentsDescription"),
+            accent: "amber",
+          },
+          {
+            to: "/mentor/grading",
+            label: t("gradingFeedback"),
+            icon: FileCheck2,
+            description: t("gradingDescription"),
+            accent: "emerald",
+          },
+        ],
+      },
+    ],
+    student: [
+      { to: "/student", label: t("overview"), icon: LayoutDashboard },
+      {
+        to: "/student/courses",
+        label: t("classroom"),
+        icon: School,
+        children: [
+          {
+            to: "/student/courses",
+            label: t("myClasses"),
+            icon: School,
+            description: t("studentClassesDescription"),
+            accent: "sky",
+          },
+          {
+            to: "/student/timetable",
+            label: t("classSchedule"),
+            icon: CalendarDays,
+            description: t("teachingScheduleDescription"),
+            accent: "blue",
+          },
+        ],
+      },
+      {
+        to: "/student/assignments",
+        label: t("assessment"),
+        icon: ClipboardCheck,
+        children: [
+          {
+            to: "/student/assignments",
+            label: t("assignments"),
+            icon: ListChecks,
+            description: t("studentAssignmentsDescription"),
+            accent: "amber",
+          },
+          {
+            to: "/student/grades",
+            label: t("gradesFeedback"),
+            icon: FileCheck2,
+            description: t("gradesDescription"),
+            accent: "emerald",
+          },
+          {
+            to: "/student/placement",
+            label: t("placementTest"),
+            icon: ClipboardList,
+            description: t("placementDescription"),
+            tags: ["Reading", "Writing", "Listening", "Speaking"],
+            accent: "purple",
+          },
+        ],
+      },
+      {
+        to: "/student/learning-profile",
+        label: t("profile"),
+        icon: UserRound,
+        children: [
+          {
+            to: "/student/learning-profile",
+            label: t("learningProfileTitle"),
+            icon: UserRound,
+            description: t("profileDescription"),
+            tags: ["Profile", "Goals"],
+            accent: "indigo",
+          },
+        ],
+      },
+    ],
+    "hope-school": [
+      { to: "/hope-school-rep", label: t("overview"), icon: LayoutDashboard },
+      { to: "/hope-school-rep/students", label: t("students"), icon: Users },
+      { to: "/hope-school-rep/programs", label: t("programs"), icon: BookOpen },
+      {
+        to: "/hope-school-rep/import/history",
+        label: t("hopeStudentLists"),
+        icon: FileSpreadsheet,
+        children: [
+          {
+            to: "/hope-school-rep/import",
+            label: t("hopeSubmitList"),
+            icon: FileSpreadsheet,
+            description: t("submitImportDescription"),
+            accent: "teal",
+          },
+          {
+            to: "/hope-school-rep/import/history",
+            label: t("hopeSubmissionHistory"),
+            icon: ClipboardCheck,
+            description: t("importHistoryDescription"),
+            accent: "blue",
+          },
+        ],
+      },
+    ],
+  };
+}
 
 const roleKeys: Record<UserRole, PortalKey> = {
   Admin: "admin",
@@ -374,6 +374,7 @@ const roleKeys: Record<UserRole, PortalKey> = {
 
 // Keep pointer-driven navigation updates local; they must not rerender the page shell.
 function DesktopNavigation({ nav }: { nav: NavItem[] }) {
+  const { t } = useTranslation("navigation");
   const location = useLocation();
   const rootPath = nav[0]?.to;
   const navRef = useRef<HTMLElement>(null);
@@ -447,7 +448,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) closeDropdown();
       }}
-      aria-label="Primary navigation"
+      aria-label={t("primary")}
     >
       {nav.map((item, index) => {
         const hasChildren = Boolean(item.children && item.children.length > 0);
@@ -645,7 +646,9 @@ export default function AppShell({
   const { user, role: accountRole, logout, getDefaultRouteForRole } = useAuth();
   useAcademicCalendarRefresh(accountRole === "Coordinator");
   const role: PortalKey = accountRole ? roleKeys[accountRole] : "student";
-  const nav = useMemo(() => navByRole[role], [role]);
+  const { t } = useTranslation("navigation");
+  const { t: commonT } = useTranslation("common");
+  const nav = useMemo(() => buildNavigation(t)[role], [role, t]);
   const initials = (user?.fullName || user?.email || "User")
     .split(/\s+/)
     .map((part) => part[0])
@@ -654,11 +657,11 @@ export default function AppShell({
     .toUpperCase();
   const meta = {
     name: user?.fullName || user?.email || "HELIX user",
-    role: accountRole || "User",
+    role: commonT(`roles.${accountRole || "User"}`),
     shortRole:
       accountRole === "HopeSchoolRepresentative"
         ? "Hope School"
-        : accountRole || "User",
+        : commonT(`roles.${accountRole || "User"}`),
     initials,
   };
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -705,7 +708,7 @@ export default function AppShell({
         results.push({
           label: item.label,
           to: item.to,
-          category: "Navigation",
+          category: t("navigation"),
         });
       }
       if (item.children) {
@@ -725,7 +728,7 @@ export default function AppShell({
       }
     }
     return results.slice(0, 6);
-  }, [searchQuery, nav]);
+  }, [searchQuery, nav, t]);
 
   const queryClient = useQueryClient();
   useNotificationHub();
@@ -808,13 +811,13 @@ export default function AppShell({
       )}
     >
       <header className="sticky top-0 z-[60] shrink-0 border-b border-slate-200/60 glass">
-        <div className="flex h-[52px] w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="flex h-[52px] w-full items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-6 lg:px-8">
           {/* Left: Mobile trigger, Brand Logo & Role Pill */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <button
               className="hidden h-8 w-8 place-items-center rounded-lg border border-line/70 bg-surface-2 text-ink hover:bg-surface max-[1280px]:grid transition-colors"
               onClick={() => setMobileOpen((v) => !v)}
-              aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+              aria-label={mobileOpen ? t("close") : t("open")}
               aria-expanded={mobileOpen}
               aria-controls="mobile-navigation"
             >
@@ -822,17 +825,17 @@ export default function AppShell({
             </button>
 
             <button
-              className="flex items-center border-0 bg-transparent p-0 transition-opacity hover:opacity-85"
+              className="flex items-center border-0 bg-transparent p-0 transition-opacity hover:opacity-85 max-[380px]:[&_strong]:hidden"
               type="button"
               onClick={() => navigate(getDefaultRouteForRole(accountRole))}
-              aria-label="Go to overview"
+              aria-label={t("goOverview")}
             >
               <BrandLogo compact />
             </button>
 
             <div
               className="hidden sm:flex items-center pl-2.5 border-l border-line/70"
-              aria-label={`${meta.role} workspace`}
+              aria-label={t("workspace", { role: meta.role })}
             >
               <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 border border-slate-200/60">
                 {meta.shortRole}
@@ -844,7 +847,7 @@ export default function AppShell({
           <DesktopNavigation key={`${role}:${location.pathname}`} nav={nav} />
 
           {/* Right: Direct In-Place Search, Notifications, Profile */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-0 sm:gap-2.5 shrink-0">
             {/* Direct In-Place Quick Search */}
             {role !== "coordinator" && (
               <div
@@ -854,7 +857,7 @@ export default function AppShell({
                 <button
                   type="button"
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-ink-muted sm:hidden"
-                  aria-label="Open quick search"
+                  aria-label={t("quickSearch")}
                   onClick={() => setSearchFocused(true)}
                 >
                   <Search size={16} />
@@ -885,9 +888,9 @@ export default function AppShell({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onFocus={() => setSearchFocused(true)}
-                    placeholder="Quick search..."
+                    placeholder={t("quickSearchPlaceholder")}
                     className="w-full h-full bg-transparent border-0 px-2 text-xs text-slate-800 placeholder:text-ink-muted focus:outline-none focus:ring-0"
-                    aria-label="Direct search"
+                    aria-label={t("directSearch")}
                   />
                   {searchQuery && (
                     <button
@@ -909,7 +912,7 @@ export default function AppShell({
                     {searchResults.length > 0 ? (
                       <div className="space-y-0.5">
                         <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Results ({searchResults.length})
+                          {t("resultsCount", { count: searchResults.length })}
                         </div>
                         {searchResults.map((result) => (
                           <button
@@ -943,7 +946,7 @@ export default function AppShell({
                       </div>
                     ) : (
                       <div className="py-6 text-center text-xs text-slate-400">
-                        No matching results found for "{searchQuery}"
+                        {t("noResults", { query: searchQuery })}
                       </div>
                     )}
                   </div>
@@ -953,6 +956,7 @@ export default function AppShell({
 
             {/* Fullscreen Toggle */}
             <FullscreenToggle />
+            <LanguageSelector />
 
             {/* Notifications */}
             <NotificationErrorBoundary
@@ -976,7 +980,7 @@ export default function AppShell({
                 aria-expanded={roleMenu}
                 aria-haspopup="menu"
                 aria-controls="role-menu"
-                aria-label={`Account menu: ${meta.name}`}
+                aria-label={t("accountMenu", { name: meta.name })}
                 title={meta.name}
               >
                 {/* Modern Gradient Avatar with Status Indicator */}
@@ -1050,7 +1054,9 @@ export default function AppShell({
                     onClick={() => navigateShared("/profile")}
                   >
                     <UserRound size={15} className="text-slate-400" />
-                    <span className="flex-1 text-left">Profile settings</span>
+                    <span className="flex-1 text-left">
+                      {t("profileSettings")}
+                    </span>
                   </button>
 
                   {accountRole === "Student" && (
@@ -1061,7 +1067,9 @@ export default function AppShell({
                       }
                     >
                       <BookOpen size={15} className="text-slate-400" />
-                      <span className="flex-1 text-left">Learning profile</span>
+                      <span className="flex-1 text-left">
+                        {t("learningProfile")}
+                      </span>
                     </button>
                   )}
 
@@ -1070,7 +1078,9 @@ export default function AppShell({
                     onClick={() => navigateShared("/notifications")}
                   >
                     <Bell size={15} className="text-slate-400" />
-                    <span className="flex-1 text-left">Notifications</span>
+                    <span className="flex-1 text-left">
+                      {t("notifications")}
+                    </span>
                     {unreadNotificationsCount > 0 && (
                       <span className="rounded-full bg-rose-50 px-1.5 py-0.2 text-[10px] font-bold text-rose-600 border border-rose-200/60">
                         {unreadNotificationsCount}
@@ -1091,7 +1101,7 @@ export default function AppShell({
                     }}
                   >
                     <LogOut size={15} className="text-rose-500" />
-                    <span className="flex-1 text-left">Sign out</span>
+                    <span className="flex-1 text-left">{t("signOut")}</span>
                   </button>
                 </div>
               </div>
@@ -1116,10 +1126,7 @@ export default function AppShell({
             </span>
             <strong>{activeItem.label}</strong>
           </div>
-          <nav
-            className="grid px-4 pb-[18px] pt-2"
-            aria-label="Mobile navigation"
-          >
+          <nav className="grid px-4 pb-[18px] pt-2" aria-label={t("mobile")}>
             {nav.map(({ to, label, icon: Icon, children }) => {
               const hasChildren = Boolean(children && children.length > 0);
               const isRoot = to === rootPath;
@@ -1200,10 +1207,10 @@ export default function AppShell({
                   </span>
                 )}
               </div>
-              <span>Notifications</span>
+              <span>{t("notifications")}</span>
               {unreadNotificationsCount > 0 && (
                 <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">
-                  {unreadNotificationsCount} unread
+                  {t("unread", { count: unreadNotificationsCount })}
                 </span>
               )}
             </NavLink>
@@ -1214,7 +1221,7 @@ export default function AppShell({
                 onClick={() => setMobileOpen(false)}
               >
                 <BookOpen size={19} />
-                <span>Learning profile</span>
+                <span>{t("learningProfile")}</span>
                 <ChevronRight size={17} />
               </NavLink>
             )}
@@ -1224,7 +1231,7 @@ export default function AppShell({
               onClick={() => setMobileOpen(false)}
             >
               <UserRound size={19} />
-              <span>Profile</span>
+              <span>{t("profile")}</span>
               <ChevronRight size={17} />
             </NavLink>
           </nav>
@@ -1246,7 +1253,7 @@ export default function AppShell({
       {role === "student" ? (
         <nav
           className="fixed inset-x-0 bottom-0 z-40 hidden min-h-[65px] grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] max-md:grid"
-          aria-label="Student navigation"
+          aria-label={t("studentNavigation")}
         >
           {nav.slice(0, 4).map(({ to, label, icon: Icon }) => (
             <NavLink

@@ -13,8 +13,12 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   for (const width of [375, 1100, 1440, 1920]) {
     const context = await browser.newContext({
+      locale: "en-GB",
       viewport: { width, height: 1000 },
     });
+    await context.addInitScript(() =>
+      localStorage.setItem("helix.ui.language.v1", "en"),
+    );
     await installFixtures(context, "Coordinator");
     const items = [
       {
@@ -145,7 +149,7 @@ try {
       origin + "/coordinator/sessions?week=2026-12-07&programId=1&courseId=1",
     );
     await page
-      .getByRole("button", { name: /^Class A, Slot 8,/ })
+      .getByRole("button", { name: /^Class A, Session 8,/ })
       .filter({ visible: true })
       .waitFor();
     assert.equal(
@@ -157,24 +161,26 @@ try {
       assert.equal(
         await board
           .locator("strong")
-          .filter({ hasText: /^Slot 2$/ })
+          .filter({ hasText: /^Time slot 2$/ })
           .count(),
         1,
       );
       const parentA = page
-        .getByRole("button", { name: /^Class A, Slot 8,/ })
+        .getByRole("button", { name: /^Class A, Session 8,/ })
         .filter({ visible: true })
         .locator("..");
       assert.equal(
         await parentA
-          .getByRole("button", { name: /^Class B, Slot 9,/ })
+          .getByRole("button", { name: /^Class B, Session 9,/ })
           .count(),
         1,
       );
     }
     const openAssignment = async (date, slot) => {
       const label =
-        "Create session on " + date + (width >= 1100 ? ", Slot " + slot : "");
+        "Create session on " +
+        date +
+        (width >= 1100 ? ", Time slot " + slot : "");
       await page
         .getByRole("button", { name: label, exact: true })
         .filter({ visible: true })
@@ -213,7 +219,7 @@ try {
       origin + "/coordinator/sessions?week=2026-12-07&classId=1&mentorId=7",
     );
     await page
-      .getByRole("button", { name: /^Class A, Slot 8,/ })
+      .getByRole("button", { name: /^Class A, Session 8,/ })
       .filter({ visible: true })
       .waitFor();
     dialog = await openAssignment("2026-12-11", 2);
@@ -267,7 +273,7 @@ try {
     assert.equal(new URL(page.url()).searchParams.has("classId"), false);
     assert.equal(new URL(page.url()).searchParams.has("mentorId"), false);
     const card = page
-      .getByRole("button", { name: /^Class A, Slot 8,/ })
+      .getByRole("button", { name: /^Class A, Session 8,/ })
       .filter({ visible: true });
     await card.click();
     const details = page.getByRole("dialog", { name: "Class A", exact: true });
@@ -313,7 +319,7 @@ try {
     await dialog.waitFor({ state: "hidden" });
     assert.equal(new URL(page.url()).searchParams.get("week"), "2026-12-15");
     await page
-      .getByRole("button", { name: /^Class C, Slot 10, 2026-12-15/ })
+      .getByRole("button", { name: /^Class C, Session 10, 2026-12-15/ })
       .filter({ visible: true })
       .waitFor();
     assert.deepEqual(errors, []);

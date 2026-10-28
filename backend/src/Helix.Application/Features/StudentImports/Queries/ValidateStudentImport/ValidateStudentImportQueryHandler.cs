@@ -50,10 +50,10 @@ public class ValidateStudentImportQueryHandler : IRequestHandler<ValidateStudent
                     _ => "row"
                 };
                 if (!errors.Any(error => error.Field == field))
-                    errors.Add(new ImportRowErrorDto(field, failure.ErrorMessage));
+                    errors.Add(new ImportRowErrorDto(field, failure.ErrorMessage, failure.ErrorCode));
             }
             if (row.Email is not null && pending.Contains(row.Email.Trim()))
-                errors.Add(new ImportRowErrorDto("email", "Email is already included in a pending import."));
+                errors.Add(new ImportRowErrorDto("email", "Email is already included in a pending import.", "IMPORT_EMAIL_PENDING"));
             return row with { IsValid = errors.Count == 0, Errors = errors };
         }).ToList();
         var validCount = rows.Count(row => row.IsValid);

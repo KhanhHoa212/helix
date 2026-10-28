@@ -1,3 +1,4 @@
+import { vietnamDate } from "@/shared/utils/vietnamTime";
 import type {
   AssignmentCounts,
   AttendanceCounts,
@@ -43,10 +44,7 @@ const mentorIds: Record<string, number> = {
 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 function currentMonday() {
-  const now = new Date();
-  const d = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
+  const d = new Date(`${vietnamDate()}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return d;
 }
@@ -391,7 +389,7 @@ export function demoLearning(scope: MonitoringParams): CoordinatorLearning {
   return {
     asOfUtc: new Date().toISOString(),
     fromDate: iso(from),
-    toDate: iso(new Date()),
+    toDate: vietnamDate(),
     attendance: sumAttendance(trendAttendance),
     assignments,
     trend: trendAttendance.map((attendance, index) => {
@@ -501,7 +499,7 @@ export function demoStudents(
   return {
     asOfUtc: new Date().toISOString(),
     fromDate: iso(from),
-    toDate: iso(new Date()),
+    toDate: vietnamDate(),
     students: paginate(rows, scope.pageNumber, scope.pageSize),
     eligibilityNote:
       "Demo data: fictional learners, not linked to real accounts. Unknown attendance is never converted into absence or risk.",

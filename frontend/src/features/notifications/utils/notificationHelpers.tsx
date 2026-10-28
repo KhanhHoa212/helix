@@ -1,3 +1,4 @@
+import { translate } from "@/shared/i18n/config";
 import {
   Bell,
   BookOpen,
@@ -12,7 +13,10 @@ import {
 import type { ReactNode } from "react";
 import type { NotificationType } from "../types";
 
-export function getNotificationIcon(type: NotificationType, size = 18): ReactNode {
+export function getNotificationIcon(
+  type: NotificationType,
+  size = 18,
+): ReactNode {
   switch (type) {
     case "Enrollment":
       return <BookOpen className="text-emerald-600" size={size} />;
@@ -63,24 +67,24 @@ export function getNotificationBadgeStyle(type: NotificationType): string {
 export function getNotificationTypeLabel(type: NotificationType): string {
   switch (type) {
     case "Enrollment":
-      return "Class Placement";
+      return translate("notifications:types.enrollment");
     case "GradeReturned":
-      return "Grading Feedback";
+      return translate("notifications:types.gradeReturned");
     case "NewAssignment":
-      return "Assignment";
+      return translate("notifications:types.assignment");
     case "DeadlineReminder":
-      return "Reminder";
+      return translate("notifications:types.reminder");
     case "SessionChanged":
-      return "Schedule Update";
+      return translate("notifications:types.scheduleUpdate");
     case "SessionCancelled":
-      return "Session Cancelled";
+      return translate("notifications:types.sessionCancelled");
     case "SubmissionReceived":
-      return "New Submission";
+      return translate("notifications:types.submission");
     case "MaterialAdded":
-      return "Course Material";
+      return translate("notifications:types.material");
     case "System":
     default:
-      return "System Notice";
+      return translate("notifications:types.system");
   }
 }
 
@@ -88,17 +92,25 @@ export function getNotificationTypeLabel(type: NotificationType): string {
  * Validates whether a path is a safe internal application route.
  * Rejects protocol-relative URLs (//) and backslashes.
  */
-export function isSafeInternalRoute(url: string | null | undefined): url is string {
+export function isSafeInternalRoute(
+  url: string | null | undefined,
+): url is string {
   if (!url) return false;
   const trimmed = url.trim();
-  return trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\");
+  return (
+    trimmed.startsWith("/") &&
+    !trimmed.startsWith("//") &&
+    !trimmed.includes("\\")
+  );
 }
 
 /**
  * Validates whether an absolute URL uses safe https: (or localhost http: in dev).
  * Explicitly rejects javascript:, data:, vbscript:, etc.
  */
-export function isSafeExternalUrl(url: string | null | undefined): url is string {
+export function isSafeExternalUrl(
+  url: string | null | undefined,
+): url is string {
   if (!url) return false;
   try {
     const parsed = new URL(url);
@@ -114,4 +126,3 @@ export function isSafeExternalUrl(url: string | null | undefined): url is string
     return false;
   }
 }
-

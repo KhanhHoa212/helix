@@ -1,3 +1,7 @@
+import type { ApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { UiNotice } from "@/shared/i18n/message";
+import { useTranslation } from "@/shared/i18n";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -58,6 +62,7 @@ export function MaterialLibraryBrowser({
   selection,
   onSelectionChange,
 }: MaterialLibraryBrowserProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [folderId, setFolderId] = useState<number | null>(null);
   const [folderPage, setFolderPage] = useState(1);
@@ -71,7 +76,7 @@ export function MaterialLibraryBrowser({
     name: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
   const resource = useApiResource(
     (signal) =>
       materialsApi.library(
@@ -126,9 +131,9 @@ export function MaterialLibraryBrowser({
       });
       setEditing(null);
       await refresh();
-      toast.success("Folder saved.");
+      toast.success(<UiNotice message={{ key: "materials:folderSaved" }} />);
     } catch (cause) {
-      setError(normalizeApiError(cause).message);
+      setError(normalizeApiError(cause));
     } finally {
       setBusy(false);
     }
@@ -143,9 +148,9 @@ export function MaterialLibraryBrowser({
       else await materialsApi.delete(removing.id);
       await refresh();
       setRemoving(null);
-      toast.success("Deleted.");
+      toast.success(<UiNotice message={{ key: "materials:deleted" }} />);
     } catch (cause) {
-      setError(normalizeApiError(cause).message);
+      setError(normalizeApiError(cause));
     } finally {
       setBusy(false);
     }
@@ -168,7 +173,7 @@ export function MaterialLibraryBrowser({
           file.fileType,
         );
     } catch (cause) {
-      toast.error(normalizeApiError(cause).message);
+      toast.error(<UiNotice message={normalizeApiError(cause)} />);
     } finally {
       fileActionLock.current = false;
       setFileActionId(null);
@@ -184,7 +189,7 @@ export function MaterialLibraryBrowser({
     selection && (
       <button
         type="button"
-        aria-label={`Select ${label}`}
+        aria-label={label}
         aria-pressed={selection[kind].includes(id)}
         onClick={() => toggle(kind, id)}
         className={cn(
@@ -213,11 +218,12 @@ export function MaterialLibraryBrowser({
               icon={ArrowLeft}
               onClick={() => navigate(currentFolder?.parentId ?? null)}
             >
-              Back
+              {t("materials:back")}
             </Button>
           )}
           <h2 className="min-w-0 break-words text-base font-semibold text-ink">
-            {currentFolder?.name ?? (shared ? "Shared library" : "My library")}
+            {currentFolder?.name ??
+              (shared ? t("materials:shared") : t("materials:personal"))}
           </h2>
         </div>
         {canManage && (
@@ -227,17 +233,17 @@ export function MaterialLibraryBrowser({
               icon={FolderPlus}
               onClick={() => startEdit("new")}
             >
-              New folder
+              {t("materials:newFolder")}
             </Button>
             <Button icon={Upload} onClick={() => setUploadOpen(true)}>
-              Upload file
+              {t("materials:upload")}
             </Button>
           </div>
         )}
       </div>
       {folderId !== null && (
         <Button variant="ghost" onClick={() => navigate(null)}>
-          All folders
+          {t("materials:allFolders")}
         </Button>
       )}
       {resource.error ? (
@@ -252,16 +258,16 @@ export function MaterialLibraryBrowser({
           >
             {!data.folders.totalCount && !data.files.totalCount && (
               <EmptyState
-                title="This folder is empty"
+                title={t("materials:empty")}
                 description={
                   canManage
-                    ? "Upload a file or create a folder to get started."
-                    : "No materials have been added here yet."
+                    ? t("materials:emptyManage")
+                    : t("materials:emptyRead")
                 }
               />
             )}
             {data.folders.totalCount > 0 && (
-              <section aria-label="Folders">
+              <section aria-label={t("materials:folders")}>
                 <ul className="divide-y divide-line">
                   {data.folders.items.map((folder) => (
                     <li
@@ -271,7 +277,7 @@ export function MaterialLibraryBrowser({
                       {selectButton(
                         "folderIds",
                         folder.id,
-                        `folder ${folder.name}`,
+                        t("materials:selectFolder", { name: folder.name }),
                       )}
                       <button
                         type="button"
@@ -295,8 +301,12 @@ export function MaterialLibraryBrowser({
                           <button
                             type="button"
                             onClick={() => startEdit(folder)}
-                            title={`Rename folder "${folder.name}"`}
-                            aria-label={`Rename ${folder.name}`}
+                            title={t("materials:renameFolderNamed", {
+                              name: folder.name,
+                            })}
+                            aria-label={t("materials:renameFolderAction", {
+                              name: folder.name,
+                            })}
                             className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-dark bg-surface text-ink-muted hover:bg-brand-50 hover:text-brand-700 transition-colors"
                           >
                             <Pencil className="w-4 h-4" />
@@ -311,8 +321,12 @@ export function MaterialLibraryBrowser({
                                 name: folder.name,
                               });
                             }}
-                            title={`Delete folder "${folder.name}"`}
-                            aria-label={`Delete folder ${folder.name}`}
+                            title={t("materials:deleteFolderNamed", {
+                              name: folder.name,
+                            })}
+                            aria-label={t("materials:deleteFolderAction", {
+                              name: folder.name,
+                            })}
                             className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -334,7 +348,7 @@ export function MaterialLibraryBrowser({
             )}
             {data.files.totalCount > 0 && (
               <section
-                aria-label="Files"
+                aria-label={t("materials:files")}
                 className="border-t border-line first:border-t-0"
               >
                 <ul className="divide-y divide-line">
@@ -347,7 +361,7 @@ export function MaterialLibraryBrowser({
                         {selectButton(
                           "materialIds",
                           file.id,
-                          `file ${file.title}`,
+                          t("materials:selectFile", { name: file.title }),
                         )}
                         <MaterialTypeIcon type={file.fileType} />
                         <div className="min-w-0 flex-1">
@@ -368,7 +382,7 @@ export function MaterialLibraryBrowser({
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
                             <MaterialTypeBadge type={file.fileType} />
                             <span className="inline-block rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800">
-                              {file.skillAreaName || "General"}
+                              {file.skillAreaName || t("materials:general")}
                             </span>
                           </div>
                         </div>
@@ -378,8 +392,22 @@ export function MaterialLibraryBrowser({
                             onClick={() => void openFile(file)}
                             disabled={fileActionId !== null}
                             className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-dark bg-surface text-ink-muted hover:bg-brand-50 hover:text-brand-700 transition-colors"
-                            title={`${file.fileType === "Docx" ? "Download" : file.fileType === "Link" ? "Open link" : "Preview file"} ${file.title}`}
-                            aria-label={`${file.fileType === "Docx" ? "Download file" : file.fileType === "Link" ? "Open link" : "Preview file"} ${file.title}`}
+                            title={t(
+                              file.fileType === "Docx"
+                                ? "materials:downloadNamed"
+                                : file.fileType === "Link"
+                                  ? "materials:openNamed"
+                                  : "materials:previewNamed",
+                              { name: file.title },
+                            )}
+                            aria-label={t(
+                              file.fileType === "Docx"
+                                ? "materials:downloadNamed"
+                                : file.fileType === "Link"
+                                  ? "materials:openNamed"
+                                  : "materials:previewNamed",
+                              { name: file.title },
+                            )}
                           >
                             {file.fileType === "Docx" ? (
                               <Download className="w-4 h-4" aria-hidden />
@@ -400,8 +428,12 @@ export function MaterialLibraryBrowser({
                                   name: file.title,
                                 });
                               }}
-                              title={`Delete file "${file.title}"`}
-                              aria-label={`Delete file ${file.title}`}
+                              title={t("materials:deleteFileNamed", {
+                                name: file.title,
+                              })}
+                              aria-label={t("materials:deleteFileAction", {
+                                name: file.title,
+                              })}
                               className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -427,13 +459,21 @@ export function MaterialLibraryBrowser({
       )}
       <Modal
         open={editing !== null}
-        title={editing === "new" ? "New folder" : "Rename folder"}
+        title={
+          editing === "new"
+            ? t("materials:newFolder")
+            : t("materials:renameFolder")
+        }
         onClose={busy ? undefined : () => setEditing(null)}
         size="sm"
         closeOnBackdrop={false}
       >
         <form onSubmit={saveFolder} className="space-y-4">
-          <Field label="Folder name" required error={error ?? ""}>
+          <Field
+            label={t("materials:folderName")}
+            required
+            error={getErrorMessage(error)}
+          >
             <input
               autoFocus
               required
@@ -449,10 +489,10 @@ export function MaterialLibraryBrowser({
               disabled={busy}
               onClick={() => setEditing(null)}
             >
-              Cancel
+              {t("common:actions.cancel")}
             </Button>
             <Button type="submit" disabled={busy || !name.trim()}>
-              {busy ? "Saving…" : "Save folder"}
+              {busy ? t("materials:saving") : t("materials:saveFolder")}
             </Button>
           </div>
         </form>
@@ -470,11 +510,15 @@ export function MaterialLibraryBrowser({
       )}
       <ConfirmDialog
         open={removing !== null}
-        title={`Delete ${removing?.kind ?? "item"}?`}
+        title={t(
+          removing?.kind === "folder"
+            ? "materials:deleteFolder"
+            : "materials:deleteFile",
+        )}
         description={removing?.name}
-        helpText="This cannot be undone. Files used by a class or session must be detached first."
-        confirmLabel="Delete"
-        error={error}
+        helpText={t("materials:deleteHelp")}
+        confirmLabel={t("common:actions.delete")}
+        error={getErrorMessage(error)}
         busy={busy}
         onCancel={() => setRemoving(null)}
         onConfirm={() => void remove()}

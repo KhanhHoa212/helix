@@ -67,16 +67,28 @@ const generalRules = [
 
 // Auth session metadata (user id + role, never tokens) is a cross-tab
 // transport, not business state.
-const sessionTransportFiles = new Set(["features/auth/sessionChannel.ts"]);
+const sessionTransportFiles = new Set([
+  "features/auth/sessionChannel.ts",
+  "shared/i18n/preferences.ts",
+]);
 
 for (const file of [...sourceFiles, ...documentationFiles]) {
   const relative = path.relative(sourceRoot, file).replaceAll("\\", "/");
   scan(
     file,
     await fs.readFile(file, "utf8"),
-    sessionTransportFiles.has(relative)
-      ? generalRules.filter((rule) => rule.name !== "business-local-storage")
-      : generalRules,
+    generalRules.filter(
+      (rule) =>
+        !(
+          rule.name === "business-local-storage" &&
+          sessionTransportFiles.has(relative)
+        ) &&
+        // Language autonyms are intentionally invariant; all other rules still apply.
+        !(
+          rule.name === "vietnamese-copy" &&
+          relative === "components/common/LanguageSelector.tsx"
+        ),
+    ),
   );
 }
 

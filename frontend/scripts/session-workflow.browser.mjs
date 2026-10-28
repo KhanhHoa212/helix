@@ -355,7 +355,7 @@ async function run() {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(origin + "/student/timetable?week=2026-10-19");
       await page
-        .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
+        .getByRole("button", { name: /Foundation B2, Session 1, 2026-10-23,/ })
         .filter({ visible: true })
         .click();
       await page.waitForURL(origin + "/student/classes/1/sessions/3");
@@ -437,7 +437,9 @@ async function run() {
           .click();
       else
         await page
-          .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
+          .getByRole("button", {
+            name: /Foundation B2, Session 1, 2026-10-23,/,
+          })
           .filter({ visible: true })
           .click();
       await page.waitForURL(origin + "/student/classes/1/sessions/3");
@@ -455,7 +457,7 @@ async function run() {
     page.setDefaultTimeout(12000);
     await page.goto(origin + "/mentor/timetable?week=2026-10-19");
     await page
-      .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
+      .getByRole("button", { name: /Foundation B2, Session 1, 2026-10-23,/ })
       .filter({ visible: true })
       .click();
     await page.waitForURL(

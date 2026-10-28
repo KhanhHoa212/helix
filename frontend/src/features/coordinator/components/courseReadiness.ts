@@ -1,4 +1,5 @@
 import type { Course } from "@/features/coordinator/types";
+import { translate as t } from "@/shared/i18n/config";
 
 export function courseReadiness(
   course: Pick<
@@ -18,10 +19,14 @@ export function courseReadiness(
   const preparing = course.programStatus === "Draft";
   const gaps = [
     course.classesMissingMentorCount > 0
-      ? `${course.classesMissingMentorCount} mentor gap${course.classesMissingMentorCount === 1 ? "" : "s"}`
+      ? t("academic:readiness.mentor", {
+          count: course.classesMissingMentorCount,
+        })
       : "",
     course.classesMissingScheduleCount > 0
-      ? `${course.classesMissingScheduleCount} schedule gap${course.classesMissingScheduleCount === 1 ? "" : "s"}`
+      ? t("academic:readiness.schedule", {
+          count: course.classesMissingScheduleCount,
+        })
       : "",
   ]
     .filter(Boolean)
@@ -32,13 +37,15 @@ export function courseReadiness(
     preparing,
     hasGaps,
     text: closed
-      ? "Delivery closed"
+      ? t("academic:readiness.closed")
       : course.classesCount === 0
-        ? "No classes yet"
+        ? t("academic:readiness.noClasses")
         : course.operationalClassesCount === 0
-          ? "No operational classes"
+          ? t("academic:readiness.noOperational")
           : hasGaps
-            ? `${preparing ? "Preparation: " : ""}${gaps}`
-            : "No mentor/schedule gaps",
+            ? preparing
+              ? t("academic:readiness.preparation", { gaps })
+              : gaps
+            : t("academic:readiness.none"),
   };
 }

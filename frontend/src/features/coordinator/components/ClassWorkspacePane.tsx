@@ -1,3 +1,10 @@
+import { AcademicNotice } from "@/features/coordinator/utils/academicMessage";
+import {
+  formatAcademicMessage,
+  type AcademicError,
+} from "@/features/coordinator/utils/academicMessage";
+import { translate } from "@/shared/i18n/config";
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -35,17 +42,37 @@ import { coordinatorRoutes } from "@/features/coordinator/routes";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
-import type { FeedbackMessage } from "@/shared/types/api";
+import type { AcademicFeedback as FeedbackMessage } from "@/features/coordinator/utils/academicMessage";
 import { formatDate } from "@/shared/utils/date";
 import { useLocation, useNavigate } from "react-router-dom";
 
 type WorkspaceTab = "overview" | "sessions" | "students" | "settings";
 
-const TABS: { key: WorkspaceTab; label: string; icon: React.ElementType }[] = [
-  { key: "overview", label: "Overview", icon: Home },
-  { key: "sessions", label: "Sessions", icon: CalendarClock },
-  { key: "students", label: "Students", icon: Users },
-  { key: "settings", label: "Settings", icon: Settings2 },
+const getTabs = (): {
+  key: WorkspaceTab;
+  label: string;
+  icon: React.ElementType;
+}[] => [
+  {
+    key: "overview",
+    label: translate("academic:classWorkspace.overview"),
+    icon: Home,
+  },
+  {
+    key: "sessions",
+    label: translate("academic:classWorkspace.sessions"),
+    icon: CalendarClock,
+  },
+  {
+    key: "students",
+    label: translate("academic:classWorkspace.students"),
+    icon: Users,
+  },
+  {
+    key: "settings",
+    label: translate("academic:classWorkspace.settings"),
+    icon: Settings2,
+  },
 ];
 
 interface ClassWorkspacePaneProps {
@@ -59,6 +86,7 @@ export default function ClassWorkspacePane({
   initialTab = "overview",
   onMutated,
 }: ClassWorkspacePaneProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -70,7 +98,7 @@ export default function ClassWorkspacePane({
     "archive" | "delete" | null
   >(null);
   const [removalBusy, setRemovalBusy] = useState(false);
-  const [removalError, setRemovalError] = useState<string | null>(null);
+  const [removalError, setRemovalError] = useState<AcademicError>(null);
 
   const resource = useApiResource(
     (signal) => classesApi.get(classId, { signal }),
@@ -81,7 +109,7 @@ export default function ClassWorkspacePane({
   if (resource.loading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <LoadingState label="Loading class…" />
+        <LoadingState label={t("academic:classWorkspace.loading")} />
       </div>
     );
   }
@@ -96,7 +124,9 @@ export default function ClassWorkspacePane({
   if (!classDetail) {
     return (
       <div className="flex h-full items-center justify-center p-8">
-        <ErrorState error={{ message: "Class not found." }} />
+        <ErrorState
+          error={{ message: t("academic:classWorkspace.notFound") }}
+        />
       </div>
     );
   }
@@ -154,15 +184,27 @@ export default function ClassWorkspacePane({
       ]);
       onMutated?.();
       toast.success(
-        removalAction === "delete"
-          ? `Class "${classDetail.name}" was permanently deleted.`
-          : `Class "${classDetail.name}" was archived.`,
+        removalAction === "delete" ? (
+          <AcademicNotice
+            message={{
+              key: "classWorkspace.deleted",
+              values: { name: classDetail.name },
+            }}
+          />
+        ) : (
+          <AcademicNotice
+            message={{
+              key: "classWorkspace.archived",
+              values: { name: classDetail.name },
+            }}
+          />
+        ),
       );
       navigate(`${coordinatorRoutes.classes}${location.search}`, {
         state: location.state,
       });
     } catch (error) {
-      setRemovalError(normalizeApiError(error).message);
+      setRemovalError(normalizeApiError(error));
       setRemovalBusy(false);
     }
   };
@@ -172,7 +214,7 @@ export default function ClassWorkspacePane({
       {/* ─── Sticky header ─── */}
       {/* ─── Compact Sticky header ─── */}
       <header
-        aria-label="Class identity"
+        aria-label={t("academic:classWorkspace.identity")}
         className="shrink-0 border-b border-line bg-white pt-2.5"
       >
         <div className="px-4 sm:px-6">
@@ -181,13 +223,13 @@ export default function ClassWorkspacePane({
             <WorkspaceBackLink className="shrink-0" />
             <nav
               className="flex min-w-0 items-center gap-1.5 overflow-x-auto text-[11px] font-medium text-ink-muted [&>a]:shrink-0 [&>a]:inline-flex [&>a]:items-center [&>svg]:shrink-0"
-              aria-label="Breadcrumb"
+              aria-label={t("academic:classWorkspace.breadcrumb")}
             >
               <Link
                 to={coordinatorRoutes.programs}
                 className="hover:text-brand-600"
               >
-                Programs
+                {t("academic:programs.title")}
               </Link>
               <ChevronRight size={10} className="text-ink-muted/50" />
               <Link
@@ -237,20 +279,20 @@ export default function ClassWorkspacePane({
                   onClick={() => setEditingClass(true)}
                   className="h-8 text-xs font-bold"
                 >
-                  Edit class
+                  {t("academic:classes.edit")}
                 </Button>
               )}
               <ActionMenu
                 items={[
                   {
-                    label: "Duplicate class",
+                    label: t("academic:classWorkspace.duplicate"),
                     icon: Copy,
                     onSelect: () => setDuplicatingClass(true),
                   },
                   ...(classDetail.canDeletePermanently
                     ? [
                         {
-                          label: "Delete permanently",
+                          label: t("academic:actions.delete"),
                           icon: Trash2,
                           tone: "danger" as const,
                           onSelect: () => {
@@ -264,8 +306,10 @@ export default function ClassWorkspacePane({
                           {
                             label:
                               classDetail.activeEnrollmentsCount > 0
-                                ? "Archive unavailable: active enrollments"
-                                : "Archive class",
+                                ? t(
+                                    "academic:classWorkspace.archiveUnavailable",
+                                  )
+                                : t("academic:classWorkspace.archive"),
                             icon: Archive,
                             disabled: classDetail.activeEnrollmentsCount > 0,
                             onSelect: () => {
@@ -276,7 +320,7 @@ export default function ClassWorkspacePane({
                         ]
                       : [
                           {
-                            label: "Deletion blocked by class history",
+                            label: t("academic:classWorkspace.deleteBlocked"),
                             icon: Trash2,
                             tone: "danger" as const,
                             disabled: true,
@@ -299,7 +343,7 @@ export default function ClassWorkspacePane({
               <span className="font-semibold text-slate-700">
                 {classDetail.activeEnrollmentsCount}/{classDetail.capacity}
               </span>{" "}
-              enrolled
+              {t("academic:classWorkspace.enrolledLabel")}
             </button>
             <span className="text-slate-300">·</span>
             <button
@@ -311,10 +355,14 @@ export default function ClassWorkspacePane({
               <span className="font-semibold text-slate-700">
                 {classDetail.nonCancelledSessionsCount}
               </span>{" "}
-              sessions
+              {t("academic:classWorkspace.sessionWord", {
+                count: classDetail.nonCancelledSessionsCount,
+              })}
               {classDetail.cancelledSessionsCount > 0 && (
                 <span className="text-[11px] text-slate-400">
-                  ({classDetail.cancelledSessionsCount} cancelled)
+                  {t("academic:classWorkspace.cancelledCount", {
+                    count: classDetail.cancelledSessionsCount,
+                  })}
                 </span>
               )}
             </button>
@@ -339,7 +387,7 @@ export default function ClassWorkspacePane({
               >
                 {classDetail.startDate && classDetail.endDate
                   ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
-                  : "Delivery period not set"}
+                  : t("academic:classWorkspace.periodMissing")}
               </span>
             </button>
           </div>
@@ -348,9 +396,9 @@ export default function ClassWorkspacePane({
         {/* 4. Tab navigation */}
         <nav
           className="mt-2 flex min-w-0 gap-1 overflow-x-auto px-4 sm:px-6"
-          aria-label="Class workspace"
+          aria-label={t("academic:classWorkspace.navigation")}
         >
-          {TABS.map((tab) => {
+          {getTabs().map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
             return (
@@ -464,7 +512,10 @@ export default function ClassWorkspacePane({
         courseName={classDetail.courseName}
         onClose={() => setEditingClass(false)}
         onSaved={() =>
-          handleFeedback({ tone: "success", text: "Class updated." })
+          handleFeedback({
+            tone: "success",
+            text: { key: "classWorkspace.updated" },
+          })
         }
       />
 
@@ -490,27 +541,33 @@ export default function ClassWorkspacePane({
         open={removalAction !== null}
         title={
           removalAction === "delete"
-            ? "Permanently delete class?"
-            : "Archive class?"
+            ? t("academic:classWorkspace.deleteTitle")
+            : t("academic:classWorkspace.archiveTitle")
         }
         description={
           removalAction === "delete"
-            ? `"${classDetail.name}" has no learning or delivery history. This action cannot be undone.`
-            : `"${classDetail.name}" will be removed from active operations while its history is preserved.`
+            ? t("academic:classWorkspace.deleteHelp", {
+                name: classDetail.name,
+              })
+            : t("academic:classWorkspace.archiveHelp", {
+                name: classDetail.name,
+              })
         }
         confirmLabel={
-          removalAction === "delete" ? "Delete permanently" : "Archive class"
+          removalAction === "delete"
+            ? t("academic:actions.delete")
+            : t("academic:classWorkspace.archive")
         }
         tone={removalAction === "delete" ? "danger" : "secondary"}
         busy={removalBusy}
-        error={removalError}
+        error={formatAcademicMessage(removalError)}
         onCancel={() => setRemovalAction(null)}
         onConfirm={() => void removeClass()}
       />
 
       {feedback && (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
+          <AcademicNotice message={feedback.text} />
         </Toast>
       )}
     </div>

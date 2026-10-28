@@ -1,3 +1,9 @@
+import {
+  academicLevel,
+  academicStatus,
+} from "@/features/coordinator/utils/academicMessage";
+import { formatPercent, formatNumber } from "@/shared/i18n/formatting";
+import { useTranslation } from "@/shared/i18n";
 import InspectorDescription from "@/features/coordinator/components/InspectorDescription";
 import {
   Archive,
@@ -59,12 +65,13 @@ function CourseStatusPill({ status }: { status: string }) {
       )}
     >
       <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", dot)} />
-      {status}
+      {academicStatus(status)}
     </span>
   );
 }
 
 function CourseInspectorSkeleton({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   return (
     <div
       className="animate-pulse flex flex-col gap-5 p-6"
@@ -75,7 +82,7 @@ function CourseInspectorSkeleton({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close inspector panel"
+          aria-label={t("academic:actions.closeInspector")}
           className="rounded-lg p-1 text-slate-500"
         >
           <X size={16} />
@@ -106,6 +113,7 @@ export default function CourseInspector({
   onCreateClass,
   className,
 }: CourseInspectorProps) {
+  const { t } = useTranslation();
   const resource = useApiResource(
     (signal) => coursesApi.get(courseId, { signal }),
     [courseId],
@@ -142,13 +150,13 @@ export default function CourseInspector({
             type="button"
             onClick={onClose}
             className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            aria-label="Close inspector"
+            aria-label={t("academic:actions.close")}
           >
             <X size={16} />
           </button>
         </div>
         <ErrorState
-          error={resource.error ?? { message: "Course not found." }}
+          error={resource.error ?? { message: t("academic:courses.notFound") }}
           onRetry={resource.reload}
         />
       </aside>
@@ -175,14 +183,14 @@ export default function CourseInspector({
 
   const actionMenuItems = [
     {
-      label: "Duplicate course",
+      label: t("academic:courses.duplicate"),
       icon: Copy,
       onSelect: () => onDuplicate(course),
     },
     ...(course.status !== "Archived"
       ? [
           {
-            label: "Archive course",
+            label: t("academic:courses.archive"),
             icon: Archive,
             tone: "danger" as const,
             divider: true,
@@ -191,7 +199,7 @@ export default function CourseInspector({
         ]
       : [
           {
-            label: "Restore course",
+            label: t("academic:courses.restore"),
             icon: RotateCcw,
             divider: true,
             disabled:
@@ -203,7 +211,7 @@ export default function CourseInspector({
     ...(course.classesCount === 0
       ? [
           {
-            label: "Delete permanently",
+            label: t("academic:actions.delete"),
             icon: Trash2,
             tone: "danger" as const,
             onSelect: () => onDelete(course),
@@ -226,15 +234,15 @@ export default function CourseInspector({
           <div className="flex flex-wrap items-center gap-2">
             <CourseStatusPill status={course.status} />
             <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-              {course.level}
+              {academicLevel(course.level)}
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-            title="Close inspector panel"
-            aria-label="Close inspector panel"
+            title={t("academic:actions.closeInspector")}
+            aria-label={t("academic:actions.closeInspector")}
           >
             <X size={16} />
           </button>
@@ -248,7 +256,9 @@ export default function CourseInspector({
         {course.programName && (
           <div className="flex items-center gap-1.5 text-xs text-slate-500">
             <Folder size={13} className="text-slate-400 shrink-0" />
-            <span className="text-slate-400">Program:</span>
+            <span className="text-slate-400">
+              {t("academic:fields.programPrefix")}
+            </span>
             <AcademicEntityLink
               to={coordinatorRoutes.program(course.programId)}
               className="min-w-0 inline-flex items-start gap-1 font-semibold text-brand-700 hover:text-brand-900 hover:underline"
@@ -264,7 +274,7 @@ export default function CourseInspector({
         {course.goal ? (
           <div className="rounded-lg border-l-2 border-brand-300 bg-slate-50/70 py-1.5 px-2.5 text-xs">
             <span className="font-semibold text-slate-500 block text-[11px] uppercase tracking-wide">
-              Learning goal
+              {t("academic:courses.goal")}
             </span>
             <p className="mt-0.5 whitespace-pre-line break-words text-slate-700 leading-relaxed">
               {course.goal}
@@ -272,7 +282,7 @@ export default function CourseInspector({
           </div>
         ) : (
           <p className="text-xs italic text-slate-400">
-            Learning goal not set.
+            {t("academic:courses.goalMissing")}
           </p>
         )}
 
@@ -292,7 +302,7 @@ export default function CourseInspector({
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-brand-950 shadow-sm transition-all hover:bg-slate-50 hover:border-slate-300"
           >
             <Pencil size={12} className="text-slate-500" />
-            <span>Edit course</span>
+            <span>{t("academic:courses.edit")}</span>
           </button>
 
           {course.status !== "Archived" && (
@@ -302,19 +312,19 @@ export default function CourseInspector({
               disabled={!canCreateClass}
               title={
                 !canCreateClass
-                  ? "New classes require an active course in a Draft or Active program."
+                  ? t("academic:courses.newClassUnavailable")
                   : undefined
               }
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent bg-brand-900 px-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Plus size={13} />
-              <span>Create class</span>
+              <span>{t("academic:classes.create")}</span>
             </button>
           )}
 
           <div className="ml-auto">
             <ActionMenu
-              label={`Actions for ${course.name}`}
+              label={t("academic:actions.actionsFor", { name: course.name })}
               items={actionMenuItems}
               size="sm"
             />
@@ -328,12 +338,10 @@ export default function CourseInspector({
           {/* Col 1: Classes Count */}
           <div className="pr-3">
             <div className="text-[16px] font-black text-brand-950 tabular-nums">
-              {course.classesCount}
+              {formatNumber(course.classesCount)}
             </div>
             <div className="text-[11px] font-medium text-slate-500 mt-0.5">
-              {course.classesCount === 1
-                ? "Class in course"
-                : "Classes in course"}
+              {t("academic:courses.classesIn")}
             </div>
           </div>
 
@@ -341,19 +349,21 @@ export default function CourseInspector({
           <div className="pl-3">
             <div className="flex items-baseline justify-between">
               <span className="text-[16px] font-black text-brand-950 tabular-nums">
-                {course.activeEnrollmentsCount}{" "}
+                {formatNumber(course.activeEnrollmentsCount)}{" "}
                 <span className="text-[11px] font-normal text-slate-400">
                   / {course.totalCapacity || "—"}
                 </span>
               </span>
               <span className="text-[11px] font-bold text-slate-500 tabular-nums">
-                {course.totalCapacity > 0 ? `${progressPct}%` : "—"}
+                {course.totalCapacity > 0
+                  ? formatPercent(progressPct / 100)
+                  : "—"}
               </span>
             </div>
             <div className="text-[11px] font-medium text-slate-500 mt-0.5">
               {course.totalCapacity > 0
-                ? "Enrolled / capacity"
-                : "No class capacity yet"}
+                ? t("academic:fields.enrolledShort")
+                : t("academic:fields.noClassCapacity")}
             </div>
           </div>
         </div>
@@ -377,10 +387,10 @@ export default function CourseInspector({
         <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-200/70">
           <span className="font-medium text-slate-500">
             {readiness.closed
-              ? "Delivery"
+              ? t("academic:readiness.delivery")
               : readiness.preparing
-                ? "Preparation"
-                : "Readiness"}
+                ? t("academic:readiness.preparing")
+                : t("academic:readiness.title")}
           </span>
           <span
             className={cn(
@@ -409,7 +419,7 @@ export default function CourseInspector({
                 to={`${coordinatorRoutes.classes}?courseId=${course.id}`}
                 className="hover:underline"
               >
-                Review preparation →
+                {t("academic:readiness.reviewPreparation")}
               </AcademicEntityLink>
             ) : (
               <>
@@ -418,7 +428,7 @@ export default function CourseInspector({
                     to={`${coordinatorRoutes.classes}?courseId=${course.id}&setupIssue=Mentor`}
                     className="hover:underline"
                   >
-                    Review mentors →
+                    {t("academic:readiness.reviewMentors")}
                   </AcademicEntityLink>
                 )}
                 {course.classesMissingScheduleCount > 0 && (
@@ -426,7 +436,7 @@ export default function CourseInspector({
                     to={`${coordinatorRoutes.classes}?courseId=${course.id}&setupIssue=Schedule`}
                     className="hover:underline"
                   >
-                    Review schedules →
+                    {t("academic:readiness.reviewSchedules")}
                   </AcademicEntityLink>
                 )}
               </>
@@ -440,10 +450,10 @@ export default function CourseInspector({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Classes in course
+              {t("academic:courses.classesIn")}
             </h3>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-              {course.classesCount}
+              {formatNumber(course.classesCount)}
             </span>
           </div>
           {course.classesCount > 0 && (
@@ -451,7 +461,7 @@ export default function CourseInspector({
               to={`${coordinatorRoutes.classes}?courseId=${course.id}`}
               className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:text-brand-900 hover:underline"
             >
-              View all {course.classesCount} classes
+              {t("academic:fields.viewClasses", { count: course.classesCount })}
               <ArrowRight size={12} />
             </AcademicEntityLink>
           )}
@@ -459,14 +469,17 @@ export default function CourseInspector({
 
         {course.classesCount > course.classes.length && (
           <p className="text-xs text-slate-500">
-            Showing {course.classes.length} of {course.classesCount} classes.
+            {t("academic:courses.showingClasses", {
+              shown: course.classes.length,
+              total: course.classesCount,
+            })}
           </p>
         )}
 
         {course.classes.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center">
             <p className="text-xs text-slate-500">
-              No classes under this course yet.
+              {t("academic:courses.noClasses")}
             </p>
             {canCreateClass && (
               <button
@@ -475,7 +488,7 @@ export default function CourseInspector({
                 className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:underline"
               >
                 <Plus size={13} />
-                <span>Create first class</span>
+                <span>{t("academic:courses.firstClass")}</span>
               </button>
             )}
           </div>
@@ -502,7 +515,7 @@ export default function CourseInspector({
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-medium text-slate-600">
-                        No mentor
+                        {t("academic:fields.noMentor")}
                       </span>
                     )}
 
@@ -516,9 +529,9 @@ export default function CourseInspector({
                 {/* Seats count & Status */}
                 <div className="text-right shrink-0">
                   <div className="text-[11.5px] font-bold text-brand-950 tabular-nums">
-                    {cls.activeEnrollmentsCount}{" "}
+                    {formatNumber(cls.activeEnrollmentsCount)}{" "}
                     <span className="text-[10px] font-normal text-slate-400">
-                      /{cls.capacity} seats
+                      /{formatNumber(cls.capacity)} {t("academic:fields.seats")}
                     </span>
                   </div>
                   <span
@@ -533,7 +546,7 @@ export default function CourseInspector({
                             : "bg-slate-100 text-slate-600",
                     )}
                   >
-                    {cls.status}
+                    {academicStatus(cls.status)}
                   </span>
                 </div>
               </div>

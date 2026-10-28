@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { Button, Field, Modal } from "@/components/ui";
 
@@ -14,23 +15,26 @@ export default function CancelSessionDialog({
   onCancel: () => void;
   onConfirm: (reason: string) => void | Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [reason, setReason] = useState("");
   return (
     <Modal
       open={open}
-      title="Cancel session?"
-      description="Only a session that has not started can be cancelled. The session and its linked content will remain in history."
+      title={t("academic:classSessions.cancelTitle")}
+      description={t("academic:classSessions.cancelHint")}
       onClose={busy ? undefined : onCancel}
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={onCancel}>
-            Keep session
+            {t("academic:classSessions.keep")}
           </Button>
           <Button
             disabled={busy || !reason.trim()}
             onClick={() => void onConfirm(reason.trim())}
           >
-            {busy ? "Cancelling…" : "Cancel session"}
+            {busy
+              ? t("academic:classSessions.cancelling")
+              : t("academic:classSessions.cancel")}
           </Button>
         </>
       }
@@ -40,7 +44,7 @@ export default function CancelSessionDialog({
           {error}
         </p>
       )}
-      <Field label="Cancellation reason" required>
+      <Field label={t("academic:classSessions.cancelReason")} required>
         <textarea
           maxLength={500}
           rows={3}

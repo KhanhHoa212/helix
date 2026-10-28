@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { Clock, CheckCircle2, XCircle, Ban } from "lucide-react";
 import type { ImportBatchStatus } from "@/features/student-imports/types";
 import { cn } from "@/shared/utils/cn";
@@ -51,6 +52,7 @@ export default function ImportBatchStatusBadge({
   status: ImportBatchStatus;
   className?: string;
 }) {
+  const { t } = useTranslation();
   const conf = badgeStyles[status] ?? badgeStyles.Pending;
   const Icon = conf.icon;
 
@@ -67,11 +69,11 @@ export default function ImportBatchStatusBadge({
       <Icon
         className={cn(
           "h-3.5 w-3.5 shrink-0",
-          conf.pulse && "animate-[pulse_2s_ease-in-out_infinite] text-amber-600",
+          conf.pulse &&
+            "animate-[pulse_2s_ease-in-out_infinite] text-amber-600",
         )}
       />
-      <span>{status}</span>
+      <span>{t(`imports:status.${status}`)}</span>
     </span>
   );
 }
-

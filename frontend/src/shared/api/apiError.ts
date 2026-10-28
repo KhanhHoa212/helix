@@ -2,12 +2,20 @@ import axios from "axios";
 
 export const isAxiosError = axios.isAxiosError;
 
+export interface ValidationIssue {
+  field: string;
+  code: string;
+  message: string;
+  parameters?: Record<string, number>;
+}
+
 interface ProblemDetails {
   title?: string;
   detail?: string;
   message?: string;
   code?: string;
   errors?: Record<string, string[] | string>;
+  validationIssues?: ValidationIssue[];
 }
 
 interface ApiErrorOptions {
@@ -15,6 +23,7 @@ interface ApiErrorOptions {
   status?: number;
   title?: string;
   fieldErrors?: Record<string, string[]>;
+  validationIssues?: ValidationIssue[];
   code?: string;
   originalError?: unknown;
 }
@@ -24,6 +33,7 @@ export class ApiError extends Error {
   readonly title: string;
   readonly fieldErrors: Record<string, string[]>;
   readonly code: string;
+  readonly validationIssues: ValidationIssue[];
   readonly originalError?: unknown;
 
   constructor({
@@ -31,6 +41,7 @@ export class ApiError extends Error {
     status = 0,
     title = "",
     fieldErrors = {},
+    validationIssues = [],
     code = "",
     originalError,
   }: ApiErrorOptions) {
@@ -39,6 +50,7 @@ export class ApiError extends Error {
     this.status = status;
     this.title = title;
     this.fieldErrors = fieldErrors;
+    this.validationIssues = validationIssues;
     this.code = code;
     this.originalError = originalError;
   }
@@ -68,6 +80,12 @@ export function normalizeApiError(
   if (!axios.isAxiosError<ProblemDetails>(error)) {
     return new ApiError({
       message: error instanceof Error ? error.message : fallback,
+      code:
+        error instanceof Error &&
+        "code" in error &&
+        typeof error.code === "string"
+          ? error.code
+          : "",
       originalError: error,
     });
   }
@@ -97,7 +115,18 @@ export function normalizeApiError(
     title: data?.title || "",
     status,
     fieldErrors,
-    code: data?.code || error.code || "",
+    validationIssues: Array.isArray(data?.validationIssues)
+      ? data.validationIssues
+      : [],
+    code:
+      data?.code ||
+      (!firstFieldError && !data?.detail && !data?.message && !data?.title
+        ? !status
+          ? "NETWORK_ERROR"
+          : statusMessages[status]
+            ? `HTTP_${status}`
+            : "UNEXPECTED_ERROR"
+        : error.code || ""),
     originalError: error,
   });
 }

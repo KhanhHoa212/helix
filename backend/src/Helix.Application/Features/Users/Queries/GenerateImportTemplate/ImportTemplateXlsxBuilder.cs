@@ -14,12 +14,12 @@ internal static class ImportTemplateXlsxBuilder
 
     private const int MaxRows = 500;
 
-    public static byte[] Build(bool requiresApproval = false)
+    public static byte[] Build(bool requiresApproval = false, string? language = null)
     {
         using var workbook = new XLWorkbook();
 
         BuildStudentsSheet(workbook);
-        BuildInstructionsSheet(workbook, requiresApproval);
+        BuildInstructionsSheet(workbook, requiresApproval, string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase));
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -76,15 +76,16 @@ internal static class ImportTemplateXlsxBuilder
         sheet.Range(1, 1, 1, headers.Length).SetAutoFilter();
     }
 
-    private static void BuildInstructionsSheet(XLWorkbook workbook, bool requiresApproval)
+    private static void BuildInstructionsSheet(XLWorkbook workbook, bool requiresApproval, bool vietnamese)
     {
         var sheet = workbook.Worksheets.Add("Instructions");
 
+        string T(string text) => vietnamese ? ImportTemplateVietnamese.Translate(text) : text;
         var row = 1;
         void AddLine(string text, bool bold = false, string? color = null)
         {
             var cell = sheet.Cell(row, 1);
-            cell.Value = text;
+            cell.Value = T(text);
             if (bold) cell.Style.Font.SetBold();
             if (color != null) cell.Style.Font.SetFontColor(XLColor.FromHtml(color));
             row++;
@@ -101,7 +102,7 @@ internal static class ImportTemplateXlsxBuilder
             ? "• Student accounts are created only after a Coordinator or Admin approves the entire list."
             : "• All imported students will receive role = Student and status = Pending.");
         AddLine(requiresApproval
-            ? "• Activation emails are sent after approval. Contact an Admin if an email needs to be resent."
+            ? "• Activation emails are queued after approval. Contact an Admin if an email needs to be resent."
             : "• Each student will receive an activation email to set up their password.");
         row++;
         AddLine("COLUMN DETAILS", bold: true, color: "#1D4ED8");
@@ -112,7 +113,7 @@ internal static class ImportTemplateXlsxBuilder
         for (var col = 0; col < tableHeaders.Length; col++)
         {
             var cell = sheet.Cell(row, col + 1);
-            cell.Value = tableHeaders[col];
+            cell.Value = T(tableHeaders[col]);
             cell.Style.Font.SetBold();
             cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml("#EFF6FF"));
         }
@@ -120,22 +121,22 @@ internal static class ImportTemplateXlsxBuilder
 
         // Full Name
         sheet.Cell(row, 1).Value = "Full Name";
-        sheet.Cell(row, 2).Value = "Yes";
-        sheet.Cell(row, 3).Value = "1–150 characters. Cannot be empty.";
+        sheet.Cell(row, 2).Value = T("Yes");
+        sheet.Cell(row, 3).Value = T("1–150 characters. Cannot be empty.");
         sheet.Cell(row, 4).Value = "Nguyen Van A";
         row++;
 
         // Email
         sheet.Cell(row, 1).Value = "Email";
-        sheet.Cell(row, 2).Value = "Yes";
-        sheet.Cell(row, 3).Value = "Valid email format. Max 150 chars. Must be unique (not already in system and not duplicated in file).";
+        sheet.Cell(row, 2).Value = T("Yes");
+        sheet.Cell(row, 3).Value = T("Valid email format. Max 150 chars. Must be unique (not already in system and not duplicated in file).");
         sheet.Cell(row, 4).Value = "student@example.com";
         row++;
 
         // Phone
         sheet.Cell(row, 1).Value = "Phone";
-        sheet.Cell(row, 2).Value = "No";
-        sheet.Cell(row, 3).Value = "Vietnamese format (0901234567) or international (+84901234567). Max 20 chars.";
+        sheet.Cell(row, 2).Value = T("No");
+        sheet.Cell(row, 3).Value = T("Vietnamese format (0901234567) or international (+84901234567). Max 20 chars.");
         sheet.Cell(row, 4).Value = "0901234567";
         row++;
 
@@ -149,10 +150,10 @@ internal static class ImportTemplateXlsxBuilder
             ? "3. Correct every error before submitting the entire list for review. Emails must also be absent from other pending lists."
             : "3. Admin reviews errors (if any) and confirms import for valid rows.");
         AddLine(requiresApproval
-            ? "4. Coordinator or Admin approves or rejects the whole list. Approval creates Pending student accounts; rejection creates no accounts."
+            ? "4. A Coordinator or Admin reviews the whole list. Approval creates accounts where needed; existing accounts are not duplicated. Rejection creates no accounts."
             : "4. System creates student accounts with status = Pending.");
         AddLine(requiresApproval
-            ? "5. After approval, activation email delivery is attempted for each student to set their password."
+            ? "5. Activation emails are queued for new accounts after approval. Students use the link to set their password. Contact an Admin if an email has not arrived."
             : "5. Each student receives an activation email with a link to set their password.");
         AddLine("6. Student clicks the link, sets a password, and the account becomes Active.");
 

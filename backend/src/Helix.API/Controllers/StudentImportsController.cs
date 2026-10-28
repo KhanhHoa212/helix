@@ -32,9 +32,9 @@ public class StudentImportsController : BaseApiController
 
     [HttpGet("template")]
     [Authorize(Roles = Roles.HopeSchoolRepresentative)]
-    public async Task<IActionResult> DownloadTemplate(CancellationToken cancellationToken)
+    public async Task<IActionResult> DownloadTemplate(CancellationToken cancellationToken, [FromQuery] string? language = null)
     {
-        var result = await _sender.Send(new GenerateStudentImportTemplateQuery(), cancellationToken);
+        var result = await _sender.Send(new GenerateStudentImportTemplateQuery(language), cancellationToken);
         return File(result.FileBytes, result.ContentType, result.FileName);
     }
 
@@ -46,11 +46,11 @@ public class StudentImportsController : BaseApiController
     {
         var file = request?.File;
         if (file is null || file.Length == 0)
-            throw new ValidationException("file", "Upload an Excel file containing student rows.");
+            throw new ValidationException("file", "Upload an Excel file containing student rows.", "IMPORT_FILE_EMPTY");
         if (file.Length > 5 * 1024 * 1024)
-            throw new ValidationException("file", "The file must not exceed 5 MB.");
+            throw new ValidationException("file", "The file must not exceed 5 MB.", "IMPORT_FILE_SIZE");
         if (!string.Equals(Path.GetExtension(file.FileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
-            throw new ValidationException("file", "Only .xlsx files are supported. Download the provided template.");
+            throw new ValidationException("file", "Only .xlsx files are supported. Download the provided template.", "IMPORT_FILE_INVALID");
         await using var stream = file.OpenReadStream();
         return Ok(await _sender.Send(new ValidateStudentImportQuery(stream), cancellationToken));
     }

@@ -1,16 +1,12 @@
+import { formatImportIssue } from "@/shared/i18n/importErrors";
+import { useTranslation } from "@/shared/i18n";
+import { translate as tr } from "@/shared/i18n/config";
+import { formatNumber } from "@/shared/i18n/formatting";
 import React, { useState } from "react";
-import {
-  CheckCircle2,
-  XCircle,
-  ArrowLeft,
-  Search,
-} from "lucide-react";
+import { CheckCircle2, XCircle, ArrowLeft, Search } from "lucide-react";
 import Pagination from "@/components/common/Pagination";
 import { Badge, Button, InlineNotice } from "@/components/ui";
-import type {
-  ImportPreviewRowLike,
-  ImportValidationSummary,
-} from "./types";
+import type { ImportPreviewRowLike, ImportValidationSummary } from "./types";
 
 export interface ImportPreviewNotice {
   title: string;
@@ -36,25 +32,21 @@ interface ImportPreviewTableProps {
 
 type FilterTab = "all" | "valid" | "invalid";
 
-const DEFAULT_VALID_NOTICE: ImportPreviewNotice = {
-  title: "All data is valid",
-  body: null,
-};
-
 export function ImportPreviewTable({
   fileName,
   summary,
   rows,
   isConfirming,
   onBack,
-  backLabel = "Choose another file",
+  backLabel = tr("hopeRep:backUpload"),
   headerAction,
   footerActions,
-  validNotice = DEFAULT_VALID_NOTICE,
+  validNotice,
   errorNotice,
   confirmDisabled = false,
-  validRowNote = "Ready to create account",
+  validRowNote = tr("hopeRep:readyCreate"),
 }: ImportPreviewTableProps) {
+  useTranslation("hopeRep");
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [page, setPage] = useState(1);
@@ -110,26 +102,34 @@ export function ImportPreviewTable({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-semibold text-ink-muted uppercase tracking-wider">
-              Validated file
+              {tr("hopeRep:validatedFile")}
             </p>
-            <h3 className="text-base font-bold text-ink mt-0.5">{fileName}</h3>
+            <h3 className="break-words text-base font-bold text-ink mt-0.5">
+              {fileName}
+            </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-2 rounded-lg border border-line bg-slate-50 px-3 py-1.5 text-xs font-semibold">
-              <span className="text-ink-muted">Total:</span>
-              <span className="font-bold text-ink">{totalRows}</span>
+              <span className="text-ink-muted">{tr("hopeRep:totalLabel")}</span>
+              <span className="font-bold text-ink">
+                {formatNumber(totalRows ?? 0)}
+              </span>
             </div>
             <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
               <CheckCircle2 size={14} className="text-emerald-600" />
-              <span>Valid:</span>
-              <span className="font-bold">{validRowsCount}</span>
+              <span>{tr("hopeRep:validLabel")}</span>
+              <span className="font-bold">
+                {formatNumber(validRowsCount ?? 0)}
+              </span>
             </div>
             {errorRowsCount > 0 && (
               <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800">
                 <XCircle size={14} className="text-rose-600" />
-                <span>Errors:</span>
-                <span className="font-bold">{errorRowsCount}</span>
+                <span>{tr("hopeRep:errorsLabel")}</span>
+                <span className="font-bold">
+                  {formatNumber(errorRowsCount ?? 0)}
+                </span>
               </div>
             )}
             {headerAction}
@@ -143,11 +143,12 @@ export function ImportPreviewTable({
               {resolvedErrorNotice.body}
             </InlineNotice>
           ) : (
-            <InlineNotice tone="success" title={validNotice.title}>
-              {validNotice.body ?? (
-                <>
-                  All <strong>{validRowsCount} students</strong> are valid and ready.
-                </>
+            <InlineNotice
+              tone="success"
+              title={validNotice?.title ?? tr("hopeRep:allValid")}
+            >
+              {validNotice?.body ?? (
+                <>{tr("hopeRep:validRowsReady", { count: validRowsCount })}</>
               )}
             </InlineNotice>
           )}
@@ -159,7 +160,7 @@ export function ImportPreviewTable({
         {/* Table Filters Header */}
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between bg-slate-50/50">
           {/* Tabs */}
-          <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-line bg-surface p-1">
             <button
               type="button"
               onClick={() => selectTab("all")}
@@ -169,7 +170,7 @@ export function ImportPreviewTable({
                   : "text-ink-muted hover:text-ink"
               }`}
             >
-              All ({totalRows})
+              {tr("hopeRep:allRows", { count: totalRows })}
             </button>
             <button
               type="button"
@@ -180,7 +181,7 @@ export function ImportPreviewTable({
                   : "text-ink-muted hover:text-ink"
               }`}
             >
-              Valid ({validRowsCount})
+              {tr("hopeRep:validRows", { count: validRowsCount })}
             </button>
             {errorRowsCount > 0 && (
               <button
@@ -192,7 +193,7 @@ export function ImportPreviewTable({
                     : "text-ink-muted hover:text-ink"
                 }`}
               >
-                Errors ({errorRowsCount})
+                {tr("hopeRep:errorRows", { count: errorRowsCount })}
               </button>
             )}
           </div>
@@ -205,7 +206,8 @@ export function ImportPreviewTable({
             />
             <input
               type="text"
-              placeholder="Search by name, email..."
+              aria-label={tr("hopeRep:searchPreview")}
+              placeholder={tr("hopeRep:searchPreview")}
               value={searchTerm}
               onChange={(e) => changeSearch(e.target.value)}
               className="w-full rounded-lg border border-line bg-surface py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
@@ -218,19 +220,24 @@ export function ImportPreviewTable({
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10 border-b border-line bg-slate-100/90 backdrop-blur font-bold text-ink-muted uppercase tracking-wider">
               <tr>
-                <th className="px-4 py-3 w-14">Row</th>
-                <th className="px-4 py-3">Full name</th>
-                <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">Phone number</th>
-                <th className="px-4 py-3 w-28 text-center">Status</th>
-                <th className="px-4 py-3">Error details / Notes</th>
+                <th className="px-4 py-3 w-14">{tr("hopeRep:row")}</th>
+                <th className="px-4 py-3">{tr("hopeRep:fullName")}</th>
+                <th className="px-4 py-3">{tr("hopeRep:email")}</th>
+                <th className="px-4 py-3">{tr("hopeRep:phone")}</th>
+                <th className="px-4 py-3 w-28 text-center">
+                  {tr("hopeRep:status")}
+                </th>
+                <th className="px-4 py-3">{tr("hopeRep:errorDetails")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line/60">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-ink-muted">
-                    No records match the current filter.
+                  <td
+                    colSpan={6}
+                    className="px-4 py-8 text-center text-ink-muted"
+                  >
+                    {tr("hopeRep:noPreviewMatches")}
                   </td>
                 </tr>
               ) : (
@@ -246,12 +253,16 @@ export function ImportPreviewTable({
                     </td>
                     <td className="px-4 py-3 font-semibold text-ink">
                       {row.fullName || (
-                        <span className="italic text-rose-500">(Missing name)</span>
+                        <span className="italic text-rose-500">
+                          {tr("hopeRep:missingName")}
+                        </span>
                       )}
                     </td>
                     <td className="px-4 py-3 font-mono text-ink">
                       {row.email || (
-                        <span className="italic text-rose-500">(Missing email)</span>
+                        <span className="italic text-rose-500">
+                          {tr("hopeRep:missingEmail")}
+                        </span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-ink-muted">
@@ -259,9 +270,9 @@ export function ImportPreviewTable({
                     </td>
                     <td className="px-4 py-3 text-center">
                       {row.isValid ? (
-                        <Badge tone="success">Valid</Badge>
+                        <Badge tone="success">{tr("hopeRep:valid")}</Badge>
                       ) : (
-                        <Badge tone="danger">Error</Badge>
+                        <Badge tone="danger">{tr("hopeRep:error")}</Badge>
                       )}
                     </td>
                     <td className="px-4 py-3">
@@ -277,7 +288,7 @@ export function ImportPreviewTable({
                               className="text-rose-700 font-medium text-xs flex items-start gap-1"
                             >
                               <XCircle size={13} className="shrink-0 mt-0.5" />
-                              <span>{err.message}</span>
+                              <span>{formatImportIssue(err)}</span>
                             </div>
                           ))}
                         </div>

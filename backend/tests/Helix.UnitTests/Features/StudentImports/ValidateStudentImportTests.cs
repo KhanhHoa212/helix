@@ -46,7 +46,7 @@ public class ValidateStudentImportTests
 
         var row = Assert.Single(result.Rows);
         Assert.False(row.IsValid);
-        Assert.Contains(row.Errors, error => error.Field == "email");
+        Assert.Contains(row.Errors, error => error.Field == "email" && error.Code == "IMPORT_EMAIL_PENDING");
         Assert.DoesNotContain(row.Errors, error => error.Message.Contains("Other Representative"));
         Assert.Equal(0, result.ValidCount);
         Assert.Equal(1, result.ErrorCount);
@@ -80,6 +80,10 @@ public class ValidateStudentImportTests
         Assert.Equal(1, result.ValidCount);
         Assert.Equal(2, result.ErrorCount);
         Assert.Equal([2, 4], result.Rows.Where(row => !row.IsValid).Select(row => row.RowNumber));
+        Assert.Contains(result.Rows[0].Errors, error => error.Code == "IMPORT_EMAIL_EXISTS");
+        var duplicate = Assert.Single(result.Rows[2].Errors, error => error.Code == "IMPORT_EMAIL_DUPLICATE");
+        Assert.Equal(3, duplicate.Parameters!["row"]);
+        Assert.Contains("3", duplicate.Message);
         Assert.All(result.Rows.Where(row => !row.IsValid), row => Assert.Contains(row.Errors, error => error.Field == "email"));
     }
 
@@ -106,7 +110,8 @@ public class ValidateStudentImportTests
         var fixture = new StudentImportTestFixture();
         using var workbook = new MemoryStream("not an xlsx file"u8.ToArray());
 
-        await Assert.ThrowsAsync<ValidationException>(() => Handler(fixture).Handle(new(workbook), CancellationToken.None));
+        var error = await Assert.ThrowsAsync<ValidationException>(() => Handler(fixture).Handle(new(workbook), CancellationToken.None));
+        Assert.Equal("IMPORT_FILE_INVALID", Assert.Single(error.Issues).Code);
 
         fixture.VerifyNoSave();
     }
@@ -117,7 +122,8 @@ public class ValidateStudentImportTests
         var fixture = new StudentImportTestFixture();
         using var workbook = Workbook();
 
-        await Assert.ThrowsAsync<ValidationException>(() => Handler(fixture).Handle(new(workbook), CancellationToken.None));
+        var error = await Assert.ThrowsAsync<ValidationException>(() => Handler(fixture).Handle(new(workbook), CancellationToken.None));
+        Assert.Equal("IMPORT_FILE_EMPTY", Assert.Single(error.Issues).Code);
     }
 
     [Theory]
@@ -139,6 +145,25 @@ public class ValidateStudentImportTests
                 .Handle(new(), CancellationToken.None));
 
         sender.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Preview_IncorrectHeader_ReportsOnlySafeColumnMetadataAlongsideLegacyMessage()
+    {
+        var fixture = new StudentImportTestFixture();
+        using var stream = Workbook(("Original Name", "original@example.com", "0901234567"));
+        using var workbook = new XLWorkbook(stream);
+        workbook.Worksheet("Students").Cell(1, 2).Value = "Original wrong header";
+        using var invalid = new MemoryStream();
+        workbook.SaveAs(invalid);
+        invalid.Position = 0;
+        var error = await Assert.ThrowsAsync<ValidationException>(() => Handler(fixture).Handle(new(invalid), CancellationToken.None));
+        var issue = Assert.Single(error.Issues);
+        Assert.Equal("IMPORT_FILE_HEADERS", issue.Code);
+        Assert.Equal(2, issue.Parameters["Column"]);
+        Assert.Single(issue.Parameters);
+        Assert.Contains("Original wrong header", issue.Message);
+        fixture.VerifyNoSave();
     }
 
     private static ValidateStudentImportQueryHandler Handler(StudentImportTestFixture fixture)

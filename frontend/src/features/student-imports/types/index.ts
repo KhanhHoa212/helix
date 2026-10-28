@@ -1,6 +1,10 @@
 import type { PaginationParams } from "@/shared/types/api";
 
-export type ImportBatchStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
+export type ImportBatchStatus =
+  | "Pending"
+  | "Approved"
+  | "Rejected"
+  | "Cancelled";
 
 export interface ImportBatchSummary {
   id: number;
@@ -36,7 +40,12 @@ export interface ImportPreviewRow {
   email?: string | null;
   phone?: string | null;
   isValid: boolean;
-  errors: { field: string; message: string }[];
+  errors: {
+    field: string;
+    message: string;
+    code?: string | null;
+    parameters?: Record<string, unknown> | null;
+  }[];
 }
 
 export interface ImportValidationResult {

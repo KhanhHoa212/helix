@@ -60,10 +60,10 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
         {
             var emails = rows.Select(row => row.Email).ToList();
             if (await _context.Users.AsNoTracking().AnyAsync(user => emails.Contains(user.Email.ToLower()), cancellationToken))
-                throw new ConflictException("A student email already has an account. Validate the file again before submitting.");
+                throw new ConflictException("A student email already has an account. Validate the file again before submitting.", "IMPORT_EMAIL_EXISTS");
             if (await _context.ImportBatchRows.AsNoTracking()
                     .AnyAsync(row => row.PendingEmail != null && emails.Contains(row.PendingEmail), cancellationToken))
-                throw new ConflictException("A student email is already in a pending import. Validate the file again before submitting.");
+                throw new ConflictException("A student email is already in a pending import. Validate the file again before submitting.", "IMPORT_EMAIL_PENDING");
 
             await _context.ExecuteInTransactionAsync(async transactionToken =>
             {
@@ -98,7 +98,7 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
         if (existing is null)
             return null;
         if (!string.Equals(existing.PayloadHash, payloadHash, StringComparison.Ordinal))
-            throw new ConflictException("This request ID was already used for different data. Start a new submission.");
+            throw new ConflictException("This request ID was already used for different data. Start a new submission.", "IMPORT_REQUEST_ID");
         return await _context.ImportBatches.AsNoTracking().Where(batch => batch.Id == existing.Id)
             .Select(ImportBatchProjection.Summary).SingleAsync(cancellationToken);
     }

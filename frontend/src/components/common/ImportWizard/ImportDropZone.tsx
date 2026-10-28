@@ -1,3 +1,7 @@
+import { type UiMessage, formatUiMessage } from "@/shared/i18n/message";
+import { useTranslation } from "@/shared/i18n";
+import { translate as tr } from "@/shared/i18n/config";
+import { formatNumber } from "@/shared/i18n/formatting";
 import React, { useRef, useState } from "react";
 import {
   UploadCloud,
@@ -24,32 +28,38 @@ export function ImportDropZone({
   onFileSelected,
   isValidating,
   onDownloadTemplate,
-  templateButtonLabel = "Download template (.xlsx)",
+  templateButtonLabel,
   maxSizeLabel = "5 MB",
-  maxRowsLabel = "500 students",
+  maxRowsLabel,
 }: ImportDropZoneProps) {
+  useTranslation("hopeRep");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [clientError, setClientError] = useState<string | null>(null);
+  const [clientError, setClientError] = useState<UiMessage | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
 
   const validateAndSetFile = (file: File) => {
     setClientError(null);
 
-    const isXlsx =
-      file.name.toLowerCase().endsWith(".xlsx") ||
-      file.type ===
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const isXlsx = file.name.toLowerCase().endsWith(".xlsx");
 
     if (!isXlsx) {
-      setClientError("Only .xlsx format is accepted. Please use the official template.");
+      setClientError({ key: "hopeRep:fileType" });
       setSelectedFile(null);
       return;
     }
 
+    if (file.size === 0) {
+      setClientError({ key: "hopeRep:emptyFile" });
+      setSelectedFile(null);
+      return;
+    }
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setClientError(`File size exceeds the ${maxSizeLabel} limit.`);
+      setClientError({
+        key: "hopeRep:fileTooLarge",
+        values: { size: maxSizeLabel },
+      });
       setSelectedFile(null);
       return;
     }
@@ -88,7 +98,7 @@ export function ImportDropZone({
       setIsDownloading(true);
       await onDownloadTemplate();
     } catch {
-      setClientError("Unable to download template. Please try again later.");
+      setClientError({ key: "hopeRep:downloadFailed" });
     } finally {
       setIsDownloading(false);
     }
@@ -101,9 +111,10 @@ export function ImportDropZone({
   };
 
   const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes < 1024) return `${formatNumber(bytes)} B`;
+    if (bytes < 1024 * 1024)
+      return `${formatNumber(bytes / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} KB`;
+    return `${formatNumber(bytes / (1024 * 1024), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
   };
 
   return (
@@ -113,10 +124,10 @@ export function ImportDropZone({
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-ink">
-              1. Download Excel template
+              {tr("hopeRep:downloadTitle")}
             </h3>
             <p className="text-sm text-ink-muted">
-              The standard template includes 2 sheets: <strong>Students</strong> (enter student data) and <strong>Instructions</strong> (detailed rules).
+              {tr("hopeRep:templateHelp")}
             </p>
           </div>
           <Button
@@ -126,22 +137,42 @@ export function ImportDropZone({
             disabled={isDownloading}
             className="shrink-0"
           >
-            {isDownloading ? "Downloading..." : templateButtonLabel}
+            {isDownloading
+              ? tr("hopeRep:downloading")
+              : (templateButtonLabel ?? tr("hopeRep:template"))}
           </Button>
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 border-t border-line/50 pt-4 text-xs text-ink-muted">
           <div className="flex items-start gap-2">
-            <CheckCircle2 size={16} className="mt-0.5 text-accent-600 shrink-0" />
-            <span><strong>Full name column:</strong> Required, max 150 characters</span>
+            <CheckCircle2
+              size={16}
+              className="mt-0.5 text-accent-600 shrink-0"
+            />
+            <span>
+              <strong>{tr("hopeRep:nameColumn")}</strong>{" "}
+              {tr("hopeRep:nameRule")}
+            </span>
           </div>
           <div className="flex items-start gap-2">
-            <CheckCircle2 size={16} className="mt-0.5 text-accent-600 shrink-0" />
-            <span><strong>Email column:</strong> Required, valid format, no duplicates</span>
+            <CheckCircle2
+              size={16}
+              className="mt-0.5 text-accent-600 shrink-0"
+            />
+            <span>
+              <strong>{tr("hopeRep:emailColumn")}</strong>{" "}
+              {tr("hopeRep:emailRule")}
+            </span>
           </div>
           <div className="flex items-start gap-2">
-            <CheckCircle2 size={16} className="mt-0.5 text-accent-600 shrink-0" />
-            <span><strong>Phone number:</strong> Optional, standard format (max 20 digits)</span>
+            <CheckCircle2
+              size={16}
+              className="mt-0.5 text-accent-600 shrink-0"
+            />
+            <span>
+              <strong>{tr("hopeRep:phoneColumn")}</strong>{" "}
+              {tr("hopeRep:phoneRule")}
+            </span>
           </div>
         </div>
       </div>
@@ -150,29 +181,44 @@ export function ImportDropZone({
       <div className="rounded-xl border border-line bg-surface p-6 shadow-sm space-y-4">
         <div className="space-y-1">
           <h3 className="text-base font-bold text-ink">
-            2. Upload student list
+            {tr("hopeRep:uploadTitle")}
           </h3>
           <p className="text-sm text-ink-muted">
-            Drag and drop your <code>.xlsx</code> file into the area below or click to browse (up to {maxRowsLabel}/import).
+            {tr("hopeRep:uploadHelp", {
+              rows: maxRowsLabel ?? tr("hopeRep:maxRows"),
+            })}
           </p>
         </div>
 
         <div
+          role="button"
+          tabIndex={isValidating ? -1 : 0}
+          aria-label={tr("hopeRep:uploadTitle")}
+          aria-disabled={isValidating}
+          onKeyDown={(event) => {
+            if (!isValidating && (event.key === "Enter" || event.key === " ")) {
+              event.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
           onDrop={isValidating ? undefined : handleDrop}
           onDragOver={isValidating ? undefined : handleDragOver}
           onDragLeave={isValidating ? undefined : handleDragLeave}
-          onClick={isValidating ? undefined : () => fileInputRef.current?.click()}
+          onClick={
+            isValidating ? undefined : () => fileInputRef.current?.click()
+          }
           className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-colors duration-200 ${
             isValidating
               ? "border-brand-300 bg-brand-50/40 cursor-wait"
               : dragOver
-              ? "border-accent-600 bg-accent-50/50 cursor-pointer"
-              : selectedFile
-              ? "border-emerald-500 bg-emerald-50/30 cursor-pointer"
-              : "border-line hover:border-accent-500 hover:bg-slate-50/50 cursor-pointer"
+                ? "border-accent-600 bg-accent-50/50 cursor-pointer"
+                : selectedFile
+                  ? "border-emerald-500 bg-emerald-50/30 cursor-pointer"
+                  : "border-line hover:border-accent-500 hover:bg-slate-50/50 cursor-pointer"
           }`}
         >
           <input
+            aria-label={tr("hopeRep:uploadTitle")}
             ref={fileInputRef}
             type="file"
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -188,10 +234,10 @@ export function ImportDropZone({
               </div>
               <div>
                 <p className="text-base font-bold text-ink">
-                  Analyzing & validating Excel file...
+                  {tr("hopeRep:validatingTitle")}
                 </p>
                 <p className="text-xs text-ink-muted mt-1">
-                  Checking format, names, emails, and verifying potential system duplicates...
+                  {tr("hopeRep:validatingHelp")}
                 </p>
               </div>
             </div>
@@ -201,15 +247,16 @@ export function ImportDropZone({
                 <FileCheck size={28} />
               </div>
               <div>
-                <p className="text-base font-bold text-ink">
+                <p className="text-base font-bold text-ink break-all">
                   {selectedFile.name}
                 </p>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Size: {formatFileSize(selectedFile.size)}
+                  {tr("hopeRep:sizeLabel")}
+                  {formatFileSize(selectedFile.size)}
                 </p>
               </div>
               <p className="text-xs text-accent-700 underline font-medium">
-                Click here to choose another file
+                {tr("hopeRep:anotherFile")}
               </p>
             </div>
           ) : (
@@ -219,11 +266,16 @@ export function ImportDropZone({
               </div>
               <div>
                 <p className="text-sm font-semibold text-ink">
-                  Drag and drop .xlsx file here or{" "}
-                  <span className="text-accent-600 underline">browse from device</span>
+                  {tr("hopeRep:dropHere")}{" "}
+                  <span className="text-accent-600 underline">
+                    {tr("hopeRep:browseDevice")}
+                  </span>
                 </p>
                 <p className="text-xs text-ink-muted mt-1">
-                  Supported format: Microsoft Excel (.xlsx) · Limit: {maxSizeLabel} / {maxRowsLabel}
+                  {tr("hopeRep:fileLimits", {
+                    size: maxSizeLabel,
+                    rows: maxRowsLabel ?? tr("hopeRep:maxRows"),
+                  })}
                 </p>
               </div>
             </div>
@@ -231,15 +283,15 @@ export function ImportDropZone({
         </div>
 
         {clientError && (
-          <InlineNotice tone="danger" title="File selection error">
-            {clientError}
+          <InlineNotice tone="danger" title={tr("hopeRep:fileSelectionError")}>
+            {formatUiMessage(clientError)}
           </InlineNotice>
         )}
 
-        <div className="flex items-center justify-between pt-2">
+        <div className="flex flex-col gap-4 pt-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 text-xs text-ink-muted">
             <Info size={15} />
-            <span>Students will set their own passwords via the activation link sent to their email.</span>
+            <span>{tr("hopeRep:activationNote")}</span>
           </div>
           <Button
             variant="primary"
@@ -248,7 +300,9 @@ export function ImportDropZone({
             onClick={handleProceed}
             className="min-w-[170px]"
           >
-            {isValidating ? "Validating..." : "Validate data →"}
+            {isValidating
+              ? tr("hopeRep:validating")
+              : tr("hopeRep:validateAction")}
           </Button>
         </div>
       </div>

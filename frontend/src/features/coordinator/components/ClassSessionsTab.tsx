@@ -23,6 +23,11 @@ import CancelSessionDialog from "@/features/sessions/components/CancelSessionDia
 import Pagination from "@/components/common/Pagination";
 import ActionMenu from "@/components/common/ActionMenu";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import TimetableSlotSelect from "@/features/sessions/components/TimetableSlotSelect";
+import {
+  matchesSlot,
+  useTimetableConfiguration,
+} from "@/features/sessions/api/timetableApi";
 import {
   coordinatorQueryKeys,
   invalidateAcademicOperations,
@@ -194,6 +199,7 @@ function SessionEditorFields({
   showNotes = false,
   mentors,
   mentorLoading,
+  disabled = false,
   onChange,
 }: {
   form: SessionScheduleForm;
@@ -202,10 +208,15 @@ function SessionEditorFields({
   showNotes?: boolean;
   mentors: SessionOption[];
   mentorLoading: boolean;
+  disabled?: boolean;
   onChange: (next: SessionScheduleForm) => void;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 [&_input]:min-w-0 [&_input]:text-base [&_select]:text-base [&_textarea]:text-base md:[&_input]:text-sm md:[&_select]:text-sm md:[&_textarea]:text-sm">
+    <fieldset
+      disabled={disabled}
+      className="m-0 grid min-w-0 grid-cols-1 gap-4 border-0 p-0 sm:grid-cols-2 [&_input]:min-w-0 [&_input]:text-base [&_select]:text-base [&_textarea]:text-base md:[&_input]:text-sm md:[&_select]:text-sm md:[&_textarea]:text-sm"
+    >
+      <legend className="sr-only">Session schedule</legend>
       <div className="sm:col-span-2">
         <Field label="Mentor for this session" required>
           <select
@@ -241,26 +252,15 @@ function SessionEditorFields({
           }
         />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Start" required>
-          <input
-            type="time"
-            value={form.startTime}
-            onChange={(event) =>
-              onChange({ ...form, startTime: event.target.value })
-            }
-          />
-        </Field>
-        <Field label="End" required>
-          <input
-            type="time"
-            value={form.endTime}
-            onChange={(event) =>
-              onChange({ ...form, endTime: event.target.value })
-            }
-          />
-        </Field>
-      </div>
+      <Field label="School time slot" required>
+        <TimetableSlotSelect
+          startTime={form.startTime}
+          endTime={form.endTime}
+          onChange={(startTime, endTime) =>
+            onChange({ ...form, startTime, endTime })
+          }
+        />
+      </Field>
       <div className="sm:col-span-2">
         <Field label="Meeting URL">
           <input
@@ -291,7 +291,7 @@ function SessionEditorFields({
           End time must be later than start time.
         </p>
       )}
-    </div>
+    </fieldset>
   );
 }
 
@@ -502,6 +502,7 @@ export default function ClassSessionsTab({
       ? ""
       : "remaining",
   );
+  const schoolConfiguration = useTimetableConfiguration();
   const [sessionPage, setSessionPage] = useState(1);
   const [sessionPageSize, setSessionPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [editingSession, setEditingSession] = useState<Session | null>(null);
@@ -519,6 +520,11 @@ export default function ClassSessionsTab({
     notes: "",
   });
   const [busy, setBusy] = useState(false);
+  const validSchoolSlot = Boolean(
+    schoolConfiguration.data?.slots.some((slot) =>
+      matchesSlot(slot, sessionForm.startTime, sessionForm.endTime),
+    ),
+  );
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<number>>(
     new Set(),
@@ -717,6 +723,7 @@ export default function ClassSessionsTab({
                   mentorOptions.loading ||
                   Boolean(mentorOptions.error) ||
                   !sessionForm.sessionDate ||
+                  !validSchoolSlot ||
                   !sessionForm.startTime ||
                   !sessionForm.endTime ||
                   sessionForm.startTime >= sessionForm.endTime
@@ -743,6 +750,7 @@ export default function ClassSessionsTab({
             />
           )}
           <SessionEditorFields
+            disabled={busy}
             mentors={mentorOptions.data?.mentors || []}
             mentorLoading={mentorOptions.loading}
             form={sessionForm}
@@ -958,6 +966,7 @@ export default function ClassSessionsTab({
                 mentorOptions.loading ||
                 Boolean(mentorOptions.error) ||
                 !sessionForm.sessionDate ||
+                !validSchoolSlot ||
                 !sessionForm.startTime ||
                 !sessionForm.endTime ||
                 sessionForm.startTime >= sessionForm.endTime
@@ -988,6 +997,7 @@ export default function ClassSessionsTab({
           />
         )}
         <SessionEditorFields
+          disabled={busy}
           mentors={mentorOptions.data?.mentors || []}
           mentorLoading={mentorOptions.loading}
           form={sessionForm}

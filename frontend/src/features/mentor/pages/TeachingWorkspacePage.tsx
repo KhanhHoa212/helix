@@ -76,11 +76,11 @@ export default function TeachingWorkspacePage() {
       ? viewParam
       : "session";
   const sessionActiveTab: SessionTab =
-    activeTabParam === "overview" ||
+    activeTabParam === "exercises" ||
     activeTabParam === "materials" ||
     activeTabParam === "students"
       ? activeTabParam
-      : "exercises";
+      : "overview";
 
   const [sessionStatusFilter, setSessionStatusFilter] = useState<
     SessionStatus | ""
@@ -138,7 +138,6 @@ export default function TeachingWorkspacePage() {
     queryKey: ["mentor-classes", user?.id, "non-cancelled-count"],
     queryFn: () =>
       classesApi.list({
-        mentorId: user?.id,
         pageNumber: 1,
         pageSize: 20,
       }),
@@ -156,7 +155,6 @@ export default function TeachingWorkspacePage() {
     queryFn: ({ signal }) =>
       classesApi.list(
         {
-          mentorId: user?.id,
           pageNumber: classPage,
           pageSize: 20,
           search: classSearch.trim() || undefined,
@@ -292,8 +290,10 @@ export default function TeachingWorkspacePage() {
   const handleSelectClass = (newClassId: number) => {
     workspaceRef.current?.scrollTo({ top: 0 });
     setClassSwitcherOpen(false);
+    setSessionStatusFilter("");
+    setSessionPage(1);
     setIsSlotsOpen(window.matchMedia("(min-width: 1024px)").matches);
-    navigate(`/mentor/classes/${newClassId}?view=${activeView}`);
+    navigate(`/mentor/classes/${newClassId}?view=session&tab=overview`);
   };
 
   const handleSelectView = (mode: WorkspaceViewMode) => {
@@ -333,6 +333,15 @@ export default function TeachingWorkspacePage() {
         { replace: true },
       );
     }
+  };
+
+  const handleSessionStatusChange = (status: SessionStatus | "") => {
+    setSessionStatusFilter(status);
+    if (paramSessionId)
+      navigate(
+        `/mentor/classes/${selectedClassId}?view=session&tab=${sessionActiveTab}`,
+        { replace: true },
+      );
   };
 
   const handleSetSessionTab = (tab: SessionTab) => {
@@ -406,9 +415,15 @@ export default function TeachingWorkspacePage() {
     (s) => s.id === activeSession?.id,
   );
   const activeSlotIndex =
-    activeSessionIndex >= 0 && !sessionStatusFilter
+    activeSession?.classSessionNumber ??
+    (activeSessionIndex >= 0 && !sessionStatusFilter
       ? (sessionPage - 1) * 10 + activeSessionIndex + 1
-      : null;
+      : null);
+  const classSessionCount =
+    directClass?.nonCancelledSessionsCount ?? currentClass?.sessionsCount;
+  const slotCount =
+    classSessionCount ??
+    (!sessionStatusFilter ? sessionsData?.totalCount : undefined);
 
   return (
     <div
@@ -808,7 +823,7 @@ export default function TeachingWorkspacePage() {
                   selectedSessionId={selectedSessionId}
                   onSelectSession={handleSelectSession}
                   sessionStatusFilter={sessionStatusFilter}
-                  onStatusFilterChange={setSessionStatusFilter}
+                  onStatusFilterChange={handleSessionStatusChange}
                   sessionPage={sessionPage}
                   onSessionPageChange={handleSessionPageChange}
                   isSlotsOpen={isSlotsOpen}
@@ -825,7 +840,7 @@ export default function TeachingWorkspacePage() {
                       />
                       <Button
                         variant="secondary"
-                        onClick={() => setSessionStatusFilter("")}
+                        onClick={() => handleSessionStatusChange("")}
                       >
                         Clear status filter
                       </Button>
@@ -862,7 +877,7 @@ export default function TeachingWorkspacePage() {
                       {/* Session Top Bar */}
                       <div className="shrink-0 rounded-t-2xl bg-white px-4 pt-5 sm:px-6 sm:pt-6">
                         <div className="flex flex-wrap items-start justify-between gap-4">
-                          <div className="flex min-w-0 flex-1 items-start gap-4">
+                          <div className="flex w-full min-w-0 items-start gap-4 sm:w-auto sm:flex-1">
                             <div
                               aria-hidden="true"
                               className="flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800 sm:h-16 sm:w-14"
@@ -885,7 +900,7 @@ export default function TeachingWorkspacePage() {
                               <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                                 <span className="text-xs font-medium text-ink-muted">
                                   {activeSlotIndex
-                                    ? `Slot ${String(activeSlotIndex).padStart(2, "0")} / ${sessionsData?.totalCount ?? sessions.length}`
+                                    ? `Slot ${String(activeSlotIndex).padStart(2, "0")}${slotCount ? ` / ${slotCount}` : ""}`
                                     : "Selected session"}
                                 </span>
                                 <Badge
@@ -914,7 +929,7 @@ export default function TeachingWorkspacePage() {
                                 <span>
                                   {formatSlotDate(activeSession.sessionDate)}
                                 </span>
-                                <span className="inline-flex items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                                   <Clock className="size-4" />
                                   {formatSlotTime(
                                     activeSession.startTime,
@@ -959,13 +974,13 @@ export default function TeachingWorkspacePage() {
                         >
                           {(
                             [
+                              { tab: "overview", label: "Overview" },
                               { tab: "students", label: "Attendance" },
                               {
                                 tab: "exercises",
                                 label: "Quizzes & Exercises",
                               },
                               { tab: "materials", label: "Materials" },
-                              { tab: "overview", label: "Overview" },
                             ] as const
                           ).map(({ tab, label }) => (
                             <button
@@ -1007,6 +1022,9 @@ export default function TeachingWorkspacePage() {
                               activeSession.mentorId === user?.id
                             }
                             onSessionUpdated={() => {
+                              void queryClient.invalidateQueries({
+                                queryKey: ["sessions"],
+                              });
                               void queryClient.invalidateQueries({
                                 queryKey: ["class-sessions", selectedClassId],
                               });

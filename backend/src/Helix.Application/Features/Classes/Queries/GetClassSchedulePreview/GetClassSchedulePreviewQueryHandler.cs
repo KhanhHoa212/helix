@@ -32,6 +32,7 @@ public class GetClassSchedulePreviewQueryHandler(IApplicationDbContext context, 
         {
             ClassSessionPlan.RequireAvailable(item, clock.UtcNow);
             var candidate = ClassSessionPlan.Candidate(item, request.Schedule);
+            await Sessions.Timetable.TimetableSlotPolicy.RequireAsync(context, candidate.ScheduleSlots, cancellationToken);
             sessions = ClassSessionPlan.Build(candidate, request.MeetingLink, request.Notes);
             ClassSessionPlan.RequireFuture(sessions, clock.UtcNow);
             await ClassSessionPlan.RequireReplaceableAsync(context, item, cancellationToken);

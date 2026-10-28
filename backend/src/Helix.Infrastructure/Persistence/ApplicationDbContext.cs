@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Domain.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -29,6 +30,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<CourseAttendancePolicy> CourseAttendancePolicies => Set<CourseAttendancePolicy>();
     public DbSet<Class> Classes => Set<Class>();
     public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<TimetableConfiguration> TimetableConfigurations => Set<TimetableConfiguration>();
     public DbSet<SessionMaterial> SessionMaterials => Set<SessionMaterial>();
 
     // Module 3: Enrollment & Attendance
@@ -457,9 +459,17 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         }
     }
 
+    public Task ExecuteTimetableConfigurationAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) => ExecuteLockedAsync(async token =>
+    {
+        await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('timetable-configuration', 0))", token);
+        await operation(token);
+    }, cancellationToken);
+
     public Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default) => ExecuteLockedAsync(async token =>
     {
+        await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(hashtextextended('timetable-configuration', 0))", token);
         // Conflicts with the parent SHARE lock taken by every class timetable mutation.
         await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM programs WHERE program_id = {programId} FOR NO KEY UPDATE", token);
         await operation(token);
@@ -473,6 +483,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await ExecuteLockedAsync(async token =>
             {
                 // No key changes: allow child FK KEY SHARE locks while serializing setup/bulk writes.
+                await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(hashtextextended('timetable-configuration', 0))", token);
                 await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM classes WHERE class_id = {classId} FOR NO KEY UPDATE", token);
                 await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM courses WHERE course_id = (SELECT course_id FROM classes WHERE class_id = {classId}) FOR SHARE", token);
                 await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM programs WHERE program_id = (SELECT program_id FROM courses WHERE course_id = (SELECT course_id FROM classes WHERE class_id = {classId})) FOR SHARE", token);
@@ -540,6 +551,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                      .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
         {
             entry.Entity.UpdatedAt = now;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<Notification>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.LinkUrl = NotificationUrlSanitizer.Sanitize(entry.Entity.LinkUrl);
         }
 
         try

@@ -1,3 +1,4 @@
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Notifications.DTOs;
@@ -14,7 +15,7 @@ public class AppNotificationPublisher : IAppNotificationPublisher
     private readonly INotificationRealtimeService? _realtimeService;
     private readonly ILogger<AppNotificationPublisher> _logger;
 
-    private readonly List<QueuedPush> _queuedPushes = [];
+    private readonly List<Notification> _queuedNotifications = [];
 
     public AppNotificationPublisher(
         IApplicationDbContext context,
@@ -38,26 +39,20 @@ public class AppNotificationPublisher : IAppNotificationPublisher
         if (userId <= 0) return;
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        _context.Notifications.Add(new Notification
+        var sanitizedLink = NotificationUrlSanitizer.Sanitize(linkUrl);
+        var entity = new Notification
         {
             UserId = userId,
             Type = type,
             Title = title,
             Content = content,
-            LinkUrl = linkUrl,
+            LinkUrl = sanitizedLink,
             CreatedAt = now,
             IsRead = false
-        });
+        };
 
-        _queuedPushes.Add(new QueuedPush([userId], new NotificationDto
-        {
-            Type = type,
-            Title = title,
-            Content = content,
-            LinkUrl = linkUrl,
-            CreatedAt = now,
-            IsRead = false
-        }));
+        _context.Notifications.Add(entity);
+        _queuedNotifications.Add(entity);
     }
 
     public void EnqueueMany(
@@ -71,59 +66,90 @@ public class AppNotificationPublisher : IAppNotificationPublisher
         if (distinctIds.Count == 0) return;
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+        var sanitizedLink = NotificationUrlSanitizer.Sanitize(linkUrl);
         foreach (var userId in distinctIds)
         {
-            _context.Notifications.Add(new Notification
+            var entity = new Notification
             {
                 UserId = userId,
                 Type = type,
                 Title = title,
                 Content = content,
-                LinkUrl = linkUrl,
+                LinkUrl = sanitizedLink,
                 CreatedAt = now,
                 IsRead = false
-            });
-        }
+            };
 
-        _queuedPushes.Add(new QueuedPush(distinctIds, new NotificationDto
-        {
-            Type = type,
-            Title = title,
-            Content = content,
-            LinkUrl = linkUrl,
-            CreatedAt = now,
-            IsRead = false
-        }));
+            _context.Notifications.Add(entity);
+            _queuedNotifications.Add(entity);
+        }
     }
 
     public async Task DispatchQueuedRealtimeAsync(CancellationToken cancellationToken = default)
     {
-        if (_realtimeService == null || _queuedPushes.Count == 0)
+        if (_realtimeService == null || _queuedNotifications.Count == 0)
         {
-            _queuedPushes.Clear();
+            _queuedNotifications.Clear();
             return;
         }
 
-        var pushesToRun = _queuedPushes.ToList();
-        _queuedPushes.Clear();
+        var notificationsToDispatch = _queuedNotifications.ToList();
+        _queuedNotifications.Clear();
 
-        foreach (var push in pushesToRun)
+        if (cancellationToken.IsCancellationRequested)
         {
-            try
+            _logger.LogDebug(
+                "Skipping realtime push because cancellation was requested; notifications were already persisted to database.");
+            return;
+        }
+
+        var parallelOptions = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = 10,
+            CancellationToken = cancellationToken
+        };
+
+        try
+        {
+            await Parallel.ForEachAsync(notificationsToDispatch, parallelOptions, async (notification, ct) =>
             {
-                if (push.UserIds.Count == 1)
+                if (notification.Id <= 0)
                 {
-                    await _realtimeService.PushNotificationAsync(push.UserIds[0], push.Payload, cancellationToken);
+                    _logger.LogWarning(
+                        "Skipping realtime push for notification {Title} (UserId: {UserId}) because Id is {Id} (entity must be saved before realtime dispatch).",
+                        notification.Title, notification.UserId, notification.Id);
+                    return;
                 }
-                else if (push.UserIds.Count > 1)
+
+                try
                 {
-                    await _realtimeService.PushNotificationsAsync(push.UserIds, push.Payload, cancellationToken);
+                    var payload = new NotificationDto
+                    {
+                        Id = notification.Id,
+                        Type = notification.Type,
+                        Title = notification.Title,
+                        Content = notification.Content,
+                        LinkUrl = notification.LinkUrl,
+                        CreatedAt = notification.CreatedAt,
+                        IsRead = notification.IsRead
+                    };
+
+                    await _realtimeService.PushNotificationAsync(notification.UserId, payload, ct);
                 }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to dispatch queued realtime notification {Title}", push.Payload.Title);
-            }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    // Caller token was cancelled; suppress to avoid masking successful DB transaction
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to dispatch queued realtime notification {Title} for user {UserId}", notification.Title, notification.UserId);
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogDebug(
+                "Realtime notification delivery was canceled; all notifications were already persisted to database.");
         }
     }
 
@@ -152,6 +178,4 @@ public class AppNotificationPublisher : IAppNotificationPublisher
         await _context.SaveChangesAsync(cancellationToken);
         await DispatchQueuedRealtimeAsync(cancellationToken);
     }
-
-    private sealed record QueuedPush(IReadOnlyList<long> UserIds, NotificationDto Payload);
 }

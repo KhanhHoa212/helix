@@ -28,9 +28,11 @@ import {
 } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
 import { useNotificationHub } from "@/features/notifications/hooks/useNotificationHub";
+import { NotificationPopover } from "@/features/notifications/components/NotificationPopover";
+import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useAcademicCalendarRefresh } from "@/features/coordinator/hooks/useAcademicCalendarRefresh";
 import type { UserRole } from "@/features/auth/types";
@@ -725,13 +727,15 @@ export default function AppShell({
     return results.slice(0, 6);
   }, [searchQuery, nav]);
 
+  const queryClient = useQueryClient();
   useNotificationHub();
 
   const { data: unreadNotificationsCount = 0 } = useQuery({
     queryKey: ["notifications", "unread-count"],
     queryFn: () => notificationsApi.getUnreadCount(),
     enabled: Boolean(user),
-    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
+    staleTime: 10_000,
   });
 
   const navigateShared = (path: string) => {
@@ -951,16 +955,14 @@ export default function AppShell({
             <FullscreenToggle />
 
             {/* Notifications */}
-            <button
-              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-brand-100 hover:text-slate-900 transition-colors cursor-pointer"
-              onClick={() => navigateShared("/notifications")}
-              aria-label={`Notifications${unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount} unread)` : ""}`}
+            <NotificationErrorBoundary
+              compact
+              onReset={() => {
+                void queryClient.resetQueries({ queryKey: ["notifications"] });
+              }}
             >
-              <Bell size={16} />
-              {unreadNotificationsCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 flex h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
-              )}
-            </button>
+              <NotificationPopover unreadCount={unreadNotificationsCount} />
+            </NotificationErrorBoundary>
 
             {/* Professional Account Profile Pill & Menu */}
             <div className="relative" ref={roleMenuRef}>

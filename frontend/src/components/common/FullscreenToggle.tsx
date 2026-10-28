@@ -2,8 +2,10 @@ import { Maximize, Minimize } from "lucide-react";
 import { useFullscreen } from "@/shared/hooks/useFullscreen";
 import { cn } from "@/shared/utils/cn";
 import { toast } from "@/shared/utils/toast";
+import { useTranslation } from "@/shared/i18n";
 
 export function FullscreenToggle({ className }: { className?: string } = {}) {
+  const { t } = useTranslation();
   const { isFullscreen, isSupported, isPending, toggle } = useFullscreen();
 
   if (!isSupported) return null;
@@ -15,9 +17,7 @@ export function FullscreenToggle({ className }: { className?: string } = {}) {
         try {
           await toggle();
         } catch {
-          toast.error(
-            "Fullscreen is unavailable in this browser or window. Please try again.",
-          );
+          toast.error(t("fullscreen.unavailable"));
         }
       }}
       disabled={isPending}
@@ -29,8 +29,8 @@ export function FullscreenToggle({ className }: { className?: string } = {}) {
           : "text-slate-500 hover:bg-brand-100 hover:text-slate-900",
         className,
       )}
-      aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-      title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+      aria-label={t(isFullscreen ? "fullscreen.exit" : "fullscreen.enter")}
+      title={t(isFullscreen ? "fullscreen.exit" : "fullscreen.enter")}
     >
       {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
     </button>

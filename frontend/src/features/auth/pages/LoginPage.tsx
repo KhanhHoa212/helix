@@ -1,3 +1,6 @@
+import { useTranslation } from "@/shared/i18n";
+import { useLanguage } from "@/shared/i18n";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { GoogleLogin } from "@react-oauth/google";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
@@ -36,6 +39,8 @@ function safeDestination(
 }
 
 export default function LoginPage() {
+  const { t } = useTranslation();
+  const language = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const {
@@ -113,10 +118,10 @@ export default function LoginPage() {
     <LoginShell busy={loading} initialFocusRef={emailRef}>
       <div className="mb-6">
         <h1 className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-ink max-sm:text-[26px]">
-          Back to learning.
+          {t("auth:backLearning")}
         </h1>
         <p className="mb-0 mt-2 text-sm leading-6 text-ink-muted">
-          Sign in to your HELIX workspace.
+          {t("auth:workspace")}
         </p>
       </div>
       <form onSubmit={submit} aria-busy={busy}>
@@ -124,7 +129,7 @@ export default function LoginPage() {
           <Field
             label={
               <label htmlFor={emailId} className="cursor-pointer">
-                Email
+                {t("auth:email")}
               </label>
             }
             error={error?.fieldErrors?.Email?.[0]}
@@ -139,7 +144,7 @@ export default function LoginPage() {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               autoComplete="email"
-              placeholder="Enter your email"
+              placeholder={t("auth:enterEmail")}
               required
               readOnly={busy}
               aria-invalid={
@@ -151,7 +156,7 @@ export default function LoginPage() {
             <Field
               label={
                 <label htmlFor={passwordId} className="cursor-pointer">
-                  Password
+                  {t("auth:password")}
                 </label>
               }
               error={error?.fieldErrors?.Password?.[0]}
@@ -166,7 +171,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   autoComplete="current-password"
-                  placeholder="Enter your password"
+                  placeholder={t("auth:enterPassword")}
                   required
                   readOnly={busy}
                   aria-invalid={
@@ -177,7 +182,9 @@ export default function LoginPage() {
                   className="absolute inset-y-0 right-1 my-auto grid size-10 place-items-center rounded-lg border-0 bg-transparent text-ink-subtle transition-colors hover:bg-brand-50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait"
                   type="button"
                   onClick={() => setShow(!show)}
-                  aria-label={show ? "Hide password" : "Show password"}
+                  aria-label={
+                    show ? t("auth:hidePassword") : t("auth:showPassword")
+                  }
                   aria-pressed={show}
                   disabled={busy}
                 >
@@ -193,14 +200,14 @@ export default function LoginPage() {
               to="/forgot-password"
               className="absolute right-0 top-0 min-h-8 text-sm leading-5 text-ink underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
             >
-              Forgot password?
+              {t("auth:forgotPassword")}
             </Link>
           </div>
         </div>
         {error ? (
           <div className="mt-4">
-            <InlineNotice tone="danger" title="Unable to sign in">
-              {error.message}
+            <InlineNotice tone="danger" title={t("auth:unableSignIn")}>
+              {getErrorMessage(error)}
             </InlineNotice>
           </div>
         ) : null}
@@ -220,11 +227,11 @@ export default function LoginPage() {
             ) : undefined
           }
         >
-          Sign in
+          {t("auth:signIn")}
         </Button>
       </form>
       <div className="my-4 flex items-center gap-3 text-xs text-ink-subtle before:h-px before:flex-1 before:bg-line-dark after:h-px after:flex-1 after:bg-line-dark before:content-[''] after:content-['']">
-        <span>or continue with</span>
+        <span>{t("auth:continueWith")}</span>
       </div>
       <div
         ref={googleRef}
@@ -239,7 +246,10 @@ export default function LoginPage() {
               if (!credential) {
                 setError(
                   normalizeApiError(
-                    new Error("Google did not return a sign-in credential."),
+                    new ApiError({
+                      message: "Google did not return a sign-in credential.",
+                      code: "GOOGLE_CREDENTIAL_MISSING",
+                    }),
                   ),
                 );
                 return;
@@ -249,7 +259,10 @@ export default function LoginPage() {
             onError={() =>
               setError(
                 normalizeApiError(
-                  new Error("Google sign-in was not completed."),
+                  new ApiError({
+                    message: "Google sign-in was not completed.",
+                    code: "GOOGLE_SIGN_IN_CANCELLED",
+                  }),
                 ),
               )
             }
@@ -262,16 +275,16 @@ export default function LoginPage() {
             text="continue_with"
             shape="rectangular"
             theme="outline"
-            locale="en"
+            locale={language}
           />
         ) : (
-          <InlineNotice title="Google sign-in is unavailable">
-            Continue with your email and password.
+          <InlineNotice title={t("auth:googleUnavailable")}>
+            {t("auth:continueEmail")}
           </InlineNotice>
         )}
       </div>
       <p className="mb-0 mt-4 text-xs leading-5 text-ink-subtle">
-        For accounts approved by the Hope School program.
+        {t("auth:approvedAccounts")}
       </p>
     </LoginShell>
   );

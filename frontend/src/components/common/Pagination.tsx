@@ -1,3 +1,5 @@
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import React, { useEffect } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -60,6 +62,7 @@ export default function Pagination({
   className?: string;
 }) {
   const lastPage = Math.max(1, totalPages || 1);
+  const { t } = useTranslation();
   const safePage = Math.min(Math.max(1, page || 1), lastPage);
 
   useEffect(() => {
@@ -89,29 +92,23 @@ export default function Pagination({
           "w-full min-w-0 shrink-0 border-t border-line bg-transparent px-3 py-2 text-xs text-ink-muted",
           className,
         )}
-        aria-label="Pagination"
+        aria-label={t("pagination.label")}
       >
         <div className="flex min-w-0 items-center justify-between gap-2">
           <span
             aria-live="polite"
             className="truncate text-[11px] font-medium text-ink-muted tabular-nums"
           >
-            {totalCount !== undefined ? (
-              <>
-                <span>
-                  {startItem}–{endItem}
-                </span>{" "}
-                of{" "}
-                <span className="font-semibold text-ink">
-                  {totalCount.toLocaleString("en-US")}
-                </span>
-              </>
-            ) : (
-              <>
-                Page <span className="font-semibold text-ink">{safePage}</span>{" "}
-                of <span className="font-semibold text-ink">{lastPage}</span>
-              </>
-            )}
+            {totalCount !== undefined
+              ? t("pagination.range", {
+                  start: formatNumber(startItem),
+                  end: formatNumber(endItem),
+                  total: formatNumber(totalCount),
+                })
+              : t("pagination.page", {
+                  page: formatNumber(safePage),
+                  total: formatNumber(lastPage),
+                })}
           </span>
 
           <div className="flex shrink-0 items-center gap-1">
@@ -119,7 +116,7 @@ export default function Pagination({
               type="button"
               disabled={disabled || safePage <= 1}
               onClick={() => onChange?.(safePage - 1)}
-              aria-label="Previous page"
+              aria-label={t("pagination.previousPage")}
               className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
             >
               <ChevronLeft size={14} aria-hidden="true" />
@@ -131,7 +128,7 @@ export default function Pagination({
               type="button"
               disabled={disabled || safePage >= lastPage}
               onClick={() => onChange?.(safePage + 1)}
-              aria-label="Next page"
+              aria-label={t("pagination.nextPage")}
               className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
             >
               <ChevronRight size={14} aria-hidden="true" />
@@ -148,34 +145,23 @@ export default function Pagination({
         "pagination-shell w-full min-w-0 rounded-2xl border border-line bg-white text-sm text-ink-muted",
         className,
       )}
-      aria-label="Pagination"
+      aria-label={t("pagination.label")}
     >
       <div className="pagination-layout flex min-w-0 items-center justify-between gap-3 px-4 py-4 sm:px-5">
         <span
           aria-live="polite"
           className="pagination-summary text-xs tabular-nums sm:text-sm"
         >
-          {totalCount !== undefined ? (
-            <>
-              <span className="pagination-range">
-                Showing{" "}
-                <span className="font-semibold text-ink">
-                  {startItem.toLocaleString("en-US")}–
-                  {endItem.toLocaleString("en-US")}
-                </span>{" "}
-                of{" "}
-              </span>
-              <span className="font-semibold text-ink">
-                {totalCount.toLocaleString("en-US")}
-              </span>{" "}
-              entries
-            </>
-          ) : (
-            <>
-              Page <span className="font-semibold text-ink">{safePage}</span> of{" "}
-              <span className="font-semibold text-ink">{lastPage}</span>
-            </>
-          )}
+          {totalCount !== undefined
+            ? t("pagination.showing", {
+                start: formatNumber(startItem),
+                end: formatNumber(endItem),
+                total: formatNumber(totalCount),
+              })
+            : t("pagination.page", {
+                page: formatNumber(safePage),
+                total: formatNumber(lastPage),
+              })}
         </span>
 
         <div className="pagination-controls flex shrink-0 items-center gap-3">
@@ -184,13 +170,15 @@ export default function Pagination({
             totalCount === undefined ||
             totalCount > PAGE_SIZE_OPTIONS[0]) ? (
             <label className="pagination-size flex items-center gap-2 text-xs">
-              <span className="pagination-size-label">Per page</span>
+              <span className="pagination-size-label">
+                {t("pagination.perPage")}
+              </span>
               <select
                 value={pageSize}
                 onChange={(e) => onPageSizeChange(Number(e.target.value))}
                 disabled={disabled}
                 className="h-10 rounded-xl border border-line bg-white px-2 text-base text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-40 md:text-sm"
-                aria-label="Items per page"
+                aria-label={t("pagination.itemsPerPage")}
               >
                 {PAGE_SIZE_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -207,10 +195,12 @@ export default function Pagination({
                 type="button"
                 disabled={disabled || safePage <= 1}
                 onClick={() => onChange?.(safePage - 1)}
-                aria-label="Previous page"
+                aria-label={t("pagination.previousPage")}
               >
                 <ChevronLeft size={16} aria-hidden="true" />
-                <span className="pagination-step-label">Previous</span>
+                <span className="pagination-step-label">
+                  {t("pagination.previous")}
+                </span>
               </button>
               <div className="pagination-pages flex items-center gap-1 rounded-2xl border border-line/70 bg-slate-50 p-1 shadow-inner">
                 {visiblePages(safePage, lastPage).map((item) =>
@@ -231,7 +221,7 @@ export default function Pagination({
                       }`}
                       type="button"
                       aria-current={item === safePage ? "page" : undefined}
-                      aria-label={`Go to page ${item}`}
+                      aria-label={t("pagination.goTo", { page: item })}
                       disabled={disabled}
                       onClick={() => item !== safePage && onChange?.(item)}
                       key={item}
@@ -243,7 +233,10 @@ export default function Pagination({
               </div>
               <span
                 className="pagination-position hidden min-w-12 text-center text-xs font-semibold tabular-nums"
-                aria-label={`Page ${safePage} of ${lastPage}`}
+                aria-label={t("pagination.page", {
+                  page: safePage,
+                  total: lastPage,
+                })}
               >
                 {safePage} / {lastPage}
               </span>
@@ -252,9 +245,11 @@ export default function Pagination({
                 type="button"
                 disabled={disabled || safePage >= lastPage}
                 onClick={() => onChange?.(safePage + 1)}
-                aria-label="Next page"
+                aria-label={t("pagination.nextPage")}
               >
-                <span className="pagination-step-label">Next</span>
+                <span className="pagination-step-label">
+                  {t("pagination.next")}
+                </span>
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
             </div>

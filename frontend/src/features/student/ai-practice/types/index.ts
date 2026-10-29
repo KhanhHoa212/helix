@@ -74,11 +74,23 @@ export interface StudentAiPracticeSessionDetail {
   summary?: AiSessionSummary | null;
 }
 
+export interface AiWordPronunciation {
+  word: string;
+  score: number;
+  status: "good" | "warning" | "bad";
+  issue?: string | null;
+  targetIpa?: string | null;
+  actualIpa?: string | null;
+}
+
 export interface AiTurnFeedback {
   score: number;
   grammarNote?: string | null;
   pronunciationNote?: string | null;
   correctedSentence?: string | null;
+  words?: AiWordPronunciation[] | null;
+  vietnameseMistakeClinic?: string | null;
+  retryComparisonNote?: string | null;
 }
 
 export interface AiConversationTurn {
@@ -89,6 +101,7 @@ export interface AiConversationTurn {
   audioUrl?: string | null;
   feedback?: AiTurnFeedback | null;
   suggestedReplies?: string[];
+  retryOfTurnId?: number | null;
   /** Local optimistic turn while the backend is still transcribing/replying. */
   isPending?: boolean;
 }

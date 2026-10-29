@@ -8,10 +8,12 @@ import {
   Loader2,
   RotateCcw,
   Sparkles,
+  Stethoscope,
   Volume2,
 } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import type { AiConversationTurn } from "../types";
+import { PronunciationHeatmap } from "./PronunciationHeatmap";
 
 interface AiConversationThreadProps {
   turns: AiConversationTurn[];
@@ -21,6 +23,7 @@ interface AiConversationThreadProps {
   speakingText?: string | null;
   onSpeak?: (text: string) => void;
   onRecordAgain?: () => void;
+  onRetryTurn?: (turn: AiConversationTurn) => void;
 }
 
 export function AiConversationThread({
@@ -31,6 +34,7 @@ export function AiConversationThread({
   speakingText = null,
   onSpeak,
   onRecordAgain,
+  onRetryTurn,
 }: AiConversationThreadProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -253,19 +257,62 @@ export function AiConversationThread({
 
                 {/* Instant Feedback Card */}
                 {turn.feedback && (
-                  <div className="w-full rounded-xl border border-brand-100 bg-brand-50/70 p-3 sm:p-3.5 text-xs text-brand-950 space-y-2 shadow-sm">
+                  <div className="w-full rounded-xl border border-brand-100 bg-brand-50/70 p-3 sm:p-3.5 text-xs text-brand-950 space-y-2.5 shadow-sm">
+                    {/* Row 0: Retry comparison banner if this turn was a retry */}
+                    {turn.feedback.retryComparisonNote && (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-3 text-xs text-emerald-950 shadow-xs flex items-start gap-2.5">
+                        <div className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-emerald-200 text-emerald-900 mt-0.5">
+                          <Sparkles size={14} />
+                        </div>
+                        <div className="space-y-1 min-w-0">
+                          <span className="font-bold text-emerald-900 block text-[11px] uppercase tracking-wider">
+                            Retry Progress (Comparative Feedback)
+                          </span>
+                          <p className="text-[12px] leading-relaxed text-emerald-950/90">
+                            {turn.feedback.retryComparisonNote}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Row 1: Score */}
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 font-bold text-brand-900">
                         <Sparkles size={13} className="text-brand-700" />
-                        Improvement Feedback
+                        Pronunciation &amp; Performance
                       </span>
                       <span className="rounded-md border border-brand-100 bg-white px-2 py-0.5 text-[11px] font-extrabold text-brand-800">
-                        Turn score: {turn.feedback.score}
+                        Turn score: {turn.feedback.score}/100
                       </span>
                     </div>
 
-                    {/* Row 2: Natural corrected phrasing */}
+                    {/* Row 2: Pronunciation Heatmap (if word-level analysis is available) */}
+                    {turn.feedback.words && turn.feedback.words.length > 0 && (
+                      <PronunciationHeatmap
+                        words={turn.feedback.words}
+                        onSpeakWord={speakEnglish}
+                      />
+                    )}
+
+                    {/* Row 3: Vietnamese L1 Negative Transfer Phonetic Clinic */}
+                    {turn.feedback.vietnameseMistakeClinic && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-3 text-xs text-amber-950 shadow-xs space-y-1.5">
+                        <div className="flex items-center gap-2 font-bold text-amber-900">
+                          <div className="grid h-5 w-5 place-items-center rounded-md bg-amber-200 text-amber-900">
+                            <Stethoscope size={13} />
+                          </div>
+                          <span>Vietnamese L1 Phonetic Clinic</span>
+                          <span className="ml-auto rounded-full bg-amber-200/80 px-2 py-0.5 text-[9px] font-extrabold uppercase text-amber-900 tracking-wider">
+                            Therapy Tip
+                          </span>
+                        </div>
+                        <p className="leading-relaxed whitespace-pre-line text-[12px] text-amber-950/90 pl-7">
+                          {turn.feedback.vietnameseMistakeClinic}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Row 4: Natural corrected phrasing */}
                     {turn.feedback.correctedSentence && (
                       <div className="rounded-lg border border-brand-100 bg-white p-2.5">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block mb-1">
@@ -281,7 +328,7 @@ export function AiConversationThread({
                               speakEnglish(turn.feedback!.correctedSentence!)
                             }
                             aria-label="Listen to natural phrasing"
-                            title="Listen to phrasing"
+                            title="Listen to natural phrasing"
                             className="grid h-6 w-6 shrink-0 place-items-center rounded text-brand-700 hover:bg-brand-50 cursor-pointer"
                           >
                             <Volume2 size={14} />
@@ -290,42 +337,55 @@ export function AiConversationThread({
                       </div>
                     )}
 
-                    {/* Row 3: Collapsible details */}
-                    {(turn.feedback.grammarNote ||
-                      turn.feedback.pronunciationNote) && (
-                      <div>
+                    {/* Row 5: Collapsible details + Try Again button */}
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-brand-100/80">
+                      {turn.feedback.grammarNote || turn.feedback.pronunciationNote ? (
                         <button
                           type="button"
                           onClick={() => toggleFeedbackExpand(turn.id)}
                           className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:text-brand-900 cursor-pointer"
                         >
-                          <span>Details</span>
+                          <span>Grammar &amp; Intonation details</span>
                           {isFeedbackExpanded ? (
                             <ChevronUp size={13} />
                           ) : (
                             <ChevronDown size={13} />
                           )}
                         </button>
+                      ) : (
+                        <span />
+                      )}
 
-                        {isFeedbackExpanded && (
-                          <div className="mt-2 space-y-1.5 border-t border-brand-100 pt-2 text-[12px] leading-relaxed text-ink">
-                            {turn.feedback.grammarNote && (
-                              <p>
-                                <strong className="text-brand-900">
-                                  Grammar:
-                                </strong>{" "}
-                                {turn.feedback.grammarNote}
-                              </p>
-                            )}
-                            {turn.feedback.pronunciationNote && (
-                              <p>
-                                <strong className="text-brand-900">
-                                  Pronunciation:
-                                </strong>{" "}
-                                {turn.feedback.pronunciationNote}
-                              </p>
-                            )}
-                          </div>
+                      {onRetryTurn && !turn.isPending && (
+                        <button
+                          type="button"
+                          onClick={() => onRetryTurn(turn)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-300 bg-white px-2.5 py-1 text-xs font-bold text-brand-900 shadow-xs hover:border-brand-500 hover:bg-brand-100/60 transition-colors cursor-pointer"
+                          title="Practice speaking this sentence again"
+                        >
+                          <RotateCcw size={12} className="text-brand-700" />
+                          <span>Practice this turn again</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {isFeedbackExpanded && (
+                      <div className="space-y-1.5 border-t border-brand-100 pt-2 text-[12px] leading-relaxed text-ink">
+                        {turn.feedback.grammarNote && (
+                          <p>
+                            <strong className="text-brand-900">
+                              Grammar:
+                            </strong>{" "}
+                            {turn.feedback.grammarNote}
+                          </p>
+                        )}
+                        {turn.feedback.pronunciationNote && (
+                          <p>
+                            <strong className="text-brand-900">
+                              Pronunciation &amp; Intonation:
+                            </strong>{" "}
+                            {turn.feedback.pronunciationNote}
+                          </p>
                         )}
                       </div>
                     )}

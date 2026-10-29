@@ -31,6 +31,8 @@ interface AiRoleplayWorkspaceProps {
   onSendTurn: (payload: {
     audioBlob?: Blob;
     fileName?: string;
+    text?: string;
+    retryOfTurnId?: number;
   }) => Promise<void>;
   onResetSession: () => Promise<void>;
   onCompleteSession?: () => Promise<unknown>;
@@ -63,6 +65,7 @@ export function AiRoleplayWorkspace({
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [isContextOpen, setIsContextOpen] = useState(false);
+  const [retryingTurn, setRetryingTurn] = useState<AiConversationTurn | null>(null);
   const infoButtonRef = useRef<HTMLButtonElement>(null);
 
   const isElementary =
@@ -122,7 +125,12 @@ export function AiRoleplayWorkspace({
     clearError: clearRecorderError,
   } = useVoiceRecorder({
     onSend: async ({ audioBlob, fileName }) => {
-      await onSendTurn({ audioBlob, fileName });
+      const retryId =
+        retryingTurn && !Number.isNaN(Number(retryingTurn.id))
+          ? Number(retryingTurn.id)
+          : undefined;
+      await onSendTurn({ audioBlob, fileName, retryOfTurnId: retryId });
+      setRetryingTurn(null);
     },
     maxDurationSeconds: 120,
   });
@@ -134,6 +142,7 @@ export function AiRoleplayWorkspace({
   const handleStartFromLobby = async (scenario: AiScenarioPreset) => {
     stopAiVoice();
     cancelRecording();
+    setRetryingTurn(null);
     lastSpokenTurnIdRef.current = null;
     await onStartSession(scenario);
     setIsChangingTopic(false);
@@ -141,6 +150,7 @@ export function AiRoleplayWorkspace({
 
   const handleTriggerReset = () => {
     stopAiVoice();
+    setRetryingTurn(null);
     if (hasUserTurns) {
       setIsResetConfirmOpen(true);
       return;
@@ -154,12 +164,14 @@ export function AiRoleplayWorkspace({
     setIsResetConfirmOpen(false);
     stopAiVoice();
     cancelRecording();
+    setRetryingTurn(null);
     lastSpokenTurnIdRef.current = null;
     onResetSession();
   };
 
   const handleTriggerExit = () => {
     stopAiVoice();
+    setRetryingTurn(null);
     if (hasUserTurns) {
       setIsExitConfirmOpen(true);
       return;
@@ -173,6 +185,7 @@ export function AiRoleplayWorkspace({
     setIsExitConfirmOpen(false);
     stopAiVoice();
     cancelRecording();
+    setRetryingTurn(null);
     lastSpokenTurnIdRef.current = null;
     onExitToSpeakingHub?.();
   };
@@ -356,6 +369,11 @@ export function AiRoleplayWorkspace({
             })
           }
           onRecordAgain={startRecording}
+          onRetryTurn={(turn) => {
+            stopAiVoice();
+            cancelRecording();
+            setRetryingTurn(turn);
+          }}
         />
       </main>
 
@@ -367,6 +385,7 @@ export function AiRoleplayWorkspace({
         hasLastBlob={hasLastBlob}
         isAiResponding={isSendingTurn}
         lastTurn={lastTurn}
+        retryingTurn={retryingTurn}
         isElementary={isElementary}
         autoSpeechEnabled={autoSpeechEnabled}
         isAiSpeaking={isAiSpeaking}
@@ -378,6 +397,7 @@ export function AiRoleplayWorkspace({
         }}
         onStopRecord={stopRecording}
         onCancelRecord={cancelRecording}
+        onCancelRetry={() => setRetryingTurn(null)}
         onRetryBlob={retryLastBlob}
         onClearError={clearRecorderError}
       />

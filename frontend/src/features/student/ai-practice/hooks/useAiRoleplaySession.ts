@@ -82,7 +82,12 @@ export function useAiRoleplaySession() {
   );
 
   const sendTurn = useCallback(
-    async (payload: { audioBlob?: Blob; fileName?: string; text?: string }) => {
+    async (payload: {
+      audioBlob?: Blob;
+      fileName?: string;
+      text?: string;
+      retryOfTurnId?: number;
+    }) => {
       if (!currentSession) {
         throw new Error("No active session");
       }
@@ -99,6 +104,7 @@ export function useAiRoleplaySession() {
         createdAt: new Date().toISOString(),
         audioUrl: localAudioUrl,
         feedback: null,
+        retryOfTurnId: payload.retryOfTurnId,
         isPending: true,
       };
 

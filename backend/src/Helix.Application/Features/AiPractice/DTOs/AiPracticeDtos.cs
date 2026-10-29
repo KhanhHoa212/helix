@@ -14,11 +14,22 @@ public sealed record StudentAiContextSummaryDto(
     int StreakDays = 0,
     IReadOnlyList<int>? WeeklyActiveDays = null);
 
+public sealed record AiWordPronunciationDto(
+    string Word,
+    int Score,
+    string Status, // "good" | "warning" | "bad"
+    string? Issue = null,
+    string? TargetIpa = null,
+    string? ActualIpa = null);
+
 public sealed record AiTurnFeedbackDto(
     int Score,
     string? GrammarNote,
     string? PronunciationNote,
-    string? CorrectedSentence);
+    string? CorrectedSentence,
+    IReadOnlyList<AiWordPronunciationDto>? Words = null,
+    string? VietnameseMistakeClinic = null,
+    string? RetryComparisonNote = null);
 
 public sealed record AiConversationTurnDto(
     string Id,
@@ -27,7 +38,8 @@ public sealed record AiConversationTurnDto(
     DateTimeOffset CreatedAt,
     string? AudioUrl,
     AiTurnFeedbackDto? Feedback,
-    IReadOnlyList<string>? SuggestedReplies);
+    IReadOnlyList<string>? SuggestedReplies,
+    long? RetryOfTurnId = null);
 
 public sealed record AiPracticeSessionDto(
     long Id,
@@ -61,7 +73,10 @@ public sealed record AiRoleplayPromptContext(
     string WeakSkillName,
     IReadOnlyList<string> LearningGoals,
     IReadOnlyList<string> ActiveWeaknesses,
-    IReadOnlyList<(string Role, string Content)> RecentTurns);
+    IReadOnlyList<(string Role, string Content)> RecentTurns,
+    bool IsRetry = false,
+    string? TargetSentenceForRetry = null,
+    string? PreviousMistakeNote = null);
 
 public sealed record GeminiRoleplayEvaluationResult(
     string StudentTranscript,

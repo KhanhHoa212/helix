@@ -81,7 +81,8 @@ public sealed class StudentAiPracticeController : ControllerBase
             AudioStream: audioStream,
             AudioFileName: request.Audio?.FileName,
             AudioContentType: request.Audio?.ContentType,
-            AudioFileSize: request.Audio?.Length);
+            AudioFileSize: request.Audio?.Length,
+            RetryOfTurnId: request.RetryOfTurnId);
 
         var result = await _sender.Send(command, cancellationToken);
         return Ok(result);
@@ -133,6 +134,7 @@ public sealed class SendAiTurnFormRequest
 {
     public string? Text { get; set; }
     public IFormFile? Audio { get; set; }
+    public long? RetryOfTurnId { get; set; }
 }
 
 public sealed record GenerateMistakeWorkoutRequest(string? Mode, long? FromSessionId);

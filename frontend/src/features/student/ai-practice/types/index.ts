@@ -91,6 +91,7 @@ export interface AiTurnFeedback {
   words?: AiWordPronunciation[] | null;
   vietnameseMistakeClinic?: string | null;
   retryComparisonNote?: string | null;
+  detectedLanguage?: "en" | "vi" | "mixed" | null;
 }
 
 export interface AiConversationTurn {

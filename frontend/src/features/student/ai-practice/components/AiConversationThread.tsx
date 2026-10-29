@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  AlertCircle,
   ArrowDown,
   Bot,
   ChevronDown,
   ChevronUp,
   Headphones,
+  Lightbulb,
   Loader2,
+  Mic,
   RotateCcw,
   Sparkles,
   Stethoscope,
@@ -53,6 +56,15 @@ export function AiConversationThread({
     utterance.lang = "en-US";
     utterance.rate = isElementary ? 0.88 : 1.0;
     window.speechSynthesis.speak(utterance);
+  };
+
+  // Unified speech helper using designated scenario voice or fallback
+  const playSpeech = (text: string) => {
+    if (onSpeak) {
+      onSpeak(text);
+    } else {
+      speakEnglish(text);
+    }
   };
 
   // Helper to play back student recorded audio
@@ -186,11 +198,7 @@ export function AiConversationThread({
                         return (
                           <button
                             type="button"
-                            onClick={() =>
-                              onSpeak
-                                ? onSpeak(turn.content)
-                                : speakEnglish(turn.content)
-                            }
+                            onClick={() => playSpeech(turn.content)}
                             aria-label="Listen to AI pronunciation"
                             title={
                               isThisSpeaking
@@ -215,7 +223,10 @@ export function AiConversationThread({
             }
 
             // User Turn
-            const isTranscriptEmpty = !turn.content || !turn.content.trim();
+            const isTranscriptEmpty =
+              !turn.content ||
+              !turn.content.trim() ||
+              turn.content === "[No speech detected]";
 
             return (
               <div
@@ -257,7 +268,114 @@ export function AiConversationThread({
 
                 {/* Instant Feedback Card */}
                 {turn.feedback && (
-                  <div className="w-full rounded-xl border border-brand-100 bg-brand-50/70 p-3 sm:p-3.5 text-xs text-brand-950 space-y-2.5 shadow-sm">
+                  turn.feedback.score === 0 ? (
+                    <div className="w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 shadow-xs flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AlertCircle size={15} className="shrink-0 text-amber-600" />
+                        <span className="leading-snug">
+                          {turn.feedback.pronunciationNote ||
+                            "No speech was detected. Please check your mic and try speaking again."}
+                        </span>
+                      </div>
+                      {onRecordAgain && (
+                        <button
+                          type="button"
+                          onClick={onRecordAgain}
+                          className="inline-flex items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700 cursor-pointer shrink-0"
+                        >
+                          <RotateCcw size={12} />
+                          <span>Try again</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : turn.feedback.detectedLanguage === "vi" ||
+                    turn.feedback.detectedLanguage === "mixed" ? (
+                    <div className="w-full rounded-xl border border-sky-200 bg-sky-50/80 p-3 sm:p-3.5 text-xs text-sky-950 space-y-2.5 shadow-sm">
+                      {/* Row 1: Header */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-sky-950">
+                          <Lightbulb size={14} className="text-sky-600" />
+                          Smart Language Bridge
+                        </span>
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-800 border border-sky-200">
+                          {turn.feedback.detectedLanguage === "vi"
+                            ? "Vietnamese Detected"
+                            : "Code-Mixed Speech"}
+                        </span>
+                      </div>
+
+                      {/* Row 2: Explanation note */}
+                      {turn.feedback.grammarNote && (
+                        <p className="text-[12px] leading-relaxed text-sky-950/90">
+                          {turn.feedback.grammarNote}
+                        </p>
+                      )}
+
+                      {/* Row 3: Target English phrasing */}
+                      {turn.feedback.correctedSentence && (
+                        <div className="rounded-lg border border-sky-200 bg-white p-2.5 space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle block">
+                            Say this in English:
+                          </span>
+                          <div className="flex items-start justify-between gap-2">
+                            <strong className="text-[13px] leading-snug text-brand-950 font-semibold">
+                              &ldquo;{turn.feedback.correctedSentence}&rdquo;
+                            </strong>
+                            {(() => {
+                              const isTargetSpeaking =
+                                isAiSpeaking &&
+                                speakingText === turn.feedback.correctedSentence;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    playSpeech(turn.feedback!.correctedSentence!)
+                                  }
+                                  aria-label="Listen to model English"
+                                  title={
+                                    isTargetSpeaking
+                                      ? "Playing AI voice"
+                                      : "Listen to model English"
+                                  }
+                                  className={cn(
+                                    "grid h-6 w-6 shrink-0 place-items-center rounded transition-all cursor-pointer",
+                                    isTargetSpeaking
+                                      ? "border border-sky-400 bg-sky-100 text-sky-900 ring-2 ring-sky-400/30 animate-pulse"
+                                      : "text-brand-700 hover:bg-brand-50",
+                                  )}
+                                >
+                                  <Volume2 size={14} />
+                                </button>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Row 4: Practice action */}
+                      {onRetryTurn && !turn.isPending && (
+                        <div className="flex items-center justify-end pt-1 border-t border-sky-200/70">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onRetryTurn({
+                                ...turn,
+                                content:
+                                  turn.feedback!.correctedSentence ||
+                                  turn.content,
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-600 bg-sky-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-sky-700 transition-colors cursor-pointer"
+                            title="Practice speaking this sentence in English"
+                          >
+                            <Mic size={13} />
+                            <span>Practice this in English</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="w-full rounded-xl border border-brand-100 bg-brand-50/70 p-3 sm:p-3.5 text-xs text-brand-950 space-y-2.5 shadow-sm">
                     {/* Row 0: Retry comparison banner if this turn was a retry */}
                     {turn.feedback.retryComparisonNote && (
                       <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-3 text-xs text-emerald-950 shadow-xs flex items-start gap-2.5">
@@ -290,7 +408,8 @@ export function AiConversationThread({
                     {turn.feedback.words && turn.feedback.words.length > 0 && (
                       <PronunciationHeatmap
                         words={turn.feedback.words}
-                        onSpeakWord={speakEnglish}
+                        onSpeakWord={playSpeech}
+                        speakingWord={isAiSpeaking ? speakingText : null}
                       />
                     )}
 
@@ -322,17 +441,33 @@ export function AiConversationThread({
                           <strong className="text-[13px] leading-snug text-brand-950 font-semibold">
                             &ldquo;{turn.feedback.correctedSentence}&rdquo;
                           </strong>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              speakEnglish(turn.feedback!.correctedSentence!)
-                            }
-                            aria-label="Listen to natural phrasing"
-                            title="Listen to natural phrasing"
-                            className="grid h-6 w-6 shrink-0 place-items-center rounded text-brand-700 hover:bg-brand-50 cursor-pointer"
-                          >
-                            <Volume2 size={14} />
-                          </button>
+                          {(() => {
+                            const isPhrasingSpeaking =
+                              isAiSpeaking &&
+                              speakingText === turn.feedback.correctedSentence;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  playSpeech(turn.feedback!.correctedSentence!)
+                                }
+                                aria-label="Listen to natural phrasing"
+                                title={
+                                  isPhrasingSpeaking
+                                    ? "Playing AI voice"
+                                    : "Listen to natural phrasing"
+                                }
+                                className={cn(
+                                  "grid h-6 w-6 shrink-0 place-items-center rounded transition-all cursor-pointer",
+                                  isPhrasingSpeaking
+                                    ? "border border-brand-500 bg-brand-100 text-brand-900 ring-2 ring-brand-500/30 animate-pulse"
+                                    : "text-brand-700 hover:bg-brand-50",
+                                )}
+                              >
+                                <Volume2 size={14} />
+                              </button>
+                            );
+                          })()}
                         </div>
                       </div>
                     )}
@@ -390,8 +525,9 @@ export function AiConversationThread({
                       </div>
                     )}
                   </div>
-                )}
-              </div>
+                )
+              )}
+            </div>
             );
           })}
 

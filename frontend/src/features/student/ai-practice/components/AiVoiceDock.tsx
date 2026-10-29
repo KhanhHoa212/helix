@@ -25,6 +25,7 @@ interface AiVoiceDockProps {
   isElementary?: boolean;
   autoSpeechEnabled?: boolean;
   isAiSpeaking?: boolean;
+  onSpeak?: (text: string) => void;
   onToggleAutoSpeech?: () => void;
   onStopSpeech?: () => void;
   onStartRecord: () => void;
@@ -52,6 +53,7 @@ export function AiVoiceDock({
   isElementary = false,
   autoSpeechEnabled = true,
   isAiSpeaking = false,
+  onSpeak,
   onToggleAutoSpeech,
   onStopSpeech,
   onStartRecord,
@@ -300,6 +302,7 @@ export function AiVoiceDock({
               lastTurn={lastTurn}
               isDisabled={isRecording || isSending || isAiResponding}
               isElementary={isElementary}
+              onSpeak={onSpeak}
             />
           </div>
         </div>

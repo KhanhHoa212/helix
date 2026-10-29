@@ -8,12 +8,14 @@ interface AiHintPopoverProps {
   isDisabled?: boolean;
   isElementary?: boolean;
   onBeforeRecord?: () => void;
+  onSpeak?: (text: string) => void;
 }
 
 export function AiHintPopover({
   lastTurn,
   isDisabled = false,
   isElementary = false,
+  onSpeak,
 }: AiHintPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [readTurnId, setReadTurnId] = useState<string | null>(null);
@@ -75,6 +77,10 @@ export function AiHintPopover({
   };
 
   const handleSpeak = (text: string) => {
+    if (onSpeak) {
+      onSpeak(text);
+      return;
+    }
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);

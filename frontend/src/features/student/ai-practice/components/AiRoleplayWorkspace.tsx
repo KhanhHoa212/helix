@@ -389,6 +389,13 @@ export function AiRoleplayWorkspace({
         isElementary={isElementary}
         autoSpeechEnabled={autoSpeechEnabled}
         isAiSpeaking={isAiSpeaking}
+        onSpeak={(text) =>
+          speakAiVoice(text, {
+            voiceName: selectedScenario?.voiceName,
+            cefrLevel: selectedScenario?.cefrLevel || session?.cefrLevel,
+            isElementary,
+          })
+        }
         onToggleAutoSpeech={toggleAutoSpeech}
         onStopSpeech={stopAiVoice}
         onStartRecord={() => {

@@ -154,6 +154,7 @@ public sealed class SendAiPracticeTurnCommandHandler
         session.UpdatedAt = now;
 
         // 5. Cập nhật cuốn chiếu vào StudentAiMemory nếu phát hiện lỗi sai mới cần theo dõi
+        // Giữ an toàn toàn bộ mảng RecordedMistakes đã tích lũy, không bao giờ ghi đè làm mất lịch sử
         if (!string.IsNullOrWhiteSpace(evaluation.DetectedWeaknessToTrack))
         {
             var memory = await _context.StudentAiMemories
@@ -161,17 +162,24 @@ public sealed class SendAiPracticeTurnCommandHandler
 
             if (memory is not null)
             {
-                var updatedWeaknesses = studentContext.ActiveWeaknesses
+                var learningPayload = !string.IsNullOrWhiteSpace(memory.LearningMemoryJson)
+                    ? JsonSerializer.Deserialize<LearningMemoryPayload>(memory.LearningMemoryJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    : new LearningMemoryPayload();
+
+                learningPayload ??= new LearningMemoryPayload();
+
+                learningPayload.ActiveWeaknesses = learningPayload.ActiveWeaknesses
                     .Prepend(evaluation.DetectedWeaknessToTrack.Trim())
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Take(8)
                     .ToList();
 
-                memory.LearningMemoryJson = JsonSerializer.Serialize(new
+                if (!string.IsNullOrWhiteSpace(studentContext.LastMentorFeedback))
                 {
-                    ActiveWeaknesses = updatedWeaknesses,
-                    LastMentorFeedback = studentContext.LastMentorFeedback
-                });
+                    learningPayload.LastMentorFeedback = studentContext.LastMentorFeedback;
+                }
+
+                memory.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
                 memory.UpdatedAt = now;
             }
         }

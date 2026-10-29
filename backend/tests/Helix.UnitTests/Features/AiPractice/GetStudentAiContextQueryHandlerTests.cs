@@ -28,6 +28,8 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.Empty(result.LearningGoals);
         Assert.Empty(result.DeviceAvailability);
         Assert.Null(result.LastMentorFeedback);
+        Assert.Equal(0, result.StreakDays);
+        Assert.Empty(result.WeeklyActiveDays!);
     }
 
     [Fact]
@@ -87,9 +89,69 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.Equal("Good effort", result.LastMentorFeedback);
     }
 
+    [Fact]
+    public async Task Handle_WhenPlacementHasSkillScoresAndNoMemoryMastery_CalculatesStrongestAndWeakestSkill()
+    {
+        // Arrange: Placement with Reading (85%) and Listening (42%)
+        var placement = new AssessmentResult
+        {
+            StudentId = 10,
+            CefrLevel = CefrLevel.A2,
+            SuggestedLevel = CourseLevel.Elementary,
+            UsedForMatching = true,
+            SkillScores = """{"1":{"percent":85.0},"2":{"percent":42.0}}""",
+            CreatedAt = DateTimeOffset.UtcNow.AddDays(-1)
+        };
+
+        var skillAreas = new List<SkillArea>
+        {
+            new() { Id = 1, Name = "Reading" },
+            new() { Id = 2, Name = "Listening" }
+        };
+
+        var handler = CreateHandler([], [placement], skillAreas: skillAreas);
+
+        // Act
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(result.StrongestSkill);
+        Assert.Equal("Reading", result.StrongestSkill!.Name);
+        Assert.Equal(85, result.StrongestSkill.Percent);
+
+        Assert.NotNull(result.WeakestSkill);
+        Assert.Equal("Listening", result.WeakestSkill!.Name);
+        Assert.Equal(42, result.WeakestSkill.Percent);
+    }
+
+    [Fact]
+    public async Task Handle_WhenStudentHasRecentSessions_ComputesAccurateStreakAndWeeklyActiveDays()
+    {
+        // Arrange: Student practiced today (2026-10-22) and yesterday (2026-10-21)
+        var fixedDate = new DateTime(2026, 10, 22, 12, 0, 0, DateTimeKind.Utc); // Thursday
+        var sessions = new List<AiPracticeSession>
+        {
+            new() { StudentId = 10, CreatedAt = new DateTimeOffset(fixedDate) },
+            new() { StudentId = 10, CreatedAt = new DateTimeOffset(fixedDate.AddDays(-1)) }
+        };
+
+        var handler = CreateHandler([], [], sessions: sessions, fixedClock: fixedDate);
+
+        // Act
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        // Assert: 2 consecutive days = 2-day streak
+        Assert.Equal(2, result.StreakDays);
+        Assert.NotNull(result.WeeklyActiveDays);
+        Assert.True(result.WeeklyActiveDays.Count >= 2);
+    }
+
     private static GetStudentAiContextQueryHandler CreateHandler(
         List<StudentAiMemory> memories,
-        List<AssessmentResult> placements)
+        List<AssessmentResult> placements,
+        List<AiPracticeSession>? sessions = null,
+        List<SkillArea>? skillAreas = null,
+        DateTime? fixedClock = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
 
@@ -108,6 +170,8 @@ public class GetStudentAiContextQueryHandlerTests
         contextMock.Setup(c => c.Users).Returns(users.BuildMockDbSet().Object);
         contextMock.Setup(c => c.StudentAiMemories).Returns(memories.BuildMockDbSet().Object);
         contextMock.Setup(c => c.AssessmentResults).Returns(placements.BuildMockDbSet().Object);
+        contextMock.Setup(c => c.AiPracticeSessions).Returns((sessions ?? []).BuildMockDbSet().Object);
+        contextMock.Setup(c => c.SkillAreas).Returns((skillAreas ?? []).BuildMockDbSet().Object);
         contextMock
             .Setup(c => c.Submissions)
             .Returns(new List<Submission>().BuildMockDbSet().Object);
@@ -120,7 +184,7 @@ public class GetStudentAiContextQueryHandlerTests
         currentUser.SetupGet(u => u.UserId).Returns("10");
 
         var clock = new Mock<IDateTimeService>();
-        clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 10, 22, 0, 0, 0, DateTimeKind.Utc));
+        clock.SetupGet(c => c.UtcNow).Returns(fixedClock ?? new DateTime(2026, 10, 22, 0, 0, 0, DateTimeKind.Utc));
 
         return new GetStudentAiContextQueryHandler(
             contextMock.Object,

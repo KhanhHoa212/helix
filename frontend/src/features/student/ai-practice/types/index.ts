@@ -17,6 +17,8 @@ export interface StudentAiContextSummary {
   weakestSkill?: { id?: number; name: string; percent: number } | null;
   activeWeaknesses: string[];
   lastMentorFeedback?: string | null;
+  streakDays?: number;
+  weeklyActiveDays?: number[];
 }
 
 export type AiTopicCategory =

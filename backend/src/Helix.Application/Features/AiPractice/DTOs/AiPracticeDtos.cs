@@ -10,7 +10,9 @@ public sealed record StudentAiContextSummaryDto(
     SkillHighlightDto? StrongestSkill,
     SkillHighlightDto? WeakestSkill,
     IReadOnlyList<string> ActiveWeaknesses,
-    string? LastMentorFeedback);
+    string? LastMentorFeedback,
+    int StreakDays = 0,
+    IReadOnlyList<int>? WeeklyActiveDays = null);
 
 public sealed record AiTurnFeedbackDto(
     int Score,

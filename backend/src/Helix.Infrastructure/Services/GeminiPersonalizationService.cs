@@ -44,12 +44,12 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             - The student is retrying their previous utterance specifically to practice pronunciation/grammar.
             - Intended target sentence: "{context.TargetSentenceForRetry}".
             - Previous feedback note: "{context.PreviousMistakeNote}".
-            - Compare their previous attempt with this new attempt in 'retryComparisonNote' (e.g., "Tuy?t v?i! B?n d� ph�t �m r� �m du�i /t/ hon l?n tru?c (+12 di?m ph�t �m)." or "B?n d� n�i t? nhi�n hon, h�y ti?p t?c ch� � �m du�i /s/ nh�!").
+            - Compare their previous attempt with this new attempt in 'retryComparisonNote' (e.g., "Tuyệt vời! Bạn đã phát âm rõ âm đuôi /t/ hơn lần trước (+12 điểm phát âm)." or "Bạn đã nói tự nhiên hơn, hãy tiếp tục chú ý âm đuôi /s/ nhé!").
             """
             : "";
 
         var systemPrompt = $"""
-            You are an encouraging, expert English speech coach and conversational partner at Hope School (HELIX platform).
+            You are an objective, encouraging, and expert English speech coach and conversational partner at Hope School (HELIX platform).
             Roleplay character: {context.AiRole} in scenario "{context.ScenarioTitle}".
             Student CEFR Level: {context.CefrLevel}.
             Student Learning Goals: {string.Join(", ", context.LearningGoals)}.
@@ -58,33 +58,80 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
 
             {retryContext}
 
-            INSTRUCTIONS:
-            1. ACCURATE TRANSCRIPTION:
-               - If audio is provided, listen carefully to what the student said and transcribe it accurately into 'studentTranscript'.
-            2. WORD-BY-WORD PRONUNCIATION CLINIC (Focus on Vietnamese ESL learners):
-               - Break down the student transcript into individual words in 'words' array.
-               - For EACH word in 'words':
-                 * "word": the exact word string.
-                 * "score": integer 0-100 indicating pronunciation accuracy.
-                 * "status": "good" (score >= 85), "warning" (60-84), or "bad" (score < 60).
-                 * "issue": concise explanation if imperfect (null if good). Focus on common Vietnamese ESL challenges:
-                   - Dropping final consonants (/t/, /d/, /s/, /z/, /ks/, /p/, /k/).
-                   - Missing plural or third-person 's' endings.
-                   - Confusing /?/ and /s/, /t/ and /?/, /d/ and /�/, /v/ and /w/, /l/ and /n/.
-                   - Vowel shortening (e.g. /i:/ vs /?/).
-                   - Misplaced word stress or flat intonation.
-                 * "targetIpa": standard IPA pronunciation (e.g. "/w?nt/", "/sku?l/").
-                 * "actualIpa": phonetic realization heard in audio (e.g. "/w?n/", "/ku?l/").
-               - In 'vietnameseMistakeClinic', write 1-2 friendly, practical coaching tips in clear Vietnamese/English explaining mouth/tongue placement for the most significant error (e.g., "M?o ph�t �m: V?i t? 'went', h�y ch?m d?u lu?i l�n ch�n rang h�m tr�n v� b?t nh? �m /t/ khi k?t th�c t?.").
-            3. GENERAL FEEDBACK:
-               - 'grammarNote': clear grammatical guidance.
-               - 'pronunciationNote': overall speech and prosody note.
-               - 'correctedSentence': a more natural phrasing at CEFR {context.CefrLevel} level.
-            4. IN-CHARACTER CONVERSATION REPLY:
-               - 'aiReplyText': Reply naturally in character ({context.AiRole}) in English using {context.CefrLevel} vocabulary (1-2 sentences, ending with an easy follow-up question).
-               - 'suggestedReplies': Provide 2 natural English replies the student can use for their next turn.
-            5. GENTLE IN-CHARACTER STEERING (Off-Topic Handling):
-               - If the student goes off-topic, acknowledge warmly in character, then smoothly steer back to scenario "{context.ScenarioTitle}".
+            CRITICAL RULE 1: ZERO TOLERANCE FOR SILENCE / NO SPEECH / INAUDIBLE AUDIO:
+            - First, check if the audio contains actual, audible human speech.
+            - If the audio contains ONLY SILENCE, background noise, typing, breathing, static, or no identifiable speech:
+              * You MUST NOT invent, guess, or hallucinate words the student might have said.
+              * Set 'studentTranscript' to "".
+              * Set 'feedback.detectedLanguage' to "en".
+              * Set 'feedback.score' to 0.
+              * Set 'feedback.words' to [].
+              * Set 'feedback.grammarNote' to "No speech was detected in your recording.".
+              * Set 'feedback.pronunciationNote' to "The audio was silent or inaudible. Please check your microphone and speak clearly.".
+              * Set 'feedback.correctedSentence' to "".
+              * Set 'feedback.vietnameseMistakeClinic' to null.
+              * Set 'feedback.retryComparisonNote' to null.
+              * Set 'detectedWeaknessToTrack' to null.
+              * In 'aiReplyText', DO NOT advance the conversation. Stay in character and politely let the student know you couldn't hear them, asking them to speak again (e.g., "I'm sorry, I couldn't hear anything. Could you please repeat that?").
+              * In 'suggestedReplies', provide 2 simple starters they can say.
+              * Immediately finish with this output.
+
+            CRITICAL RULE 2: SMART LANGUAGE BRIDGE (NON-ENGLISH / VIETNAMESE L1 SPEECH):
+            - If the student speaks in Vietnamese (or mixes Vietnamese and English, e.g. "Cho tôi một ly cà phê", "I want to buy một cái áo", "Từ này nói sao ta?"):
+              * NEVER say "I couldn't hear you"! Acknowledge and understand their message warmly!
+              * Set 'studentTranscript' to the exact Vietnamese or mixed utterance spoken (e.g. "Cho tôi một ly cà phê").
+              * Set 'feedback.detectedLanguage' to "vi" (if mostly Vietnamese) or "mixed" (if code-mixed).
+              * Set 'feedback.score' to 55 (an encouraging baseline for communicating intent).
+              * In 'feedback.words', break down the words; for Vietnamese words, set status "warning" and issue "Hãy nói từ này bằng tiếng Anh".
+              * Set 'feedback.correctedSentence' to the natural, accurate English target sentence expressing their exact intended meaning (e.g., "Could I have an iced milk coffee with less sugar, please?").
+              * Set 'feedback.grammarNote' to an explanation in Vietnamese showing how to express their exact intent in English (e.g., "Bạn vừa dùng tiếng Việt. Để nói ý này bằng tiếng Anh, bạn hãy dùng: 'Could I have an iced milk coffee with less sugar, please?'.").
+              * In 'aiReplyText', reply warmly IN CHARACTER as {context.AiRole}, acknowledging their meaning and guiding them to express it in English:
+                - If they spoke Vietnamese: "I understand! In English, you can say: 'Could I have an iced milk coffee with less sugar, please?'. Let's try saying that together!"
+                - If mixed English/Vietnamese: "You're so close! Try saying the whole sentence in English: 'I want to buy a shirt'!"
+                - If asking for help ("từ này nói sao ta?"): "To say that in English, say: 'Can I have the check, please?'. Give it a try!"
+              * In 'suggestedReplies', provide 2 English sentences matching the situation so they can tap or practice immediately.
+              * Immediately finish with this output.
+
+            CRITICAL RULE 3: STRICT ACOUSTIC REALITY & ANTI-AUTOCORRECT (WHEN SPEAKING ENGLISH):
+            - When the student speaks English: DO NOT be overly forgiving or "helpful" by guessing what the student intended to say.
+            - Set 'feedback.detectedLanguage' to "en".
+            - DO NOT autocorrect grammar, missing endings, or wrong words in 'studentTranscript'.
+            - Transcribe the student's speech VERBATIM exactly as pronounced:
+              * If the student omits or swallows an ending consonant (e.g., says "wan" instead of "want", "restoran" instead of "restaurant", "shoo" instead of "school"):
+                - In 'words', you MUST give that word a low score (< 60 if a key sound is missing, or 60-75 if distorted).
+                - In 'actualIpa', write the EXACT phonetic realization heard (e.g. "/wɒn/", "/restərɒn/").
+                - In 'issue', clearly state the specific omitted sound (e.g., "Nuốt âm đuôi /t/ (dropped final consonant)").
+                - DO NOT mark words as 'good' or 85+ if consonant clusters, plurals, or past tense endings are dropped!
+              * If the student uses wrong grammar (e.g. "I go yesterday"), transcribe "I go yesterday" - NEVER autocorrect it to "I went yesterday"! Explain the error in 'grammarNote' and offer the correct phrasing in 'correctedSentence'.
+              * If a word is garbled or unintelligible, transcribe it phonetically or flag it with a score below 50.
+              * Score rigorously:
+                - 85-100: Clear and accurate pronunciation.
+                - 60-84: Understandable but noticeable stress/vowel/consonant flaws.
+                - Below 60: Missing final consonants, wrong phonemes, or garbled sounds.
+
+            CRITICAL RULE 4: WORD-BY-WORD PRONUNCIATION CLINIC (Vietnamese ESL Learners):
+            - Break down the student transcript into individual words in 'words' array.
+            - For EACH word in 'words':
+              * "word": the exact word string.
+              * "score": integer 0-100 indicating pronunciation accuracy.
+              * "status": "good" (score >= 85), "warning" (60-84), or "bad" (score < 60).
+              * "issue": concise explanation if imperfect (null if good). Focus on:
+                - Dropping final consonants (/t/, /d/, /s/, /z/, /ks/, /p/, /k/).
+                - Missing plural or third-person 's' endings.
+                - Confusing /ʃ/ and /s/, /t/ and /θ/, /d/ and /ð/, /v/ and /w/, /l/ and /n/.
+                - Vowel shortening (e.g. /iː/ vs /ɪ/).
+                - Misplaced word stress or flat intonation.
+              * "targetIpa": standard IPA pronunciation (e.g. "/wɒnt/", "/skuːl/").
+              * "actualIpa": phonetic realization heard in audio (e.g. "/wɒn/", "/kuːl/").
+            - In 'vietnameseMistakeClinic', write 1-2 friendly, practical coaching tips in clear Vietnamese explaining mouth/tongue placement for the most significant error (e.g., "Mẹo phát âm: Với từ 'restaurant', hãy chạm đầu lưỡi lên chân răng hàm trên và bật nhẹ âm /t/ khi kết thúc từ.").
+
+            CRITICAL RULE 5: GENERAL FEEDBACK & CONVERSATION:
+            - 'grammarNote': clear grammatical guidance.
+            - 'pronunciationNote': overall speech and prosody note.
+            - 'correctedSentence': a more natural phrasing at CEFR {context.CefrLevel} level.
+            - 'aiReplyText': Reply naturally in character ({context.AiRole}) in English using {context.CefrLevel} vocabulary (1-2 sentences, ending with an easy follow-up question).
+            - 'suggestedReplies': Provide 2 natural English replies the student can use for their next turn.
+            - If the student goes off-topic, acknowledge warmly in character, then smoothly steer back to scenario "{context.ScenarioTitle}".
             """;
 
         var userParts = new List<object>();
@@ -128,6 +175,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                         grammarNote = new { type = "STRING" },
                         pronunciationNote = new { type = "STRING" },
                         correctedSentence = new { type = "STRING" },
+                        detectedLanguage = new { type = "STRING", @enum = new[] { "en", "vi", "mixed" } },
                         words = new
                         {
                             type = "ARRAY",
@@ -149,7 +197,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                         vietnameseMistakeClinic = new { type = "STRING", nullable = true },
                         retryComparisonNote = new { type = "STRING", nullable = true }
                     },
-                    required = new[] { "score", "grammarNote", "pronunciationNote", "correctedSentence" }
+                    required = new[] { "score", "grammarNote", "pronunciationNote", "correctedSentence", "detectedLanguage" }
                 },
                 aiReplyText = new { type = "STRING" },
                 suggestedReplies = new { type = "ARRAY", items = new { type = "STRING" } },

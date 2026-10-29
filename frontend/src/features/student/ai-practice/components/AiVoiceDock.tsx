@@ -21,6 +21,7 @@ interface AiVoiceDockProps {
   hasLastBlob: boolean;
   isAiResponding: boolean;
   lastTurn?: AiConversationTurn | null;
+  retryingTurn?: AiConversationTurn | null;
   isElementary?: boolean;
   autoSpeechEnabled?: boolean;
   isAiSpeaking?: boolean;
@@ -29,6 +30,7 @@ interface AiVoiceDockProps {
   onStartRecord: () => void;
   onStopRecord: () => void;
   onCancelRecord: () => void;
+  onCancelRetry?: () => void;
   onRetryBlob: () => void;
   onClearError: () => void;
 }
@@ -46,6 +48,7 @@ export function AiVoiceDock({
   hasLastBlob,
   isAiResponding,
   lastTurn,
+  retryingTurn = null,
   isElementary = false,
   autoSpeechEnabled = true,
   isAiSpeaking = false,
@@ -54,6 +57,7 @@ export function AiVoiceDock({
   onStartRecord,
   onStopRecord,
   onCancelRecord,
+  onCancelRetry,
   onRetryBlob,
   onClearError,
 }: AiVoiceDockProps) {
@@ -88,9 +92,15 @@ export function AiVoiceDock({
   const getStatusLabel = () => {
     if (isUnsupported) return "Microphone is not supported on this browser";
     if (isRequesting) return "Opening microphone…";
-    if (isRecording) return "Tap to stop & send";
-    if (isSending) return "Sending audio…";
-    if (isAiResponding) return "AI is replying…";
+    if (isRecording)
+      return retryingTurn ? "Tap to stop & send retry" : "Tap to stop & send";
+    if (isSending)
+      return retryingTurn ? "Sending retry audio…" : "Sending audio…";
+    if (isAiResponding)
+      return retryingTurn
+        ? "AI is evaluating pronunciation retry…"
+        : "AI is replying…";
+    if (retryingTurn) return "Tap mic to speak this phrase again";
     return "Tap to speak";
   };
 
@@ -98,6 +108,39 @@ export function AiVoiceDock({
     <div className="relative border-t border-line bg-white px-4 py-3 sm:py-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {/* Centered container up to 420px */}
       <div className="relative mx-auto flex w-full max-w-[420px] flex-col items-center">
+        {/* Retry Banner when in Retry Mode */}
+        {retryingTurn && !isRecording && (
+          <div className="mb-3 flex w-full items-center justify-between gap-3 rounded-xl border border-brand-300 bg-brand-50/90 px-3.5 py-2.5 text-xs text-brand-950 shadow-xs animate-in fade-in-50 duration-150">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-brand-200 text-brand-900">
+                <RotateCcw size={13} />
+              </div>
+              <div className="min-w-0">
+                <span className="font-bold text-brand-900 text-[10px] uppercase tracking-wider block">
+                  Retry Mode (Comparative Practice)
+                </span>
+                <p className="truncate font-semibold text-ink text-[12px] mt-0.5">
+                  &ldquo;
+                  {retryingTurn.feedback?.correctedSentence ||
+                    retryingTurn.content}
+                  &rdquo;
+                </p>
+              </div>
+            </div>
+            {onCancelRetry && (
+              <button
+                type="button"
+                onClick={onCancelRetry}
+                className="inline-flex items-center gap-1 rounded-md border border-brand-200 bg-white px-2 py-1 text-[11px] font-semibold text-brand-800 hover:bg-brand-50 cursor-pointer shrink-0"
+                title="Cancel retry mode"
+              >
+                <X size={12} />
+                <span>Cancel</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Error Banner if mic error or sending error */}
         {errorMessage && (
           <div

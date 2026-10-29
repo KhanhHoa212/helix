@@ -38,10 +38,18 @@ export const aiPracticeApi = {
 
   sendTurn: async (
     sessionId: number,
-    input: { text?: string; audioBlob?: Blob; fileName?: string },
+    input: {
+      text?: string;
+      audioBlob?: Blob;
+      fileName?: string;
+      retryOfTurnId?: number;
+    },
   ): Promise<AiConversationTurn[]> => {
     const form = new FormData();
     if (input.text) form.append("Text", input.text);
+    if (input.retryOfTurnId) {
+      form.append("RetryOfTurnId", String(input.retryOfTurnId));
+    }
     if (input.audioBlob) {
       const fileName =
         input.fileName ||

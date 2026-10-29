@@ -463,7 +463,7 @@ export function AiPracticeHubView({
               ) : (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center space-y-2">
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Chưa có dữ liệu đánh giá kỹ năng. Hoàn thành bài Placement Test để mở khóa bức tranh năng lực chi tiết.
+                    No skill assessment data yet. Complete the Placement Test to unlock detailed skill analytics.
                   </p>
                   <Button
                     variant="outline"
@@ -471,7 +471,7 @@ export function AiPracticeHubView({
                     onClick={() => navigate("/student/placement")}
                     className="text-xs font-bold text-emerald-700 border-emerald-300 hover:bg-emerald-50"
                   >
-                    Kiểm tra trình độ ngay
+                    Take Placement Test
                   </Button>
                 </div>
               )}

@@ -157,11 +157,22 @@ public sealed class SendAiPracticeTurnCommandHandler
 
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
 
+        var isLanguageBridge = string.Equals(evaluation.Feedback.DetectedLanguage, "vi", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(evaluation.Feedback.DetectedLanguage, "mixed", StringComparison.OrdinalIgnoreCase);
+
+        var isNoSpeech = !isLanguageBridge &&
+                         (evaluation.Feedback.Score == 0 ||
+                          string.IsNullOrWhiteSpace(evaluation.StudentTranscript) ||
+                          evaluation.StudentTranscript.Contains("[Silence", StringComparison.OrdinalIgnoreCase) ||
+                          evaluation.StudentTranscript.Contains("[No speech", StringComparison.OrdinalIgnoreCase));
+
+        var transcriptToStore = isNoSpeech ? "[No speech detected]" : evaluation.StudentTranscript;
+
         var userTurn = new AiPracticeTurn
         {
             SessionId = session.Id,
             Role = "user",
-            Content = evaluation.StudentTranscript,
+            Content = transcriptToStore,
             AudioStorageKey = uploadedStorageKey,
             FeedbackJson = JsonSerializer.Serialize(evaluation.Feedback),
             CreatedAt = now
@@ -181,7 +192,7 @@ public sealed class SendAiPracticeTurnCommandHandler
 
         // 5. Cập nhật cuốn chiếu vào StudentAiMemory nếu phát hiện lỗi sai mới cần theo dõi
         // Giữ an toàn toàn bộ mảng RecordedMistakes đã tích lũy, không bao giờ ghi đè làm mất lịch sử
-        if (!string.IsNullOrWhiteSpace(evaluation.DetectedWeaknessToTrack))
+        if (!isNoSpeech && !string.IsNullOrWhiteSpace(evaluation.DetectedWeaknessToTrack))
         {
             var memory = await _context.StudentAiMemories
                 .FirstOrDefaultAsync(m => m.StudentId == studentId, cancellationToken);

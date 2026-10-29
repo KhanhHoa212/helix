@@ -201,6 +201,116 @@ public class SendAiPracticeTurnCommandHandlerTests
         Assert.Contains("Lần này bạn đã phát âm rõ âm /t/", userTurn.Feedback.RetryComparisonNote);
     }
 
+    [Fact]
+    public async Task Handle_WhenSilenceOrInaudibleAudio_StoresNoSpeechDetectedAndDoesNotTrackWeakness()
+    {
+        // Arrange
+        var session = new AiPracticeSession
+        {
+            Id = 1,
+            StudentId = 10,
+            Status = "Active",
+            ScenarioId = "coffee-ordering",
+            ScenarioTitle = "Ordering Coffee",
+            TargetSkillName = "Speaking",
+            Turns = []
+        };
+
+        var silenceEvaluation = new GeminiRoleplayEvaluationResult(
+            StudentTranscript: "",
+            Feedback: new AiTurnFeedbackDto(
+                Score: 0,
+                GrammarNote: "No speech was detected in your recording.",
+                PronunciationNote: "The audio was silent or inaudible. Please check your microphone and speak clearly.",
+                CorrectedSentence: "",
+                Words: []),
+            AiReplyText: "I'm sorry, I couldn't hear you. Could you please say that again?",
+            SuggestedReplies: ["I'd like a coffee, please.", "What drinks do you have?"],
+            DetectedWeaknessToTrack: "Bogus Weakness");
+
+        var (handler, _, contextMock) = CreateHandler([session], silenceEvaluation);
+
+        using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("silent-audio"));
+        var command = new SendAiPracticeTurnCommand(
+            SessionId: 1,
+            Text: null,
+            AudioStream: audioStream,
+            AudioFileName: "silent.webm",
+            AudioContentType: "audio/webm",
+            AudioFileSize: 12);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(2, result.Count);
+        var userTurn = result[0];
+        Assert.Equal("[No speech detected]", userTurn.Content);
+        Assert.NotNull(userTurn.Feedback);
+        Assert.Equal(0, userTurn.Feedback.Score);
+
+        var assistantTurn = result[1];
+        Assert.Equal("I'm sorry, I couldn't hear you. Could you please say that again?", assistantTurn.Content);
+    }
+
+    [Fact]
+    public async Task Handle_WhenVietnameseSpeech_ProvidesSmartLanguageBridgeAndDoesNotFlagAsNoSpeech()
+    {
+        // Arrange
+        var session = new AiPracticeSession
+        {
+            Id = 1,
+            StudentId = 10,
+            Status = "Active",
+            ScenarioId = "coffee-ordering",
+            ScenarioTitle = "Ordering Coffee",
+            TargetSkillName = "Speaking",
+            Turns = []
+        };
+
+        var bridgeEvaluation = new GeminiRoleplayEvaluationResult(
+            StudentTranscript: "Cho tôi một ly cà phê sữa đá",
+            Feedback: new AiTurnFeedbackDto(
+                Score: 55,
+                GrammarNote: "Bạn vừa nói tiếng Việt. Trong tiếng Anh, để gọi món này bạn nói: 'Could I have an iced milk coffee with less sugar, please?'.",
+                PronunciationNote: "Hãy thử luyện nói câu tiếng Anh bên dưới nhé!",
+                CorrectedSentence: "Could I have an iced milk coffee with less sugar, please?",
+                Words: [new("Cho", 50, "warning"), new("tôi", 50, "warning")],
+                VietnameseMistakeClinic: null,
+                RetryComparisonNote: null,
+                DetectedLanguage: "vi"),
+            AiReplyText: "I got you! In English, you can say: 'Could I have an iced milk coffee with less sugar, please?'. Let's try saying that together!",
+            SuggestedReplies: ["Could I have an iced milk coffee, please?", "How much is an iced milk coffee?"],
+            DetectedWeaknessToTrack: null);
+
+        var (handler, _, _) = CreateHandler([session], bridgeEvaluation);
+
+        using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("vietnamese-audio"));
+        var command = new SendAiPracticeTurnCommand(
+            SessionId: 1,
+            Text: null,
+            AudioStream: audioStream,
+            AudioFileName: "vietnamese.webm",
+            AudioContentType: "audio/webm",
+            AudioFileSize: 20);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(2, result.Count);
+        var userTurn = result[0];
+        Assert.Equal("Cho tôi một ly cà phê sữa đá", userTurn.Content);
+        Assert.NotEqual("[No speech detected]", userTurn.Content);
+        Assert.NotNull(userTurn.Feedback);
+        Assert.Equal(55, userTurn.Feedback.Score);
+        Assert.Equal("vi", userTurn.Feedback.DetectedLanguage);
+        Assert.Equal("Could I have an iced milk coffee with less sugar, please?", userTurn.Feedback.CorrectedSentence);
+
+        var assistantTurn = result[1];
+        Assert.Contains("In English, you can say", assistantTurn.Content);
+    }
+
     private static (SendAiPracticeTurnCommandHandler Handler, Mock<IAiPersonalizationService> AiService, Mock<IApplicationDbContext> Context) CreateHandler(
         List<AiPracticeSession> sessions,
         GeminiRoleplayEvaluationResult? evaluationResult = null,

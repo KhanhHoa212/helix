@@ -29,7 +29,8 @@ public sealed record AiTurnFeedbackDto(
     string? CorrectedSentence,
     IReadOnlyList<AiWordPronunciationDto>? Words = null,
     string? VietnameseMistakeClinic = null,
-    string? RetryComparisonNote = null);
+    string? RetryComparisonNote = null,
+    string? DetectedLanguage = "en");
 
 public sealed record AiConversationTurnDto(
     string Id,

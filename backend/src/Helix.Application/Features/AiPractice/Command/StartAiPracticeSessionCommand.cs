@@ -14,13 +14,24 @@ namespace Helix.Application.Features.AiPractice.Commands.StartAiPracticeSession;
 
 public sealed record StartAiPracticeSessionCommand(
     string ScenarioId,
-    string? CustomTopic) : IRequest<AiPracticeSessionDto>;
+    string? ScenarioTitle = null,
+    string? AiRole = null,
+    string? CefrLevel = null,
+    string? TargetSkillName = null,
+    string? OpeningPrompt = null,
+    IReadOnlyList<string>? SuggestedStarters = null,
+    string? CustomTopic = null) : IRequest<AiPracticeSessionDto>;
 
 public sealed class StartAiPracticeSessionCommandValidator : AbstractValidator<StartAiPracticeSessionCommand>
 {
     public StartAiPracticeSessionCommandValidator()
     {
         RuleFor(x => x.ScenarioId).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.ScenarioTitle).MaximumLength(200);
+        RuleFor(x => x.AiRole).MaximumLength(100);
+        RuleFor(x => x.CefrLevel).MaximumLength(10);
+        RuleFor(x => x.TargetSkillName).MaximumLength(100);
+        RuleFor(x => x.OpeningPrompt).MaximumLength(1000);
         RuleFor(x => x.CustomTopic).MaximumLength(200);
     }
 }
@@ -65,34 +76,58 @@ public sealed class StartAiPracticeSessionCommandHandler
 
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
 
-        // 2. Xác định tiêu đề và vai trò AI dựa theo ScenarioId từ Frontend
-        var (scenarioTitle, aiRole, openingPrompt, targetSkill) = request.ScenarioId switch
+        // 2. Xác định tiêu đề, vai trò và lời chào mở đầu:
+        // Ưu tiên dữ liệu phong phú gửi từ client/AI generator, sau đó fallback vào catalog chuẩn
+        string scenarioTitle;
+        string aiRole;
+        string openingPrompt;
+        string targetSkill;
+
+        if (!string.IsNullOrWhiteSpace(request.ScenarioTitle) && !string.IsNullOrWhiteSpace(request.AiRole))
         {
-            "everyday-intro" => (
-                "Daily Life & School Chat",
-                "Friendly Classmate at Hope School",
-                $"Hi there! I'm glad we're practicing together. Since your goal is to master {studentContext.LearningGoals.FirstOrDefault() ?? "English communication"}, how was your week at school?",
-                "Speaking & Listening"
-            ),
-            "music-movies" => (
-                "Favorite Music & Movies",
-                "Music & Film Club Partner",
-                "I love listening to English songs and watching films to learn new words! What kind of music or movies do you enjoy?",
-                "Vocabulary & Expressing Opinions"
-            ),
-            "school-grades" => (
-                "Grammar & Exam Reflex",
-                "HELIX AI Study Coach",
-                $"Let's build strong sentences at your {studentContext.EffectiveCefrLevel} level! Tell me about an English topic you want to master this semester.",
-                "Grammar & Sentence Accuracy"
-            ),
-            _ => (
-                !string.IsNullOrWhiteSpace(request.CustomTopic) ? request.CustomTopic : "Custom Practice Session",
-                "HELIX Personal AI Tutor",
-                $"Hello! Let's practice English together based on your target level ({studentContext.EffectiveCefrLevel}). What would you like to talk about?",
-                "General Communication"
-            )
-        };
+            scenarioTitle = request.ScenarioTitle.Trim();
+            aiRole = request.AiRole.Trim();
+            openingPrompt = !string.IsNullOrWhiteSpace(request.OpeningPrompt)
+                ? request.OpeningPrompt.Trim()
+                : $"Hi! I am your {aiRole}. Let's practice English together at your {studentContext.EffectiveCefrLevel} level.";
+            targetSkill = !string.IsNullOrWhiteSpace(request.TargetSkillName)
+                ? request.TargetSkillName.Trim()
+                : "Speaking & Listening";
+        }
+        else
+        {
+            (scenarioTitle, aiRole, openingPrompt, targetSkill) = request.ScenarioId switch
+            {
+                "everyday-intro" => (
+                    "Daily Life & School Chat",
+                    "Friendly Classmate at Hope School",
+                    $"Hi there! I'm glad we're practicing together. Since your goal is to master {studentContext.LearningGoals.FirstOrDefault() ?? "English communication"}, how was your week at school?",
+                    "Speaking & Listening"
+                ),
+                "music-movies" => (
+                    "Favorite Music & Movies",
+                    "Music & Film Club Partner",
+                    "I love listening to English songs and watching films to learn new words! What kind of music or movies do you enjoy?",
+                    "Vocabulary & Expressing Opinions"
+                ),
+                "school-grades" => (
+                    "Grammar & Exam Reflex",
+                    "HELIX AI Study Coach",
+                    $"Let's build strong sentences at your {studentContext.EffectiveCefrLevel} level! Tell me about an English topic you want to master this semester.",
+                    "Grammar & Sentence Accuracy"
+                ),
+                _ => (
+                    !string.IsNullOrWhiteSpace(request.CustomTopic) ? request.CustomTopic.Trim() : "Custom Practice Session",
+                    "HELIX Personal AI Tutor",
+                    $"Hello! Let's practice English together based on your target level ({studentContext.EffectiveCefrLevel}). What would you like to talk about?",
+                    "General Communication"
+                )
+            };
+        }
+
+        var effectiveCefr = !string.IsNullOrWhiteSpace(request.CefrLevel)
+            ? request.CefrLevel.Trim()
+            : studentContext.EffectiveCefrLevel;
 
         // 3. Khởi tạo phiên luyện tập mới trong Database
         var session = new AiPracticeSession
@@ -101,7 +136,7 @@ public sealed class StartAiPracticeSessionCommandHandler
             ScenarioId = request.ScenarioId,
             ScenarioTitle = scenarioTitle,
             AiRole = aiRole,
-            CefrLevel = studentContext.EffectiveCefrLevel,
+            CefrLevel = effectiveCefr,
             TargetSkillName = targetSkill,
             CreatedAt = now,
             UpdatedAt = now
@@ -111,16 +146,22 @@ public sealed class StartAiPracticeSessionCommandHandler
         await _context.SaveChangesAsync(cancellationToken);
 
         // 4. Tạo lượt mở đầu (Turn đầu tiên từ AI)
+        var defaultStarters = new[]
+        {
+            "My week was great! Yesterday I practiced English with my friends.",
+            "I am working on improving my listening and speaking skills."
+        };
+
+        var starters = request.SuggestedStarters is { Count: > 0 }
+            ? request.SuggestedStarters
+            : defaultStarters;
+
         var openingTurn = new AiPracticeTurn
         {
             SessionId = session.Id,
             Role = "assistant",
             Content = openingPrompt,
-            SuggestedRepliesJson = JsonSerializer.Serialize(new[]
-            {
-                "My week was great! Yesterday I practiced English with my friends.",
-                "I am working on improving my listening and speaking skills."
-            }),
+            SuggestedRepliesJson = JsonSerializer.Serialize(starters),
             CreatedAt = now
         };
 
@@ -143,7 +184,7 @@ public sealed class StartAiPracticeSessionCommandHandler
                     CreatedAt: openingTurn.CreatedAt,
                     AudioUrl: null,
                     Feedback: null,
-                    SuggestedReplies: ["My week was great! Yesterday I practiced English with my friends.", "I am working on improving my listening and speaking skills."]
+                    SuggestedReplies: starters
                 )
             ]);
     }

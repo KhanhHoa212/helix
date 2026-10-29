@@ -44,16 +44,21 @@ export function AiPracticeHubView({
     CEFR_LABEL[context.effectiveCefrLevel as CefrLevel] ||
     context.effectiveCefrLevel;
 
-  // Days of current week for habit tracker
-  const weekDays = [
-    { day: "M", done: true, label: "Mon" },
-    { day: "T", done: true, label: "Tue" },
-    { day: "W", done: true, label: "Wed" },
-    { day: "T", done: true, active: true, label: "Thu" },
-    { day: "F", done: false, label: "Fri" },
-    { day: "S", done: false, label: "Sat" },
-    { day: "S", done: false, label: "Sun" },
-  ];
+  // Real habit and streak tracker based on actual database activity
+  const streak = context.streakDays ?? 0;
+  const activeDaysSet = new Set(context.weeklyActiveDays ?? []);
+  const todayDayIndex = (new Date().getDay() + 6) % 7; // 0 = Mon, ..., 6 = Sun
+  const dayLabels = ["M", "T", "W", "T", "F", "S", "S"];
+  const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+  const weekDays = dayLabels.map((day, idx) => ({
+    day,
+    label: dayNames[idx],
+    done: activeDaysSet.has(idx),
+    active: idx === todayDayIndex,
+  }));
+
+  const hasSkillData = Boolean(context.weakestSkill || context.strongestSkill);
 
   return (
     <div className="h-full overflow-y-auto bg-[#f8faf9] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
@@ -92,7 +97,7 @@ export function AiPracticeHubView({
         ========================================================= */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8 items-start">
           {/* =======================================================
-              LEFT / PRIMARY COLUMN (8 COLS): UI.png Wireframe
+              LEFT / PRIMARY COLUMN (8 COLS): UI Wireframe
           ======================================================= */}
           <main className="space-y-6 lg:col-span-8">
             {/* TODAY CARD: 3-MINUTE CHALLENGE */}
@@ -128,7 +133,7 @@ export function AiPracticeHubView({
                   Your 3-minute challenge
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-xl">
-                  A personalized activity based on your learning progress.
+                  A personalized activity based on your learning progress and recent practice.
                 </p>
               </div>
 
@@ -136,7 +141,9 @@ export function AiPracticeHubView({
               <div className="mt-5 flex items-center justify-between pt-1">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-amber-200/80 px-3.5 py-1 text-xs font-extrabold text-amber-800 shadow-2xs">
                   <span className="text-sm">🔥</span>
-                  <span>4-day streak</span>
+                  <span>
+                    {streak > 0 ? `${streak}-day streak` : "Start daily streak"}
+                  </span>
                 </div>
 
                 <Button
@@ -187,7 +194,7 @@ export function AiPracticeHubView({
                         Roleplay · Conversation
                       </p>
                       <p className="text-xs text-slate-400">
-                        Pronunciation feedback
+                        Pronunciation & accent clinic
                       </p>
                     </div>
                   </div>
@@ -219,7 +226,7 @@ export function AiPracticeHubView({
                         Target your weak skills
                       </p>
                       <p className="text-xs text-slate-400">
-                        Adaptive practice
+                        Adaptive mistake review
                       </p>
                     </div>
                   </div>
@@ -257,7 +264,7 @@ export function AiPracticeHubView({
                         Learn · Practice · Review
                       </p>
                       <p className="text-xs text-slate-400">
-                        Adaptive sentence drills
+                        Adaptive contextual drills
                       </p>
                     </div>
                   </div>
@@ -295,7 +302,7 @@ export function AiPracticeHubView({
                         Comprehension practice
                       </p>
                       <p className="text-xs text-slate-400">
-                        Audio cues & reading passages
+                        Audio cues & passages
                       </p>
                     </div>
                   </div>
@@ -331,7 +338,7 @@ export function AiPracticeHubView({
                       Exam & Placement
                     </h4>
                     <p className="text-xs text-slate-500">
-                      Prepare for exams or assess your level.
+                      Assess your CEFR level and set your target milestone.
                     </p>
                   </div>
                 </div>
@@ -359,7 +366,7 @@ export function AiPracticeHubView({
                   </h4>
                 </div>
                 <span className="text-xs font-black text-amber-700">
-                  4/7 Days
+                  {activeDaysSet.size}/7 Days
                 </span>
               </div>
 
@@ -407,87 +414,67 @@ export function AiPracticeHubView({
                 </span>
               </div>
 
-              <div className="space-y-3 pt-1">
-                {/* Listening (Weakest / Priority) */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                      <Target size={13} className="text-amber-500" />
-                      Listening
-                    </span>
-                    <span className="font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-[10px]">
-                      {context.weakestSkill?.percent ?? 48}% · Priority
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-amber-500"
-                      style={{
-                        width: `${context.weakestSkill?.percent ?? 48}%`,
-                      }}
-                    />
-                  </div>
-                </div>
+              {hasSkillData ? (
+                <div className="space-y-3 pt-1">
+                  {context.weakestSkill && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-slate-700 flex items-center gap-1.5">
+                          <Target size={13} className="text-amber-500" />
+                          {context.weakestSkill.name}
+                        </span>
+                        <span className="font-extrabold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-[10px]">
+                          {context.weakestSkill.percent}% · Priority Focus
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-amber-500"
+                          style={{
+                            width: `${Math.min(100, Math.max(5, context.weakestSkill.percent))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
-                {/* Speaking */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                      <MessagesSquare size={13} className="text-sky-500" />
-                      Speaking
-                    </span>
-                    <span className="font-extrabold text-slate-700 text-[10px]">
-                      62%
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-sky-500"
-                      style={{ width: "62%" }}
-                    />
-                  </div>
+                  {context.strongestSkill && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-slate-700 flex items-center gap-1.5">
+                          <CheckCircle2 size={13} className="text-emerald-500" />
+                          {context.strongestSkill.name}
+                        </span>
+                        <span className="font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded text-[10px]">
+                          {context.strongestSkill.percent}% · Top Strength
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-emerald-500"
+                          style={{
+                            width: `${Math.min(100, Math.max(5, context.strongestSkill.percent))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
-
-                {/* Reading */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                      <Headphones size={13} className="text-teal-500" />
-                      Reading
-                    </span>
-                    <span className="font-extrabold text-slate-700 text-[10px]">
-                      70%
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-teal-500"
-                      style={{ width: "70%" }}
-                    />
-                  </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center space-y-2">
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Chưa có dữ liệu đánh giá kỹ năng. Hoàn thành bài Placement Test để mở khóa bức tranh năng lực chi tiết.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate("/student/placement")}
+                    className="text-xs font-bold text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                  >
+                    Kiểm tra trình độ ngay
+                  </Button>
                 </div>
-
-                {/* Grammar & Vocab (Top Strength) */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                      <CheckCircle2 size={13} className="text-emerald-500" />
-                      Grammar & Vocab
-                    </span>
-                    <span className="font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded text-[10px]">
-                      {context.strongestSkill?.percent ?? 75}% · Strong
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-emerald-500"
-                      style={{
-                        width: `${context.strongestSkill?.percent ?? 75}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
 
             {/* Widget 3: AI Coach Insights */}

@@ -17,7 +17,8 @@ public sealed record SendAiPracticeTurnCommand(
     Stream? AudioStream,
     string? AudioFileName,
     string? AudioContentType,
-    long? AudioFileSize) : IRequest<IReadOnlyList<AiConversationTurnDto>>;
+    long? AudioFileSize,
+    long? RetryOfTurnId = null) : IRequest<IReadOnlyList<AiConversationTurnDto>>;
 
 public sealed class SendAiPracticeTurnCommandValidator : AbstractValidator<SendAiPracticeTurnCommand>
 {
@@ -103,6 +104,29 @@ public sealed class SendAiPracticeTurnCommandHandler
             .Select(t => (t.Role, t.Content))
             .ToList();
 
+        // Kiểm tra xem lượt này có phải là thử lại (retry) lượt phát âm trước đó không
+        string? targetSentenceForRetry = null;
+        string? previousMistakeNote = null;
+        if (request.RetryOfTurnId.HasValue)
+        {
+            var previousTurn = session.Turns.FirstOrDefault(t => t.Id == request.RetryOfTurnId.Value);
+            if (previousTurn is not null)
+            {
+                targetSentenceForRetry = previousTurn.Content;
+                if (!string.IsNullOrWhiteSpace(previousTurn.FeedbackJson))
+                {
+                    try
+                    {
+                        var prevFeedback = JsonSerializer.Deserialize<AiTurnFeedbackDto>(
+                            previousTurn.FeedbackJson,
+                            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        previousMistakeNote = prevFeedback?.PronunciationNote ?? prevFeedback?.GrammarNote;
+                    }
+                    catch { }
+                }
+            }
+        }
+
         var promptContext = new AiRoleplayPromptContext(
             CefrLevel: studentContext.EffectiveCefrLevel,
             ScenarioTitle: session.ScenarioTitle,
@@ -110,10 +134,12 @@ public sealed class SendAiPracticeTurnCommandHandler
             WeakSkillName: studentContext.WeakestSkill?.Name ?? "Speaking",
             LearningGoals: studentContext.LearningGoals,
             ActiveWeaknesses: studentContext.ActiveWeaknesses,
-            RecentTurns: recentHistory);
+            RecentTurns: recentHistory,
+            IsRetry: request.RetryOfTurnId.HasValue,
+            TargetSentenceForRetry: targetSentenceForRetry,
+            PreviousMistakeNote: previousMistakeNote);
 
-        // 4. Upload R2 và gọi Gemini song song: Gemini thường chậm hơn nhiều,
-        // nên không cần chờ upload xong mới bắt đầu sinh phản hồi.
+        // 4. Upload R2 và gọi Gemini song song: Gemini xử lý âm thanh native và phân tích âm vị từng từ
         var evaluationTask = _aiService.EvaluateAndReplyTurnAsync(
             promptContext,
             request.Text?.Trim(),
@@ -199,7 +225,8 @@ public sealed class SendAiPracticeTurnCommandHandler
                 userTurn.CreatedAt,
                 presignedAudioUrl,
                 evaluation.Feedback,
-                null),
+                null,
+                request.RetryOfTurnId),
             new AiConversationTurnDto(
                 assistantTurn.Id.ToString(),
                 "assistant",

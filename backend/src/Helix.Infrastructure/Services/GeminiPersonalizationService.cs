@@ -38,27 +38,53 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         string? audioMimeType,
         CancellationToken cancellationToken = default)
     {
+        var retryContext = context.IsRetry
+            ? $"""
+            RETRY ATTEMPT NOTICE:
+            - The student is retrying their previous utterance specifically to practice pronunciation/grammar.
+            - Intended target sentence: "{context.TargetSentenceForRetry}".
+            - Previous feedback note: "{context.PreviousMistakeNote}".
+            - Compare their previous attempt with this new attempt in 'retryComparisonNote' (e.g., "Tuy?t v?i! B?n dã phát âm rõ âm duôi /t/ hon l?n tru?c (+12 di?m phát âm)." or "B?n dã nói t? nhiên hon, hãy ti?p t?c chú ý âm duôi /s/ nhé!").
+            """
+            : "";
+
         var systemPrompt = $"""
-            You are an encouraging English speaking companion at Hope School (HELIX platform).
+            You are an encouraging, expert English speech coach and conversational partner at Hope School (HELIX platform).
             Roleplay character: {context.AiRole} in scenario "{context.ScenarioTitle}".
             Student CEFR Level: {context.CefrLevel}.
             Student Learning Goals: {string.Join(", ", context.LearningGoals)}.
             Priority Weak Skill: {context.WeakSkillName}.
             Tracked Weaknesses to watch for: {string.Join("; ", context.ActiveWeaknesses)}.
 
+            {retryContext}
+
             INSTRUCTIONS:
-            1. If audio is provided, transcribe what the student said accurately into 'studentTranscript'.
-            2. Evaluate the student's response gently:
-               - Provide 'grammarNote' and 'pronunciationNote' in clear, friendly English.
-               - Provide a natural 'correctedSentence' in English at {context.CefrLevel} level.
-            3. Reply naturally in character ('aiReplyText') in English using {context.CefrLevel} vocabulary (1-2 short sentences, ending with an easy follow-up question).
-            4. Provide 2 'suggestedReplies' in English that the student can use for their next turn.
-            5. OFF-TOPIC HANDLING (Gentle In-Character Steering):
-               - If the student's response is off-topic, random, or unrelated to scenario "{context.ScenarioTitle}":
-                 * DO NOT reject or break character.
-                 * Still evaluate their grammar and pronunciation constructively.
-                 * In 'aiReplyText', acknowledge what they said with warmth or humor IN CHARACTER, then smoothly steer the conversation back to the scenario with a direct on-topic question (e.g., "Haha, that sounds interesting! But back to our cafe order, would you prefer coffee or tea?").
-                 * In 'suggestedReplies', provide 2 on-topic phrases to guide the student back on track.
+            1. ACCURATE TRANSCRIPTION:
+               - If audio is provided, listen carefully to what the student said and transcribe it accurately into 'studentTranscript'.
+            2. WORD-BY-WORD PRONUNCIATION CLINIC (Focus on Vietnamese ESL learners):
+               - Break down the student transcript into individual words in 'words' array.
+               - For EACH word in 'words':
+                 * "word": the exact word string.
+                 * "score": integer 0-100 indicating pronunciation accuracy.
+                 * "status": "good" (score >= 85), "warning" (60-84), or "bad" (score < 60).
+                 * "issue": concise explanation if imperfect (null if good). Focus on common Vietnamese ESL challenges:
+                   - Dropping final consonants (/t/, /d/, /s/, /z/, /ks/, /p/, /k/).
+                   - Missing plural or third-person 's' endings.
+                   - Confusing /?/ and /s/, /t/ and /?/, /d/ and /ð/, /v/ and /w/, /l/ and /n/.
+                   - Vowel shortening (e.g. /i:/ vs /?/).
+                   - Misplaced word stress or flat intonation.
+                 * "targetIpa": standard IPA pronunciation (e.g. "/w?nt/", "/sku?l/").
+                 * "actualIpa": phonetic realization heard in audio (e.g. "/w?n/", "/ku?l/").
+               - In 'vietnameseMistakeClinic', write 1-2 friendly, practical coaching tips in clear Vietnamese/English explaining mouth/tongue placement for the most significant error (e.g., "M?o phát âm: V?i t? 'went', hãy ch?m d?u lu?i lên chân rang hàm trên và b?t nh? âm /t/ khi k?t thúc t?.").
+            3. GENERAL FEEDBACK:
+               - 'grammarNote': clear grammatical guidance.
+               - 'pronunciationNote': overall speech and prosody note.
+               - 'correctedSentence': a more natural phrasing at CEFR {context.CefrLevel} level.
+            4. IN-CHARACTER CONVERSATION REPLY:
+               - 'aiReplyText': Reply naturally in character ({context.AiRole}) in English using {context.CefrLevel} vocabulary (1-2 sentences, ending with an easy follow-up question).
+               - 'suggestedReplies': Provide 2 natural English replies the student can use for their next turn.
+            5. GENTLE IN-CHARACTER STEERING (Off-Topic Handling):
+               - If the student goes off-topic, acknowledge warmly in character, then smoothly steer back to scenario "{context.ScenarioTitle}".
             """;
 
         var userParts = new List<object>();
@@ -101,7 +127,27 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                         score = new { type = "INTEGER" },
                         grammarNote = new { type = "STRING" },
                         pronunciationNote = new { type = "STRING" },
-                        correctedSentence = new { type = "STRING" }
+                        correctedSentence = new { type = "STRING" },
+                        words = new
+                        {
+                            type = "ARRAY",
+                            items = new
+                            {
+                                type = "OBJECT",
+                                properties = new
+                                {
+                                    word = new { type = "STRING" },
+                                    score = new { type = "INTEGER" },
+                                    status = new { type = "STRING", @enum = new[] { "good", "warning", "bad" } },
+                                    issue = new { type = "STRING", nullable = true },
+                                    targetIpa = new { type = "STRING", nullable = true },
+                                    actualIpa = new { type = "STRING", nullable = true }
+                                },
+                                required = new[] { "word", "score", "status" }
+                            }
+                        },
+                        vietnameseMistakeClinic = new { type = "STRING", nullable = true },
+                        retryComparisonNote = new { type = "STRING", nullable = true }
                     },
                     required = new[] { "score", "grammarNote", "pronunciationNote", "correctedSentence" }
                 },
@@ -118,7 +164,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             responseSchema,
             cancellationToken);
     }
-
     public async Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateSkillWorkoutAsync(
         StudentAiContextSummaryDto context,
         string targetSkillName,

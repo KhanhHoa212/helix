@@ -41,11 +41,29 @@ export function useVoiceRecorder({
   const isCancelledRef = useRef<boolean>(false);
   const hasHandledStopRef = useRef<boolean>(false);
   const startTimeRef = useRef<number>(0);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const volumeIntervalRef = useRef<number | null>(null);
+  const maxVolumeRef = useRef<number>(0);
 
   const clearTimer = () => {
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
+    }
+  };
+
+  const cleanupAudioAnalyser = () => {
+    if (volumeIntervalRef.current) {
+      window.clearInterval(volumeIntervalRef.current);
+      volumeIntervalRef.current = null;
+    }
+    if (audioContextRef.current) {
+      try {
+        audioContextRef.current.close().catch(() => {});
+      } catch {
+        // ignore
+      }
+      audioContextRef.current = null;
     }
   };
 
@@ -60,6 +78,7 @@ export function useVoiceRecorder({
   useEffect(() => {
     return () => {
       clearTimer();
+      cleanupAudioAnalyser();
       stopAllTracks();
       if (
         mediaRecorderRef.current &&
@@ -97,6 +116,7 @@ export function useVoiceRecorder({
   const cancelRecording = useCallback(() => {
     isCancelledRef.current = true;
     clearTimer();
+    cleanupAudioAnalyser();
     if (
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
@@ -122,6 +142,7 @@ export function useVoiceRecorder({
       try {
         mediaRecorderRef.current.stop();
       } catch {
+        cleanupAudioAnalyser();
         stopAllTracks();
         setStatus("idle");
       }
@@ -155,6 +176,39 @@ export function useVoiceRecorder({
       });
 
       streamRef.current = stream;
+      cleanupAudioAnalyser();
+      maxVolumeRef.current = 0;
+
+      // Initialize real-time audio volume analyser to detect silent/muted microphone
+      try {
+        const AudioContextClass =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext })
+            .webkitAudioContext;
+        if (AudioContextClass) {
+          const audioCtx = new AudioContextClass();
+          audioContextRef.current = audioCtx;
+          const sourceNode = audioCtx.createMediaStreamSource(stream);
+          const analyserNode = audioCtx.createAnalyser();
+          analyserNode.fftSize = 256;
+          sourceNode.connect(analyserNode);
+
+          const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+          volumeIntervalRef.current = window.setInterval(() => {
+            analyserNode.getByteFrequencyData(dataArray);
+            let sum = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+              sum += dataArray[i];
+            }
+            const avg = sum / dataArray.length;
+            if (avg > maxVolumeRef.current) {
+              maxVolumeRef.current = avg;
+            }
+          }, 100);
+        }
+      } catch {
+        // Fallback open if AudioContext fails
+      }
 
       const { mimeType, fileName } = getSupportedMimeType();
       const recorderOptions: MediaRecorderOptions = mimeType ? { mimeType } : {};
@@ -167,6 +221,7 @@ export function useVoiceRecorder({
       };
 
       recorder.onstop = async () => {
+        cleanupAudioAnalyser();
         stopAllTracks();
         clearTimer();
 
@@ -186,6 +241,15 @@ export function useVoiceRecorder({
           setRecordingSeconds(0);
           setStatus("idle");
           toast.info("No speech detected. Please try again.");
+          return;
+        }
+
+        // Catch silent / muted recording early before sending empty network request
+        if (duration >= 2 && maxVolumeRef.current < 2) {
+          chunksRef.current = [];
+          setRecordingSeconds(0);
+          setStatus("idle");
+          toast.warning("No sound detected. Please check your microphone and speak clearly.");
           return;
         }
 

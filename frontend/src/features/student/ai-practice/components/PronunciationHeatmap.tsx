@@ -6,12 +6,14 @@ import type { AiWordPronunciation } from "../types";
 interface PronunciationHeatmapProps {
   words: AiWordPronunciation[];
   onSpeakWord?: (word: string) => void;
+  speakingWord?: string | null;
   className?: string;
 }
 
 export function PronunciationHeatmap({
   words,
   onSpeakWord,
+  speakingWord = null,
   className,
 }: PronunciationHeatmapProps) {
   const [selectedWordIndex, setSelectedWordIndex] = useState<number | null>(null);
@@ -146,17 +148,34 @@ export function PronunciationHeatmap({
             </div>
 
             <div className="flex items-center gap-1.5">
-              {onSpeakWord && (
-                <button
-                  type="button"
-                  onClick={() => onSpeakWord(selectedWord.word)}
-                  title="Listen to model pronunciation"
-                  className="inline-flex items-center gap-1 rounded-md border border-brand-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-brand-800 hover:bg-brand-50 cursor-pointer shadow-xs"
-                >
-                  <Volume2 size={13} className="text-brand-600" />
-                  <span>Model</span>
-                </button>
-              )}
+              {onSpeakWord && (() => {
+                const isWordSpeaking =
+                  Boolean(
+                    speakingWord &&
+                      speakingWord.trim().toLowerCase() ===
+                        selectedWord.word.trim().toLowerCase(),
+                  );
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onSpeakWord(selectedWord.word)}
+                    title={
+                      isWordSpeaking
+                        ? "Playing model pronunciation"
+                        : "Listen to model pronunciation"
+                    }
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-all cursor-pointer shadow-xs",
+                      isWordSpeaking
+                        ? "border-brand-500 bg-brand-100 text-brand-900 ring-2 ring-brand-500/30 animate-pulse"
+                        : "border-brand-200 bg-white text-brand-800 hover:bg-brand-50",
+                    )}
+                  >
+                    <Volume2 size={13} className="text-brand-600" />
+                    <span>Model</span>
+                  </button>
+                );
+              })()}
               <button
                 type="button"
                 onClick={() => setSelectedWordIndex(null)}

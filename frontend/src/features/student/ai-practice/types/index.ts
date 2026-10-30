@@ -36,6 +36,8 @@ export interface AiScenarioPreset {
   targetSkill: string;
   cefrLevel: CefrLevel;
   aiRole: string;
+  characterName?: string;
+  avatarUrl?: string;
   voiceName?: string;
   openingPrompt: string;
   suggestedStarters: string[];

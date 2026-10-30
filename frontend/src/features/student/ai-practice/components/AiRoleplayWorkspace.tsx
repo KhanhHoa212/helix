@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
 import { useAiSpeech } from "../hooks/useAiSpeech";
-import { AiConversationThread } from "./AiConversationThread";
 import { AiSpeakingHeader } from "./AiSpeakingHeader";
-import { AiSpeakingSummaryModal } from "./AiSpeakingSummaryModal";
-import { AiVoiceDock } from "./AiVoiceDock";
+import { AiVoiceCallView } from "./AiVoiceCallView";
+import { AiSessionReportView } from "./AiSessionReportView";
 import { AiTopicLobby } from "./AiTopicLobby";
 import { AiContextPopover } from "./AiContextPopover";
 import type {
@@ -27,7 +26,10 @@ interface AiRoleplayWorkspaceProps {
   isCompletingSession?: boolean;
   sessionSummary?: AiSessionSummary | null;
   sessionError: string | null;
-  onStartSession: (scenario: AiScenarioPreset) => Promise<void>;
+  onStartSession: (
+    scenario: AiScenarioPreset,
+    options?: { forceNew?: boolean },
+  ) => Promise<void>;
   onSendTurn: (payload: {
     audioBlob?: Blob;
     fileName?: string;
@@ -56,7 +58,6 @@ export function AiRoleplayWorkspace({
   onSendTurn,
   onResetSession,
   onCompleteSession,
-  onClearSummary,
   onNavigateToWorkout,
   onExitToSpeakingHub,
   onBackToHub,
@@ -135,7 +136,6 @@ export function AiRoleplayWorkspace({
     maxDurationSeconds: 120,
   });
 
-  const lastTurn = turns[turns.length - 1] ?? null;
   const hasUserTurns = turns.some((t) => t.role === "user");
 
   // Handle topic change from lobby
@@ -225,7 +225,55 @@ export function AiRoleplayWorkspace({
     );
   }
 
-  // State 2: Active conversation session
+  // State 2: Session Report (In-place review replacing modal)
+  if (sessionSummary) {
+    return (
+      <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
+        <AiSessionReportView
+          summary={sessionSummary}
+          turns={turns}
+          scenario={selectedScenario}
+          session={session}
+          speakingText={speakingText}
+          isAiSpeaking={isAiSpeaking}
+          onPracticeMistakes={onNavigateToWorkout}
+          onRestartSession={handleConfirmReset}
+          onChangeTopic={() => setIsChangingTopic(true)}
+          onBackToSpeakingHub={handleConfirmExit}
+          onSpeak={(text) =>
+            speakAiVoice(text, {
+              voiceName: selectedScenario?.voiceName,
+              cefrLevel: selectedScenario?.cefrLevel || session?.cefrLevel,
+              isElementary,
+            })
+          }
+        />
+
+        {/* Topic change overlay */}
+        {isChangingTopic && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4 overflow-y-auto">
+            <div className="w-full max-w-5xl my-auto max-h-[90vh] overflow-hidden rounded-2xl bg-canvas border border-line shadow-2xl flex flex-col">
+              <AiTopicLobby
+                context={context}
+                currentScenarioId={selectedScenario?.id}
+                hasUserTurns={hasUserTurns}
+                isLoadingSession={isLoadingSession}
+                errorMessage={sessionError}
+                onStartSession={handleStartFromLobby}
+                onNavigateToWorkout={(sessionId) => {
+                  setIsChangingTopic(false);
+                  onNavigateToWorkout?.(sessionId, "adaptive_mix");
+                }}
+                onCancelChange={() => setIsChangingTopic(false)}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // State 3: Active Live Voice Call
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
       {/* Speaking Header */}
@@ -253,25 +301,6 @@ export function AiRoleplayWorkspace({
         isOpen={isContextOpen}
         onClose={() => setIsContextOpen(false)}
         anchorRef={infoButtonRef}
-      />
-
-      {/* Coaching Summary Modal */}
-      <AiSpeakingSummaryModal
-        open={Boolean(sessionSummary)}
-        summary={sessionSummary}
-        onClose={onClearSummary ?? (() => {})}
-        onPracticeMistakes={(sessionId, mode) => {
-          onClearSummary?.();
-          onNavigateToWorkout?.(sessionId, mode);
-        }}
-        onReturnToSpeakingHub={() => {
-          onClearSummary?.();
-          onExitToSpeakingHub?.();
-        }}
-        onBackToHub={() => {
-          onClearSummary?.();
-          onBackToHub();
-        }}
       />
 
       {/* Modal to confirm leaving active session */}
@@ -353,14 +382,23 @@ export function AiRoleplayWorkspace({
         </div>
       )}
 
-      {/* Conversation Thread */}
+      {/* Live Voice Call View */}
       <main className="flex-1 min-h-0 overflow-hidden">
-        <AiConversationThread
+        <AiVoiceCallView
+          scenario={selectedScenario}
+          cefrLevel={context?.effectiveCefrLevel}
           turns={turns}
-          isAiResponding={isSendingTurn}
-          isElementary={isElementary}
           isAiSpeaking={isAiSpeaking}
           speakingText={speakingText}
+          isAiResponding={isSendingTurn}
+          recorderStatus={recorderStatus}
+          recordingSeconds={recordingSeconds}
+          recorderError={recorderError || sessionError}
+          hasLastBlob={hasLastBlob}
+          retryingTurn={retryingTurn}
+          autoSpeechEnabled={autoSpeechEnabled}
+          isCompleting={isCompletingSession}
+          hasUserTurns={hasUserTurns}
           onSpeak={(text) =>
             speakAiVoice(text, {
               voiceName: selectedScenario?.voiceName,
@@ -368,46 +406,21 @@ export function AiRoleplayWorkspace({
               isElementary,
             })
           }
-          onRecordAgain={startRecording}
-          onRetryTurn={(turn) => {
+          onStopSpeech={stopAiVoice}
+          onToggleAutoSpeech={toggleAutoSpeech}
+          onStartRecord={() => {
             stopAiVoice();
-            cancelRecording();
-            setRetryingTurn(turn);
+            startRecording();
           }}
+          onStopRecord={stopRecording}
+          onCancelRecord={cancelRecording}
+          onCancelRetry={() => setRetryingTurn(null)}
+          onRetryBlob={retryLastBlob}
+          onClearError={clearRecorderError}
+          onCompleteSession={onCompleteSession}
+          onTriggerReset={handleTriggerReset}
         />
       </main>
-
-      {/* Voice Dock (Mic + Hint + Auto-Speech Toggle) */}
-      <AiVoiceDock
-        status={recorderStatus}
-        recordingSeconds={recordingSeconds}
-        errorMessage={recorderError || sessionError}
-        hasLastBlob={hasLastBlob}
-        isAiResponding={isSendingTurn}
-        lastTurn={lastTurn}
-        retryingTurn={retryingTurn}
-        isElementary={isElementary}
-        autoSpeechEnabled={autoSpeechEnabled}
-        isAiSpeaking={isAiSpeaking}
-        onSpeak={(text) =>
-          speakAiVoice(text, {
-            voiceName: selectedScenario?.voiceName,
-            cefrLevel: selectedScenario?.cefrLevel || session?.cefrLevel,
-            isElementary,
-          })
-        }
-        onToggleAutoSpeech={toggleAutoSpeech}
-        onStopSpeech={stopAiVoice}
-        onStartRecord={() => {
-          stopAiVoice();
-          startRecording();
-        }}
-        onStopRecord={stopRecording}
-        onCancelRecord={cancelRecording}
-        onCancelRetry={() => setRetryingTurn(null)}
-        onRetryBlob={retryLastBlob}
-        onClearError={clearRecorderError}
-      />
     </div>
   );
 }

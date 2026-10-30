@@ -1,17 +1,20 @@
-import React from "react";
 import { PageHeader } from "@/components/ui";
 import { UnavailableState } from "@/components/common/AsyncStates";
+import { useTranslation } from "@/shared/i18n";
+
 export default function SystemConfigurationPage() {
+  const { t } = useTranslation("admin");
+
   return (
     <>
       <PageHeader
-        eyebrow="ADMIN"
-        title="System configuration"
-        description="Configuration changes require a supported server endpoint."
+        eyebrow={t("systemConfig.eyebrow")}
+        title={t("systemConfig.title")}
+        description={t("systemConfig.description")}
       />
       <UnavailableState
-        title="System configuration is unavailable"
-        description="No configuration mutation endpoint is currently provided."
+        title={t("systemConfig.unavailableTitle")}
+        description={t("systemConfig.unavailableDesc")}
       />
     </>
   );

@@ -20,7 +20,8 @@ public sealed record StartAiPracticeSessionCommand(
     string? TargetSkillName = null,
     string? OpeningPrompt = null,
     IReadOnlyList<string>? SuggestedStarters = null,
-    string? CustomTopic = null) : IRequest<AiPracticeSessionDto>;
+    string? CustomTopic = null,
+    bool ForceNew = false) : IRequest<AiPracticeSessionDto>;
 
 public sealed class StartAiPracticeSessionCommandValidator : AbstractValidator<StartAiPracticeSessionCommand>
 {
@@ -43,17 +44,20 @@ public sealed class StartAiPracticeSessionCommandHandler
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly ISender _sender;
+    private readonly IFileStorageService _storage;
 
     public StartAiPracticeSessionCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        ISender sender)
+        ISender sender,
+        IFileStorageService storage)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _sender = sender;
+        _storage = storage;
     }
 
     public async Task<AiPracticeSessionDto> Handle(
@@ -71,10 +75,126 @@ public sealed class StartAiPracticeSessionCommandHandler
         if (student.Role != UserRole.Student || student.Status != UserStatus.Active)
             throw new ForbiddenAccessException();
 
-        // 1. Lấy ngữ cảnh năng lực của học sinh (CEFR, Weak Skill, Mục tiêu)
-        var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
-
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
+
+        // 1. Kiểm tra xem học sinh đã có phiên luyện tập nào đang Active cho Scenario này không
+        var activeSessions = await _context.AiPracticeSessions
+            .Include(s => s.Turns)
+            .Where(s => s.StudentId == studentId
+                && s.ScenarioId == request.ScenarioId
+                && s.Status == "Active")
+            .ToListAsync(cancellationToken);
+
+        if (request.ScenarioId == "custom" && !string.IsNullOrWhiteSpace(request.CustomTopic))
+        {
+            var trimmedCustom = request.CustomTopic.Trim();
+            activeSessions = activeSessions
+                .Where(s => string.Equals(s.ScenarioTitle, trimmedCustom, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        var latestActive = activeSessions.OrderByDescending(s => s.CreatedAt).FirstOrDefault();
+
+        // 1.1 Nếu không yêu cầu ForceNew và đang có phiên Active -> Tiếp tục phiên đang dở (Resume)
+        if (latestActive != null && !request.ForceNew)
+        {
+            // Tự động dọn dẹp các phiên Active trùng lặp cũ hơn (nếu có dữ liệu rác trong quá khứ)
+            var olderDuplicates = activeSessions.Where(s => s.Id != latestActive.Id).ToList();
+            if (olderDuplicates.Count > 0)
+            {
+                foreach (var old in olderDuplicates)
+                {
+                    if (!old.Turns.Any(t => t.Role == "user"))
+                        _context.AiPracticeSessions.Remove(old);
+                    else
+                    {
+                        old.Status = "Abandoned";
+                        old.UpdatedAt = now;
+                    }
+                }
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
+            var turnDtos = new List<AiConversationTurnDto>(latestActive.Turns.Count);
+            foreach (var t in latestActive.Turns.OrderBy(t => t.CreatedAt))
+            {
+                AiTurnFeedbackDto? feedback = null;
+                if (!string.IsNullOrWhiteSpace(t.FeedbackJson))
+                {
+                    try
+                    {
+                        feedback = JsonSerializer.Deserialize<AiTurnFeedbackDto>(
+                            t.FeedbackJson,
+                            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    }
+                    catch { }
+                }
+
+                IReadOnlyList<string>? suggestedReplies = null;
+                if (!string.IsNullOrWhiteSpace(t.SuggestedRepliesJson))
+                {
+                    try
+                    {
+                        suggestedReplies = JsonSerializer.Deserialize<List<string>>(
+                            t.SuggestedRepliesJson,
+                            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    }
+                    catch { }
+                }
+
+                string? presignedAudioUrl = null;
+                if (!string.IsNullOrWhiteSpace(t.AudioStorageKey))
+                {
+                    try
+                    {
+                        presignedAudioUrl = await _storage.GetPresignedUrlAsync(
+                            t.AudioStorageKey,
+                            TimeSpan.FromMinutes(15),
+                            cancellationToken);
+                    }
+                    catch { }
+                }
+
+                turnDtos.Add(new AiConversationTurnDto(
+                    Id: t.Id.ToString(),
+                    Role: t.Role,
+                    Content: t.Content,
+                    CreatedAt: t.CreatedAt,
+                    AudioUrl: presignedAudioUrl,
+                    Feedback: feedback,
+                    SuggestedReplies: suggestedReplies));
+            }
+
+            return new AiPracticeSessionDto(
+                Id: latestActive.Id,
+                ScenarioId: latestActive.ScenarioId,
+                ScenarioTitle: latestActive.ScenarioTitle,
+                CefrLevel: latestActive.CefrLevel,
+                TargetSkillName: latestActive.TargetSkillName,
+                Turns: turnDtos,
+                Status: latestActive.Status,
+                OverallScore: latestActive.OverallScore,
+                CompletedAt: latestActive.CompletedAt);
+        }
+
+        // 1.2 Nếu yêu cầu ForceNew (Explicit Reset) -> Hủy bỏ hoặc xóa sạch các phiên Active cũ của kịch bản này
+        if (activeSessions.Count > 0)
+        {
+            foreach (var old in activeSessions)
+            {
+                if (!old.Turns.Any(t => t.Role == "user"))
+                    _context.AiPracticeSessions.Remove(old);
+                else
+                {
+                    old.Status = "Abandoned";
+                    old.UpdatedAt = now;
+                }
+            }
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        // 2. Lấy ngữ cảnh năng lực của học sinh (CEFR, Weak Skill, Mục tiêu)
+        var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
 
         // 2. Xác định tiêu đề, vai trò và lời chào mở đầu:
         // Ưu tiên dữ liệu phong phú gửi từ client/AI generator, sau đó fallback vào catalog chuẩn

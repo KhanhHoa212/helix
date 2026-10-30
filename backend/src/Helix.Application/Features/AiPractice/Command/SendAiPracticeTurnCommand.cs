@@ -157,12 +157,11 @@ public sealed class SendAiPracticeTurnCommandHandler
 
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
 
-        var isLanguageBridge = string.Equals(evaluation.Feedback.DetectedLanguage, "vi", StringComparison.OrdinalIgnoreCase) ||
-                               string.Equals(evaluation.Feedback.DetectedLanguage, "mixed", StringComparison.OrdinalIgnoreCase);
+        var isLanguageBridge = string.Equals(evaluation.Feedback?.DetectedLanguage, "vi", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(evaluation.Feedback?.DetectedLanguage, "mixed", StringComparison.OrdinalIgnoreCase);
 
         var isNoSpeech = !isLanguageBridge &&
-                         (evaluation.Feedback.Score == 0 ||
-                          string.IsNullOrWhiteSpace(evaluation.StudentTranscript) ||
+                         (string.IsNullOrWhiteSpace(evaluation.StudentTranscript) ||
                           evaluation.StudentTranscript.Contains("[Silence", StringComparison.OrdinalIgnoreCase) ||
                           evaluation.StudentTranscript.Contains("[No speech", StringComparison.OrdinalIgnoreCase));
 

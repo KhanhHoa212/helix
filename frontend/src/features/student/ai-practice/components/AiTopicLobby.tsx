@@ -283,36 +283,54 @@ export function AiTopicLobby({
               !searchQuery && (
                 <div className="relative overflow-hidden rounded-2xl border border-emerald-300 bg-linear-to-r from-emerald-50/90 via-white to-brand-50/70 p-5 sm:p-6 shadow-xs">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-                    <div className="space-y-2 max-w-2xl">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-2xs">
-                          <Sparkles size={12} /> RECOMMENDED FOR YOU
-                        </span>
-                        <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700 border border-emerald-200">
-                          {recommendation.recommendedScenario.category || "General"}
-                        </span>
-                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold text-brand-900 border border-emerald-200">
-                          {recommendation.recommendedScenario.cefrLevel}
-                        </span>
-                      </div>
+                    <div className="flex items-start gap-4 max-w-2xl">
+                      {recommendation.recommendedScenario.avatarUrl && (
+                        <div className="relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-emerald-300 shadow-md">
+                          <img
+                            src={recommendation.recommendedScenario.avatarUrl}
+                            alt={
+                              recommendation.recommendedScenario.characterName ||
+                              recommendation.recommendedScenario.aiRole
+                            }
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                      )}
 
-                      <h3 className="text-lg sm:text-xl font-black text-slate-900">
-                        {recommendation.recommendedScenario.title}
-                      </h3>
+                      <div className="space-y-2 flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-2xs">
+                            <Sparkles size={12} /> RECOMMENDED FOR YOU
+                          </span>
+                          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700 border border-emerald-200">
+                            {recommendation.recommendedScenario.category || "General"}
+                          </span>
+                          <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold text-brand-900 border border-emerald-200">
+                            {recommendation.recommendedScenario.cefrLevel}
+                          </span>
+                        </div>
 
-                      <p className="text-xs text-slate-600 leading-relaxed font-medium">
-                        {recommendation.reason ||
-                          recommendation.recommendedScenario.description}
-                      </p>
+                        <h3 className="text-lg sm:text-xl font-black text-slate-900">
+                          {recommendation.recommendedScenario.title}
+                        </h3>
 
-                      {/* Prompt preview */}
-                      <div className="rounded-xl bg-white/80 border border-emerald-200/80 p-3 text-xs text-slate-700">
-                        <span className="font-bold text-emerald-900 block mb-0.5">
-                          {recommendation.recommendedScenario.aiRole} opens with:
-                        </span>
-                        <span className="italic">
-                          &ldquo;{recommendation.recommendedScenario.openingPrompt}&rdquo;
-                        </span>
+                        <p className="text-xs text-slate-600 leading-relaxed font-medium">
+                          {recommendation.reason ||
+                            recommendation.recommendedScenario.description}
+                        </p>
+
+                        {/* Prompt preview */}
+                        <div className="rounded-xl bg-white/80 border border-emerald-200/80 p-3 text-xs text-slate-700">
+                          <span className="font-bold text-emerald-900 block mb-0.5">
+                            {recommendation.recommendedScenario.characterName
+                              ? `${recommendation.recommendedScenario.characterName} (${recommendation.recommendedScenario.aiRole})`
+                              : recommendation.recommendedScenario.aiRole}{" "}
+                            opens with:
+                          </span>
+                          <span className="italic">
+                            &ldquo;{recommendation.recommendedScenario.openingPrompt}&rdquo;
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -397,26 +415,47 @@ export function AiTopicLobby({
                             </div>
                           </div>
 
-                          {/* Title & Role */}
-                          <div className="space-y-1">
-                            <h4 className="text-base font-extrabold text-ink group-hover:text-brand-900 transition-colors line-clamp-1">
-                              {scenario.title}
-                            </h4>
-                            <div className="flex items-center justify-between gap-1 text-xs text-ink-muted">
-                              <p className="truncate">
-                                AI Partner: <strong className="text-ink">{scenario.aiRole}</strong>
-                              </p>
-                              {scenario.voiceName && (
-                                <span className="rounded bg-brand-50/80 px-1.5 py-0.5 text-[10px] font-bold text-brand-800 border border-brand-100 shrink-0">
-                                  {scenario.voiceName.replace(/en-(US|GB|AU)-/, "").replace("Neural", "")} (
-                                  {scenario.voiceName.includes("GB")
-                                    ? "UK"
-                                    : scenario.voiceName.includes("AU")
-                                      ? "AU"
-                                      : "US"}
-                                  )
-                                </span>
-                              )}
+                          {/* Title & Character Header */}
+                          <div className="flex items-start gap-3">
+                            {scenario.avatarUrl && (
+                              <img
+                                src={scenario.avatarUrl}
+                                alt={scenario.characterName || scenario.aiRole}
+                                className="h-10 w-10 shrink-0 rounded-xl object-cover border border-brand-200 shadow-2xs group-hover:scale-105 transition-transform"
+                              />
+                            )}
+                            <div className="space-y-0.5 min-w-0 flex-1">
+                              <h4 className="text-base font-extrabold text-ink group-hover:text-brand-900 transition-colors line-clamp-1">
+                                {scenario.title}
+                              </h4>
+                              <div className="flex items-center justify-between gap-1 text-xs text-ink-muted">
+                                <p className="truncate">
+                                  {scenario.characterName ? (
+                                    <>
+                                      <strong className="text-ink font-bold">
+                                        {scenario.characterName}
+                                      </strong>{" "}
+                                      <span>({scenario.aiRole})</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      AI Partner:{" "}
+                                      <strong className="text-ink">{scenario.aiRole}</strong>
+                                    </>
+                                  )}
+                                </p>
+                                {scenario.voiceName && (
+                                  <span className="rounded bg-brand-50/80 px-1.5 py-0.5 text-[10px] font-bold text-brand-800 border border-brand-100 shrink-0">
+                                    {scenario.voiceName.replace(/en-(US|GB|AU)-/, "").replace("Neural", "")} (
+                                    {scenario.voiceName.includes("GB")
+                                      ? "UK"
+                                      : scenario.voiceName.includes("AU")
+                                        ? "AU"
+                                        : "US"}
+                                    )
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
 

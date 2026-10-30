@@ -46,7 +46,10 @@ export function useAiRoleplaySession() {
   }, []);
 
   const startSession = useCallback(
-    async (scenario: AiScenarioPreset) => {
+    async (
+      scenario: AiScenarioPreset,
+      options?: { forceNew?: boolean },
+    ) => {
       if (isLoadingSession) return;
       setIsLoadingSession(true);
       setSessionError(null);
@@ -60,12 +63,19 @@ export function useAiRoleplaySession() {
           targetSkillName: scenario.targetSkill,
           openingPrompt: scenario.openingPrompt,
           suggestedStarters: scenario.suggestedStarters,
+          forceNew: options?.forceNew,
         });
 
         releaseLocalAudioUrls();
         setCurrentSession(session);
         setSelectedScenario(scenario);
         setTurns(session.turns || []);
+
+        const isResumed =
+          !options?.forceNew && (session.turns || []).length > 1;
+        if (isResumed) {
+          toast.info("Resumed your ongoing conversation.");
+        }
       } catch (err) {
         const message = getApiErrorMessage(
           err,
@@ -160,7 +170,7 @@ export function useAiRoleplaySession() {
   const resetSession = useCallback(async () => {
     if (!selectedScenario) return;
     setSessionSummary(null);
-    await startSession(selectedScenario);
+    await startSession(selectedScenario, { forceNew: true });
   }, [selectedScenario, startSession]);
 
   const completeSession = useCallback(async () => {

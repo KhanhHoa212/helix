@@ -21,6 +21,8 @@ export interface StartAiPracticeSessionInput {
   targetSkillName?: string;
   openingPrompt?: string;
   suggestedStarters?: string[];
+  customTopic?: string;
+  forceNew?: boolean;
 }
 
 export const aiPracticeApi = {

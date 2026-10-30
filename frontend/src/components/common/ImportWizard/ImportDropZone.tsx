@@ -144,30 +144,30 @@ export function ImportDropZone({
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 border-t border-line/50 pt-4 text-xs text-ink-muted">
-          <div className="flex items-start gap-2">
+          <div className="flex items-center gap-2">
             <CheckCircle2
-              size={16}
-              className="mt-0.5 text-accent-600 shrink-0"
+              size={15}
+              className="text-accent-600 shrink-0"
             />
             <span>
               <strong>{tr("hopeRep:nameColumn")}</strong>{" "}
               {tr("hopeRep:nameRule")}
             </span>
           </div>
-          <div className="flex items-start gap-2">
+          <div className="flex items-center gap-2">
             <CheckCircle2
-              size={16}
-              className="mt-0.5 text-accent-600 shrink-0"
+              size={15}
+              className="text-accent-600 shrink-0"
             />
             <span>
               <strong>{tr("hopeRep:emailColumn")}</strong>{" "}
               {tr("hopeRep:emailRule")}
             </span>
           </div>
-          <div className="flex items-start gap-2">
+          <div className="flex items-center gap-2">
             <CheckCircle2
-              size={16}
-              className="mt-0.5 text-accent-600 shrink-0"
+              size={15}
+              className="text-accent-600 shrink-0"
             />
             <span>
               <strong>{tr("hopeRep:phoneColumn")}</strong>{" "}

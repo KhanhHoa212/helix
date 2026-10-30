@@ -12,37 +12,16 @@ import {
 import { useNavigate } from "react-router-dom";
 import RoleDashboardHero from "@/components/common/RoleDashboardHero";
 import { Button, MetricStrip, Section } from "@/components/ui";
-import {
-  useUserSummary,
-} from "@/features/admin/hooks/useUsers";
+import { useTranslation } from "@/shared/i18n";
+import { useUserSummary } from "@/features/admin/hooks/useUsers";
 
 function formatCount(value: number | undefined): string {
   return typeof value === "number" ? `${value}` : "…";
 }
 
-const priorities = [
-  {
-    icon: ShieldCheck,
-    title: "Review account access",
-    detail: "Verify role changes and recently disabled accounts.",
-    label: "Security",
-  },
-  {
-    icon: UserCog,
-    title: "Complete account setup",
-    detail: "Check profiles that still need role or status confirmation.",
-    label: "Accounts",
-  },
-  {
-    icon: CheckCircle2,
-    title: "Finish the daily audit",
-    detail: "Confirm that important administrative actions are recorded.",
-    label: "Audit",
-  },
-];
-
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation("admin");
 
   // One HTTP request + one GROUP BY query feeds every counter below.
   const summaryQuery = useUserSummary();
@@ -56,18 +35,41 @@ export default function AdminDashboardPage() {
     typeof totalUsers === "number" &&
     totalUsers > 0 &&
     typeof activeUsers === "number"
-      ? `${((activeUsers / totalUsers) * 100).toFixed(1)}% enabled`
-      : "Live from server";
+      ? t("dashboard.enabledPercent", {
+          percent: ((activeUsers / totalUsers) * 100).toFixed(1),
+        })
+      : t("dashboard.liveFromServer");
+
+  const priorities = [
+    {
+      icon: ShieldCheck,
+      title: t("dashboard.priorityAccessTitle"),
+      detail: t("dashboard.priorityAccessDesc"),
+      label: t("dashboard.priorityAccessLabel"),
+    },
+    {
+      icon: UserCog,
+      title: t("dashboard.prioritySetupTitle"),
+      detail: t("dashboard.prioritySetupDesc"),
+      label: t("dashboard.prioritySetupLabel"),
+    },
+    {
+      icon: CheckCircle2,
+      title: t("dashboard.priorityAuditTitle"),
+      detail: t("dashboard.priorityAuditDesc"),
+      label: t("dashboard.priorityAuditLabel"),
+    },
+  ];
 
   const liveRoleMix = [
-    { label: "Students", value: summary?.studentCount },
-    { label: "Mentors", value: summary?.mentorCount },
-    { label: "Coordinators", value: summary?.coordinatorCount },
+    { label: t("dashboard.roleStudents"), value: summary?.studentCount },
+    { label: t("dashboard.roleMentors"), value: summary?.mentorCount },
+    { label: t("dashboard.roleCoordinators"), value: summary?.coordinatorCount },
     {
-      label: "Hope School reps",
+      label: t("dashboard.roleHopeSchoolReps"),
       value: summary?.hopeSchoolRepresentativeCount,
     },
-    { label: "Administrators", value: summary?.adminCount },
+    { label: t("dashboard.roleAdministrators"), value: summary?.adminCount },
   ];
   const roleMax = Math.max(
     1,
@@ -80,16 +82,16 @@ export default function AdminDashboardPage() {
     <div className="grid gap-5">
       <RoleDashboardHero
         role="admin"
-        eyebrow="SYSTEM ADMINISTRATION · OVERVIEW"
-        title={<>Keep every account </>}
-        accent="secure and ready."
-        description="A focused workspace for access control, account operations, and system oversight."
+        eyebrow={t("dashboard.eyebrow")}
+        title={<>{t("dashboard.title")}</>}
+        accent={t("dashboard.accent")}
+        description={t("dashboard.description")}
         image="/assets/roles/admin-dashboard.jpg"
-        imageAlt="An administrator reviewing the HELIX workspace"
+        imageAlt={t("dashboard.imageAlt")}
         meta={[
-          { icon: Activity, label: "System monitoring" },
-          { icon: Users, label: "Five managed roles" },
-          { icon: Clock3, label: "Daily audit routine" },
+          { icon: Activity, label: t("dashboard.monitoring") },
+          { icon: Users, label: t("dashboard.fiveRoles") },
+          { icon: Clock3, label: t("dashboard.dailyAudit") },
         ]}
         actions={
           <>
@@ -97,54 +99,54 @@ export default function AdminDashboardPage() {
               icon={UserPlus}
               onClick={() => navigate("/admin/users?create=true")}
             >
-              Create user
+              {t("dashboard.createUser")}
             </Button>
             <Button
               variant="light"
               icon={FileSpreadsheet}
               onClick={() => navigate("/admin/users/import")}
             >
-              Import students
+              {t("dashboard.importStudents")}
             </Button>
             <Button
               variant="light"
               icon={Users}
               onClick={() => navigate("/admin/users")}
             >
-              Manage users
+              {t("dashboard.manageUsers")}
             </Button>
           </>
         }
         status={{
           short: "HX",
-          title: "HELIX administration",
-          detail: "Identity and access workspace",
-          state: "Ready",
+          title: t("dashboard.helixAdmin"),
+          detail: t("dashboard.identityWorkspace"),
+          state: t("dashboard.ready"),
         }}
       />
 
       <MetricStrip
         items={[
           {
-            label: "Total users",
+            label: t("dashboard.totalUsers"),
             value: formatCount(totalUsers),
-            note: "Across five roles",
+            note: t("dashboard.acrossRoles"),
           },
           {
-            label: "Active accounts",
+            label: t("dashboard.activeAccounts"),
             value: formatCount(activeUsers),
             note: activeNote,
           },
           {
-            label: "Awaiting review",
+            label: t("dashboard.awaitingReview"),
             value: formatCount(pendingUsers),
-            note: "Needs attention",
+            note: t("dashboard.needsAttention"),
             tone: "warning",
           },
           {
-            label: "Restricted",
+            label: t("dashboard.restricted"),
             value: formatCount(inactiveUsers),
-            note: "Locked or disabled",
+            note: t("dashboard.lockedOrDisabled"),
           },
         ]}
       />
@@ -154,27 +156,24 @@ export default function AdminDashboardPage() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-white px-4 py-3 text-xs text-ink-muted shadow-sm"
           role="alert"
         >
-          <span>
-            Live counters are temporarily unavailable. Showing the last known
-            values where possible.
-          </span>
+          <span>{t("dashboard.liveCountersUnavailable")}</span>
           <Button
             size="sm"
             variant="ghost"
             onClick={() => void summaryQuery.refetch()}
           >
-            Retry
+            {t("dashboard.retry")}
           </Button>
         </div>
       ) : null}
 
       <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(300px,0.6fr)] gap-5 max-lg:grid-cols-1">
         <Section
-          title="Today's administration priorities"
-          description="The most important checks for a clean and secure workspace."
+          title={t("dashboard.todayPriorities")}
+          description={t("dashboard.todayPrioritiesDesc")}
           actions={
             <Button variant="ghost" onClick={() => navigate("/admin/audit")}>
-              Open audit log <ArrowRight size={16} />
+              {t("dashboard.openAuditLog")} <ArrowRight size={16} />
             </Button>
           }
         >
@@ -206,8 +205,8 @@ export default function AdminDashboardPage() {
         </Section>
 
         <Section
-          title="Account mix"
-          description="A compact view of the HELIX community."
+          title={t("dashboard.accountMix")}
+          description={t("dashboard.accountMixDesc")}
         >
           <div className="grid gap-5">
             {liveRoleMix.map((item) => {

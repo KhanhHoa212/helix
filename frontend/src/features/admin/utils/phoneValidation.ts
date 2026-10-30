@@ -18,4 +18,5 @@ export const phoneSchema = z
       "Invalid phone number. Enter a valid 10-digit Vietnamese number (e.g. 0901234567) or international format.",
   })
   .optional()
-  .or(z.literal(""));
+  .or(z.literal(""))
+  .nullable();

@@ -135,9 +135,9 @@ public class UsersController : BaseApiController
     /// Downloads the .xlsx template file for bulk student import.
     /// </summary>
     [HttpGet("import/template")]
-    public async Task<IActionResult> DownloadImportTemplate(CancellationToken cancellationToken)
+    public async Task<IActionResult> DownloadImportTemplate(CancellationToken cancellationToken, [FromQuery] string? language = null)
     {
-        var result = await _mediator.Send(new GenerateImportTemplateQuery(), cancellationToken);
+        var result = await _mediator.Send(new GenerateImportTemplateQuery(RequiresApproval: false, Language: language), cancellationToken);
 
         return File(result.FileBytes, result.ContentType, result.FileName);
     }

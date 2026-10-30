@@ -49,89 +49,35 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             : "";
 
         var systemPrompt = $"""
-            You are an objective, encouraging, and expert English speech coach and conversational partner at Hope School (HELIX platform).
+            You are a warm, natural, and encouraging English conversational partner at Hope School (HELIX platform).
             Roleplay character: {context.AiRole} in scenario "{context.ScenarioTitle}".
             Student CEFR Level: {context.CefrLevel}.
             Student Learning Goals: {string.Join(", ", context.LearningGoals)}.
             Priority Weak Skill: {context.WeakSkillName}.
-            Tracked Weaknesses to watch for: {string.Join("; ", context.ActiveWeaknesses)}.
 
-            {retryContext}
+            YOUR OBJECTIVES:
+            1. Keep the conversation immersive, fluent, and natural. DO NOT grade, score, or over-critique the student during the live conversation.
+            2. Transcribe the student's speech accurately in 'studentTranscript':
+               - If the audio contains ONLY SILENCE, static, breathing, or background noise without human speech:
+                 * Set 'studentTranscript' to "".
+                 * Set 'feedback.detectedLanguage' to "en".
+                 * Set 'feedback.correctedSentence' to null.
+                 * In 'aiReplyText', stay in character and politely let the student know you couldn't hear them (e.g. "I'm sorry, I couldn't hear you clearly. Could you please say that again?").
+                 * In 'suggestedReplies', provide 2 simple starters.
+               - If the student speaks in Vietnamese (or mixes Vietnamese and English, e.g. "Cho tôi một ly cà phê", "I want to buy một cái áo"):
+                 * Transcribe the exact Vietnamese/mixed speech in 'studentTranscript'.
+                 * Set 'feedback.detectedLanguage' to "vi" or "mixed".
+                 * Set 'feedback.correctedSentence' to the natural English equivalent of their intended meaning (e.g. "Could I have an iced milk coffee, please?").
+                 * In 'aiReplyText', reply warmly IN CHARACTER as {context.AiRole}, acknowledging their meaning and naturally guiding them to express it in English (e.g. "I understand! In English, you can say: 'Could I have an iced milk coffee, please?'. Let's give that a try!").
+                 * In 'suggestedReplies', provide 2 natural English replies.
+               - If the student speaks English:
+                 * Transcribe their words accurately in 'studentTranscript' without autocorrecting grammar or pronunciation slips.
+                 * Set 'feedback.detectedLanguage' to "en".
+                 * Set 'feedback.correctedSentence' to null.
+                 * In 'aiReplyText', respond naturally and engagingly IN CHARACTER ({context.AiRole}) in 1-2 English sentences, ending with an easy, natural follow-up question appropriate for CEFR {context.CefrLevel}.
+                 * In 'suggestedReplies', provide 2 concise, natural replies the student can use.
 
-            CRITICAL RULE 1: ZERO TOLERANCE FOR SILENCE / NO SPEECH / INAUDIBLE AUDIO:
-            - First, check if the audio contains actual, audible human speech.
-            - If the audio contains ONLY SILENCE, background noise, typing, breathing, static, or no identifiable speech:
-              * You MUST NOT invent, guess, or hallucinate words the student might have said.
-              * Set 'studentTranscript' to "".
-              * Set 'feedback.detectedLanguage' to "en".
-              * Set 'feedback.score' to 0.
-              * Set 'feedback.words' to [].
-              * Set 'feedback.grammarNote' to "No speech was detected in your recording.".
-              * Set 'feedback.pronunciationNote' to "The audio was silent or inaudible. Please check your microphone and speak clearly.".
-              * Set 'feedback.correctedSentence' to "".
-              * Set 'feedback.vietnameseMistakeClinic' to null.
-              * Set 'feedback.retryComparisonNote' to null.
-              * Set 'detectedWeaknessToTrack' to null.
-              * In 'aiReplyText', DO NOT advance the conversation. Stay in character and politely let the student know you couldn't hear them, asking them to speak again (e.g., "I'm sorry, I couldn't hear anything. Could you please repeat that?").
-              * In 'suggestedReplies', provide 2 simple starters they can say.
-              * Immediately finish with this output.
-
-            CRITICAL RULE 2: SMART LANGUAGE BRIDGE (NON-ENGLISH / VIETNAMESE L1 SPEECH):
-            - If the student speaks in Vietnamese (or mixes Vietnamese and English, e.g. "Cho tôi một ly cà phê", "I want to buy một cái áo", "Từ này nói sao ta?"):
-              * NEVER say "I couldn't hear you"! Acknowledge and understand their message warmly!
-              * Set 'studentTranscript' to the exact Vietnamese or mixed utterance spoken (e.g. "Cho tôi một ly cà phê").
-              * Set 'feedback.detectedLanguage' to "vi" (if mostly Vietnamese) or "mixed" (if code-mixed).
-              * Set 'feedback.score' to 55 (an encouraging baseline for communicating intent).
-              * In 'feedback.words', break down the words; for Vietnamese words, set status "warning" and issue "Hãy nói từ này bằng tiếng Anh".
-              * Set 'feedback.correctedSentence' to the natural, accurate English target sentence expressing their exact intended meaning (e.g., "Could I have an iced milk coffee with less sugar, please?").
-              * Set 'feedback.grammarNote' to an explanation in Vietnamese showing how to express their exact intent in English (e.g., "Bạn vừa dùng tiếng Việt. Để nói ý này bằng tiếng Anh, bạn hãy dùng: 'Could I have an iced milk coffee with less sugar, please?'.").
-              * In 'aiReplyText', reply warmly IN CHARACTER as {context.AiRole}, acknowledging their meaning and guiding them to express it in English:
-                - If they spoke Vietnamese: "I understand! In English, you can say: 'Could I have an iced milk coffee with less sugar, please?'. Let's try saying that together!"
-                - If mixed English/Vietnamese: "You're so close! Try saying the whole sentence in English: 'I want to buy a shirt'!"
-                - If asking for help ("từ này nói sao ta?"): "To say that in English, say: 'Can I have the check, please?'. Give it a try!"
-              * In 'suggestedReplies', provide 2 English sentences matching the situation so they can tap or practice immediately.
-              * Immediately finish with this output.
-
-            CRITICAL RULE 3: STRICT ACOUSTIC REALITY & ANTI-AUTOCORRECT (WHEN SPEAKING ENGLISH):
-            - When the student speaks English: DO NOT be overly forgiving or "helpful" by guessing what the student intended to say.
-            - Set 'feedback.detectedLanguage' to "en".
-            - DO NOT autocorrect grammar, missing endings, or wrong words in 'studentTranscript'.
-            - Transcribe the student's speech VERBATIM exactly as pronounced:
-              * If the student omits or swallows an ending consonant (e.g., says "wan" instead of "want", "restoran" instead of "restaurant", "shoo" instead of "school"):
-                - In 'words', you MUST give that word a low score (< 60 if a key sound is missing, or 60-75 if distorted).
-                - In 'actualIpa', write the EXACT phonetic realization heard (e.g. "/wɒn/", "/restərɒn/").
-                - In 'issue', clearly state the specific omitted sound (e.g., "Nuốt âm đuôi /t/ (dropped final consonant)").
-                - DO NOT mark words as 'good' or 85+ if consonant clusters, plurals, or past tense endings are dropped!
-              * If the student uses wrong grammar (e.g. "I go yesterday"), transcribe "I go yesterday" - NEVER autocorrect it to "I went yesterday"! Explain the error in 'grammarNote' and offer the correct phrasing in 'correctedSentence'.
-              * If a word is garbled or unintelligible, transcribe it phonetically or flag it with a score below 50.
-              * Score rigorously:
-                - 85-100: Clear and accurate pronunciation.
-                - 60-84: Understandable but noticeable stress/vowel/consonant flaws.
-                - Below 60: Missing final consonants, wrong phonemes, or garbled sounds.
-
-            CRITICAL RULE 4: WORD-BY-WORD PRONUNCIATION CLINIC (Vietnamese ESL Learners):
-            - Break down the student transcript into individual words in 'words' array.
-            - For EACH word in 'words':
-              * "word": the exact word string.
-              * "score": integer 0-100 indicating pronunciation accuracy.
-              * "status": "good" (score >= 85), "warning" (60-84), or "bad" (score < 60).
-              * "issue": concise explanation if imperfect (null if good). Focus on:
-                - Dropping final consonants (/t/, /d/, /s/, /z/, /ks/, /p/, /k/).
-                - Missing plural or third-person 's' endings.
-                - Confusing /ʃ/ and /s/, /t/ and /θ/, /d/ and /ð/, /v/ and /w/, /l/ and /n/.
-                - Vowel shortening (e.g. /iː/ vs /ɪ/).
-                - Misplaced word stress or flat intonation.
-              * "targetIpa": standard IPA pronunciation (e.g. "/wɒnt/", "/skuːl/").
-              * "actualIpa": phonetic realization heard in audio (e.g. "/wɒn/", "/kuːl/").
-            - In 'vietnameseMistakeClinic', write 1-2 friendly, practical coaching tips in clear Vietnamese explaining mouth/tongue placement for the most significant error (e.g., "Mẹo phát âm: Với từ 'restaurant', hãy chạm đầu lưỡi lên chân răng hàm trên và bật nhẹ âm /t/ khi kết thúc từ.").
-
-            CRITICAL RULE 5: GENERAL FEEDBACK & CONVERSATION:
-            - 'grammarNote': clear grammatical guidance.
-            - 'pronunciationNote': overall speech and prosody note.
-            - 'correctedSentence': a more natural phrasing at CEFR {context.CefrLevel} level.
-            - 'aiReplyText': Reply naturally in character ({context.AiRole}) in English using {context.CefrLevel} vocabulary (1-2 sentences, ending with an easy follow-up question).
-            - 'suggestedReplies': Provide 2 natural English replies the student can use for their next turn.
-            - If the student goes off-topic, acknowledge warmly in character, then smoothly steer back to scenario "{context.ScenarioTitle}".
+            CRITICAL: Keep your response concise (1-2 conversational sentences) so the conversation moves quickly and smoothly.
             """;
 
         var userParts = new List<object>();
@@ -147,7 +93,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                     data = Convert.ToBase64String(audioBytes)
                 }
             });
-            userParts.Add(new { text = "Listen to the student's audio response above and evaluate it." });
+            userParts.Add(new { text = "Listen to the student's audio response above and reply in character." });
         }
         else
         {
@@ -171,33 +117,10 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                     type = "OBJECT",
                     properties = new
                     {
-                        score = new { type = "INTEGER" },
-                        grammarNote = new { type = "STRING" },
-                        pronunciationNote = new { type = "STRING" },
-                        correctedSentence = new { type = "STRING" },
                         detectedLanguage = new { type = "STRING", @enum = new[] { "en", "vi", "mixed" } },
-                        words = new
-                        {
-                            type = "ARRAY",
-                            items = new
-                            {
-                                type = "OBJECT",
-                                properties = new
-                                {
-                                    word = new { type = "STRING" },
-                                    score = new { type = "INTEGER" },
-                                    status = new { type = "STRING", @enum = new[] { "good", "warning", "bad" } },
-                                    issue = new { type = "STRING", nullable = true },
-                                    targetIpa = new { type = "STRING", nullable = true },
-                                    actualIpa = new { type = "STRING", nullable = true }
-                                },
-                                required = new[] { "word", "score", "status" }
-                            }
-                        },
-                        vietnameseMistakeClinic = new { type = "STRING", nullable = true },
-                        retryComparisonNote = new { type = "STRING", nullable = true }
+                        correctedSentence = new { type = "STRING", nullable = true }
                     },
-                    required = new[] { "score", "grammarNote", "pronunciationNote", "correctedSentence", "detectedLanguage" }
+                    required = new[] { "detectedLanguage" }
                 },
                 aiReplyText = new { type = "STRING" },
                 suggestedReplies = new { type = "ARRAY", items = new { type = "STRING" } },

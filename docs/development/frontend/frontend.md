@@ -181,7 +181,7 @@ hooks. Follow the neighboring feature instead of introducing a competing convent
 For unbounded lists:
 
 - request one server page at a time;
-- default to `DEFAULT_PAGE_SIZE` (`20`);
+- default to `DEFAULT_PAGE_SIZE` (`10`);
 - support only validated sizes 10, 20, 50, and 100 in the shared UI;
 - render `components/common/Pagination`;
 - reset to page 1 when filters/search/parent/page size changes;

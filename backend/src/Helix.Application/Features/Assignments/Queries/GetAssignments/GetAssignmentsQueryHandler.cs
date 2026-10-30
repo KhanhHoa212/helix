@@ -32,12 +32,13 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
 
         query = actor.Role switch
         {
+            UserRole.Coordinator or UserRole.Admin => query,
             UserRole.Mentor => query.Where(item => item.Class.MentorId == actor.Id),
             UserRole.Student => query.Where(item =>
                 item.Status != AssignmentStatus.Draft
                 && item.Class.Enrollments.Any(enrollment =>
                     enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)),
-            _ => throw new ForbiddenAccessException("Only mentors and students may list assignments.")
+            _ => throw new ForbiddenAccessException("Only coordinators, mentors and students may list assignments.")
         };
 
         if (request.ClassId.HasValue)

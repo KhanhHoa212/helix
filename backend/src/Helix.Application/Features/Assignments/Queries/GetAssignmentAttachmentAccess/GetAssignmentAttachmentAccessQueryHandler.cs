@@ -38,13 +38,16 @@ public class GetAssignmentAttachmentAccessQueryHandler : IRequestHandler<GetAssi
             throw new NotFoundException(nameof(AssignmentAttachment), request.AttachmentId);
         }
 
-        var canRead = actor.Role == UserRole.Mentor && attachment.MentorId == actor.Id
-            || actor.Role == UserRole.Student && attachment.Status != AssignmentStatus.Draft && attachment.IsEnrolled;
+        var canRead = actor.Role is UserRole.Coordinator or UserRole.Admin
+            || (actor.Role == UserRole.Mentor && attachment.MentorId == actor.Id)
+            || (actor.Role == UserRole.Student && attachment.Status != AssignmentStatus.Draft && attachment.IsEnrolled);
         if (!canRead)
         {
             throw new ForbiddenAccessException("You cannot access this assignment attachment.");
         }
 
-        return await _storage.GetPresignedUrlAsync(attachment.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
+        return request.Download
+            ? await _storage.GetPresignedDownloadUrlAsync(attachment.FileUrl, attachment.FileName, TimeSpan.FromMinutes(15), cancellationToken)
+            : await _storage.GetPresignedUrlAsync(attachment.FileUrl, TimeSpan.FromMinutes(15), cancellationToken);
     }
 }

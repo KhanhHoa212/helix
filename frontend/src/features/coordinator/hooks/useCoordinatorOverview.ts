@@ -12,7 +12,10 @@ export function useCoordinatorOverview(
 ) {
   const query = useQuery({
     queryFn: ({ signal }) =>
-      dashboardApi.overview({ signal, params: { setupIssue } }),
+      dashboardApi.overview({
+        signal,
+        params: { setupIssue, includeLegacyAnalytics: false },
+      }),
     queryKey: [...coordinatorQueryKeys.programs.overview, setupIssue],
     placeholderData: keepPreviousData,
   });

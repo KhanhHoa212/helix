@@ -229,4 +229,63 @@ public class WordAnswerDetectionTests
         Assert.Equal(1m, ExerciseRules.Evaluate(draft.Questions, [new("q1", "B")]).EarnedPoints);
         Assert.Empty(ExerciseRules.PublicationErrors(draft, 1, 2));
     }
+
+    [Fact]
+    public void Parse_MultipleExplicitAnswers_DetectsMultipleChoice()
+    {
+        var draft = Parse(
+            "SECTION 3: Multiple Choice — câu hỏi có nhiều đáp án đúng.",
+            "Question 5: Which of the following are domestic pets? (Chọn tất cả đáp án đúng)",
+            "A. Cat", "B. Tiger", "C. Dog", "D. Crocodile",
+            "Đáp án: A, C",
+            "Giải Thích: Cat và Dog là thú nuôi trong gia đình. Cả A và C đều là đáp án đúng.");
+        var q = Assert.Single(draft.Questions);
+        Assert.Equal("MultipleChoice", q.Kind);
+        Assert.Equal(["A", "C"], q.AcceptedAnswers);
+    }
+
+    [Fact]
+    public void Parse_TemplateDocx_MatchesExpectedQuestions()
+    {
+        var templatePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../frontend/public/templates/helix-exercise-template.docx"));
+        using var stream = File.OpenRead(templatePath);
+        var pages = Helix.Infrastructure.Services.LocalExerciseWordService.ReadPages(stream);
+        var draft = WordExerciseParser.Suggest(pages);
+        Assert.Equal(5, draft.Questions.Count);
+        var q5 = draft.Questions[4];
+        Assert.Equal("MultipleChoice", q5.Kind);
+        Assert.Equal(["A", "C"], q5.AcceptedAnswers);
+    }
+
+    [Theory]
+    [InlineData("A and C")]
+    [InlineData("A và C")]
+    [InlineData("A & C")]
+    [InlineData("A, C")]
+    [InlineData("A; C")]
+    public void Parse_MultipleAnswerSeparators_DoesNotExtractLettersFromWords(string keys)
+    {
+        var question = Assert.Single(Parse("Question 1: Select pets", "A. Cat B. Tiger C. Dog D. Lion", "Answer: " + keys).Questions);
+        Assert.Equal("MultipleChoice", question.Kind);
+        Assert.Equal(["A", "C"], question.AcceptedAnswers);
+        var keyed = Assert.Single(Parse("Question 1: Select pets", "A. Cat B. Tiger C. Dog D. Lion", "ANSWER KEY", "1. " + keys).Questions);
+        Assert.Equal(["A", "C"], keyed.AcceptedAnswers);
+    }
+
+    [Theory]
+    [InlineData("A-C")]
+    [InlineData("AandC")]
+    [InlineData("A,,C")]
+    public void Parse_AmbiguousAnswerList_RequiresMentorResolution(string keys)
+    {
+        var question = Assert.Single(Parse("Question 1: Select pets", "A. Cat B. Tiger C. Dog D. Lion", "Answer: " + keys).Questions);
+        Assert.Empty(question.AcceptedAnswers);
+    }
+
+    [Fact]
+    public void Parse_DisagreeingExplicitKeys_DoesNotInventMultipleChoice()
+    {
+        var question = Assert.Single(Parse("Question 1: Select one", "A. Cat B. Dog", "Answer: A", "ANSWER KEY", "1. B").Questions);
+        Assert.Empty(question.AcceptedAnswers);
+    }
 }

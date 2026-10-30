@@ -37,8 +37,9 @@ public class GetSessionMaterialsQueryHandler : IRequestHandler<GetSessionMateria
             throw new NotFoundException(nameof(Session), request.SessionId);
         }
 
-        var canRead = actor.Role == UserRole.Mentor && session.MentorId == actor.Id
-            || actor.Role == UserRole.Student && session.IsEnrolled;
+        var canRead = actor.Role is UserRole.Coordinator or UserRole.Admin
+            || (actor.Role == UserRole.Mentor && session.MentorId == actor.Id)
+            || (actor.Role == UserRole.Student && session.IsEnrolled);
         if (!canRead)
         {
             throw new ForbiddenAccessException("You cannot access materials for this session.");

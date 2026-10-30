@@ -23,5 +23,7 @@ public record ClassDto(
     IReadOnlyList<ClassScheduleSlotDto>? ScheduleSlots = null,
     int UpcomingSessionsCount = 0,
     DateOnly? NextSessionDate = null,
-    TimeOnly? NextSessionStartTime = null
+    TimeOnly? NextSessionStartTime = null,
+    Helix.Application.Features.Classes.Common.AcademicTimeProgress TimeProgress = Helix.Application.Features.Classes.Common.AcademicTimeProgress.NotScheduled,
+    IReadOnlyList<Helix.Application.Features.Classes.Common.ClassSetupIssueFilter>? SetupIssues = null
 );

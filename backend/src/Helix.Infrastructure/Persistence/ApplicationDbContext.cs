@@ -1,7 +1,9 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Domain.Common;
 using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -25,8 +27,10 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     // Module 2: Academic Structure
     public DbSet<Domain.Entities.Program> Programs => Set<Domain.Entities.Program>();
     public DbSet<Course> Courses => Set<Course>();
+    public DbSet<CourseAttendancePolicy> CourseAttendancePolicies => Set<CourseAttendancePolicy>();
     public DbSet<Class> Classes => Set<Class>();
     public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<TimetableConfiguration> TimetableConfigurations => Set<TimetableConfiguration>();
     public DbSet<SessionMaterial> SessionMaterials => Set<SessionMaterial>();
 
     // Module 3: Enrollment & Attendance
@@ -158,7 +162,373 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await ExecuteInTransactionAsync(SaveWithPolicyLocks, cancellationToken);
     }
 
+    public Task ExecuteAssignmentRevisionAsync(long assignmentId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            // Serialize unpublishing with the FOR SHARE gate used by student submissions.
+            // Read the submission count only after obtaining the parent lock.
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM assignments WHERE assignment_id = {assignmentId} FOR UPDATE", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = {actorId} FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = {sessionId} FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE student_id = {studentId} AND class_id = (SELECT class_id FROM sessions WHERE session_id = {sessionId}) FOR SHARE", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = {actorId} FOR SHARE", token);
+            // Lock parent rows in a stable order: serialize capacity decisions and
+            // prevent concurrent session inserts while evaluating the first slot.
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM classes WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY class_id FOR UPDATE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY session_id FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY enrollment_id FOR UPDATE", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public Task ExecuteAttendanceFinalizationAsync(long sessionId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = {sessionId} FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id = (SELECT class_id FROM sessions WHERE session_id = {sessionId}) ORDER BY enrollment_id FOR SHARE", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var now = PersistenceTimestamp.ToDatabasePrecision(recordedAt.ToUniversalTime());
+        // Deterministic insert order avoids competing workers locking unique keys
+        // in opposite orders. Never overwrite an actual mentor decision.
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO attendance_records (session_id, student_id, status, recorded_at, updated_at)
+            SELECT {sessionId}, student_id, 'absent', {now}, {now}
+            FROM unnest({studentIds}) AS roster(student_id)
+            ORDER BY student_id
+            ON CONFLICT (session_id, student_id) DO NOTHING
+            """, cancellationToken);
+    }
+
+    // Auth token consumption: the conditional UPDATE is the single-use gate. Two concurrent
+    // submissions with the same link both issue this statement; the token match can succeed
+    // exactly once, so the loser receives a generic invalid/expired failure.
+    public async Task<bool> ConsumePasswordResetTokenAsync(string token, string passwordHash, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var affected = await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE users
+            SET password_hash = {passwordHash},
+                password_reset_token = NULL,
+                password_reset_token_expires_at = NULL,
+                failed_login_attempts = 0,
+                lockout_end = NULL,
+                updated_at = {timestamp}
+            WHERE password_reset_token = {token}
+              AND password_reset_token_expires_at IS NOT NULL
+              AND password_reset_token_expires_at >= {timestamp}
+            """, cancellationToken);
+
+        return affected == 1;
+    }
+
+    // Set-based revocation: no tracked rows means the revoked_at concurrency token cannot
+    // fail the password reset when a refresh request rotates a token in parallel.
+    public Task<int> RevokeUserRefreshTokensAsync(long userId, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE refresh_tokens
+            SET is_revoked = TRUE,
+                revoked_reason = {reason},
+                revoked_at = {timestamp}
+            WHERE user_id = {userId}
+              AND is_revoked = FALSE
+            """, cancellationToken);
+    }
+
+    // Logout must close the whole rotation family atomically: a refresh may have committed
+    // the successor token just before logout reads the old one. The recursive CTE walks
+    // replaced_by_token, so both the presented token and any live successor are revoked in
+    // the same statement. UNION (not UNION ALL) also makes a corrupted cycle harmless.
+    public Task<int> RevokeRefreshTokenChainAsync(string tokenHash, string reason, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            WITH RECURSIVE session_tokens AS (
+                SELECT token_id, replaced_by_token
+                FROM refresh_tokens
+                WHERE token = {tokenHash}
+                UNION
+                SELECT rt.token_id, rt.replaced_by_token
+                FROM refresh_tokens rt
+                INNER JOIN session_tokens st ON rt.token = st.replaced_by_token
+            )
+            UPDATE refresh_tokens
+            SET is_revoked = TRUE,
+                revoked_reason = {reason},
+                revoked_at = {timestamp}
+            WHERE token_id IN (SELECT token_id FROM session_tokens)
+              AND is_revoked = FALSE
+            """, cancellationToken);
+    }
+
+    public async Task<bool> ConsumeActivationTokenAsync(string token, string passwordHash, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var affected = await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE users
+            SET password_hash = {passwordHash},
+                status = 'active',
+                activation_token = NULL,
+                activation_token_expires_at = NULL,
+                updated_at = {timestamp}
+            WHERE activation_token = {token}
+              AND status = 'pending'
+              AND activation_token_expires_at IS NOT NULL
+              AND activation_token_expires_at >= {timestamp}
+            """, cancellationToken);
+
+        return affected == 1;
+    }
+
+    public async Task<FailedLoginAttemptState?> RegisterFailedLoginAttemptAsync(long userId,
+        int maxFailedAttempts, DateTimeOffset lockoutUntil, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var lockoutTimestamp = PersistenceTimestamp.ToDatabasePrecision(lockoutUntil.ToUniversalTime());
+
+        var affected = await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE users
+            SET failed_login_attempts = CASE
+                    WHEN lockout_end IS NOT NULL AND lockout_end <= {timestamp} THEN 1
+                    ELSE failed_login_attempts + 1
+                END,
+                lockout_end = CASE
+                    WHEN (CASE WHEN lockout_end IS NOT NULL AND lockout_end <= {timestamp}
+                               THEN 1 ELSE failed_login_attempts + 1 END) >= {maxFailedAttempts}
+                        THEN {lockoutTimestamp}
+                    WHEN lockout_end IS NOT NULL AND lockout_end <= {timestamp} THEN NULL
+                    ELSE lockout_end
+                END,
+                updated_at = {timestamp}
+            WHERE user_id = {userId}
+            """, cancellationToken);
+
+        if (affected == 0)
+        {
+            return null;
+        }
+
+        return await Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new FailedLoginAttemptState(u.FailedLoginAttempts, u.LockoutEnd))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    // Set-based update: bounded DTO-facing mutation should cost one roundtrip even when
+    // the user has accumulated thousands of notifications.
+    public Task<int> MarkAllNotificationsAsReadAsync(long userId, CancellationToken cancellationToken = default)
+    {
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE notifications
+            SET is_read = TRUE
+            WHERE user_id = {userId}
+              AND is_read = FALSE
+            """, cancellationToken);
+    }
+
+    // Outbox claiming is one atomic UPDATE per step, so two processor instances can never
+    // hold the same job. FOR UPDATE SKIP LOCKED lets competing claimants take other rows
+    // instead of queueing behind the same batch; the lease releases jobs abandoned by a
+    // crashed instance, and the retry backoff is evaluated in the claim so a backlog of
+    // failing jobs cannot delay fresh mail.
+    public async Task<IReadOnlyList<OutboxEmailJob>> ClaimPendingOutboxJobsAsync(string claimantId,
+        int batchSize, TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'pending', claimed_at = NULL, claimed_by = NULL
+            WHERE status = 'processing'
+              AND claimed_at < {timestamp} - make_interval(secs => {lease.TotalSeconds})
+            """, cancellationToken);
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'processing', claimed_at = {timestamp}, claimed_by = {claimantId}
+            WHERE outbox_email_job_id IN (
+                SELECT outbox_email_job_id
+                FROM outbox_email_jobs
+                WHERE status = 'pending'
+                  AND retry_count < 3
+                  AND (retry_count = 0 OR updated_at <= {timestamp} - CASE
+                          WHEN retry_count = 1 THEN interval '1 minute'
+                          ELSE interval '5 minutes' END)
+                ORDER BY retry_count, created_at, outbox_email_job_id
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """, cancellationToken);
+
+        return await OutboxEmailJobs
+            .Where(job => job.ClaimedBy == claimantId && job.Status == OutboxEmailStatus.Processing)
+            .OrderBy(job => job.RetryCount)
+            .ThenBy(job => job.CreatedAt)
+            .ThenBy(job => job.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> HeartbeatOutboxClaimsAsync(string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET claimed_at = {timestamp}
+            WHERE claimed_by = {claimantId}
+              AND status = 'processing'
+            """, cancellationToken);
+    }
+
+    public Task<int> ReleaseOutboxClaimsAsync(string claimantId, CancellationToken cancellationToken = default)
+    {
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE outbox_email_jobs
+            SET status = 'pending', claimed_at = NULL, claimed_by = NULL
+            WHERE claimed_by = {claimantId}
+              AND status = 'processing'
+            """, cancellationToken);
+    }
+
+    // The claim is the UPDATE itself: pushing RetryAt forward by the lease gives every row
+    // a visibility timeout, and the read-back matches the exact claimed timestamp so an
+    // instance only ever processes rows it just won.
+    public async Task<IReadOnlyList<AssignmentFileDeletion>> ClaimAssignmentFileDeletionsAsync(int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var claimedUntil = PersistenceTimestamp.ToDatabasePrecision(now.Add(lease).ToUniversalTime());
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE assignment_file_deletions
+            SET retry_at = {claimedUntil}
+            WHERE id IN (
+                SELECT id
+                FROM assignment_file_deletions
+                WHERE retry_at <= {timestamp}
+                ORDER BY retry_at, id
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """, cancellationToken);
+
+        return await AssignmentFileDeletions
+            .Where(job => job.RetryAt == claimedUntil)
+            .OrderBy(job => job.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    private async Task ExecuteLockedAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
+    {
+        if (Database.CurrentTransaction is not null)
+        {
+            await operation(cancellationToken);
+            return;
+        }
+        // Do not replay a tracked mutation after a failed commit.
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await operation(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception.GetBaseException() is PostgresException
+               { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+        {
+            throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
+        }
+    }
+
+    public Task ExecuteTimetableConfigurationAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) => ExecuteLockedAsync(async token =>
+    {
+        await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('timetable-configuration', 0))", token);
+        await operation(token);
+    }, cancellationToken);
+
+    public Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) => ExecuteLockedAsync(async token =>
+    {
+        await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(hashtextextended('timetable-configuration', 0))", token);
+        // Conflicts with the parent SHARE lock taken by every class timetable mutation.
+        await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM programs WHERE program_id = {programId} FOR NO KEY UPDATE", token);
+        await operation(token);
+    }, cancellationToken);
+
+    public async Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await ExecuteLockedAsync(async token =>
+            {
+                // No key changes: allow child FK KEY SHARE locks while serializing setup/bulk writes.
+                await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(hashtextextended('timetable-configuration', 0))", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM classes WHERE class_id = {classId} FOR NO KEY UPDATE", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM courses WHERE course_id = (SELECT course_id FROM classes WHERE class_id = {classId}) FOR SHARE", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM programs WHERE program_id = (SELECT program_id FROM courses WHERE course_id = (SELECT course_id FROM classes WHERE class_id = {classId})) FOR SHARE", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = (SELECT mentor_id FROM classes WHERE class_id = {classId}) FOR SHARE", token);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE class_id = {classId} ORDER BY session_id FOR UPDATE", token);
+                await operation(token);
+            }, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException error)
+        {
+            throw new ConflictException("The class or sessions changed concurrently. Refresh and review the plan again.", error);
+        }
+    }
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        // Serialize every attachment path (including library bulk attach) with schedule replacement.
+        // FK checks alone are insufficient: an insert can otherwise resume after a session was cancelled.
+        var sessionIds = ChangeTracker.Entries<SessionMaterial>()
+            .Where(e => e.State == EntityState.Added).Select(e => e.Entity.SessionId)
+            .Concat(ChangeTracker.Entries<Assignment>()
+                .Where(e => e.Entity.SessionId.HasValue && (e.State == EntityState.Added
+                    || e.State == EntityState.Modified && e.Property(nameof(Assignment.SessionId)).IsModified))
+                .Select(e => e.Entity.SessionId!.Value))
+            .Distinct().OrderBy(id => id).ToArray();
+        if (sessionIds.Length == 0) return await SaveCoreAsync(cancellationToken);
+
+        var affected = 0;
+        await ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = ANY({sessionIds}) ORDER BY session_id FOR SHARE", token);
+            if (await Sessions.AsNoTracking().CountAsync(s => sessionIds.Contains(s.Id)
+                    && s.Status != Helix.Domain.Enums.SessionStatus.Cancelled, token) != sessionIds.Length)
+                throw new ConflictException("This session was cancelled or replaced. Refresh and attach content to an available session instead.");
+            affected = await SaveCoreAsync(token);
+        }, cancellationToken);
+        return affected;
+    }
+
+    private async Task<int> SaveCoreAsync(CancellationToken cancellationToken)
     {
         var now = PersistenceTimestamp.ToDatabasePrecision(DateTimeOffset.UtcNow);
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
@@ -186,6 +556,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                      .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
         {
             entry.Entity.UpdatedAt = now;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<Notification>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.LinkUrl = NotificationUrlSanitizer.Sanitize(entry.Entity.LinkUrl);
         }
 
         try
@@ -226,6 +602,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         {
             throw new StudentImportConflictException(
                 "A student email was registered while this batch was being reviewed. No accounts were created by this approval.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "uq_attendance_session_student" or "pk_course_attendance_policies"
+            })
+        {
+            throw new ConflictException("Attendance or its course policy changed in another request. Refresh and try again.", exception);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } duplicate &&

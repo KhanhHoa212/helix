@@ -11,13 +11,25 @@ using Microsoft.Extensions.Logging;
 namespace Helix.Infrastructure.Services;
 
 /// <summary>
-/// Transactional Outbox processor. Periodically reads pending email jobs from database
-/// and delivers them via IEmailService with retries. Survives server crashes and restarts.
+/// Transactional Outbox processor. Periodically claims due email jobs with a database
+/// lease and delivers them via IEmailService with retries. The claim statement
+/// (FOR UPDATE SKIP LOCKED) makes any number of instances safe: every job is owned by
+/// exactly one processor at a time, and jobs abandoned by a crashed instance return
+/// to the queue once their lease expires.
 /// </summary>
 public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProcessor
 {
+    private const int BatchSize = 20;
+
+    // A send can legitimately take as long as SmtpOptions.TimeoutSeconds (up to 5 minutes),
+    // so the claim is heartbeated while the SMTP call is in flight, not only between jobs.
+    // On a hard crash the unfinished batch is re-queued within this window.
+    private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<OutboxEmailProcessor> _logger;
+    private readonly TimeSpan _heartbeatInterval;
+    private readonly string _claimantId = $"{Environment.MachineName}:{Environment.ProcessId}";
     private readonly Channel<bool> _signal = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
         FullMode = BoundedChannelFullMode.DropOldest,
@@ -26,9 +38,18 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
     });
 
     public OutboxEmailProcessor(IServiceScopeFactory scopeFactory, ILogger<OutboxEmailProcessor> logger)
+        : this(scopeFactory, logger, TimeSpan.FromSeconds(30))
+    {
+    }
+
+    internal OutboxEmailProcessor(
+        IServiceScopeFactory scopeFactory,
+        ILogger<OutboxEmailProcessor> logger,
+        TimeSpan heartbeatInterval)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _heartbeatInterval = heartbeatInterval;
     }
 
     public void Trigger()
@@ -42,79 +63,150 @@ public sealed class OutboxEmailProcessor : BackgroundService, IOutboxEmailProces
         var context = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
         var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
 
-        // Ưu tiên job mới (RetryCount == 0) trước job đang backoff:
-        // nếu chỉ OrderBy CreatedAt, một đợt job cũ lỗi có thể lấp đầy Take(100)
-        // khiến mail mới bị chặn sau lưng chúng (head-of-line blocking).
-        var pendingJobs = await context.OutboxEmailJobs
-            .Where(job => job.Status == OutboxEmailStatus.Pending && job.RetryCount < 3)
-            .OrderBy(job => job.RetryCount)
-            .ThenBy(job => job.CreatedAt)
-            .Take(100)
-            .ToListAsync(cancellationToken);
+        // The claim owns the jobs for this cycle; a competing instance receives different
+        // rows or an empty batch, never the same mail.
+        var claimedJobs = await context.ClaimPendingOutboxJobsAsync(
+            _claimantId, BatchSize, Lease, DateTimeOffset.UtcNow, cancellationToken);
 
-        if (pendingJobs.Count == 0)
+        if (claimedJobs.Count == 0)
             return 0;
 
-        // Backoff: do not hammer a failing SMTP server. Jobs already retried
-        // wait longer before the next attempt (UpdatedAt marks the last try).
-        var now = DateTimeOffset.UtcNow;
-        var dueJobs = pendingJobs.Where(job => IsDue(job, now)).ToList();
-        if (dueJobs.Count == 0)
-            return 0;
-
-        foreach (var job in dueJobs)
+        try
         {
-            try
+            foreach (var job in claimedJobs)
             {
-                await emailService.SendEmailAsync(job.ToEmail, job.Subject, job.Body, cancellationToken);
-                job.Status = OutboxEmailStatus.Sent;
-                job.SentAt = DateTimeOffset.UtcNow;
-                job.LastError = null;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                job.RetryCount++;
-                job.LastError = ex.Message.Length > 1000 ? ex.Message[..1000] : ex.Message;
-                if (job.RetryCount >= 3)
+                try
                 {
-                    job.Status = OutboxEmailStatus.Failed;
+                    await SendWithHeartbeatAsync(context, emailService, job, cancellationToken);
+                    job.Status = OutboxEmailStatus.Sent;
+                    job.SentAt = DateTimeOffset.UtcNow;
+                    job.LastError = null;
                 }
-                _logger.LogWarning(ex, "Failed to send outbox email job #{JobId} to {ToEmail}. Attempt {RetryCount}/3.",
-                    job.Id, job.ToEmail, job.RetryCount);
-            }
-            job.UpdatedAt = DateTimeOffset.UtcNow;
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    job.RetryCount++;
+                    job.LastError = ex.Message.Length > 1000 ? ex.Message[..1000] : ex.Message;
+                    if (job.RetryCount >= 3)
+                    {
+                        job.Status = OutboxEmailStatus.Failed;
+                    }
+                    _logger.LogWarning(ex, "Failed to send outbox email job #{JobId} to {ToEmail}. Attempt {RetryCount}/3.",
+                        job.Id, job.ToEmail, job.RetryCount);
+                }
+                job.UpdatedAt = DateTimeOffset.UtcNow;
 
-            // Polite delay between outbound SMTP emails to avoid connection floods and SMTP throttling
-            if (!cancellationToken.IsCancellationRequested)
-            {
-                await Task.Delay(50, cancellationToken);
+                // Persist after every job: a crash can only ever repeat the single email
+                // that was in flight, never an already-confirmed outcome.
+                await PersistProcessedJobsAsync(context);
+
+                // Keep the lease fresh while the batch is processed so a slow SMTP server
+                // cannot let another instance reclaim jobs that are still being worked on.
+                await HeartbeatQuietlyAsync(context);
+
+                // Polite delay between outbound SMTP emails to avoid connection floods and SMTP throttling
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    await Task.Delay(50, cancellationToken);
+                }
             }
         }
+        finally
+        {
+            // A shutdown mid-batch must not lose the outcomes confirmed so far...
+            await PersistProcessedJobsAsync(context);
+            // ...nor keep the unreached jobs locked for the whole lease: returning them
+            // to pending lets another instance (or the next start) begin immediately.
+            await ReleaseClaimsQuietlyAsync(context);
+        }
 
-        // Single batch persist instead of one roundtrip per job.
-        await context.SaveChangesAsync(cancellationToken);
-
-        return dueJobs.Count;
+        return claimedJobs.Count;
     }
 
-    internal static bool IsDue(OutboxEmailJob job, DateTimeOffset now)
+    private async Task SendWithHeartbeatAsync(
+        IApplicationDbContext context,
+        IEmailService emailService,
+        OutboxEmailJob job,
+        CancellationToken cancellationToken)
     {
-        var backoff = job.RetryCount switch
+        using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var heartbeat = KeepLeaseAliveAsync(context, heartbeatCts.Token);
+        try
         {
-            <= 0 => TimeSpan.Zero,
-            1 => TimeSpan.FromMinutes(1),
-            _ => TimeSpan.FromMinutes(5)
-        };
-        return now - job.UpdatedAt >= backoff;
+            await emailService.SendEmailAsync(job.ToEmail, job.Subject, job.Body, cancellationToken);
+        }
+        finally
+        {
+            heartbeatCts.Cancel();
+            try
+            {
+                await heartbeat;
+            }
+            catch (OperationCanceledException) when (heartbeatCts.IsCancellationRequested)
+            {
+                // Expected: the send finished or was cancelled.
+            }
+        }
+    }
+
+    private async Task KeepLeaseAliveAsync(IApplicationDbContext context, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            await Task.Delay(_heartbeatInterval, cancellationToken);
+            await HeartbeatQuietlyAsync(context, cancellationToken);
+        }
+    }
+
+    private async Task PersistProcessedJobsAsync(IApplicationDbContext context)
+    {
+        try
+        {
+            await context.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another processor instance persisted an overlapping job first. Remaining
+            // jobs stay pending and are picked up on the next cycle.
+            _logger.LogInformation("Outbox job state was concurrently updated by another processor instance.");
+        }
+    }
+
+    private async Task HeartbeatQuietlyAsync(
+        IApplicationDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await context.HeartbeatOutboxClaimsAsync(_claimantId, DateTimeOffset.UtcNow, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // A missed heartbeat only means the lease may expire; the lease expiry
+            // path re-queues the job, so failing the batch is never worth it.
+            _logger.LogDebug(ex, "Outbox claim heartbeat failed; relying on lease expiry.");
+        }
+    }
+
+    private async Task ReleaseClaimsQuietlyAsync(IApplicationDbContext context)
+    {
+        try
+        {
+            await context.ReleaseOutboxClaimsAsync(_claimantId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            // Best-effort: an unreleased claim still expires with its lease.
+            _logger.LogWarning(ex, "Failed to release outbox claims on shutdown; lease expiry will recover them.");
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Outbox email processor started.");
+        _logger.LogInformation("Outbox email processor started as claimant {ClaimantId}.", _claimantId);
 
         while (!stoppingToken.IsCancellationRequested)
         {

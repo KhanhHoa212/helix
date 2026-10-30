@@ -23,6 +23,6 @@ public class GenerateStudentImportTemplateQueryHandler : IRequestHandler<Generat
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         StudentImportAccess.RequireRepresentative(actor);
-        return await _sender.Send(new GenerateImportTemplateQuery(RequiresApproval: true), cancellationToken);
+        return await _sender.Send(new GenerateImportTemplateQuery(RequiresApproval: true, Language: request.Language), cancellationToken);
     }
 }

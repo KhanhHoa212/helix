@@ -12,13 +12,42 @@ const vite = await createServer({
   appType: "custom",
 });
 const { default: App } = await vite.ssrLoadModule("/src/app/App.tsx");
+const { i18n } = await vite.ssrLoadModule("/src/shared/i18n/config.ts");
+const auditLanguage = process.env.HELIX_UI_LANGUAGE === "vi" ? "vi" : "en";
+await i18n.changeLanguage(auditLanguage);
+const routeSource = await fs.readFile(
+  new URL("../src/app/App.tsx", import.meta.url),
+  "utf8",
+);
+// Navigate runs in a client effect and intentionally has no SSR markup. Read only
+// literal, unwrapped aliases from the real registry and audit their destination;
+// do not accept arbitrary empty routes as a successful render.
+const staticRedirects = new Map(
+  Array.from(
+    routeSource.matchAll(
+      /<Route\s+path="([^"]+)"\s+element=\{<Navigate\s+to="([^"]+)"\s+replace\s*\/>\}\s*\/>/g,
+    ),
+    (match) => [match[1], match[2]],
+  ),
+);
+
+function renderDestination(route) {
+  const visited = new Set();
+  while (staticRedirects.has(route)) {
+    if (visited.has(route)) throw new Error(`Redirect cycle at ${route}`);
+    visited.add(route);
+    route = staticRedirects.get(route);
+  }
+  return route;
+}
 const css = await fs.readFile(
   new URL("../src/index.css", import.meta.url),
   "utf8",
 );
 const vietnameseText =
   /[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/;
-const mojibakeText = /Ã|Â|á»|Ä|Æ/;
+const mojibakeText =
+  /Ã[\u0080-\u00bf]|Â[\u0080-\u00bf]|á»[\u0080-\u00bf]|â€|ï¿½|\uFFFD/;
 
 const routes = [
   "/welcome",
@@ -64,7 +93,6 @@ const routes = [
   "/mentor/classes",
   "/mentor/classes/a2-01",
   "/mentor/session",
-  "/mentor/attendance",
   "/mentor/materials",
   "/mentor/assignments",
   "/mentor/grading",
@@ -75,6 +103,7 @@ const routes = [
   "/student/learning-profile",
   "/student/sessions",
   "/student/timetable",
+  "/student/classes/1/sessions/3",
   "/student/assignments",
   "/student/assignments/as-108",
   "/student/grades",
@@ -82,6 +111,8 @@ const routes = [
   "/student/ai",
   "/student/assessments",
   "/hope-school-rep",
+  "/hope-school-rep/students",
+  "/hope-school-rep/programs",
   "/hope-school-rep/import",
   "/hope-school-rep/import/history",
   "/hope-school-rep/import/history/1",
@@ -133,14 +164,17 @@ async function render(path) {
 const failures = [];
 for (const route of routes) {
   try {
-    const markup = await render(route);
+    const destination = renderDestination(route);
+    const markup = await render(destination);
     if (!markup || markup.length < 100)
       throw new Error(`Empty SSR output for ${route}`);
-    if (vietnameseText.test(markup))
+    if (auditLanguage === "en" && vietnameseText.test(markup))
       throw new Error(`Vietnamese UI text found in ${route}`);
     if (mojibakeText.test(markup))
       throw new Error(`Mojibake found in ${route}`);
-    console.log(`OK ${route} ${markup.length}`);
+    console.log(
+      `OK ${route}${destination === route ? "" : ` -> ${destination}`} ${markup.length}`,
+    );
   } catch (error) {
     failures.push({ route, error: error.message });
   }

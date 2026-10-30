@@ -1,31 +1,38 @@
-import { useEffect, useState } from "react";
+import { formatNumber } from "@/shared/i18n/formatting";
+import { translate } from "@/shared/i18n/config";
+import { useTranslation } from "@/shared/i18n";
+import { useInspectorFocusReturn } from "@/features/coordinator/hooks/useInspectorFocusReturn";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   Archive,
+  ArrowUpRight,
   CalendarClock,
+  CheckCircle2,
+  Copy,
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Trash2,
-  BookOpen,
-  Users,
-  User,
-  Copy,
-  MessageCircle,
-  BarChart2,
-  GraduationCap,
-  Globe,
 } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import ProgramEditorDialog from "@/features/coordinator/components/ProgramEditorDialog";
 import DuplicateProgramDialog from "@/features/coordinator/components/DuplicateProgramDialog";
-import { Button, EmptyState, SearchField, Toast } from "@/components/ui";
+import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
+import ProgramInspector from "@/features/coordinator/components/ProgramInspector";
+import StatusFilterTabs from "@/components/common/StatusFilterTabs";
+import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
+import { Button, EmptyState, Modal, Toast } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import ActionMenu from "@/components/common/ActionMenu";
-import StatusFilterTabs from "@/components/common/StatusFilterTabs";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import {
@@ -35,185 +42,133 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { formatDate } from "@/shared/utils/date";
 import type {
   Program,
+  ProgramDetail,
   ProgramListParams,
   ProgramStatus,
 } from "@/features/coordinator/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import {
+  AcademicNotice,
+  type AcademicFeedback,
+} from "@/features/coordinator/utils/academicMessage";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import type { ApiError } from "@/shared/api/apiError";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import {
   coordinatorQueryKeys,
   invalidateAcademicOperations,
 } from "@/features/coordinator/queryKeys";
 import { cn } from "@/shared/utils/cn";
+import { ProgramStatusBadge } from "@/features/coordinator/components/ProgramStatusBadge";
 
-// ─── Program avatar helper ────────────────────────────────────────────────────
-const AVATAR_PALETTES = [
-  { bg: "bg-blue-50", text: "text-blue-500" },
-  { bg: "bg-purple-50", text: "text-purple-500" },
-  { bg: "bg-green-50", text: "text-green-500" },
-  { bg: "bg-orange-50", text: "text-orange-500" },
-  { bg: "bg-pink-50", text: "text-pink-500" },
-  { bg: "bg-emerald-50", text: "text-emerald-500" },
+const getProgramStatuses = () => [
+  { value: "", label: translate("academic:programs.all") },
+  { value: "Draft", label: translate("academic:status.Draft") },
+  { value: "Active", label: translate("academic:status.Active") },
+  { value: "Completed", label: translate("academic:status.Completed") },
+  { value: "Archived", label: translate("academic:status.Archived") },
 ];
 
-const AVATAR_ICONS = [
-  BookOpen,
-  MessageCircle,
-  BarChart2,
-  GraduationCap,
-  Users,
-  Globe,
-];
-
-function getProgramPalette(id: number) {
-  return AVATAR_PALETTES[id % AVATAR_PALETTES.length];
-}
-
-function getProgramIcon(id: number) {
-  return AVATAR_ICONS[id % AVATAR_ICONS.length];
-}
-
-function ProgramStatusBadge({ status }: { status: string }) {
-  let color = "bg-surface-muted text-ink-muted border-line";
-  let dot = "bg-ink-muted";
-
-  if (status === "Active") {
-    color = "bg-[#ecfdf3] text-[#027a48]";
-    dot = "bg-[#12b76a]";
-  } else if (status === "Completed") {
-    color = "bg-[#f4ebff] text-[#6941c6]";
-    dot = "bg-[#9e77ed]";
-  } else if (status === "Draft") {
-    color = "bg-[#f1f5f9] text-[#475569]";
-    dot = "bg-[#94a3b8]";
-  } else if (status === "Archived") {
-    color = "bg-[#fdf2fa] text-[#c11574]";
-    dot = "bg-[#e31b54]";
+function ProgramReadinessLabel({
+  program,
+  totalGaps,
+}: {
+  program: Program;
+  totalGaps: number;
+}) {
+  const { t } = useTranslation();
+  if (program.status === "Completed" || program.status === "Archived") {
+    return (
+      <span className="text-slate-500">{t("academic:readiness.closed")}</span>
+    );
   }
+  if (program.classesCount === 0) {
+    return (
+      <span className="text-slate-400 italic">
+        {program.status === "Draft"
+          ? t("academic:readiness.planning")
+          : t("academic:readiness.noClasses")}
+      </span>
+    );
+  }
+  if (totalGaps > 0) {
+    const text =
+      program.classesMissingMentorCount > 0 &&
+      program.classesMissingScheduleCount > 0
+        ? t("academic:readiness.setupGaps", { count: totalGaps })
+        : program.classesMissingMentorCount > 0
+          ? t("academic:readiness.mentorReview", {
+              count: program.classesMissingMentorCount,
+            })
+          : t("academic:readiness.scheduleReview", {
+              count: program.classesMissingScheduleCount,
+            });
 
+    return (
+      <Link
+        to={`${coordinatorRoutes.classes}?programId=${program.id}${program.status === "Draft" ? "" : "&setupIssue=All"}`}
+        onClick={(e) => e.stopPropagation()}
+        title={t("academic:actions.viewGaps", { text })}
+        className={cn(
+          "inline-flex items-center gap-1 font-semibold transition-colors hover:underline",
+          program.status === "Draft"
+            ? "text-slate-600 hover:text-slate-900"
+            : "text-amber-800 hover:text-amber-950",
+        )}
+      >
+        <span>
+          {program.status === "Draft"
+            ? t("academic:readiness.preparationPrefix")
+            : ""}
+        </span>
+        <span>{text}</span>
+        <ArrowUpRight size={11} className="shrink-0 opacity-70" />
+      </Link>
+    );
+  }
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-bold",
-        color,
-      )}
-    >
-      <span className={cn("h-1.5 w-1.5 rounded-full", dot)}></span>
-      {status}
+    <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+      <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
+      <span>{t("academic:readiness.none")}</span>
     </span>
   );
 }
 
-// ─── Readiness indicator ──────────────────────────────────────────────────────
-function ReadinessIndicator({
-  classesCount,
-  missingMentor,
-  missingSchedule,
-}: {
-  classesCount: number;
-  missingMentor: number;
-  missingSchedule: number;
-}) {
-  const issues = missingMentor + missingSchedule;
-
-  if (classesCount === 0) {
-    return (
-      <div className="flex items-center gap-2 text-[13px] font-medium text-ink-muted">
-        <AlertTriangle size={16} strokeWidth={1.5} className="text-ink-muted" />
-        No classes
-      </div>
-    );
-  }
-
-  if (issues > 0) {
-    return (
-      <div className="flex items-center gap-2 text-[13px] font-bold text-[var(--red-600)]">
-        <AlertTriangle size={16} strokeWidth={2} />
-        {issues} {issues === 1 ? "issue" : "issues"}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex items-center gap-2 text-[13px] font-medium text-ink-muted">
-      <AlertTriangle size={16} strokeWidth={1.5} className="text-ink-muted" />
-      No issues
-    </div>
-  );
-}
-
-// ─── Enrollment meter ─────────────────────────────────────────────────────────
-function EnrollmentColumn({
-  enrolled,
-  capacity,
-}: {
-  enrolled: number;
-  capacity: number;
-}) {
-  const pct = capacity > 0 ? Math.round((enrolled / capacity) * 100) : 0;
-
-  return (
-    <div className="flex flex-col gap-2 w-full">
-      <div className="flex items-start gap-3">
-        <User
-          size={20}
-          strokeWidth={1.5}
-          className="mt-[1px] shrink-0 text-ink-muted"
-        />
-        <div className="flex flex-col leading-none gap-1.5 min-w-0">
-          <span className="text-[15px] font-bold text-ink-dark truncate">
-            {enrolled}{" "}
-            <span className="font-normal text-ink-subtle">/ {capacity}</span>
-          </span>
-          <span className="text-[12px] font-medium text-ink-subtle">
-            Enrolled
-          </span>
-        </div>
-      </div>
-      <div className="flex items-center gap-3 pl-8">
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
-          <div
-            className="h-full bg-brand-600 rounded-full"
-            style={{ width: `${Math.min(100, pct)}%` }}
-          />
-        </div>
-        <span className="shrink-0 text-[12px] font-semibold leading-none text-ink-muted">
-          {pct}%
-        </span>
-      </div>
-    </div>
-  );
-}
-
-// ─── Form + constants ─────────────────────────────────────────────────────────
-const programStatuses = [
-  { value: "", label: "All programs" },
-  { value: "Draft", label: "Draft" },
-  { value: "Active", label: "Active" },
-  { value: "Completed", label: "Completed" },
-  { value: "Archived", label: "Archived" },
-];
-
 export default function ProgramsPage() {
+  const { t } = useTranslation();
+  const programStatuses = getProgramStatuses();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const docked = useMediaQuery("(min-width: 1280px)");
+  const routeParams = useParams<{ programId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+
   type ProgramFilters = ProgramListParams & {
     search: string;
     status: ProgramStatus | "";
+    pageNumber: number;
+    pageSize: number;
   };
+
   const filters: ProgramFilters = {
     search: searchParams.get("search") || "",
-    status: (searchParams.get("status") as ProgramStatus | null) || "",
-    pageNumber: Math.max(1, Number(searchParams.get("page")) || 1),
-    pageSize: Math.max(
-      1,
-      Number(searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE,
-    ),
+    status: programStatuses.some(
+      (item) => item.value === searchParams.get("status"),
+    )
+      ? (searchParams.get("status") as ProgramStatus | "")
+      : "",
+    pageNumber: Number.isSafeInteger(Number(searchParams.get("page")))
+      ? Math.max(1, Number(searchParams.get("page")) || 1)
+      : 1,
+    pageSize: [10, 20, 50, 100].includes(Number(searchParams.get("pageSize")))
+      ? Number(searchParams.get("pageSize"))
+      : DEFAULT_PAGE_SIZE,
   };
+
   const setFilters = (updater: (current: ProgramFilters) => ProgramFilters) => {
     const next = updater(filters);
     const params = new URLSearchParams();
@@ -223,21 +178,46 @@ export default function ProgramsPage() {
       params.set("page", String(next.pageNumber));
     if (next.pageSize && next.pageSize !== DEFAULT_PAGE_SIZE)
       params.set("pageSize", String(next.pageSize));
-    setSearchParams(params, { replace: true });
+    navigate(
+      `${coordinatorRoutes.programs}${params.size ? `?${params}` : ""}`,
+      {
+        replace: true,
+        state: location.state,
+      },
+    );
   };
+
+  const routeProgramId = routeParams.programId
+    ? Number(routeParams.programId)
+    : null;
+  const validRouteId =
+    routeParams.programId &&
+    /^\d+$/.test(routeParams.programId) &&
+    routeProgramId &&
+    Number.isSafeInteger(routeProgramId) &&
+    routeProgramId > 0
+      ? routeProgramId
+      : null;
+
+  // The URL owns selection so deep links and browser history cannot drift.
+  const isInspectorOpen = Boolean(routeParams.programId);
+
+  // Dialog & Mutation States
   const [editing, setEditing] = useState<Program | "new" | null>(null);
   const [duplicating, setDuplicating] = useState<Program | null>(null);
+  const [creatingCourseProgram, setCreatingCourseProgram] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
   const [lifecycleAction, setLifecycleAction] = useState<{
-    program: Program;
+    program: Program | ProgramDetail;
     type: "archive" | "restore" | "delete";
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
-  const openForm = (program?: Program) => {
-    setEditing(program ?? "new");
-    setFeedback(null);
-  };
+  const [lifecycleError, setLifecycleError] = useState<ApiError | null>(null);
+  const [feedback, setFeedback] = useState<AcademicFeedback | null>(null);
+  const returningToDirectory = useRef(false);
+
   const resource = useApiResource(
     (signal) => programsApi.list(filters, { signal }),
     [filters.search, filters.status, filters.pageNumber, filters.pageSize],
@@ -250,8 +230,48 @@ export default function ProgramsPage() {
       ]),
     },
   );
+
   const programs = pageItems(resource.data);
   const hasActiveFilters = Boolean(filters.search || filters.status);
+
+  const selectedProgramId = validRouteId;
+  const requestFocusReturn = useInspectorFocusReturn(
+    selectedProgramId,
+    "program",
+  );
+  const directoryUrl = `${coordinatorRoutes.programs}${location.search}`;
+  const dialogOpen =
+    editing !== null ||
+    duplicating !== null ||
+    creatingCourseProgram !== null ||
+    lifecycleAction !== null;
+
+  useEffect(() => {
+    // Router navigation may commit after query invalidation. Never normalize
+    // a stale selected route while a lifecycle action is returning to the list.
+    if (returningToDirectory.current) {
+      if (location.pathname !== coordinatorRoutes.programs) return;
+      returningToDirectory.current = false;
+    }
+    if (
+      !busy &&
+      resource.data &&
+      !resource.loading &&
+      !resource.refreshing &&
+      filters.pageNumber > pageCount(resource.data)
+    ) {
+      const next = new URLSearchParams(searchParams);
+      const page = pageCount(resource.data);
+      if (page === 1) next.delete("page");
+      else next.set("page", String(page));
+      navigate(
+        `${location.pathname}${next.size ? `?${next}` : ""}${location.hash}`,
+        { replace: true, state: location.state },
+      );
+    }
+  });
+
+  // Edit query param handling
   useEffect(() => {
     const editId = Number(searchParams.get("edit"));
     if (!editId) return;
@@ -260,20 +280,36 @@ export default function ProgramsPage() {
       .get(editId)
       .then((detail) => {
         if (!active) return;
-        setEditing({ ...detail, coursesCount: detail.courses.length });
+        setEditing({
+          ...detail,
+          coursesCount: detail.coursesCount ?? detail.courses.length,
+        });
         setFeedback(null);
       })
       .catch((error) => {
         if (active)
           setFeedback({
             tone: "danger",
-            text: normalizeApiError(error).message,
+            text: normalizeApiError(error),
           });
       });
     return () => {
       active = false;
     };
   }, [searchParams]);
+
+  const openForm = (program?: Program | ProgramDetail) => {
+    if (!program) {
+      setEditing("new");
+    } else {
+      const coursesCount =
+        program.coursesCount ??
+        ("courses" in program ? program.courses.length : 0);
+      setEditing({ ...program, coursesCount });
+    }
+    setFeedback(null);
+  };
+
   const closeForm = () => {
     setEditing(null);
     const returnTo = searchParams.get("returnTo");
@@ -288,6 +324,32 @@ export default function ProgramsPage() {
       setSearchParams(next, { replace: true });
     }
   };
+
+  const selectProgram = (id: number) => {
+    const currentState =
+      location.state && typeof location.state === "object"
+        ? location.state
+        : {};
+    navigate(`${coordinatorRoutes.program(id)}${location.search}`, {
+      replace: isInspectorOpen,
+      state: {
+        ...currentState,
+        programDirectoryOrigin: isInspectorOpen
+          ? currentState.programDirectoryOrigin
+          : directoryUrl,
+      },
+    });
+  };
+
+  const closeInspector = () => {
+    requestFocusReturn();
+    if (location.state?.programDirectoryOrigin === directoryUrl) {
+      navigate(-1);
+    } else {
+      navigate(directoryUrl, { replace: true, state: location.state });
+    }
+  };
+
   const applyLifecycleAction = async () => {
     if (!lifecycleAction || busy) return;
     setBusy(true);
@@ -301,93 +363,241 @@ export default function ProgramsPage() {
         await programsApi.deletePermanently(lifecycleAction.program.id);
       }
       const completedAction = lifecycleAction.type;
+      const targetId = lifecycleAction.program.id;
       setLifecycleAction(null);
       setFeedback({
         tone: "success",
         text:
           completedAction === "archive"
-            ? "Program archived."
+            ? { key: "programs.archived" }
             : completedAction === "restore"
-              ? "Program restored as Draft."
-              : "Unused program permanently deleted.",
+              ? { key: "programs.restored" }
+              : { key: "programs.deleted" },
       });
+      const nextStatus: ProgramStatus =
+        completedAction === "archive" ? "Archived" : "Draft";
+      if (
+        selectedProgramId === targetId &&
+        (completedAction === "delete" ||
+          (filters.status && filters.status !== nextStatus))
+      ) {
+        returningToDirectory.current = true;
+        navigate(directoryUrl, { replace: true, state: location.state });
+      }
+      if (completedAction === "delete") {
+        queryClient.removeQueries({
+          queryKey: coordinatorQueryKeys.programs.detail(targetId),
+          exact: true,
+        });
+      }
       await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setLifecycleError(normalizeApiError(error).message);
+      setLifecycleError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
   };
+
+  const inspector = selectedProgramId ? (
+    <ProgramInspector
+      programId={selectedProgramId}
+      onClose={closeInspector}
+      onEdit={openForm}
+      onDuplicate={(program) =>
+        setDuplicating({
+          ...program,
+          coursesCount: program.coursesCount ?? program.courses.length,
+        })
+      }
+      onArchive={(program) => setLifecycleAction({ program, type: "archive" })}
+      onRestore={(program) => setLifecycleAction({ program, type: "restore" })}
+      onDelete={(program) => setLifecycleAction({ program, type: "delete" })}
+      onAddCourse={(program) =>
+        setCreatingCourseProgram({ id: program.id, name: program.name })
+      }
+      className={docked ? undefined : "border-none shadow-none rounded-none"}
+    />
+  ) : (
+    <div className="rounded-xl border border-line bg-white p-5">
+      <ErrorState error={{ message: t("academic:programs.invalidId") }} />
+      <Button variant="secondary" onClick={closeInspector}>
+        {t("academic:programs.back")}
+      </Button>
+    </div>
+  );
+
+  const totalProgramsCount = resource.data?.totalCount ?? programs.length;
+
   return (
     <>
-      <div className="grid gap-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-2">
-          <div>
-            <h1 className="text-[24px] font-extrabold text-brand-950">
-              Programs
-            </h1>
-            <p className="mt-1 text-[14px] text-ink-muted">
-              Find programs, review their delivery readiness, and continue into
-              the academic structure.
+      <div className="grid gap-4">
+        {/* 1. Header Banner (Page Hero Card) */}
+        <header
+          aria-labelledby="programs-page-heading"
+          aria-busy={resource.loading || resource.refreshing}
+          className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 sm:px-6 shadow-[0_4px_20px_rgb(6,43,74,0.03)] lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1
+                id="programs-page-heading"
+                className="text-xl sm:text-[22px] font-extrabold text-brand-950 tracking-tight"
+              >
+                {t("academic:programs.title")}
+              </h1>
+              {!resource.loading && !resource.error && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200/80">
+                  {filters.search || filters.status
+                    ? t("academic:fields.matching", {
+                        count: totalProgramsCount,
+                      })
+                    : t("academic:programs.count", {
+                        count: totalProgramsCount,
+                      })}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">
+              {t("academic:programs.intro")}
             </p>
           </div>
-          <Button icon={Plus} onClick={() => openForm()}>
-            Create program
-          </Button>
-        </div>
 
-        <div className="flex flex-col gap-4 rounded-[24px] border border-black/[0.04] bg-white p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)] sm:flex-row sm:items-center sm:justify-between">
-          <StatusFilterTabs
-            items={programStatuses.map((item) => ({
-              ...item,
-              count:
-                item.value === filters.status && !resource.refreshing
-                  ? resource.data?.totalCount
-                  : undefined,
-            }))}
-            value={filters.status}
-            disabled={resource.loading}
-            onChange={(status) =>
-              setFilters((current) => ({
-                ...current,
-                status: status as ProgramStatus | "",
-                pageNumber: 1,
-              }))
-            }
-          />
-          <div className="w-full sm:max-w-[320px]">
-            <SearchField
-              value={filters.search}
-              onChange={(search) =>
-                setFilters((current) => ({
-                  ...current,
-                  search,
-                  pageNumber: 1,
-                }))
-              }
-              placeholder="Search programs…"
-            />
+          <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
+            <Button
+              icon={Plus}
+              onClick={() => openForm()}
+              className="h-10 px-4 shrink-0 shadow-sm"
+            >
+              {t("academic:programs.create")}
+            </Button>
           </div>
-        </div>
+        </header>
 
-        {resource.loading ? (
-          <SkeletonState />
-        ) : resource.error ? (
-          <ErrorState error={resource.error} onRetry={resource.reload} />
-        ) : (
-          <>
-            {!programs.length ? (
-              <div className="overflow-hidden rounded-[24px] border border-black/[0.04] bg-white shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+        {/* Master-Detail Workspace Grid */}
+        <div
+          className={cn(
+            "grid gap-6 items-start transition-all duration-200",
+            isInspectorOpen && docked
+              ? "grid-cols-[minmax(0,1fr)_480px]"
+              : "grid-cols-1",
+          )}
+        >
+          {/* Master List Card */}
+          <div className="overflow-hidden rounded-[20px] border border-slate-200/90 bg-white shadow-[0_4px_20px_rgb(6,43,74,0.03)]">
+            {/* Integrated Control Toolbar */}
+            <div
+              className={cn(
+                "border-b border-slate-100 p-3 sm:px-5",
+                isInspectorOpen && docked
+                  ? "flex flex-col gap-2.5"
+                  : "flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3",
+              )}
+            >
+              {/* Status Filter Tabs */}
+              <div className="hidden min-w-0 overflow-x-auto md:block">
+                <StatusFilterTabs
+                  items={programStatuses.map((item) => ({
+                    ...item,
+                    count:
+                      item.value === filters.status && !resource.refreshing
+                        ? resource.data?.totalCount
+                        : undefined,
+                  }))}
+                  value={filters.status}
+                  disabled={resource.loading}
+                  onChange={(status) =>
+                    setFilters((current) => ({
+                      ...current,
+                      status: status as ProgramStatus | "",
+                      pageNumber: 1,
+                    }))
+                  }
+                />
+              </div>
+
+              {/* Search & Status Dropdown */}
+              <div className="flex flex-wrap items-center gap-2.5 xl:justify-end">
+                <div
+                  className={cn(
+                    "relative min-w-[180px]",
+                    isInspectorOpen && docked
+                      ? "flex-1"
+                      : "flex-1 sm:w-64 lg:w-72 sm:flex-none",
+                  )}
+                >
+                  <Search
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={filters.search}
+                    onChange={(e) =>
+                      setFilters((current) => ({
+                        ...current,
+                        search: e.target.value,
+                        pageNumber: 1,
+                      }))
+                    }
+                    placeholder={t("academic:programs.searchPlaceholder")}
+                    aria-label={t("academic:programs.search")}
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  />
+                </div>
+
+                <CoordinatorSelectDropdown<string>
+                  ariaLabel={t("academic:programs.filterStatus")}
+                  value={filters.status}
+                  disabled={resource.loading}
+                  onChange={(val) =>
+                    setFilters((current) => ({
+                      ...current,
+                      status: val as ProgramStatus | "",
+                      pageNumber: 1,
+                    }))
+                  }
+                  options={programStatuses}
+                  size="md"
+                  buttonClassName="!h-10 text-sm"
+                  className={cn(
+                    "shrink-0 md:hidden",
+                    isInspectorOpen && docked ? "w-40" : "w-full sm:w-44",
+                  )}
+                />
+              </div>
+            </div>
+            {selectedProgramId &&
+              !resource.loading &&
+              !resource.error &&
+              !programs.some((program) => program.id === selectedProgramId) && (
+                <p
+                  className="border-b border-line px-5 py-2 text-xs text-ink-muted"
+                  role="status"
+                >
+                  {t("academic:programs.outside")}
+                </p>
+              )}
+
+            {resource.loading ? (
+              <div className="p-6">
+                <SkeletonState />
+              </div>
+            ) : resource.error ? (
+              <div className="p-6">
+                <ErrorState error={resource.error} onRetry={resource.reload} />
+              </div>
+            ) : !programs.length ? (
+              <div className="py-10">
                 <EmptyState
                   title={
                     hasActiveFilters
-                      ? "No programs match these filters"
-                      : "No programs yet"
+                      ? t("academic:programs.emptyFiltered")
+                      : t("academic:programs.empty")
                   }
                   description={
                     hasActiveFilters
-                      ? "Clear the current filters or try a different search term."
-                      : "Create the first program to begin building the academic structure."
+                      ? t("academic:programs.filteredHelp")
+                      : t("academic:programs.emptyHelp")
                   }
                   action={
                     hasActiveFilters ? (
@@ -403,245 +613,453 @@ export default function ProgramsPage() {
                           }))
                         }
                       >
-                        Clear filters
+                        {t("academic:actions.clearFilters")}
                       </Button>
                     ) : undefined
                   }
                 />
               </div>
             ) : (
-              <>
-                <div className="overflow-hidden rounded-[20px] border border-line bg-white shadow-sm">
-                  <ul className="m-0 p-0 divide-y divide-line">
-                    {programs.map((program) => {
-                      const palette = getProgramPalette(program.id);
-                      const Icon = getProgramIcon(program.id);
+              <ul className="m-0 p-0 divide-y divide-slate-100">
+                {programs.map((program) => {
+                  const isSelected =
+                    selectedProgramId !== null &&
+                    Number(program.id) === Number(selectedProgramId) &&
+                    isInspectorOpen;
 
-                      let period = "Dates not set";
-                      if (program.startDate && program.endDate)
-                        period = `${formatDate(program.startDate)} - ${formatDate(program.endDate)}`;
-                      else if (program.startDate)
-                        period = `From ${formatDate(program.startDate)}`;
-                      else if (program.endDate)
-                        period = `Until ${formatDate(program.endDate)}`;
+                  let period = t("academic:period.notSet");
+                  if (program.startDate && program.endDate)
+                    period = `${formatDate(program.startDate)} – ${formatDate(program.endDate)}`;
+                  else if (program.startDate)
+                    period = t("academic:period.from", {
+                      date: formatDate(program.startDate),
+                    });
+                  else if (program.endDate)
+                    period = t("academic:period.until", {
+                      date: formatDate(program.endDate),
+                    });
 
-                      return (
-                        <li
-                          key={program.id}
-                          className="group flex flex-col xl:flex-row xl:items-center justify-between gap-6 px-6 py-6 transition-colors hover:bg-surface-muted/30"
-                        >
-                          {/* Left: Info */}
-                          <div className="flex items-start gap-5 flex-1 min-w-0 pr-8">
-                            <div
-                              className={cn(
-                                "grid h-[64px] w-[64px] shrink-0 place-items-center rounded-[16px]",
-                                palette.bg,
-                                palette.text,
-                              )}
-                              aria-hidden="true"
-                            >
-                              <Icon size={28} strokeWidth={1.5} />
+                  const totalGaps =
+                    program.classesMissingMentorCount +
+                    program.classesMissingScheduleCount;
+
+                  const actionMenuItems = [
+                    ...(program.status !== "Archived"
+                      ? [
+                          {
+                            label: t("academic:programs.edit"),
+                            icon: Pencil,
+                            onSelect: () => openForm(program),
+                          },
+                        ]
+                      : []),
+                    {
+                      label: t("academic:programs.duplicate"),
+                      icon: Copy,
+                      onSelect: () => setDuplicating(program),
+                    },
+                    ...(program.status !== "Archived"
+                      ? [
+                          {
+                            label: t("academic:programs.archive"),
+                            icon: Archive,
+                            tone: "danger" as const,
+                            onSelect: () =>
+                              setLifecycleAction({
+                                program,
+                                type: "archive",
+                              }),
+                          },
+                        ]
+                      : [
+                          {
+                            label: t("academic:programs.restore"),
+                            icon: RotateCcw,
+                            onSelect: () =>
+                              setLifecycleAction({
+                                program,
+                                type: "restore",
+                              }),
+                          },
+                        ]),
+                    ...(program.coursesCount === 0
+                      ? [
+                          {
+                            label: t("academic:actions.delete"),
+                            icon: Trash2,
+                            tone: "danger" as const,
+                            onSelect: () =>
+                              setLifecycleAction({
+                                program,
+                                type: "delete",
+                              }),
+                          },
+                        ]
+                      : []),
+                  ];
+
+                  const progressPct =
+                    program.totalCapacity > 0
+                      ? (
+                          (program.activeEnrollmentsCount /
+                            program.totalCapacity) *
+                          100
+                        ).toFixed(1)
+                      : 0;
+
+                  return (
+                    <li
+                      key={program.id}
+                      onClick={() => selectProgram(program.id)}
+                      className={cn(
+                        "group relative cursor-pointer px-4 py-3.5 sm:px-5 transition-all",
+                        isSelected ? "bg-[#eff7fd]" : "hover:bg-slate-50/70",
+                      )}
+                    >
+                      {isSelected && (
+                        <span
+                          className="absolute inset-y-0 left-0 w-1 bg-brand-600"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {!isInspectorOpen ? (
+                        <>
+                          {/* Desktop xl+: 4 structured columns */}
+                          <div className="hidden xl:grid xl:grid-cols-[minmax(280px,1.8fr)_minmax(170px,1fr)_minmax(220px,1.3fr)_minmax(140px,0.9fr)_auto] xl:items-center xl:gap-4 w-full">
+                            {/* Col 1: Identity */}
+                            <div className="flex items-center gap-2 min-w-0 pr-2">
+                              <ProgramStatusBadge status={program.status} />
+                              <button
+                                id={`program-select-${program.id}`}
+                                type="button"
+                                data-program-id={program.id}
+                                aria-pressed={isSelected}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  selectProgram(program.id);
+                                }}
+                                className={cn(
+                                  "min-w-0 truncate border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  isSelected
+                                    ? "text-brand-900"
+                                    : "text-brand-950",
+                                )}
+                                title={program.name}
+                              >
+                                {program.name}
+                              </button>
                             </div>
-                            <div className="grid min-w-0 gap-2 mt-1">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <AcademicEntityLink
-                                  className="truncate min-w-0 text-[18px] font-extrabold text-brand-950 hover:text-brand-700 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-                                  to={coordinatorRoutes.program(program.id)}
-                                  title={program.name}
+
+                            {/* Col 2: Period */}
+                            <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                              <CalendarClock
+                                size={13}
+                                className="text-slate-400 shrink-0"
+                              />
+                              <span
+                                className={cn(
+                                  program.startDate || program.endDate
+                                    ? "text-slate-700 font-medium"
+                                    : "text-slate-400 font-normal",
+                                )}
+                              >
+                                {period}
+                              </span>
+                            </div>
+
+                            {/* Col 3: Scale & Readiness */}
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                              <div className="text-xs font-medium text-slate-600">
+                                {t("academic:programs.structure", {
+                                  courses: program.coursesCount,
+                                  classes: program.classesCount,
+                                })}
+                              </div>
+                              <div className="text-xs">
+                                <ProgramReadinessLabel
+                                  program={program}
+                                  totalGaps={totalGaps}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Col 4: Capacity */}
+                            <div className="flex flex-col gap-1 min-w-0">
+                              <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                                {formatNumber(program.activeEnrollmentsCount)}{" "}
+                                <span className="text-[11px] font-normal text-slate-400">
+                                  / {formatNumber(program.totalCapacity)}{" "}
+                                  {t("academic:fields.seats")}
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  className="h-full rounded-full bg-sky-500 transition-all"
+                                  style={{ width: `${progressPct}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Col 5: Action Menu */}
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0 flex justify-end"
+                            >
+                              <ActionMenu
+                                label={t("academic:actions.actionsFor", {
+                                  name: program.name,
+                                })}
+                                items={actionMenuItems}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Mobile/Tablet (< xl): Compact 2-block */}
+                          <div className="xl:hidden w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <ProgramStatusBadge status={program.status} />
+                                <button
+                                  type="button"
+                                  data-program-id={program.id}
+                                  aria-pressed={isSelected}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    selectProgram(program.id);
+                                  }}
+                                  className={cn(
+                                    "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                    isSelected
+                                      ? "text-brand-900"
+                                      : "text-brand-950",
+                                  )}
                                 >
                                   {program.name}
-                                </AcademicEntityLink>
-                                <div className="shrink-0">
-                                  <ProgramStatusBadge status={program.status} />
-                                </div>
+                                </button>
                               </div>
-                              {program.description ? (
-                                <p
-                                  className="line-clamp-2 text-[14px] leading-relaxed text-ink-muted"
-                                  title={program.description}
-                                >
-                                  {program.description}
-                                </p>
-                              ) : null}
+                              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                <span className="font-medium text-slate-600">
+                                  {t("academic:programs.structure", {
+                                    courses: program.coursesCount,
+                                    classes: program.classesCount,
+                                  })}
+                                </span>
+                                <span className="text-slate-300">·</span>
+                                <ProgramReadinessLabel
+                                  program={program}
+                                  totalGaps={totalGaps}
+                                />
+                              </div>
                             </div>
-                          </div>
 
-                          {/* Right: Metrics & Actions */}
-                          <div className="flex items-center gap-8 xl:gap-12 shrink-0 max-xl:pl-[84px] max-xl:w-full max-sm:flex-wrap">
-                            {/* Courses & Classes */}
-                            <div className="flex items-center gap-8 min-w-[140px]">
-                              <div className="flex items-start gap-3">
-                                <Copy
-                                  size={20}
-                                  strokeWidth={1.5}
-                                  className="mt-[2px] text-ink-muted"
-                                />
-                                <div className="flex flex-col leading-none gap-1.5">
-                                  <span className="text-[15px] font-bold text-ink-dark">
-                                    {program.coursesCount}
-                                  </span>
-                                  <span className="text-[12px] font-medium text-ink-subtle">
-                                    Courses
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="flex items-start gap-3">
-                                <Users
-                                  size={20}
-                                  strokeWidth={1.5}
-                                  className="mt-[2px] text-ink-muted"
-                                />
-                                <div className="flex flex-col leading-none gap-1.5">
-                                  <span className="text-[15px] font-bold text-ink-dark">
-                                    {program.classesCount}
-                                  </span>
-                                  <span className="text-[12px] font-medium text-ink-subtle">
-                                    Classes
+                            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                              <div className="flex flex-col sm:items-end gap-1">
+                                <div className="flex items-center gap-1.5 text-[11.5px]">
+                                  <CalendarClock
+                                    size={12}
+                                    className="text-slate-400 shrink-0"
+                                  />
+                                  <span
+                                    className={cn(
+                                      program.startDate || program.endDate
+                                        ? "text-slate-700 font-medium"
+                                        : "text-slate-400 font-normal",
+                                    )}
+                                  >
+                                    {period}
                                   </span>
                                 </div>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[11.5px] font-semibold text-slate-700 tabular-nums">
+                                    {formatNumber(
+                                      program.activeEnrollmentsCount,
+                                    )}{" "}
+                                    <span className="text-[11px] font-normal text-slate-400">
+                                      / {formatNumber(program.totalCapacity)}{" "}
+                                      {t("academic:fields.seats")}
+                                    </span>
+                                  </span>
+                                  <div className="h-1 w-14 overflow-hidden rounded-full bg-slate-100">
+                                    <div
+                                      className="h-full rounded-full bg-sky-500 transition-all"
+                                      style={{ width: `${progressPct}%` }}
+                                    />
+                                  </div>
+                                </div>
                               </div>
-                            </div>
-
-                            {/* Enrollment */}
-                            <div className="w-[140px] xl:w-[160px]">
-                              <EnrollmentColumn
-                                enrolled={program.activeEnrollmentsCount}
-                                capacity={program.totalCapacity}
-                              />
-                            </div>
-
-                            {/* Dates & Readiness */}
-                            <div className="flex flex-col gap-2.5 w-[160px] xl:w-[180px]">
-                              <div className="flex items-center gap-2 text-[13px] text-ink-muted font-medium truncate">
-                                <CalendarClock
-                                  size={16}
-                                  strokeWidth={1.5}
-                                  className="shrink-0 text-ink-muted"
-                                />
-                                <span className="truncate">{period}</span>
-                              </div>
-                              <ReadinessIndicator
-                                classesCount={program.classesCount}
-                                missingMentor={
-                                  program.classesMissingMentorCount
-                                }
-                                missingSchedule={
-                                  program.classesMissingScheduleCount
-                                }
-                              />
-                            </div>
-
-                            {/* Actions */}
-                            <div className="flex items-center justify-end gap-2 ml-auto shrink-0 min-w-[140px]">
-                              <AcademicEntityLink
-                                to={coordinatorRoutes.program(program.id)}
-                                className="hidden sm:flex items-center justify-center h-9 px-4 rounded-lg bg-white border border-line text-[13px] font-semibold text-ink-dark shadow-sm hover:bg-surface-muted hover:text-brand-700 transition-colors"
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="shrink-0"
                               >
-                                Open Program &rarr;
-                              </AcademicEntityLink>
-                              <div className="w-8 flex justify-center shrink-0">
                                 <ActionMenu
-                                  label={`Actions for ${program.name}`}
-                                  items={[
-                                    ...(program.status !== "Archived"
-                                      ? [
-                                          {
-                                            label: "Edit program",
-                                            icon: Pencil,
-                                            onSelect: () => openForm(program),
-                                          },
-                                        ]
-                                      : []),
-                                    {
-                                      label: "Duplicate program",
-                                      icon: Copy,
-                                      onSelect: () => setDuplicating(program),
-                                    },
-                                    ...(program.status !== "Archived"
-                                      ? [
-                                          {
-                                            label: "Archive program",
-                                            icon: Archive,
-                                            tone: "danger" as const,
-                                            onSelect: () =>
-                                              setLifecycleAction({
-                                                program,
-                                                type: "archive",
-                                              }),
-                                          },
-                                        ]
-                                      : [
-                                          {
-                                            label: "Restore as Draft",
-                                            icon: RotateCcw,
-                                            onSelect: () =>
-                                              setLifecycleAction({
-                                                program,
-                                                type: "restore",
-                                              }),
-                                          },
-                                        ]),
-                                    ...(program.coursesCount === 0
-                                      ? [
-                                          {
-                                            label: "Delete permanently",
-                                            icon: Trash2,
-                                            tone: "danger" as const,
-                                            onSelect: () =>
-                                              setLifecycleAction({
-                                                program,
-                                                type: "delete",
-                                              }),
-                                          },
-                                        ]
-                                      : []),
-                                  ]}
+                                  label={t("academic:actions.actionsFor", {
+                                    name: program.name,
+                                  })}
+                                  items={actionMenuItems}
                                 />
                               </div>
                             </div>
                           </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-                {pageCount(resource.data) > 1 && (
-                  <div className="mt-2">
-                    <Pagination
-                      page={filters.pageNumber}
-                      totalPages={pageCount(resource.data)}
-                      totalCount={resource.data?.totalCount}
-                      pageSize={filters.pageSize}
-                      hideOnSinglePage
-                      onChange={(pageNumber) =>
-                        setFilters((current) => ({ ...current, pageNumber }))
-                      }
-                      onPageSizeChange={(pageSize) =>
-                        setFilters((current) => ({
-                          ...current,
-                          pageSize,
-                          pageNumber: 1,
-                        }))
-                      }
-                    />
-                  </div>
-                )}
-              </>
+                        </>
+                      ) : (
+                        /* When Inspector is open: Always compact 2-block */
+                        <div className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <ProgramStatusBadge status={program.status} />
+                              <button
+                                type="button"
+                                data-program-id={program.id}
+                                aria-pressed={isSelected}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  selectProgram(program.id);
+                                }}
+                                className={cn(
+                                  "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  isSelected
+                                    ? "text-brand-900"
+                                    : "text-brand-950",
+                                )}
+                              >
+                                {program.name}
+                              </button>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                              <span className="font-medium text-slate-600">
+                                {t("academic:programs.structure", {
+                                  courses: program.coursesCount,
+                                  classes: program.classesCount,
+                                })}
+                              </span>
+                              <span className="text-slate-300">·</span>
+                              <ProgramReadinessLabel
+                                program={program}
+                                totalGaps={totalGaps}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                            <div className="flex flex-col sm:items-end gap-1">
+                              <div className="flex items-center gap-1.5 text-[11.5px]">
+                                <CalendarClock
+                                  size={12}
+                                  className="text-slate-400 shrink-0"
+                                />
+                                <span
+                                  className={cn(
+                                    program.startDate || program.endDate
+                                      ? "text-slate-700 font-medium"
+                                      : "text-slate-400 font-normal",
+                                  )}
+                                >
+                                  {period}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11.5px] font-semibold text-slate-700 tabular-nums">
+                                  {formatNumber(program.activeEnrollmentsCount)}{" "}
+                                  <span className="text-[11px] font-normal text-slate-400">
+                                    / {formatNumber(program.totalCapacity)}{" "}
+                                    {t("academic:fields.seats")}
+                                  </span>
+                                </span>
+                                <div className="h-1 w-14 overflow-hidden rounded-full bg-slate-100">
+                                  <div
+                                    className="h-full rounded-full bg-sky-500 transition-all"
+                                    style={{ width: `${progressPct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0"
+                            >
+                              <ActionMenu
+                                label={t("academic:actions.actionsFor", {
+                                  name: program.name,
+                                })}
+                                items={actionMenuItems}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </>
-        )}
+
+            {/* Pagination */}
+            {pageCount(resource.data) > 1 && (
+              <div className="border-t border-slate-100 p-3 sm:px-5">
+                <Pagination
+                  page={filters.pageNumber}
+                  totalPages={pageCount(resource.data)}
+                  totalCount={resource.data?.totalCount}
+                  pageSize={filters.pageSize}
+                  hideOnSinglePage
+                  onChange={(pageNumber) =>
+                    setFilters((current) => ({ ...current, pageNumber }))
+                  }
+                  onPageSizeChange={(pageSize) =>
+                    setFilters((current) => ({
+                      ...current,
+                      pageSize,
+                      pageNumber: 1,
+                    }))
+                  }
+                />
+              </div>
+            )}
+          </div>
+
+          {isInspectorOpen && docked && (
+            <div className="sticky top-24 self-start">{inspector}</div>
+          )}
+        </div>
       </div>
+
+      <Modal
+        open={isInspectorOpen && !docked && !dialogOpen}
+        onClose={closeInspector}
+        title={t("academic:programs.overview")}
+        presentation="sheet"
+        hideHeader
+        contentClassName="p-0"
+      >
+        {inspector}
+      </Modal>
+
+      {/* Dialogs */}
       <ProgramEditorDialog
         open={editing !== null}
         program={editing === "new" ? null : editing}
         onClose={closeForm}
-        onSaved={() =>
+        onSaved={(saved) => {
+          if (editing === "new") {
+            selectProgram(saved.id);
+          } else if (
+            editing &&
+            saved.status !== editing.status &&
+            filters.status &&
+            filters.status !== saved.status
+          ) {
+            closeInspector();
+          }
           setFeedback({
             tone: "success",
-            text: editing === "new" ? "Program created." : "Program updated.",
-          })
-        }
+            text:
+              editing === "new"
+                ? { key: "programs.created" }
+                : { key: "programs.updated" },
+          });
+        }}
       />
+
       {duplicating ? (
         <DuplicateProgramDialog
           open
@@ -649,45 +1067,62 @@ export default function ProgramsPage() {
           onClose={() => setDuplicating(null)}
           onDuplicated={(result) => {
             setDuplicating(null);
-            navigate(coordinatorRoutes.program(result.createdProgramId));
+            selectProgram(result.createdProgramId);
           }}
         />
       ) : null}
+
+      {creatingCourseProgram ? (
+        <CourseEditorDialog
+          open
+          programId={creatingCourseProgram.id}
+          programName={creatingCourseProgram.name}
+          onClose={() => setCreatingCourseProgram(null)}
+          onSaved={() =>
+            setFeedback({
+              tone: "success",
+              text: { key: "programs.courseCreated" },
+            })
+          }
+        />
+      ) : null}
+
       <ConfirmDialog
         open={Boolean(lifecycleAction)}
         title={
           lifecycleAction?.type === "archive"
-            ? "Archive program?"
+            ? t("academic:programs.archiveTitle")
             : lifecycleAction?.type === "restore"
-              ? "Restore program as Draft?"
-              : "Delete unused program permanently?"
+              ? t("academic:programs.restoreTitle")
+              : t("academic:programs.deleteTitle")
         }
         description={
           lifecycleAction?.type === "archive"
-            ? "The program will become read-only. Active courses, operational classes, and active enrollments must be resolved first. Existing records are retained."
+            ? t("academic:programs.archiveHelp")
             : lifecycleAction?.type === "restore"
-              ? "The program will return as Draft so its structure can be reviewed before activation. Child courses remain archived."
-              : "This permanently removes the program and cannot be undone. Only a program with no courses can be deleted."
+              ? t("academic:programs.restoreHelp")
+              : t("academic:programs.deleteHelp")
         }
         confirmLabel={
           lifecycleAction?.type === "archive"
-            ? "Archive program"
+            ? t("academic:programs.archive")
             : lifecycleAction?.type === "restore"
-              ? "Restore as Draft"
-              : "Delete permanently"
+              ? t("academic:programs.restore")
+              : t("academic:actions.delete")
         }
         tone={lifecycleAction?.type === "restore" ? "primary" : "danger"}
         busy={busy}
-        error={lifecycleError}
+        error={lifecycleError ? getErrorMessage(lifecycleError) : null}
         onCancel={() => {
           setLifecycleAction(null);
           setLifecycleError(null);
         }}
         onConfirm={applyLifecycleAction}
       />
+
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
+          <AcademicNotice message={feedback.text} />
         </Toast>
       ) : null}
     </>

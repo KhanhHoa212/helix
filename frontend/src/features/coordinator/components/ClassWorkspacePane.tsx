@@ -1,3 +1,10 @@
+import { AcademicNotice } from "@/features/coordinator/utils/academicMessage";
+import {
+  formatAcademicMessage,
+  type AcademicError,
+} from "@/features/coordinator/utils/academicMessage";
+import { translate } from "@/shared/i18n/config";
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -10,17 +17,21 @@ import {
   Pencil,
   Settings2,
   Trash2,
-  UserRound,
   Users,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, StatusBadge, Toast } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
+import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriodHint";
 import DuplicateClassDialog from "@/features/coordinator/components/DuplicateClassDialog";
-import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
+import {
+  AcademicEntityLink as Link,
+  WorkspaceBackLink,
+} from "@/features/coordinator/components/AcademicNavigation";
+import { getClassWorkspaceState } from "@/features/coordinator/utils/classWorkspaceState";
 import ClassOverviewTab from "@/features/coordinator/components/ClassOverviewTab";
 import ClassSetupTab from "@/features/coordinator/components/ClassSetupTab";
 import ClassSessionsTab from "@/features/coordinator/components/ClassSessionsTab";
@@ -31,17 +42,37 @@ import { coordinatorRoutes } from "@/features/coordinator/routes";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { cn } from "@/shared/utils/cn";
-import type { FeedbackMessage } from "@/shared/types/api";
+import type { AcademicFeedback as FeedbackMessage } from "@/features/coordinator/utils/academicMessage";
 import { formatDate } from "@/shared/utils/date";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
-type WorkspaceTab = "overview" | "setup" | "sessions" | "students";
+type WorkspaceTab = "overview" | "sessions" | "students" | "settings";
 
-const TABS: { key: WorkspaceTab; label: string; icon: React.ElementType }[] = [
-  { key: "overview", label: "Overview", icon: Home },
-  { key: "setup", label: "Setup", icon: Settings2 },
-  { key: "sessions", label: "Sessions", icon: CalendarClock },
-  { key: "students", label: "Students", icon: Users },
+const getTabs = (): {
+  key: WorkspaceTab;
+  label: string;
+  icon: React.ElementType;
+}[] => [
+  {
+    key: "overview",
+    label: translate("academic:classWorkspace.overview"),
+    icon: Home,
+  },
+  {
+    key: "sessions",
+    label: translate("academic:classWorkspace.sessions"),
+    icon: CalendarClock,
+  },
+  {
+    key: "students",
+    label: translate("academic:classWorkspace.students"),
+    icon: Users,
+  },
+  {
+    key: "settings",
+    label: translate("academic:classWorkspace.settings"),
+    icon: Settings2,
+  },
 ];
 
 interface ClassWorkspacePaneProps {
@@ -55,6 +86,7 @@ export default function ClassWorkspacePane({
   initialTab = "overview",
   onMutated,
 }: ClassWorkspacePaneProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -66,7 +98,7 @@ export default function ClassWorkspacePane({
     "archive" | "delete" | null
   >(null);
   const [removalBusy, setRemovalBusy] = useState(false);
-  const [removalError, setRemovalError] = useState<string | null>(null);
+  const [removalError, setRemovalError] = useState<AcademicError>(null);
 
   const resource = useApiResource(
     (signal) => classesApi.get(classId, { signal }),
@@ -77,7 +109,7 @@ export default function ClassWorkspacePane({
   if (resource.loading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <LoadingState label="Loading class…" />
+        <LoadingState label={t("academic:classWorkspace.loading")} />
       </div>
     );
   }
@@ -92,7 +124,9 @@ export default function ClassWorkspacePane({
   if (!classDetail) {
     return (
       <div className="flex h-full items-center justify-center p-8">
-        <ErrorState error={{ message: "Class not found." }} />
+        <ErrorState
+          error={{ message: t("academic:classWorkspace.notFound") }}
+        />
       </div>
     );
   }
@@ -102,17 +136,18 @@ export default function ClassWorkspacePane({
     classDetail.courseStatus === "Archived" ||
     classDetail.programStatus === "Completed" ||
     classDetail.programStatus === "Archived";
+  const workspace = getClassWorkspaceState(classDetail);
 
   const handleFeedback = (msg: FeedbackMessage) => {
     setFeedback(msg);
     onMutated?.();
   };
 
-  // URL is the single source of truth for tabs and targeted Setup actions.
+  // URL is the single source of truth for tabs and targeted Settings actions.
   const openTab = (tab: WorkspaceTab, section = "") => {
     const path =
-      tab === "setup"
-        ? coordinatorRoutes.classSetup(classId)
+      tab === "settings"
+        ? coordinatorRoutes.classSettings(classId)
         : tab === "sessions"
           ? coordinatorRoutes.classSessions(classId)
           : tab === "students"
@@ -122,7 +157,7 @@ export default function ClassWorkspacePane({
       state: location.state,
     });
   };
-  const goToSetup = (section = "") => openTab("setup", section);
+  const goToSettings = (section = "") => openTab("settings", section);
 
   const removeClass = async () => {
     if (!removalAction) return;
@@ -149,15 +184,27 @@ export default function ClassWorkspacePane({
       ]);
       onMutated?.();
       toast.success(
-        removalAction === "delete"
-          ? `Class "${classDetail.name}" was permanently deleted.`
-          : `Class "${classDetail.name}" was archived.`,
+        removalAction === "delete" ? (
+          <AcademicNotice
+            message={{
+              key: "classWorkspace.deleted",
+              values: { name: classDetail.name },
+            }}
+          />
+        ) : (
+          <AcademicNotice
+            message={{
+              key: "classWorkspace.archived",
+              values: { name: classDetail.name },
+            }}
+          />
+        ),
       );
       navigate(`${coordinatorRoutes.classes}${location.search}`, {
         state: location.state,
       });
     } catch (error) {
-      setRemovalError(normalizeApiError(error).message);
+      setRemovalError(normalizeApiError(error));
       setRemovalBusy(false);
     }
   };
@@ -165,88 +212,87 @@ export default function ClassWorkspacePane({
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* ─── Sticky header ─── */}
-      <div className="shrink-0 border-b border-line bg-white pt-4">
-        <div className="px-6">
-          <WorkspaceBackLink />
-          {/* 1. Subtle breadcrumbs */}
-          <nav
-            className="mb-3 flex items-center gap-1.5 text-[11px] font-medium text-ink-subtle"
-            aria-label="Breadcrumb"
-          >
-            <Link
-              to={coordinatorRoutes.programs}
-              className="hover:text-brand-600"
+      {/* ─── Compact Sticky header ─── */}
+      <header
+        aria-label={t("academic:classWorkspace.identity")}
+        className="shrink-0 border-b border-line bg-white pt-2.5"
+      >
+        <div className="px-4 sm:px-6">
+          {/* 1. Integrated Navigation: Stateful BackLink + Breadcrumbs */}
+          <div className="mb-2 flex min-w-0 items-center gap-2 overflow-x-auto text-[11px] font-medium text-ink-muted">
+            <WorkspaceBackLink className="shrink-0" />
+            <nav
+              className="flex min-w-0 items-center gap-1.5 overflow-x-auto text-[11px] font-medium text-ink-muted [&>a]:shrink-0 [&>a]:inline-flex [&>a]:items-center [&>svg]:shrink-0"
+              aria-label={t("academic:classWorkspace.breadcrumb")}
             >
-              Programs
-            </Link>
-            <ChevronRight size={10} className="text-ink-muted/50" />
-            <Link
-              to={coordinatorRoutes.program(classDetail.programId)}
-              className="max-w-[150px] truncate hover:text-brand-600"
-              title={classDetail.programName}
-            >
-              {classDetail.programName}
-            </Link>
-            <ChevronRight size={10} className="text-ink-muted/50" />
-            <Link
-              to={coordinatorRoutes.course(classDetail.courseId)}
-              className="max-w-[150px] truncate hover:text-brand-600"
-              title={classDetail.courseName}
-            >
-              {classDetail.courseName}
-            </Link>
-            <ChevronRight size={10} className="text-ink-muted/50" />
-            <span
-              className="max-w-[150px] truncate text-ink-muted"
-              title={classDetail.name}
-            >
-              {classDetail.name}
-            </span>
-          </nav>
+              <Link
+                to={coordinatorRoutes.programs}
+                className="hover:text-brand-600"
+              >
+                {t("academic:programs.title")}
+              </Link>
+              <ChevronRight size={10} className="text-ink-muted/50" />
+              <Link
+                to={coordinatorRoutes.program(classDetail.programId)}
+                className="max-w-[150px] truncate hover:text-brand-600"
+                title={classDetail.programName}
+              >
+                {classDetail.programName}
+              </Link>
+              <ChevronRight size={10} className="text-ink-muted/50" />
+              <Link
+                to={coordinatorRoutes.course(classDetail.courseId)}
+                className="max-w-[150px] truncate hover:text-brand-600"
+                title={classDetail.courseName}
+              >
+                {classDetail.courseName}
+              </Link>
+              <ChevronRight size={10} className="text-ink-muted/50" />
+              <span
+                className="max-w-[150px] truncate text-ink-muted"
+                title={classDetail.name}
+              >
+                {classDetail.name}
+              </span>
+            </nav>
+          </div>
 
-          {/* 2. Clear title hierarchy & 4. De-emphasized action */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-                <Users size={22} strokeWidth={2} />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-[22px] font-extrabold leading-none text-brand-950">
-                    {classDetail.name}
-                  </h1>
-                  <StatusBadge status={classDetail.status} />
-                </div>
-                <div className="mt-1.5 text-[13px] text-ink-muted">
-                  {classDetail.courseName}{" "}
-                  <span className="mx-1 text-line">|</span>{" "}
-                  {classDetail.programName}
-                </div>
-              </div>
+          {/* 2. Class Identity & Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+              <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] text-[18px] font-extrabold leading-snug text-brand-950 tracking-tight">
+                {classDetail.name}
+              </h1>
+              <StatusBadge status={classDetail.status} />
+              <AcademicPeriodHint
+                progress={classDetail.timeProgress}
+                status={classDetail.status}
+              />
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              {!archived && (
+              {!workspace.closed && (
                 <Button
                   variant="secondary"
                   icon={Pencil}
                   size="sm"
                   onClick={() => setEditingClass(true)}
+                  className="h-8 text-xs font-bold"
                 >
-                  Edit class
+                  {t("academic:classes.edit")}
                 </Button>
               )}
               <ActionMenu
                 items={[
                   {
-                    label: "Duplicate class",
+                    label: t("academic:classWorkspace.duplicate"),
                     icon: Copy,
                     onSelect: () => setDuplicatingClass(true),
                   },
                   ...(classDetail.canDeletePermanently
                     ? [
                         {
-                          label: "Delete permanently",
+                          label: t("academic:actions.delete"),
                           icon: Trash2,
                           tone: "danger" as const,
                           onSelect: () => {
@@ -260,8 +306,10 @@ export default function ClassWorkspacePane({
                           {
                             label:
                               classDetail.activeEnrollmentsCount > 0
-                                ? "Archive unavailable: active enrollments"
-                                : "Archive class",
+                                ? t(
+                                    "academic:classWorkspace.archiveUnavailable",
+                                  )
+                                : t("academic:classWorkspace.archive"),
                             icon: Archive,
                             disabled: classDetail.activeEnrollmentsCount > 0,
                             onSelect: () => {
@@ -272,7 +320,7 @@ export default function ClassWorkspacePane({
                         ]
                       : [
                           {
-                            label: "Deletion blocked by class history",
+                            label: t("academic:classWorkspace.deleteBlocked"),
                             icon: Trash2,
                             tone: "danger" as const,
                             disabled: true,
@@ -284,57 +332,73 @@ export default function ClassWorkspacePane({
             </div>
           </div>
 
-          {/* 3. Compact metadata */}
-          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-ink-dark">
-            <div className="flex items-center gap-1.5">
-              <Users size={14} className="text-ink-subtle" />
-              <span>
-                <strong className="font-bold text-brand-950">
-                  {classDetail.activeEnrollmentsCount}/{classDetail.capacity}
-                </strong>{" "}
-                enrolled
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CalendarDays size={14} className="text-ink-subtle" />
-              <span>
-                <strong className="font-bold text-brand-950">
-                  {classDetail.sessionsCount}
-                </strong>{" "}
-                sessions
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CalendarClock size={14} className="text-ink-subtle" />
-              {classDetail.startDate ? (
-                <span className="font-medium">
-                  {formatDate(classDetail.startDate, "DD MMM YYYY")}
-                  {classDetail.endDate
-                    ? ` – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
-                    : ""}
-                </span>
-              ) : (
-                <span className="italic text-ink-muted">
-                  Delivery period not set
+          {/* 3. Compact Meta Line */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+            <button
+              type="button"
+              onClick={() => openTab("students")}
+              className="inline-flex items-center gap-1.5 hover:text-brand-700 transition-colors"
+            >
+              <Users size={12} className="text-slate-400" />
+              <span className="font-semibold text-slate-700">
+                {classDetail.activeEnrollmentsCount}/{classDetail.capacity}
+              </span>{" "}
+              {t("academic:classWorkspace.enrolledLabel")}
+            </button>
+            <span className="text-slate-300">·</span>
+            <button
+              type="button"
+              onClick={() => openTab("sessions")}
+              className="inline-flex items-center gap-1.5 hover:text-brand-700 transition-colors"
+            >
+              <CalendarDays size={12} className="text-slate-400" />
+              <span className="font-semibold text-slate-700">
+                {classDetail.nonCancelledSessionsCount}
+              </span>{" "}
+              {t("academic:classWorkspace.sessionWord", {
+                count: classDetail.nonCancelledSessionsCount,
+              })}
+              {classDetail.cancelledSessionsCount > 0 && (
+                <span className="text-[11px] text-slate-400">
+                  {t("academic:classWorkspace.cancelledCount", {
+                    count: classDetail.cancelledSessionsCount,
+                  })}
                 </span>
               )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <UserRound size={14} className="text-ink-subtle" />
-              {classDetail.mentor ? (
-                <span className="font-medium">
-                  {classDetail.mentor.fullName}
-                </span>
-              ) : (
-                <span className="italic text-ink-muted">No mentor</span>
+            </button>
+            <span className="text-slate-300">·</span>
+            <button
+              type="button"
+              onClick={() =>
+                !workspace.closed ? openTab("settings", "period") : undefined
+              }
+              className={cn(
+                "inline-flex items-center gap-1.5 transition-colors",
+                !workspace.closed && "hover:text-brand-700",
               )}
-            </div>
+            >
+              <CalendarClock size={12} className="text-slate-400" />
+              <span
+                className={cn(
+                  classDetail.startDate && classDetail.endDate
+                    ? "text-slate-700 font-medium"
+                    : "text-amber-800 font-medium bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/60",
+                )}
+              >
+                {classDetail.startDate && classDetail.endDate
+                  ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
+                  : t("academic:classWorkspace.periodMissing")}
+              </span>
+            </button>
           </div>
         </div>
 
-        {/* 5. Clear tab separation */}
-        <nav className="mt-4 flex gap-2 px-6" aria-label="Class workspace">
-          {TABS.map((tab) => {
+        {/* 4. Tab navigation */}
+        <nav
+          className="mt-2 flex min-w-0 gap-1 overflow-x-auto px-4 sm:px-6"
+          aria-label={t("academic:classWorkspace.navigation")}
+        >
+          {getTabs().map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
             return (
@@ -346,8 +410,8 @@ export default function ClassWorkspacePane({
                 }}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "relative flex items-center gap-2 px-3 py-3 text-[13px] font-semibold transition-colors",
-                  "after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full",
+                  "relative flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-[13px] font-semibold transition-colors",
+                  "after:absolute after:inset-x-0 after:bottom-0 after:h-[2.5px] after:rounded-t-full",
                   isActive
                     ? "text-brand-700 after:bg-brand-600"
                     : "text-ink-muted hover:text-brand-950 hover:bg-brand-50/50 rounded-t-lg after:bg-transparent",
@@ -384,24 +448,28 @@ export default function ClassWorkspacePane({
             );
           })}
         </nav>
-      </div>
+      </header>
 
       {/* ─── Tab content area ─── */}
-      <div className="flex-1 overflow-y-auto bg-[#f5f7fa]">
+      <div
+        key={activeTab}
+        className="min-h-0 flex-1 overflow-y-auto bg-transparent"
+      >
         {activeTab === "overview" && (
           <ClassOverviewTab
             classDetail={classDetail}
-            onAssignMentor={() => goToSetup("mentor")}
-            onConfigureSchedule={() => goToSetup("schedule")}
-            onGenerateSessions={() => goToSetup("generate")}
+            onAssignMentor={() => goToSettings("mentor")}
+            onConfigureSchedule={() => goToSettings("schedule")}
+            onGenerateSessions={() => goToSettings("generate")}
             onEditClass={() => setEditingClass(true)}
-            onSwitchToSetup={() => goToSetup()}
+            onSwitchToSettings={(section) => goToSettings(section)}
             onSwitchToSessions={() => openTab("sessions")}
+            onSwitchToStudents={() => openTab("students")}
           />
         )}
-        {activeTab === "setup" && (
+        {activeTab === "settings" && (
           <ClassSetupTab
-            key={`setup-${location.pathname}-${location.hash}`}
+            key={`settings-${location.pathname}-${location.hash}`}
             classDetail={classDetail}
             onFeedback={handleFeedback}
             onSessionsGenerated={() => {
@@ -422,10 +490,11 @@ export default function ClassWorkspacePane({
         )}
         {activeTab === "sessions" && (
           <ClassSessionsTab
+            key={classDetail.id}
             classDetail={classDetail}
             onFeedback={handleFeedback}
-            onGoToSetup={() => goToSetup()}
-            onGenerateSessions={() => goToSetup("generate")}
+            onGoToSetup={() => goToSettings()}
+            onGenerateSessions={() => goToSettings("generate")}
           />
         )}
         {activeTab === "students" && (
@@ -443,7 +512,10 @@ export default function ClassWorkspacePane({
         courseName={classDetail.courseName}
         onClose={() => setEditingClass(false)}
         onSaved={() =>
-          handleFeedback({ tone: "success", text: "Class updated." })
+          handleFeedback({
+            tone: "success",
+            text: { key: "classWorkspace.updated" },
+          })
         }
       />
 
@@ -469,27 +541,33 @@ export default function ClassWorkspacePane({
         open={removalAction !== null}
         title={
           removalAction === "delete"
-            ? "Permanently delete class?"
-            : "Archive class?"
+            ? t("academic:classWorkspace.deleteTitle")
+            : t("academic:classWorkspace.archiveTitle")
         }
         description={
           removalAction === "delete"
-            ? `"${classDetail.name}" has no learning or delivery history. This action cannot be undone.`
-            : `"${classDetail.name}" will be removed from active operations while its history is preserved.`
+            ? t("academic:classWorkspace.deleteHelp", {
+                name: classDetail.name,
+              })
+            : t("academic:classWorkspace.archiveHelp", {
+                name: classDetail.name,
+              })
         }
         confirmLabel={
-          removalAction === "delete" ? "Delete permanently" : "Archive class"
+          removalAction === "delete"
+            ? t("academic:actions.delete")
+            : t("academic:classWorkspace.archive")
         }
         tone={removalAction === "delete" ? "danger" : "secondary"}
         busy={removalBusy}
-        error={removalError}
+        error={formatAcademicMessage(removalError)}
         onCancel={() => setRemovalAction(null)}
         onConfirm={() => void removeClass()}
       />
 
       {feedback && (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
+          <AcademicNotice message={feedback.text} />
         </Toast>
       )}
     </div>

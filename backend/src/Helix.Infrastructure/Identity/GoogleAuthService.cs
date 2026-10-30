@@ -41,6 +41,14 @@ public class GoogleAuthService : IGoogleAuthService
                 return null;
             }
 
+            // The email is the account key for pre-provisioned users. Never link an
+            // account from an address Google has not verified.
+            if (!payload.EmailVerified)
+            {
+                _logger.LogWarning("Google token for {Email} has an unverified email address.", payload.Email);
+                return null;
+            }
+
             return new GoogleUserInfo(
                 GoogleId: payload.Subject,
                 Email: payload.Email.ToLowerInvariant(),

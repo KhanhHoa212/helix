@@ -1,17 +1,28 @@
-import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
-import type { ClassRecord } from "@/features/coordinator/types";
+import { useEffect, useRef } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Check,
+  Calendar,
+} from "lucide-react";
 import type { Session, SessionStatus } from "@/features/sessions/types";
 import type { PagedResponse } from "@/shared/types/api";
+import { cn } from "@/shared/utils/cn";
+import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 
 export type WorkspaceViewMode = "assignments" | "session" | "materials";
 
 function formatSlotDate(dateStr?: string): string {
   if (!dateStr) return "";
-  const parts = dateStr.split("-");
-  if (parts.length === 3) {
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  }
-  return dateStr;
+  const date = new Date(`${dateStr}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? dateStr
+    : date.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      });
 }
 
 function formatSlotTime(startTime?: string, endTime?: string): string {
@@ -21,16 +32,7 @@ function formatSlotTime(startTime?: string, endTime?: string): string {
   return e ? `${s}–${e}` : s;
 }
 
-interface ClassMasterPanelProps {
-  classPage: number;
-  classTotalPages: number;
-  classCount: number;
-  onClassPageChange: (page: number) => void;
-  classes: ClassRecord[];
-  currentClass: ClassRecord | null;
-  onSelectClass: (classId: number) => void;
-  activeView: WorkspaceViewMode;
-  onSelectView: (mode: WorkspaceViewMode) => void;
+export interface ClassMasterPanelProps {
   sessionsData?: PagedResponse<Session>;
   loadingSessions: boolean;
   isSessionsError?: boolean;
@@ -41,245 +43,226 @@ interface ClassMasterPanelProps {
   onStatusFilterChange: (status: SessionStatus | "") => void;
   sessionPage: number;
   onSessionPageChange: (page: number) => void;
-  assignmentCount?: number;
-  needsGradingCount?: number;
-  materialCount?: number;
+  isSlotsOpen?: boolean;
+  onToggleSlots?: (open?: boolean) => void;
 }
 
 export function ClassMasterPanel({
-  classPage,
-  classTotalPages,
-  classCount,
-  onClassPageChange,
-  classes,
-  currentClass,
-  onSelectClass,
-  activeView,
   sessionsData,
   loadingSessions,
   isSessionsError = false,
   onRetrySessions,
   selectedSessionId,
   onSelectSession,
+  sessionStatusFilter,
+  onStatusFilterChange,
   sessionPage,
   onSessionPageChange,
+  isSlotsOpen = true,
+  onToggleSlots,
 }: ClassMasterPanelProps) {
   const sessions = sessionsData?.items || [];
   const totalPages = sessionsData?.totalPages || 1;
-  const totalSessions = sessionsData?.totalCount ?? sessions.length;
+  const panelRef = useRef<HTMLElement>(null);
+  const isMobile = useMediaQuery("(max-width: 1023px)");
+
+  useEffect(() => {
+    if (!isSlotsOpen || !isMobile) return;
+    const previousFocus = document.activeElement;
+    const panel = panelRef.current;
+    panel?.querySelector<HTMLButtonElement>("button")?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onToggleSlots?.(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (
+        previousFocus instanceof HTMLElement &&
+        previousFocus !== document.body &&
+        previousFocus.isConnected
+      )
+        previousFocus.focus();
+      else
+        document
+          .querySelector<HTMLButtonElement>(
+            'button[aria-controls="session-slots"]',
+          )
+          ?.focus();
+    };
+  }, [isSlotsOpen, isMobile, onToggleSlots]);
+
+  if (!isSlotsOpen) return null;
+
+  const renderSlot = (session: Session, slotNumber?: number) => {
+    const isSelected = selectedSessionId === session.id;
+    return (
+      <button
+        key={session.id}
+        type="button"
+        aria-current={isSelected ? "true" : undefined}
+        onClick={() => onSelectSession(session.id)}
+        className={cn(
+          "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors",
+          isSelected
+            ? "bg-brand-50 text-ink"
+            : "text-ink-muted hover:bg-slate-100",
+        )}
+        title={
+          session.title ||
+          (slotNumber
+            ? `Slot #${slotNumber}`
+            : formatSlotDate(session.sessionDate))
+        }
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white text-xs tabular-nums text-ink-muted">
+          {slotNumber ? (
+            String(slotNumber).padStart(2, "0")
+          ) : (
+            <Calendar aria-hidden="true" className="size-4" />
+          )}
+        </span>
+        <span className="grid min-w-0 flex-1 gap-1">
+          <span
+            className={cn(
+              "text-sm",
+              isSelected ? "font-semibold" : "font-medium",
+            )}
+          >
+            {formatSlotDate(session.sessionDate)}
+          </span>
+          <span className="whitespace-nowrap text-xs text-ink-muted">
+            {session.status === "Upcoming"
+              ? formatSlotTime(session.startTime, session.endTime)
+              : session.status === "Done"
+                ? "Completed"
+                : "Cancelled"}
+          </span>
+        </span>
+        <Check
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 text-brand-700",
+            !isSelected && "invisible",
+          )}
+        />
+      </button>
+    );
+  };
 
   return (
-    <div className="flex h-full border-r border-slate-200/80 bg-white shrink-0 select-none">
-      {/* ========================================================= */}
-      {/* COLUMN 1: Classes (approx. 130px - 144px width)           */}
-      {/* ========================================================= */}
-      <aside className="w-32 lg:w-36 h-full flex flex-col border-r border-slate-200/80 bg-white shrink-0 overflow-hidden">
-        {/* Header: "Classes" + "1 class" */}
-        <div className="px-3 py-3 border-b border-slate-100 flex items-baseline justify-between gap-1 shrink-0">
-          <h2 className="text-sm font-extrabold text-slate-900 tracking-tight">
-            Classes
-          </h2>
-          <span className="text-[11px] text-slate-400 font-medium">
-            {classCount} {classCount === 1 ? "class" : "classes"}
-          </span>
-        </div>
-
-        {/* Classes List */}
-        <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
-          {classes.length === 0 ? (
-            <div className="p-3 text-center text-xs text-slate-400">
-              No classes
-            </div>
-          ) : (
-            classes.map((c) => {
-              const isSelected = currentClass?.id === c.id;
-
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onSelectClass(c.id)}
-                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all text-left truncate ${
-                    isSelected
-                      ? "border border-slate-300 bg-slate-50/90 text-slate-900 shadow-2xs font-extrabold ring-1 ring-slate-200/70"
-                      : "border border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                  }`}
-                  title={`${c.name} • ${c.courseName || ""}`}
-                >
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      c.status === "InProgress"
-                        ? "bg-emerald-500 ring-2 ring-emerald-100"
-                        : c.status === "Upcoming"
-                          ? "bg-amber-500"
-                          : "bg-slate-400"
-                    }`}
-                  />
-                  <span className="truncate">{c.name}</span>
-                </button>
-              );
-            })
-          )}
-        </div>
-        {classTotalPages > 1 && (
-          <nav
-            aria-label="Class pages"
-            className="flex items-center justify-between gap-1 border-t border-slate-100 p-2 text-xs"
-          >
-            <button
-              type="button"
-              aria-label="Previous classes"
-              disabled={classPage <= 1}
-              onClick={() => onClassPageChange(classPage - 1)}
-              className="p-2 disabled:opacity-30"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span>
-              {classPage}/{classTotalPages}
-            </span>
-            <button
-              type="button"
-              aria-label="Next classes"
-              disabled={classPage >= classTotalPages}
-              onClick={() => onClassPageChange(classPage + 1)}
-              className="p-2 disabled:opacity-30"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </nav>
-        )}
-      </aside>
-
-      {/* ========================================================= */}
-      {/* COLUMN 2: Slots (Sessions - approx. 176px - 192px width)  */}
-      {/* ========================================================= */}
-      <aside className="w-44 lg:w-48 h-full flex flex-col bg-white shrink-0 overflow-hidden">
-        {/* Header: "Slots" + "10 sessions" */}
-        <div className="px-3 py-3 border-b border-slate-100 flex items-baseline justify-between gap-1 shrink-0">
-          <h2 className="text-sm font-extrabold text-slate-900 tracking-tight">
-            Slots
-          </h2>
-          <span className="text-[11px] text-slate-400 font-medium">
-            {totalSessions} {totalSessions === 1 ? "session" : "sessions"}
-          </span>
-        </div>
-
-        {/* Sessions List */}
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
-          {loadingSessions ? (
-            <div className="space-y-1.5 p-1">
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <div
-                  key={n}
-                  className="h-11 rounded-xl bg-slate-100 animate-pulse"
-                />
-              ))}
-            </div>
-          ) : isSessionsError ? (
-            <div className="p-3 text-center space-y-1.5">
-              <div className="text-[11px] font-bold text-red-600">
-                Failed to load slots
-              </div>
-              {onRetrySessions && (
-                <button
-                  type="button"
-                  onClick={onRetrySessions}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-red-700 underline"
-                >
-                  <RotateCcw className="w-3 h-3" /> Retry
-                </button>
-              )}
-            </div>
-          ) : sessions.length === 0 ? (
-            <div className="p-4 text-center text-xs text-slate-400">
-              No slots scheduled
-            </div>
-          ) : (
-            sessions.map((session, index) => {
-              const isSelected =
-                activeView === "session" && selectedSessionId === session.id;
-              const slotNumber = (sessionPage - 1) * 20 + (index + 1);
-
-              return (
-                <button
-                  key={session.id}
-                  type="button"
-                  onClick={() => onSelectSession(session.id)}
-                  className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl transition-all text-left ${
-                    isSelected
-                      ? "bg-slate-100/90 text-slate-900 border border-slate-200/80 shadow-2xs font-semibold"
-                      : "border border-transparent hover:bg-slate-50 text-slate-700"
-                  }`}
-                  title={session.title || `Slot #${slotNumber}`}
-                >
-                  {/* Badge: Vibrant Orange for active, clean soft grey for inactive */}
-                  <div
-                    className={`w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0 transition-colors ${
-                      isSelected
-                        ? "bg-orange-600 text-white shadow-2xs"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {slotNumber}
-                  </div>
-
-                  {/* Date & Time */}
-                  <div className="flex flex-col min-w-0">
-                    <span
-                      className={`text-[11px] font-bold leading-tight truncate ${
-                        isSelected ? "text-slate-900" : "text-slate-800"
-                      }`}
-                    >
-                      {formatSlotDate(session.sessionDate)}
-                    </span>
-                    <span className="text-[10px] font-medium text-slate-400 leading-tight truncate mt-0.5">
-                      {formatSlotTime(session.startTime, session.endTime)}
-                    </span>
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-
-        {/* Bottom Footer: Compact Pagination < 1 / 1 > [ All ] */}
-        <div className="mt-auto pt-2 pb-2 px-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600 shrink-0">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={sessionPage <= 1}
-              onClick={() => onSessionPageChange(sessionPage - 1)}
-              className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-              title="Previous page"
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <span className="text-[11px] font-bold text-slate-600 px-1">
-              {sessionPage} / {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={sessionPage >= totalPages}
-              onClick={() => onSessionPageChange(sessionPage + 1)}
-              className="p-1 rounded border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-              title="Next page"
-              aria-label="Next page"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
+    <aside
+      ref={panelRef}
+      id="session-slots"
+      aria-label="Lesson slots"
+      className="flex w-full shrink-0 flex-col self-start rounded-2xl bg-white lg:w-60"
+    >
+      <div className="flex shrink-0 items-center justify-between gap-3 px-5 pb-3 pt-5">
+        <h2 className="text-base font-semibold text-ink">Lesson slots</h2>
+        {onToggleSlots && (
           <button
             type="button"
-            onClick={() => onSessionPageChange(1)}
-            className="px-2 py-0.5 rounded border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 transition-colors"
+            onClick={() => onToggleSlots(false)}
+            className="inline-flex size-9 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
+            title="Collapse slots"
+            aria-label="Collapse slots"
           >
-            First
+            <ChevronLeft className="size-4" />
           </button>
-        </div>
-      </aside>
-    </div>
+        )}
+      </div>
+      <div className="px-4 pb-3">
+        <label className="sr-only" htmlFor="slot-status-filter">
+          Slot status
+        </label>
+        <select
+          id="slot-status-filter"
+          value={sessionStatusFilter}
+          onChange={(event) =>
+            onStatusFilterChange(event.target.value as SessionStatus | "")
+          }
+          className="min-h-11 w-full cursor-pointer rounded-xl border border-line-dark bg-white px-3 text-base text-ink-muted md:min-h-10 md:text-sm"
+        >
+          <option value="">All slots</option>
+          <option value="Upcoming">Upcoming</option>
+          <option value="Done">Completed</option>
+        </select>
+      </div>
+      <div className="space-y-1 px-2 pb-4">
+        {loadingSessions ? (
+          <div
+            role="status"
+            aria-label="Loading slots"
+            className="space-y-2 px-2"
+          >
+            {[1, 2, 3, 4, 5, 6].map((number) => (
+              <div
+                key={number}
+                className="h-16 animate-pulse rounded-xl bg-slate-100"
+              />
+            ))}
+          </div>
+        ) : isSessionsError ? (
+          <div role="alert" className="space-y-3 p-4 text-center text-sm">
+            <p className="text-ink-muted">Unable to load slots.</p>
+            {onRetrySessions && (
+              <button
+                type="button"
+                onClick={onRetrySessions}
+                className="inline-flex min-h-10 items-center gap-2 text-brand-700 hover:underline"
+              >
+                <RotateCcw className="size-4" />
+                Retry
+              </button>
+            )}
+          </div>
+        ) : sessions.length === 0 ? (
+          <p className="p-4 text-center text-sm text-ink-muted">
+            No session slots found.
+          </p>
+        ) : (
+          sessions.map((session, index) =>
+            renderSlot(
+              session,
+              session.classSessionNumber ??
+                (sessionStatusFilter
+                  ? undefined
+                  : (sessionPage - 1) * 10 + index + 1),
+            ),
+          )
+        )}
+      </div>
+      {totalPages > 1 && (
+        <nav
+          aria-label="Slot pages"
+          className="flex shrink-0 items-center justify-between gap-2 border-t border-line px-4 py-3 text-xs text-ink-muted"
+        >
+          <button
+            type="button"
+            disabled={sessionPage <= 1 || loadingSessions}
+            onClick={() => onSessionPageChange(sessionPage - 1)}
+            className="inline-flex size-10 items-center justify-center rounded-xl border border-line bg-white hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Previous page"
+          >
+            <ChevronLeft className="size-4" />
+          </button>
+          <span>
+            Page {sessionPage} of {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={sessionPage >= totalPages || loadingSessions}
+            onClick={() => onSessionPageChange(sessionPage + 1)}
+            className="inline-flex size-10 items-center justify-center rounded-xl border border-line bg-white hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Next page"
+          >
+            <ChevronRight className="size-4" />
+          </button>
+        </nav>
+      )}
+    </aside>
   );
 }

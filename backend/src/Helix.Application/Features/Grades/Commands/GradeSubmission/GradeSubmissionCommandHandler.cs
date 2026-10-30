@@ -56,11 +56,6 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
         }
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-        if (now < submission.Assignment.Deadline)
-        {
-            throw new ConflictException("Grading opens when the assignment deadline is reached.");
-        }
-
         var newerAttemptExists = await _context.Submissions.AsNoTracking().AnyAsync(
             item => item.AssignmentId == submission.AssignmentId
                 && item.StudentId == submission.StudentId

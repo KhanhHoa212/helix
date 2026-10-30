@@ -51,7 +51,9 @@ do not fall through to the unavailable or not-found views.
 | `/mentor/classes` | Assigned classes |
 | `/mentor/classes/:classId` | Class details |
 | `/mentor/session/:sessionId?` | Session teaching details and materials |
-| `/mentor/attendance/:sessionId?` | Attendance management |
+| `/mentor/classes/:classId/sessions/:sessionId?view=session&tab=students` | Attendance in the class workspace |
+| `/mentor/attendance` | Legacy redirect to assigned classes (no separate page) |
+| `/mentor/attendance/:sessionId` | Legacy redirect to the session's class attendance tab |
 | `/mentor/materials` | Mentor-owned material library |
 | `/mentor/assignments` | Assignment lifecycle and attachments |
 | `/mentor/grading` | Submission grading and return workflow |
@@ -65,8 +67,9 @@ do not fall through to the unavailable or not-found views.
 | `/student` | Student | Learning overview |
 | `/student/courses` | Student | Enrolled courses |
 | `/student/learning-profile` | Student | Learning profile and lookup options |
-| `/student/sessions` | Student | Upcoming and completed sessions |
+| `/student/sessions` | Student | Legacy redirect to the weekly timetable |
 | `/student/timetable` | Student | Real sessions grouped by week |
+| `/student/classes/:classId/sessions/:sessionId` | Student | Published tests and assignments in the selected session; opens the existing submission workflows |
 | `/student/assignments` | Student | Assignment list |
 | `/student/assignments/:assignmentId` | Student | Submission workflow |
 | `/student/grades/:assignmentId` | Student | Returned grade and feedback |

@@ -1,37 +1,48 @@
-﻿import { useEffect, useState } from "react";
+import { academicLevel } from "@/features/coordinator/utils/academicMessage";
+import { formatPercent, formatNumber } from "@/shared/i18n/formatting";
+import { translate } from "@/shared/i18n/config";
+import { useTranslation } from "@/shared/i18n";
+import { useInspectorFocusReturn } from "@/features/coordinator/hooks/useInspectorFocusReturn";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   Archive,
-  BookOpen,
-  CalendarClock,
-  CircleDashed,
+  ArrowUpRight,
+  CheckCircle2,
   Copy,
+  Folder,
+  Trash2,
   Pencil,
   Plus,
   RotateCcw,
-  Trash2,
+  Search,
 } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import CourseInspector from "@/features/coordinator/components/CourseInspector";
+import { courseReadiness } from "@/features/coordinator/components/courseReadiness";
 import CourseEditorDialog from "@/features/coordinator/components/CourseEditorDialog";
 import DuplicateCourseDialog from "@/features/coordinator/components/DuplicateCourseDialog";
+import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
 import {
-  Button,
-  EmptyState,
-  SearchField,
-  StatusBadge,
-  Toast,
-} from "@/components/ui";
+  CoordinatorSelectDropdown,
+  type DropdownOption,
+} from "@/features/coordinator/components/CoordinatorSelectDropdown";
+import { Button, EmptyState, Modal, StatusBadge, Toast } from "@/components/ui";
 import StatusFilterTabs from "@/components/common/StatusFilterTabs";
 import { cn } from "@/shared/utils/cn";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import ActionMenu from "@/components/common/ActionMenu";
 import Pagination from "@/components/common/Pagination";
-import { ErrorState } from "@/components/common/AsyncStates";
-import { SkeletonState } from "@/components/common/AsyncStates";
+import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
-import { programsApi } from "@/features/coordinator/api/programsApi";
+import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
+import { WorkspaceBackLink } from "@/features/coordinator/components/AcademicNavigation";
 import {
   pageCount,
   pageItems,
@@ -39,108 +50,103 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import type {
   Course,
   CourseLevel,
   CourseListParams,
   CourseStatus,
 } from "@/features/coordinator/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import {
+  AcademicNotice,
+  type AcademicFeedback,
+} from "@/features/coordinator/utils/academicMessage";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import type { ApiError } from "@/shared/api/apiError";
 import { coordinatorRoutes } from "@/features/coordinator/routes";
 import {
   coordinatorQueryKeys,
   invalidateAcademicOperations,
 } from "@/features/coordinator/queryKeys";
-import { formatDate, formatTimeOnly } from "@/shared/utils/date";
-
-// Course avatar
-const AVATAR_PALETTES = [
-  { bg: "bg-brand-100", text: "text-brand-700" },
-  { bg: "bg-[var(--orange-100)]", text: "text-[var(--orange-700)]" },
-  { bg: "bg-[var(--green-100)]", text: "text-[var(--green-700)]" },
-  { bg: "bg-[var(--yellow-100)]", text: "text-[var(--yellow-800)]" },
-  { bg: "bg-[#f0eaff]", text: "text-[#5b21b6]" },
-  { bg: "bg-[#fce7f3]", text: "text-[#9d174d]" },
-];
-function getCourseInitials(name: string): string {
-  const words = name.trim().split(/\s+/);
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
-}
-function getCoursePalette(id: number) {
-  return AVATAR_PALETTES[id % AVATAR_PALETTES.length];
-}
 
 type CourseFormSource = Pick<
   Course,
   "id" | "programId" | "name" | "level" | "goal" | "description"
 >;
+
 type CourseLifecycleAction = {
   course: Course;
   type: "archive" | "restore" | "delete";
 };
-const courseStatuses = [
-  { value: "", label: "All courses" },
-  { value: "Active", label: "Active" },
-  { value: "Archived", label: "Archived" },
+
+const getCourseStatuses = () => [
+  { value: "", label: translate("academic:courses.all") },
+  { value: "Active", label: translate("academic:status.Active") },
+  { value: "Archived", label: translate("academic:status.Archived") },
 ];
 
-function InlineEnrollmentBar({
-  enrolled,
-  capacity,
-}: {
-  enrolled: number;
-  capacity: number;
-}) {
-  const pct = capacity > 0 ? Math.round((enrolled / capacity) * 100) : 0;
-  const isFull = pct >= 90;
-  return (
-    <div className="flex items-center gap-2">
-      <span
-        className={cn(
-          "text-[13px] font-bold tabular-nums",
-          isFull ? "text-[var(--orange-700)]" : "text-brand-950",
-        )}
-      >
-        {enrolled}
-        <span className="font-normal text-ink-subtle">/{capacity}</span>
-      </span>
-      {capacity > 0 && (
-        <div className="h-1.5 w-14 overflow-hidden rounded-full bg-line">
-          <span
-            className={cn(
-              "block h-full rounded-full",
-              isFull ? "bg-[var(--orange-600)]" : "bg-brand-500",
-            )}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      )}
-    </div>
-  );
+const getCourseLevelOptions = (): DropdownOption<CourseLevel | "">[] => [
+  { value: "", label: translate("academic:courses.allLevels") },
+  { value: "Beginner", label: translate("academic:level.Beginner") },
+  { value: "Elementary", label: translate("academic:level.Elementary") },
+  { value: "Intermediate", label: translate("academic:level.Intermediate") },
+];
+
+function positiveId(raw: string | null | undefined) {
+  return raw &&
+    /^\d+$/.test(raw) &&
+    Number.isSafeInteger(Number(raw)) &&
+    Number(raw) > 0
+    ? Number(raw)
+    : null;
 }
 
 export default function CoursesPage() {
+  const { t } = useTranslation();
+  const courseStatuses = getCourseStatuses();
+  const courseLevelOptions = getCourseLevelOptions();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const docked = useMediaQuery("(min-width: 1280px)");
+  const routeParams = useParams<{ courseId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialProgramId = searchParams.get("programId") || "";
+  const rawProgramId = searchParams.get("programId");
+  const invalidProgramScope =
+    rawProgramId !== null && positiveId(rawProgramId) === null;
+
   type CourseFilters = CourseListParams & {
     search: string;
     level: CourseLevel | "";
     status: CourseStatus | "";
+    pageNumber: number;
+    pageSize: number;
   };
+
   const filters: CourseFilters = {
     search: searchParams.get("search") || "",
-    level: (searchParams.get("level") as CourseLevel | null) || "",
-    status: (searchParams.get("status") as CourseStatus | null) || "",
-    programId: initialProgramId ? Number(initialProgramId) : undefined,
-    pageNumber: Math.max(1, Number(searchParams.get("page")) || 1),
-    pageSize: Math.max(
-      1,
-      Number(searchParams.get("pageSize")) || DEFAULT_PAGE_SIZE,
-    ),
+    level: ["Beginner", "Elementary", "Intermediate"].includes(
+      searchParams.get("level") ?? "",
+    )
+      ? (searchParams.get("level") as CourseLevel)
+      : "",
+    status: ["Active", "Archived"].includes(searchParams.get("status") ?? "")
+      ? (searchParams.get("status") as CourseStatus)
+      : "",
+    programId: positiveId(rawProgramId) ?? undefined,
+    pageNumber: positiveId(searchParams.get("page")) ?? 1,
+    pageSize: [10, 20, 50, 100].includes(Number(searchParams.get("pageSize")))
+      ? Number(searchParams.get("pageSize"))
+      : DEFAULT_PAGE_SIZE,
   };
+  const initialProgramId = filters.programId;
+  const workspaceParams = new URLSearchParams(searchParams);
+  ["courseId", "create", "edit", "returnTo"].forEach((key) =>
+    workspaceParams.delete(key),
+  );
+  const workspaceSearch = workspaceParams.size ? `?${workspaceParams}` : "";
+  const directoryUrl = coordinatorRoutes.courses + workspaceSearch;
+
   const setFilters = (updater: (current: CourseFilters) => CourseFilters) => {
     const next = updater(filters);
     const params = new URLSearchParams();
@@ -152,21 +158,30 @@ export default function CoursesPage() {
       params.set("page", String(next.pageNumber));
     if (next.pageSize && next.pageSize !== DEFAULT_PAGE_SIZE)
       params.set("pageSize", String(next.pageSize));
-    setSearchParams(params, { replace: true });
+    navigate(`${coordinatorRoutes.courses}${params.size ? `?${params}` : ""}`, {
+      replace: true,
+      state: location.state,
+    });
   };
+
+  // Dialog & lifecycle states
   const [editing, setEditing] = useState<CourseFormSource | "new" | null>(
     searchParams.get("create") === "1" ? "new" : null,
   );
   const [lifecycleAction, setLifecycleAction] =
     useState<CourseLifecycleAction | null>(null);
   const [duplicating, setDuplicating] = useState<Course | null>(null);
+  const [creatingClassCourse, setCreatingClassCourse] = useState<{
+    id: number;
+    name: string;
+    programId: number;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
-  const openForm = (course?: CourseFormSource) => {
-    setEditing(course ?? "new");
-    setFeedback(null);
-  };
+  const [lifecycleError, setLifecycleError] = useState<ApiError | null>(null);
+  const [feedback, setFeedback] = useState<AcademicFeedback | null>(null);
+  const returningToDirectory = useRef(false);
+  const pendingDeletedCourse = useRef<number | null>(null);
+
   const resource = useApiResource(
     (signal) => coursesApi.list(filters, { signal }),
     [
@@ -178,6 +193,7 @@ export default function CoursesPage() {
       filters.pageSize,
     ],
     {
+      enabled: !invalidProgramScope,
       queryKey: coordinatorQueryKeys.courses.list([
         filters.search,
         filters.level,
@@ -188,13 +204,86 @@ export default function CoursesPage() {
       ]),
     },
   );
-  const programResource = useApiResource(
-    (signal) => programsApi.list({ pageNumber: 1, pageSize: 100 }, { signal }),
-    [],
-    { queryKey: coordinatorQueryKeys.programs.list(["course-form-options"]) },
+
+  const programResource = useProgramOptions();
+  const courses = pageItems(resource.data);
+  const rawSelection = routeParams.courseId ?? searchParams.get("courseId");
+  const selectedCourseId = positiveId(rawSelection);
+  const requestFocusReturn = useInspectorFocusReturn(
+    selectedCourseId,
+    "course",
   );
   useEffect(() => {
-    const editId = Number(searchParams.get("edit"));
+    // Remove the deleted cache only once its inspector has unmounted.
+    const deletedCourseId = pendingDeletedCourse.current;
+    if (deletedCourseId !== null && selectedCourseId !== deletedCourseId) {
+      queryClient.removeQueries({
+        queryKey: coordinatorQueryKeys.courses.detail(deletedCourseId),
+        exact: true,
+      });
+      pendingDeletedCourse.current = null;
+      void invalidateAcademicOperations(queryClient);
+    }
+  });
+  const isInspectorOpen = rawSelection !== null && rawSelection !== undefined;
+  const dialogOpen =
+    editing !== null ||
+    duplicating !== null ||
+    creatingClassCourse !== null ||
+    lifecycleAction !== null;
+
+  const selectCourse = (id: number) => {
+    const currentState =
+      location.state && typeof location.state === "object"
+        ? location.state
+        : {};
+    navigate(`${coordinatorRoutes.course(id)}${workspaceSearch}`, {
+      replace: isInspectorOpen,
+      state: {
+        ...currentState,
+        courseDirectoryOrigin: isInspectorOpen
+          ? currentState.courseDirectoryOrigin
+          : directoryUrl,
+      },
+    });
+  };
+
+  const closeInspector = () => {
+    requestFocusReturn();
+    if (location.state?.courseDirectoryOrigin === directoryUrl) navigate(-1);
+    else navigate(directoryUrl, { replace: true, state: location.state });
+  };
+
+  useEffect(() => {
+    if (returningToDirectory.current) {
+      if (location.pathname !== coordinatorRoutes.courses) return;
+      returningToDirectory.current = false;
+    }
+    if (
+      !busy &&
+      resource.data &&
+      !resource.loading &&
+      !resource.refreshing &&
+      filters.pageNumber > pageCount(resource.data)
+    ) {
+      const params = new URLSearchParams(searchParams);
+      const page = pageCount(resource.data);
+      if (page === 1) params.delete("page");
+      else params.set("page", String(page));
+      navigate(
+        `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`,
+        { replace: true, state: location.state },
+      );
+    }
+  });
+
+  const openForm = (course?: CourseFormSource) => {
+    setEditing(course ?? "new");
+    setFeedback(null);
+  };
+
+  useEffect(() => {
+    const editId = positiveId(searchParams.get("edit"));
     if (!editId) return;
     let active = true;
     void coursesApi
@@ -208,13 +297,14 @@ export default function CoursesPage() {
         if (active)
           setFeedback({
             tone: "danger",
-            text: normalizeApiError(error).message,
+            text: normalizeApiError(error),
           });
       });
     return () => {
       active = false;
     };
   }, [searchParams]);
+
   const closeForm = () => {
     setEditing(null);
     const returnTo = searchParams.get("returnTo");
@@ -230,6 +320,7 @@ export default function CoursesPage() {
       setSearchParams(next, { replace: true });
     }
   };
+
   const applyLifecycleAction = async () => {
     if (!lifecycleAction || busy) return;
     setBusy(true);
@@ -243,130 +334,321 @@ export default function CoursesPage() {
         await coursesApi.deletePermanently(lifecycleAction.course.id);
       }
       const completedAction = lifecycleAction.type;
+      const targetId = lifecycleAction.course.id;
       setLifecycleAction(null);
       setFeedback({
         tone: "success",
         text:
           completedAction === "archive"
-            ? "Course archived."
+            ? { key: "courses.archived" }
             : completedAction === "restore"
-              ? "Course restored."
-              : "Unused course permanently deleted.",
+              ? { key: "courses.restored" }
+              : { key: "courses.deleted" },
       });
+      const nextStatus: CourseStatus =
+        completedAction === "archive" ? "Archived" : "Active";
+      if (
+        selectedCourseId === targetId &&
+        (completedAction === "delete" ||
+          (filters.status && filters.status !== nextStatus))
+      ) {
+        returningToDirectory.current = true;
+        navigate(directoryUrl, { replace: true, state: location.state });
+      }
+      if (completedAction === "delete") {
+        pendingDeletedCourse.current = targetId;
+        return;
+      }
       await invalidateAcademicOperations(queryClient);
     } catch (error) {
-      setLifecycleError(normalizeApiError(error).message);
+      setLifecycleError(normalizeApiError(error));
     } finally {
       setBusy(false);
     }
   };
-  const courses = pageItems(resource.data);
+
   const hasActiveFilters = Boolean(
     filters.search || filters.status || filters.level || filters.programId,
   );
 
+  const inspector = selectedCourseId ? (
+    <CourseInspector
+      courseId={selectedCourseId}
+      onClose={closeInspector}
+      onEdit={openForm}
+      onDuplicate={(course) => setDuplicating(course)}
+      onArchive={(course) => setLifecycleAction({ course, type: "archive" })}
+      onRestore={(course) => setLifecycleAction({ course, type: "restore" })}
+      onDelete={(course) => setLifecycleAction({ course, type: "delete" })}
+      onCreateClass={(course) =>
+        setCreatingClassCourse({
+          id: course.id,
+          name: course.name,
+          programId: course.programId,
+        })
+      }
+      className={docked ? undefined : "border-none shadow-none rounded-none"}
+    />
+  ) : (
+    <div className="rounded-xl border border-line bg-white p-5">
+      <ErrorState error={{ message: t("academic:courses.invalidId") }} />
+      <Button variant="secondary" onClick={closeInspector}>
+        {t("academic:courses.back")}
+      </Button>
+    </div>
+  );
+
+  const totalCoursesCount = resource.data?.totalCount ?? courses.length;
+
   return (
     <>
-      <div className="grid gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-1">
-          <div>
-            <h1 className="text-[22px] font-extrabold text-brand-950">
-              Courses
-            </h1>
-            <p className="mt-0.5 text-[13px] text-ink-muted">
-              Find courses across programs and monitor their delivery setup.
+      <div className="grid gap-4">
+        <WorkspaceBackLink />
+        {/* 1. Header Banner (Page Hero Card) */}
+        <header
+          aria-labelledby="courses-page-heading"
+          aria-busy={resource.loading || resource.refreshing}
+          className="flex min-w-0 flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 sm:px-6 shadow-[0_4px_20px_rgb(6,43,74,0.03)] lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1
+                id="courses-page-heading"
+                className="text-xl sm:text-[22px] font-extrabold text-brand-950 tracking-tight"
+              >
+                {t("academic:courses.title")}
+              </h1>
+              {!resource.loading && !resource.error && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 border border-slate-200/80">
+                  {hasActiveFilters
+                    ? t("academic:fields.matching", {
+                        count: totalCoursesCount,
+                      })
+                    : t("academic:courses.count", { count: totalCoursesCount })}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-ink-muted">
+              {t("academic:courses.intro")}
             </p>
           </div>
-          <Button icon={Plus} onClick={() => openForm()}>
-            Create course
-          </Button>
-        </div>
 
-        <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white px-4 py-3.5 shadow-sm xl:flex-row xl:items-center xl:justify-between">
-          <StatusFilterTabs
-            items={courseStatuses.map((item) => ({
-              ...item,
-              count:
-                item.value === filters.status && !resource.refreshing
-                  ? resource.data?.totalCount
-                  : undefined,
-            }))}
-            value={filters.status}
-            disabled={resource.loading}
-            onChange={(status) =>
-              setFilters((current) => ({
-                ...current,
-                status: status as CourseStatus | "",
-                pageNumber: 1,
-              }))
-            }
-          />
-          <div className="flex min-w-0 w-full items-center gap-2 xl:max-w-[640px]">
-            <select
-              className="h-9 rounded-xl border border-line bg-canvas px-3 text-[13px] font-semibold text-ink shadow-sm transition-colors focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-              aria-label="Filter by program"
-              value={filters.programId || ""}
-              onChange={(e) => {
-                const v = e.target.value;
-                setFilters((c) => ({
-                  ...c,
-                  programId: v ? Number(v) : undefined,
-                  pageNumber: 1,
-                }));
-              }}
+          <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
+            <Button
+              icon={Plus}
+              onClick={() => openForm()}
+              className="h-10 px-4 shrink-0 shadow-sm"
             >
-              <option value="">All programs</option>
-              {pageItems(programResource.data).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <select
-              className="h-9 rounded-xl border border-line bg-canvas px-3 text-[13px] font-semibold text-ink shadow-sm transition-colors focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-              aria-label="Filter by level"
-              value={filters.level}
-              onChange={(e) =>
-                setFilters((c) => ({
-                  ...c,
-                  level: e.target.value as CourseLevel | "",
-                  pageNumber: 1,
-                }))
-              }
-            >
-              <option value="">All levels</option>
-              {["Beginner", "Elementary", "Intermediate"].map((l) => (
-                <option key={l}>{l}</option>
-              ))}
-            </select>
-            <SearchField
-              value={filters.search}
-              onChange={(search) =>
-                setFilters((c) => ({ ...c, search, pageNumber: 1 }))
-              }
-              placeholder="Search courses..."
-            />
+              {t("academic:courses.create")}
+            </Button>
           </div>
-        </div>
+        </header>
 
-        {resource.loading ? (
-          <SkeletonState />
-        ) : resource.error ? (
-          <ErrorState error={resource.error} onRetry={resource.reload} />
-        ) : (
-          <>
-            {!courses.length ? (
-              <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+        {/* Master-Detail Workspace Grid */}
+        <div
+          className={cn(
+            "grid gap-6 items-start transition-all duration-200",
+            isInspectorOpen && docked
+              ? "grid-cols-[minmax(0,1fr)_480px]"
+              : "grid-cols-1",
+          )}
+        >
+          {/* Master List Card */}
+          <div className="overflow-hidden rounded-[20px] border border-slate-200/90 bg-white shadow-[0_4px_20px_rgb(6,43,74,0.03)]">
+            {/* Integrated Control Toolbar */}
+            <div
+              className={cn(
+                "border-b border-slate-100 p-3 sm:px-5",
+                isInspectorOpen && docked
+                  ? "flex flex-col gap-2.5"
+                  : "flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3",
+              )}
+            >
+              {/* Status Filter Tabs */}
+              <div className="min-w-0 overflow-x-auto">
+                <StatusFilterTabs
+                  items={courseStatuses.map((item) => ({
+                    ...item,
+                    count:
+                      item.value === filters.status && !resource.refreshing
+                        ? resource.data?.totalCount
+                        : undefined,
+                  }))}
+                  value={filters.status}
+                  disabled={resource.loading}
+                  onChange={(status) =>
+                    setFilters((current) => ({
+                      ...current,
+                      status: status as CourseStatus | "",
+                      pageNumber: 1,
+                    }))
+                  }
+                />
+              </div>
+
+              {/* Search & Specific Filters: Program + Level */}
+              <div className="flex flex-wrap items-center gap-2.5 xl:justify-end">
+                <div
+                  className={cn(
+                    "relative min-w-[180px]",
+                    isInspectorOpen && docked
+                      ? "flex-1 min-w-[200px]"
+                      : "flex-1 sm:w-60 lg:w-64 sm:flex-none",
+                  )}
+                >
+                  <Search
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={filters.search}
+                    onChange={(e) =>
+                      setFilters((c) => ({
+                        ...c,
+                        search: e.target.value,
+                        pageNumber: 1,
+                      }))
+                    }
+                    placeholder={t("academic:courses.searchPlaceholder")}
+                    aria-label={t("academic:courses.search")}
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 shadow-2xs placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  />
+                </div>
+
+                <CoordinatorSelectDropdown<string>
+                  ariaLabel={t("academic:courses.filterProgram")}
+                  disabled={
+                    programResource.loading || Boolean(programResource.error)
+                  }
+                  value={filters.programId ? String(filters.programId) : ""}
+                  onChange={(val) => {
+                    setFilters((c) => ({
+                      ...c,
+                      programId: val ? Number(val) : undefined,
+                      pageNumber: 1,
+                    }));
+                  }}
+                  options={[
+                    {
+                      value: "",
+                      label: programResource.loading
+                        ? t("academic:fields.loadingPrograms")
+                        : programResource.error
+                          ? t("academic:fields.programsUnavailable")
+                          : t("academic:programs.all"),
+                    },
+                    ...(filters.programId &&
+                    !(programResource.data ?? []).some(
+                      (p) => p.id === filters.programId,
+                    )
+                      ? [
+                          {
+                            value: String(filters.programId),
+                            label: t("academic:fields.programNumber", {
+                              id: filters.programId,
+                            }),
+                          },
+                        ]
+                      : []),
+                    ...(programResource.data ?? []).map((p) => ({
+                      value: String(p.id),
+                      label: p.name,
+                    })),
+                  ]}
+                  size="md"
+                  buttonClassName="!h-10 text-sm"
+                  className={cn(
+                    "shrink-0 min-w-0",
+                    isInspectorOpen && docked ? "w-48" : "w-full sm:w-48",
+                  )}
+                />
+
+                <CoordinatorSelectDropdown<CourseLevel | "">
+                  ariaLabel={t("academic:courses.filterLevel")}
+                  value={filters.level}
+                  onChange={(val) =>
+                    setFilters((c) => ({
+                      ...c,
+                      level: val,
+                      pageNumber: 1,
+                    }))
+                  }
+                  options={courseLevelOptions}
+                  size="md"
+                  buttonClassName="!h-10 text-sm"
+                  className={cn(
+                    "shrink-0 min-w-0",
+                    isInspectorOpen && docked ? "w-40" : "w-full sm:w-44",
+                  )}
+                />
+              </div>
+            </div>
+
+            {programResource.error && (
+              <div role="alert" className="px-5 py-2 text-xs text-red-700">
+                {t("academic:courses.programFiltersError")}{" "}
+                <button
+                  type="button"
+                  onClick={programResource.reload}
+                  className="underline"
+                >
+                  {t("academic:actions.retry")}
+                </button>
+              </div>
+            )}
+            {selectedCourseId &&
+              !resource.loading &&
+              !resource.error &&
+              !courses.some((course) => course.id === selectedCourseId) && (
+                <p
+                  role="status"
+                  className="border-b border-line px-5 py-2 text-xs text-ink-muted"
+                >
+                  {t("academic:courses.outside")}
+                </p>
+              )}
+            {/* List Body */}
+            {invalidProgramScope ? (
+              <div className="p-5">
+                <ErrorState
+                  error={{
+                    message: t("academic:courses.invalidProgramId"),
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    setFilters((current) => ({
+                      ...current,
+                      programId: undefined,
+                      pageNumber: 1,
+                    }))
+                  }
+                >
+                  {t("academic:courses.clearProgram")}
+                </Button>
+              </div>
+            ) : resource.loading ? (
+              <div className="p-5">
+                <SkeletonState />
+              </div>
+            ) : resource.error ? (
+              <div className="p-5">
+                <ErrorState error={resource.error} onRetry={resource.reload} />
+              </div>
+            ) : !courses.length ? (
+              <div className="p-6">
                 <EmptyState
                   title={
                     hasActiveFilters
-                      ? "No courses match these filters"
-                      : "No courses yet"
+                      ? t("academic:courses.emptyFiltered")
+                      : t("academic:courses.empty")
                   }
                   description={
                     hasActiveFilters
-                      ? "Clear the current filters or try a different search term."
-                      : "Create the first course to begin."
+                      ? t("academic:courses.filteredHelp")
+                      : t("academic:courses.emptyHelp")
                   }
                   action={
                     hasActiveFilters ? (
@@ -384,314 +666,611 @@ export default function CoursesPage() {
                           }))
                         }
                       >
-                        Clear filters
+                        {t("academic:actions.clearFilters")}
                       </Button>
                     ) : undefined
                   }
                 />
               </div>
             ) : (
-              <>
-                <div className="hidden grid-cols-[minmax(0,2.2fr)_minmax(0,0.9fr)_100px_120px_minmax(0,1fr)_40px] items-center gap-x-6 px-5 text-[11px] font-bold uppercase tracking-wider text-ink-subtle xl:grid">
-                  <span>Course</span>
-                  <span>Enrollment</span>
-                  <span>Classes</span>
-                  <span>Sessions</span>
-                  <span>Readiness</span>
-                  <span />
-                </div>
+              <ul
+                className="divide-y divide-slate-100"
+                role="list"
+                aria-label={t("academic:courses.list")}
+              >
+                {courses.map((course) => {
+                  const isSelected =
+                    selectedCourseId !== null &&
+                    Number(course.id) === Number(selectedCourseId) &&
+                    isInspectorOpen;
+                  const readiness = courseReadiness(course);
+                  const progressPct =
+                    course.totalCapacity > 0
+                      ? Math.min(
+                          100,
+                          Math.round(
+                            (course.activeEnrollmentsCount /
+                              course.totalCapacity) *
+                              100,
+                          ),
+                        )
+                      : 0;
 
-                <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm divide-y divide-line">
-                  {courses.map((course) => {
-                    const palette = getCoursePalette(course.id);
-                    const initials = getCourseInitials(course.name);
-                    const totalIssues =
-                      course.classesMissingMentorCount +
-                      course.classesMissingScheduleCount;
-                    const nextSession =
-                      course.nextSessionDate && course.nextSessionStartTime
-                        ? `${formatDate(course.nextSessionDate, "DD MMM")} · ${formatTimeOnly(course.nextSessionStartTime)}`
-                        : null;
+                  const actionMenuItems = [
+                    ...(course.status !== "Archived"
+                      ? [
+                          {
+                            label: t("academic:courses.edit"),
+                            icon: Pencil,
+                            onSelect: () => openForm(course),
+                          },
+                        ]
+                      : []),
+                    {
+                      label: t("academic:courses.duplicate"),
+                      icon: Copy,
+                      onSelect: () => setDuplicating(course),
+                    },
+                    ...(course.status !== "Archived"
+                      ? [
+                          {
+                            label: t("academic:courses.archive"),
+                            icon: Archive,
+                            tone: "danger" as const,
+                            divider: true,
+                            onSelect: () =>
+                              setLifecycleAction({ course, type: "archive" }),
+                          },
+                        ]
+                      : [
+                          {
+                            label: t("academic:courses.restore"),
+                            disabled:
+                              course.programStatus === "Completed" ||
+                              course.programStatus === "Archived",
+                            icon: RotateCcw,
+                            divider: true,
+                            onSelect: () =>
+                              setLifecycleAction({ course, type: "restore" }),
+                          },
+                        ]),
+                    ...(course.classesCount === 0
+                      ? [
+                          {
+                            label: t("academic:actions.delete"),
+                            icon: Trash2,
+                            tone: "danger" as const,
+                            onSelect: () =>
+                              setLifecycleAction({ course, type: "delete" }),
+                          },
+                        ]
+                      : []),
+                  ];
 
-                    return (
-                      <div
-                        key={course.id}
-                        className="group grid grid-cols-1 gap-4 px-5 py-4 transition-colors hover:bg-brand-50/30 xl:grid-cols-[minmax(0,2.2fr)_minmax(0,0.9fr)_100px_120px_minmax(0,1fr)_40px] xl:items-center xl:gap-x-6"
-                      >
-                        {/* Identity */}
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className={cn(
-                              "grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[13px] font-black",
-                              palette.bg,
-                              palette.text,
-                            )}
-                            aria-hidden="true"
-                          >
-                            {initials}
-                          </div>
-                          <div className="min-w-0">
-                            <AcademicEntityLink
-                              className="block truncate text-[14px] font-bold text-brand-950 hover:text-brand-700 hover:underline"
-                              to={coordinatorRoutes.course(course.id)}
+                  return (
+                    <li
+                      key={course.id}
+                      onClick={() => selectCourse(course.id)}
+                      className={cn(
+                        "group relative cursor-pointer px-4 py-3.5 sm:px-5 transition-all",
+                        isSelected ? "bg-[#eff7fd]" : "hover:bg-slate-50/70",
+                      )}
+                    >
+                      {isSelected && (
+                        <span
+                          className="absolute inset-y-0 left-0 w-1 bg-brand-600"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {!isInspectorOpen ? (
+                        <>
+                          {/* Desktop xl+: 4 structured columns */}
+                          <div className="hidden xl:grid xl:grid-cols-[minmax(280px,1.8fr)_minmax(180px,1.1fr)_minmax(220px,1.3fr)_minmax(140px,0.9fr)_auto] xl:items-center xl:gap-4 w-full">
+                            {/* Col 1: Course Identity */}
+                            <div className="flex items-center gap-2 min-w-0 pr-2">
+                              {course.status !== "Active" && (
+                                <StatusBadge status={course.status} />
+                              )}
+                              <button
+                                id={`course-select-${course.id}`}
+                                type="button"
+                                data-course-id={course.id}
+                                aria-pressed={isSelected}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  selectCourse(course.id);
+                                }}
+                                className={cn(
+                                  "min-w-0 truncate border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  isSelected
+                                    ? "text-brand-900"
+                                    : "text-brand-950",
+                                )}
+                                title={course.name}
+                              >
+                                {course.name}
+                              </button>
+                              <span className="shrink-0 rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                                {academicLevel(course.level)}
+                              </span>
+                            </div>
+
+                            {/* Col 2: Program Name */}
+                            <div className="min-w-0">
+                              {course.programName ? (
+                                <div
+                                  className="flex items-center gap-1.5 text-xs text-slate-600 truncate"
+                                  title={course.programName}
+                                >
+                                  <Folder
+                                    size={13}
+                                    className="text-slate-400 shrink-0"
+                                  />
+                                  <span className="font-medium text-slate-700 truncate">
+                                    {course.programName}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-slate-400 italic">
+                                  {t("academic:courses.noProgram")}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Col 3: Classes & Readiness */}
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                              <div className="text-xs font-medium text-slate-600">
+                                {t("academic:fields.classCount", {
+                                  count: course.classesCount,
+                                })}
+                              </div>
+                              <div className="text-xs">
+                                {readiness.hasGaps ? (
+                                  <Link
+                                    to={`${coordinatorRoutes.classes}?courseId=${course.id}${readiness.preparing ? "" : "&setupIssue=All"}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    title={
+                                      readiness.preparing
+                                        ? t(
+                                            "academic:courses.reviewPreparation",
+                                          )
+                                        : t("academic:courses.reviewSetup")
+                                    }
+                                    className="inline-flex items-center gap-1 font-semibold text-amber-800 hover:text-amber-950 hover:underline transition-colors truncate"
+                                  >
+                                    <span className="truncate">
+                                      {readiness.text}
+                                    </span>
+                                    <ArrowUpRight
+                                      size={11}
+                                      className="shrink-0 opacity-70"
+                                    />
+                                  </Link>
+                                ) : (
+                                  <span
+                                    className={cn(
+                                      "inline-flex items-center gap-1 font-medium",
+                                      readiness.closed || readiness.preparing
+                                        ? "text-slate-500"
+                                        : "text-slate-600",
+                                    )}
+                                  >
+                                    {!readiness.closed &&
+                                      course.operationalClassesCount > 0 && (
+                                        <CheckCircle2
+                                          size={12}
+                                          className="text-emerald-600 shrink-0"
+                                        />
+                                      )}
+                                    <span className="truncate">
+                                      {readiness.text}
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Col 4: Capacity */}
+                            <div className="flex flex-col gap-1 min-w-0">
+                              <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                                {formatNumber(course.activeEnrollmentsCount)}{" "}
+                                <span className="text-[11px] font-normal text-slate-400">
+                                  / {course.totalCapacity || "—"}{" "}
+                                  {t("academic:fields.seats")}
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  className="h-full rounded-full bg-sky-500 transition-all"
+                                  style={{
+                                    width: `${formatPercent(progressPct / 100)}`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Col 5: Action Menu */}
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0 flex justify-end"
                             >
-                              {course.name}
-                            </AcademicEntityLink>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-ink-muted">
-                              <StatusBadge status={course.status} />
-                              <span aria-hidden>·</span>
-                              <span>{course.level}</span>
+                              <ActionMenu
+                                label={t("academic:actions.actionsFor", {
+                                  name: course.name,
+                                })}
+                                items={actionMenuItems}
+                                size="sm"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Mobile/Tablet (< xl): Compact 2-block */}
+                          <div className="xl:hidden w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  data-course-id={course.id}
+                                  aria-pressed={isSelected}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    selectCourse(course.id);
+                                  }}
+                                  className={cn(
+                                    "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug break-words transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                    isSelected
+                                      ? "text-brand-900"
+                                      : "text-brand-950",
+                                  )}
+                                >
+                                  {course.name}
+                                </button>
+                                {course.status !== "Active" && (
+                                  <StatusBadge status={course.status} />
+                                )}
+                                <span className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                                  {academicLevel(course.level)}
+                                </span>
+                              </div>
+
+                              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                {course.programName && (
+                                  <>
+                                    <span
+                                      className="font-medium text-slate-600 truncate max-w-[200px]"
+                                      title={course.programName}
+                                    >
+                                      {course.programName}
+                                    </span>
+                                    <span className="text-slate-300">·</span>
+                                  </>
+                                )}
+                                <span className="font-medium text-slate-600">
+                                  {t("academic:fields.classCount", {
+                                    count: course.classesCount,
+                                  })}
+                                </span>
+                                <span className="text-slate-300">·</span>
+                                {readiness.hasGaps ? (
+                                  <Link
+                                    to={`${coordinatorRoutes.classes}?courseId=${course.id}${readiness.preparing ? "" : "&setupIssue=All"}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    title={
+                                      readiness.preparing
+                                        ? t(
+                                            "academic:courses.reviewPreparation",
+                                          )
+                                        : t("academic:courses.reviewSetup")
+                                    }
+                                    className="inline-flex items-center gap-1 font-semibold text-amber-800 hover:text-amber-950 hover:underline transition-colors truncate"
+                                  >
+                                    <span className="truncate">
+                                      {readiness.text}
+                                    </span>
+                                    <ArrowUpRight
+                                      size={11}
+                                      className="shrink-0 opacity-70"
+                                    />
+                                  </Link>
+                                ) : (
+                                  <span
+                                    className={cn(
+                                      "inline-flex items-center gap-1 font-medium",
+                                      readiness.closed || readiness.preparing
+                                        ? "text-slate-500"
+                                        : "text-slate-600",
+                                    )}
+                                  >
+                                    {!readiness.closed &&
+                                      course.operationalClassesCount > 0 && (
+                                        <CheckCircle2
+                                          size={12}
+                                          className="text-emerald-600"
+                                        />
+                                      )}
+                                    {readiness.text}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center justify-between sm:justify-end gap-3">
+                              <div className="text-left sm:text-right">
+                                <div className="text-[12.5px] font-bold text-brand-950 tabular-nums">
+                                  {formatNumber(course.activeEnrollmentsCount)}{" "}
+                                  <span className="text-[11px] font-normal text-slate-400">
+                                    / {course.totalCapacity || "—"}{" "}
+                                    {t("academic:fields.seats")}
+                                  </span>
+                                </div>
+                                {course.totalCapacity > 0 ? (
+                                  <div className="text-[11px] font-medium text-slate-400 tabular-nums">
+                                    {t("academic:courses.capacityUsed", {
+                                      percent: formatPercent(progressPct / 100),
+                                    })}
+                                  </div>
+                                ) : (
+                                  <div className="text-[11px] text-slate-400">
+                                    {t("academic:courses.noCapacity")}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="shrink-0"
+                              >
+                                <ActionMenu
+                                  label={t("academic:actions.actionsFor", {
+                                    name: course.name,
+                                  })}
+                                  items={actionMenuItems}
+                                  size="sm"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        /* Inspector Open: Always compact 2-block */
+                        <div className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                data-course-id={course.id}
+                                aria-pressed={isSelected}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  selectCourse(course.id);
+                                }}
+                                className={cn(
+                                  "min-w-0 border-0 bg-transparent p-0 text-left text-[14.5px] font-bold leading-snug break-words transition-colors hover:underline focus-visible:outline focus-visible:outline-brand-600",
+                                  isSelected
+                                    ? "text-brand-900"
+                                    : "text-brand-950",
+                                )}
+                              >
+                                {course.name}
+                              </button>
+                              {course.status !== "Active" && (
+                                <StatusBadge status={course.status} />
+                              )}
+                              <span className="rounded-md border border-slate-200/80 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                                {academicLevel(course.level)}
+                              </span>
+                            </div>
+
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                               {course.programName && (
                                 <>
-                                  <span aria-hidden>·</span>
-                                  <Link
-                                    to={coordinatorRoutes.program(
-                                      course.programId,
-                                    )}
-                                    className="truncate max-w-[160px] hover:text-brand-700 hover:underline"
+                                  <span
+                                    className="font-medium text-slate-600 truncate max-w-[180px]"
                                     title={course.programName}
                                   >
                                     {course.programName}
-                                  </Link>
+                                  </span>
+                                  <span className="text-slate-300">·</span>
                                 </>
                               )}
+                              <span className="font-medium text-slate-600">
+                                {t("academic:fields.classCount", {
+                                  count: course.classesCount,
+                                })}
+                              </span>
+                              <span className="text-slate-300">·</span>
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-1 font-medium",
+                                  readiness.closed || readiness.preparing
+                                    ? "text-slate-500"
+                                    : readiness.hasGaps
+                                      ? "text-amber-800"
+                                      : "text-slate-600",
+                                )}
+                              >
+                                {!readiness.closed &&
+                                  !readiness.hasGaps &&
+                                  course.operationalClassesCount > 0 && (
+                                    <CheckCircle2
+                                      size={12}
+                                      className="text-emerald-600"
+                                    />
+                                  )}
+                                {readiness.text}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center justify-between sm:justify-end gap-3">
+                            <div className="text-left sm:text-right">
+                              <div className="text-[12.5px] font-bold text-brand-950 tabular-nums">
+                                {formatNumber(course.activeEnrollmentsCount)}{" "}
+                                <span className="text-[11px] font-normal text-slate-400">
+                                  / {course.totalCapacity || "—"}
+                                </span>
+                              </div>
+                              {course.totalCapacity > 0 && (
+                                <div className="text-[11px] font-medium text-slate-400 tabular-nums">
+                                  {formatPercent(progressPct / 100)}
+                                </div>
+                              )}
+                            </div>
+
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0"
+                            >
+                              <ActionMenu
+                                label={t("academic:actions.actionsFor", {
+                                  name: course.name,
+                                })}
+                                items={actionMenuItems}
+                                size="sm"
+                              />
                             </div>
                           </div>
                         </div>
-
-                        {/* Enrollment */}
-                        <InlineEnrollmentBar
-                          enrolled={course.activeEnrollmentsCount}
-                          capacity={course.totalCapacity}
-                        />
-
-                        {/* Classes */}
-                        <div className="flex items-center gap-1.5 text-[13px]">
-                          <BookOpen
-                            size={13}
-                            className="text-ink-subtle shrink-0"
-                          />
-                          <span className="font-semibold text-brand-950">
-                            {course.classesCount}
-                          </span>
-                          <span className="text-ink-muted">
-                            {course.classesCount === 1 ? "class" : "classes"}
-                          </span>
-                        </div>
-
-                        {/* Sessions */}
-                        <div className="grid gap-0.5">
-                          {course.upcomingSessionsCount > 0 ? (
-                            <span className="flex items-center gap-1 text-[13px] font-semibold text-brand-700">
-                              <CalendarClock
-                                size={13}
-                                className="text-brand-500"
-                              />
-                              {course.upcomingSessionsCount} upcoming
-                            </span>
-                          ) : (
-                            <span className="flex items-center gap-1 text-[13px] text-ink-muted">
-                              <CircleDashed
-                                size={13}
-                                className="text-ink-subtle/60"
-                              />
-                              None
-                            </span>
-                          )}
-                          {nextSession && (
-                            <span className="text-[11px] text-ink-subtle">
-                              {nextSession}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Readiness */}
-                        <div>
-                          {course.classesCount === 0 ? (
-                            <span className="text-[12px] italic text-ink-subtle">
-                              No classes
-                            </span>
-                          ) : totalIssues === 0 ? (
-                            <span className="text-[12px] font-semibold text-emerald-600">
-                              All ready
-                            </span>
-                          ) : (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1 rounded-full border border-[#f4c8b3]/50 bg-[#fff1eb] px-2.5 py-0.5 text-[11px] font-bold text-[#a84414]">
-                                <AlertTriangle size={11} />
-                                {totalIssues}{" "}
-                                {totalIssues === 1 ? "issue" : "issues"}
-                              </span>
-                              {course.classesMissingMentorCount > 0 && (
-                                <span className="text-[11px] text-ink-subtle">
-                                  {course.classesMissingMentorCount} mentor
-                                </span>
-                              )}
-                              {course.classesMissingScheduleCount > 0 && (
-                                <span className="text-[11px] text-ink-subtle">
-                                  {course.classesMissingScheduleCount} sched
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Actions */}
-                        <div className="flex justify-end">
-                          <ActionMenu
-                            label={`Actions for ${course.name}`}
-                            items={[
-                              ...(course.status !== "Archived"
-                                ? [
-                                    {
-                                      label: "Edit course",
-                                      icon: Pencil,
-                                      onSelect: () => openForm(course),
-                                    },
-                                  ]
-                                : []),
-                              {
-                                label: "Duplicate course",
-                                icon: Copy,
-                                onSelect: () => setDuplicating(course),
-                              },
-                              ...(course.status !== "Archived"
-                                ? [
-                                    {
-                                      label: "Archive course",
-                                      icon: Archive,
-                                      tone: "danger" as const,
-                                      onSelect: () =>
-                                        setLifecycleAction({
-                                          course,
-                                          type: "archive",
-                                        }),
-                                    },
-                                  ]
-                                : [
-                                    {
-                                      label: "Restore course",
-                                      disabled:
-                                        course.programStatus === "Completed" ||
-                                        course.programStatus === "Archived",
-                                      icon: RotateCcw,
-                                      onSelect: () =>
-                                        setLifecycleAction({
-                                          course,
-                                          type: "restore",
-                                        }),
-                                    },
-                                  ]),
-                              ...(course.classesCount === 0
-                                ? [
-                                    {
-                                      label: "Delete permanently",
-                                      icon: Trash2,
-                                      tone: "danger" as const,
-                                      onSelect: () =>
-                                        setLifecycleAction({
-                                          course,
-                                          type: "delete",
-                                        }),
-                                    },
-                                  ]
-                                : []),
-                            ]}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-1">
-                  <Pagination
-                    page={filters.pageNumber}
-                    totalPages={pageCount(resource.data)}
-                    totalCount={resource.data?.totalCount}
-                    pageSize={filters.pageSize}
-                    onChange={(pageNumber) =>
-                      setFilters((c) => ({ ...c, pageNumber }))
-                    }
-                    onPageSizeChange={(pageSize) =>
-                      setFilters((c) => ({ ...c, pageSize, pageNumber: 1 }))
-                    }
-                  />
-                </div>
-              </>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </>
-        )}
+
+            {/* Pagination */}
+            {pageCount(resource.data) > 1 && (
+              <div className="border-t border-slate-100 p-3 sm:px-5">
+                <Pagination
+                  page={filters.pageNumber}
+                  totalPages={pageCount(resource.data)}
+                  totalCount={resource.data?.totalCount}
+                  pageSize={filters.pageSize}
+                  hideOnSinglePage
+                  onChange={(pageNumber) =>
+                    setFilters((current) => ({ ...current, pageNumber }))
+                  }
+                  onPageSizeChange={(pageSize) =>
+                    setFilters((current) => ({
+                      ...current,
+                      pageSize,
+                      pageNumber: 1,
+                    }))
+                  }
+                />
+              </div>
+            )}
+          </div>
+
+          {isInspectorOpen && docked && (
+            <div className="sticky top-24 self-start">{inspector}</div>
+          )}
+        </div>
       </div>
+      <Modal
+        open={isInspectorOpen && !docked && !dialogOpen}
+        onClose={closeInspector}
+        title={t("academic:courses.overview")}
+        presentation="sheet"
+        hideHeader
+        contentClassName="p-0"
+      >
+        {inspector}
+      </Modal>
+
+      {/* Dialogs */}
       <CourseEditorDialog
         open={editing !== null}
         course={editing === "new" ? null : editing}
         initialProgramId={
           initialProgramId ? Number(initialProgramId) : undefined
         }
-        programOptions={pageItems(programResource.data)
-          .filter(
-            (p) =>
-              editing !== "new" ||
-              (p.status !== "Completed" && p.status !== "Archived"),
-          )
-          .map((p) => ({
-            id: p.id,
-            name: p.name,
-          }))}
         onClose={closeForm}
-        onSaved={() =>
+        onSaved={(saved) => {
+          if (editing === "new") selectCourse(saved.id);
           setFeedback({
             tone: "success",
-            text: editing === "new" ? "Course created." : "Course updated.",
-          })
-        }
+            text:
+              editing === "new"
+                ? { key: "courses.created" }
+                : { key: "courses.updated" },
+          });
+        }}
       />
+
+      {duplicating ? (
+        <DuplicateCourseDialog
+          open
+          sourceCourse={duplicating}
+          onClose={() => setDuplicating(null)}
+          onDuplicated={(result) => {
+            setDuplicating(null);
+            selectCourse(result.createdCourseId);
+          }}
+        />
+      ) : null}
+
+      {creatingClassCourse ? (
+        <ClassEditorDialog
+          open
+          courseId={creatingClassCourse.id}
+          courseName={creatingClassCourse.name}
+          programId={creatingClassCourse.programId}
+          onClose={() => setCreatingClassCourse(null)}
+          onSaved={(saved) => {
+            setFeedback({
+              tone: "success",
+              text: { key: "courses.classCreated" },
+            });
+            const params = new URLSearchParams({
+              courseId: String(saved.courseId),
+              programId: String(creatingClassCourse.programId),
+            });
+            navigate(`${coordinatorRoutes.classSetup(saved.id)}?${params}`, {
+              state: {
+                backTo: location.pathname + location.search + location.hash,
+              },
+            });
+          }}
+        />
+      ) : null}
+
       <ConfirmDialog
         open={Boolean(lifecycleAction)}
         title={
           lifecycleAction?.type === "archive"
-            ? "Archive course?"
+            ? t("academic:courses.archiveTitle")
             : lifecycleAction?.type === "restore"
-              ? "Restore course?"
-              : "Delete unused course permanently?"
+              ? t("academic:courses.restoreTitle")
+              : t("academic:courses.deleteTitle")
         }
         description={
           lifecycleAction?.type === "archive"
-            ? "The course will become read-only in the workspace. Active enrollments and Upcoming or In Progress classes must be resolved first. Existing records are retained."
+            ? t("academic:courses.archiveHelp")
             : lifecycleAction?.type === "restore"
-              ? "The course will become active again. Its parent program must not be archived."
-              : "This permanently removes the course and cannot be undone. Only a course with no classes can be deleted."
+              ? t("academic:courses.restoreHelp")
+              : t("academic:courses.deleteHelp")
         }
         confirmLabel={
           lifecycleAction?.type === "archive"
-            ? "Archive course"
+            ? t("academic:courses.archive")
             : lifecycleAction?.type === "restore"
-              ? "Restore course"
-              : "Delete permanently"
+              ? t("academic:courses.restore")
+              : t("academic:actions.delete")
         }
         tone={lifecycleAction?.type === "restore" ? "primary" : "danger"}
         busy={busy}
-        error={lifecycleError}
+        error={lifecycleError ? getErrorMessage(lifecycleError) : null}
         onCancel={() => {
           setLifecycleAction(null);
           setLifecycleError(null);
         }}
         onConfirm={applyLifecycleAction}
       />
-      {duplicating ? (
-        <DuplicateCourseDialog
-          open
-          sourceCourse={duplicating}
-          onClose={() => setDuplicating(null)}
-          onDuplicated={(result) =>
-            navigate(coordinatorRoutes.course(result.createdCourseId))
-          }
-        />
-      ) : null}
+
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
+          <AcademicNotice message={feedback.text} />
         </Toast>
       ) : null}
     </>

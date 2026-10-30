@@ -25,10 +25,21 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import { studentSlotPath } from "@/features/student/assignmentNavigation";
 
 export default function ExercisePage() {
   const { assignmentId } = useParams();
   const id = Number(assignmentId);
+  const context = useQuery({
+    queryKey: ["student-assignment-context", id],
+    queryFn: ({ signal }) =>
+      assignmentsApi.list({ assignmentId: id, pageSize: 1 }, { signal }),
+  });
+  const assignment = context.data?.items.find((item) => item.id === id);
+  const slotPath = assignment?.sessionId
+    ? studentSlotPath(assignment.classId, assignment.sessionId)
+    : undefined;
   const query = useQuery({
     queryKey: ["student-exercise", id],
     queryFn: ({ signal }) => exercisesApi.student(id, signal),
@@ -45,6 +56,7 @@ export default function ExercisePage() {
     <ExerciseForm
       key={`${id}-${query.data.submissionId ?? "draft"}`}
       data={query.data}
+      slotPath={slotPath}
       onSubmitted={async () => {
         const result = await query.refetch({ throwOnError: true });
         return result.data!;
@@ -56,9 +68,11 @@ export default function ExercisePage() {
 function ExerciseForm({
   data,
   onSubmitted,
+  slotPath,
 }: {
   data: StudentExercise;
   onSubmitted: () => Promise<StudentExercise>;
+  slotPath?: string;
 }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(data.answers.map((a) => [a.questionId, a.value])),
@@ -334,10 +348,10 @@ function ExerciseForm({
         onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
       />
       <Link
-        to="/student/assignments"
+        to={slotPath || "/student/assignments"}
         className="inline-flex items-center gap-2 text-sm text-brand-700"
       >
-        <ArrowLeft size={16} /> My assignments
+        <ArrowLeft size={16} /> {slotPath ? "Back to slot" : "My assignments"}
       </Link>
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
@@ -375,30 +389,40 @@ function ExerciseForm({
         )}
       </div>
       {data.submissionId && (
-        <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-5">
-          <CheckCircle2 className="text-green-700" />
-          <div>
-            <strong>Submission received</strong>
-            <p className="text-sm">
-              Status:{" "}
-              {data.submissionStatus === "Returned"
-                ? "Grade returned"
-                : data.submissionStatus === "Graded"
-                  ? "Graded, awaiting release"
-                  : "Submitted"}
-              . Your official grade appears after the teacher returns it.
-            </p>
-            {data.canWithdraw &&
-              now + serverOffset < Date.parse(data.deadline) && (
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => setConfirmWithdraw(true)}
-                >
-                  Withdraw to edit
-                </Button>
-              )}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-sky-50/60 to-white p-5 shadow-xs">
+          <div className="flex items-start gap-3.5">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white shadow-xs">
+              <CheckCircle2 size={22} />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="text-sm font-extrabold text-slate-900">
+                  Submission Received · Review & Explanations Active
+                </strong>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  {data.submissionStatus === "Returned"
+                    ? "Grade Returned"
+                    : data.submissionStatus === "Graded"
+                      ? "Graded (Awaiting Release)"
+                      : "Submitted"}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
+                You are viewing your submitted quiz attempt. Below you can review each question with correct answer indicators and mentor-provided explanations.
+              </p>
+            </div>
           </div>
+          {data.canWithdraw && now + serverOffset < Date.parse(data.deadline) && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => setConfirmWithdraw(true)}
+              className="shrink-0 text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
+            >
+              Withdraw to edit
+            </Button>
+          )}
         </div>
       )}
       {closed && !data.submissionId && !submissionConfirmed && (
@@ -461,7 +485,9 @@ function ExerciseForm({
               </h2>
               <p className="text-sm text-ink-muted">
                 {question?.options.length
-                  ? "Choose one answer"
+                  ? question.kind === "MultipleChoice"
+                    ? "Choose all answers that apply"
+                    : "Choose one answer"
                   : "Write your answer"}
               </p>
             </div>
@@ -675,8 +701,7 @@ function ExerciseForm({
                   Question {selected + 1} of {data.questions.length}
                 </span>
                 <span className="text-xs font-semibold text-ink-muted">
-                  {question.points}{" "}
-                  {question.points === 1 ? "point" : "points"}
+                  {question.points} {question.points === 1 ? "point" : "points"}
                 </span>
               </div>
               <button
@@ -714,6 +739,7 @@ function ExerciseForm({
               number={data.questions.indexOf(question) + 1}
               multiline={question.kind === "Essay"}
               fillBlank={question.kind === "FillBlank"}
+              multipleChoice={question.kind === "MultipleChoice"}
               imageUrl={data.imageUrls[question.id]}
               onImageLoad={() =>
                 setLoadedImages((images) => ({
@@ -728,6 +754,10 @@ function ExerciseForm({
               value={values[question.id] ?? ""}
               onChange={(value) => change(question.id, value)}
               disabled={closed || busy}
+              practiceMode={Boolean(data.submissionId || submissionConfirmed || closed)}
+              showAnswerKey={Boolean(data.submissionId || submissionConfirmed || closed)}
+              acceptedAnswers={question.acceptedAnswers}
+              explanation={question.explanation}
             />
           )}
         </section>

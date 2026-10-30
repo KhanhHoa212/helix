@@ -14,8 +14,10 @@ public class CreateProgramCommandValidator : AbstractValidator<CreateProgramComm
             .MaximumLength(2000).WithMessage("Mô tả không được vượt quá 2000 ký tự.");
 
         RuleFor(x => x.HopeSchoolLink)
-            .MaximumLength(500).WithMessage("Liên kết Hope School không được vượt quá 500 ký tự.");
+            .MaximumLength(255).WithMessage("Liên kết Hope School không được vượt quá 255 ký tự.");
 
+        RuleFor(x => x.StartDate).NotNull().WithMessage("Start date is required.");
+        RuleFor(x => x.EndDate).NotNull().WithMessage("End date is required.");
         RuleFor(x => x)
             .Must(x => !x.StartDate.HasValue || !x.EndDate.HasValue || x.EndDate >= x.StartDate)
             .WithMessage("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.")

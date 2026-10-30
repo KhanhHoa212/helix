@@ -44,7 +44,8 @@ public class EnrollBatchStudentsCommandHandlerTests
         _course = new Course
         {
             Id = 1,
-            Name = "English Level 1"
+            Name = "English Level 1",
+            Program = new Helix.Domain.Entities.Program { Status = ProgramStatus.Active }
         };
 
         _currentUser.Setup(s => s.UserId).Returns(_coordinator.Id.ToString());
@@ -63,15 +64,16 @@ public class EnrollBatchStudentsCommandHandlerTests
         _context.Setup(c => c.ImportBatches).Returns(batchSet.Object);
         _context.Setup(c => c.Enrollments).Returns(enrollmentSet.Object);
         _context.Setup(c => c.Notifications).Returns(notificationSet.Object);
-        _context.Setup(c => c.ExecuteInTransactionAsync(
-                It.IsAny<Func<CancellationToken, Task>>(),
-                It.IsAny<CancellationToken>()))
-            .Returns<Func<CancellationToken, Task>, CancellationToken>((action, ct) => action(ct));
         _context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _context.Setup(c => c.ExecuteClassEnrollmentAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(),
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns((long actor, long source, long target, Func<CancellationToken, Task> action, CancellationToken ct) => action(ct));
     }
 
     private EnrollBatchStudentsCommandHandler CreateHandler() =>
-        new(_context.Object, _currentUser.Object, _clock.Object, _auditScope);
+        new(_context.Object, _currentUser.Object, _clock.Object, _auditScope,
+            new Helix.Application.Common.Notifications.AppNotificationPublisher(
+                _context.Object, _clock.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<Helix.Application.Common.Notifications.AppNotificationPublisher>.Instance));
 
     [Fact]
     public async Task Handle_ValidBatchAndClass_EnrollsStudentsAndCreatesNotifications()
@@ -122,6 +124,7 @@ public class EnrollBatchStudentsCommandHandlerTests
         {
             Assert.Equal(NotificationType.Enrollment, n.Type);
             Assert.Contains("ENG101-01", n.Title);
+            Assert.Equal("/student/courses", n.LinkUrl);
         });
     }
 
@@ -132,6 +135,56 @@ public class EnrollBatchStudentsCommandHandlerTests
 
         await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
             CreateHandler().Handle(new EnrollBatchStudentsCommand(1, 1), CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(EnrollmentStatus.Dropped)]
+    [InlineData(EnrollmentStatus.Transferred)]
+    public async Task Handle_StudentReturnsToClass_PreservesClosedEnrollmentPeriod(EnrollmentStatus previousStatus)
+    {
+        // Arrange
+        var enrolledAt = Now.AddDays(-10);
+        var unenrolledAt = Now.AddDays(-5);
+        var previous = new Enrollment
+        {
+            Id = 12,
+            StudentId = 101,
+            ClassId = 5,
+            Status = previousStatus,
+            EnrolledAt = enrolledAt,
+            UnenrolledAt = unenrolledAt,
+            TransferredToClassId = previousStatus == EnrollmentStatus.Transferred ? 6 : null
+        };
+        _enrollments.Add(previous);
+        _users.Add(new User { Id = 101, Role = UserRole.Student, Status = UserStatus.Active });
+        _classes.Add(new Class
+        {
+            Id = 5, Name = "ENG101-01", Course = _course, Capacity = 1,
+            Status = ClassStatus.Upcoming, Enrollments = [previous]
+        });
+        _batches.Add(new ImportBatch
+        {
+            Id = 1, Status = ImportBatchStatus.Approved,
+            Rows = [new ImportBatchRow { Id = 1, Email = "one@test.com", CreatedUserId = 101 }]
+        });
+
+        // Act
+        var result = await CreateHandler().Handle(new EnrollBatchStudentsCommand(1, 5), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, result.EnrolledCount);
+        Assert.Equal(1, result.TotalActiveInClass);
+        Assert.Equal(previousStatus, previous.Status);
+        Assert.Equal(enrolledAt, previous.EnrolledAt);
+        Assert.Equal(unenrolledAt, previous.UnenrolledAt);
+        Assert.Equal(previousStatus == EnrollmentStatus.Transferred ? (long?)6 : null, previous.TransferredToClassId);
+        Assert.Equal(2, _enrollments.Count);
+        var current = Assert.Single(_enrollments, item => item.Status == EnrollmentStatus.Active);
+        Assert.NotSame(previous, current);
+        Assert.Equal(Now, current.EnrolledAt);
+        Assert.Null(current.UnenrolledAt);
+        Assert.Null(current.TransferredToClassId);
+        Assert.Single(_notifications);
     }
 
     [Fact]

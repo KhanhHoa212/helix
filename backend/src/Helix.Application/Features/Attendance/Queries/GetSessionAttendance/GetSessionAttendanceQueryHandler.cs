@@ -36,6 +36,7 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
             {
                 item.ClassId,
                 item.SessionDate,
+                item.StartTime,
                 item.Status,
                 item.MentorId
             })
@@ -47,35 +48,35 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
 
         var isMentor = actor.Role == UserRole.Mentor && session.MentorId == actor.Id;
         var isAdmin = actor.Role == UserRole.Admin;
-        var isStudent = actor.Role == UserRole.Student && await _context.Enrollments.AsNoTracking().AnyAsync(
-            item => item.ClassId == session.ClassId && item.StudentId == actor.Id
-                && item.Status == EnrollmentStatus.Active, cancellationToken);
+        var roster = AttendanceRoster.ForSession(_context, request.SessionId, session.ClassId,
+            session.SessionDate, session.StartTime);
+        var isStudent = actor.Role == UserRole.Student
+            && await roster.AnyAsync(student => student.Id == actor.Id, cancellationToken);
         if (!isMentor && !isAdmin && !isStudent)
         {
             throw new ForbiddenAccessException("Attendance is outside the user's allowed scope.");
         }
 
+        var utcNow = DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc);
         var attendanceWindowOpen = session.Status != SessionStatus.Cancelled
-            && AttendanceWindow.IsOpen(session.SessionDate, _clock.UtcNow);
-        var enrollments = _context.Enrollments.AsNoTracking()
-            .Where(item => item.ClassId == session.ClassId && item.Status == EnrollmentStatus.Active);
+            && AttendanceWindow.IsOpen(session.SessionDate, session.StartTime, utcNow);
         if (isStudent)
         {
-            enrollments = enrollments.Where(item => item.StudentId == actor.Id);
+            roster = roster.Where(item => item.Id == actor.Id);
         }
 
-        var totalCount = await enrollments.CountAsync(cancellationToken);
-        var rows = await enrollments
-            .OrderBy(item => item.Student.FullName)
-            .ThenBy(item => item.StudentId)
+        var totalCount = await roster.CountAsync(cancellationToken);
+        var rows = await roster
+            .OrderBy(item => item.FullName)
+            .ThenBy(item => item.Id)
             .Skip((request.PageNumber - 1) * request.PageSize)
             .Take(request.PageSize)
             .Select(item => new
             {
-                item.StudentId,
-                item.Student.FullName,
+                StudentId = item.Id,
+                item.FullName,
                 Record = _context.AttendanceRecords
-                    .Where(record => record.SessionId == request.SessionId && record.StudentId == item.StudentId)
+                    .Where(record => record.SessionId == request.SessionId && record.StudentId == item.Id)
                     .Select(record => new
                     {
                         Id = (long?)record.Id,
@@ -103,7 +104,8 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
                 row.Record?.RecordedAt,
                 row.Record is not null,
                 !isAdmin && (row.Record?.IsLocked == true || !attendanceWindowOpen),
-                row.Record?.UpdatedAt)).ToList(),
+                row.Record?.UpdatedAt, new DateTimeOffset(utcNow), AttendanceWindow.EndsAt(session.SessionDate),
+                AttendanceWindow.StartsAt(session.SessionDate, session.StartTime))).ToList(),
             PageNumber = request.PageNumber,
             PageSize = request.PageSize,
             TotalCount = totalCount

@@ -1,5 +1,7 @@
 using Helix.Application.Common.Responses;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Programs.DTOs;
 using Helix.Domain.Enums;
 using MediatR;
@@ -10,10 +12,12 @@ namespace Helix.Application.Features.Programs.Queries.GetPrograms;
 public class GetProgramsQueryHandler : IRequestHandler<GetProgramsQuery, PagedResponse<ProgramDto>>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IDateTimeService _clock;
 
-    public GetProgramsQueryHandler(IApplicationDbContext context)
+    public GetProgramsQueryHandler(IApplicationDbContext context, IDateTimeService clock)
     {
         _context = context;
+        _clock = clock;
     }
 
     public async Task<PagedResponse<ProgramDto>> Handle(GetProgramsQuery request, CancellationToken cancellationToken)
@@ -41,6 +45,7 @@ public class GetProgramsQueryHandler : IRequestHandler<GetProgramsQuery, PagedRe
 
         var items = await query
             .OrderByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.Id)
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
             .Select(p => new ProgramDto(
@@ -58,16 +63,27 @@ public class GetProgramsQueryHandler : IRequestHandler<GetProgramsQuery, PagedRe
                 p.Courses.SelectMany(c => c.Classes).Sum(c => (int)c.Capacity),
                 p.Courses.SelectMany(c => c.Classes).Sum(c => c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)),
                 p.Courses.SelectMany(c => c.Classes).Sum(c => c.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
-                p.Courses.SelectMany(c => c.Classes).Count(c => c.MentorId == null),
-                p.Courses.SelectMany(c => c.Classes).Count(c => c.SchedulePattern == null),
+                p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft
+                    ? p.Courses.Where(course => course.Status == CourseStatus.Active).SelectMany(course => course.Classes)
+                        .Count(c => (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress) && (c.MentorId == null || c.Mentor == null || c.Mentor.Role != UserRole.Mentor || c.Mentor.Status != UserStatus.Active))
+                    : 0,
+                p.Status == ProgramStatus.Active || p.Status == ProgramStatus.Draft
+                    ? p.Courses.Where(course => course.Status == CourseStatus.Active).SelectMany(course => course.Classes)
+                        .Count(c => (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
+                            && (c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern) && !c.Sessions.Any(s => s.Status != SessionStatus.Cancelled)))
+                    : 0,
                 p.CreatedAt,
-                p.UpdatedAt
+                p.UpdatedAt,
+                AcademicTimeProgress.NotScheduled
             ))
             .ToListAsync(cancellationToken);
 
         return new PagedResponse<ProgramDto>
         {
-            Items = items,
+            Items = items.Select(item => item with
+            {
+                TimeProgress = AcademicPeriodPolicy.Progress(item.StartDate, item.EndDate, _clock.UtcNow)
+            }).ToList(),
             PageNumber = pageNumber,
             PageSize = pageSize,
             TotalCount = totalCount

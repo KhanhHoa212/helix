@@ -1,3 +1,6 @@
+import { UiNotice } from "@/shared/i18n/message";
+import { useTranslation } from "@/shared/i18n";
+import { getLanguage, translate as tr } from "@/shared/i18n/config";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -8,7 +11,7 @@ import {
   Send,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { Button, PageHeader } from "@/components/ui";
 import { ImportDropZone } from "@/components/common/ImportWizard/ImportDropZone";
 import { ImportPreviewTable } from "@/components/common/ImportWizard/ImportPreviewTable";
@@ -19,6 +22,7 @@ import type { SubmitImportBatchInput } from "@/features/student-imports/types";
 import type { ImportValidationResult } from "@/features/student-imports/types";
 
 export default function StudentImportPage() {
+  useTranslation("hopeRep");
   const navigate = useNavigate();
   const submit = useSubmitImportBatch();
 
@@ -52,7 +56,9 @@ export default function StudentImportPage() {
   }
 
   async function downloadTemplate() {
-    const blob = await studentImportsApi.template();
+    const blob = await studentImportsApi.template({
+      params: { language: getLanguage() },
+    });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -61,7 +67,7 @@ export default function StudentImportPage() {
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
-    toast.success("Excel template downloaded.");
+    toast.success(<UiNotice message={{ key: "hopeRep:downloaded" }} />);
   }
 
   async function validateFile(target?: File) {
@@ -124,8 +130,10 @@ export default function StudentImportPage() {
     setError(null);
     try {
       const batch = await submit.mutateAsync(payload.current);
-      toast.success("Student list successfully submitted for review!");
-      navigate(`/hope-school-rep/import/history/${batch.id}`, { replace: true });
+      toast.success(<UiNotice message={{ key: "hopeRep:submitted" }} />);
+      navigate(`/hope-school-rep/import/history/${batch.id}`, {
+        replace: true,
+      });
     } catch (cause) {
       setError(cause);
     } finally {
@@ -155,8 +163,8 @@ export default function StudentImportPage() {
     );
 
   const steps = [
-    { num: 1, label: "Upload & Validate", icon: FileUp },
-    { num: 2, label: "Preview & Submit", icon: ListChecks },
+    { num: 1, label: tr("hopeRep:uploadStep"), icon: FileUp },
+    { num: 2, label: tr("hopeRep:previewStep"), icon: ListChecks },
   ];
   const currentStep = preview ? 2 : 1;
 
@@ -169,12 +177,12 @@ export default function StudentImportPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted transition-colors hover:text-ink mb-2"
         >
           <History size={14} />
-          <span>Import history</span>
+          <span>{tr("hopeRep:importHistory")}</span>
         </Link>
         <PageHeader
-          eyebrow="HOPE SCHOOL"
-          title="Import Students"
-          description="Upload and validate Excel student rosters for Coordinator review. Student accounts are created upon approval."
+          eyebrow={tr("hopeRep:schoolEyebrow")}
+          title={tr("hopeRep:importStudents")}
+          description={tr("hopeRep:uploadIntro")}
         />
       </div>
 
@@ -201,8 +209,8 @@ export default function StudentImportPage() {
                       isCompleted
                         ? "bg-emerald-600 text-white shadow-xs"
                         : isCurrent
-                        ? "bg-brand-700 text-white ring-4 ring-brand-100 shadow-sm"
-                        : "bg-slate-100 text-ink-muted"
+                          ? "bg-brand-700 text-white ring-4 ring-brand-100 shadow-sm"
+                          : "bg-slate-100 text-ink-muted"
                     }`}
                   >
                     {isCompleted ? <Check size={16} /> : <Icon size={16} />}
@@ -212,8 +220,8 @@ export default function StudentImportPage() {
                       isCurrent
                         ? "text-brand-700 font-bold"
                         : isCompleted
-                        ? "text-emerald-700"
-                        : "text-ink-muted"
+                          ? "text-emerald-700"
+                          : "text-ink-muted"
                     }`}
                   >
                     {step.label}
@@ -249,23 +257,16 @@ export default function StudentImportPage() {
           rows={preview.rows}
           isConfirming={submit.isPending}
           onBack={handleBackToUpload}
-          validRowNote="Ready to submit"
+          validRowNote={tr("hopeRep:readySubmit")}
           validNotice={{
-            title: "All data is valid",
+            title: tr("hopeRep:allValid"),
             body: (
-              <>
-                All <strong>{preview.validCount} students</strong> are valid and ready to submit for Coordinator review.
-              </>
+              <>{tr("hopeRep:previewReady", { count: preview.validCount })}</>
             ),
           }}
           errorNotice={(errorCount) => ({
-            title: "Rows with errors detected",
-            body: (
-              <>
-                There are <strong>{errorCount} invalid rows</strong> that must be corrected in Excel.
-                Submission requires <strong>zero errors</strong> — please fix the file and upload again.
-              </>
-            ),
+            title: tr("hopeRep:rowsInvalid"),
+            body: <>{tr("hopeRep:previewInvalid", { count: errorCount })}</>,
           })}
           headerAction={
             <Button
@@ -273,9 +274,11 @@ export default function StudentImportPage() {
               icon={submit.isPending ? Loader2 : Send}
               onClick={() => void submitForReview()}
               disabled={!canSubmit || submit.isPending}
-              className="ml-auto min-w-[190px]"
+              className="w-full sm:ml-auto sm:w-auto"
             >
-              {submit.isPending ? "Submitting…" : "Submit for review →"}
+              {submit.isPending
+                ? tr("hopeRep:submitting")
+                : tr("hopeRep:submitReview")}
             </Button>
           }
           footerActions={
@@ -284,9 +287,11 @@ export default function StudentImportPage() {
               icon={submit.isPending ? Loader2 : Send}
               onClick={() => void submitForReview()}
               disabled={!canSubmit || submit.isPending}
-              className="min-w-[210px]"
+              className="w-full sm:w-auto"
             >
-              {submit.isPending ? "Submitting…" : "Submit for review →"}
+              {submit.isPending
+                ? tr("hopeRep:submitting")
+                : tr("hopeRep:submitReview")}
             </Button>
           }
         />

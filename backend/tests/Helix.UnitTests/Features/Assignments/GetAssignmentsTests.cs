@@ -235,6 +235,36 @@ public class GetAssignmentsTests
         Assert.All(result.Items, item => Assert.Null(item.SessionId));
     }
 
+    [Fact]
+    public async Task Handle_AsCoordinator_CanListAssignments()
+    {
+        var coordinator = new User { Id = 99, Role = UserRole.Coordinator, Status = UserStatus.Active };
+        var group = new Class { Id = 10, Name = "Class A", MentorId = 2 };
+        var skill = new SkillArea { Id = 1, Name = "Writing" };
+        var assignments = new List<Assignment>
+        {
+            CreateAssignment(1, AssignmentStatus.Published, Now.AddDays(1), group, skill),
+            CreateAssignment(2, AssignmentStatus.Draft, Now.AddDays(2), group, skill)
+        };
+
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { coordinator }).Object);
+        context.SetupGet(c => c.Assignments).Returns(MockDbSetFactory.Create(assignments).Object);
+        context.SetupGet(c => c.Submissions).Returns(MockDbSetFactory.Create(new List<Submission>()).Object);
+
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(u => u.IsAuthenticated).Returns(true);
+        currentUser.SetupGet(u => u.UserId).Returns("99");
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(c => c.UtcNow).Returns(Now);
+
+        var handler = new GetAssignmentsQueryHandler(context.Object, currentUser.Object, clock.Object);
+        var result = await handler.Handle(new GetAssignmentsQuery(ClassId: 10), CancellationToken.None);
+
+        Assert.Equal(2, result.TotalCount);
+        Assert.Equal(2, result.Items.Count);
+    }
+
     private static GetAssignmentsQueryHandler CreateHandlerWithSessions(out Mock<IApplicationDbContext> context)
     {
         var mentor = new User { Id = 2, Role = UserRole.Mentor, Status = UserStatus.Active };

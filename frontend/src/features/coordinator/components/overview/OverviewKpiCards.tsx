@@ -1,3 +1,5 @@
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { Link } from "react-router-dom";
 import {
   Layers,
@@ -19,11 +21,12 @@ export function OverviewKpiCards({
   loading?: boolean;
   onScrollToActionCenter?: () => void;
 }) {
+  const { t } = useTranslation();
   if (loading) {
     return (
       <div
         role="status"
-        aria-label="Loading overview indicators"
+        aria-label={t("overview:loadingIndicators")}
         className="grid grid-cols-2 gap-4 lg:grid-cols-4"
       >
         {Array.from({ length: 4 }).map((_, i) => (
@@ -64,7 +67,7 @@ export function OverviewKpiCards({
 
   return (
     <div
-      aria-label="Key operational indicators"
+      aria-label={t("overview:indicators")}
       className="grid grid-cols-2 gap-4 lg:grid-cols-4"
     >
       {/* ─── 1. Active Programs ─── */}
@@ -78,13 +81,13 @@ export function OverviewKpiCards({
             <Layers size={16} aria-hidden="true" />
           </span>
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Active Programs
+            {t("overview:activePrograms")}
           </span>
         </div>
 
         {/* Primary metric */}
         <strong className="mt-4 block text-[2.25rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
-          {value.activeProgramsCount}
+          {formatNumber(value.activeProgramsCount)}
         </strong>
 
         {/* Secondary context */}
@@ -93,19 +96,22 @@ export function OverviewKpiCards({
             {value.draftProgramsCount > 0 ? (
               <span className="inline-flex items-center gap-1 text-amber-700">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400" />
-                {value.draftProgramsCount} in draft
+                {t("overview:draftCount", { count: value.draftProgramsCount })}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-emerald-700">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                All programs active
+                {t("overview:noDraftPrograms")}
               </span>
             )}
           </p>
           <p className="text-slate-400">
-            {value.programs?.length ??
-              value.activeProgramsCount + value.draftProgramsCount}{" "}
-            total programs tracked
+            {t("overview:totalPrograms", {
+              count:
+                value.totalProgramsCount == null
+                  ? "—"
+                  : formatNumber(value.totalProgramsCount),
+            })}
           </p>
         </div>
 
@@ -124,13 +130,13 @@ export function OverviewKpiCards({
             <GraduationCap size={16} aria-hidden="true" />
           </span>
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Active Classes
+            {t("overview:activeClasses")}
           </span>
         </div>
 
         {/* Primary metric */}
         <strong className="mt-4 block text-[2.25rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
-          {value.operationalClassesCount}
+          {formatNumber(value.operationalClassesCount)}
         </strong>
 
         {/* Secondary context — mentor coverage */}
@@ -144,11 +150,14 @@ export function OverviewKpiCards({
               className={allAssigned ? "text-emerald-700" : "text-amber-700"}
             >
               {allAssigned
-                ? "All mentors assigned"
-                : `${value.assignedClassesCount} / ${value.operationalClassesCount} mentors assigned`}
+                ? t("overview:allAssigned")
+                : t("overview:mentorCoverage", {
+                    assigned: formatNumber(value.assignedClassesCount),
+                    total: formatNumber(value.operationalClassesCount),
+                  })}
             </span>
           </p>
-          <p className="text-slate-400">Upcoming &amp; in progress</p>
+          <p className="text-slate-400">{t("overview:operationalStates")}</p>
         </div>
 
         {/* Mentor coverage bar */}
@@ -166,7 +175,7 @@ export function OverviewKpiCards({
             <CalendarDays size={16} aria-hidden="true" />
           </span>
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Today's Sessions
+            {t("overview:todaySessions")}
           </span>
         </div>
 
@@ -176,18 +185,18 @@ export function OverviewKpiCards({
             value.sessionsToday === 0 ? "text-slate-400" : "text-slate-900"
           }`}
         >
-          {value.sessionsToday}
+          {formatNumber(value.sessionsToday)}
         </strong>
 
         {/* Secondary context */}
         <div className="mt-2 space-y-0.5 text-xs text-slate-500">
           <p className="font-medium text-slate-700">
-            {value.sessionsThisWeek} sessions this week
+            {t("overview:weekSessions", { count: value.sessionsThisWeek })}
           </p>
           <p className="text-slate-400">
             {value.sessionsToday === 0
-              ? "None running right now"
-              : "Live delivery in progress"}
+              ? t("overview:noneRunning")
+              : t("overview:liveDelivery")}
           </p>
         </div>
 
@@ -225,7 +234,7 @@ export function OverviewKpiCards({
               hasAttention ? "text-amber-800" : "text-slate-500"
             }`}
           >
-            Needs Attention
+            {t("overview:needsAttention")}
           </span>
         </div>
 
@@ -235,7 +244,7 @@ export function OverviewKpiCards({
             hasAttention ? "text-amber-900" : "text-emerald-700"
           }`}
         >
-          {attentionCount}
+          {formatNumber(attentionCount)}
         </strong>
 
         {/* Secondary context */}
@@ -243,20 +252,20 @@ export function OverviewKpiCards({
           {hasAttention ? (
             <>
               <p className="font-semibold text-amber-800">
-                {attentionCount === 1 ? "Class has" : "Classes have"} setup gaps
+                {t("overview:classesHaveGaps", { count: attentionCount })}
               </p>
-              <p className="text-amber-600/70">Review in Action Center</p>
+              <p className="text-amber-600/70">
+                {t("overview:reviewActionCenter")}
+              </p>
             </>
           ) : (
             <>
               <p className="font-medium text-emerald-700">
                 {value.operationalClassesCount === 0
-                  ? "No operational classes to check"
-                  : "No setup gaps detected"}
+                  ? t("overview:noOperational")
+                  : t("overview:noSetupGaps")}
               </p>
-              <p className="text-slate-400">
-                Mentor, period and weekly schedule checks
-              </p>
+              <p className="text-slate-400">{t("overview:checkScope")}</p>
             </>
           )}
         </div>

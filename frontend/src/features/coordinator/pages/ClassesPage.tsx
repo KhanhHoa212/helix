@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useTranslation } from "@/shared/i18n";
+import { useEffect, useState } from "react";
 import {
   useNavigate,
   useParams,
@@ -6,7 +7,8 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Users } from "lucide-react";
+import { ChevronLeft, Users } from "lucide-react";
+import { cn } from "@/shared/utils/cn";
 import ClassNavigatorPane from "@/features/coordinator/components/ClassNavigatorPane";
 import ClassWorkspacePane from "@/features/coordinator/components/ClassWorkspacePane";
 import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
@@ -16,26 +18,28 @@ import { coordinatorRoutes } from "@/features/coordinator/routes";
 /**
  * ClassesPage — 2-column workspace layout:
  *  Left (ClassNavigatorPane): searchable, filterable list of classes
- *  Right (ClassWorkspacePane): class detail with Overview / Setup / Sessions tabs
+ *  Right (ClassWorkspacePane): Overview / Sessions / Students / Settings
  *
  * Active class ID is taken from :classId URL param.
- * Sub-routes (/sessions, /schedule, /mentor) are mapped to the correct workspace tab.
+ * Legacy Setup links normalize to Settings; switching classes retains the current tab.
  */
 function getInitialTab(
   pathname: string,
-): "overview" | "setup" | "sessions" | "students" {
+): "overview" | "sessions" | "students" | "settings" {
   if (pathname.endsWith("/sessions")) return "sessions";
+  if (pathname.endsWith("/students")) return "students";
   if (
+    pathname.endsWith("/settings") ||
     pathname.endsWith("/setup") ||
     pathname.endsWith("/schedule") ||
     pathname.endsWith("/mentor")
   )
-    return "setup";
-  if (pathname.endsWith("/students")) return "students";
+    return "settings";
   return "overview";
 }
 
 export default function ClassesPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -45,8 +49,34 @@ export default function ClassesPage() {
 
   const [creatingNew, setCreatingNew] = useState(false);
 
+  useEffect(() => {
+    if (selectedClassId && location.pathname.endsWith("/setup")) {
+      navigate(
+        `${coordinatorRoutes.classSettings(selectedClassId)}${location.search}${location.hash}`,
+        { replace: true, state: location.state },
+      );
+    }
+  }, [
+    selectedClassId,
+    location.pathname,
+    location.search,
+    location.hash,
+    location.state,
+    navigate,
+  ]);
+
   const handleSelect = (id: number) => {
-    navigate(`${coordinatorRoutes.class(id)}${location.search}`, {
+    if (id === selectedClassId) return;
+    const tab = getInitialTab(location.pathname);
+    const path =
+      tab === "sessions"
+        ? coordinatorRoutes.classSessions(id)
+        : tab === "students"
+          ? coordinatorRoutes.classStudents(id)
+          : tab === "settings"
+            ? coordinatorRoutes.classSettings(id)
+            : coordinatorRoutes.class(id);
+    navigate(`${path}${location.search}`, {
       state: location.state,
     });
   };
@@ -61,7 +91,12 @@ export default function ClassesPage() {
     // The shell contains scrolling; only the directory and tab body scroll.
     <div className="flex h-full min-h-0 overflow-hidden">
       {/* ─── Left: Class Navigator ─── */}
-      <div className="w-[280px] shrink-0 overflow-hidden">
+      <div
+        className={cn(
+          "w-full shrink-0 overflow-hidden md:w-[295px]",
+          selectedClassId && "hidden md:block",
+        )}
+      >
         <ClassNavigatorPane
           selectedClassId={selectedClassId}
           onSelect={handleSelect}
@@ -70,28 +105,48 @@ export default function ClassesPage() {
       </div>
 
       {/* ─── Right: Class Workspace ─── */}
-      <div className="flex-1 overflow-hidden">
+      <div
+        className={cn(
+          "min-w-0 flex-1 overflow-hidden",
+          !selectedClassId && "hidden md:block",
+        )}
+      >
         {selectedClassId &&
         Number.isInteger(selectedClassId) &&
         selectedClassId > 0 ? (
-          <ClassWorkspacePane
-            key={selectedClassId}
-            classId={selectedClassId}
-            initialTab={getInitialTab(location.pathname)}
-            onMutated={handleMutated}
-          />
+          <div className="flex h-full min-h-0 flex-col">
+            <button
+              type="button"
+              className="flex min-h-10 shrink-0 items-center gap-2 bg-white px-4 text-sm font-semibold text-brand-800 md:hidden"
+              onClick={() =>
+                navigate(`${coordinatorRoutes.classes}${location.search}`, {
+                  state: location.state,
+                })
+              }
+            >
+              <ChevronLeft size={16} />
+              {t("academic:classWorkspace.back")}
+            </button>
+            <div className="min-h-0 flex-1">
+              <ClassWorkspacePane
+                key={selectedClassId}
+                classId={selectedClassId}
+                initialTab={getInitialTab(location.pathname)}
+                onMutated={handleMutated}
+              />
+            </div>
+          </div>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-4 bg-[#f5f7fa] text-center">
+          <div className="flex h-full flex-col items-center justify-center gap-4 bg-transparent text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 text-brand-500">
               <Users size={32} strokeWidth={1.2} />
             </div>
             <div>
               <h2 className="text-[18px] font-bold text-brand-950">
-                Select a class
+                {t("academic:classWorkspace.select")}
               </h2>
               <p className="mt-1 text-[13px] text-ink-muted">
-                Choose a class from the left panel to view and manage its
-                workspace.
+                {t("academic:classWorkspace.selectHelp")}
               </p>
             </div>
           </div>

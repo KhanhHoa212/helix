@@ -9,11 +9,20 @@ export default {
         brand: {
           50: "var(--blue-50)",
           100: "var(--blue-100)",
+          200: "var(--blue-200)",
+          300: "var(--blue-300)",
+          400: "var(--blue-400)",
+          500: "var(--blue-500)",
           600: "var(--blue-600)",
           700: "var(--blue-700)",
           800: "var(--blue-800)",
           900: "var(--blue-900)",
           950: "var(--blue-950)",
+        },
+        workbridge: {
+          blue: "var(--blue-500)",
+          "blue-dk": "var(--blue-700)",
+          canvas: "var(--canvas)",
         },
         accent: {
           DEFAULT: "var(--accent)",
@@ -101,16 +110,10 @@ export default {
         md: "var(--shadow-md)",
       },
       fontFamily: {
-        sans: ['"Segoe UI"', "Arial", "Helvetica", "sans-serif"],
+        sans: ["var(--app-font)"],
       },
       screens: {
         xs: "360px",
-      },
-      keyframes: {
-        "toast-progress": {
-          from: { transform: "scaleX(1)" },
-          to: { transform: "scaleX(0)" },
-        },
       },
     },
   },

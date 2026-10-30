@@ -1,6 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Sessions;
 using Helix.Application.Features.Programs.DTOs;
 using Helix.Domain.Enums;
@@ -25,6 +26,8 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
         var localNow = SessionJoinWindow.LocalNow(_clock.UtcNow);
         var today = DateOnly.FromDateTime(localNow);
         var time = TimeOnly.FromDateTime(localNow);
+        var scopedCourses = _context.Courses.AsNoTracking().Where(course => course.ProgramId == request.Id);
+        var scopedClasses = scopedCourses.SelectMany(course => course.Classes);
         var program = await _context.Programs
             .AsNoTracking()
             .Where(program => program.Id == request.Id)
@@ -42,7 +45,20 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
                     : null,
                 program.HopeSchoolLink,
                 program.CreatedAt,
-                program.UpdatedAt
+                program.UpdatedAt,
+                CoursesCount = scopedCourses.Count(),
+                ClassesCount = scopedClasses.Count(),
+                TotalCapacity = scopedClasses.Sum(c => (int)c.Capacity),
+                ActiveEnrollmentsCount = scopedClasses.Sum(c => c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)),
+                SessionsCount = scopedClasses.Sum(c => c.Sessions.Count),
+                UpcomingSessionsCount = scopedClasses.Sum(c => c.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
+                ClassesMissingMentorCount = scopedClasses.Count(c =>
+                    (program.Status == ProgramStatus.Active || program.Status == ProgramStatus.Draft) && c.Course.Status == CourseStatus.Active
+                    && (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress) && (c.MentorId == null || c.Mentor == null || c.Mentor.Role != UserRole.Mentor || c.Mentor.Status != UserStatus.Active)),
+                ClassesMissingScheduleCount = scopedClasses.Count(c =>
+                    (program.Status == ProgramStatus.Active || program.Status == ProgramStatus.Draft) && c.Course.Status == CourseStatus.Active
+                    && (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
+                    && (c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern) && !c.Sessions.Any(s => s.Status != SessionStatus.Cancelled)))
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -55,6 +71,8 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
             .AsNoTracking()
             .Where(course => course.ProgramId == request.Id)
             .OrderBy(course => course.Name)
+            .ThenBy(course => course.Id)
+            .Take(5)
             .Select(course => new
             {
                 course.Id,
@@ -68,32 +86,24 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
                 SessionsCount = course.Classes.Sum(c => c.Sessions.Count),
                 UpcomingSessionsCount = course.Classes.Sum(c => c.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
                 ClassesMissingMentorCount = course.Classes.Count(c =>
+                    (program.Status == ProgramStatus.Active || program.Status == ProgramStatus.Draft)
+                    && course.Status == CourseStatus.Active
+                    &&
                     (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
-                    && c.MentorId == null),
+                    && (c.MentorId == null || c.Mentor == null || c.Mentor.Role != UserRole.Mentor || c.Mentor.Status != UserStatus.Active)),
                 ClassesMissingScheduleCount = course.Classes.Count(c =>
+                    (program.Status == ProgramStatus.Active || program.Status == ProgramStatus.Draft)
+                    && course.Status == CourseStatus.Active
+                    &&
                     (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
-                    && c.SchedulePattern == null
-                    && c.ScheduleSlots == null),
+                    && (string.IsNullOrWhiteSpace(c.SchedulePattern)
+                    && c.ScheduleSlots == null && !c.Sessions.Any(s => s.Status != SessionStatus.Cancelled))),
                 NextSession = course.Classes
                     .SelectMany(c => c.Sessions)
                     .Where(s => s.Status == SessionStatus.Upcoming
                         && (s.SessionDate > today || (s.SessionDate == today && s.StartTime >= time)))
                     .OrderBy(s => s.SessionDate).ThenBy(s => s.StartTime)
-                    .FirstOrDefault(),
-                ReadinessIssues = course.Classes
-                    .Where(c =>
-                        (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
-                        && (c.MentorId == null
-                            || (c.SchedulePattern == null && c.ScheduleSlots == null)))
-                    .OrderBy(c => c.Name)
-                    .Select(c => new
-                    {
-                        c.Id,
-                        c.Name,
-                        MissingMentor = c.MentorId == null,
-                        MissingSchedule = c.SchedulePattern == null && c.ScheduleSlots == null
-                    })
-                    .ToList()
+                    .FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
 
@@ -114,32 +124,28 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
             course.NextSession?.StartTime
         )).ToList();
 
-        var classesCount = coursesDtos.Sum(course => course.ClassesCount);
-        var totalCapacity = coursesDtos.Sum(course => course.TotalCapacity);
-        var activeEnrollmentsCount = coursesDtos.Sum(course => course.ActiveEnrollmentsCount);
-        var sessionsCount = coursesDtos.Sum(course => course.SessionsCount);
-        var upcomingSessionsCount = coursesDtos.Sum(course => course.UpcomingSessionsCount);
-        var classesMissingMentorCount = coursesDtos.Sum(course => course.ClassesMissingMentorCount);
-        var classesMissingScheduleCount = coursesDtos.Sum(course => course.ClassesMissingScheduleCount);
-
-        var nextSession = courses
-            .Where(c => c.NextSession != null)
-            .Select(c => c.NextSession!)
-            .OrderBy(s => s.SessionDate).ThenBy(s => s.StartTime)
-            .FirstOrDefault();
-
-        var readinessIssues = courses
-            .SelectMany(course => course.ReadinessIssues.Select(issue => new ProgramReadinessIssueDto(
-                issue.Id,
-                issue.Name,
-                course.Id,
-                course.Name,
-                issue.MissingMentor,
-                issue.MissingSchedule
-            )))
-            .OrderBy(issue => issue.CourseName)
-            .ThenBy(issue => issue.ClassName)
-            .ToList();
+        // Preview limits must never become the program-wide totals.
+        var classesCount = program.ClassesCount;
+        var totalCapacity = program.TotalCapacity;
+        var activeEnrollmentsCount = program.ActiveEnrollmentsCount;
+        var sessionsCount = program.SessionsCount;
+        var upcomingSessionsCount = program.UpcomingSessionsCount;
+        var classesMissingMentorCount = program.ClassesMissingMentorCount;
+        var classesMissingScheduleCount = program.ClassesMissingScheduleCount;
+        var nextSession = await scopedClasses.SelectMany(c => c.Sessions)
+            .Where(session => session.Status == SessionStatus.Upcoming
+                && (session.SessionDate > today || session.SessionDate == today && session.StartTime >= time))
+            .OrderBy(session => session.SessionDate).ThenBy(session => session.StartTime).ThenBy(session => session.Id)
+            .Select(session => new { session.SessionDate, session.StartTime }).FirstOrDefaultAsync(cancellationToken);
+        var readinessIssues = await scopedClasses
+            .Where(c => (program.Status == ProgramStatus.Active || program.Status == ProgramStatus.Draft)
+                && c.Course.Status == CourseStatus.Active
+                && (c.Status == ClassStatus.Upcoming || c.Status == ClassStatus.InProgress)
+                && ((c.MentorId == null || c.Mentor == null || c.Mentor.Role != UserRole.Mentor || c.Mentor.Status != UserStatus.Active) || (c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern) && !c.Sessions.Any(s => s.Status != SessionStatus.Cancelled))))
+            .OrderBy(c => c.Course.Name).ThenBy(c => c.Name).ThenBy(c => c.Id).Take(3)
+            .Select(c => new ProgramReadinessIssueDto(c.Id, c.Name, c.CourseId, c.Course.Name,
+                (c.MentorId == null || c.Mentor == null || c.Mentor.Role != UserRole.Mentor || c.Mentor.Status != UserStatus.Active), (c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern) && !c.Sessions.Any(s => s.Status != SessionStatus.Cancelled))))
+            .ToListAsync(cancellationToken);
 
         return new ProgramDetailDto(
             program.Id,
@@ -163,7 +169,9 @@ public class GetProgramByIdQueryHandler : IRequestHandler<GetProgramByIdQuery, P
             nextSession?.SessionDate,
             nextSession?.StartTime,
             coursesDtos,
-            readinessIssues
+            readinessIssues,
+            AcademicPeriodPolicy.Progress(program.StartDate, program.EndDate, _clock.UtcNow),
+            program.CoursesCount
         );
     }
 }

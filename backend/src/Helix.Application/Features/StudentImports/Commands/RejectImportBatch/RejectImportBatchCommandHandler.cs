@@ -32,9 +32,9 @@ public class RejectImportBatchCommandHandler : IRequestHandler<RejectImportBatch
         StudentImportAccess.RequireReviewer(actor);
         var batch = await _context.ImportBatches.Include(item => item.Rows)
             .SingleOrDefaultAsync(item => item.Id == request.BatchId, cancellationToken)
-            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId);
+            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId, "IMPORT_BATCH_NOT_FOUND");
         if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
-            throw new ConflictException("The batch has already been reviewed or changed. Refresh and try again.");
+            throw new ConflictException("The batch has already been reviewed or changed. Refresh and try again.", "IMPORT_CHANGED");
 
         batch.Status = ImportBatchStatus.Rejected;
         batch.ReviewedById = actor.Id;
@@ -49,7 +49,7 @@ public class RejectImportBatchCommandHandler : IRequestHandler<RejectImportBatch
         }
         catch (DbUpdateConcurrencyException exception)
         {
-            throw new ConflictException("The batch was reviewed by another request. Refresh and try again.", exception);
+            throw new ConflictException("The batch was reviewed by another request. Refresh and try again.", exception, "IMPORT_CHANGED");
         }
 
         return await _context.ImportBatches.AsNoTracking().Where(item => item.Id == batch.Id)

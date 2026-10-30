@@ -29,7 +29,7 @@ export function ImportResultSummary({
         </h3>
         <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
           Student accounts have been created with <strong>Pending activation</strong> status.
-          The system has automatically dispatched activation emails with password setup links to each student.
+          Activation emails with password setup links have been queued for delivery to each student.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-ink-muted">

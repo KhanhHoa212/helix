@@ -48,6 +48,18 @@ export const assignmentsApi = {
         config,
       )
     ).data,
+  unpublish: async (
+    id: number,
+    expectedUpdatedAt: string,
+    config: ApiRequestConfig = {},
+  ): Promise<Assignment> =>
+    (
+      await client.post<Assignment>(
+        `/assignments/${id}/unpublish`,
+        { expectedUpdatedAt },
+        config,
+      )
+    ).data,
   close: async (
     id: number,
     expectedUpdatedAt: string,
@@ -131,6 +143,20 @@ export const assignmentsApi = {
       await client.get<string>(
         `/assignments/${id}/attachments/${attachmentId}/access-url`,
         config,
+      )
+    ).data,
+  attachmentDownload: async (
+    id: number,
+    attachmentId: number,
+    config: ApiRequestConfig = {},
+  ): Promise<string> =>
+    (
+      await client.get<string>(
+        `/assignments/${id}/attachments/${attachmentId}/access-url`,
+        {
+          ...config,
+          params: { ...config.params, download: true },
+        },
       )
     ).data,
 };

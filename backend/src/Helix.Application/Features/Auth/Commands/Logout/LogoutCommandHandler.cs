@@ -1,7 +1,7 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Auth.Commands.Logout;
 
@@ -9,11 +9,16 @@ public class LogoutCommandHandler : IRequestHandler<LogoutCommand, bool>
 {
     private readonly IApplicationDbContext _context;
     private readonly ITokenService _tokenService;
+    private readonly IDateTimeService _clock;
 
-    public LogoutCommandHandler(IApplicationDbContext context, ITokenService tokenService)
+    public LogoutCommandHandler(
+        IApplicationDbContext context,
+        ITokenService tokenService,
+        IDateTimeService clock)
     {
         _context = context;
         _tokenService = tokenService;
+        _clock = clock;
     }
 
     public async Task<bool> Handle(LogoutCommand request, CancellationToken cancellationToken)
@@ -23,16 +28,13 @@ public class LogoutCommandHandler : IRequestHandler<LogoutCommand, bool>
             return true;
         }
 
-        var token = await _context.RefreshTokens
-            .FirstOrDefaultAsync(rt => rt.Token == _tokenService.HashRefreshToken(request.Token), cancellationToken);
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+        var tokenHash = _tokenService.HashRefreshToken(request.Token);
 
-        if (token != null && !token.IsRevoked)
-        {
-            token.IsRevoked = true;
-            token.RevokedAt = DateTimeOffset.UtcNow;
-            token.RevokedReason = "logout";
-            await _context.SaveChangesAsync(cancellationToken);
-        }
+        // Revoke the whole rotation family in one set-based statement. If a refresh rotated
+        // this token just before logout read it, the successor would otherwise stay active
+        // and a late Set-Cookie could resurrect the session after the user signed out.
+        await _context.RevokeRefreshTokenChainAsync(tokenHash, "logout", now, cancellationToken);
 
         return true;
     }

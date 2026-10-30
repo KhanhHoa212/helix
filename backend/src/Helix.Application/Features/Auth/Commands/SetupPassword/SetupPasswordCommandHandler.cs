@@ -15,17 +15,20 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
     private readonly IIdentityService _identityService;
     private readonly IDateTimeService _clock;
     private readonly ILogger<SetupPasswordCommandHandler> _logger;
+    private readonly IAppNotificationPublisher _publisher;
 
     public SetupPasswordCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
         IDateTimeService clock,
-        ILogger<SetupPasswordCommandHandler> logger)
+        ILogger<SetupPasswordCommandHandler> logger,
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _identityService = identityService;
         _clock = clock;
         _logger = logger;
+        _publisher = publisher;
     }
 
     public async Task<SetupPasswordResult> Handle(
@@ -45,7 +48,7 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
         var nowOffset = new DateTimeOffset(nowUtc);
 
         // ── Token expiry check ────────────────────────────────────────
-        if (user.ActivationTokenExpiresAt.HasValue &&
+        if (!user.ActivationTokenExpiresAt.HasValue ||
             user.ActivationTokenExpiresAt.Value < nowOffset)
         {
             return new SetupPasswordResult(false, "This activation link has expired. Please contact your administrator to receive a new link.");
@@ -61,11 +64,25 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
             return new SetupPasswordResult(false, "This account has already been activated. Please log in with your password.");
         }
 
-        // ── Set password & activate ───────────────────────────────────
-        user.PasswordHash = _identityService.HashPassword(request.Password);
-        user.Status = UserStatus.Active;
-        user.ActivationToken = null;
-        user.ActivationTokenExpiresAt = null;
+        // ── Atomic single-use consume & activate (BR-03) ─────────────
+        // The conditional UPDATE inside ConsumeActivationTokenAsync is the gate: two
+        // concurrent submissions with the same link can only activate the account once.
+        var consumed = await _context.ConsumeActivationTokenAsync(
+            request.Token,
+            _identityService.HashPassword(request.Password),
+            nowOffset,
+            cancellationToken);
+
+        if (!consumed)
+        {
+            _logger.LogWarning(
+                "Activation token for user {UserId} could not be consumed (already used or expired concurrently).",
+                user.Id);
+
+            return new SetupPasswordResult(
+                false,
+                "Invalid or expired activation link. Please contact your administrator.");
+        }
 
         var welcomeLink = user.Role switch
         {
@@ -77,18 +94,16 @@ public class SetupPasswordCommandHandler : IRequestHandler<SetupPasswordCommand,
             _ => "/"
         };
 
-        _context.Notifications.Add(new Notification
-        {
-            UserId = user.Id,
-            Type = NotificationType.System,
-            Title = "Chào mừng bạn đến với HELIX!",
-            Content = $"Xin chào {user.FullName}, tài khoản của bạn đã được kích hoạt thành công. Hãy bắt đầu hành trình học tập ngay hôm nay!",
-            LinkUrl = welcomeLink,
-            CreatedAt = nowOffset,
-            IsRead = false
-        });
+        _publisher.Enqueue(
+            user.Id,
+            NotificationType.System,
+            "Chào mừng bạn đến với HELIX!",
+            $"Xin chào {user.FullName}, tài khoản của bạn đã được kích hoạt thành công. Hãy bắt đầu hành trình học tập ngay hôm nay!",
+            welcomeLink);
 
         await _context.SaveChangesAsync(cancellationToken);
+
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
 
         _logger.LogInformation(
             "User {UserId} ({Email}) activated their account via activation token.",

@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Auth.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -17,38 +18,50 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
     private readonly IApplicationDbContext _context;
     private readonly IIdentityService _identityService;
     private readonly ITokenService _tokenService;
+    private readonly IDateTimeService _clock;
     private readonly ILogger<LoginCommandHandler> _logger;
 
     public LoginCommandHandler(
         IApplicationDbContext context,
         IIdentityService identityService,
         ITokenService tokenService,
+        IDateTimeService clock,
         ILogger<LoginCommandHandler> logger)
     {
         _context = context;
         _identityService = identityService;
         _tokenService = tokenService;
+        _clock = clock;
         _logger = logger;
     }
 
     public async Task<LoginResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+
+        // Emails are stored lowercased (create/import normalize them), so compare on the
+        // lower(email) expression index instead of requiring the client to type exact case.
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
 
         if (user == null || string.IsNullOrEmpty(user.PasswordHash))
         {
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
-        // BR-01: Check if the account is currently locked out
+        // BR-01: Check if the account is currently locked out.
+        // BR-04: never reveal account existence — the lockout branch is reachable with a wrong
+        // password, so it must answer with the same generic message as any failed login.
         if (user.LockoutEnd.HasValue)
         {
-            if (user.LockoutEnd.Value > DateTimeOffset.UtcNow)
+            if (user.LockoutEnd.Value > now)
             {
-                var remainingMinutes = Math.Max(1, (int)Math.Ceiling((user.LockoutEnd.Value - DateTimeOffset.UtcNow).TotalMinutes));
-                throw new UnauthorizedAccessException(
-                    $"Account is temporarily locked due to multiple failed login attempts. Please try again in {remainingMinutes} minute(s).");
+                _logger.LogWarning(
+                    "Login rejected for {Email}: account is locked until {LockoutEnd}.",
+                    normalizedEmail, user.LockoutEnd);
+
+                throw new UnauthorizedAccessException("Invalid email or password.");
             }
 
             // Lockout period has elapsed — clear lockout state and reset failed count
@@ -59,22 +72,23 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         var isPasswordValid = _identityService.VerifyPassword(user.PasswordHash, request.Password);
         if (!isPasswordValid)
         {
-            user.FailedLoginAttempts++;
+            // Atomic counter + threshold: parallel wrong-password requests cannot each
+            // overwrite the same pre-increment value and bypass the lockout (BR-01).
+            var attempt = await _context.RegisterFailedLoginAttemptAsync(
+                user.Id,
+                MaxFailedAccessAttempts,
+                now.AddMinutes(LockoutDurationMinutes),
+                now,
+                cancellationToken);
 
-            if (user.FailedLoginAttempts >= MaxFailedAccessAttempts)
+            if (attempt is { LockoutEnd: { } lockoutEnd } && lockoutEnd > now)
             {
-                user.LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(LockoutDurationMinutes);
-                await _context.SaveChangesAsync(cancellationToken);
-
                 _logger.LogWarning(
                     "User account {UserId} ({Email}) has been locked out until {LockoutEnd} due to {Count} consecutive failed attempts.",
-                    user.Id, user.Email, user.LockoutEnd, user.FailedLoginAttempts);
-
-                throw new UnauthorizedAccessException(
-                    $"Account has been locked for {LockoutDurationMinutes} minutes due to {MaxFailedAccessAttempts} consecutive failed login attempts.");
+                    user.Id, user.Email, lockoutEnd, attempt.FailedLoginAttempts);
             }
 
-            await _context.SaveChangesAsync(cancellationToken);
+            // BR-04: generic message — announcing a fresh lockout would confirm the account exists.
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
@@ -101,14 +115,17 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         var roleString = user.Role.ToString();
         var accessToken = _tokenService.GenerateAccessToken(user.Id, user.Email, roleString);
         var refreshTokenString = _tokenService.GenerateRefreshToken();
-        var expiresAt = DateTimeOffset.UtcNow.AddDays(7);
+        var expiresAt = now.AddDays(7);
 
         var refreshToken = new RefreshToken
         {
             UserId = user.Id,
             Token = _tokenService.HashRefreshToken(refreshTokenString),
             ExpiresAt = expiresAt,
-            IsRevoked = false
+            IsRevoked = false,
+            IpAddress = request.IpAddress,
+            UserAgent = request.UserAgent,
+            CreatedAt = now
         };
 
         _context.RefreshTokens.Add(refreshToken);

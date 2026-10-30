@@ -7,19 +7,20 @@ using Helix.Infrastructure;
 using Helix.Infrastructure.Persistence;
 using Serilog;
 
-// .env is a LOCAL development convenience only.
-// Production must use real environment variables / Key Vault so a stray file can never override them.
-var currentEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-if (!string.Equals(currentEnvironment, "Production", StringComparison.OrdinalIgnoreCase))
+// Resolve command-line/DOTNET_/ASPNETCORE_ precedence before considering local secrets.
+var builder = WebApplication.CreateBuilder(args);
+
+// Only explicit Development may read a local .env. Production and Staging never do.
+if (builder.Environment.IsDevelopment())
 {
     var envPath = FindEnvFilePath();
     if (envPath is not null)
     {
         DotEnv.Load(options: new DotEnvOptions(envFilePaths: new[] { envPath }));
+        builder.Configuration.AddEnvironmentVariables();
+        builder.Configuration.AddCommandLine(args);
     }
 }
-
-var builder = WebApplication.CreateBuilder(args);
 
 // Ensure .env variables properly override Configuration sections.
 // Each setting accepts the hierarchical name (Jwt__Secret) or the flat alias (JWT_SECRET).
@@ -78,8 +79,9 @@ builder.Services.AddControllers()
 builder.Services.AddEndpointsApiExplorer();
 
 // Layer DI registration
+builder.Configuration.ValidateDeploymentConfiguration(builder.Environment);
 builder.Services.AddApplicationServices();
-builder.Services.AddInfrastructureServices(builder.Configuration);
+builder.Services.AddInfrastructureServices(builder.Configuration, builder.Environment);
 builder.Services.AddApiServices();
 
 // Extensions
@@ -87,11 +89,17 @@ builder.Services.AddCorsPolicy(builder.Configuration);
 builder.Services.AddForwardedHeadersPolicy(builder.Configuration);
 builder.Services.AddRateLimitingPolicy(builder.Configuration);
 builder.Services.AddSwaggerConfiguration();
+builder.Services.AddHealthChecks()
+    .AddCheck<Helix.API.HealthChecks.DatabaseReadinessHealthCheck>(
+        "database", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
 
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, Helix.API.Hubs.SignalRUserIdProvider>();
 builder.Services.AddScoped<Helix.Application.Contracts.Services.INotificationRealtimeService, Helix.API.Services.NotificationRealtimeService>();
 
 var app = builder.Build();
+if (!app.Configuration.GetValue("BackgroundJobs:Enabled", true))
+    app.Logger.LogWarning("Background jobs are explicitly disabled. Email, import and maintenance queues will not be processed by this host.");
 
 // Must be FIRST: resolves the real client IP before any middleware/handler reads it.
 app.UseForwardedHeaders();
@@ -127,7 +135,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseSerilogRequestLogging();
 
+if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseHttpsRedirection();
+app.UseFrontendHosting();
 
 app.UseCors(CorsExtensions.AllowFrontend);
 
@@ -138,6 +148,8 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications");
+app.MapDeploymentHealthChecks();
+app.UseFrontendFallback();
 
 app.Run();
 

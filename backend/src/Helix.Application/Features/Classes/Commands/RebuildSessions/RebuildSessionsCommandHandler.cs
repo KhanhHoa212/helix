@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Classes.Common;
@@ -10,192 +11,53 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Classes.Commands.RebuildSessions;
 
-public class RebuildSessionsCommandHandler
+public class RebuildSessionsCommandHandler(IApplicationDbContext context, IDateTimeService clock, IAuditScope? auditScope = null)
     : IRequestHandler<RebuildSessionsCommand, RebuildSessionsResult>
 {
-    private readonly IApplicationDbContext _context;
-    private readonly IDateTimeService _clock;
-
-    public RebuildSessionsCommandHandler(IApplicationDbContext context, IDateTimeService clock)
+    public async Task<RebuildSessionsResult> Handle(RebuildSessionsCommand request, CancellationToken cancellationToken)
     {
-        _context = context;
-        _clock = clock;
-    }
-
-    public async Task<RebuildSessionsResult> Handle(
-        RebuildSessionsCommand request,
-        CancellationToken cancellationToken)
-    {
-        var targetClass = await _context.Classes
-            .Include(c => c.Course).ThenInclude(c => c.Program)
-            .Include(c => c.Mentor)
-            .Include(c => c.Sessions).ThenInclude(s => s.AttendanceRecords)
-            .FirstOrDefaultAsync(classEntity => classEntity.Id == request.ClassId, cancellationToken);
-
-        if (targetClass is null)
+        RebuildSessionsResult result = new(0, 0);
+        await context.ExecuteClassScheduleAsync(request.ClassId, async token =>
         {
-            throw new NotFoundException(nameof(Class), request.ClassId);
-        }
-
-        if (targetClass.UpdatedAt != request.ExpectedClassUpdatedAt)
-        {
-            throw new ConflictException(
-                "The class setup changed after this page was loaded. Refresh and review the schedule before rebuilding sessions.");
-        }
-
-        if (targetClass.Status != ClassStatus.Upcoming)
-        {
-            throw new ConflictException(
-                "Only an upcoming class can rebuild its full session schedule.");
-        }
-
-        if (!targetClass.MentorId.HasValue)
-        {
-            throw new ConflictException(
-                "Assign a mentor before rebuilding sessions.");
-        }
-
-        if (!targetClass.StartDate.HasValue || !targetClass.EndDate.HasValue)
-        {
-            throw new ConflictException(
-                "Set the class delivery period before rebuilding sessions.");
-        }
-
-        if (targetClass.ScheduleSlots is not { Count: > 0 })
-        {
-            throw new ConflictException(
-                "Configure a structured weekly schedule before rebuilding sessions.");
-        }
-
-        try
-        {
-            ScheduleFormatter.ValidateSlots(targetClass.ScheduleSlots);
-        }
-        catch (ArgumentException exception)
-        {
-            throw new ConflictException(exception.Message);
-        }
-
-        if (targetClass.Sessions.Any(session => session.Status == SessionStatus.Done))
-        {
-            throw new ConflictException(
-                "The full schedule cannot be rebuilt after a session has been completed. Reschedule future sessions individually instead.");
-        }
-
-        var sessionIds = targetClass.Sessions.Select(session => session.Id).ToList();
-        var hasAttendanceHistory = sessionIds.Count > 0
-            && await _context.AttendanceRecords
-                .AsNoTracking()
-                .AnyAsync(record => sessionIds.Contains(record.SessionId), cancellationToken);
-
-        if (hasAttendanceHistory)
-        {
-            throw new ConflictException(
-                "The full schedule cannot be rebuilt because attendance history already exists.");
-        }
-
-        AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
-        AcademicDeliveryPolicy.RequireBeforeDelivery(targetClass, _clock.UtcNow);
-
-        if (targetClass.Mentor is not { Role: UserRole.Mentor, Status: UserStatus.Active })
-            throw new ConflictException("The class mentor is no longer active. Assign an active mentor before generating sessions.");
-
-        var upcomingSessions = targetClass.Sessions
-            .Where(session => session.Status == SessionStatus.Upcoming)
-            .ToList();
-        var replacedSessionIds = upcomingSessions.Select(session => session.Id).ToList();
-        var newSessions = BuildSessions(targetClass, request.MeetingLink, request.Notes);
-        var candidate = MentorScheduleConflictChecker.ReservationCandidate(targetClass, targetClass.Course.Status, targetClass.Course.Program.Status);
-        candidate.Sessions = newSessions;
-        await MentorScheduleConflictChecker.EnsureAsync(_context, candidate, targetClass.MentorId.Value, cancellationToken);
-
-        var conflicts = await _context.Sessions
-            .AsNoTracking()
-            .Where(session =>
-                session.SessionDate >= targetClass.StartDate.Value
-                && session.SessionDate <= targetClass.EndDate.Value
-                && session.Status != SessionStatus.Cancelled
-                && !replacedSessionIds.Contains(session.Id)
-                && (session.ClassId == targetClass.Id || session.MentorId == targetClass.MentorId.Value))
-            .ToListAsync(cancellationToken);
-
-        foreach (var session in newSessions)
-        {
-            var conflict = conflicts.FirstOrDefault(existing =>
-                existing.SessionDate == session.SessionDate
-                && session.StartTime < existing.EndTime
-                && session.EndTime > existing.StartTime);
-
-            if (conflict is not null)
+            var item = await context.Classes.Include(c => c.Course).ThenInclude(c => c.Program)
+                .Include(c => c.Mentor).Include(c => c.Sessions).ThenInclude(s => s.AttendanceRecords)
+                .FirstOrDefaultAsync(c => c.Id == request.ClassId, token)
+                ?? throw new NotFoundException(nameof(Class), request.ClassId);
+            ClassSessionPlan.RequireAvailable(item, clock.UtcNow);
+            ClassSessionPlan.RequireVersion(item, request.ExpectedClassUpdatedAt);
+            if (request.ExpectedSessionsVersion != ClassSessionPlan.SessionsVersion(item.Sessions))
+                throw new ConflictException("Sessions changed after the preview. Review the current plan before rebuilding.");
+            await ClassSessionPlan.RequireReplaceableAsync(context, item, token);
+            var upcoming = item.Sessions.Where(s => s.Status == SessionStatus.Upcoming).ToList();
+            var replacedIds = upcoming.Select(s => s.Id).ToList();
+            var candidate = ClassSessionPlan.Candidate(item, request.Schedule);
+            await Sessions.Timetable.TimetableSlotPolicy.RequireAsync(context, candidate.ScheduleSlots, token);
+            var sessions = ClassSessionPlan.Build(candidate, request.MeetingLink, request.Notes);
+            ClassSessionPlan.RequireFuture(sessions, clock.UtcNow);
+            await ClassSessionPlan.RequireNoConflictsAsync(context, candidate, sessions, replacedIds, token);
+            var sameTimetable = ClassSessionPlan.SameTimetable(upcoming, sessions);
+            var sameConfiguration = item.StartDate == candidate.StartDate && item.EndDate == candidate.EndDate
+                && ScheduleFormatter.FormatSchedulePattern(item.ScheduleSlots) == ScheduleFormatter.FormatSchedulePattern(candidate.ScheduleSlots);
+            if (sameTimetable && sameConfiguration) return;
+            AcademicDeliveryPolicy.RequireBeforeDelivery(item, clock.UtcNow);
+            var oldPeriod = $"{item.StartDate:yyyy-MM-dd}..{item.EndDate:yyyy-MM-dd}";
+            item.StartDate = candidate.StartDate;
+            item.EndDate = candidate.EndDate;
+            item.ScheduleSlots = candidate.ScheduleSlots;
+            item.SchedulePattern = ScheduleFormatter.FormatSchedulePattern(candidate.ScheduleSlots);
+            auditScope?.Enrich(item.Id.ToString(), $"Timetable replaced before delivery; deleted={(!sameTimetable ? upcoming.Count : 0)}; created={(!sameTimetable ? sessions.Count : 0)}; period={oldPeriod} -> {item.StartDate:yyyy-MM-dd}..{item.EndDate:yyyy-MM-dd}; weekly={item.SchedulePattern}");
+            // Explicit exception for unused setup sessions only. Cancelled history is never deleted.
+            if (!sameTimetable) context.Sessions.RemoveRange(upcoming);
+            ClassSessionPlan.AdvanceVersion(item, clock.UtcNow);
+            // Both saves belong to ExecuteClassScheduleAsync's transaction, including its locked rechecks.
+            await context.SaveChangesAsync(token);
+            if (!sameTimetable)
             {
-                throw new ConflictException(
-                    $"Session on {session.SessionDate:dd/MM/yyyy} ({session.StartTime:HH\\:mm} - {session.EndTime:HH\\:mm}) overlaps another class or mentor session.");
+                context.Sessions.AddRange(sessions);
+                await context.SaveChangesAsync(token);
+                result = new(upcoming.Count, sessions.Count);
             }
-        }
-
-        foreach (var session in upcomingSessions)
-        {
-            session.Status = SessionStatus.Cancelled;
-        }
-
-        try
-        {
-            await _context.ExecuteInTransactionAsync(async transactionCancellationToken =>
-            {
-                // Persist cancellation first so the database overlap trigger no longer
-                // sees the sessions being replaced when the new set is inserted.
-                await _context.SaveChangesAsync(transactionCancellationToken);
-
-                _context.Sessions.AddRange(newSessions);
-                await _context.SaveChangesAsync(transactionCancellationToken);
-            }, cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException exception)
-        {
-            throw new ConflictException(
-                "A session changed while the schedule was being rebuilt. Refresh and try again.",
-                exception);
-        }
-
-        return new RebuildSessionsResult(upcomingSessions.Count, newSessions.Count);
-    }
-
-    private static List<Session> BuildSessions(
-        Class targetClass,
-        string? meetingLink,
-        string? notes)
-    {
-        var sessions = new List<Session>();
-        var currentDate = targetClass.StartDate!.Value;
-
-        while (currentDate <= targetClass.EndDate!.Value)
-        {
-            foreach (var slot in targetClass.ScheduleSlots!
-                         .Where(slot => slot.DayOfWeek == currentDate.DayOfWeek)
-                         .OrderBy(slot => slot.StartTime))
-            {
-                sessions.Add(new Session
-                {
-                    ClassId = targetClass.Id,
-                    MentorId = targetClass.MentorId!.Value,
-                    SessionDate = currentDate,
-                    StartTime = slot.StartTime,
-                    EndTime = slot.EndTime,
-                    Status = SessionStatus.Upcoming,
-                    MeetingLink = string.IsNullOrWhiteSpace(meetingLink) ? null : meetingLink.Trim(),
-                    Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim()
-                });
-            }
-
-            currentDate = currentDate.AddDays(1);
-        }
-
-        if (sessions.Count == 0)
-        {
-            throw new ConflictException(
-                "The saved weekly schedule does not create any sessions within the class delivery period.");
-        }
-
-        return sessions;
+        }, cancellationToken);
+        return result;
     }
 }

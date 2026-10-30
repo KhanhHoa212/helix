@@ -171,9 +171,13 @@ function overview(filter) {
 }
 async function open(routePath = "/coordinator") {
   const page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width: 1440, height: 1100 },
     reducedMotion: "reduce",
   });
+  await page.addInitScript(() =>
+    localStorage.setItem("helix.ui.language.v1", "en"),
+  );
   await page.clock.setFixedTime(new Date(stamp));
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/hubs/**", (route) =>
@@ -342,15 +346,17 @@ try {
   await center.getByText("Showing 5 of 9 affected classes").waitFor();
   assert.equal(await center.getByRole("listitem").count(), 5);
   assert.equal(
-    await center.getByRole("combobox", { name: "Filter setup gaps" }).count(),
+    await center.getByRole("button", { name: "Filter setup gaps" }).count(),
     1,
   );
+  await center.getByRole("button", { name: "Filter setup gaps" }).click();
   assert.equal(
-    await center
-      .getByRole("option", { name: "Missing mentor (6)", exact: true })
+    await page
+      .getByRole("option", { name: "Mentor issues (6)", exact: true })
       .count(),
     1,
   );
+  await page.keyboard.press("Escape");
   assert.equal(
     await center.getByRole("group", { name: "Filter setup gaps" }).count(),
     0,
@@ -481,9 +487,8 @@ try {
   await page.setViewportSize({ width: 1440, height: 1100 });
   await center.getByText("Showing 5 of 9 affected classes").waitFor();
 
-  await center
-    .getByRole("combobox", { name: "Filter setup gaps" })
-    .selectOption("Schedule");
+  await center.getByRole("button", { name: "Filter setup gaps" }).click();
+  await page.getByRole("option", { name: /Missing schedule/ }).click();
   await center.getByText("Showing 2 of 2 matching classes").waitFor();
   await center.getByRole("link", { name: "Class 7", exact: true }).waitFor();
   assert.equal(
@@ -512,15 +517,14 @@ try {
   await page.waitForURL("**/coordinator?setupIssue=Schedule");
   center = page.locator("#action-center");
   await center.getByText("Showing 2 of 2 matching classes").waitFor();
-  await center
-    .getByRole("combobox", { name: "Filter setup gaps" })
-    .selectOption("All");
+  await center.getByRole("button", { name: "Filter setup gaps" }).click();
+  await page.getByRole("option", { name: /All setup gaps/ }).click();
   await center.getByText("Showing 5 of 9 affected classes").waitFor();
   await center
     .getByRole("link", { name: "Assign mentor", exact: true })
     .first()
     .click();
-  await page.waitForURL("**/coordinator/classes/2/setup#mentor");
+  await page.waitForURL("**/coordinator/classes/2/settings#mentor");
   const mentorDialog = page.getByRole("dialog");
   await mentorDialog.waitFor();
   await mentorDialog.getByRole("combobox").selectOption("7");
@@ -555,12 +559,14 @@ try {
     await queue
       .getByText("Showing 5 affected classes", { exact: true })
       .waitFor();
+    await queue.getByRole("button", { name: "Filter setup gaps" }).click();
     assert.equal(
-      await queue
-        .getByRole("option", { name: "Missing mentor", exact: true })
+      await unknown
+        .getByRole("option", { name: "Mentor issues", exact: true })
         .count(),
       1,
     );
+    await unknown.keyboard.press("Escape");
     assert.equal(
       await queue.getByText("No class setup gaps detected").count(),
       0,
@@ -598,9 +604,8 @@ try {
   await emptyQueue
     .getByText("No classes match this filter", { exact: true })
     .waitFor();
-  await emptyQueue
-    .getByRole("combobox", { name: "Filter setup gaps" })
-    .selectOption("All");
+  await emptyQueue.getByRole("button", { name: "Filter setup gaps" }).click();
+  await filteredEmpty.getByRole("option", { name: /All setup gaps/ }).click();
   await emptyQueue
     .getByText("No class setup gaps detected", { exact: true })
     .waitFor();
@@ -725,6 +730,7 @@ try {
   const sessionAction = agenda.getByRole("link", {
     name: "View sessions for Academic Writing A1",
   });
+  await agendaPage.bringToFront();
   for (const action of [sessionAction, meeting]) {
     const size = await action.boundingBox();
     assert.equal(
@@ -737,12 +743,39 @@ try {
       setupSize.height,
       "Agenda actions must share the Action Center height",
     );
-    await action.hover();
-    await agendaPage.waitForFunction(
-      (element) =>
-        getComputedStyle(element).backgroundColor === "rgb(240, 249, 255)",
-      await action.elementHandle(),
+    // Settle the scroll before positioning the pointer. Other audit pages and
+    // viewport changes must not turn a CSS check into a background-tab timeout.
+    await action.evaluate((element) =>
+      element.scrollIntoView({ behavior: "instant", block: "center" }),
     );
+    await action.hover();
+    await agendaPage
+      .waitForFunction(
+        (element) =>
+          element.matches(":hover") &&
+          getComputedStyle(element).backgroundColor === "rgb(240, 249, 255)",
+        await action.elementHandle(),
+      )
+      .catch(async (error) => {
+        console.error(
+          "Agenda hover diagnostics",
+          await action.evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return {
+              classes: element.className,
+              hover: element.matches(":hover"),
+              background: style.backgroundColor,
+              visibility: document.visibilityState,
+              hit: document.elementFromPoint(
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2,
+              )?.outerHTML,
+            };
+          }),
+        );
+        throw error;
+      });
     await action.evaluate(async (element) => {
       await Promise.all(
         element.getAnimations().map((animation) => animation.finished),

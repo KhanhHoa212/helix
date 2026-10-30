@@ -35,29 +35,37 @@ export function setupSummary(
   const action = setupAction(item, filter);
   const gaps = [
     {
-      title: "Delivery period missing",
-      short: "delivery period",
+      titleKey: item.periodInvalid
+        ? ("overview:datesReview" as const)
+        : ("overview:periodMissing" as const),
+      shortKey: "overview:gapPeriod" as const,
       missing: item.missingPeriod,
     },
     {
-      title: "Mentor not assigned",
-      short: "mentor",
-      missing: item.missingMentor,
+      titleKey: item.mentorUnavailable
+        ? ("overview:mentorUnavailable" as const)
+        : ("overview:mentorMissing" as const),
+      shortKey: "overview:gapMentor" as const,
+      missing: item.missingMentor || item.mentorUnavailable,
     },
     {
-      title: "Weekly schedule missing",
-      short: "weekly schedule",
+      titleKey: "overview:scheduleMissing" as const,
+      shortKey: "overview:gapSchedule" as const,
       missing: item.missingSchedule,
     },
   ].filter((gap) => gap.missing);
-  const title =
-    action.section === "period" ? "Delivery period missing" : action.title;
+  const titleKey =
+    action.section === "period"
+      ? item.periodInvalid
+        ? ("overview:datesReview" as const)
+        : ("overview:periodMissing" as const)
+      : action.titleKey;
   return {
     action,
-    title,
-    additionalGaps: gaps
-      .filter((gap) => gap.title !== title)
-      .map((gap) => gap.short),
+    titleKey,
+    additionalGapKeys: gaps
+      .filter((gap) => gap.titleKey !== titleKey)
+      .map((gap) => gap.shortKey),
   };
 }
 
@@ -67,7 +75,7 @@ export function setupAction(
   filter: ClassSetupIssueFilter,
 ) {
   const section =
-    filter === "Mentor" && item.missingMentor
+    filter === "Mentor" && (item.missingMentor || item.mentorUnavailable)
       ? "mentor"
       : filter === "Period" && item.missingPeriod
         ? "period"
@@ -75,47 +83,55 @@ export function setupAction(
           ? "schedule"
           : item.missingPeriod
             ? "period"
-            : item.missingMentor
+            : item.missingMentor || item.mentorUnavailable
               ? "mentor"
               : "schedule";
-  const title =
+  const titleKey =
     section === "mentor"
-      ? "Mentor not assigned"
+      ? item.mentorUnavailable
+        ? ("overview:mentorUnavailable" as const)
+        : ("overview:mentorMissing" as const)
       : section === "period"
-        ? "Delivery period missing"
-        : "Weekly schedule missing";
+        ? item.periodInvalid
+          ? ("overview:datesReview" as const)
+          : ("overview:periodMissing" as const)
+        : ("overview:scheduleMissing" as const);
   if (item.hasDeliveryStarted || item.status === "InProgress") {
     return {
       section: "",
-      title,
-      label: "Review class",
-      description:
-        "Delivery has started. Review setup and individual sessions.",
+      titleKey,
+      labelKey: "overview:reviewClass" as const,
+      descriptionKey: "overview:startedHelp" as const,
     };
   }
   if (section === "schedule" && item.missingPeriod) {
     return {
       section: "period",
-      title,
-      label: "Set delivery period",
-      description:
-        "Set the delivery dates before configuring the weekly schedule.",
+      titleKey,
+      labelKey: item.periodInvalid
+        ? ("overview:reviewDates" as const)
+        : ("overview:setPeriod" as const),
+      descriptionKey: "overview:datesFirst" as const,
     };
   }
   return {
     section,
-    title,
-    label:
+    titleKey,
+    labelKey:
       section === "mentor"
-        ? "Assign mentor"
+        ? item.mentorUnavailable
+          ? ("overview:replaceMentor" as const)
+          : ("overview:assignMentor" as const)
         : section === "period"
-          ? "Set delivery period"
-          : "Configure schedule",
-    description:
+          ? item.periodInvalid
+            ? ("overview:reviewDates" as const)
+            : ("overview:setPeriod" as const)
+          : ("overview:configureSchedule" as const),
+    descriptionKey:
       section === "mentor"
-        ? "Assign a mentor before generating sessions."
+        ? ("overview:mentorFirst" as const)
         : section === "period"
-          ? "Set start and end dates to plan class delivery."
-          : "Define the recurring days and times for this class.",
+          ? ("overview:periodHelp" as const)
+          : ("overview:scheduleHelp" as const),
   };
 }

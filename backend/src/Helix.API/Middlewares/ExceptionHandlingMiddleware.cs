@@ -86,7 +86,15 @@ public class ExceptionHandlingMiddleware
         {
             success = false,
             message,
-            errors
+            errors,
+            code = exception switch
+            {
+                ConflictException conflict => conflict.Code,
+                NotFoundException missing => missing.Code,
+                ForbiddenAccessException forbidden => forbidden.Code,
+                _ => null
+            },
+            validationIssues = (exception as ValidationException)?.Issues
         };
 
         var json = JsonSerializer.Serialize(response, new JsonSerializerOptions

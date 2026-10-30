@@ -38,7 +38,7 @@ export const submissionsApi = {
         ...config,
         headers: {
           ...config.headers,
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": input.idempotencyKey ?? crypto.randomUUID(),
         },
         onUploadProgress,
       })
@@ -63,6 +63,20 @@ export const submissionsApi = {
       await client.get<AccessUrlResponse>(
         `/submissions/${id}/files/${fileId}/access-url`,
         config,
+      )
+    ).data,
+  fileDownload: async (
+    id: number,
+    fileId: number,
+    config: ApiRequestConfig = {},
+  ): Promise<AccessUrlResponse> =>
+    (
+      await client.get<AccessUrlResponse>(
+        `/submissions/${id}/files/${fileId}/access-url`,
+        {
+          ...config,
+          params: { ...config.params, download: true },
+        },
       )
     ).data,
 };

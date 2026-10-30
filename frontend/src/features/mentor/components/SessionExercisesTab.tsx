@@ -1,36 +1,37 @@
-import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
   BookOpen,
   Calendar,
-  Clock,
-  Edit,
   Trash2,
   Lock,
   RotateCcw,
-  Bookmark,
+  Copy,
   ChevronDown,
   ChevronRight,
-  FileCheck,
+  FileText,
+  Folder,
   CheckCircle,
   ArrowRight,
   Loader2,
+  Send,
 } from "lucide-react";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
-import { exerciseTemplatesApi } from "@/features/exercises/api/exerciseTemplatesApi";
-import type {
-  Assignment,
-  AssignmentStatus,
-} from "@/features/assignments/types";
+import type { Assignment } from "@/features/assignments/types";
 import { CreateExerciseModal } from "./CreateExerciseModal";
 import { EditDeadlineModal } from "./EditDeadlineModal";
-import { ExerciseLibraryPickerModal } from "./ExerciseLibraryPickerModal";
+import AssignmentFormDialog from "@/features/mentor/components/AssignmentFormDialog";
+import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import { normalizeApiError } from "@/shared/api/apiError";
 import Pagination from "@/components/common/Pagination";
+import ActionMenu, {
+  type ActionMenuItem,
+} from "@/components/common/ActionMenu";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 
@@ -46,10 +47,12 @@ export function SessionExercisesTab({
   sessionTitle,
 }: SessionExercisesTabProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [libraryModalOpen, setLibraryModalOpen] = useState(false);
+  const [reuseSource, setReuseSource] = useState<Assignment | null>(null);
   const [deadlineModalAssignment, setDeadlineModalAssignment] =
     useState<Assignment | null>(null);
   const [reopeningAssignment, setReopeningAssignment] =
@@ -59,11 +62,14 @@ export function SessionExercisesTab({
   );
   const [deletingAssignment, setDeletingAssignment] =
     useState<Assignment | null>(null);
+  const [publishingAssignment, setPublishingAssignment] =
+    useState<Assignment | null>(null);
   const [unassignedExpanded, setUnassignedExpanded] = useState(false);
 
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
   const [sessionPage, setSessionPage] = useState(1);
   const [unassignedPage, setUnassignedPage] = useState(1);
+  const mutationLock = useRef(false);
 
   // 1. Fetch exercises assigned to this session
   const {
@@ -72,7 +78,7 @@ export function SessionExercisesTab({
     error: sessionAssignmentsError,
     refetch: refetchSessionAssignments,
   } = useQuery({
-    queryKey: ["assignments", "session", sessionId, sessionPage],
+    queryKey: ["assignments", "session", classId, sessionId, sessionPage],
     queryFn: () =>
       assignmentsApi.list({
         sessionId,
@@ -103,11 +109,19 @@ export function SessionExercisesTab({
 
   const sessionAssignments = sessionAssignmentsPage?.items || [];
   const unassignedAssignments = unassignedAssignmentsPage?.items || [];
+  if (
+    sessionAssignmentsPage &&
+    sessionPage > Math.max(1, sessionAssignmentsPage.totalPages)
+  )
+    setSessionPage(Math.max(1, sessionAssignmentsPage.totalPages));
+  if (
+    unassignedAssignmentsPage &&
+    unassignedPage > Math.max(1, unassignedAssignmentsPage.totalPages)
+  )
+    setUnassignedPage(Math.max(1, unassignedAssignmentsPage.totalPages));
 
   const handleRefresh = () => {
-    refetchSessionAssignments();
-    refetchUnassigned();
-    queryClient.invalidateQueries({ queryKey: ["assignments"] });
+    void queryClient.invalidateQueries({ queryKey: ["assignments"] });
     void queryClient.invalidateQueries({ queryKey: ["class-assignments"] });
     void queryClient.invalidateQueries({
       queryKey: ["class-assignment-count", classId],
@@ -115,12 +129,35 @@ export function SessionExercisesTab({
   };
 
   // Close assignment
+  const handleConfirmPublish = async () => {
+    if (!publishingAssignment || mutationLock.current) return;
+    mutationLock.current = true;
+    setActionLoadingId(publishingAssignment.id);
+    try {
+      await assignmentsApi.open(
+        publishingAssignment.id,
+        publishingAssignment.updatedAt,
+      );
+      setPublishingAssignment(null);
+      toast.success("Assignment published to class.");
+      handleRefresh();
+    } catch (error) {
+      toast.error(
+        normalizeApiError(error, "Unable to publish assignment.").message,
+      );
+    } finally {
+      mutationLock.current = false;
+      setActionLoadingId(null);
+    }
+  };
+
   const handleCloseAssignment = (assignment: Assignment) => {
     setClosingAssignment(assignment);
   };
 
   const handleConfirmClose = async () => {
-    if (!closingAssignment) return;
+    if (!closingAssignment || mutationLock.current) return;
+    mutationLock.current = true;
     setActionLoadingId(closingAssignment.id);
     try {
       await assignmentsApi.close(
@@ -135,6 +172,7 @@ export function SessionExercisesTab({
         normalizeApiError(err, "Unable to close assignment.").message,
       );
     } finally {
+      mutationLock.current = false;
       setActionLoadingId(null);
     }
   };
@@ -150,7 +188,8 @@ export function SessionExercisesTab({
   };
 
   const handleConfirmDeleteDraft = async () => {
-    if (!deletingAssignment) return;
+    if (!deletingAssignment || mutationLock.current) return;
+    mutationLock.current = true;
     setActionLoadingId(deletingAssignment.id);
     try {
       await assignmentsApi.delete(
@@ -165,30 +204,15 @@ export function SessionExercisesTab({
         normalizeApiError(err, "Unable to delete assignment.").message,
       );
     } finally {
-      setActionLoadingId(null);
-    }
-  };
-
-  // Save assignment as template
-  const handleSaveAsTemplate = async (assignment: Assignment) => {
-    setActionLoadingId(assignment.id);
-    try {
-      const template = await exerciseTemplatesApi.fromAssignment(
-        assignment.id,
-        `${assignment.title} (Template)`,
-      );
-      toast.success(`Saved "${template.title}" to template library!`);
-    } catch (err) {
-      toast.error(
-        normalizeApiError(err, "Unable to save as template.").message,
-      );
-    } finally {
+      mutationLock.current = false;
       setActionLoadingId(null);
     }
   };
 
   // Assign unassigned draft to this session
   const handleAssignDraftToSession = async (assignment: Assignment) => {
+    if (mutationLock.current) return;
+    mutationLock.current = true;
     setActionLoadingId(assignment.id);
     try {
       await assignmentsApi.update(assignment.id, {
@@ -213,255 +237,255 @@ export function SessionExercisesTab({
         normalizeApiError(err, "Unable to link assignment to session.").message,
       );
     } finally {
+      mutationLock.current = false;
       setActionLoadingId(null);
     }
   };
 
-  const getStatusBadge = (status: AssignmentStatus) => {
-    switch (status) {
-      case "Draft":
-        return (
-          <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200">
-            Draft
-          </span>
-        );
-      case "Published":
-        return (
-          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200">
-            Published
-          </span>
-        );
-      case "PastDue":
-        return (
-          <span className="inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 border border-rose-200">
-            Past Due
-          </span>
-        );
-      case "Closed":
-        return (
-          <span className="inline-flex items-center rounded-full bg-surface-alt px-2 py-0.5 text-[11px] font-medium text-ink-muted border border-line">
-            Closed
-          </span>
-        );
+  const getStatusBadge = (status: Assignment["status"]) => (
+    <span
+      className={`inline-flex min-h-6 shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium ${
+        status === "Published"
+          ? "bg-[var(--green-100)] text-[var(--green-700)]"
+          : status === "PastDue"
+            ? "bg-[var(--yellow-100)] text-[var(--yellow-800)]"
+            : "bg-slate-100 text-ink-muted"
+      }`}
+    >
+      {status === "PastDue" ? "Past due" : status}
+    </span>
+  );
+
+  const openQuestions = (assignment: Assignment) =>
+    navigate(`/mentor/assignments/${assignment.id}/exercise`, {
+      state: { returnTo: location.pathname + location.search },
+    });
+  const openGrading = (assignment: Assignment) =>
+    navigate(
+      `/mentor/grading?assignmentId=${assignment.id}&classId=${classId}`,
+    );
+
+  const assignmentActions = (assignment: Assignment): ActionMenuItem[] => {
+    const locked = actionLoadingId !== null;
+    const items: ActionMenuItem[] = [];
+    if (assignment.status !== "Draft" && assignment.hasInteractiveExercise) {
+      items.push({
+        label: "View submissions",
+        icon: CheckCircle,
+        onSelect: () => openGrading(assignment),
+      });
     }
+    if (
+      assignment.status !== "Closed" &&
+      (assignment.status !== "Draft" || assignment.hasInteractiveExercise)
+    ) {
+      items.push({
+        label: "Edit details & deadline",
+        icon: Calendar,
+        disabled: locked,
+        onSelect: () => setDeadlineModalAssignment(assignment),
+      });
+    }
+    if (assignment.status === "Draft" && !assignment.hasInteractiveExercise) {
+      items.push({
+        label: "Publish to class",
+        icon: Send,
+        disabled: locked,
+        onSelect: () => setPublishingAssignment(assignment),
+      });
+    }
+    if (assignment.hasInteractiveExercise) {
+      items.push({
+        label: "Reuse assignment",
+        icon: Copy,
+        disabled: locked,
+        onSelect: () => {
+          setReuseSource(assignment);
+          setLibraryModalOpen(true);
+        },
+      });
+    }
+    if (assignment.status === "Draft") {
+      items.push({
+        label: "Delete draft",
+        icon: Trash2,
+        tone: "danger",
+        divider: true,
+        disabled: locked,
+        onSelect: () => handleDeleteDraft(assignment),
+      });
+    } else {
+      items.push({
+        label:
+          assignment.status === "Closed"
+            ? "Reopen assignment"
+            : "Close assignment",
+        icon: assignment.status === "Closed" ? RotateCcw : Lock,
+        disabled: locked,
+        onSelect: () =>
+          assignment.status === "Closed"
+            ? handleReopenAssignment(assignment)
+            : handleCloseAssignment(assignment),
+      });
+    }
+    return items;
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header action bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-line bg-surface p-4 shadow-sm">
-        <div>
-          <h2 className="text-sm font-semibold text-ink">
-            Session Exercises & Assignments
-          </h2>
-          <p className="text-xs text-ink-muted">
-            Prepare, manage interactive exercises, and assign tasks to learners
-            in this session.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setLibraryModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-alt transition-colors"
-          >
-            <BookOpen className="h-4 w-4 text-brand-600" />
-            <span>Template Library</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setCreateModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-brand-700 transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Create Assignment</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Session Assignments list */}
-      <div className="space-y-3">
+    <div className="space-y-4">
+      <section
+        aria-labelledby="session-assignment-heading"
+        className="min-w-0 rounded-2xl border border-line bg-white"
+      >
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line p-4 sm:p-5">
+          <div className="min-w-0">
+            <h2
+              id="session-assignment-heading"
+              className="text-lg font-semibold text-ink"
+            >
+              Quizzes & exercises
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              {sessionAssignmentsPage && sessionAssignmentsPage.totalCount > 0
+                ? `${sessionAssignmentsPage.totalCount} assignment${sessionAssignmentsPage.totalCount === 1 ? "" : "s"} in this slot`
+                : "Prepare assignments for this lesson."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              onClick={() => setLibraryModalOpen(true)}
+              aria-label="Reuse assignment"
+              variant="secondary"
+              icon={Copy}
+            >
+              Reuse
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setCreateModalOpen(true)}
+              icon={Plus}
+            >
+              Create assignment
+            </Button>
+          </div>
+        </header>
         {loadingSessionAssignments ? (
-          <div className="flex items-center justify-center p-8 text-xs text-ink-muted">
-            <Loader2 className="h-5 w-5 animate-spin mr-2 text-brand-500" />
-            Loading assignments...
+          <div
+            role="status"
+            aria-label="Loading assignments"
+            className="divide-y divide-line"
+          >
+            {[1, 2, 3].map((number) => (
+              <div key={number} className="space-y-3 p-5">
+                <div className="h-5 w-2/3 animate-pulse rounded bg-slate-100" />
+                <div className="h-4 w-1/3 animate-pulse rounded bg-slate-100" />
+                <div className="ml-auto h-10 w-32 animate-pulse rounded-xl bg-slate-100" />
+              </div>
+            ))}
           </div>
+        ) : sessionAssignmentsError ? (
+          <ErrorState
+            error={normalizeApiError(sessionAssignmentsError)}
+            onRetry={() => void refetchSessionAssignments()}
+          />
         ) : sessionAssignments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line bg-surface-alt/40 p-8 text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand-600 mb-2">
-              <FileCheck className="h-5 w-5" />
-            </div>
-            <p className="text-xs font-semibold text-ink">
-              No exercises assigned to this session yet
-            </p>
-            <p className="text-[11px] text-ink-muted max-w-sm mt-0.5 mb-4">
-              Create assignments from Word/PDF, compose questions manually, or
-              choose from the template library.
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setLibraryModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-alt transition-colors"
-              >
-                <BookOpen className="h-3.5 w-3.5 text-brand-600" />
-                Browse Library
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreateModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-brand-700 transition-colors"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Create New Exercise
-              </button>
-            </div>
-          </div>
+          <p className="px-5 py-8 text-sm leading-6 text-ink-muted">
+            No assignments in this slot. Create an assignment or reuse one from
+            your classes.
+          </p>
         ) : (
-          sessionAssignments.map((assignment) => {
-            const isProcessing = actionLoadingId === assignment.id;
-            const deadlineDate = new Date(assignment.deadline);
-            const isOverdue =
-              deadlineDate < new Date() && assignment.status === "Published";
-
-            return (
-              <div
-                key={assignment.id}
-                className="rounded-lg border border-line bg-surface p-4 shadow-sm hover:border-brand-300 transition-colors"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-xs text-ink">
-                        {assignment.title}
-                      </span>
-                      {getStatusBadge(assignment.status)}
-                      <span className="rounded bg-brand-50 px-2 py-0.5 text-[10px] font-medium text-brand-700">
-                        {assignment.skillAreaName}
-                      </span>
-                      {assignment.hasInteractiveExercise && (
-                        <span className="rounded bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-700">
-                          Interactive
-                        </span>
+          <div className="divide-y divide-line">
+            {sessionAssignments.map((assignment) => {
+              const deadline = new Date(assignment.deadline);
+              const isOverdue =
+                deadline < new Date() && assignment.status === "Published";
+              const primaryLabel = assignment.hasInteractiveExercise
+                ? assignment.status === "Draft"
+                  ? "Edit questions"
+                  : "View questions"
+                : assignment.status === "Draft"
+                  ? "Edit details"
+                  : "Grade";
+              return (
+                <article
+                  key={assignment.id}
+                  className="min-w-0 px-4 py-5 sm:px-5"
+                >
+                  <div className="flex min-w-0 items-start gap-4">
+                    <div
+                      aria-hidden="true"
+                      className="hidden size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 sm:grid"
+                    >
+                      {assignment.hasInteractiveExercise ? (
+                        <BookOpen className="size-4" />
+                      ) : (
+                        <FileText className="size-4" />
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-4 text-[11px] text-ink-muted">
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5" />
-                        Deadline:{" "}
-                        <span
-                          className={`font-medium ${isOverdue ? "text-danger-600" : "text-ink"}`}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <h3
+                          title={assignment.title}
+                          className="min-w-0 break-words text-base font-semibold leading-6 text-ink"
                         >
-                          {deadlineDate.toLocaleString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+                          {assignment.title}
+                        </h3>
+                        {getStatusBadge(assignment.status)}
+                      </div>
+                      <p className="mt-1.5 text-sm text-ink-muted">
+                        {assignment.hasInteractiveExercise
+                          ? "Online quiz"
+                          : "File submission"}
+                        <span className="mx-2 text-ink-subtle">·</span>
+                        {assignment.skillAreaName}
+                        <span className="mx-2 text-ink-subtle">·</span>
+                        {assignment.maxScore} points
+                      </p>
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-xs text-ink-muted">
+                          Due{" "}
+                          <strong
+                            className={`font-medium ${isOverdue ? "text-[var(--red-700)]" : "text-ink"}`}
+                          >
+                            {deadline.toLocaleString("en-GB", {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </strong>
                         </span>
-                      </span>
-                      <span>Max score: {assignment.maxScore}</span>
+                        <div className="ml-auto flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={actionLoadingId !== null}
+                            onClick={() =>
+                              assignment.hasInteractiveExercise
+                                ? openQuestions(assignment)
+                                : assignment.status === "Draft"
+                                  ? setDeadlineModalAssignment(assignment)
+                                  : openGrading(assignment)
+                            }
+                          >
+                            {primaryLabel}
+                          </Button>
+                          <ActionMenu
+                            label={`More options for ${assignment.title}`}
+                            items={assignmentActions(assignment)}
+                            triggerClassName="rounded-xl hover:bg-brand-100"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
-                    {assignment.status === "Draft" ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(
-                              `/mentor/assignments/${assignment.id}/exercise`,
-                            )
-                          }
-                          className="flex items-center gap-1 rounded-md bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-100 transition-colors"
-                        >
-                          <Edit className="h-3.5 w-3.5" />
-                          <span>Edit Exercise</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteDraft(assignment)}
-                          disabled={isProcessing}
-                          className="rounded-md p-1.5 text-danger-600 hover:bg-danger-50 transition-colors"
-                          title="Delete draft"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(
-                              `/mentor/grading?assignmentId=${assignment.id}&classId=${classId}`,
-                            )
-                          }
-                          className="flex items-center gap-1 rounded-md bg-brand-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-brand-700 transition-colors shadow-sm"
-                        >
-                          <CheckCircle className="h-3.5 w-3.5" />
-                          <span>Grade</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeadlineModalAssignment(assignment)}
-                          className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-alt hover:text-ink transition-colors"
-                          title="Extend deadline"
-                        >
-                          <Calendar className="h-4 w-4" />
-                        </button>
-                        {assignment.status === "Closed" ? (
-                          <button
-                            type="button"
-                            onClick={() => handleReopenAssignment(assignment)}
-                            disabled={isProcessing}
-                            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-alt hover:text-ink transition-colors"
-                            title="Reopen assignment"
-                          >
-                            <RotateCcw className="h-4 w-4" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleCloseAssignment(assignment)}
-                            disabled={isProcessing}
-                            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-alt hover:text-ink transition-colors"
-                            title="Close assignment"
-                          >
-                            <Lock className="h-4 w-4" />
-                          </button>
-                        )}
-                      </>
-                    )}
-
-                    {/* Bookmark as template */}
-                    <button
-                      type="button"
-                      onClick={() => handleSaveAsTemplate(assignment)}
-                      disabled={isProcessing}
-                      className="rounded-md border border-line bg-surface p-1.5 text-ink-muted hover:bg-surface-alt hover:text-brand-600 transition-colors"
-                      title="Save as library template"
-                    >
-                      <Bookmark className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })
+                </article>
+              );
+            })}
+          </div>
         )}
-      </div>
-
-      {/* Unassigned Class Assignments Collapsible Section */}
-      {sessionAssignmentsError && (
-        <ErrorState
-          error={normalizeApiError(sessionAssignmentsError)}
-          onRetry={() => void refetchSessionAssignments()}
-        />
-      )}
+      </section>
       {sessionAssignmentsPage && (
         <Pagination
           page={sessionPage}
@@ -473,109 +497,105 @@ export function SessionExercisesTab({
           hideOnSinglePage
         />
       )}
-      <div className="rounded-lg border border-line bg-surface shadow-sm overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setUnassignedExpanded(!unassignedExpanded)}
-          className="flex w-full items-center justify-between p-3.5 text-left bg-surface hover:bg-surface-alt/50 transition-colors"
-        >
-          <div className="flex items-center gap-2">
+
+      {(loadingUnassignedAssignments ||
+        unassignedAssignmentsError ||
+        (unassignedAssignmentsPage?.totalCount ?? 0) > 0) && (
+        <section className="min-w-0 rounded-2xl bg-white px-5 py-4">
+          <button
+            type="button"
+            onClick={() => setUnassignedExpanded(!unassignedExpanded)}
+            aria-expanded={unassignedExpanded}
+            aria-controls="unassigned-class-list"
+            className="flex min-h-10 w-full items-center gap-3 text-left"
+          >
+            <Folder className="size-4 shrink-0 text-ink-muted" />
+            <span className="min-w-0 flex-1 text-sm font-medium text-ink">
+              Class pool
+            </span>
+            <span className="text-xs text-ink-muted">
+              {unassignedAssignmentsPage?.totalCount ?? "…"} unassigned
+            </span>
             {unassignedExpanded ? (
-              <ChevronDown className="h-4 w-4 text-ink-muted" />
+              <ChevronDown className="size-4 shrink-0 text-ink-muted" />
             ) : (
-              <ChevronRight className="h-4 w-4 text-ink-muted" />
+              <ChevronRight className="size-4 shrink-0 text-ink-muted" />
             )}
-            <span className="text-xs font-semibold text-ink">
-              Unassigned Class Assignments
-            </span>
-            <span className="rounded-full bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-ink-muted">
-              {unassignedAssignmentsPage?.totalCount ?? 0}
-            </span>
-          </div>
-          <span className="text-[11px] text-ink-muted">
-            {unassignedExpanded ? "Collapse" : "Expand"}
-          </span>
-        </button>
-
-        {unassignedExpanded && (
-          <div className="border-t border-line p-4 space-y-2.5 bg-surface-alt/30">
-            {loadingUnassignedAssignments ? (
-              <div className="flex items-center justify-center p-4 text-xs text-ink-muted">
-                <Loader2 className="h-4 w-4 animate-spin mr-2 text-brand-500" />
-                Loading unassigned assignments...
-              </div>
-            ) : unassignedAssignmentsError ? (
-              <ErrorState
-                error={normalizeApiError(unassignedAssignmentsError)}
-                onRetry={() => void refetchUnassigned()}
-              />
-            ) : unassignedAssignments.length === 0 ? (
-              <p className="text-xs text-ink-muted text-center py-2">
-                No unassigned assignments in this class.
+          </button>
+          {unassignedExpanded && (
+            <div id="unassigned-class-list" className="pt-3">
+              <p className="mb-2 text-xs text-ink-muted">
+                Existing class assignments that are not linked to a slot.
               </p>
-            ) : (
-              unassignedAssignments.map((assignment) => (
+              {loadingUnassignedAssignments ? (
                 <div
-                  key={assignment.id}
-                  className="flex items-center justify-between rounded-md border border-line bg-surface p-3"
+                  role="status"
+                  className="inline-flex items-center gap-2 py-4 text-sm text-ink-muted"
                 >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-medium text-ink">
+                  <Loader2 className="size-4 animate-spin" />
+                  Loading unassigned assignments…
+                </div>
+              ) : unassignedAssignmentsError ? (
+                <ErrorState
+                  error={normalizeApiError(unassignedAssignmentsError)}
+                  onRetry={() => void refetchUnassigned()}
+                />
+              ) : unassignedAssignments.length === 0 ? (
+                <p className="py-4 text-sm text-ink-muted">
+                  No unassigned assignments in this class.
+                </p>
+              ) : (
+                unassignedAssignments.map((assignment) => (
+                  <div
+                    key={assignment.id}
+                    className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-line py-4"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <h3 className="break-words text-sm font-medium text-ink">
                         {assignment.title}
-                      </span>
-                      {getStatusBadge(assignment.status)}
-                      <span className="text-[10px] text-ink-muted">
-                        • {assignment.skillAreaName}
-                      </span>
+                      </h3>
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {assignment.status} · {assignment.skillAreaName} ·{" "}
+                        {assignment.maxScore} points
+                      </p>
                     </div>
-                    <p className="text-[11px] text-ink-muted">
-                      Deadline:{" "}
-                      {new Date(assignment.deadline).toLocaleString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
                     {assignment.status === "Draft" ? (
-                      <button
+                      <Button
                         type="button"
                         onClick={() => handleAssignDraftToSession(assignment)}
-                        disabled={actionLoadingId === assignment.id}
-                        className="flex items-center gap-1 rounded-md border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100 transition-colors"
+                        disabled={actionLoadingId !== null}
+                        variant="ghost"
+                        size="sm"
                       >
-                        <span>Assign to this session</span>
-                        <ArrowRight className="h-3 w-3" />
-                      </button>
+                        Assign to this slot
+                        <ArrowRight className="size-4" />
+                      </Button>
                     ) : (
-                      <span className="text-[11px] text-ink-muted italic">
+                      <span className="text-xs text-ink-muted">
                         Published (session locked)
                       </span>
                     )}
                   </div>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-      </div>
-
-      {unassignedExpanded && unassignedAssignmentsPage && (
-        <Pagination
-          page={unassignedPage}
-          pageSize={DEFAULT_PAGE_SIZE}
-          totalPages={unassignedAssignmentsPage.totalPages}
-          totalCount={unassignedAssignmentsPage.totalCount}
-          onChange={setUnassignedPage}
-          disabled={loadingUnassignedAssignments}
-          hideOnSinglePage
-        />
+                ))
+              )}
+              {unassignedAssignmentsPage && (
+                <Pagination
+                  page={unassignedPage}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  totalPages={unassignedAssignmentsPage.totalPages}
+                  totalCount={unassignedAssignmentsPage.totalCount}
+                  onChange={setUnassignedPage}
+                  disabled={loadingUnassignedAssignments}
+                  hideOnSinglePage
+                />
+              )}
+            </div>
+          )}
+        </section>
       )}
+      <p className="pt-1 text-xs text-ink-muted">
+        Assignments created here belong to the selected slot.
+      </p>
 
       {/* Modals */}
       <CreateExerciseModal
@@ -587,20 +607,28 @@ export function SessionExercisesTab({
         sessionTitle={sessionTitle}
       />
 
-      <ExerciseLibraryPickerModal
-        isOpen={libraryModalOpen}
-        onClose={() => setLibraryModalOpen(false)}
-        onSuccess={handleRefresh}
-        classId={classId}
-        sessionId={sessionId}
-        sessionTitle={sessionTitle}
-      />
+      {libraryModalOpen && (
+        <ReuseAssignmentModal
+          sourceAssignment={reuseSource}
+          onClose={() => {
+            setLibraryModalOpen(false);
+            setReuseSource(null);
+          }}
+          onSuccess={() => {
+            setLibraryModalOpen(false);
+            setReuseSource(null);
+            handleRefresh();
+          }}
+          classId={classId}
+          sessionId={sessionId}
+        />
+      )}
 
       {deadlineModalAssignment && (
-        <EditDeadlineModal
+        <AssignmentFormDialog
           assignment={deadlineModalAssignment}
           onClose={() => setDeadlineModalAssignment(null)}
-          onSuccess={() => {
+          onSaved={() => {
             setDeadlineModalAssignment(null);
             handleRefresh();
           }}
@@ -620,6 +648,15 @@ export function SessionExercisesTab({
       )}
 
       {/* Close Assignment Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(publishingAssignment)}
+        title="Publish assignment?"
+        description={`Students in this class will be able to submit work for "${publishingAssignment?.title ?? "this assignment"}" in this slot.`}
+        confirmLabel="Publish"
+        busy={actionLoadingId === publishingAssignment?.id}
+        onCancel={() => setPublishingAssignment(null)}
+        onConfirm={handleConfirmPublish}
+      />
       <ConfirmDialog
         open={!!closingAssignment}
         title="Close Assignment"

@@ -1,6 +1,7 @@
+import { useTranslation, getLocale } from "@/shared/i18n";
+
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui";
-
 export function DashboardHeader({
   title,
   description,
@@ -16,15 +17,17 @@ export function DashboardHeader({
   onRefresh: () => void;
   demo?: boolean;
 }) {
+  const { t } = useTranslation();
+
   return (
-    <header className="flex items-start justify-between gap-6 py-1">
+    <header className="flex flex-wrap items-start justify-between gap-6 py-1">
       <div>
         <h1 className="text-[28px] font-bold tracking-tight text-brand-950">
           {title}
         </h1>
         <p className="mt-1 text-sm text-ink-muted">{description}</p>
       </div>
-      <div className="shrink-0 text-right">
+      <div className="min-w-0 max-w-full text-left sm:text-right">
         <Button
           variant="secondary"
           size="sm"
@@ -33,17 +36,23 @@ export function DashboardHeader({
           onClick={onRefresh}
         >
           {demo
-            ? "Demo data"
+            ? t("monitoring:demo")
             : refreshing
-              ? "Refreshing live data…"
-              : "Refresh live data"}
+              ? t("monitoring:refreshingLive")
+              : t("monitoring:refreshLive")}
         </Button>
         <p className="mt-2 text-[10px] text-ink-subtle">
           {demo
-            ? "Fictional demo snapshot · not live"
+            ? t("monitoring:demoSnapshot")
             : asOf
-              ? `Live snapshot ${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "medium", timeStyle: "short" }).format(new Date(asOf))} · Vietnam time`
-              : "Live timestamp unavailable"}
+              ? t("monitoring:snapshot", {
+                  time: new Intl.DateTimeFormat(getLocale(), {
+                    timeZone: "Asia/Ho_Chi_Minh",
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }).format(new Date(asOf)),
+                })
+              : t("monitoring:noTimestamp")}
         </p>
       </div>
     </header>

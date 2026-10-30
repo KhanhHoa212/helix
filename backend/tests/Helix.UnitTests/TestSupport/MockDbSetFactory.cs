@@ -8,6 +8,14 @@ namespace Helix.UnitTests.TestSupport;
 
 internal static class MockDbSetFactory
 {
+    public static Mock<Helix.Application.Contracts.Persistence.IApplicationDbContext> CreateContext()
+    {
+        var context = new Mock<Helix.Application.Contracts.Persistence.IApplicationDbContext>();
+        context.SetupGet(c => c.TimetableConfigurations)
+            .Returns(Create<Helix.Domain.Entities.TimetableConfiguration>([]).Object);
+        return context;
+    }
+
     public static Mock<DbSet<T>> Create<T>(IList<T> data)
         where T : class
     {

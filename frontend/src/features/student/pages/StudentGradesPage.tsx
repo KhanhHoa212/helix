@@ -102,47 +102,133 @@ export default function StudentGradesPage() {
   ];
   return (
     <main className="space-y-6">
+      {/* Standardized Page Header */}
       <PageHeader
-        eyebrow="STUDENT · ACADEMIC RECORD"
-        title="Grades & performance"
-        description="Review your assignment grades and mentor feedback. Official scores appear after they are returned."
+        eyebrow="STUDENT · ACADEMIC PERFORMANCE"
+        title="Grades & performance record"
+        description="Review your official grades, returned scores, and personalized mentor evaluations. Official scores appear after submissions are reviewed and returned."
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navigate("/student/assignments")}
+          >
+            View all assignments
+          </Button>
+        }
       />
+
+      {/* 4 Bento Filter Cards */}
       <div
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-4 lg:grid-cols-4"
         aria-label="Grade summary"
         aria-live="polite"
       >
         {[
-          { label: "All assignments", value: counts?.all, icon: GraduationCap },
-          { label: "Grade returned", value: counts?.graded, icon: Award },
-          { label: "Awaiting grade", value: counts?.submitted, icon: Clock3 },
-          { label: "Not submitted", value: counts?.pending, icon: FileCheck },
-        ].map(({ label, value, icon: Icon }) => (
-          <div
-            key={label}
-            className="flex items-center gap-3 rounded-xl border border-line bg-white p-3 shadow-xs sm:p-4"
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
-              <Icon size={20} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <span className="text-xs font-semibold text-ink-muted">
-                {label}
-              </span>
-              <p className="text-xl font-extrabold text-ink">{value ?? "—"}</p>
-            </div>
-          </div>
-        ))}
+          {
+            label: "All assignments",
+            value: counts?.all,
+            icon: GraduationCap,
+            key: "all",
+            badge: "All items",
+            badgeColor: "bg-slate-100 text-slate-700 border-slate-200",
+            iconColor: "bg-slate-100 text-slate-700",
+          },
+          {
+            label: "Grade returned",
+            value: counts?.graded,
+            icon: Award,
+            key: "graded",
+            badge: "Graded",
+            badgeColor: "bg-emerald-50 text-emerald-700 border-emerald-200",
+            iconColor: "bg-emerald-50 text-emerald-700",
+          },
+          {
+            label: "Awaiting grade",
+            value: counts?.submitted,
+            icon: Clock3,
+            key: "submitted",
+            badge: "In review",
+            badgeColor: "bg-amber-50 text-amber-700 border-amber-200",
+            iconColor: "bg-amber-50 text-amber-700",
+          },
+          {
+            label: "Not submitted",
+            value: counts?.pending,
+            icon: FileCheck,
+            key: "pending",
+            badge: "To do",
+            badgeColor: "bg-rose-50 text-rose-700 border-rose-200",
+            iconColor: "bg-rose-50 text-rose-700",
+          },
+        ].map(({ label, value, icon: Icon, key, badge, badgeColor, iconColor }) => {
+          const isActive = state === key;
+          return (
+            <button
+              type="button"
+              key={label}
+              onClick={() => {
+                setState(key as typeof state);
+                setPageNumber(1);
+              }}
+              className={`group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border p-5 shadow-xs text-left transition-colors cursor-pointer ${
+                isActive
+                  ? "border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20"
+                  : "border-line bg-white hover:border-brand-300"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ring-1 ring-slate-900/5 transition-colors ${
+                      isActive ? "bg-brand-600 text-white" : iconColor
+                    }`}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {label}
+                  </span>
+                </div>
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badgeColor}`}
+                >
+                  {badge}
+                </span>
+              </div>
+
+              <strong className="mt-4 block text-[2.25rem] font-extrabold leading-none tracking-tight tabular-nums text-slate-900">
+                {value ?? "—"}
+              </strong>
+
+              <div className="mt-2 space-y-0.5 text-xs text-slate-500">
+                <p className="font-medium text-slate-600">
+                  {isActive ? "Filtered view active" : "Click to filter"}
+                </p>
+              </div>
+
+              <span
+                className={`absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl transition-colors ${
+                  isActive
+                    ? "bg-brand-600"
+                    : "bg-slate-100 group-hover:bg-brand-400"
+                }`}
+              />
+            </button>
+          );
+        })}
       </div>
-      <div className="flex flex-wrap gap-3">
+
+      {/* Search and Filters Bar */}
+      <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-0 flex-1 sm:max-w-sm">
           <Search
             size={16}
             aria-hidden="true"
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
           />
           <input
-            className={filterControlClassName}
+            className={`${filterControlClassName} rounded-xl border-slate-200 bg-white/90 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
             style={{ paddingLeft: "34px" }}
             aria-label="Search assignments"
             placeholder="Search assignments, classes, skills…"
@@ -155,7 +241,7 @@ export default function StudentGradesPage() {
           />
         </div>
         <select
-          className={filterControlClassName}
+          className={`${filterControlClassName} rounded-xl border-slate-200 bg-white/90 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
           aria-label="Filter assignment status"
           value={state}
           onChange={(e) => {
@@ -163,23 +249,27 @@ export default function StudentGradesPage() {
             setPageNumber(1);
           }}
         >
-          <option value="all">All</option>
+          <option value="all">All statuses</option>
           <option value="graded">Grade returned</option>
           <option value="submitted">Submitted / awaiting grade</option>
           <option value="pending">Not submitted</option>
         </select>
       </div>
+
+      {/* Data Table */}
       {resource.loading ? (
         <SkeletonState />
       ) : resource.error ? (
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : (
-        <>
-          <DataTable
-            rows={pageItems(resource.data)}
-            columns={columns}
-            emptyTitle="No matching assignments"
-          />
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden shadow-xs">
+            <DataTable
+              rows={pageItems(resource.data)}
+              columns={columns}
+              emptyTitle="No matching assignments"
+            />
+          </div>
           <Pagination
             page={pageNumber}
             totalPages={pages}
@@ -191,7 +281,7 @@ export default function StudentGradesPage() {
               setPageNumber(1);
             }}
           />
-        </>
+        </div>
       )}
     </main>
   );

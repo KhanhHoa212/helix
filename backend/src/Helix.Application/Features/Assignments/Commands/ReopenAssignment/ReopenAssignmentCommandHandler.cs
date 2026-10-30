@@ -3,6 +3,7 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Assignments.DTOs;
+using Helix.Application.Features.Exercises;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -15,18 +16,18 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
-    private readonly INotificationRealtimeService _realtimeService;
+    private readonly IAppNotificationPublisher _publisher;
 
     public ReopenAssignmentCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        INotificationRealtimeService realtimeService)
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
-        _realtimeService = realtimeService;
+        _publisher = publisher;
     }
 
     public async Task<AssignmentDto> Handle(ReopenAssignmentCommand request, CancellationToken cancellationToken)
@@ -35,6 +36,8 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
         var assignment = await _context.Assignments
             .Include(item => item.Class)
             .Include(item => item.SkillArea)
+            .Include(item => item.Session)
+            .Include(item => item.Exercise)
             .SingleOrDefaultAsync(item => item.Id == request.AssignmentId, cancellationToken);
         if (assignment is null)
         {
@@ -59,23 +62,29 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
             throw new ConflictException("The assignment changed. Refresh and try again.");
         }
 
+        if (assignment.Exercise is { } exercise &&
+            (exercise.Status != "approved" || exercise.ApprovedAt is null ||
+             ExerciseRules.PublicationErrors(ExerciseJson.Draft(exercise.DraftJson),
+                 ExerciseJson.Pages(exercise.PagesJson).Count, assignment.MaxScore).Count > 0))
+        {
+            throw new ConflictException("Only an approved, valid exercise can be reopened. Review it before publishing.");
+        }
+
         assignment.Deadline = request.NewDeadline.ToUniversalTime();
         assignment.Status = AssignmentStatus.Published;
         var studentIds = await _context.Enrollments.AsNoTracking()
             .Where(item => item.ClassId == assignment.ClassId && item.Status == EnrollmentStatus.Active)
             .Select(item => item.StudentId)
             .ToListAsync(cancellationToken);
-        foreach (var studentId in studentIds)
+
+        if (studentIds.Count > 0)
         {
-            _context.Notifications.Add(new Notification
-            {
-                UserId = studentId,
-                Type = NotificationType.DeadlineReminder,
-                Title = "Bài tập đã được mở lại",
-                Content = assignment.Title,
-                LinkUrl = $"/student/assignments/{assignment.Id}",
-                CreatedAt = now
-            });
+            _publisher.EnqueueMany(
+                studentIds,
+                NotificationType.DeadlineReminder,
+                "Bài tập đã được mở lại",
+                assignment.Title,
+                $"/student/assignments/{assignment.Id}");
         }
 
         try
@@ -89,15 +98,7 @@ public class ReopenAssignmentCommandHandler : IRequestHandler<ReopenAssignmentCo
 
         if (studentIds.Count > 0)
         {
-            await _realtimeService.PushNotificationsAsync(studentIds, new Helix.Application.Features.Notifications.DTOs.NotificationDto
-            {
-                Type = NotificationType.DeadlineReminder,
-                Title = "Bài tập đã được mở lại",
-                Content = assignment.Title,
-                LinkUrl = $"/student/assignments/{assignment.Id}",
-                CreatedAt = now,
-                IsRead = false
-            }, cancellationToken);
+            await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
         }
 
         return AssignmentMapping.ToDto(assignment, assignment.Class.Name, assignment.SkillArea.Name, now);

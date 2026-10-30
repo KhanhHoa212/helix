@@ -146,13 +146,71 @@ export type AuditAction =
   | "User.Created"
   | "User.Updated"
   | "User.RoleChanged"
-  | "User.StatusChanged";
-export const AUDIT_ACTIONS: AuditAction[] = [
-  "User.Created",
-  "User.Updated",
-  "User.RoleChanged",
-  "User.StatusChanged",
+  | "User.StatusChanged"
+  | "User.BulkImported"
+  | "User.ActivationResent"
+  | "Attendance.Recorded"
+  | "Course.AttendanceLimitChanged"
+  | "Enrollment.Transferred"
+  | "StudentImport.EnrolledToClass"
+  | "StudentImport.Submitted"
+  | "StudentImport.Approved"
+  | "StudentImport.Rejected"
+  | "StudentImport.Cancelled"
+  | "Class.TimetableRebuilt"
+  | "Session.Cancelled"
+  | "Session.Completed"
+  | "Audit.Exported";
+
+export interface AuditActionGroup {
+  label: string;
+  actions: AuditAction[];
+}
+
+export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
+  {
+    label: "Accounts & access",
+    actions: [
+      "User.Created",
+      "User.Updated",
+      "User.RoleChanged",
+      "User.StatusChanged",
+      "User.ActivationResent",
+      "User.BulkImported",
+    ],
+  },
+  {
+    label: "Student imports",
+    actions: [
+      "StudentImport.Submitted",
+      "StudentImport.Approved",
+      "StudentImport.Rejected",
+      "StudentImport.Cancelled",
+      "StudentImport.EnrolledToClass",
+    ],
+  },
+  {
+    label: "Classes & enrollment",
+    actions: ["Enrollment.Transferred", "Class.TimetableRebuilt"],
+  },
+  {
+    label: "Attendance & sessions",
+    actions: [
+      "Attendance.Recorded",
+      "Course.AttendanceLimitChanged",
+      "Session.Cancelled",
+      "Session.Completed",
+    ],
+  },
+  {
+    label: "System",
+    actions: ["Audit.Exported"],
+  },
 ];
+
+export const AUDIT_ACTIONS: AuditAction[] = AUDIT_ACTION_GROUPS.flatMap(
+  (group) => group.actions,
+);
 
 export interface ExportAuditLogsParams {
   actorUserId?: number;

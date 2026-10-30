@@ -203,6 +203,7 @@ public class ExerciseWorkflowTests
         await f.Save().Handle(new(10, f.Version, f.Draft, false), CancellationToken.None);
 
         Assert.Single(cleanup);
+        f.Storage.Verify(s => s.DeleteFileAsync("private/old-crop.png", It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -256,6 +257,50 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
+    public async Task Save_WithoutImportedSource_CreatesManualExerciseInOneSave()
+    {
+        var f = new Fixture(); f.Assignment.Exercise = null; f.Assignment.UpdatedAt = f.Version;
+
+        await f.Save().Handle(new(10, f.Version, f.Draft, false), CancellationToken.None);
+
+        var exercise = Assert.Single(f.Exercises);
+        Assert.Same(exercise, f.Assignment.Exercise);
+        Assert.Equal("review", exercise.Status);
+        Assert.Equal("", exercise.SourceKey);
+        var page = Assert.Single(ExerciseJson.Pages(exercise.PagesJson));
+        Assert.Equal("manual", page.Method);
+        Assert.Equal("", page.ImageKey);
+        Assert.Single(ExerciseJson.Draft(exercise.DraftJson).Questions);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        f.Pdf.Verify(p => p.CropAsync(It.IsAny<string>(), It.IsAny<SourceRegionDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Save_NewManualExerciseWithStaleAssignmentVersion_DoesNotWrite()
+    {
+        var f = new Fixture(); f.Assignment.Exercise = null; f.Assignment.UpdatedAt = f.Version;
+
+        await Assert.ThrowsAsync<ConflictException>(() => f.Save().Handle(new(10, f.Version.AddSeconds(-1), f.Draft, false), CancellationToken.None));
+
+        Assert.Empty(f.Exercises);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Review_ManualExerciseWithoutSource_DoesNotRequestAnEmptyStorageKey()
+    {
+        var f = new Fixture(); f.Exercise.SourceKey = "";
+        f.Exercise.PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "", "manual", [], "") });
+
+        var result = await new GetExerciseReviewQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Pdf.Object)
+            .Handle(new(10), CancellationToken.None);
+
+        Assert.Null(result.SourceUrl);
+        Assert.Equal("", Assert.Single(result.Pages).ImageUrl);
+        f.Storage.Verify(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Save_ReviewedDraft_ApprovesButDoesNotPublishAssignment()
     {
         var f = new Fixture();
@@ -273,10 +318,23 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
-    public async Task Save_PublishedAssignment_IsImmutable()
+    public async Task Save_PublishedAssignmentWithSubmissions_IsImmutable()
     {
         var f = new Fixture(); f.Assignment.Status = AssignmentStatus.Published;
+        f.Submissions.Add(new() { AssignmentId = 10, StudentId = 2, AttemptNumber = 1 });
         await Assert.ThrowsAsync<ConflictException>(() => f.Save().Handle(new(10, f.Version, f.Draft, false), CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(AssignmentStatus.Published)]
+    [InlineData(AssignmentStatus.PastDue)]
+    [InlineData(AssignmentStatus.Closed)]
+    public async Task Save_NonDraftWithoutSubmissions_RejectsWithoutRevokingApproval(AssignmentStatus status)
+    {
+        var f = new Fixture(); f.Publish(); f.Assignment.Status = status;
+        await Assert.ThrowsAsync<ConflictException>(() => f.Save().Handle(new(10, f.Version, f.Draft, false), CancellationToken.None));
+        Assert.Equal("approved", f.Exercise.Status);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -402,6 +460,31 @@ public class ExerciseWorkflowTests
         Assert.Contains("Blank 1: had lived; Blank 2: moved", submission.TextResponse);
     }
 
+    [Theory]
+    [InlineData("A,C", 10, "Red; Green")]
+    [InlineData("C, A", 10, "Green; Red")]
+    [InlineData("B,C", 0, "Blue; Green")]
+    [InlineData("", 0, "")]
+    public async Task Submit_MultipleChoice_ShowsOnlySelectedOptionTextAndKeepsScoring(string value, decimal score, string display)
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with
+        {
+            Questions = [f.Question with { Kind = "MultipleChoice", Prompt = "Select colors.",
+                Options = [new("A", "Red"), new("B", "Blue"), new("C", "Green")], AcceptedAnswers = ["A", "C"] }]
+        });
+
+        var result = await f.Submit().Handle(new(10, null, [], Guid.NewGuid(), [new("q1", value)]), CancellationToken.None);
+
+        var submission = Assert.Single(f.Submissions);
+        Assert.Equal($"1. Select colors.\nAnswer: {display}", result.TextResponse);
+        Assert.Equal(score, submission.ExerciseSuggestedScore);
+        Assert.Contains(value, ExerciseJson.Read<List<ExerciseAnswerDto>>(submission.ExerciseAnswersJson!).Select(a => a.Value));
+        Assert.Null(result.CurrentGrade);
+        Assert.DoesNotContain("SECRET", ExerciseJson.Write(result));
+        Assert.DoesNotContain("exerciseSuggestedScore", ExerciseJson.Write(result));
+    }
+
     [Fact]
     public async Task Submit_LegacyTextEndpoint_CannotBypassInteractiveAnswers()
     {
@@ -424,6 +507,86 @@ public class ExerciseWorkflowTests
         await f.Submit().Handle(command, CancellationToken.None);
         await f.Submit().Handle(command, CancellationToken.None);
         Assert.Single(f.Submissions);
+    }
+
+    [Fact]
+    public async Task Submit_LegacyKeyRetry_ReturnsExistingQuizWithoutExposingKeys()
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        var command = new CreateSubmissionCommand(10, null, [], Guid.NewGuid(), [new("q1", "A")]);
+        await f.Submit().Handle(command, CancellationToken.None);
+        var submission = Assert.Single(f.Submissions);
+        submission.RequestFingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes("\n" + ExerciseJson.Write(command.ExerciseAnswers!.OrderBy(a => a.QuestionId, StringComparer.Ordinal)))));
+
+        var replay = await f.Submit().Handle(command, CancellationToken.None);
+        await Assert.ThrowsAsync<ConflictException>(() => f.Submit().Handle(
+            command with { ExerciseAnswers = [new("q1", "B")] }, CancellationToken.None));
+
+        Assert.Single(f.Submissions);
+        Assert.Null(replay.CurrentGrade);
+        Assert.DoesNotContain("SECRET", ExerciseJson.Write(replay));
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Submit_RetryWithReorderedAnswers_ReturnsOneAttempt(bool legacy)
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with
+        {
+            Questions = [f.Question with { Points = 5 }, f.Question with { Id = "q2", Points = 5 }]
+        });
+        var command = new CreateSubmissionCommand(10, null, [], Guid.NewGuid(), [new("q2", "B"), new("q1", "A")]);
+        await f.Submit().Handle(command, CancellationToken.None);
+        if (legacy) f.Submissions.Single().RequestFingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes("\n" + ExerciseJson.Write(command.ExerciseAnswers!.OrderBy(a => a.QuestionId, StringComparer.Ordinal)))));
+
+        await f.Submit().Handle(command with { ExerciseAnswers = [new("q1", "A"), new("q2", "B")] }, CancellationToken.None);
+
+        Assert.Single(f.Submissions);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Mentor, SubmissionStatus.Graded)]
+    [InlineData(UserRole.Student, SubmissionStatus.Graded)]
+    [InlineData(UserRole.Student, SubmissionStatus.Returned)]
+    public async Task Read_LegacyMultipleChoice_ExpandsChoicesWithoutRewritingWorkOrChangingGradePrivacy(UserRole role, SubmissionStatus status)
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with
+        {
+            Questions = [f.Question with { Kind = "MultipleChoice", Prompt = "Select colors.",
+                Options = [new("A", "Red"), new("B", "Blue"), new("C", "Green")], AcceptedAnswers = ["A", "C"] }]
+        });
+        await f.Submit().Handle(new(10, null, [], Guid.NewGuid(), [new("q1", "B,C")]), CancellationToken.None);
+        var submission = Assert.Single(f.Submissions);
+        submission.Id = 5;
+        submission.Assignment = f.Assignment;
+        submission.Student = new() { FullName = "Student" };
+        submission.TextResponse = "1. Select colors.\nAnswer: B,C";
+        submission.Status = status;
+        submission.Grades = [new() { Id = 1, IsCurrent = true, Score = 8, Feedback = "Reviewed" }];
+        f.User.SetupGet(u => u.UserId).Returns(role == UserRole.Mentor ? "1" : "2");
+
+        var detail = await new Helix.Application.Features.Submissions.Queries.GetSubmissionById.GetSubmissionByIdQueryHandler(f.Context.Object, f.User.Object)
+            .Handle(new(5), CancellationToken.None);
+        var page = await new Helix.Application.Features.Submissions.Queries.GetSubmissions.GetSubmissionsQueryHandler(f.Context.Object, f.User.Object)
+            .Handle(new(10), CancellationToken.None);
+
+        foreach (var result in new[] { detail, Assert.Single(page.Items) })
+        {
+            Assert.Equal("1. Select colors.\nAnswer: Blue; Green", result.TextResponse);
+            Assert.Equal(role == UserRole.Mentor || status == SubmissionStatus.Returned, result.CurrentGrade is not null);
+            Assert.Equal(role == UserRole.Mentor, result.ExerciseSuggestedScore is not null);
+            Assert.DoesNotContain("SECRET", ExerciseJson.Write(result));
+            Assert.DoesNotContain("Red", result.TextResponse); // Correct but unselected option must stay absent.
+        }
+        Assert.Equal("1. Select colors.\nAnswer: B,C", submission.TextResponse);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -572,8 +735,7 @@ public class ExerciseWorkflowTests
         f.Exercise.ApprovedAt = approved ? f.Version : null;
         if (approved) f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with { Questions = [f.Question with { AcceptedAnswers = [] }] });
         var notifications = new List<Notification>();
-        f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(notifications).Object);
-        await Assert.ThrowsAsync<ConflictException>(() => new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>())
+        await Assert.ThrowsAsync<ConflictException>(() => f.ChangeStatus()
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None));
         Assert.Equal(AssignmentStatus.Draft, f.Assignment.Status);
         Assert.Empty(notifications);
@@ -588,7 +750,7 @@ public class ExerciseWorkflowTests
         f.Assignment.SkillArea = new() { Name = "Reading" };
         var notifications = new List<Notification>();
         f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(notifications).Object);
-        await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, Mock.Of<IMediator>(), Mock.Of<INotificationRealtimeService>())
+        await f.ChangeStatus()
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
         Assert.Equal(AssignmentStatus.Published, f.Assignment.Status);
         Assert.Equal(2, Assert.Single(notifications).UserId);
@@ -605,7 +767,7 @@ public class ExerciseWorkflowTests
         mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
             .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
 
-        await new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object, Mock.Of<INotificationRealtimeService>())
+        await f.ChangeStatus(mediator.Object)
             .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
 
         Assert.Equal("approved", f.Exercise.Status);
@@ -628,7 +790,7 @@ public class ExerciseWorkflowTests
             .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
 
         await Assert.ThrowsAsync<ValidationException>(() =>
-            new ChangeAssignmentStatusCommandHandler(f.Context.Object, f.User.Object, f.Clock.Object, mediator.Object, Mock.Of<INotificationRealtimeService>())
+            f.ChangeStatus(mediator.Object)
                 .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None));
 
         Assert.Equal(AssignmentStatus.Draft, f.Assignment.Status);
@@ -666,6 +828,138 @@ public class ExerciseWorkflowTests
         await Assert.ThrowsAsync<ConflictException>(() => f.Submit().Handle(new(10, null, [], Guid.NewGuid(), [new("q1", "A")]), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task Publish_ApprovalAndPublication_RunInsideRevisionTransaction_ThenPushRealtime()
+    {
+        var f = new Fixture();
+        f.Assignment.SkillArea = new() { Name = "Reading" };
+        var notifications = new List<Notification>();
+        f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(notifications).Object);
+        var inTransaction = false;
+        var committed = false;
+        f.Context.Setup(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (long _, Func<CancellationToken, Task> operation, CancellationToken token) =>
+            {
+                inTransaction = true;
+                try { await operation(token); committed = true; }
+                finally { inTransaction = false; }
+            });
+        long nextNotifId = 1;
+        f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+        {
+            Assert.True(inTransaction);
+            foreach (var n in notifications.Where(x => x.Id == 0))
+            {
+                n.Id = nextNotifId++;
+            }
+            return 1;
+        });
+        var mediator = new Mock<IMediator>();
+        mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
+            .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
+        var realtime = new Mock<INotificationRealtimeService>();
+        realtime.Setup(r => r.PushNotificationAsync(It.IsAny<long>(),
+                It.IsAny<Helix.Application.Features.Notifications.DTOs.NotificationDto>(), It.IsAny<CancellationToken>()))
+            .Callback(() => { Assert.True(committed); Assert.False(inTransaction); })
+            .Returns(Task.CompletedTask);
+
+        var result = await f.ChangeStatus(mediator.Object, realtime.Object)
+            .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
+
+        Assert.Equal(AssignmentStatus.Published, result.Status);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        Assert.True(result.HasInteractiveExercise);
+        realtime.Verify(r => r.PushNotificationAsync(It.IsAny<long>(),
+            It.Is<Helix.Application.Features.Notifications.DTOs.NotificationDto>(dto => dto.Id > 0), It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(0)]
+    public async Task Publish_FailedApprovalPublicationOrCommit_CleansOnlyNewCrops_AndDoesNotNotify(int failedSave)
+    {
+        var f = new Fixture();
+        f.Assignment.SkillArea = new() { Name = "Reading" };
+        f.Exercise.QuestionImagesJson = ExerciseJson.Write(new Dictionary<string, string> { ["q1"] = "private/old-crop.png" });
+        f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with
+        {
+            Questions = [f.Question with { Image = new SourceRegionDto(1, 0, 0, .5m, .5m) }]
+        });
+        f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(new List<Notification>()).Object);
+        var saves = 0;
+        f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+            ++saves == failedSave ? throw new DbUpdateException("Injected write failure.") : 1);
+        f.Context.Setup(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (long _, Func<CancellationToken, Task> operation, CancellationToken token) =>
+            {
+                await operation(token);
+                if (failedSave == 0) throw new InvalidOperationException("Injected uncommitted transaction failure.");
+            });
+        var mediator = new Mock<IMediator>();
+        mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
+            .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
+        var realtime = new Mock<INotificationRealtimeService>();
+
+        var error = await Record.ExceptionAsync(() => f.ChangeStatus(mediator.Object, realtime.Object)
+            .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None));
+
+        Assert.NotNull(error);
+        if (failedSave == 0) Assert.IsType<InvalidOperationException>(error);
+        else Assert.IsType<DbUpdateException>(error);
+        f.Context.Verify(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Once);
+        f.Storage.Verify(s => s.DeleteFileAsync("private/crop.png", CancellationToken.None), Times.Once);
+        f.Storage.Verify(s => s.DeleteFileAsync("private/old-crop.png", It.IsAny<CancellationToken>()), Times.Never);
+        realtime.Verify(r => r.PushNotificationsAsync(It.IsAny<IEnumerable<long>>(),
+            It.IsAny<Helix.Application.Features.Notifications.DTOs.NotificationDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Publish_ApprovedExercise_RetainsSavedImages_WithoutApprovingAgain()
+    {
+        var f = new Fixture();
+        f.Assignment.SkillArea = new() { Name = "Reading" };
+        f.Exercise.Status = "approved";
+        f.Exercise.ApprovedAt = f.Version;
+        f.Exercise.QuestionImagesJson = ExerciseJson.Write(new Dictionary<string, string> { ["q1"] = "private/old-crop.png" });
+        f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(new List<Notification>()).Object);
+        var mediator = new Mock<IMediator>();
+
+        var result = await f.ChangeStatus(mediator.Object)
+            .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
+
+        Assert.Equal(AssignmentStatus.Published, result.Status);
+        mediator.Verify(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+        f.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        f.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Publish_ImageApproval_QueuesObsoleteCrops_WithoutDeletingPublishedImages()
+    {
+        var f = new Fixture();
+        f.Assignment.SkillArea = new() { Name = "Reading" };
+        f.Exercise.QuestionImagesJson = ExerciseJson.Write(new Dictionary<string, string> { ["q1"] = "private/old-crop.png" });
+        f.Exercise.DraftJson = ExerciseJson.Write(f.Draft with
+        {
+            Questions = [f.Question with { Image = new SourceRegionDto(1, 0, 0, .5m, .5m) }]
+        });
+        var cleanup = new List<AssignmentFileDeletion>();
+        f.Context.SetupGet(c => c.AssignmentFileDeletions).Returns(MockDbSetFactory.Create(cleanup).Object);
+        f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(new List<Notification>()).Object);
+        var mediator = new Mock<IMediator>();
+        mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
+            .Returns<SaveExerciseCommand, CancellationToken>((command, token) => f.Save().Handle(command, token));
+
+        var result = await f.ChangeStatus(mediator.Object)
+            .Handle(new(10, AssignmentStatus.Published, f.Assignment.UpdatedAt), CancellationToken.None);
+
+        Assert.Equal(AssignmentStatus.Published, result.Status);
+        Assert.Equal("private/old-crop.png", Assert.Single(cleanup).StorageKey);
+        Assert.Equal("private/crop.png", ExerciseJson.Read<Dictionary<string, string>>(f.Exercise.QuestionImagesJson!)["q1"]);
+        f.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private class Fixture
     {
         public DateTimeOffset Version { get; } = new(2026, 9, 29, 0, 0, 0, TimeSpan.Zero);
@@ -696,6 +990,9 @@ public class ExerciseWorkflowTests
             Context.SetupGet(c => c.Submissions).Returns(MockDbSetFactory.Create(Submissions).Object);
             Context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(Enrollments).Object);
             Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+            Context.Setup(c => c.ExecuteAssignmentRevisionAsync(It.IsAny<long>(),
+                    It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+                .Returns((long _, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
             Context.Setup(c => c.ExecuteSubmissionAsync(It.IsAny<long>(), It.IsAny<long>(),
                     It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
                 .Returns((long _, long _, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
@@ -712,6 +1009,11 @@ public class ExerciseWorkflowTests
         public ImportExerciseCommandHandler Import() => new(Context.Object, User.Object, Storage.Object, SourceStorage.Object, Pdf.Object, Word.Object);
         public SaveExerciseCommandHandler Save() => new(Context.Object, User.Object, Storage.Object, Pdf.Object);
         public SaveExerciseResponseCommandHandler Response() => new(Context.Object, User.Object, Clock.Object);
-        public CreateSubmissionCommandHandler Submit() => new(Context.Object, User.Object, Clock.Object, Storage.Object);
+        public CreateSubmissionCommandHandler Submit() => new(Context.Object, User.Object, Clock.Object, Storage.Object, Mock.Of<IAppNotificationPublisher>());
+        public ChangeAssignmentStatusCommandHandler ChangeStatus(IMediator? mediator = null, INotificationRealtimeService? realtime = null) =>
+            new(Context.Object, User.Object, Clock.Object, mediator ?? Mock.Of<IMediator>(),
+                new Helix.Application.Common.Notifications.AppNotificationPublisher(
+                    Context.Object, Clock.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<Helix.Application.Common.Notifications.AppNotificationPublisher>.Instance, realtime),
+                Storage.Object);
     }
 }

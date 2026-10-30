@@ -1,6 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.StudentImports.Commands.ApproveImportBatch;
+using Helix.Application.Features.StudentImports.Commands.RejectImportBatch;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -258,6 +259,151 @@ public class ApproveImportBatchTests
         Assert.Contains("auth/setup-password?token=", outboxJob.Body);
         Assert.Equal(0, outboxJob.RetryCount);
         fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_UpdateExistingProfilesEnabled_UpdatesProfileWithoutReplacingAccount()
+    {
+        // Arrange
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var batch = fixture.AddBatch(ownerId: 42);
+        var row = Assert.Single(batch.Rows);
+        var existing = AddExistingStudent(fixture, row.Email.ToUpperInvariant());
+
+        // Act
+        var result = await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt, true), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(ImportBatchStatus.Approved, result.Status);
+        Assert.Equal(row.FullName, existing.FullName);
+        Assert.Equal(row.Phone, existing.Phone);
+        Assert.Equal(StudentImportTestFixture.Now, existing.UpdatedAt);
+        Assert.Equal(90, existing.Id);
+        Assert.Equal(UserRole.Student, existing.Role);
+        Assert.Equal(UserStatus.Active, existing.Status);
+        Assert.Equal("existing-password-hash", existing.PasswordHash);
+        Assert.Equal("existing-token", existing.ActivationToken);
+        Assert.Null(row.CreatedUser);
+        Assert.Null(row.CreatedUserId);
+        Assert.Null(row.PendingEmail);
+        Assert.Equal(2, fixture.Users.Count);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
+        fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_UpdateExistingProfilesDisabled_PreservesExistingProfile()
+    {
+        // Arrange
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var batch = fixture.AddBatch(ownerId: 42);
+        var row = Assert.Single(batch.Rows);
+        var existing = AddExistingStudent(fixture, row.Email);
+        var updatedAt = existing.UpdatedAt;
+
+        // Act
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt, false), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(ImportBatchStatus.Approved, batch.Status);
+        Assert.Equal("Existing name", existing.FullName);
+        Assert.Equal("0911111111", existing.Phone);
+        Assert.Equal(updatedAt, existing.UpdatedAt);
+        Assert.Null(row.PendingEmail);
+        Assert.Null(row.CreatedUserId);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ImportedPhoneMissing_PreservesExistingPhoneDuringProfileUpdate()
+    {
+        // Arrange
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var batch = fixture.AddBatch(ownerId: 42);
+        var row = Assert.Single(batch.Rows);
+        row.Phone = null;
+        var existing = AddExistingStudent(fixture, row.Email);
+
+        // Act
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt, true), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(ImportBatchStatus.Approved, batch.Status);
+        Assert.Equal(row.FullName, existing.FullName);
+        Assert.Equal("0911111111", existing.Phone);
+        Assert.Equal(StudentImportTestFixture.Now, existing.UpdatedAt);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_UpdateExistingProfilesEnabled_DoesNotOverwriteNonStudentAccount()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var batch = fixture.AddBatch(ownerId: 42);
+        var row = Assert.Single(batch.Rows);
+        var existing = new User
+        {
+            Id = 90, Email = row.Email, FullName = "Mentor name", Phone = "0911111111",
+            Role = UserRole.Mentor, Status = UserStatus.Active,
+            UpdatedAt = StudentImportTestFixture.Now.AddDays(-2)
+        };
+        fixture.Users.Add(existing);
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt, true), CancellationToken.None);
+
+        Assert.Equal("Mentor name", existing.FullName);
+        Assert.Equal("0911111111", existing.Phone);
+        Assert.Equal(StudentImportTestFixture.Now.AddDays(-2), existing.UpdatedAt);
+        Assert.Null(row.CreatedUserId);
+        Assert.Null(row.PendingEmail);
+        Assert.Equal(ImportBatchStatus.Approved, batch.Status);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Review_CancelledBatch_RejectsWithoutChangingDecision(bool approve)
+    {
+        // Arrange
+        var fixture = new StudentImportTestFixture(UserRole.Coordinator);
+        var batch = fixture.AddBatch(ownerId: 42, status: ImportBatchStatus.Cancelled);
+
+        // Act
+        await Assert.ThrowsAsync<ConflictException>(async () =>
+        {
+            if (approve)
+                await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+            else
+                await new RejectImportBatchCommandHandler(fixture.Context.Object, fixture.CurrentUser.Object,
+                    fixture.Clock.Object, fixture.AuditScope).Handle(new(batch.Id, batch.UpdatedAt, "Invalid list"), CancellationToken.None);
+        });
+
+        // Assert
+        Assert.Equal(ImportBatchStatus.Cancelled, batch.Status);
+        Assert.Null(batch.ReviewedById);
+        Assert.Null(batch.ReviewedAt);
+        Assert.Single(fixture.Users);
+        Assert.Empty(fixture.OutboxJobs);
+        fixture.OutboxProcessor.Verify(processor => processor.Trigger(), Times.Never);
+        fixture.VerifyNoSave();
+    }
+
+    private static User AddExistingStudent(StudentImportTestFixture fixture, string email)
+    {
+        var user = new User
+        {
+            Id = 90, Email = email, FullName = "Existing name", Phone = "0911111111",
+            Role = UserRole.Student, Status = UserStatus.Active,
+            PasswordHash = "existing-password-hash", ActivationToken = "existing-token",
+            UpdatedAt = StudentImportTestFixture.Now.AddDays(-2)
+        };
+        fixture.Users.Add(user);
+        return user;
     }
 
     private static ApproveImportBatchCommandHandler Handler(StudentImportTestFixture fixture) => new(

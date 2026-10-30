@@ -10,14 +10,29 @@ type ResourceUpdater<T> = T | ((current: T | null) => T);
 export function useApiResource<T>(
   loader: (signal: AbortSignal) => Promise<T>,
   dependencies: readonly unknown[] = [],
-  options: { queryKey?: readonly unknown[]; enabled?: boolean } = {},
+  options: {
+    queryKey?: readonly unknown[];
+    enabled?: boolean;
+    refetchOnWindowFocus?: boolean | "always";
+    refetchInterval?: number;
+  } = {},
 ) {
   const scopeId = useId();
-  const queryKey = options.queryKey ?? ["api-resource", scopeId, ...dependencies];
+  const queryKey = options.queryKey ?? [
+    "api-resource",
+    scopeId,
+    ...dependencies,
+  ];
   const queryClient = useQueryClient();
   const query = useQuery<T, ApiError>({
     queryKey,
     enabled: options.enabled ?? true,
+    ...(options.refetchOnWindowFocus !== undefined
+      ? { refetchOnWindowFocus: options.refetchOnWindowFocus }
+      : {}),
+    ...(options.refetchInterval !== undefined
+      ? { refetchInterval: options.refetchInterval }
+      : {}),
     queryFn: async ({ signal }) => {
       try {
         return await loader(signal);

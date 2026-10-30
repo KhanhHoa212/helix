@@ -1,16 +1,25 @@
+import { useTranslation } from "@/shared/i18n";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Mail } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  KeyRound,
+  Mail,
+} from "lucide-react";
 import AuthLayout from "@/layouts/AuthLayout";
 import { Button, Field, InlineNotice } from "@/components/ui";
 import { authApi } from "@/features/auth/api/authApi";
-import { normalizeApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 
 export default function ForgotPasswordPage() {
+  const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -27,7 +36,7 @@ export default function ForgotPasswordPage() {
         err,
         "Failed to send password reset email. Please try again.",
       );
-      setError(normalized.message);
+      setError(normalized);
     } finally {
       setLoading(false);
     }
@@ -38,13 +47,14 @@ export default function ForgotPasswordPage() {
       <div className="w-full">
         <div className="mb-7">
           <span className="mb-3 inline-flex items-center gap-2 text-[10px] font-extrabold tracking-[0.12em] text-accent-700">
-            <KeyRound size={13} /> PASSWORD RECOVERY
+            <KeyRound size={13} />
+            {t("auth:recovery")}
           </span>
           <h2 className="mb-2 text-[34px] font-extrabold tracking-[-0.04em] text-ink">
-            Reset your password.
+            {t("auth:resetTitle")}
           </h2>
           <p className="m-0 text-sm text-ink-muted">
-            Enter your email and we'll send you a link to reset your password.
+            {t("auth:recoveryDescription")}
           </p>
         </div>
 
@@ -55,15 +65,13 @@ export default function ForgotPasswordPage() {
                 <CheckCircle2 size={28} />
               </div>
               <h3 className="mb-1 text-base font-bold text-ink">
-                Check your inbox
+                {t("auth:checkInbox")}
               </h3>
-              <p className="m-0 text-sm text-ink-muted leading-relaxed">
-                If an account exists with{" "}
-                <strong className="font-semibold text-ink">{email}</strong>, a
-                password reset link has been sent.
+              <p className="text-sm leading-relaxed text-ink-muted">
+                {t("auth:recoverySent", { email })}
               </p>
-              <p className="mt-2 text-xs font-medium text-amber-700">
-                The link expires in <strong>15 minutes</strong> for security reasons.
+              <p className="text-xs leading-relaxed text-ink-muted">
+                {t("auth:resetExpiry")}
               </p>
             </div>
 
@@ -75,14 +83,15 @@ export default function ForgotPasswordPage() {
                   setSubmitted(false);
                 }}
               >
-                Send another link
+                {t("auth:sendAnother")}
               </Button>
               <div className="text-center pt-2">
                 <Link
                   to="/login"
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-accent-700 hover:underline"
                 >
-                  <ArrowLeft size={14} /> Back to sign in
+                  <ArrowLeft size={14} />
+                  {t("auth:backSignIn")}
                 </Link>
               </div>
             </div>
@@ -90,12 +99,12 @@ export default function ForgotPasswordPage() {
         ) : (
           <form className="grid gap-[18px]" onSubmit={handleSubmit}>
             {error && (
-              <InlineNotice tone="danger" title="Error">
-                {error}
+              <InlineNotice tone="danger" title={t("auth:error")}>
+                {getErrorMessage(error)}
               </InlineNotice>
             )}
 
-            <Field label="Email" required>
+            <Field label={t("auth:email")} required>
               <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
                 <Mail size={18} aria-hidden="true" />
                 <input
@@ -116,7 +125,7 @@ export default function ForgotPasswordPage() {
               icon={ArrowRight}
               disabled={!email.trim() || loading}
             >
-              {loading ? "Sending link…" : "Send reset link"}
+              {loading ? t("auth:sending") : t("auth:sendReset")}
             </Button>
 
             <div className="text-center pt-2">
@@ -124,7 +133,8 @@ export default function ForgotPasswordPage() {
                 to="/login"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-subtle hover:text-ink hover:underline"
               >
-                <ArrowLeft size={14} /> Back to sign in
+                <ArrowLeft size={14} />
+                {t("auth:backSignIn")}
               </Link>
             </div>
           </form>

@@ -7,6 +7,7 @@ export interface SourceRegion {
 }
 export type QuestionKind =
   | "SingleChoice"
+  | "MultipleChoice"
   | "TrueFalse"
   | "ShortAnswer"
   | "Essay"
@@ -53,6 +54,8 @@ export interface ExerciseReview {
   sourceUrl?: string | null;
   sourceSha256: string | null;
   updatedAt: string | null;
+  assignmentUpdatedAt?: string | null;
+  hasSubmissions?: boolean;
   pages: SourcePage[];
   draft: ExerciseDraft;
 }
@@ -68,6 +71,8 @@ export interface StudentQuestion {
   options: ExerciseOption[];
   points: number;
   hasImage: boolean;
+  acceptedAnswers?: string[];
+  explanation?: string | null;
 }
 export interface StudentExercise {
   assignmentId: number;

@@ -1,3 +1,6 @@
+import { formatPercent } from "@/shared/i18n/formatting";
+import { formatUiMessage, UiNotice, type UiError } from "@/shared/i18n/message";
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { Button, Field, Modal, UploadZone } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
@@ -5,7 +8,7 @@ import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
-import { toast } from "sonner";
+import { toast } from "@/shared/utils/toast";
 import type { FileType } from "@/features/materials/types";
 
 export function MaterialLibraryUploadDialog({
@@ -19,12 +22,13 @@ export function MaterialLibraryUploadDialog({
   onClose: () => void;
   onUploaded: () => void;
 }) {
+  const { t } = useTranslation();
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [skillId, setSkillId] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<UiError>(null);
   const skills = useApiResource(
     (signal) => lookupsApi.skillAreas({ signal }),
     [],
@@ -43,11 +47,11 @@ export function MaterialLibraryUploadDialog({
             ? "Video"
             : null;
     if (!fileType) {
-      setError("Choose a PDF, Word (.docx), or MP4 file.");
+      setError({ key: "materials:invalidType" });
       return;
     }
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const result = await materialsApi.upload(
         {
@@ -65,13 +69,20 @@ export function MaterialLibraryUploadDialog({
           ),
       );
       toast.success(
-        result.title === title.trim() && result.folderId === folderId
-          ? "File ready in your library."
-          : `Using existing file: ${result.title}`,
+        result.title === title.trim() && result.folderId === folderId ? (
+          <UiNotice message={{ key: "materials:ready" }} />
+        ) : (
+          <UiNotice
+            message={{
+              key: "materials:reused",
+              values: { name: result.title },
+            }}
+          />
+        ),
       );
       onUploaded();
     } catch (cause) {
-      setError(normalizeApiError(cause).message);
+      setError(normalizeApiError(cause));
     } finally {
       setBusy(false);
       setProgress(0);
@@ -80,22 +91,23 @@ export function MaterialLibraryUploadDialog({
   return (
     <Modal
       open
-      title="Upload file"
+      title={t("materials:upload")}
       onClose={busy ? undefined : onClose}
       size="md"
+      closeOnBackdrop={false}
     >
       <form onSubmit={submit} className="space-y-4">
         <fieldset disabled={busy} className="min-w-0 space-y-4">
           <UploadZone
-            title="Choose a file"
-            description="PDF, Word or video"
+            title={t("materials:chooseFile")}
+            description={t("materials:formats")}
             accept=".pdf,.docx,.mp4"
             onChange={(next) => {
               setFile(next);
               if (next && !title) setTitle(next.name);
             }}
           />
-          <Field label="File name" required>
+          <Field label={t("materials:fileName")} required>
             <input
               required
               maxLength={255}
@@ -107,7 +119,7 @@ export function MaterialLibraryUploadDialog({
           {skills.error ? (
             <ErrorState error={skills.error} onRetry={skills.reload} />
           ) : (
-            <Field label="Skill area" required>
+            <Field label={t("materials:skill")} required>
               <select
                 required
                 value={skillId}
@@ -116,7 +128,9 @@ export function MaterialLibraryUploadDialog({
                 className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-base md:h-10 md:text-sm"
               >
                 <option value="">
-                  {skills.loading ? "Loading skills…" : "Select a skill"}
+                  {skills.loading
+                    ? t("materials:loadingSkills")
+                    : t("materials:selectSkill")}
                 </option>
                 {skills.data?.map((skill) => (
                   <option key={skill.id} value={skill.id}>
@@ -129,17 +143,21 @@ export function MaterialLibraryUploadDialog({
         </fieldset>
         {error && (
           <p role="alert" className="text-sm text-red-700">
-            {error}
+            {formatUiMessage(error)}
           </p>
         )}
         {busy && (
           <p role="status" className="text-sm tabular-nums text-ink-muted">
-            {progress < 100 ? `Uploading ${progress}%` : "Saving file…"}
+            {progress < 100
+              ? t("materials:uploadProgress", {
+                  percent: formatPercent(progress / 100),
+                })
+              : t("materials:savingFile")}
           </p>
         )}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" disabled={busy} onClick={onClose}>
-            Cancel
+            {t("common:actions.cancel")}
           </Button>
           <Button
             type="submit"
@@ -147,7 +165,7 @@ export function MaterialLibraryUploadDialog({
               busy || !file || !title.trim() || !skillId || !!skills.error
             }
           >
-            {busy ? "Uploading…" : "Upload file"}
+            {busy ? t("materials:uploading") : t("materials:upload")}
           </Button>
         </div>
       </form>

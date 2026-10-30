@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -7,11 +7,14 @@ import {
   Video,
   ExternalLink,
   BookOpen,
-  X,
-  Menu,
-  AlertCircle,
   RotateCcw,
   Folder,
+  ChevronLeft,
+  ChevronDown,
+  ChevronsUpDown,
+  Check,
+  Users,
+  Search,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { classesApi } from "@/features/coordinator/api/classesApi";
@@ -29,15 +32,32 @@ import { SessionOverviewTab } from "../components/SessionOverviewTab";
 import { SessionMaterialsTab } from "../components/SessionMaterialsTab";
 import { SessionExercisesTab } from "../components/SessionExercisesTab";
 import { SessionStudentsTab } from "../components/SessionStudentsTab";
-import { StatusBadge, Button } from "@/components/ui";
+import { Badge, Button } from "@/components/ui";
 import {
   SkeletonState,
   EmptyState,
   ErrorState,
 } from "@/components/common/AsyncStates";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { cn } from "@/shared/utils/cn";
 
 type SessionTab = "overview" | "materials" | "exercises" | "students";
+
+function formatSlotDate(dateStr?: string): string {
+  if (!dateStr) return "";
+  const parts = dateStr.split("-");
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return dateStr;
+}
+
+function formatSlotTime(startTime?: string, endTime?: string): string {
+  if (!startTime) return "";
+  const s = startTime.slice(0, 5);
+  const e = endTime ? endTime.slice(0, 5) : "";
+  return e ? `${s}–${e}` : s;
+}
 
 export default function TeachingWorkspacePage() {
   const queryClient = useQueryClient();
@@ -45,6 +65,7 @@ export default function TeachingWorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const workspaceRef = useRef<HTMLDivElement>(null);
 
   // URL State
   const viewParam = searchParams.get("view");
@@ -55,18 +76,56 @@ export default function TeachingWorkspacePage() {
       ? viewParam
       : "session";
   const sessionActiveTab: SessionTab =
-    activeTabParam === "overview" ||
+    activeTabParam === "exercises" ||
     activeTabParam === "materials" ||
     activeTabParam === "students"
       ? activeTabParam
-      : "exercises";
+      : "overview";
 
   const [sessionStatusFilter, setSessionStatusFilter] = useState<
     SessionStatus | ""
   >("");
   const [sessionPage, setSessionPage] = useState(1);
   const [classPage, setClassPage] = useState(1);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [isSlotsOpen, setIsSlotsOpen] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 1024px)").matches,
+  );
+
+  // Class Switcher Dropdown State
+  const [classSwitcherOpen, setClassSwitcherOpen] = useState(false);
+  const [classSearch, setClassSearch] = useState("");
+  const classSwitcherRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        classSwitcherRef.current &&
+        !classSwitcherRef.current.contains(event.target as Node)
+      ) {
+        setClassSwitcherOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setClassSwitcherOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const handleToggleSlots = useCallback(
+    (open?: boolean) => {
+      setIsSlotsOpen((prev) => (open !== undefined ? open : !prev));
+    },
+    [setIsSlotsOpen],
+  );
 
   // 1. Fetch Mentor Classes
   const {
@@ -76,23 +135,41 @@ export default function TeachingWorkspacePage() {
     error: classesError,
     refetch: refetchClasses,
   } = useQuery({
-    queryKey: ["mentor-classes", user?.id, classPage],
+    queryKey: ["mentor-classes", user?.id, "non-cancelled-count"],
     queryFn: () =>
       classesApi.list({
-        mentorId: user?.id,
-        pageNumber: classPage,
+        pageNumber: 1,
         pageSize: 20,
       }),
     enabled: !!user?.id,
   });
 
   const classes = useMemo(() => classesPage?.items || [], [classesPage]);
+  const switcher = useQuery({
+    queryKey: [
+      "mentor-class-switcher",
+      user?.id,
+      classPage,
+      classSearch.trim(),
+    ],
+    queryFn: ({ signal }) =>
+      classesApi.list(
+        {
+          pageNumber: classPage,
+          pageSize: 20,
+          search: classSearch.trim() || undefined,
+        },
+        { signal },
+      ),
+    enabled: !!user?.id && classSwitcherOpen,
+  });
+  const filteredClasses = switcher.data?.items ?? [];
   const selectedClassId = paramClassId
     ? Number(paramClassId)
     : (classes[0]?.id ?? null);
 
-  // Fallback query if classId in URL is not among the loaded classes list (e.g. outside first 100)
-  const { data: directClass } = useQuery({
+  // Fallback query if classId in URL is not among the loaded classes list
+  const directClassResource = useQuery({
     queryKey: ["class-direct", paramClassId],
     queryFn: () => classesApi.get(Number(paramClassId)),
     enabled:
@@ -100,6 +177,7 @@ export default function TeachingWorkspacePage() {
       !loadingClasses &&
       !classes.some((c) => c.id === Number(paramClassId)),
   });
+  const directClass = directClassResource.data;
 
   const currentClass = useMemo(
     () => classes.find((c) => c.id === selectedClassId) || directClass || null,
@@ -121,6 +199,7 @@ export default function TeachingWorkspacePage() {
     data: sessionsData,
     isLoading: loadingSessions,
     isError: isSessionsError,
+    error: sessionsError,
     refetch: refetchSessions,
   } = useQuery({
     queryKey: [
@@ -128,19 +207,26 @@ export default function TeachingWorkspacePage() {
       selectedClassId,
       sessionStatusFilter,
       sessionPage,
+      "non-cancelled",
     ],
     queryFn: () =>
       sessionsApi.list({
         classId: selectedClassId!,
         status: sessionStatusFilter,
         pageNumber: sessionPage,
-        pageSize: 20,
+        pageSize: 10,
+        excludeCancelled: true,
       }),
     enabled: !!selectedClassId,
   });
 
   const sessions = useMemo(() => sessionsData?.items || [], [sessionsData]);
-  const selectedSessionId = paramSessionId ? Number(paramSessionId) : null;
+  if (sessionsData && sessionPage > Math.max(1, sessionsData.totalPages)) {
+    setSessionPage(Math.max(1, sessionsData.totalPages));
+  }
+  const selectedSessionId = paramSessionId
+    ? Number(paramSessionId)
+    : (sessions[0]?.id ?? null);
 
   // 3. Fetch active session details when in session view
   const {
@@ -188,7 +274,9 @@ export default function TeachingWorkspacePage() {
       void queryClient.invalidateQueries({ queryKey: [prefix] });
     }
     void refetchClasses();
-    void refetchSessions();
+    void queryClient.invalidateQueries({
+      queryKey: ["class-sessions", selectedClassId],
+    });
     void refetchAssignments();
     void refetchMaterials();
     if (selectedSessionId) {
@@ -200,13 +288,18 @@ export default function TeachingWorkspacePage() {
 
   // Navigation handlers
   const handleSelectClass = (newClassId: number) => {
-    setMobileDrawerOpen(false);
-    navigate(`/mentor/classes/${newClassId}?view=${activeView}`);
+    workspaceRef.current?.scrollTo({ top: 0 });
+    setClassSwitcherOpen(false);
+    setSessionStatusFilter("");
+    setSessionPage(1);
+    setIsSlotsOpen(window.matchMedia("(min-width: 1024px)").matches);
+    navigate(`/mentor/classes/${newClassId}?view=session&tab=overview`);
   };
 
   const handleSelectView = (mode: WorkspaceViewMode) => {
-    setMobileDrawerOpen(false);
+    workspaceRef.current?.scrollTo({ top: 0 });
     if (mode === "session") {
+      setIsSlotsOpen(window.matchMedia("(min-width: 1024px)").matches);
       const targetSessionId = selectedSessionId || sessions[0]?.id;
       if (targetSessionId) {
         navigate(
@@ -221,10 +314,34 @@ export default function TeachingWorkspacePage() {
   };
 
   const handleSelectSession = (sessionId: number) => {
-    setMobileDrawerOpen(false);
+    workspaceRef.current?.scrollTo({ top: 0 });
+    if (!window.matchMedia("(min-width: 1024px)").matches)
+      setIsSlotsOpen(false);
     navigate(
       `/mentor/classes/${selectedClassId}/sessions/${sessionId}?view=session&tab=${sessionActiveTab}`,
     );
+  };
+
+  const handleSessionPageChange = (page: number) => {
+    setSessionPage(page);
+    workspaceRef.current?.scrollTo({ top: 0 });
+    // Paging starts with the first slot of the requested page, never an extra
+    // selected row from the previous page. Direct session links remain valid.
+    if (paramSessionId) {
+      navigate(
+        `/mentor/classes/${selectedClassId}?view=session&tab=${sessionActiveTab}`,
+        { replace: true },
+      );
+    }
+  };
+
+  const handleSessionStatusChange = (status: SessionStatus | "") => {
+    setSessionStatusFilter(status);
+    if (paramSessionId)
+      navigate(
+        `/mentor/classes/${selectedClassId}?view=session&tab=${sessionActiveTab}`,
+        { replace: true },
+      );
   };
 
   const handleSetSessionTab = (tab: SessionTab) => {
@@ -248,7 +365,7 @@ export default function TeachingWorkspacePage() {
     );
   }
 
-  if (loadingClasses && !classes.length) {
+  if (loadingClasses && !classes.length && !classSwitcherOpen) {
     return (
       <div className="p-8">
         <SkeletonState />
@@ -256,7 +373,33 @@ export default function TeachingWorkspacePage() {
     );
   }
 
-  if (!loadingClasses && classes.length === 0) {
+  if (paramClassId && !currentClass) {
+    return (
+      <div className="mx-auto w-full max-w-lg space-y-4 p-4 sm:p-8">
+        <Button variant="outline" onClick={() => navigate("/mentor/classes")}>
+          Back to My Classes
+        </Button>
+        {directClassResource.isLoading ? (
+          <SkeletonState />
+        ) : (
+          <ErrorState
+            error={normalizeApiError(
+              directClassResource.error,
+              "Unable to load this class.",
+            )}
+            onRetry={() => void directClassResource.refetch()}
+          />
+        )}
+      </div>
+    );
+  }
+
+  if (
+    !loadingClasses &&
+    classes.length === 0 &&
+    !paramClassId &&
+    !classSearch.trim()
+  ) {
     return (
       <div className="p-8 max-w-lg mx-auto">
         <EmptyState
@@ -272,197 +415,407 @@ export default function TeachingWorkspacePage() {
     (s) => s.id === activeSession?.id,
   );
   const activeSlotIndex =
-    activeSessionIndex >= 0
-      ? (sessionPage - 1) * 20 + activeSessionIndex + 1
-      : null;
+    activeSession?.classSessionNumber ??
+    (activeSessionIndex >= 0 && !sessionStatusFilter
+      ? (sessionPage - 1) * 10 + activeSessionIndex + 1
+      : null);
+  const classSessionCount =
+    directClass?.nonCancelledSessionsCount ?? currentClass?.sessionsCount;
+  const slotCount =
+    classSessionCount ??
+    (!sessionStatusFilter ? sessionsData?.totalCount : undefined);
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] w-full overflow-hidden bg-white">
-      {/* ========================================================= */}
-      {/* 1. TOP HEADER BANNER (Matching reference photo)           */}
-      {/* ========================================================= */}
-      <header className="px-5 py-3 border-b border-slate-200/80 bg-white shrink-0 shadow-2xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              {/* Mobile Drawer Trigger (<1024px) */}
+    <div
+      ref={workspaceRef}
+      data-workspace-scroll
+      className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent"
+    >
+      <header className="relative z-40 shrink-0 px-4 py-5 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-ink-muted">
               <button
                 type="button"
-                onClick={() => setMobileDrawerOpen(true)}
-                className="lg:hidden p-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 mr-1"
-                aria-label="Open Classes & Slots navigation"
+                onClick={() => navigate("/mentor/classes")}
+                aria-label="Back to My Classes"
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 hover:text-brand-700"
               >
-                <Menu className="w-4 h-4" />
+                <ChevronLeft className="size-4" />
+                Classes
               </button>
-
-              <h1 className="text-base sm:text-lg md:text-xl font-extrabold text-slate-900 tracking-tight truncate">
-                {currentClass?.courseName || currentClass?.name}
-                {currentClass?.name ? ` – ${currentClass.name}` : ""}
-              </h1>
+              <span aria-hidden="true">/</span>
+              <span className="truncate">{currentClass?.courseName}</span>
             </div>
+            <div
+              className="relative flex min-w-0 flex-wrap items-center gap-3"
+              ref={classSwitcherRef}
+            >
+              <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
+                {currentClass?.name || "Class workspace"}
+              </h1>
+              <button
+                type="button"
+                onClick={() => setClassSwitcherOpen(!classSwitcherOpen)}
+                aria-label={`Change class: ${currentClass?.name || "Select class"}`}
+                aria-expanded={classSwitcherOpen}
+                aria-controls="workspace-class-switcher"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-white"
+              >
+                <ChevronsUpDown className="size-4" />
+              </button>
+              {/* Class Switcher Popover */}
+              {classSwitcherOpen && (
+                <div
+                  id="workspace-class-switcher"
+                  className="absolute left-0 top-full mt-1.5 w-72 max-w-[calc(100vw-32px)] sm:w-80 rounded-xl border border-line/90 bg-white p-2 shadow-xl ring-1 ring-slate-900/5 z-50 animate-in fade-in zoom-in-95 duration-150"
+                >
+                  <div className="px-2 py-1 text-xs font-semibold text-ink-3 flex items-center justify-between">
+                    <span>
+                      Assigned Classes (
+                      {switcher.data?.totalCount ??
+                        classesPage?.totalCount ??
+                        0}
+                      )
+                    </span>
+                    <span className="text-xs text-brand-700 font-semibold">
+                      Switch
+                    </span>
+                  </div>
 
-            <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-500 font-medium">
-              <span className="font-extrabold text-brand-700 bg-brand-50 px-2 py-0.5 rounded text-[11px] border border-brand-100">
-                {currentClass?.programName || "Hope English"}
-              </span>
-              <span>•</span>
-              <span>
-                Class:{" "}
-                <strong className="text-slate-800 font-bold">
-                  {currentClass?.name}
-                </strong>
-              </span>
+                  {(classSearch || (classesPage?.totalCount ?? 0) > 4) && (
+                    <div className="px-1 pb-1.5">
+                      <div className="relative">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-ink-3" />
+                        <input
+                          type="text"
+                          placeholder="Filter classes..."
+                          value={classSearch}
+                          onChange={(e) => {
+                            setClassSearch(e.target.value);
+                            setClassPage(1);
+                          }}
+                          aria-label="Search assigned classes"
+                          className="w-full pl-7 pr-2 py-1 text-xs rounded-lg border border-line bg-surface-2 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-500"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="max-h-56 overflow-y-auto space-y-1 p-0.5">
+                    {switcher.isLoading && <SkeletonState />}
+                    {switcher.error && (
+                      <ErrorState
+                        error={normalizeApiError(switcher.error)}
+                        onRetry={() => void switcher.refetch()}
+                      />
+                    )}
+                    {!switcher.isLoading &&
+                      !switcher.error &&
+                      filteredClasses.length === 0 && (
+                        <p className="p-2 text-xs text-ink-muted">
+                          No matching classes.
+                        </p>
+                      )}
+                    {filteredClasses.map((c) => {
+                      const isSelected = c.id === currentClass?.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => handleSelectClass(c.id)}
+                          className={cn(
+                            "w-full flex items-center justify-between gap-2 p-3 rounded-xl text-left text-sm transition-colors cursor-pointer",
+                            isSelected
+                              ? "bg-brand-50/90 text-brand-950 font-bold border border-brand-200/80 shadow-2xs"
+                              : "hover:bg-slate-50 text-ink-2 hover:text-ink border border-transparent",
+                          )}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={cn(
+                                "w-1.5 h-1.5 rounded-full shrink-0",
+                                c.status === "InProgress"
+                                  ? "bg-emerald-500 ring-2 ring-emerald-100"
+                                  : "bg-amber-500",
+                              )}
+                            />
+                            <div className="truncate">
+                              <div className="font-semibold text-ink leading-tight truncate">
+                                {c.name}
+                              </div>
+                              <div className="text-xs text-ink-muted truncate leading-tight mt-0.5">
+                                {c.courseName}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-xs font-medium text-ink-3 bg-surface-2 px-1.5 py-0.2 rounded border border-line/60">
+                              {c.activeEnrollmentsCount || 0}
+                            </span>
+                            {isSelected && (
+                              <Check className="w-3 h-3 text-brand-700" />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(switcher.data?.totalPages ?? 1) > 1 && (
+                    <nav
+                      aria-label="Class pages"
+                      className="flex items-center justify-between gap-2 border-t border-line pt-2 text-xs"
+                    >
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={switcher.isFetching || classPage <= 1}
+                        onClick={() => setClassPage((page) => page - 1)}
+                      >
+                        Previous classes
+                      </Button>
+                      <span>
+                        {classPage} / {switcher.data?.totalPages}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={
+                          switcher.isFetching ||
+                          classPage >= (switcher.data?.totalPages ?? 1)
+                        }
+                        onClick={() => setClassPage((page) => page + 1)}
+                      >
+                        Next classes
+                      </Button>
+                    </nav>
+                  )}
+                </div>
+              )}
               {currentClass?.activeEnrollmentsCount !== undefined && (
-                <>
-                  <span>•</span>
-                  <span>{currentClass.activeEnrollmentsCount} students</span>
-                </>
+                <span className="hidden items-center gap-1.5 text-xs text-ink-muted sm:inline-flex">
+                  <Users className="size-4" />
+                  {currentClass.activeEnrollmentsCount} /{" "}
+                  {currentClass.capacity} students
+                </span>
               )}
             </div>
           </div>
-
-          <div className="text-xs text-slate-500 font-medium md:text-right shrink-0">
-            <span>
-              Owner:{" "}
-              <strong className="text-slate-800 font-bold">
-                {user?.fullName || "Assigned Mentor"}
-              </strong>
-            </span>
+          <div className="flex min-w-0 max-w-full items-center gap-2">
+            <nav
+              aria-label="Class workspace"
+              className="flex min-w-0 items-center gap-1 rounded-xl border border-line bg-white p-1"
+            >
+              {(
+                [
+                  {
+                    mode: "session",
+                    label: "Slots",
+                    icon: Calendar,
+                    count:
+                      (currentClass &&
+                      "nonCancelledSessionsCount" in currentClass &&
+                      typeof currentClass.nonCancelledSessionsCount === "number"
+                        ? currentClass.nonCancelledSessionsCount
+                        : currentClass?.sessionsCount) ??
+                      sessionsData?.totalCount ??
+                      sessions.length,
+                  },
+                  {
+                    mode: "materials",
+                    label: "Materials",
+                    icon: Folder,
+                    count: materialSummary?.totalCount ?? 0,
+                  },
+                  {
+                    mode: "assignments",
+                    label: "Assignments",
+                    icon: BookOpen,
+                    count: assignmentSummary?.totalCount ?? 0,
+                  },
+                ] as const
+              ).map(({ mode, label, icon: Icon, count }) => (
+                <button
+                  type="button"
+                  key={mode}
+                  onClick={() => handleSelectView(mode)}
+                  aria-current={activeView === mode ? "page" : undefined}
+                  className={cn(
+                    "inline-flex min-h-9 min-w-0 items-center gap-2 rounded-lg px-2 text-xs transition-colors sm:px-3",
+                    activeView === mode
+                      ? "bg-brand-50 font-semibold text-brand-800"
+                      : "text-ink-muted hover:bg-slate-100",
+                  )}
+                >
+                  <Icon className="size-4 shrink-0" />
+                  <span>{label}</span>
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      activeView !== mode && "hidden sm:inline",
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              ))}
+            </nav>
+            <button
+              type="button"
+              onClick={handleRefreshAll}
+              aria-label="Refresh workspace data"
+              title="Refresh workspace data"
+              className="hidden size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-brand-100 sm:inline-flex"
+            >
+              <RotateCcw className="size-4" />
+            </button>
           </div>
-        </div>
-
-        {/* Top Navigation Action Pills (Slot histories, Materials, Assignments, Refresh) */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={() => handleSelectView("session")}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-              activeView === "session"
-                ? "border-purple-300 bg-purple-50 text-purple-900 shadow-2xs ring-1 ring-purple-200 font-extrabold"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300"
-            }`}
-          >
-            <Calendar className="w-4 h-4 text-purple-600 shrink-0" />
-            <span>Slot histories</span>
-            <span className="bg-purple-100 text-purple-800 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
-              {sessionsData?.totalCount ?? sessions.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSelectView("materials")}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-              activeView === "materials"
-                ? "border-blue-300 bg-blue-50 text-blue-900 shadow-2xs ring-1 ring-blue-200 font-extrabold"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300"
-            }`}
-          >
-            <Folder className="w-4 h-4 text-blue-600 shrink-0" />
-            <span>Materials</span>
-            <span className="bg-blue-100 text-blue-800 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
-              {materialSummary?.totalCount ?? 0}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSelectView("assignments")}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-              activeView === "assignments"
-                ? "border-amber-300 bg-amber-50 text-amber-900 shadow-2xs ring-1 ring-amber-200 font-extrabold"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300"
-            }`}
-          >
-            <BookOpen className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>Assignments</span>
-            {assignmentSummary?.counts?.pending ? (
-              <span className="bg-amber-600 text-white text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
-                {assignmentSummary.counts.pending}
-              </span>
-            ) : (
-              <span className="bg-amber-100 text-amber-800 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
-                {assignmentSummary?.totalCount ?? 0}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleRefreshAll}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-all shadow-2xs ml-auto"
-            title="Refresh current data"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-            <span>Refresh</span>
-          </button>
         </div>
       </header>
 
       {/* ========================================================= */}
-      {/* 2. MAIN WORKSPACE: 2 Slim Sidebars + Fluid Content Canvas */}
-      {/* ========================================================= */}
-      <div className="flex-1 flex overflow-hidden w-full">
-        {/* Left Sidebars (Desktop >= 1024px) */}
-        <div className="hidden lg:flex h-full shrink-0">
-          <ClassMasterPanel
-            classPage={classPage}
-            classTotalPages={classesPage?.totalPages ?? 1}
-            classCount={classesPage?.totalCount ?? 0}
-            onClassPageChange={setClassPage}
-            classes={classes}
-            currentClass={currentClass}
-            onSelectClass={handleSelectClass}
-            activeView={activeView}
-            onSelectView={handleSelectView}
-            sessionsData={sessionsData}
-            loadingSessions={loadingSessions}
-            isSessionsError={isSessionsError}
-            onRetrySessions={() => void refetchSessions()}
-            selectedSessionId={selectedSessionId}
-            onSelectSession={handleSelectSession}
-            sessionStatusFilter={sessionStatusFilter}
-            onStatusFilterChange={setSessionStatusFilter}
-            sessionPage={sessionPage}
-            onSessionPageChange={setSessionPage}
-            assignmentCount={assignmentSummary?.totalCount ?? 0}
-            needsGradingCount={assignmentSummary?.counts?.pending ?? 0}
-            materialCount={materialSummary?.totalCount ?? 0}
-          />
-        </div>
 
-        {/* Mobile Drawer (< 1024px) */}
-        {mobileDrawerOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden animate-in fade-in duration-200">
-            <div
-              className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-              onClick={() => setMobileDrawerOpen(false)}
+      {/* ========================================================= */}
+      {/* 2. FULL-BLEED SEAMLESS WORKSPACE CONTAINER                */}
+      {/* ========================================================= */}
+      <main className="flex w-full min-w-0 flex-1 flex-col bg-transparent">
+        {/* VIEW 1: Full-Width Class Materials */}
+        {activeView === "materials" && currentClass && (
+          <div className="min-w-0">
+            <ClassMaterialsView
+              key={currentClass.id}
+              currentClass={currentClass}
+              isMentor={true}
             />
-            <div className="relative flex w-auto max-w-sm flex-1 flex-col bg-white shadow-2xl animate-in slide-in-from-left duration-200">
-              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5 bg-slate-50">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Classes & Slots
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMobileDrawerOpen(false)}
-                  aria-label="Close navigation"
-                  className="p-1 rounded-lg text-slate-500 hover:bg-slate-200 transition-colors"
+          </div>
+        )}
+
+        {/* VIEW 2: Full-Width Class Assignments */}
+        {activeView === "assignments" && currentClass && (
+          <div className="min-w-0">
+            <ClassAssignmentsView
+              key={currentClass.id}
+              currentClass={currentClass}
+            />
+          </div>
+        )}
+
+        {/* VIEW 3: Schedule & Sessions */}
+        {activeView === "session" && (
+          <>
+            {!isSlotsOpen && (sessions.length > 0 || sessionStatusFilter) && (
+              <div className="mx-4 mb-4 sm:mx-6 lg:mx-8">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  aria-expanded={isSlotsOpen}
+                  aria-controls="session-slots"
+                  aria-label="Show session slots"
+                  className="w-full justify-between bg-white lg:w-auto"
+                  onClick={() => setIsSlotsOpen(true)}
                 >
-                  <X className="h-5 w-5" />
-                </button>
+                  <span className="inline-flex items-center gap-2 text-left">
+                    <Calendar className="size-4 shrink-0" />
+                    {activeSession
+                      ? `Slot ${activeSlotIndex || ""} · ${formatSlotDate(activeSession.sessionDate)}`
+                      : "Show session slots"}
+                  </span>
+                  <span className="inline-flex items-center gap-2 font-normal">
+                    Change
+                    <ChevronDown className="size-4" />
+                  </span>
+                </Button>
               </div>
-              <div className="flex-1 overflow-y-auto">
+            )}
+            {/* Case 3A: No Sessions Scheduled Yet */}
+            {loadingSessions ? (
+              <div className="p-6">
+                <SkeletonState />
+              </div>
+            ) : isSessionsError ? (
+              <div className="p-6">
+                <ErrorState
+                  error={normalizeApiError(sessionsError)}
+                  onRetry={() => void refetchSessions()}
+                />
+              </div>
+            ) : (sessionsData?.totalCount ?? sessions.length) === 0 &&
+              !sessionStatusFilter ? (
+              <div className="flex-1 flex items-center justify-center p-6 min-h-0">
+                <div className="max-w-md w-full text-center space-y-4">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 border border-brand-200 text-brand-700 shadow-2xs">
+                    <Calendar className="h-6 w-6" />
+                  </div>
+
+                  <div className="space-y-1">
+                    <h2 className="text-sm sm:text-base font-bold text-ink">
+                      No session slots scheduled yet for{" "}
+                      {currentClass?.name || "this class"}
+                    </h2>
+                    <p className="text-xs text-ink-2 leading-relaxed">
+                      The coordinator is currently organizing the session
+                      timetable. You can prepare teaching materials or create
+                      assignments in advance.
+                    </p>
+                  </div>
+
+                  {/* Action Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-left">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectView("materials")}
+                      className="group flex flex-col p-3 rounded-xl border border-line/80 bg-surface-2 hover:bg-white hover:border-brand-300 hover:shadow-2xs transition-all text-left cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-brand-700">
+                          <Folder className="h-3.5 w-3.5" />
+                        </div>
+                        <span className="text-[11px] font-bold text-brand-700 group-hover:translate-x-0.5 transition-transform">
+                          Manage →
+                        </span>
+                      </div>
+                      <div className="font-bold text-xs text-ink group-hover:text-brand-900">
+                        Class Materials ({materialSummary?.totalCount ?? 0})
+                      </div>
+                      <div className="text-[10px] text-ink-3 mt-0.5 leading-normal">
+                        Upload syllabi, slides, and files.
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectView("assignments")}
+                      className="group flex flex-col p-3 rounded-xl border border-line/80 bg-surface-2 hover:bg-white hover:border-accent-500 hover:shadow-2xs transition-all text-left cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-md bg-orange-50 text-accent-700">
+                          <BookOpen className="h-3.5 w-3.5" />
+                        </div>
+                        <span className="text-[11px] font-bold text-accent-700 group-hover:translate-x-0.5 transition-transform">
+                          Manage →
+                        </span>
+                      </div>
+                      <div className="font-bold text-xs text-ink group-hover:text-accent-700">
+                        Assignments ({assignmentSummary?.totalCount ?? 0})
+                      </div>
+                      <div className="text-[10px] text-ink-3 mt-0.5 leading-normal">
+                        Create homework and quizzes.
+                      </div>
+                    </button>
+                  </div>
+
+                  <div className="text-[10px] text-ink-3 pt-2 border-t border-line/60">
+                    💡 Session slots and attendance rosters will appear here
+                    once scheduled.
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Case 3B: Sessions Exist -> Integrated 2-Column Master-Detail Inside ONE Card */
+              <div className="mx-4 mb-6 flex min-w-0 flex-col items-start gap-6 sm:mx-6 lg:mx-8 lg:flex-row">
+                {/* Left Column: Integrated Session Slots */}
                 <ClassMasterPanel
-                  classPage={classPage}
-                  classTotalPages={classesPage?.totalPages ?? 1}
-                  classCount={classesPage?.totalCount ?? 0}
-                  onClassPageChange={setClassPage}
-                  classes={classes}
-                  currentClass={currentClass}
-                  onSelectClass={handleSelectClass}
-                  activeView={activeView}
-                  onSelectView={handleSelectView}
                   sessionsData={sessionsData}
                   loadingSessions={loadingSessions}
                   isSessionsError={isSessionsError}
@@ -470,241 +823,280 @@ export default function TeachingWorkspacePage() {
                   selectedSessionId={selectedSessionId}
                   onSelectSession={handleSelectSession}
                   sessionStatusFilter={sessionStatusFilter}
-                  onStatusFilterChange={setSessionStatusFilter}
+                  onStatusFilterChange={handleSessionStatusChange}
                   sessionPage={sessionPage}
-                  onSessionPageChange={setSessionPage}
-                  assignmentCount={assignmentSummary?.totalCount ?? 0}
-                  needsGradingCount={assignmentSummary?.counts?.pending ?? 0}
-                  materialCount={materialSummary?.totalCount ?? 0}
+                  onSessionPageChange={handleSessionPageChange}
+                  isSlotsOpen={isSlotsOpen}
+                  onToggleSlots={handleToggleSlots}
                 />
+
+                {/* Right Column: Integrated Session Detail Area */}
+                <div className="flex w-full min-w-0 flex-1 flex-col bg-transparent">
+                  {sessions.length === 0 && sessionStatusFilter ? (
+                    <div className="p-6">
+                      <EmptyState
+                        title="No sessions match this status"
+                        description="Choose another status to see the class schedule."
+                      />
+                      <Button
+                        variant="secondary"
+                        onClick={() => handleSessionStatusChange("")}
+                      >
+                        Clear status filter
+                      </Button>
+                    </div>
+                  ) : activeSession &&
+                    activeSession.classId !== selectedClassId ? (
+                    <div className="p-6">
+                      <ErrorState
+                        error={{
+                          message:
+                            "This session does not belong to the selected class. Choose a session from the class schedule.",
+                        }}
+                      />
+                    </div>
+                  ) : activeSession?.status === "Cancelled" ? (
+                    <div className="p-6">
+                      <EmptyState
+                        title="This session was cancelled"
+                        description="Choose an available slot from the class schedule. Cancelled sessions are kept in the coordinator's history."
+                      />
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          navigate(
+                            `/mentor/classes/${selectedClassId}?view=session`,
+                          )
+                        }
+                      >
+                        Back to class schedule
+                      </Button>
+                    </div>
+                  ) : activeSession ? (
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      {/* Session Top Bar */}
+                      <div className="shrink-0 rounded-t-2xl bg-white px-4 pt-5 sm:px-6 sm:pt-6">
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div className="flex w-full min-w-0 items-start gap-4 sm:w-auto sm:flex-1">
+                            <div
+                              aria-hidden="true"
+                              className="flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800 sm:h-16 sm:w-14"
+                            >
+                              <strong className="text-2xl font-semibold leading-7">
+                                {Number(activeSession.sessionDate.slice(8, 10))}
+                              </strong>
+                              <span className="text-xs font-medium">
+                                {new Date(
+                                  `${activeSession.sessionDate}T00:00:00Z`,
+                                )
+                                  .toLocaleDateString("en-GB", {
+                                    month: "short",
+                                    timeZone: "UTC",
+                                  })
+                                  .toUpperCase()}
+                              </span>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span className="text-xs font-medium text-ink-muted">
+                                  {activeSlotIndex
+                                    ? `Slot ${String(activeSlotIndex).padStart(2, "0")}${slotCount ? ` / ${slotCount}` : ""}`
+                                    : "Selected session"}
+                                </span>
+                                <Badge
+                                  tone={
+                                    activeSession.status === "Done"
+                                      ? "success"
+                                      : "warning"
+                                  }
+                                  className="text-xs font-medium"
+                                >
+                                  {activeSession.status}
+                                </Badge>
+                              </div>
+                              <h2 className="break-words text-lg font-semibold text-ink">
+                                {activeSession.title ||
+                                  new Date(
+                                    `${activeSession.sessionDate}T00:00:00Z`,
+                                  ).toLocaleDateString("en-GB", {
+                                    weekday: "long",
+                                    day: "numeric",
+                                    month: "long",
+                                    timeZone: "UTC",
+                                  })}
+                              </h2>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
+                                <span>
+                                  {formatSlotDate(activeSession.sessionDate)}
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                  <Clock className="size-4" />
+                                  {formatSlotTime(
+                                    activeSession.startTime,
+                                    activeSession.endTime,
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          {/* Room Links & Actions */}
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            {activeSession.meetingLink && (
+                              <a
+                                href={activeSession.meetingLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-700 px-3 text-xs font-semibold text-white shadow-2xs hover:bg-brand-800 transition-colors"
+                              >
+                                <Video className="h-3.5 w-3.5" />
+                                <span>Join Classroom</span>
+                                <ExternalLink className="h-3 w-3 ml-0.5 opacity-70" />
+                              </a>
+                            )}
+                            {activeSession.recordingLink && (
+                              <a
+                                href={activeSession.recordingLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-semibold text-ink hover:bg-slate-50 transition-colors"
+                              >
+                                <span>Recording</span>
+                                <ExternalLink className="h-3 w-3 ml-0.5 opacity-70" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Session Sub-Tabs Bar */}
+                        <nav
+                          aria-label="Session workspace"
+                          className="mt-5 flex min-w-0 items-center gap-2 sm:gap-7"
+                        >
+                          {(
+                            [
+                              { tab: "overview", label: "Overview" },
+                              { tab: "students", label: "Attendance" },
+                              {
+                                tab: "exercises",
+                                label: "Quizzes & Exercises",
+                              },
+                              { tab: "materials", label: "Materials" },
+                            ] as const
+                          ).map(({ tab, label }) => (
+                            <button
+                              key={tab}
+                              type="button"
+                              onClick={() => handleSetSessionTab(tab)}
+                              aria-current={
+                                sessionActiveTab === tab ? "page" : undefined
+                              }
+                              className={cn(
+                                "min-h-11 shrink-0 whitespace-nowrap border-b-2 text-sm font-medium transition-colors",
+                                sessionActiveTab === tab
+                                  ? "border-brand-600 text-brand-700"
+                                  : "border-transparent text-ink-muted hover:text-ink",
+                              )}
+                            >
+                              {tab === "exercises" ? (
+                                <>
+                                  <span className="sm:hidden">Exercises</span>
+                                  <span className="hidden sm:inline">
+                                    {label}
+                                  </span>
+                                </>
+                              ) : (
+                                label
+                              )}
+                            </button>
+                          ))}
+                        </nav>
+                      </div>
+
+                      {/* Sub-Tab Content Area */}
+                      <div className="min-w-0 pt-5 pb-2">
+                        {sessionActiveTab === "overview" && (
+                          <SessionOverviewTab
+                            key={activeSession.id}
+                            session={activeSession}
+                            isSessionMentor={
+                              activeSession.mentorId === user?.id
+                            }
+                            onSessionUpdated={() => {
+                              void queryClient.invalidateQueries({
+                                queryKey: ["sessions"],
+                              });
+                              void queryClient.invalidateQueries({
+                                queryKey: ["class-sessions", selectedClassId],
+                              });
+                              void queryClient.invalidateQueries({
+                                queryKey: ["session-detail", activeSession.id],
+                              });
+                            }}
+                          />
+                        )}
+                        {sessionActiveTab === "materials" && currentClass && (
+                          <SessionMaterialsTab
+                            key={activeSession.id}
+                            classId={currentClass.id}
+                            sessionId={activeSession.id}
+                            isSessionMentor={
+                              activeSession.mentorId === user?.id
+                            }
+                          />
+                        )}
+                        {sessionActiveTab === "exercises" && currentClass && (
+                          <SessionExercisesTab
+                            key={activeSession.id}
+                            classId={currentClass.id}
+                            sessionId={activeSession.id}
+                            sessionTitle={activeSession.title}
+                          />
+                        )}
+                        {sessionActiveTab === "students" && currentClass && (
+                          <SessionStudentsTab
+                            key={activeSession.id}
+                            sessionId={activeSession.id}
+                            classId={currentClass.id}
+                            isSessionMentor={
+                              activeSession.mentorId === user?.id
+                            }
+                          />
+                        )}
+                      </div>
+                    </div>
+                  ) : activeSessionError ? (
+                    <div className="p-6">
+                      <ErrorState
+                        error={normalizeApiError(activeSessionError)}
+                        onRetry={() => void refetchActiveSession()}
+                      />
+                    </div>
+                  ) : loadingActiveSession ? (
+                    <div className="p-6">
+                      <SkeletonState />
+                    </div>
+                  ) : (
+                    <div className="flex-1 flex items-center justify-center p-8">
+                      <div className="max-w-md w-full text-center space-y-2">
+                        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 border border-brand-200 text-brand-700">
+                          <Calendar className="h-5 w-5" />
+                        </div>
+                        <h3 className="text-xs sm:text-sm font-bold text-ink">
+                          Select a session slot
+                        </h3>
+                        <p className="text-[11px] text-ink-3 max-w-xs mx-auto">
+                          Choose a session slot from the list on the left to
+                          view attendance, quizzes, and learning materials.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
+            )}
+          </>
         )}
-
-        {/* Right Detail Content Canvas (Full Width) */}
-        <main className="flex-1 flex flex-col h-full min-w-0 bg-slate-50/60 overflow-hidden">
-          {/* Content based on Active View */}
-          {activeView === "assignments" && currentClass ? (
-            <ClassAssignmentsView
-              key={currentClass.id}
-              currentClass={currentClass}
-            />
-          ) : activeView === "materials" && currentClass ? (
-            <ClassMaterialsView
-              key={currentClass.id}
-              currentClass={currentClass}
-              isMentor={true}
-            />
-          ) : activeView === "session" ? (
-            activeSession &&
-            currentClass &&
-            activeSession.classId !== currentClass.id ? (
-              <div className="flex-1 p-8 flex items-center justify-center">
-                <div className="max-w-md w-full text-center space-y-4 p-8 rounded-2xl border border-amber-200 bg-amber-50/50">
-                  <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 mx-auto flex items-center justify-center">
-                    <AlertCircle className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">
-                      Session - Class Mismatch
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-1">
-                      This session belongs to another class and cannot be opened
-                      under {currentClass.name}.
-                    </p>
-                  </div>
-                  <div className="flex justify-center gap-2 pt-2">
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() =>
-                        navigate(
-                          `/mentor/classes/${currentClass.id}?view=session`,
-                        )
-                      }
-                    >
-                      View {currentClass.name} Sessions
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ) : activeSession ? (
-              <div className="flex-1 flex flex-col h-full overflow-hidden bg-white">
-                {/* Session Header (Matching Image 1 Slot Header) */}
-                <div className="border-b border-slate-200 px-6 py-4 bg-white shrink-0">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-black uppercase tracking-wider text-orange-600 bg-orange-50 px-2 py-0.5 rounded border border-orange-200">
-                          {activeSlotIndex
-                            ? `Slot #${activeSlotIndex}`
-                            : "Session"}
-                        </span>
-                        <span className="text-slate-300">•</span>
-                        <StatusBadge status={activeSession.status} />
-                      </div>
-                      <h2 className="text-base sm:text-lg font-black text-slate-900">
-                        {activeSession.title ||
-                          `Slot on ${activeSession.sessionDate}`}
-                      </h2>
-                      <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 font-medium">
-                        <span className="flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                          {activeSession.sessionDate}
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <Clock className="h-3.5 w-3.5 text-slate-400" />
-                          {activeSession.startTime} - {activeSession.endTime}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Room & Actions */}
-                    <div className="flex items-center gap-2">
-                      {activeSession.meetingLink && (
-                        <a
-                          href={activeSession.meetingLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-brand-700 transition-colors"
-                        >
-                          <Video className="h-3.5 w-3.5" />
-                          <span>Join Classroom</span>
-                          <ExternalLink className="h-3 w-3 ml-0.5 opacity-70" />
-                        </a>
-                      )}
-                      {activeSession.recordingLink && (
-                        <a
-                          href={activeSession.recordingLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                        >
-                          <span>Recording</span>
-                          <ExternalLink className="h-3 w-3 ml-0.5 opacity-70" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Sub-tabs bar matching Image 1: GROUP | DISCUSS | GRADE | TEACHER'S MESSAGE */}
-                  <div className="mt-4 flex items-center gap-6 border-b border-slate-200 -mb-4 pt-1 bg-white text-xs font-bold">
-                    <button
-                      type="button"
-                      onClick={() => handleSetSessionTab("overview")}
-                      className={`pb-3 border-b-2 transition-all uppercase tracking-wider ${
-                        sessionActiveTab === "overview"
-                          ? "border-brand-600 text-brand-700 font-extrabold"
-                          : "border-transparent text-slate-500 hover:text-slate-800"
-                      }`}
-                    >
-                      Overview
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetSessionTab("exercises")}
-                      className={`pb-3 border-b-2 transition-all uppercase tracking-wider ${
-                        sessionActiveTab === "exercises"
-                          ? "border-brand-600 text-brand-700 font-extrabold"
-                          : "border-transparent text-slate-500 hover:text-slate-800"
-                      }`}
-                    >
-                      Session Quizzes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetSessionTab("materials")}
-                      className={`pb-3 border-b-2 transition-all uppercase tracking-wider ${
-                        sessionActiveTab === "materials"
-                          ? "border-brand-600 text-brand-700 font-extrabold"
-                          : "border-transparent text-slate-500 hover:text-slate-800"
-                      }`}
-                    >
-                      Materials
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetSessionTab("students")}
-                      className={`pb-3 border-b-2 transition-all uppercase tracking-wider ${
-                        sessionActiveTab === "students"
-                          ? "border-brand-600 text-brand-700 font-extrabold"
-                          : "border-transparent text-slate-500 hover:text-slate-800"
-                      }`}
-                    >
-                      Attendance
-                    </button>
-                  </div>
-                </div>
-
-                {/* Sub-tab content */}
-                <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/50">
-                  {sessionActiveTab === "overview" && (
-                    <SessionOverviewTab
-                      key={activeSession.id}
-                      session={activeSession}
-                      isSessionMentor={activeSession.mentorId === user?.id}
-                      onSessionUpdated={() => {
-                        void queryClient.invalidateQueries({
-                          queryKey: ["class-sessions", selectedClassId],
-                        });
-                        void queryClient.invalidateQueries({
-                          queryKey: ["session-detail", activeSession.id],
-                        });
-                      }}
-                    />
-                  )}
-                  {sessionActiveTab === "materials" && currentClass && (
-                    <SessionMaterialsTab
-                      key={activeSession.id}
-                      classId={currentClass.id}
-                      sessionId={activeSession.id}
-                      isSessionMentor={activeSession.mentorId === user?.id}
-                    />
-                  )}
-                  {sessionActiveTab === "exercises" && currentClass && (
-                    <SessionExercisesTab
-                      key={activeSession.id}
-                      classId={currentClass.id}
-                      sessionId={activeSession.id}
-                      sessionTitle={activeSession.title}
-                    />
-                  )}
-                  {sessionActiveTab === "students" && currentClass && (
-                    <SessionStudentsTab
-                      key={activeSession.id}
-                      sessionId={activeSession.id}
-                      isSessionMentor={activeSession.mentorId === user?.id}
-                    />
-                  )}
-                </div>
-              </div>
-            ) : activeSessionError ? (
-              <div className="p-8">
-                <ErrorState
-                  error={normalizeApiError(activeSessionError)}
-                  onRetry={() => void refetchActiveSession()}
-                />
-              </div>
-            ) : loadingActiveSession ? (
-              <div className="p-8">
-                <SkeletonState />
-              </div>
-            ) : (
-              <div className="p-12 text-center my-auto">
-                <Calendar className="h-10 w-10 text-slate-300 mx-auto mb-2" />
-                <div className="text-base font-bold text-slate-800">
-                  Select a slot
-                </div>
-                <p className="text-xs text-slate-400 mt-1">
-                  Choose a session slot from the left navigation panel to view
-                  details.
-                </p>
-              </div>
-            )
-          ) : null}
-        </main>
-      </div>
+      </main>
     </div>
   );
 }

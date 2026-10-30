@@ -40,6 +40,20 @@ public static class AcademicDeliveryPolicy
             throw new ConflictException("Class delivery has already started. Rebuilding/generating a full schedule and changing the class mentor are no longer allowed. Add, reschedule, cancel, or change the mentor of individual upcoming sessions instead.");
     }
 
+    public static void RequireFutureSession(DateOnly sessionDate, TimeOnly startTime, DateTime utcNow)
+    {
+        var (today, time) = LocalTime(utcNow);
+        if (sessionDate < today || sessionDate == today && startTime <= time)
+            throw new ConflictException("Only future sessions that have not started can be scheduled, rescheduled or cancelled.");
+    }
+
+    public static void RequireUnstartedSession(Session session, bool hasAttendance, DateTime utcNow)
+    {
+        RequireFutureSession(session.SessionDate, session.StartTime, utcNow);
+        if (hasAttendance || !string.IsNullOrWhiteSpace(session.RecordingLink))
+            throw new ConflictException("This session already has attendance or a recording. Preserve its teaching history; ordinary schedule changes are not allowed.");
+    }
+
     public static bool HasReservationConfiguration(Class classEntity) =>
         classEntity.Course.Program.Status == ProgramStatus.Active
         && classEntity.Course.Status == CourseStatus.Active

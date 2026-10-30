@@ -33,6 +33,7 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
             .Include(item => item.Class)
             .Include(item => item.SkillArea)
             .Include(item => item.Session)
+            .Include(item => item.Exercise)
             .SingleOrDefaultAsync(item => item.Id == request.AssignmentId, cancellationToken);
 
         if (assignment is null)
@@ -42,14 +43,35 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
 
         AssignmentAccess.RequireAssignedMentor(actor, assignment.Class.MentorId);
 
-        if (assignment.Status != AssignmentStatus.Draft)
+        if (assignment.Status is not (AssignmentStatus.Draft or AssignmentStatus.Published or AssignmentStatus.PastDue))
         {
-            throw new ConflictException("Only a draft assignment can be edited.");
+            throw new ConflictException("Reopen the closed assignment before editing its details.");
         }
 
         if (assignment.UpdatedAt != request.ExpectedUpdatedAt)
         {
             throw new ConflictException("The assignment was changed by another request. Refresh and try again.");
+        }
+
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+        if (assignment.Status != AssignmentStatus.Draft)
+        {
+            if (request.SkillAreaId != assignment.SkillAreaId
+                || request.MaxScore != assignment.MaxScore
+                || request.AllowLateSubmission != assignment.AllowLateSubmission
+                || request.LatePenaltyPercent != assignment.LatePenaltyPercent
+                || request.AllowResubmission != assignment.AllowResubmission
+                || request.MaxResubmissionCount != assignment.MaxResubmissionCount
+                || request.MaxSubmissionFiles != assignment.MaxSubmissionFiles
+                || (request.ClearSession && assignment.SessionId.HasValue)
+                || (request.SessionId.HasValue && request.SessionId != assignment.SessionId))
+            {
+                throw new ConflictException("Published assignments only allow changes to the title, instructions, and deadline. Grading and submission settings are locked.");
+            }
+            if (request.Deadline != assignment.Deadline && request.Deadline <= now)
+            {
+                throw new ConflictException("The new deadline must be in the future.");
+            }
         }
 
         var skillArea = await _context.SkillAreas
@@ -106,7 +128,6 @@ public class UpdateAssignmentCommandHandler : IRequestHandler<UpdateAssignmentCo
             throw new ConflictException("The assignment was changed by another request. Refresh and try again.", exception);
         }
 
-        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
         return AssignmentMapping.ToDto(assignment, assignment.Class.Name, skillArea.Name, now, sessionTitle);
     }
 }

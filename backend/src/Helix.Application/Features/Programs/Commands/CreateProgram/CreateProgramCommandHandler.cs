@@ -32,7 +32,7 @@ public class CreateProgramCommandHandler : IRequestHandler<CreateProgramCommand,
                 .AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == parsedUserId, cancellationToken);
 
-            if (user != null)
+            if (user is { Role: UserRole.Coordinator, Status: UserStatus.Active })
             {
                 coordinatorId = user.Id;
                 coordinatorName = user.FullName;

@@ -43,6 +43,62 @@ public class ExceptionHandlingMiddlewareTests
         Assert.DoesNotContain("password", response.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task InvokeAsync_WhenCodedConflictIsThrown_PreservesLegacyAndMachineReadableCode()
+    {
+        var middleware = CreateMiddleware(new ConflictException("Question changed.", "QUESTION_CHANGED"));
+        var context = CreateContext();
+        await middleware.InvokeAsync(context);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal(409, context.Response.StatusCode);
+        Assert.Equal("QUESTION_CHANGED", response.RootElement.GetProperty("code").GetString());
+        Assert.Equal("Question changed.", response.RootElement.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WhenValidationFails_ReturnsFieldCodeAndSafeBoundsWithoutRequestValues()
+    {
+        var failure = new FluentValidation.Results.ValidationFailure("HopeSchoolLink", "Legacy limit message")
+        {
+            ErrorCode = "MaximumLengthValidator",
+            AttemptedValue = "private-request-value",
+            FormattedMessagePlaceholderValues = new Dictionary<string, object>
+            {
+                ["MaxLength"] = 255,
+                ["PropertyValue"] = "private-request-value",
+                ["ComparisonValue"] = "secret-comparison-value"
+            }
+        };
+        var middleware = CreateMiddleware(new ValidationException([failure]));
+        var context = CreateContext();
+        await middleware.InvokeAsync(context);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Equal("Legacy limit message", response.RootElement.GetProperty("errors").GetProperty("HopeSchoolLink")[0].GetString());
+        var issue = response.RootElement.GetProperty("validationIssues")[0];
+        Assert.Equal("HopeSchoolLink", issue.GetProperty("field").GetString());
+        Assert.Equal("MaximumLengthValidator", issue.GetProperty("code").GetString());
+        Assert.Equal(255, issue.GetProperty("parameters").GetProperty("MaxLength").GetInt32());
+        Assert.DoesNotContain("private-request-value", response.RootElement.GetRawText());
+        Assert.DoesNotContain("secret-comparison-value", response.RootElement.GetRawText());
+    }
+
+    [Theory]
+    [InlineData(false, 404, "IMPORT_BATCH_NOT_FOUND")]
+    [InlineData(true, 403, "IMPORT_ACCESS_DENIED")]
+    public async Task InvokeAsync_KnownImportFailure_PreservesMessageAndCode(bool forbidden, int expectedStatus, string code)
+    {
+        Exception error = forbidden
+            ? new ForbiddenAccessException("Original permission message", code)
+            : new NotFoundException("ImportBatch", 99, code);
+        var context = CreateContext();
+        await CreateMiddleware(error).InvokeAsync(context);
+        using var response = await ReadResponseAsync(context);
+        Assert.Equal(expectedStatus, context.Response.StatusCode);
+        Assert.Equal(code, response.RootElement.GetProperty("code").GetString());
+        Assert.Equal(error.Message, response.RootElement.GetProperty("message").GetString());
+    }
+
     private static ExceptionHandlingMiddleware CreateMiddleware(Exception exception) =>
         new(_ => Task.FromException(exception), NullLogger<ExceptionHandlingMiddleware>.Instance);
 

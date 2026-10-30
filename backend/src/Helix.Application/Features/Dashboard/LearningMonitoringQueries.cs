@@ -15,6 +15,7 @@ internal static class LearningMonitoringQueries
         public long StudentId { get; init; }
         public DateOnly Date { get; init; }
         public AttendanceStatus? Status { get; init; }
+        public bool HasLegacyRecord { get; init; }
     }
     internal class AssignmentObservation
     {
@@ -25,14 +26,19 @@ internal static class LearningMonitoringQueries
         public bool AwaitingGrade { get; init; }
         public bool Unreleased { get; init; }
         public bool Returned { get; init; }
+        public DateTimeOffset Deadline { get; init; }
+        public decimal? ReturnedScorePercent { get; init; }
     }
 
     public static IQueryable<AttendanceObservation> Attendance(IApplicationDbContext db, MonitoringScope scope,
         DateOnly from, DateOnly to, TimeOnly localTime)
+        => Attendance(db, MonitoringQueries.Classes(db, scope).Select(c => c.Id), from, to, localTime);
+
+    public static IQueryable<AttendanceObservation> Attendance(IApplicationDbContext db, IQueryable<long> classIds,
+        DateOnly from, DateOnly to, TimeOnly localTime)
     {
-        var ids = MonitoringQueries.Classes(db, scope).Select(c => c.Id);
         // Only ended, non-cancelled sessions. Stored Upcoming may include past sessions.
-        var sessions = db.Sessions.AsNoTracking().Where(s => ids.Contains(s.ClassId)
+        var sessions = db.Sessions.AsNoTracking().Where(s => classIds.Contains(s.ClassId)
             && s.Status != SessionStatus.Cancelled && s.SessionDate >= from
             && (s.SessionDate < to || s.SessionDate == to && s.EndTime <= localTime));
         // DateTimeOffset.DateTime is translated by Npgsql to a UTC wall-clock timestamp.
@@ -56,14 +62,18 @@ internal static class LearningMonitoringQueries
                    on new { pair.SessionId, pair.StudentId } equals new { r.SessionId, r.StudentId } into records
                from r in records.DefaultIfEmpty()
                select new AttendanceObservation { ClassId = s.ClassId, StudentId = pair.StudentId, Date = s.SessionDate,
-                   Status = r != null && r.RecordedAt != null && r.RecordedBy != null ? (AttendanceStatus?)r.Status : null };
+                   Status = r != null && r.RecordedAt != null && r.RecordedBy != null ? (AttendanceStatus?)r.Status : null,
+                   HasLegacyRecord = r != null && (r.RecordedAt == null || r.RecordedBy == null) };
     }
 
     public static IQueryable<AssignmentObservation> Assignments(IApplicationDbContext db, MonitoringScope scope,
         DateTimeOffset from, DateTimeOffset now)
+        => Assignments(db, MonitoringQueries.Classes(db, scope).Select(c => c.Id), from, now);
+
+    public static IQueryable<AssignmentObservation> Assignments(IApplicationDbContext db, IQueryable<long> classIds,
+        DateTimeOffset from, DateTimeOffset now)
     {
-        var ids = MonitoringQueries.Classes(db, scope).Select(c => c.Id);
-        var assignments = db.Assignments.AsNoTracking().Where(a => ids.Contains(a.ClassId)
+        var assignments = db.Assignments.AsNoTracking().Where(a => classIds.Contains(a.ClassId)
             && a.Status != AssignmentStatus.Draft && a.Deadline >= from && a.Deadline <= now);
         var eligible = (from a in assignments
                         from e in db.Enrollments.AsNoTracking()
@@ -84,6 +94,9 @@ internal static class LearningMonitoringQueries
                select new AssignmentObservation { ClassId = a.ClassId, StudentId = pair.StudentId,
                    Date = DateOnly.FromDateTime(a.Deadline.DateTime.AddHours(7)), Missing = s == null,
                    AwaitingGrade = s != null && g == null, Unreleased = s != null && g != null && s.Status != SubmissionStatus.Returned,
-                   Returned = s != null && g != null && s.Status == SubmissionStatus.Returned };
+                   Returned = s != null && g != null && s.Status == SubmissionStatus.Returned,
+                   Deadline = a.Deadline,
+                   ReturnedScorePercent = s != null && g != null && s.Status == SubmissionStatus.Returned && a.MaxScore > 0
+                       ? (decimal?)(g.Score / a.MaxScore * 100m) : null };
     }
 }

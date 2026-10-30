@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
+import { toast } from '@/shared/utils/toast'
 import { Clock, FileQuestion, GraduationCap, Play, Sparkles } from 'lucide-react'
 import { Button, Modal } from '@/components/ui'
 import { placementApi } from '../placement/api/placementApi'

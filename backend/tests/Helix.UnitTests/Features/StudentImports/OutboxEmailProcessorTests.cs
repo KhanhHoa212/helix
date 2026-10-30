@@ -3,8 +3,6 @@ using Helix.Application.Contracts.Services;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.Infrastructure.Services;
-using Helix.UnitTests.TestSupport;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -14,18 +12,10 @@ namespace Helix.UnitTests.Features.StudentImports;
 public class OutboxEmailProcessorTests
 {
     [Fact]
-    public async Task ProcessPendingJobs_WhenPendingJobExists_SendsEmailAndMarksAsSent()
+    public async Task ProcessPendingJobs_WhenJobsClaimed_SendsEmailAndMarksAsSent()
     {
-        var job = new OutboxEmailJob
-        {
-            Id = 1,
-            ToEmail = "student@example.com",
-            Subject = "Welcome",
-            Body = "Welcome to Helix",
-            Status = OutboxEmailStatus.Pending,
-            RetryCount = 0
-        };
-        var (processor, emailService, _) = CreateProcessor([job]);
+        var job = ClaimedJob(1);
+        var (processor, emailService, context) = CreateProcessor([job]);
 
         var count = await processor.ProcessPendingJobsAsync();
 
@@ -34,21 +24,17 @@ public class OutboxEmailProcessorTests
         Assert.NotNull(job.SentAt);
         Assert.Null(job.LastError);
         emailService.Verify(service => service.SendEmailAsync(
-            "student@example.com", "Welcome", "Welcome to Helix", It.IsAny<CancellationToken>()), Times.Once);
+            "1@example.com", "Welcome", "Welcome to Helix", It.IsAny<CancellationToken>()), Times.Once);
+        context.Verify(c => c.HeartbeatOutboxClaimsAsync(
+            It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
+        context.Verify(c => c.ReleaseOutboxClaimsAsync(
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task ProcessPendingJobs_WhenEmailSendFails_IncrementsRetryCountAndKeepsPending()
+    public async Task ProcessPendingJobs_WhenEmailSendFails_IncrementsRetryCountAndKeepsClaim()
     {
-        var job = new OutboxEmailJob
-        {
-            Id = 1,
-            ToEmail = "student@example.com",
-            Subject = "Welcome",
-            Body = "Welcome to Helix",
-            Status = OutboxEmailStatus.Pending,
-            RetryCount = 0
-        };
+        var job = ClaimedJob(1);
         var (processor, emailService, _) = CreateProcessor([job]);
         emailService.Setup(service => service.SendEmailAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -57,25 +43,17 @@ public class OutboxEmailProcessorTests
         var count = await processor.ProcessPendingJobsAsync();
 
         Assert.Equal(1, count);
-        Assert.Equal(OutboxEmailStatus.Pending, job.Status);
+        Assert.Equal(OutboxEmailStatus.Processing, job.Status);
         Assert.Equal(1, job.RetryCount);
         Assert.Equal("SMTP connection timeout", job.LastError);
         Assert.Null(job.SentAt);
     }
 
     [Fact]
-    public async Task ProcessPendingJobs_WhenEmailFails3Times_MarksAsFailed()
+    public async Task ProcessPendingJobs_WhenEmailFailsOnThirdAttempt_MarksAsFailed()
     {
-        var job = new OutboxEmailJob
-        {
-            Id = 1,
-            ToEmail = "student@example.com",
-            Subject = "Welcome",
-            Body = "Welcome to Helix",
-            Status = OutboxEmailStatus.Pending,
-            RetryCount = 2, // Already failed twice
-            UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-10)
-        };
+        var job = ClaimedJob(1);
+        job.RetryCount = 2; // Already failed twice
         var (processor, emailService, _) = CreateProcessor([job]);
         emailService.Setup(service => service.SendEmailAsync(
             It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -90,155 +68,119 @@ public class OutboxEmailProcessorTests
     }
 
     [Fact]
-    public async Task ProcessPendingJobs_WhenNoPendingJobs_ReturnsZero()
+    public async Task ProcessPendingJobs_WhenSendIsSlow_HeartbeatsWhileWaiting()
     {
-        var job = new OutboxEmailJob
-        {
-            Id = 1,
-            ToEmail = "student@example.com",
-            Subject = "Welcome",
-            Body = "Welcome to Helix",
-            Status = OutboxEmailStatus.Sent
-        };
-        var (processor, emailService, _) = CreateProcessor([job]);
+        // A slow SMTP call must not let the 2-minute lease expire mid-send and hand the
+        // same job to another instance. The fake send blocks until a heartbeat is observed.
+        var job = ClaimedJob(1);
+        var (processor, emailService, context) = CreateProcessor([job], TimeSpan.FromMilliseconds(15));
+        var heartbeatSeen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var count = await processor.ProcessPendingJobsAsync();
-
-        Assert.Equal(0, count);
-        emailService.Verify(service => service.SendEmailAsync(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task ProcessPendingJobs_WhenJobRetriedRecently_SkipsUntilBackoffElapses()
-    {
-        var job = new OutboxEmailJob
-        {
-            Id = 1,
-            ToEmail = "student@example.com",
-            Subject = "Welcome",
-            Body = "Welcome to Helix",
-            Status = OutboxEmailStatus.Pending,
-            RetryCount = 1,
-            UpdatedAt = DateTimeOffset.UtcNow.AddSeconds(-30)
-        };
-        var (processor, emailService, _) = CreateProcessor([job]);
-
-        var count = await processor.ProcessPendingJobsAsync();
-
-        Assert.Equal(0, count);
-        Assert.Equal(1, job.RetryCount);
-        emailService.Verify(service => service.SendEmailAsync(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task ProcessPendingJobs_WhenBackoffElapsed_ProcessesRetriedJob()
-    {
-        var job = new OutboxEmailJob
-        {
-            Id = 1,
-            ToEmail = "student@example.com",
-            Subject = "Welcome",
-            Body = "Welcome to Helix",
-            Status = OutboxEmailStatus.Pending,
-            RetryCount = 2,
-            UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-10)
-        };
-        var (processor, emailService, _) = CreateProcessor([job]);
+        context.Setup(c => c.HeartbeatOutboxClaimsAsync(
+                It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Callback(() => heartbeatSeen.TrySetResult())
+            .ReturnsAsync(1);
+        emailService.Setup(service => service.SendEmailAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(() => heartbeatSeen.Task.WaitAsync(TimeSpan.FromSeconds(5)));
 
         var count = await processor.ProcessPendingJobsAsync();
 
         Assert.Equal(1, count);
         Assert.Equal(OutboxEmailStatus.Sent, job.Status);
-        emailService.Verify(service => service.SendEmailAsync(
-            "student@example.com", "Welcome", "Welcome to Helix", It.IsAny<CancellationToken>()), Times.Once);
+        // One heartbeat during the send and one after the job was confirmed.
+        context.Verify(c => c.HeartbeatOutboxClaimsAsync(
+            It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.AtLeast(2));
     }
 
     [Fact]
-    public async Task ProcessPendingJobs_WhenBatchSucceeds_PersistsOnceForWholeBatch()
+    public async Task ProcessPendingJobs_WhenNoJobsClaimed_ReturnsZeroWithoutSending()
     {
-        var jobs = new List<OutboxEmailJob>
-        {
-            new() { Id = 1, ToEmail = "a@example.com", Subject = "Hi", Body = "Hi", Status = OutboxEmailStatus.Pending },
-            new() { Id = 2, ToEmail = "b@example.com", Subject = "Hi", Body = "Hi", Status = OutboxEmailStatus.Pending }
-        };
+        // A competing instance won the whole batch: the loser must not send anything
+        // and must not touch claims it does not own.
+        var (processor, emailService, context) = CreateProcessor([]);
+
+        var count = await processor.ProcessPendingJobsAsync();
+
+        Assert.Equal(0, count);
+        emailService.Verify(service => service.SendEmailAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        context.Verify(c => c.HeartbeatOutboxClaimsAsync(
+            It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+        context.Verify(c => c.ReleaseOutboxClaimsAsync(
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessPendingJobs_WhenShutdownCancelsMidBatch_PersistsConfirmedOutcomeAndReleasesRemainingClaims()
+    {
+        // Arrange — the second send is aborted by a shutdown signal after the first
+        // email already went out; the first job's Sent mark must not be lost and the
+        // second job must not stay claimed for the whole lease.
+        var first = ClaimedJob(1);
+        var second = ClaimedJob(2);
+        var (processor, emailService, context) = CreateProcessor([first, second]);
+        using var cts = new CancellationTokenSource();
+        emailService.Setup(service => service.SendEmailAsync(
+                "2@example.com", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => cts.Cancel())
+            .ThrowsAsync(new OperationCanceledException());
+
+        // Act
+        await Assert.ThrowsAsync<OperationCanceledException>(() => processor.ProcessPendingJobsAsync(cts.Token));
+
+        // Assert — job #1 stays Sent (not re-sent on restart); the persist and release
+        // must not use the cancelled token, otherwise the cleanup itself would throw.
+        Assert.Equal(OutboxEmailStatus.Sent, first.Status);
+        Assert.Equal(OutboxEmailStatus.Processing, second.Status);
+        context.Verify(c => c.SaveChangesAsync(It.Is<CancellationToken>(token => !token.IsCancellationRequested)), Times.AtLeastOnce);
+        context.Verify(c => c.SaveChangesAsync(It.Is<CancellationToken>(token => token.IsCancellationRequested)), Times.Never);
+        context.Verify(c => c.ReleaseOutboxClaimsAsync(
+            It.IsAny<string>(), It.Is<CancellationToken>(token => !token.IsCancellationRequested)), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessPendingJobs_WhenBatchSucceeds_HeartbeatsAndPersistsAfterEveryJob()
+    {
+        // Each confirmed outcome is persisted immediately so a hard crash can only
+        // ever repeat the single email that was in flight.
+        var jobs = new List<OutboxEmailJob> { ClaimedJob(1), ClaimedJob(2) };
         var (processor, _, context) = CreateProcessor(jobs);
 
         var count = await processor.ProcessPendingJobsAsync();
 
         Assert.Equal(2, count);
         Assert.All(jobs, job => Assert.Equal(OutboxEmailStatus.Sent, job.Status));
-        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        context.Verify(c => c.HeartbeatOutboxClaimsAsync(
+            It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        context.Verify(c => c.SaveChangesAsync(
+            It.Is<CancellationToken>(token => !token.IsCancellationRequested)), Times.AtLeast(2));
     }
 
-    [Fact]
-    public async Task ProcessPendingJobs_WhenBackoffJobsFillBatch_NewJobsAreNotBlockedBehindThem()
+    private static OutboxEmailJob ClaimedJob(long id) => new()
     {
-        // Arrange — 100 old jobs waiting for backoff + 1 fresh job behind them.
-        // Without RetryCount-first ordering, Take(100) would grab only the old
-        // jobs and the fresh mail would starve (head-of-line blocking).
-        var jobs = Enumerable.Range(1, 100).Select(i => new OutboxEmailJob
-        {
-            Id = i,
-            ToEmail = $"old{i}@example.com",
-            Subject = "Old",
-            Body = "Old",
-            Status = OutboxEmailStatus.Pending,
-            RetryCount = 1,
-            CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-10),
-            UpdatedAt = DateTimeOffset.UtcNow
-        }).ToList();
-        var fresh = new OutboxEmailJob
-        {
-            Id = 101,
-            ToEmail = "fresh@example.com",
-            Subject = "Fresh",
-            Body = "Fresh",
-            Status = OutboxEmailStatus.Pending,
-            RetryCount = 0,
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-1)
-        };
-        jobs.Add(fresh);
-        var (processor, emailService, _) = CreateProcessor(jobs);
-
-        // Act
-        var count = await processor.ProcessPendingJobsAsync();
-
-        // Assert — fresh mail goes through despite the backoff backlog.
-        Assert.Equal(1, count);
-        Assert.Equal(OutboxEmailStatus.Sent, fresh.Status);
-        emailService.Verify(service => service.SendEmailAsync(
-            "fresh@example.com", "Fresh", "Fresh", It.IsAny<CancellationToken>()), Times.Once);
-        emailService.Verify(service => service.SendEmailAsync(
-            It.Is<string>(to => to.StartsWith("old")), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Theory]
-    [InlineData(0, 0, true)]
-    [InlineData(1, 0, false)]
-    [InlineData(1, 2, true)]
-    [InlineData(2, 4, false)]
-    [InlineData(2, 6, true)]
-    public void IsDue_FollowsRetryBackoffSchedule(int retryCount, int minutesSinceAttempt, bool expected)
-    {
-        var job = new OutboxEmailJob
-        {
-            RetryCount = retryCount,
-            UpdatedAt = DateTimeOffset.UtcNow.AddMinutes(-minutesSinceAttempt)
-        };
-
-        Assert.Equal(expected, OutboxEmailProcessor.IsDue(job, DateTimeOffset.UtcNow));
-    }
+        Id = id,
+        ToEmail = $"{id}@example.com",
+        Subject = "Welcome",
+        Body = "Welcome to Helix",
+        Status = OutboxEmailStatus.Processing,
+        RetryCount = 0
+    };
 
     private static (OutboxEmailProcessor Processor, Mock<IEmailService> EmailService, Mock<IApplicationDbContext> Context)
-        CreateProcessor(List<OutboxEmailJob> jobs)
+        CreateProcessor(List<OutboxEmailJob> claimedJobs, TimeSpan? heartbeatInterval = null)
     {
         var emailService = new Mock<IEmailService>();
         var context = new Mock<IApplicationDbContext>();
-        var outboxSet = MockDbSetFactory.Create(jobs);
-        context.SetupGet(c => c.OutboxEmailJobs).Returns(outboxSet.Object);
+        context.Setup(c => c.ClaimPendingOutboxJobsAsync(It.IsAny<string>(), It.IsAny<int>(),
+                It.IsAny<TimeSpan>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(claimedJobs);
+        context.Setup(c => c.HeartbeatOutboxClaimsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(claimedJobs.Count);
+        context.Setup(c => c.ReleaseOutboxClaimsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(claimedJobs.Count);
         context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var serviceProvider = new Mock<IServiceProvider>();
@@ -251,7 +193,10 @@ public class OutboxEmailProcessorTests
         var scopeFactory = new Mock<IServiceScopeFactory>();
         scopeFactory.Setup(f => f.CreateScope()).Returns(serviceScope.Object);
 
-        var processor = new OutboxEmailProcessor(scopeFactory.Object, NullLogger<OutboxEmailProcessor>.Instance);
+        var processor = new OutboxEmailProcessor(
+            scopeFactory.Object,
+            NullLogger<OutboxEmailProcessor>.Instance,
+            heartbeatInterval ?? TimeSpan.FromSeconds(30));
         return (processor, emailService, context);
     }
 }

@@ -53,7 +53,8 @@ public record AssessmentQuestionDto(
     string? AudioTranscript,
     int AllowedPlays,
     IReadOnlyList<AssessmentOptionDto> Options,
-    string? AudioStorageKey = null);
+    string? AudioStorageKey = null,
+    DateTimeOffset UpdatedAt = default);
 
 // IsCorrect is populated only by coordinator/mentor assessment-detail queries.
 // Student attempt endpoints leave it null to avoid leaking answers.

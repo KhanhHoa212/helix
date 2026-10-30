@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
 import type { ClassRecord } from "@/features/coordinator/types";
 import { formatDate, formatTimeOnly } from "@/shared/utils/date";
+import { useTranslation } from "@/shared/i18n";
+import { translate } from "@/shared/i18n/config";
 
 interface ClassIdentityProps {
   name: string;
@@ -105,15 +107,20 @@ interface ScheduleSlot {
   endTime: string;
 }
 
-const shortDays: Record<string, string> = {
-  Sunday: "Sun",
-  Monday: "Mon",
-  Tuesday: "Tue",
-  Wednesday: "Wed",
-  Thursday: "Thu",
-  Friday: "Fri",
-  Saturday: "Sat",
-};
+const dayKeys = {
+  Sunday: "academic:days.Sunday",
+  Monday: "academic:days.Monday",
+  Tuesday: "academic:days.Tuesday",
+  Wednesday: "academic:days.Wednesday",
+  Thursday: "academic:days.Thursday",
+  Friday: "academic:days.Friday",
+  Saturday: "academic:days.Saturday",
+} as const;
+
+function shortDay(day: string) {
+  const key = dayKeys[day as keyof typeof dayKeys];
+  return key ? translate(key) : day;
+}
 
 function shortTime(value: string) {
   return value.slice(0, 5);
@@ -121,25 +128,22 @@ function shortTime(value: string) {
 
 function translateLegacyPattern(pattern: string) {
   const days: Record<string, string> = {
-    CN: "Sun",
-    T2: "Mon",
-    T3: "Tue",
-    T4: "Wed",
-    T5: "Thu",
-    T6: "Fri",
-    T7: "Sat",
+    CN: "Sunday",
+    T2: "Monday",
+    T3: "Tuesday",
+    T4: "Wednesday",
+    T5: "Thursday",
+    T6: "Friday",
+    T7: "Saturday",
   };
-  return pattern.replace(/\b(CN|T[2-7])\b/g, (day) => days[day]);
+  return pattern.replace(/\b(CN|T[2-7])\b/g, (day) => shortDay(days[day]));
 }
 
 function formatSlots(slots: ScheduleSlot[]) {
   const groups = new Map<string, string[]>();
   slots.forEach((slot) => {
     const time = `${shortTime(slot.startTime)} - ${shortTime(slot.endTime)}`;
-    groups.set(time, [
-      ...(groups.get(time) || []),
-      shortDays[slot.dayOfWeek] || slot.dayOfWeek,
-    ]);
+    groups.set(time, [...(groups.get(time) || []), shortDay(slot.dayOfWeek)]);
   });
   return [...groups.entries()]
     .map(([time, days]) => `${days.join(", ")} (${time})`)
@@ -153,6 +157,7 @@ export function ScheduleSummary({
   pattern?: string | null;
   slots?: ScheduleSlot[] | null;
 }) {
+  const { t } = useTranslation();
   const summary = slots?.length
     ? formatSlots(slots)
     : pattern
@@ -166,7 +171,7 @@ export function ScheduleSummary({
         aria-hidden="true"
       />
       <span className={summary ? "text-ink" : "text-ink-muted"}>
-        {summary || "Not scheduled"}
+        {summary || t("academic:fields.notScheduled")}
       </span>
     </div>
   );

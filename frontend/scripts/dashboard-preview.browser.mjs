@@ -135,9 +135,13 @@ async function open(
   routePath = "/coordinator/dashboard-preview",
 ) {
   const page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width, height: 1000 },
     reducedMotion: "reduce",
   });
+  await page.addInitScript(() =>
+    localStorage.setItem("helix.ui.language.v1", "en"),
+  );
   await page.clock.setFixedTime(new Date(stamp));
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/api/**", async (route) => {

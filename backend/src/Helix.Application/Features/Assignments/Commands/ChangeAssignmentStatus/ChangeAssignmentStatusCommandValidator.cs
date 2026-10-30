@@ -9,8 +9,8 @@ public class ChangeAssignmentStatusCommandValidator : AbstractValidator<ChangeAs
     {
         RuleFor(command => command.AssignmentId).GreaterThan(0);
         RuleFor(command => command.Status)
-            .Must(status => status is AssignmentStatus.Published or AssignmentStatus.Closed)
-            .WithMessage("Only publish and close actions are supported.");
+            .Must(status => status is AssignmentStatus.Published or AssignmentStatus.Closed or AssignmentStatus.Draft)
+            .WithMessage("Only publish, close and revert-to-draft actions are supported.");
         RuleFor(command => command.ExpectedUpdatedAt).NotEqual(default(DateTimeOffset));
     }
 }

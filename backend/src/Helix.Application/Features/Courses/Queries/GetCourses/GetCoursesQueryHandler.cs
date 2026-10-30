@@ -79,12 +79,16 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
                 c.Classes.Sum(classItem => classItem.Sessions.Count),
                 c.Classes.Sum(classItem => classItem.Sessions.Count(s => s.Status == SessionStatus.Upcoming)),
                 c.Classes.Count(classItem =>
-                    (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
-                    && classItem.MentorId == null),
+                    c.Status == CourseStatus.Active
+                    && (c.Program.Status == ProgramStatus.Active || c.Program.Status == ProgramStatus.Draft)
+                    && (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
+                    && (classItem.MentorId == null || classItem.Mentor == null || classItem.Mentor.Role != UserRole.Mentor || classItem.Mentor.Status != UserStatus.Active)),
                 c.Classes.Count(classItem =>
-                    (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
-                    && classItem.SchedulePattern == null
-                    && classItem.ScheduleSlots == null),
+                    c.Status == CourseStatus.Active
+                    && (c.Program.Status == ProgramStatus.Active || c.Program.Status == ProgramStatus.Draft)
+                    && (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)
+                    && (string.IsNullOrWhiteSpace(classItem.SchedulePattern)
+                    && classItem.ScheduleSlots == null && !classItem.Sessions.Any(s => s.Status != SessionStatus.Cancelled))),
                 c.Classes
                     .SelectMany(classItem => classItem.Sessions)
                     .Where(s => s.Status == SessionStatus.Upcoming
@@ -102,8 +106,12 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, PagedResp
                     .Select(s => (TimeOnly?)s.StartTime)
                     .FirstOrDefault(),
                 c.Classes.Count(classItem =>
-                    classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress),
-                c.Program.Status
+                    c.Status == CourseStatus.Active
+                    && (c.Program.Status == ProgramStatus.Active || c.Program.Status == ProgramStatus.Draft)
+                    && (classItem.Status == ClassStatus.Upcoming || classItem.Status == ClassStatus.InProgress)),
+                c.Program.Status,
+                c.Program.StartDate,
+                c.Program.EndDate
             ))
             .ToListAsync(cancellationToken);
 

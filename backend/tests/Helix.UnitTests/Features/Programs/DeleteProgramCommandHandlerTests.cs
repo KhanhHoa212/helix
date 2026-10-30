@@ -60,5 +60,6 @@ public class DeleteProgramCommandHandlerTests
         _context.SetupGet(item => item.Courses)
             .Returns((courses ?? []).AsQueryable().BuildMockDbSet().Object);
         _context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        Helix.UnitTests.Features.Classes.AcademicTestData.ConfigureScheduleLock(_context);
     }
 }

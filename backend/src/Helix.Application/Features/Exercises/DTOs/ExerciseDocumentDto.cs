@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Helix.Application.Features.Exercises.DTOs;
 
 // Import/review contracts are PRIVATE to the assigned Mentor. Never return these to students.
@@ -15,9 +17,11 @@ public record ExerciseDraftDto(
     IReadOnlyList<int>? ReviewedPages = null,
     string? CoverageNotes = null);
 
-// Deliberately separate public contract: no answer keys, explanations or raw OCR/source URLs.
+// Deliberately separate public contract: no answer keys, explanations or raw OCR/source URLs during active test.
 public record StudentExerciseQuestionDto(
     string Id, string Kind, string Prompt, string Context,
-    IReadOnlyList<ExerciseOptionDto> Options, decimal Points, bool HasImage);
+    IReadOnlyList<ExerciseOptionDto> Options, decimal Points, bool HasImage,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AcceptedAnswers = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Explanation = null);
 public record ExerciseAnswerDto(string QuestionId, string Value);
 public record ExerciseEvaluationDto(decimal EarnedPoints, decimal PossiblePoints, bool RequiresManualGrading);

@@ -14,11 +14,16 @@ public class AttachSessionMaterialCommandHandler : IRequestHandler<AttachSession
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IAppNotificationPublisher _publisher;
 
-    public AttachSessionMaterialCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+    public AttachSessionMaterialCommandHandler(
+        IApplicationDbContext context,
+        ICurrentUserService currentUser,
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
+        _publisher = publisher;
     }
 
     public async Task<SessionMaterialDto> Handle(AttachSessionMaterialCommand request, CancellationToken cancellationToken)
@@ -74,6 +79,19 @@ public class AttachSessionMaterialCommandHandler : IRequestHandler<AttachSession
                 AttachedBy = actor.Id
             };
             _context.SessionMaterials.Add(link);
+
+            var studentIds = await _context.Enrollments.AsNoTracking()
+                .Where(e => e.ClassId == session.ClassId && e.Status == EnrollmentStatus.Active && e.StudentId != actor.Id)
+                .Select(e => e.StudentId)
+                .ToListAsync(token);
+
+            _publisher.EnqueueMany(
+                studentIds,
+                NotificationType.MaterialAdded,
+                "Tài liệu học tập mới",
+                $"Tài liệu \"{material.Title}\" đã được thêm vào buổi học.",
+                "/student/courses");
+
             await _context.SaveChangesAsync(token);
 
             var dto = new MaterialDto(
@@ -86,6 +104,7 @@ public class AttachSessionMaterialCommandHandler : IRequestHandler<AttachSession
             await _context.ExecuteMaterialLibraryAsync(material.LibraryOwnerId.Value, AttachAsync, cancellationToken);
         else
             await AttachAsync(cancellationToken);
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
         return result!;
     }
 }

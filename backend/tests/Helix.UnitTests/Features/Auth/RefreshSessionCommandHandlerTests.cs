@@ -4,6 +4,7 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Auth.Commands.RefreshSession;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 using MockQueryable.Moq;
 using Moq;
 
@@ -14,10 +15,10 @@ public class RefreshSessionCommandHandlerTests
     private readonly Mock<IApplicationDbContext> _contextMock = new();
     private readonly Mock<ITokenService> _tokenServiceMock = new();
 
-    private RefreshSessionCommandHandler CreateHandler()
+    private RefreshSessionCommandHandler CreateHandler(DateTimeOffset? utcNow = null)
     {
         var clockMock = new Mock<IDateTimeService>();
-        clockMock.Setup(c => c.UtcNow).Returns(DateTime.UtcNow);
+        clockMock.Setup(c => c.UtcNow).Returns((utcNow ?? DateTimeOffset.UtcNow).UtcDateTime);
         _tokenServiceMock.Setup(s => s.HashRefreshToken(It.IsAny<string>()))
             .Returns((string token) => "HASH:" + token);
         return new RefreshSessionCommandHandler(_contextMock.Object, _tokenServiceMock.Object, clockMock.Object);
@@ -80,25 +81,72 @@ public class RefreshSessionCommandHandlerTests
         Assert.Equal("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.", ex.Message);
     }
 
-    [Fact]
-    public async Task Handle_WhenTokenAlreadyRevoked_RevokesAllActiveTokensForUser()
+    [Theory]
+    [InlineData("logout")]
+    [InlineData("compromised")]
+    [InlineData("expired")]
+    public async Task Handle_WhenTokenRevokedForTerminalReason_DoesNotRevokeOtherActiveSessions(string reason)
     {
-        // Arrange - attacker tries to use an already revoked token, while user has an active token
+        // Arrange — a stale tab or delayed request replays a token that was already
+        // revoked by logout, password reset/deactivation, or expiry. Another device of
+        // the same user still has a live session, which must survive.
+        var now = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+        var revokedToken = new RefreshToken
+        {
+            Id = 1,
+            UserId = 10,
+            Token = "HASH:revoked-token",
+            ExpiresAt = now.AddDays(1),
+            IsRevoked = true,
+            RevokedReason = reason,
+            RevokedAt = now.AddMinutes(-1)
+        };
+        var otherDeviceToken = new RefreshToken
+        {
+            Id = 2,
+            UserId = 10,
+            Token = "HASH:other-device-token",
+            ExpiresAt = now.AddDays(7),
+            IsRevoked = false
+        };
+
+        var tokens = new List<RefreshToken> { revokedToken, otherDeviceToken }.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+
+        var handler = CreateHandler(now);
+        var command = new RefreshSessionCommand("revoked-token", "127.0.0.1", "StaleTab");
+
+        // Act & Assert
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+
+        Assert.False(otherDeviceToken.IsRevoked);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenRotatedTokenReplayedAfterGracePeriod_RevokesAllActiveTokensForUser()
+    {
+        // Arrange - attacker replays a rotated token long after the legitimate rotation,
+        // while the user still has an active token.
+        var now = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
         var revokedToken = new RefreshToken
         {
             Id = 1,
             UserId = 10,
             Token = "HASH:compromised-token",
-            ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
+            ExpiresAt = now.AddDays(1),
             IsRevoked = true,
-            RevokedReason = "rotated"
+            RevokedReason = "rotated",
+            RevokedAt = now.AddMinutes(-1),
+            ReplacedByToken = "HASH:legitimate-active-token"
         };
         var activeToken = new RefreshToken
         {
             Id = 2,
             UserId = 10,
             Token = "HASH:legitimate-active-token",
-            ExpiresAt = DateTimeOffset.UtcNow.AddDays(7),
+            ExpiresAt = now.AddDays(7),
             IsRevoked = false
         };
         var otherUserToken = new RefreshToken
@@ -106,7 +154,7 @@ public class RefreshSessionCommandHandlerTests
             Id = 3,
             UserId = 99,
             Token = "HASH:other-user-token",
-            ExpiresAt = DateTimeOffset.UtcNow.AddDays(7),
+            ExpiresAt = now.AddDays(7),
             IsRevoked = false
         };
 
@@ -114,7 +162,7 @@ public class RefreshSessionCommandHandlerTests
         _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
         _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var handler = CreateHandler();
+        var handler = CreateHandler(now);
         var command = new RefreshSessionCommand("compromised-token", "127.0.0.1", "AttackerAgent");
 
         // Act & Assert
@@ -130,6 +178,46 @@ public class RefreshSessionCommandHandlerTests
         // Other user's token must remain untouched
         Assert.False(otherUserToken.IsRevoked);
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenRotatedTokenReplayedWithinGracePeriod_DoesNotRevokeWinnerSession()
+    {
+        // Arrange - two tabs refreshed with the same cookie; this request lost the race
+        // and arrives just after the winner committed its new token.
+        var now = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+        var rotatedToken = new RefreshToken
+        {
+            Id = 1,
+            UserId = 10,
+            Token = "HASH:rotated-token",
+            ExpiresAt = now.AddDays(1),
+            IsRevoked = true,
+            RevokedReason = "rotated",
+            RevokedAt = now.AddSeconds(-2),
+            ReplacedByToken = "HASH:winner-token"
+        };
+        var winnerToken = new RefreshToken
+        {
+            Id = 2,
+            UserId = 10,
+            Token = "HASH:winner-token",
+            ExpiresAt = now.AddDays(7),
+            IsRevoked = false
+        };
+
+        var tokens = new List<RefreshToken> { rotatedToken, winnerToken }.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+
+        var handler = CreateHandler(now);
+        var command = new RefreshSessionCommand("rotated-token", "127.0.0.1", "SecondTab");
+
+        // Act & Assert - the loser is still refused, but the winner keeps its session.
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+        Assert.Equal("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.", ex.Message);
+        Assert.False(winnerToken.IsRevoked);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -246,5 +334,43 @@ public class RefreshSessionCommandHandlerTests
 
         // Verify save was called
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenConcurrentRotationWins_ThrowsUnauthorizedAccessExceptionWithoutIssuingSession()
+    {
+        // Arrange — two requests raced with the same refresh token; the concurrency token on
+        // revoked_at makes the loser's UPDATE match 0 rows (DbUpdateConcurrencyException).
+        var user = new User
+        {
+            Id = 10,
+            Email = "raced@helix.com",
+            FullName = "Raced User",
+            Status = UserStatus.Active,
+            Role = UserRole.Student
+        };
+        var storedToken = new RefreshToken
+        {
+            Id = 5,
+            UserId = user.Id,
+            Token = "HASH:raced-token",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(3),
+            IsRevoked = false,
+            User = user
+        };
+        var tokens = new List<RefreshToken> { storedToken }.BuildMockDbSet();
+        _contextMock.Setup(c => c.RefreshTokens).Returns(tokens.Object);
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("A concurrent request already rotated this token."));
+
+        _tokenServiceMock.Setup(s => s.GenerateRefreshToken()).Returns("loser-refresh-token");
+
+        var handler = CreateHandler();
+        var command = new RefreshSessionCommand("raced-token", "127.0.0.1", "TestAgent");
+
+        // Act & Assert — the loser must not mint a second live session.
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => handler.Handle(command, CancellationToken.None));
+        Assert.Equal("Phiên đăng nhập đã bị thu hồi hoặc đã hết hiệu lực.", ex.Message);
     }
 }

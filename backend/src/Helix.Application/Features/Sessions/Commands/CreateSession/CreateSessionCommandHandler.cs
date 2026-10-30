@@ -15,18 +15,28 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
 
     public CreateSessionCommandHandler(
         IApplicationDbContext context,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser, IDateTimeService clock)
     {
         _context = context;
         _currentUser = currentUser;
+        _clock = clock;
     }
 
     public async Task<SessionDto> Handle(
         CreateSessionCommand request,
         CancellationToken cancellationToken)
+    {
+        SessionDto result = null!;
+        await _context.ExecuteClassScheduleAsync(request.ClassId, async token =>
+            result = await CreateLockedAsync(request, token), cancellationToken);
+        return result;
+    }
+
+    private async Task<SessionDto> CreateLockedAsync(CreateSessionCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
 
@@ -42,6 +52,8 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
                 classEntity.Status,
                 CourseStatus = classEntity.Course.Status,
                 ProgramStatus = classEntity.Course.Program.Status
+                , ProgramStartDate = classEntity.Course.Program.StartDate
+                , ProgramEndDate = classEntity.Course.Program.EndDate
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -51,6 +63,10 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
         }
 
         SessionAccess.RequireCoordinator(actor);
+        await Timetable.TimetableSlotPolicy.RequireAsync(_context,
+            [(request.StartTime, request.EndTime)], cancellationToken);
+
+        AcademicDeliveryPolicy.RequireFutureSession(request.SessionDate, request.StartTime, _clock.UtcNow);
 
         AcademicDeliveryPolicy.RequireOpenCourse(targetClass.CourseStatus, targetClass.ProgramStatus);
 
@@ -72,6 +88,10 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
         {
             throw new ConflictException("Sessions cannot be scheduled for a completed or archived class.");
         }
+
+        if (!AcademicPeriodPolicy.IsWithinProgram(targetClass.StartDate, targetClass.EndDate,
+                targetClass.ProgramStartDate, targetClass.ProgramEndDate))
+            throw new ConflictException("Set valid class dates within the program period before adding sessions.");
 
         if (targetClass.StartDate.HasValue && request.SessionDate < targetClass.StartDate.Value
             || targetClass.EndDate.HasValue && request.SessionDate > targetClass.EndDate.Value)

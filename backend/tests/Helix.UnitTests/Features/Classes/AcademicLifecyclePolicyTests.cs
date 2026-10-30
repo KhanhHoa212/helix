@@ -17,6 +17,12 @@ using Program = Helix.Domain.Entities.Program;
 
 public class AcademicLifecyclePolicyTests
 {
+    public AcademicLifecyclePolicyTests()
+    {
+        _context.Setup(c => c.ExecuteProgramConfigurationAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, Func<CancellationToken, Task>, CancellationToken>((_, operation, token) => operation(token));
+    }
+
     private static readonly DateTime Now = new(2026, 10, 6, 12, 0, 0, DateTimeKind.Utc); // 19:00 VN
     private readonly Mock<IApplicationDbContext> _context = new();
     private readonly IDateTimeService _clock = Mock.Of<IDateTimeService>(c => c.UtcNow == Now);

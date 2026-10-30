@@ -34,6 +34,7 @@ internal static class AssignmentMapping
             assignment.MaxSubmissionFiles,
             assignment.CreatedAt,
             assignment.UpdatedAt,
+            HasInteractiveExercise: assignment.Exercise is not null,
             SessionId: assignment.SessionId,
             SessionTitle: sessionTitle ?? assignment.Session?.Title);
     }

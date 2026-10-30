@@ -48,4 +48,5 @@ export interface CreateSubmissionInput {
   assignmentId: number;
   textResponse?: string;
   files: File[];
+  idempotencyKey?: string;
 }

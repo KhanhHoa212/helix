@@ -20,5 +20,6 @@ public record ProgramDto(
     int ClassesMissingMentorCount,
     int ClassesMissingScheduleCount,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    Helix.Application.Features.Classes.Common.AcademicTimeProgress TimeProgress = Helix.Application.Features.Classes.Common.AcademicTimeProgress.NotScheduled
 );

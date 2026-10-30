@@ -36,7 +36,7 @@ public class AssignmentsController : BaseApiController
         Ok(await _mediator.Send(command, cancellationToken));
 
     [HttpGet]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetAssignments(
         [FromQuery] GetAssignmentsQuery query,
         CancellationToken cancellationToken) =>
@@ -93,17 +93,18 @@ public class AssignmentsController : BaseApiController
     }
 
     [HttpGet("{assignmentId:long}/attachments")]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetAttachments(long assignmentId, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new GetAssignmentAttachmentsQuery(assignmentId), cancellationToken));
 
     [HttpGet("{assignmentId:long}/attachments/{attachmentId:long}/access-url")]
-    [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
+    [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student)]
     public async Task<IActionResult> GetAttachmentAccess(
         long assignmentId,
         long attachmentId,
-        CancellationToken cancellationToken) =>
-        Ok(await _mediator.Send(new GetAssignmentAttachmentAccessQuery(assignmentId, attachmentId), cancellationToken));
+        CancellationToken cancellationToken,
+        [FromQuery] bool download = false) =>
+        Ok(await _mediator.Send(new GetAssignmentAttachmentAccessQuery(assignmentId, attachmentId, download), cancellationToken));
 
     [HttpDelete("{assignmentId:long}/attachments/{attachmentId:long}")]
     [Authorize(Roles = Roles.Mentor)]
@@ -126,6 +127,16 @@ public class AssignmentsController : BaseApiController
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(
             new ChangeAssignmentStatusCommand(assignmentId, AssignmentStatus.Published, request.ExpectedUpdatedAt),
+            cancellationToken));
+
+    [HttpPost("{assignmentId:long}/unpublish")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> Unpublish(
+        long assignmentId,
+        [FromBody] AssignmentStatusRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(
+            new ChangeAssignmentStatusCommand(assignmentId, AssignmentStatus.Draft, request.ExpectedUpdatedAt),
             cancellationToken));
 
     [HttpPost("{assignmentId:long}/close")]

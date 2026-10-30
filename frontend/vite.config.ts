@@ -11,9 +11,12 @@ function normalizeProxyTarget(value?: string) {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, ".", "");
+  // Packaging supplies only explicit public build variables, never a developer's .env.
+  const deploymentBuild = process.env.HELIX_DEPLOY_BUILD === "1";
+  const env = deploymentBuild ? {} : loadEnv(mode, ".", "");
 
   return {
+    envDir: deploymentBuild ? false : ".",
     plugins: [react()],
     resolve: {
       alias: {

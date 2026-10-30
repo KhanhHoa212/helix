@@ -3,6 +3,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/features/auth/AuthContext";
 import { LoadingState } from "@/components/common/AsyncStates";
 import type { UserRole } from "@/features/auth/types";
+import { useTranslation } from "@/shared/i18n";
 
 export default function ProtectedRoute({
   roles,
@@ -11,9 +12,10 @@ export default function ProtectedRoute({
   roles?: UserRole[];
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   const location = useLocation();
   const { isAuthenticated, isRestoring, role } = useAuth();
-  if (isRestoring) return <LoadingState label="Restoring your session…" />;
+  if (isRestoring) return <LoadingState label={t("states.restoringSession")} />;
   if (!isAuthenticated)
     return (
       <Navigate

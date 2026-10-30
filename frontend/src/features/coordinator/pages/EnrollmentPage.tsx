@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, UserPlus, Users } from "lucide-react";
@@ -11,6 +12,7 @@ import { useApiResource } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 
 export default function EnrollmentPage() {
+  const { t } = useTranslation();
   const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -57,24 +59,24 @@ export default function EnrollmentPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="COORDINATOR · ACADEMIC"
-        title="Enrollment"
-        description="Inspect class occupancy, capacity, and active student rosters across programs."
+        eyebrow={t("imports:eyebrow")}
+        title={t("imports:enrollmentTitle")}
+        description={t("imports:enrollmentDescription")}
         actions={
           <Link to="/coordinator/import-reviews">
-            <Button icon={UserPlus}>Review import batches</Button>
+            <Button icon={UserPlus}>{t("imports:reviewBatches")}</Button>
           </Link>
         }
       />
 
-      <Field label="Search classes">
+      <Field label={t("imports:searchClass")}>
         <input
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(1);
           }}
-          placeholder="Search class, course or program…"
+          placeholder={t("imports:searchClassesHint")}
         />
       </Field>
       {classesResource.data && (
@@ -90,7 +92,7 @@ export default function EnrollmentPage() {
       )}
 
       {classesResource.loading ? (
-        <LoadingState label="Loading classes…" />
+        <LoadingState label={t("imports:loadingClass")} />
       ) : classesResource.error ? (
         <ErrorState
           error={classesResource.error}
@@ -100,15 +102,14 @@ export default function EnrollmentPage() {
         <div className="rounded-xl border border-line bg-white p-8 text-center shadow-xs">
           <Users className="mx-auto h-12 w-12 text-ink-muted" />
           <h3 className="mt-4 text-base font-bold text-ink">
-            No eligible classes on this page
+            {t("imports:noEligibleClasses")}
           </h3>
           <p className="mt-1 text-sm text-ink-muted">
-            Create classes in the Classes workspace before managing student
-            enrollments.
+            {t("imports:createClassesHelp")}
           </p>
           <div className="mt-6 flex justify-center">
             <Link to="/coordinator/classes">
-              <Button variant="secondary">Go to Classes workspace</Button>
+              <Button variant="secondary">{t("imports:goClasses")}</Button>
             </Link>
           </div>
         </div>
@@ -117,7 +118,7 @@ export default function EnrollmentPage() {
           {/* ─── Class Selector Bar ─── */}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-white p-4 shadow-xs">
             <div className="w-full sm:w-80">
-              <Field label="Select class to inspect">
+              <Field label={t("imports:inspectClass")}>
                 <select
                   value={currentClassId ?? ""}
                   onChange={(e) => setSelectedClassId(Number(e.target.value))}
@@ -126,9 +127,11 @@ export default function EnrollmentPage() {
                   {currentClassId &&
                     !activeClassList.some((c) => c.id === currentClassId) && (
                       <option value={currentClassId}>
-                        {detailResource.data?.name ??
-                          `Class #${currentClassId}`}{" "}
-                        · selected
+                        {t("imports:selectedClass", {
+                          name:
+                            detailResource.data?.name ??
+                            t("imports:classId", { id: currentClassId }),
+                        })}
                       </option>
                     )}
                   {activeClassList.map((c) => (
@@ -145,7 +148,7 @@ export default function EnrollmentPage() {
                 to={`/coordinator/classes/${currentClassId}`}
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-primary hover:underline"
               >
-                <span>Open full class workspace</span>
+                <span>{t("imports:fullWorkspace")}</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
             )}
@@ -153,7 +156,7 @@ export default function EnrollmentPage() {
 
           {/* ─── Enrolled Roster Area ─── */}
           {detailResource.loading ? (
-            <LoadingState label="Loading class roster…" />
+            <LoadingState label={t("imports:loadingRoster")} />
           ) : detailResource.error ? (
             <ErrorState
               error={detailResource.error}

@@ -85,7 +85,7 @@ public class ReopenAssignmentTests
         current.SetupGet(c => c.IsAuthenticated).Returns(true);
         current.SetupGet(c => c.UserId).Returns("2");
         var clock = new Mock<IDateTimeService>(); clock.SetupGet(c => c.UtcNow).Returns(version.UtcDateTime);
-        return (new(context.Object, current.Object, clock.Object, Mock.Of<INotificationRealtimeService>()), assignment, context, version);
+        return (new(context.Object, current.Object, clock.Object, Mock.Of<IAppNotificationPublisher>()), assignment, context, version);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class ReopenAssignmentTests
         var clock = new Mock<IDateTimeService>();
         clock.SetupGet(item => item.UtcNow).Returns(now);
         var handler = new ReopenAssignmentCommandHandler(
-            context.Object, currentUser.Object, clock.Object, Mock.Of<INotificationRealtimeService>());
+            context.Object, currentUser.Object, clock.Object, Mock.Of<IAppNotificationPublisher>());
         var newDeadline = new DateTimeOffset(now.AddDays(2));
 
         var result = await handler.Handle(
@@ -168,7 +168,16 @@ public class ReopenAssignmentTests
         context.SetupGet(item => item.Assignments).Returns(MockDbSetFactory.Create(new List<Assignment> { assignment }).Object);
         context.SetupGet(item => item.Enrollments).Returns(MockDbSetFactory.Create(enrollments).Object);
         context.SetupGet(item => item.Notifications).Returns(MockDbSetFactory.Create(notifications).Object);
-        context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        long nextNotificationId = 1;
+        context.Setup(item => item.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                foreach (var n in notifications.Where(x => x.Id == 0))
+                {
+                    n.Id = nextNotificationId++;
+                }
+            })
+            .ReturnsAsync(1);
 
         var currentUser = new Mock<ICurrentUserService>();
         currentUser.SetupGet(item => item.IsAuthenticated).Returns(true);
@@ -178,7 +187,9 @@ public class ReopenAssignmentTests
         clock.SetupGet(item => item.UtcNow).Returns(now);
 
         var realtimeMock = new Mock<INotificationRealtimeService>();
-        var handler = new ReopenAssignmentCommandHandler(context.Object, currentUser.Object, clock.Object, realtimeMock.Object);
+        var publisher = new Helix.Application.Common.Notifications.AppNotificationPublisher(
+            context.Object, clock.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<Helix.Application.Common.Notifications.AppNotificationPublisher>.Instance, realtimeMock.Object);
+        var handler = new ReopenAssignmentCommandHandler(context.Object, currentUser.Object, clock.Object, publisher);
         var newDeadline = new DateTimeOffset(now.AddDays(2));
 
         var result = await handler.Handle(
@@ -189,10 +200,20 @@ public class ReopenAssignmentTests
         Assert.Contains(notifications, n => n.UserId == 101 && n.LinkUrl == "/student/assignments/20" && n.Type == NotificationType.DeadlineReminder);
         Assert.Contains(notifications, n => n.UserId == 102 && n.LinkUrl == "/student/assignments/20" && n.Type == NotificationType.DeadlineReminder);
 
-        realtimeMock.Verify(r => r.PushNotificationsAsync(
-            It.Is<IEnumerable<long>>(ids => ids.Contains(101L) && ids.Contains(102L) && !ids.Contains(103L)),
+        realtimeMock.Verify(r => r.PushNotificationAsync(
+            101L,
             It.Is<Helix.Application.Features.Notifications.DTOs.NotificationDto>(dto =>
-                dto.Type == NotificationType.DeadlineReminder
+                dto.Id > 0
+                && dto.Type == NotificationType.DeadlineReminder
+                && dto.Title == "Bài tập đã được mở lại"
+                && dto.LinkUrl == "/student/assignments/20"),
+            It.IsAny<CancellationToken>()), Times.Once);
+
+        realtimeMock.Verify(r => r.PushNotificationAsync(
+            102L,
+            It.Is<Helix.Application.Features.Notifications.DTOs.NotificationDto>(dto =>
+                dto.Id > 0
+                && dto.Type == NotificationType.DeadlineReminder
                 && dto.Title == "Bài tập đã được mở lại"
                 && dto.LinkUrl == "/student/assignments/20"),
             It.IsAny<CancellationToken>()), Times.Once);

@@ -352,4 +352,25 @@ public class GetHopeSchoolProgramsQueryHandlerTests
         Assert.Equal("New Program", result.Items[0].Name);
         Assert.Equal("Old Program", result.Items[1].Name);
     }
+    [Fact]
+    public async Task Handle_StudentEnrolledInTwoClassesOfSameCourse_CountsOneStudent()
+    {
+        SetupActor(10, UserRole.HopeSchoolRepresentative);
+        var batch = new ImportBatch { Id = 1, Status = ImportBatchStatus.Approved };
+        var rows = new List<ImportBatchRow> { new() { Id = 1, ImportBatch = batch, CreatedUserId = 101 } };
+        _contextMock.Setup(context => context.ImportBatchRows).Returns(rows.BuildMockDbSet().Object);
+        var course = new Course { Id = 11, Name = "Original Course", Classes = [
+            new Class { Id = 1, Name = "Original Class One", Enrollments = [new Enrollment { StudentId = 101, Status = EnrollmentStatus.Active }] },
+            new Class { Id = 2, Name = "Original Class Two", Enrollments = [new Enrollment { StudentId = 101, Status = EnrollmentStatus.Active }] }
+        ] };
+        var programs = new List<Program> { new() { Id = 1, Name = "Original Program", Status = ProgramStatus.Active, Courses = [course] } };
+        _contextMock.Setup(context => context.Programs).Returns(programs.BuildMockDbSet().Object);
+        var result = await new GetHopeSchoolProgramsQueryHandler(_contextMock.Object, _currentUserMock.Object)
+            .Handle(new(), CancellationToken.None);
+        var program = Assert.Single(result.Items);
+        Assert.Equal(2, program.ClassCount);
+        Assert.Equal(1, program.HopeSchoolStudentsEnrolled);
+        Assert.Equal(1, Assert.Single(program.Courses).EnrolledStudents);
+    }
+
 }

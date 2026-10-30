@@ -1,3 +1,6 @@
+import { formatNumber } from "@/shared/i18n/formatting";
+import { useTranslation, getLocale } from "@/shared/i18n";
+
 import { useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
@@ -32,7 +35,6 @@ import {
   ProgressBar,
   tableClass,
 } from "@/features/coordinator/components/monitoring/MonitoringUi";
-
 export function LiveStudentEvidence({
   resource,
   inspect,
@@ -42,6 +44,8 @@ export function LiveStudentEvidence({
   inspect: InspectSample;
   demo?: boolean;
 }) {
+  const { t } = useTranslation();
+
   const [params, setParams] = useSearchParams();
   const value = resource.data;
   if (resource.loading || resource.error || !value)
@@ -69,33 +73,33 @@ export function LiveStudentEvidence({
   );
   const students = new Set(page.items.map((item) => item.studentId)).size;
   return (
-    <div className="space-y-5" aria-label="Student support evidence">
-      <div className="grid grid-cols-4 gap-4">
+    <div className="space-y-5" aria-label={t("monitoring:supportEvidence")}>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile
           icon={UsersRound}
-          label="Student × class rows"
+          label={t("monitoring:studentClassRows")}
           value={page.totalCount}
-          caption={`${students} students on this page · ordered by absences, then missing work`}
+          caption={t("monitoring:pageStudents", { count: students })}
         />
         <KpiTile
           icon={CalendarX2}
-          label="Recorded absences"
+          label={t("monitoring:recordedAbsences")}
           value={onPage.absent}
-          caption="Across rows on this page"
+          caption={t("monitoring:pageScope")}
           tone="danger"
         />
         <KpiTile
           icon={ClipboardX}
-          label="Missing work"
+          label={t("monitoring:missingWork")}
           value={onPage.missing}
-          caption="Due assignments not submitted · this page"
+          caption={t("monitoring:duePage")}
           tone="warning"
         />
         <KpiTile
           icon={CircleHelp}
-          label="Unknown attendance"
+          label={t("monitoring:unknownAttendance")}
           value={onPage.unknown}
-          caption="Not recorded yet — never counted as absence"
+          caption={t("monitoring:unknownNotAbsence")}
           tone="neutral"
         />
       </div>
@@ -103,149 +107,184 @@ export function LiveStudentEvidence({
       <Panel
         icon={UsersRound}
         demo={demo}
-        title="Student learning evidence"
-        description={`${dateLabel(value.fromDate, true)} – ${dateLabel(value.toDate, true)} · Student × class rows. This is not a risk classification.`}
+        title={t("monitoring:studentLearning")}
+        description={t("monitoring:studentEvidencePeriod", {
+          from: dateLabel(value.fromDate, true, getLocale()),
+          to: dateLabel(value.toDate, true, getLocale()),
+        })}
       >
         {!page.items.length ? (
-          <WidgetState empty="No student learning evidence in this scope. No evidence does not mean no risk." />
+          <WidgetState empty={t("monitoring:noStudentEvidence")} />
         ) : (
-          <table className={tableClass}>
-            <caption className="sr-only">
-              Student evidence, not risk scores
-            </caption>
-            <thead>
-              <tr>
-                <th>Student / Class</th>
-                <th>Attendance</th>
-                <th>Absent / Unknown</th>
-                <th>Due work</th>
-                <th className="text-right">Evidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.items.map((item) => {
-                const a = attendanceTotals(item.attendance);
-                const due = assignmentTotal(item.assignments);
-                const submitted = due - item.assignments.missing;
-                return (
-                  <tr key={`${item.studentId}-${item.classId}`}>
-                    <td className="pr-4">
-                      <div className="flex items-center gap-3">
-                        <Avatar name={item.name} />
-                        <div className="min-w-0">
-                          <strong className="block text-sm text-brand-950">
-                            {item.name}
-                          </strong>
-                          <AcademicEntityLink
-                            to={coordinatorRoutes.classStudents(item.classId)}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-900 hover:underline"
+          <div className="max-w-full overflow-x-auto">
+            <table className={`${tableClass} min-w-[600px]`}>
+              <caption className="sr-only">
+                {t("monitoring:notRiskCaption")}
+              </caption>
+              <thead>
+                <tr>
+                  <th>{t("monitoring:studentClass")}</th>
+                  <th>{t("monitoring:attendance")}</th>
+                  <th>{t("monitoring:absentUnknown")}</th>
+                  <th>{t("monitoring:dueWork")}</th>
+                  <th className="text-right">{t("monitoring:evidence")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {page.items.map((item) => {
+                  const a = attendanceTotals(item.attendance);
+                  const due = assignmentTotal(item.assignments);
+                  const submitted = due - item.assignments.missing;
+                  return (
+                    <tr key={`${item.studentId}-${item.classId}`}>
+                      <td className="pr-4">
+                        <div className="flex items-center gap-3">
+                          <Avatar name={item.name} />
+                          <div className="min-w-0">
+                            <strong className="block text-sm text-brand-950">
+                              {item.name}
+                            </strong>
+                            <AcademicEntityLink
+                              to={coordinatorRoutes.classStudents(item.classId)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-900 hover:underline"
+                            >
+                              <span>
+                                {t("monitoring:rosterNamed", {
+                                  name: item.className,
+                                })}
+                              </span>
+                              <ArrowRight
+                                size={11}
+                                className="text-ink-muted"
+                              />
+                            </AcademicEntityLink>
+                            <p className="max-w-[240px] truncate text-[11px] text-ink-subtle">
+                              {item.courseName} · {item.programName}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="pr-4">
+                        <div className="min-w-[110px]">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <strong className="text-brand-950">
+                              <Percent
+                                value={percentage(a.attended, a.recorded)}
+                              />
+                            </strong>
+                            <span className="text-[11px] text-ink-subtle">
+                              {formatNumber(a.attended)}/
+                              {formatNumber(a.recorded)}
+                            </span>
+                          </div>
+                          <ProgressBar
+                            value={percentage(a.attended, a.recorded)}
+                            className="mt-1.5 !h-1.5"
+                          />
+                        </div>
+                      </td>
+                      <td className="pr-4">
+                        <div className="flex flex-wrap gap-1.5">
+                          <Pill
+                            tone={item.attendance.absent ? "danger" : "neutral"}
                           >
-                            <span>{item.className} roster</span>
-                            <ArrowRight size={11} className="text-ink-muted" />
-                          </AcademicEntityLink>
-                          <p className="max-w-[240px] truncate text-[11px] text-ink-subtle">
-                            {item.courseName} · {item.programName}
-                          </p>
+                            {t("monitoring:absentCount", {
+                              count: item.attendance.absent,
+                            })}
+                          </Pill>
+                          <Pill>
+                            {t("monitoring:unknownCount", {
+                              count: item.attendance.unrecorded,
+                            })}
+                          </Pill>
                         </div>
-                      </div>
-                    </td>
-                    <td className="pr-4">
-                      <div className="min-w-[110px]">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <strong className="text-brand-950">
-                            <Percent
-                              value={percentage(a.attended, a.recorded)}
-                            />
-                          </strong>
-                          <span className="text-[11px] text-ink-subtle">
-                            {a.attended}/{a.recorded}
-                          </span>
+                      </td>
+                      <td className="pr-4">
+                        <div className="min-w-[110px]">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <strong className="text-brand-950">
+                              {formatNumber(submitted)}/{formatNumber(due)}
+                            </strong>
+                            <span className="text-[11px] text-ink-subtle">
+                              {t("monitoring:submitted")}
+                            </span>
+                          </div>
+                          <ProgressBar
+                            value={percentage(submitted, due)}
+                            tone="success"
+                            className="mt-1.5 !h-1.5"
+                          />
+                          {item.assignments.missing > 0 && (
+                            <p className="mt-1 text-[11px] font-semibold text-[#c2481c]">
+                              {t("monitoring:missingCount", {
+                                count: item.assignments.missing,
+                              })}
+                            </p>
+                          )}
                         </div>
-                        <ProgressBar
-                          value={percentage(a.attended, a.recorded)}
-                          className="mt-1.5 !h-1.5"
-                        />
-                      </div>
-                    </td>
-                    <td className="pr-4">
-                      <div className="flex flex-wrap gap-1.5">
-                        <Pill
-                          tone={item.attendance.absent ? "danger" : "neutral"}
+                      </td>
+                      <td className="text-right">
+                        <button
+                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-600/40 hover:bg-brand-50 focus-visible:outline-brand-600"
+                          onClick={(event) =>
+                            inspect(
+                              {
+                                live: !demo,
+                                demo,
+                                title: `${item.name} · ${item.className}`,
+                                description: demo
+                                  ? {
+                                      key: "monitoring:demoEvidence",
+                                    }
+                                  : {
+                                      key: "monitoring:recordedEvidence",
+                                    },
+                                facts: [
+                                  {
+                                    label: {
+                                      key: "monitoring:attendanceFacts",
+                                    },
+                                    value: `${item.attendance.present} / ${item.attendance.late} / ${item.attendance.absent} / ${item.attendance.excused}`,
+                                  },
+                                  {
+                                    label: {
+                                      key: "monitoring:unrecordedFacts",
+                                    },
+                                    value: item.attendance.unrecorded,
+                                  },
+                                  {
+                                    label: {
+                                      key: "monitoring:assignmentFacts",
+                                    },
+                                    value: `${formatNumber(due)} / ${item.assignments.missing}`,
+                                  },
+                                  {
+                                    label: {
+                                      key: "monitoring:gradingFacts",
+                                    },
+                                    value: `${item.assignments.awaitingGrade} / ${item.assignments.unreleased} / ${item.assignments.returned}`,
+                                  },
+                                ],
+                                note: demo
+                                  ? {
+                                      key: "monitoring:demoStudentsEligibility",
+                                    }
+                                  : value.eligibilityNote,
+                              },
+                              event.currentTarget,
+                            )
+                          }
                         >
-                          {item.attendance.absent} absent
-                        </Pill>
-                        <Pill>{item.attendance.unrecorded} unknown</Pill>
-                      </div>
-                    </td>
-                    <td className="pr-4">
-                      <div className="min-w-[110px]">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <strong className="text-brand-950">
-                            {submitted}/{due}
-                          </strong>
-                          <span className="text-[11px] text-ink-subtle">
-                            submitted
-                          </span>
-                        </div>
-                        <ProgressBar
-                          value={percentage(submitted, due)}
-                          tone="success"
-                          className="mt-1.5 !h-1.5"
-                        />
-                        {item.assignments.missing > 0 && (
-                          <p className="mt-1 text-[11px] font-semibold text-[#c2481c]">
-                            {item.assignments.missing} missing
-                          </p>
-                        )}
-                      </div>
-                    </td>
-                    <td className="text-right">
-                      <button
-                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-600/40 hover:bg-brand-50 focus-visible:outline-brand-600"
-                        onClick={(event) =>
-                          inspect(
-                            {
-                              live: !demo,
-                              title: `${item.name} · ${item.className}`,
-                              description: demo
-                                ? "Demo evidence for UX review, not a diagnosis."
-                                : "Recorded evidence for the selected period, not a diagnosis.",
-                              facts: [
-                                {
-                                  label:
-                                    "Attendance: present / late / absent / excused",
-                                  value: `${item.attendance.present} / ${item.attendance.late} / ${item.attendance.absent} / ${item.attendance.excused}`,
-                                },
-                                {
-                                  label: "Unrecorded attendance",
-                                  value: String(item.attendance.unrecorded),
-                                },
-                                {
-                                  label:
-                                    "Due / missing assignment opportunities",
-                                  value: `${due} / ${item.assignments.missing}`,
-                                },
-                                {
-                                  label:
-                                    "Awaiting grade / unreleased / returned",
-                                  value: `${item.assignments.awaitingGrade} / ${item.assignments.unreleased} / ${item.assignments.returned}`,
-                                },
-                              ],
-                              note: value.eligibilityNote,
-                            },
-                            event.currentTarget,
-                          )
-                        }
-                      >
-                        <span>Inspect</span>
-                        <ArrowRight size={12} />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                          <span>{t("monitoring:inspect")}</span>
+                          <ArrowRight size={12} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
         <Pagination
           page={page.pageNumber}
@@ -256,10 +295,7 @@ export function LiveStudentEvidence({
           onPageSizeChange={(size) => changePage(1, size)}
         />
         <p className="mt-3 text-[11px] leading-relaxed text-ink-subtle">
-          Only students with retained attendance or due-work opportunities
-          appear. A student may appear in multiple classes. Missing enrollment
-          history and unknown attendance are not converted into absence, missing
-          work or risk scores.
+          {t("monitoring:studentLimit")}
         </p>
       </Panel>
     </div>

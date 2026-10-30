@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { useEffect, useState } from "react";
 import {
   useNavigate,
@@ -38,6 +39,7 @@ function getInitialTab(
 }
 
 export default function ClassesPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -91,7 +93,7 @@ export default function ClassesPage() {
       {/* ─── Left: Class Navigator ─── */}
       <div
         className={cn(
-          "w-full shrink-0 overflow-hidden md:w-[280px]",
+          "w-full shrink-0 overflow-hidden md:w-[295px]",
           selectedClassId && "hidden md:block",
         )}
       >
@@ -122,7 +124,8 @@ export default function ClassesPage() {
                 })
               }
             >
-              <ChevronLeft size={16} /> Back to classes
+              <ChevronLeft size={16} />
+              {t("academic:classWorkspace.back")}
             </button>
             <div className="min-h-0 flex-1">
               <ClassWorkspacePane
@@ -140,11 +143,10 @@ export default function ClassesPage() {
             </div>
             <div>
               <h2 className="text-[18px] font-bold text-brand-950">
-                Select a class
+                {t("academic:classWorkspace.select")}
               </h2>
               <p className="mt-1 text-[13px] text-ink-muted">
-                Choose a class from the left panel to view and manage its
-                workspace.
+                {t("academic:classWorkspace.selectHelp")}
               </p>
             </div>
           </div>

@@ -23,7 +23,7 @@ public class GetHopeSchoolProgramsLookupQueryHandler(
             && actor.Role != UserRole.Coordinator
             && actor.Role != UserRole.Admin)
         {
-            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can access program lookups.");
+            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can access program lookups.", "HOPE_WORKSPACE_FORBIDDEN");
         }
 
         return await BuildLookupQuery(context).ToListAsync(cancellationToken);

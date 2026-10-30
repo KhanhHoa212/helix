@@ -25,8 +25,12 @@ try {
     Number,
   ) ?? [375, 768, 1024, 1100, 1280, 1440, 1920]) {
     const context = await browser.newContext({
+      locale: "en-GB",
       viewport: { width, height: 1000 },
     });
+    await context.addInitScript(() =>
+      localStorage.setItem("helix.ui.language.v1", "en"),
+    );
     await installFixtures(context, "Coordinator");
     let current = structuredClone(configuration),
       stale = false;
@@ -125,12 +129,12 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(origin + "/coordinator/sessions?week=2026-12-07");
     await page
-      .getByRole("button", { name: /Legacy class, Slot 9,/ })
+      .getByRole("button", { name: /Legacy class, Session 9,/ })
       .filter({ visible: true })
       .waitFor();
     assert.equal(
       await page
-        .getByRole("button", { name: /Legacy class, Slot 9,/ })
+        .getByRole("button", { name: /Legacy class, Session 9,/ })
         .filter({ visible: true })
         .getByText("Saved time", { exact: true })
         .count(),
@@ -160,9 +164,11 @@ try {
       [false],
     );
     const onlineCard = page
-      .getByRole("button", { name: new RegExp("^" + longName + ", Slot 8,") })
+      .getByRole("button", {
+        name: new RegExp("^" + longName + ", Session 8,"),
+      })
       .filter({ visible: true });
-    await onlineCard.getByText("Slot 8", { exact: true }).waitFor();
+    await onlineCard.getByText("Session 8", { exact: true }).waitFor();
     await onlineCard.getByText("Online", { exact: true }).waitFor();
     assert.equal(
       await onlineCard
@@ -172,9 +178,9 @@ try {
       1,
     );
     const offlineCard = page
-      .getByRole("button", { name: /^Afternoon class, Slot 10,/ })
+      .getByRole("button", { name: /^Afternoon class, Session 10,/ })
       .filter({ visible: true });
-    await offlineCard.getByText("Slot 10", { exact: true }).waitFor();
+    await offlineCard.getByText("Session 10", { exact: true }).waitFor();
     assert.equal(
       await offlineCard.getByText("Online", { exact: true }).count(),
       0,
@@ -289,14 +295,16 @@ try {
     current = { version: null, slots: [] };
     await page.reload();
     await page
-      .getByRole("button", { name: new RegExp("^" + longName + ", Slot 8,") })
+      .getByRole("button", {
+        name: new RegExp("^" + longName + ", Session 8,"),
+      })
       .filter({ visible: true })
-      .getByText("Slot 8", { exact: true })
+      .getByText("Session 8", { exact: true })
       .waitFor();
     await page
-      .getByRole("button", { name: /Legacy class, Slot 9,/ })
+      .getByRole("button", { name: /Legacy class, Session 9,/ })
       .filter({ visible: true })
-      .getByText("Slot 9", { exact: true })
+      .getByText("Session 9", { exact: true })
       .waitFor();
     assert.deepEqual(errors, []);
     await context.close();

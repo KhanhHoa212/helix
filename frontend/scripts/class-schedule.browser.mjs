@@ -110,10 +110,14 @@ async function open(mode) {
       canGenerateSessions: false,
     };
   const page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width: 1440, height: 1000 },
     reducedMotion: "reduce",
   });
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.localStorage.setItem("helix.ui.language.v1", "en");
+  });
   await page.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
@@ -457,11 +461,17 @@ try {
   {
     const { page, state } = await open("started");
     await page
-      .getByText(
-        "Delivery has started. Rebuild and bulk generation are locked.",
-        { exact: false },
-      )
+      .getByRole("heading", { name: "Sessions", exact: true })
       .waitFor();
+    assert.equal(
+      await page
+        .getByText(
+          "Delivery has started. Rebuild and bulk generation are locked.",
+          { exact: false },
+        )
+        .count(),
+      0,
+    );
     assert.equal(
       await page
         .getByRole("button", { name: "Rebuild sessions", exact: true })
@@ -469,7 +479,9 @@ try {
       0,
     );
     assert.equal(state.previewReads, 0);
-    checks.push("Started delivery does not expose bulk rebuild");
+    checks.push(
+      "Started delivery hides the info banner without exposing bulk rebuild",
+    );
     await page.close();
   }
   {

@@ -34,7 +34,7 @@ public class ArchiveAssessmentCommandHandler : IRequestHandler<ArchiveAssessment
 
         if (assessment.UpdatedAt != request.ExpectedUpdatedAt)
         {
-            throw new ConflictException("The assessment was modified by another user. Please reload and retry.");
+            throw new ConflictException("The assessment was modified by another user. Please reload and retry.", "ASSESSMENT_CHANGED");
         }
 
         if (assessment.Purpose == AssessmentPurpose.Placement)

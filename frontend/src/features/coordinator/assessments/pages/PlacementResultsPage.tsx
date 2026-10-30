@@ -1,3 +1,6 @@
+import { useTranslation } from "@/shared/i18n";
+import { formatUiMessage, normalizeUiError } from "@/shared/i18n/message";
+import { formatNumber, formatPercentageValue } from "@/shared/i18n/formatting";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -14,21 +17,20 @@ import {
 import { Button, Card, Input, SlidePanel } from "@/components/ui";
 import { assessmentAdminApi } from "../api/assessmentAdminApi";
 import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
-import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
+
 import { formatDate } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import type { PlacementOverviewRow, PlacementProgressStatus } from "../types";
-
 export function PlacementResultsPage() {
+  const { t } = useTranslation();
+
   const [status, setStatus] = useState<PlacementProgressStatus | "All">("All");
   const [programId, setProgramId] = useState<number | "All">("All");
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<PlacementOverviewRow | null>(null);
-
   const programsQuery = useProgramOptions();
-
   const overviewQuery = useQuery({
     queryKey: [
       "coord-placement-overview",
@@ -46,7 +48,6 @@ export function PlacementResultsPage() {
         pageSize: 20,
       }),
   });
-
   const detailQuery = useQuery({
     queryKey: [
       "coord-placement-detail",
@@ -64,59 +65,54 @@ export function PlacementResultsPage() {
       selected.status !== "InProgress" &&
       selected.status !== "NotStarted",
   });
-
   const { data: skillAreas } = useQuery({
     queryKey: ["skill-areas"],
     queryFn: assessmentAdminApi.getSkillAreas,
     staleTime: 10 * 60 * 1000,
     enabled: selected !== null,
   });
-
   const skillName = (id: string) =>
-    skillAreas?.find((s) => String(s.id) === String(id))?.name ?? `Skill ${id}`;
-
+    skillAreas?.find((s) => String(s.id) === String(id))?.name ??
+    t("assessments:skillId", { id });
   const historyQuery = useQuery({
     queryKey: ["coord-placement-history", selected?.studentId],
     queryFn: () =>
       assessmentAdminApi.getStudentPlacementHistory(selected!.studentId),
     enabled: selected !== null,
   });
-
   const summary = overviewQuery.data?.summary;
   const items = overviewQuery.data?.items ?? [];
+  const hasFilters =
+    Boolean(appliedSearch) || programId !== "All" || status !== "All";
   const totalPages = overviewQuery.data?.totalPages ?? 0;
-
   const statusLabel: Record<PlacementProgressStatus, string> = {
-    NotStarted: "Not started",
-    InProgress: "In progress",
-    Completed: "Completed",
-    Expired: "Expired",
+    NotStarted: t("assessments:progress.NotStarted"),
+    InProgress: t("assessments:progress.InProgress"),
+    Completed: t("assessments:progress.Completed"),
+    Expired: t("assessments:progress.Expired"),
   };
-
   const statusStyle: Record<PlacementProgressStatus, string> = {
     NotStarted: "bg-slate-100 text-slate-600 border-slate-200",
     InProgress: "bg-amber-50 text-amber-700 border-amber-200",
     Completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
     Expired: "bg-red-50 text-red-700 border-red-200",
   };
-
   const applySearch = () => {
     setPage(1);
     setAppliedSearch(search.trim());
   };
-
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-left">
       <div className="rounded-3xl bg-white border border-slate-200/90 p-6 sm:p-8 shadow-2xs space-y-1">
         <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600 block">
-          Proficiency Placement
+          {t("assessments:resultsEyebrow")}
         </span>
         <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-          <Award className="w-7 h-7 text-sky-600" /> Placement Results
+          <Award className="w-7 h-7 text-sky-600" />
+          {t("assessments:resultsTitle")}
         </h1>
         <p className="text-sm text-slate-500">
-          Overview of all students who have completed initial evaluations —
-          click on any student to view detailed breakdown.
+          {t("assessments:resultsIntro")}
         </p>
       </div>
 
@@ -135,38 +131,44 @@ export function PlacementResultsPage() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <Card className="p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide inline-flex items-center gap-1">
-                <Users className="w-3.5 h-3.5" /> Total Students
+                <Users className="w-3.5 h-3.5" />
+                {t("assessments:totalStudents")}
               </p>
               <p className="text-2xl font-black text-slate-900 tabular-nums">
-                {summary.totalStudents}
+                {formatNumber(summary.totalStudents)}
               </p>
             </Card>
             <Card className="p-4">
               <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wide">
-                Completed
+                {t("assessments:completedSummary")}
               </p>
               <p className="text-2xl font-black text-emerald-700 tabular-nums">
-                {summary.completedCount}
+                {formatNumber(summary.completedCount)}
               </p>
             </Card>
             <Card className="p-4">
               <p className="text-xs font-semibold text-amber-600 uppercase tracking-wide">
-                In Progress
+                {t("assessments:unfinished")}
               </p>
               <p className="text-2xl font-black text-amber-700 tabular-nums">
-                {summary.inProgressCount + summary.notStartedCount}
+                {formatNumber(
+                  summary.inProgressCount + summary.notStartedCount,
+                )}
               </p>
               <p className="text-[11px] text-slate-400">
-                {summary.inProgressCount} taking · {summary.notStartedCount}{" "}
-                pending
+                {t("assessments:takingPending", {
+                  taking: summary.inProgressCount,
+                  pending: summary.notStartedCount,
+                })}
               </p>
             </Card>
             <Card className="p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide inline-flex items-center gap-1">
-                <TrendingUp className="w-3.5 h-3.5" /> Average Score
+                <TrendingUp className="w-3.5 h-3.5" />
+                {t("assessments:averageScore")}
               </p>
               <p className="text-2xl font-black text-slate-900 tabular-nums">
-                {summary.averagePercent}%
+                {formatPercentageValue(summary.averagePercent)}
               </p>
             </Card>
           </div>
@@ -175,22 +177,23 @@ export function PlacementResultsPage() {
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row flex-wrap gap-2 items-stretch sm:items-center">
-        <div className="flex gap-2 flex-1 min-w-[240px]">
+        <div className="flex gap-2 flex-1 min-w-0">
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && applySearch()}
-            placeholder="Search student by name or email…"
+            placeholder={t("assessments:searchStudent")}
           />
           <Button
             leadingIcon={<Search className="w-4 h-4" />}
             onClick={applySearch}
           >
-            Search
+            {t("assessments:search")}
           </Button>
         </div>
         <div className="flex items-center">
           <select
+            aria-label={t("assessments:programCohort")}
             value={programId}
             onChange={(e) => {
               setProgramId(
@@ -200,7 +203,7 @@ export function PlacementResultsPage() {
             }}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
           >
-            <option value="All">All Programs</option>
+            <option value="All">{t("assessments:allPrograms")}</option>
             {(programsQuery.data ?? []).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -225,7 +228,9 @@ export function PlacementResultsPage() {
                   : "bg-white text-slate-600 border-slate-200 hover:border-slate-300",
               )}
             >
-              {value === "All" ? "All statuses" : statusLabel[value]}
+              {value === "All"
+                ? t("assessments:allStatuses")
+                : statusLabel[value]}
             </button>
           ))}
         </div>
@@ -238,22 +243,28 @@ export function PlacementResultsPage() {
         <div className="rounded-3xl bg-white border border-red-200 p-8 text-center space-y-4">
           <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
           <p className="font-semibold text-slate-900">
-            {getApiErrorMessage(
-              overviewQuery.error,
-              "Failed to load placement overview.",
+            {formatUiMessage(
+              normalizeUiError(overviewQuery.error, {
+                key: "assessments:overviewFailed",
+              }),
             )}
           </p>
           <Button variant="outline" onClick={() => overviewQuery.refetch()}>
-            <RotateCcw className="w-4 h-4" /> Try again
+            <RotateCcw className="w-4 h-4" />
+            {t("assessments:retry")}
           </Button>
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center">
           <p className="font-semibold text-slate-900">
-            No student placement records found
+            {hasFilters
+              ? t("assessments:filteredStudents")
+              : t("assessments:noResults")}
           </p>
           <p className="text-sm text-slate-500 mt-1">
-            Publish placement tests to allow students to take their assessment.
+            {hasFilters
+              ? t("assessments:filteredStudentsHint")
+              : t("assessments:publishResultsHint")}
           </p>
         </div>
       ) : (
@@ -262,13 +273,23 @@ export function PlacementResultsPage() {
             <table className="w-full min-w-[640px] text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-slate-400 border-b border-slate-100">
-                  <th className="px-4 py-3 font-semibold">Student</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">Latest Test</th>
-                  <th className="px-4 py-3 font-semibold">Score</th>
-                  <th className="px-4 py-3 font-semibold">Date</th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t("assessments:student")}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t("assessments:statusLabel")}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t("assessments:latestTest")}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t("assessments:score")}
+                  </th>
+                  <th className="px-4 py-3 font-semibold">
+                    {t("assessments:date")}
+                  </th>
                   <th className="px-4 py-3 font-semibold text-right">
-                    Details
+                    {t("assessments:details")}
                   </th>
                 </tr>
               </thead>
@@ -304,12 +325,12 @@ export function PlacementResultsPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 max-w-[220px] truncate">
-                      {row.assessmentTitle ?? "No attempt"}
+                      {row.assessmentTitle ?? t("assessments:noAttempt")}
                     </td>
                     <td className="px-4 py-3">
                       {row.percent !== null ? (
                         <span className="tabular-nums font-bold text-slate-900">
-                          {row.percent}%
+                          {formatPercentageValue(row.percent)}
                         </span>
                       ) : (
                         <span className="text-slate-400">—</span>
@@ -319,7 +340,11 @@ export function PlacementResultsPage() {
                       {row.testedAt ? formatDate(row.testedAt) : "—"}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button size="sm" variant="ghost" title="View details">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title={t("assessments:viewDetails")}
+                      >
                         <Eye className="w-4 h-4" />
                       </Button>
                     </td>
@@ -329,10 +354,13 @@ export function PlacementResultsPage() {
             </table>
           </div>
           {totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-sm">
+            <div className="flex flex-wrap gap-3 items-center justify-between px-4 py-3 border-t border-slate-100 text-sm">
               <span className="text-slate-500">
-                Page {overviewQuery.data?.pageNumber}/{totalPages} ·{" "}
-                {overviewQuery.data?.totalCount} students
+                {t("assessments:pageSummary", {
+                  page: overviewQuery.data?.pageNumber ?? 1,
+                  pages: totalPages,
+                  count: overviewQuery.data?.totalCount ?? 0,
+                })}
               </span>
               <div className="flex gap-2">
                 <Button
@@ -341,7 +369,7 @@ export function PlacementResultsPage() {
                   disabled={page <= 1}
                   onClick={() => setPage((p) => p - 1)}
                 >
-                  Previous
+                  {t("assessments:previous")}
                 </Button>
                 <Button
                   size="sm"
@@ -349,7 +377,7 @@ export function PlacementResultsPage() {
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
-                  Next
+                  {t("assessments:next")}
                 </Button>
               </div>
             </div>
@@ -361,11 +389,15 @@ export function PlacementResultsPage() {
       <SlidePanel
         isOpen={selected !== null}
         onClose={() => setSelected(null)}
-        title={selected ? `${selected.fullName} — Placement Details` : ""}
+        title={
+          selected
+            ? t("assessments:placementNamed", { name: selected.fullName })
+            : ""
+        }
         width="max-w-md md:max-w-2xl"
       >
         {selected && (
-          <div className="p-5 space-y-5">
+          <div className="space-y-5">
             {selected.status === "NotStarted" ||
             selected.status === "InProgress" ? (
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-5 text-center space-y-2">
@@ -374,8 +406,8 @@ export function PlacementResultsPage() {
                 </p>
                 <p className="text-sm text-slate-500">
                   {selected.status === "NotStarted"
-                    ? "Student has not started the latest placement assessment."
-                    : "Student has started but not completed the placement assessment yet."}
+                    ? t("assessments:notStartedHelp")
+                    : t("assessments:inProgressHelp")}
                 </p>
                 {selected.assessmentTitle && (
                   <p className="text-xs text-slate-400">
@@ -388,24 +420,33 @@ export function PlacementResultsPage() {
             ) : detailQuery.data ? (
               <>
                 <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                  <div className="flex flex-col items-start sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
                     <div className="min-w-0">
-                      <h3 className="font-bold text-slate-900 text-base truncate">
+                      <h3 className="font-bold text-slate-900 text-base break-words">
                         {selected.fullName}
                       </h3>
-                      <p className="text-xs text-slate-500 truncate">
+                      <p className="text-xs text-slate-500 break-all">
                         {selected.email}
                       </p>
                     </div>
-                    <div className="text-right shrink-0">
+                    <div className="text-left sm:text-right min-w-0">
                       <p className="text-2xl font-black text-slate-900 tabular-nums">
-                        {detailQuery.data.totalScore}
+                        {formatNumber(detailQuery.data.totalScore, {
+                          maximumFractionDigits: 20,
+                        })}
                         <span className="text-sm font-semibold text-slate-400">
-                          /{detailQuery.data.maxScore}
+                          /
+                          {formatNumber(detailQuery.data.maxScore, {
+                            maximumFractionDigits: 20,
+                          })}
                         </span>
                       </p>
                       <p className="text-xs font-semibold text-sky-700">
-                        {detailQuery.data.percent}% total score
+                        {t("assessments:totalScore", {
+                          percent: formatPercentageValue(
+                            detailQuery.data.percent,
+                          ),
+                        })}
                       </p>
                     </div>
                   </div>
@@ -431,14 +472,16 @@ export function PlacementResultsPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
                         {top && (
                           <div className="rounded-xl bg-emerald-50/80 p-2.5 text-emerald-800 border border-emerald-100">
-                            💪 <strong>Strongest:</strong> {skillName(top[0])} (
-                            {top[1].percent}%)
+                            💪 <strong>{t("assessments:strongest")}</strong>{" "}
+                            {skillName(top[0])} (
+                            {formatPercentageValue(top[1].percent)})
                           </div>
                         )}
                         {weak && (
                           <div className="rounded-xl bg-amber-50/80 p-2.5 text-amber-800 border border-amber-100">
-                            🎯 <strong>Focus area:</strong> {skillName(weak[0])}{" "}
-                            ({weak[1].percent}%)
+                            🎯 <strong>{t("assessments:focusArea")}</strong>{" "}
+                            {skillName(weak[0])} (
+                            {formatPercentageValue(weak[1].percent)})
                           </div>
                         )}
                       </div>
@@ -447,17 +490,17 @@ export function PlacementResultsPage() {
                 </div>
                 <div className="space-y-3 rounded-2xl bg-white border border-slate-200 p-4 shadow-2xs">
                   <h4 className="font-bold text-slate-900 text-sm inline-flex items-center gap-1.5">
-                    <BarChart3 className="w-4 h-4 text-sky-600" /> Skill
-                    Breakdown
+                    <BarChart3 className="w-4 h-4 text-sky-600" />
+                    {t("assessments:skillBreakdown")}
                   </h4>
                   {Object.entries(detailQuery.data.skillScores).map(
                     ([skillId, s]) => (
                       <div key={skillId} className="space-y-1 min-w-0">
-                        <div className="flex justify-between items-center gap-2 text-xs">
-                          <span className="font-semibold text-slate-700 break-words min-w-0">
+                        <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
+                          <span className="font-semibold text-slate-700 break-words min-w-0 shrink-0">
                             {skillName(skillId)}
                           </span>
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex flex-wrap justify-end items-center gap-1.5">
                             <span
                               className={cn(
                                 "text-[10px] font-bold px-1.5 py-0.5 rounded border",
@@ -469,13 +512,20 @@ export function PlacementResultsPage() {
                               )}
                             >
                               {s.percent >= 70
-                                ? "Solid"
+                                ? t("assessments:solid")
                                 : s.percent >= 50
-                                  ? "Developing"
-                                  : "Needs support"}
+                                  ? t("assessments:developing")
+                                  : t("assessments:needsSupport")}
                             </span>
                             <span className="tabular-nums text-slate-500 font-medium">
-                              {s.earned}/{s.max} ({s.percent}%)
+                              {formatNumber(s.earned, {
+                                maximumFractionDigits: 20,
+                              })}
+                              /
+                              {formatNumber(s.max, {
+                                maximumFractionDigits: 20,
+                              })}{" "}
+                              ({formatPercentageValue(s.percent)})
                             </span>
                           </div>
                         </div>
@@ -498,25 +548,30 @@ export function PlacementResultsPage() {
                 </div>
               </>
             ) : (
-              <p className="text-sm text-slate-500">Failed to load details.</p>
+              <p className="text-sm text-slate-500">
+                {t("assessments:resultsDetailFailed")}
+              </p>
             )}
 
             {historyQuery.data && historyQuery.data.length > 1 && (
               <div className="space-y-2 rounded-2xl bg-white border border-slate-200 p-4 shadow-2xs">
                 <h4 className="font-bold text-slate-900 text-sm inline-flex items-center gap-1.5">
-                  <History className="w-4 h-4 text-sky-600" /> Assessment
-                  History ({historyQuery.data.length})
+                  <History className="w-4 h-4 text-sky-600" />{" "}
+                  {t("assessments:historyTitle", {
+                    count: historyQuery.data.length,
+                  })}
                 </h4>
                 {historyQuery.data.map((h) => (
                   <div
                     key={h.attemptId}
-                    className="flex items-center justify-between gap-2 text-xs rounded-xl border border-slate-200 px-3 py-2 min-w-0"
+                    className="flex flex-col items-start sm:flex-row sm:items-center justify-between gap-2 text-xs rounded-xl border border-slate-200 px-3 py-2 min-w-0"
                   >
                     <span className="font-medium text-slate-700 break-words min-w-0">
                       {h.assessmentTitle}
                     </span>
                     <span className="tabular-nums text-slate-500 shrink-0">
-                      {h.percent}% · {formatDate(h.testedAt)}
+                      {formatPercentageValue(h.percent)} ·{" "}
+                      {formatDate(h.testedAt)}
                     </span>
                   </div>
                 ))}

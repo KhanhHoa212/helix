@@ -11,6 +11,7 @@ import {
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
 import ScrollToHash from "@/components/common/ScrollToHash";
+import { useTranslation } from "@/shared/i18n";
 
 const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
 const SetupPasswordPage = lazy(
@@ -206,7 +207,9 @@ const queryClient = new QueryClient({
 const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
   const isContained =
     view === "coordinator-classes" || view === "mentor-teaching-workspace";
-  const isFullBleed = view === "mentor-teaching-workspace";
+  // coordinator-classes is a full-viewport 2-column workspace — no max-width centering
+  const isFullBleed =
+    view === "mentor-teaching-workspace" || view === "coordinator-classes";
 
   return (
     <AppShell containedContent={isContained}>
@@ -214,7 +217,7 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
         className={
           isFullBleed
             ? "relative isolate h-full min-h-0 w-full max-w-none [&>*]:w-full [&>*]:max-w-none [&>*]:h-full"
-            : `relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px] ${view === "coordinator-classes" ? "h-full min-h-0" : ""}`
+            : "relative isolate mx-auto w-full max-w-[1480px] [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1480px]"
         }
         data-view={view}
       >
@@ -238,6 +241,7 @@ const Guarded = ({
 );
 
 function AppRoutes() {
+  const { t } = useTranslation();
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/welcome" replace />} />
@@ -878,8 +882,8 @@ function AppRoutes() {
         path="*"
         element={
           <UnavailableState
-            title="Page not found"
-            description="The page you requested does not exist."
+            title={t("states.pageNotFound")}
+            description={t("states.pageNotFoundDescription")}
           />
         }
       />
@@ -894,11 +898,12 @@ export default function App({
   initialSession?: AuthSession | null;
   restore?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
         <ScrollToHash />
-        <Suspense fallback={<LoadingState label="Loading page…" />}>
+        <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
           <AppRoutes />
         </Suspense>
       </AuthProvider>

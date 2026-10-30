@@ -1,3 +1,7 @@
+import type { ApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { formatNumber } from "@/shared/i18n/formatting";
+import { useTranslation } from "@/shared/i18n";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
@@ -19,6 +23,7 @@ export default function TimetableConfigurationDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [expectedVersion] = useState(configuration.version);
   const [slots, setSlots] = useState(() =>
@@ -28,7 +33,7 @@ export default function TimetableConfigurationDialog({
     })),
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
   const pending = useRef(false);
   const valid =
     slots.length > 0 &&
@@ -40,7 +45,7 @@ export default function TimetableConfigurationDialog({
     if (pending.current || !valid) return;
     pending.current = true;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const result = await timetableApi.save({
         expectedVersion,
@@ -55,7 +60,7 @@ export default function TimetableConfigurationDialog({
       onSaved();
       onClose();
     } catch (failure) {
-      setError(normalizeApiError(failure).message);
+      setError(normalizeApiError(failure));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -65,30 +70,27 @@ export default function TimetableConfigurationDialog({
     <Modal
       open
       onClose={busy ? undefined : onClose}
-      title="School-wide time slots"
-      description="Set the daily slots available to every class."
+      title={t("timetable:settingsTitle")}
+      description={t("timetable:settingsDescription")}
       footer={
         <>
           <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
+            {t("common:actions.cancel")}
           </Button>
           <Button disabled={!valid || busy} isLoading={busy} onClick={save}>
-            Save slots
+            {t("timetable:saveSlots")}
           </Button>
         </>
       }
     >
       <p className="mb-5 mt-0 text-sm text-ink-muted">
-        {configuration.isDefault
-          ? "The current school schedule is loaded as your starting configuration. "
-          : ""}
-        Changes apply school-wide. Slots are numbered by start time when saved.
-        Existing sessions keep their assigned times.
+        {configuration.isDefault ? t("timetable:defaultHelp") + " " : ""}
+        {t("timetable:settingsHelp")}
       </p>
       {error ? (
         <div className="mb-4">
-          <InlineNotice tone="danger" title="Slots could not be saved">
-            {error}
+          <InlineNotice tone="danger" title={t("timetable:settingsFailed")}>
+            {getErrorMessage(error)}
           </InlineNotice>
           <Button
             className="mt-2"
@@ -102,12 +104,12 @@ export default function TimetableConfigurationDialog({
               onClose();
             }}
           >
-            Close and reload configuration
+            {t("timetable:reloadSettings")}
           </Button>
         </div>
       ) : null}
       <fieldset disabled={busy} className="m-0 grid min-w-0 gap-3 border-0 p-0">
-        <legend className="sr-only">Daily school slots</legend>
+        <legend className="sr-only">{t("timetable:dailySlots")}</legend>
         {slots.map((slot, index) => (
           <div
             key={index}
@@ -115,31 +117,36 @@ export default function TimetableConfigurationDialog({
           >
             <div className="col-span-2 flex min-w-0 items-center justify-between gap-3">
               <p className="m-0 text-sm font-semibold">
-                Slot {index + 1}
+                {t("timetable:schoolSlot", { number: formatNumber(index + 1) })}
                 {slot.startTime &&
                 slot.endTime &&
                 slot.endTime > slot.startTime ? (
                   <span className="ml-2 font-normal text-ink-muted">
-                    {Number(slot.endTime.slice(0, 2)) * 60 +
-                      Number(slot.endTime.slice(3)) -
-                      (Number(slot.startTime.slice(0, 2)) * 60 +
-                        Number(slot.startTime.slice(3)))}{" "}
-                    min
+                    {t("timetable:minutes", {
+                      count: formatNumber(
+                        Number(slot.endTime.slice(0, 2)) * 60 +
+                          Number(slot.endTime.slice(3)) -
+                          (Number(slot.startTime.slice(0, 2)) * 60 +
+                            Number(slot.startTime.slice(3))),
+                      ),
+                    })}
                   </span>
                 ) : null}
               </p>
               <Button
                 variant="ghost"
-                aria-label={`Remove slot ${index + 1}`}
+                aria-label={t("timetable:removeSlot", {
+                  number: formatNumber(index + 1),
+                })}
                 icon={Trash2}
                 onClick={() =>
                   setSlots((current) => current.filter((_, i) => i !== index))
                 }
               >
-                <span className="sr-only">Remove</span>
+                <span className="sr-only">{t("timetable:remove")}</span>
               </Button>
             </div>
-            <Field label="Start" required>
+            <Field label={t("timetable:start")} required>
               <input
                 type="time"
                 className="min-w-0 max-w-full px-2 text-base"
@@ -155,7 +162,7 @@ export default function TimetableConfigurationDialog({
                 }
               />
             </Field>
-            <Field label="End" required>
+            <Field label={t("timetable:end")} required>
               <input
                 type="time"
                 className="min-w-0 max-w-full px-2 text-base"
@@ -175,7 +182,7 @@ export default function TimetableConfigurationDialog({
         ))}
         {!valid && slots.length ? (
           <p role="status" className="m-0 text-sm text-danger">
-            Each slot needs a unique start time and an end time after its start.
+            {t("timetable:invalidSlots")}
           </p>
         ) : null}
         <Button
@@ -187,7 +194,7 @@ export default function TimetableConfigurationDialog({
             setSlots((current) => [...current, { startTime: "", endTime: "" }])
           }
         >
-          Add slot
+          {t("timetable:addSlot")}
         </Button>
       </fieldset>
     </Modal>

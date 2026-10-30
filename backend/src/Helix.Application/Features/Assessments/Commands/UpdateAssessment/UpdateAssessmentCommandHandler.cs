@@ -34,12 +34,12 @@ public class UpdateAssessmentCommandHandler : IRequestHandler<UpdateAssessmentCo
 
         if (assessment.Status != AssessmentStatus.Draft)
         {
-            throw new ConflictException("Only draft assessments can be updated.");
+            throw new ConflictException("Only draft assessments can be updated.", "ASSESSMENT_DRAFT_ONLY");
         }
 
         if (assessment.UpdatedAt != request.ExpectedUpdatedAt)
         {
-            throw new ConflictException("The assessment was modified by another user. Please reload and retry.");
+            throw new ConflictException("The assessment was modified by another user. Please reload and retry.", "ASSESSMENT_CHANGED");
         }
 
         switch (assessment.Purpose)

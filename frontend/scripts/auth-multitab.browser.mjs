@@ -225,8 +225,7 @@ try {
   tabA = await context.newPage();
   const tabAOptions = { name: "tabA" };
   await attachRoutes(tabA, tabAOptions);
-  await tabA.goto(`${origin}/welcome`);
-  await tabA.getByRole("button", { name: "Sign in", exact: true }).click();
+  await tabA.goto(`${origin}/login`);
   await signIn(tabA, "mentor@example.test");
   await tabA.waitForURL("**/mentor");
   await workspace(tabA, "Mentor").waitFor();
@@ -236,8 +235,7 @@ try {
   tabB = await context.newPage();
   const tabBOptions = { name: "tabB", forceUnauthenticated: true };
   await attachRoutes(tabB, tabBOptions);
-  await tabB.goto(`${origin}/welcome`);
-  await tabB.getByRole("button", { name: "Sign in", exact: true }).click();
+  await tabB.goto(`${origin}/login`);
   await tabB.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   tabBOptions.forceUnauthenticated = false;
   assert.equal(
@@ -287,8 +285,8 @@ try {
   // Signing out in one tab ends the shared session in every tab.
   await tabA.locator('button[aria-controls="role-menu"]').click();
   await tabA.getByRole("button", { name: "Sign out", exact: true }).click();
-  await tabA.waitForURL("**/welcome");
-  await tabB.waitForURL("**/welcome");
+  await tabA.waitForURL("**/login");
+  await tabB.waitForURL("**/login");
   await tabB
     .getByText("You were signed out in another tab.", { exact: true })
     .waitFor();

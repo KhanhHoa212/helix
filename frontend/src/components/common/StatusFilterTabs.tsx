@@ -1,4 +1,6 @@
 import type { KeyboardEvent } from "react";
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 
 export interface StatusFilterItem {
   label: string;
@@ -18,9 +20,10 @@ export default function StatusFilterTabs({
   items,
   value,
   onChange,
-  label = "Filter by status",
+  label,
   disabled = false,
 }: StatusFilterTabsProps) {
+  const { t } = useTranslation();
   const moveFocus = (
     event: KeyboardEvent<HTMLButtonElement>,
     index: number,
@@ -47,7 +50,7 @@ export default function StatusFilterTabs({
     <div
       className="flex min-h-12 items-end gap-1 overflow-x-auto border-b border-line px-1"
       role="group"
-      aria-label={label}
+      aria-label={label ?? t("academic:fields.filterStatus")}
     >
       {items.map((item, index) => {
         const selected = item.value === value;
@@ -74,7 +77,7 @@ export default function StatusFilterTabs({
                     : "bg-surface-muted text-ink-muted"
                 }`}
               >
-                {item.count}
+                {formatNumber(item.count)}
               </span>
             ) : null}
           </button>

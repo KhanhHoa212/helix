@@ -44,9 +44,9 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
         StudentImportAccess.RequireReviewer(actor);
         var batch = await _context.ImportBatches.Include(item => item.Rows)
             .SingleOrDefaultAsync(item => item.Id == request.BatchId, cancellationToken)
-            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId);
+            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId, "IMPORT_BATCH_NOT_FOUND");
         if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
-            throw new ConflictException("The batch has already been reviewed or changed. Refresh and try again.");
+            throw new ConflictException("The batch has already been reviewed or changed. Refresh and try again.", "IMPORT_CHANGED");
 
         var emails = batch.Rows.Select(row => row.Email.ToLower()).ToList();
         var existingUsersQuery = _context.Users
@@ -127,7 +127,7 @@ public class ApproveImportBatchCommandHandler : IRequestHandler<ApproveImportBat
         }
         catch (DbUpdateConcurrencyException exception)
         {
-            throw new ConflictException("The batch was reviewed by another request. Refresh and try again.", exception);
+            throw new ConflictException("The batch was reviewed by another request. Refresh and try again.", exception, "IMPORT_CHANGED");
         }
 
         if (outboxJobs.Count > 0)

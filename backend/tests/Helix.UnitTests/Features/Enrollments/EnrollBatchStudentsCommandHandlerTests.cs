@@ -71,7 +71,9 @@ public class EnrollBatchStudentsCommandHandlerTests
     }
 
     private EnrollBatchStudentsCommandHandler CreateHandler() =>
-        new(_context.Object, _currentUser.Object, _clock.Object, _auditScope);
+        new(_context.Object, _currentUser.Object, _clock.Object, _auditScope,
+            new Helix.Application.Common.Notifications.AppNotificationPublisher(
+                _context.Object, _clock.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<Helix.Application.Common.Notifications.AppNotificationPublisher>.Instance));
 
     [Fact]
     public async Task Handle_ValidBatchAndClass_EnrollsStudentsAndCreatesNotifications()

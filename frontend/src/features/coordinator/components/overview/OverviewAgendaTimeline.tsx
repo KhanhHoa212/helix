@@ -1,3 +1,5 @@
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { Link, useLocation } from "react-router-dom";
 import {
   AlertCircle,
@@ -14,21 +16,22 @@ import { formatDate, formatTimeOnly } from "@/shared/utils/date";
 import type { Session } from "@/features/sessions/types";
 
 const actionStyle =
-  "inline-flex h-8 w-[156px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-brand-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
+  "inline-flex min-h-8 min-w-[156px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-brand-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600";
 
 function AgendaRow({ session, today }: { session: Session; today: string }) {
+  const { t } = useTranslation();
   const location = useLocation();
   const backTo = `${location.pathname}${location.search}${location.hash}`;
   const title = session.title?.trim();
   return (
-    <li className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-4 py-4">
-      <div className="text-xs tabular-nums">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-4 sm:grid-cols-[7.5rem_minmax(0,1fr)_auto] sm:gap-4">
+      <div className="col-span-2 text-xs tabular-nums sm:col-span-1">
         <time
           dateTime={session.sessionDate}
           className="font-semibold text-brand-950"
         >
           {session.sessionDate === today
-            ? "Today"
+            ? t("overview:today")
             : formatDate(session.sessionDate, "ddd, D MMM")}
         </time>
         <p className="mt-1 text-slate-600">
@@ -71,10 +74,10 @@ function AgendaRow({ session, today }: { session: Session; today: string }) {
             actionStyle,
             "border-sky-200 bg-sky-50/60 text-sky-800",
           )}
-          aria-label={`Join meeting for ${session.className}`}
+          aria-label={t("overview:joinNamed", { name: session.className })}
         >
           <Video size={13} aria-hidden="true" />
-          Join meeting
+          {t("overview:join")}
           <ExternalLink size={11} aria-hidden="true" />
         </a>
       ) : (
@@ -82,9 +85,12 @@ function AgendaRow({ session, today }: { session: Session; today: string }) {
           to={coordinatorRoutes.classSessions(session.classId)}
           state={{ backTo }}
           className={actionStyle}
-          aria-label={`View sessions for ${session.className}`}
+          aria-label={t("overview:viewSessionsNamed", {
+            name: session.className,
+          })}
         >
-          View sessions <ArrowRight size={13} aria-hidden="true" />
+          {t("overview:viewSessions")}
+          <ArrowRight size={13} aria-hidden="true" />
         </Link>
       )}
     </li>
@@ -116,28 +122,29 @@ export function OverviewAgendaTimeline({
   mode: "today" | "next";
   onMode: (mode: "today" | "next") => void;
 }) {
+  const { t } = useTranslation();
   return (
     <section
-      aria-label="Delivery agenda"
+      aria-label={t("overview:agendaAria")}
       className="rounded-[22px] border border-slate-200/90 bg-white p-5 shadow-[0_4px_20px_rgb(6,43,74,0.03)] sm:p-6"
     >
-      <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-700/10">
               <CalendarDays size={16} aria-hidden="true" />
             </span>
             <h2 className="text-base font-bold tracking-tight text-brand-950 sm:text-lg">
-              Delivery Agenda
+              {t("overview:agenda")}
             </h2>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Upcoming sessions · Vietnam time
+            {t("overview:agendaDescription")}
           </p>
         </div>
         <div
           role="group"
-          aria-label="Agenda timeframe"
+          aria-label={t("overview:timeframe")}
           className="inline-flex shrink-0 rounded-xl bg-slate-100/90 p-1"
         >
           {(["today", "next"] as const).map((value) => (
@@ -153,7 +160,9 @@ export function OverviewAgendaTimeline({
                   : "text-slate-600 hover:text-slate-900",
               )}
             >
-              {value === "today" ? "Remaining today" : "Next 7 days"}
+              {value === "today"
+                ? t("overview:remainingToday")
+                : t("overview:nextDays")}
             </button>
           ))}
         </div>
@@ -167,16 +176,16 @@ export function OverviewAgendaTimeline({
           >
             <AlertCircle size={18} className="shrink-0" aria-hidden="true" />
             <div className="flex-1">
-              <p className="font-semibold">Unable to update the agenda</p>
+              <p className="font-semibold">{t("overview:agendaFailed")}</p>
               <p className="mt-0.5">
                 {sessions.length
-                  ? "Showing the last retrieved sessions. Try again for the latest schedule."
-                  : "Sessions could not be loaded. Please try again."}
+                  ? t("overview:agendaStale")
+                  : t("overview:agendaLoadFailed")}
               </p>
             </div>
             {onRetry && (
               <button type="button" onClick={onRetry} className={actionStyle}>
-                Try again
+                {t("overview:retry")}
               </button>
             )}
           </div>
@@ -184,7 +193,7 @@ export function OverviewAgendaTimeline({
         {loading ? (
           <div
             role="status"
-            aria-label="Loading sessions"
+            aria-label={t("overview:loadingSessions")}
             className="divide-y divide-slate-100"
           >
             {[0, 1, 2].map((key) => (
@@ -207,7 +216,7 @@ export function OverviewAgendaTimeline({
           </div>
         ) : sessions.length ? (
           <ul
-            aria-label="Upcoming sessions"
+            aria-label={t("overview:upcomingSessions")}
             className="divide-y divide-slate-100"
           >
             {sessions.map((session) => (
@@ -225,13 +234,13 @@ export function OverviewAgendaTimeline({
               <div className="flex-1">
                 <h3 className="text-sm font-semibold text-brand-950">
                   {mode === "today"
-                    ? "No remaining sessions today"
-                    : "No upcoming sessions in the next 7 days"}
+                    ? t("overview:noRemaining")
+                    : t("overview:noNext")}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
                   {mode === "today"
-                    ? "Check the next 7 days to plan upcoming delivery."
-                    : "Open the timetable to review another week."}
+                    ? t("overview:noRemainingHelp")
+                    : t("overview:noNextHelp")}
                 </p>
               </div>
               {mode === "today" && (
@@ -240,22 +249,23 @@ export function OverviewAgendaTimeline({
                   onClick={() => onMode("next")}
                   className={actionStyle}
                 >
-                  View next 7 days <ArrowRight size={13} aria-hidden="true" />
+                  {t("overview:viewNext")}
+                  <ArrowRight size={13} aria-hidden="true" />
                 </button>
               )}
             </div>
             {mode === "today" && (nextLoading || nextSession) && (
               <div className="pt-3">
                 <p className="text-xs font-medium text-slate-500">
-                  Next scheduled session · Within 7 days
+                  {t("overview:nextPreview")}
                 </p>
                 {nextLoading ? (
                   <p role="status" className="py-3 text-xs text-slate-500">
-                    Checking upcoming sessions…
+                    {t("overview:checkingSessions")}
                   </p>
                 ) : (
                   nextSession && (
-                    <ul aria-label="Next scheduled session">
+                    <ul aria-label={t("overview:nextScheduled")}>
                       <AgendaRow session={nextSession} today={today} />
                     </ul>
                   )
@@ -266,25 +276,37 @@ export function OverviewAgendaTimeline({
         ) : null}
       </div>
 
-      <footer className="mt-3 flex items-center justify-between gap-4 border-t border-slate-100 pt-3 text-xs">
+      <footer className="mt-3 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-3 text-xs">
         <span className="text-slate-500" role="status">
           {loading
-            ? "Loading sessions…"
+            ? t("overview:loadingSessionsDots")
             : error
-              ? "Schedule could not be updated"
+              ? t("overview:scheduleFailed")
               : refreshing
-                ? "Updating schedule…"
+                ? t("overview:updatingSchedule")
                 : sessions.length === 0
                   ? mode === "today"
-                    ? "0 remaining today"
-                    : "0 sessions in this window"
-                  : `Showing ${sessions.length}${totalCount !== undefined ? ` of ${totalCount}` : ""} sessions in this window`}
+                    ? t("overview:zeroToday")
+                    : t("overview:zeroWindow")
+                  : t(
+                      totalCount === undefined
+                        ? "overview:sessionWindow"
+                        : "overview:sessionWindowTotal",
+                      {
+                        shown: formatNumber(sessions.length),
+                        total:
+                          totalCount === undefined
+                            ? ""
+                            : formatNumber(totalCount),
+                      },
+                    )}
         </span>
         <Link
           to={`${coordinatorRoutes.sessions}?week=${today}`}
           className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-brand-700 hover:underline focus-visible:outline-brand-600"
         >
-          Open timetable <ArrowRight size={13} aria-hidden="true" />
+          {t("overview:openTimetable")}
+          <ArrowRight size={13} aria-hidden="true" />
         </Link>
       </footer>
     </section>

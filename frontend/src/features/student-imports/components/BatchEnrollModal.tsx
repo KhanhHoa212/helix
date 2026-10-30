@@ -1,3 +1,8 @@
+import type { ApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { formatStatusLabel } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -32,6 +37,7 @@ export function BatchEnrollModal({
   initialClassId,
   onSuccess,
 }: BatchEnrollModalProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedClassId, setSelectedClassId] = useState<number | null>(
     initialClassId ?? null,
@@ -39,7 +45,7 @@ export function BatchEnrollModal({
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
 
   const classesQuery = useQuery({
     queryKey: ["coordinator", "enrollments", "available-classes", page, search],
@@ -139,7 +145,7 @@ export function BatchEnrollModal({
       handleClose();
     } catch (err) {
       const apiErr = normalizeApiError(err);
-      setError(apiErr.message);
+      setError(apiErr);
       void preview.refetch();
     } finally {
       setSubmitting(false);
@@ -149,13 +155,13 @@ export function BatchEnrollModal({
   return (
     <Modal
       open={open}
-      title="Enroll Batch Students into Class"
-      description="Choose a class to review eligible students, existing enrollments and available capacity."
+      title={t("imports:enrollTitle")}
+      description={t("imports:enrollIntro")}
       onClose={submitting ? undefined : handleClose}
       footer={
         <>
           <Button variant="ghost" disabled={submitting} onClick={handleClose}>
-            Cancel
+            {t("imports:cancel")}
           </Button>
           <Button
             variant="primary"
@@ -174,19 +180,19 @@ export function BatchEnrollModal({
             {submitting ? (
               <span className="flex items-center gap-1.5">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Enrolling students…</span>
+                <span>{t("imports:enrolling")}</span>
               </span>
             ) : preview.isFetching ? (
-              "Reviewing candidates…"
+              t("imports:reviewingCandidates")
             ) : (
-              `Confirm Enrollment (${studentCount} student${studentCount === 1 ? "" : "s"})`
+              t("imports:confirmEnroll", { count: studentCount })
             )}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Search destination classes">
+        <Field label={t("imports:searchClasses")}>
           <input
             value={search}
             disabled={submitting}
@@ -194,7 +200,7 @@ export function BatchEnrollModal({
               setSearch(event.target.value);
               setPage(1);
             }}
-            placeholder="Search class, course or program…"
+            placeholder={t("imports:searchClassesHint")}
           />
         </Field>
         {classesQuery.data && (
@@ -217,24 +223,26 @@ export function BatchEnrollModal({
         {activeClassId && preview.data && !preview.isError && (
           <InlineNotice
             tone={preview.data.canEnroll ? "info" : "warning"}
-            title="Enrollment preview"
+            title={t("imports:previewTitle")}
           >
-            {preview.data.candidateCount} eligible accounts ·{" "}
-            {preview.data.alreadyEnrolledCount} already enrolled ·{" "}
-            {preview.data.toEnrollCount} to add.
+            {t("imports:previewCounts", {
+              eligible: formatNumber(preview.data.candidateCount),
+              existing: formatNumber(preview.data.alreadyEnrolledCount),
+              adding: formatNumber(preview.data.toEnrollCount),
+            })}
             {preview.data.blockedReason && <p>{preview.data.blockedReason}</p>}
           </InlineNotice>
         )}
         {error && (
-          <InlineNotice tone="danger" title="Enrollment failed">
-            {error}
+          <InlineNotice tone="danger" title={t("imports:enrollFailed")}>
+            {getErrorMessage(error)}
           </InlineNotice>
         )}
 
         {classesQuery.isLoading ? (
           <div className="flex items-center justify-center py-8 text-xs text-ink-muted">
             <Loader2 className="mr-2 h-4 w-4 animate-spin text-brand-600" />
-            <span>Loading active classes…</span>
+            <span>{t("imports:loadingClasses")}</span>
           </div>
         ) : classesQuery.isError ? (
           <ErrorState
@@ -242,13 +250,12 @@ export function BatchEnrollModal({
             onRetry={() => void classesQuery.refetch()}
           />
         ) : availableClasses.length === 0 && !activeClassId ? (
-          <InlineNotice tone="warning" title="No eligible classes on this page">
-            Try another page or search. Completed and archived classes cannot
-            receive new enrollments.
+          <InlineNotice tone="warning" title={t("imports:noEligibleClasses")}>
+            {t("imports:noEligibleHelp")}
           </InlineNotice>
         ) : (
           <>
-            <Field label="Choose Destination Class" required>
+            <Field label={t("imports:chooseDestination")} required>
               <select
                 value={activeClassId ?? ""}
                 onChange={(e) =>
@@ -259,12 +266,15 @@ export function BatchEnrollModal({
                 disabled={submitting}
                 className="w-full rounded-xl border border-line bg-white p-3 text-xs font-semibold text-ink focus:border-brand-600 focus:outline-none"
               >
-                <option value="">Select a destination class</option>
+                <option value="">{t("imports:selectDestination")}</option>
                 {activeClassId &&
                   !availableClasses.some((c) => c.id === activeClassId) && (
                     <option value={activeClassId}>
-                      {preview.data?.className ?? `Class #${activeClassId}`} ·
-                      selected
+                      {t("imports:selectedClass", {
+                        name:
+                          preview.data?.className ??
+                          t("imports:classId", { id: activeClassId }),
+                      })}
                     </option>
                   )}
                 {availableClasses.map((c) => {
@@ -274,8 +284,12 @@ export function BatchEnrollModal({
                   );
                   return (
                     <option key={c.id} value={c.id}>
-                      {c.name} — {c.courseName} ({rem} seats left of{" "}
-                      {c.capacity})
+                      {t("imports:destinationOption", {
+                        name: c.name,
+                        course: c.courseName,
+                        remaining: formatNumber(rem),
+                        capacity: formatNumber(c.capacity),
+                      })}
                     </option>
                   );
                 })}
@@ -288,7 +302,7 @@ export function BatchEnrollModal({
               !preview.isError && (
                 <div className="space-y-3.5 rounded-2xl border border-line bg-surface-2 p-4 text-xs">
                   {/* Class Details Card Header */}
-                  <div className="flex items-center justify-between border-b border-line pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                     <div className="flex items-center gap-2">
                       <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
                         <BookOpen className="h-4 w-4" />
@@ -305,31 +319,36 @@ export function BatchEnrollModal({
                     </div>
 
                     <span className="rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-800">
-                      {selectedClass.status}
+                      {formatStatusLabel(selectedClass.status)}
                     </span>
                   </div>
 
                   {/* Mentor Info */}
-                  <div className="flex items-center justify-between text-ink-muted">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-ink-muted">
                     <span className="flex items-center gap-1.5">
                       <GraduationCap className="h-3.5 w-3.5 text-ink-subtle" />
-                      <span>Assigned Mentor:</span>
+                      <span>{t("imports:assignedMentor")}</span>
                     </span>
                     <span className="font-semibold text-ink">
-                      {selectedClass.mentorName || "Unassigned"}
+                      {selectedClass.mentorName || t("imports:unassigned")}
                     </span>
                   </div>
 
                   {/* Occupancy and Capacity Progress Bar */}
                   <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 text-ink-muted">
                         <Users className="h-3.5 w-3.5 text-ink-subtle" />
-                        <span>Class Occupancy:</span>
+                        <span>{t("imports:occupancy")}</span>
                       </span>
                       <span className="font-bold text-ink">
-                        {selectedClass.activeEnrollmentsCount} /{" "}
-                        {selectedClass.capacity} students ({currentPercentage}%)
+                        {t("imports:occupancyCount", {
+                          active: formatNumber(
+                            selectedClass.activeEnrollmentsCount,
+                          ),
+                          capacity: formatNumber(selectedClass.capacity),
+                          percent: formatNumber(currentPercentage),
+                        })}
                       </span>
                     </div>
 
@@ -352,9 +371,9 @@ export function BatchEnrollModal({
                   </div>
 
                   {/* Seat availability analysis */}
-                  <div className="flex items-center justify-between pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <span className="text-ink-muted">
-                      Remaining Open Seats:
+                      {t("imports:openSeats")}
                     </span>
                     <span
                       className={cn(
@@ -362,7 +381,7 @@ export function BatchEnrollModal({
                         isOverCapacity ? "text-rose-700" : "text-emerald-700",
                       )}
                     >
-                      {remainingSlots} seats available
+                      {t("imports:seatsAvailable", { count: remainingSlots })}
                     </span>
                   </div>
 
@@ -372,13 +391,13 @@ export function BatchEnrollModal({
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                       <div>
                         <strong className="block font-semibold">
-                          Capacity Exceeded!
+                          {t("imports:overCapacityTitle")}
                         </strong>
                         <span>
-                          This class only has {remainingSlots} open seat(s), but
-                          you are trying to enroll {studentCount} student(s).
-                          Please choose another class or expand this
-                          class&apos;s capacity.
+                          {t("imports:overCapacityHelp", {
+                            seats: formatNumber(remainingSlots),
+                            students: formatNumber(studentCount),
+                          })}
                         </span>
                       </div>
                     </div>
@@ -387,13 +406,15 @@ export function BatchEnrollModal({
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                       <div>
                         <strong className="block font-semibold">
-                          Capacity Verified
+                          {t("imports:capacityVerified")}
                         </strong>
                         <span>
-                          Sufficient capacity available. After enrolling{" "}
-                          {studentCount} student(s),{" "}
-                          {Math.max(0, remainingSlots - studentCount)} seat(s)
-                          will remain.
+                          {t("imports:capacityHelp", {
+                            students: formatNumber(studentCount),
+                            remaining: formatNumber(
+                              Math.max(0, remainingSlots - studentCount),
+                            ),
+                          })}
                         </span>
                       </div>
                     </div>

@@ -1,6 +1,10 @@
-import { useState } from "react";
+import { academicStatus } from "@/features/coordinator/utils/academicMessage";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import type { ApiError } from "@/shared/api/apiError";
+import { useTranslation } from "@/shared/i18n";
+import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { GraduationCap } from "lucide-react";
+import { ChevronDown, GraduationCap } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
@@ -65,6 +69,7 @@ function ProgramEditorDialogContent({
   onClose,
   onSaved,
 }: ProgramEditorDialogProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<ProgramFormState>(() =>
     program
@@ -79,7 +84,8 @@ function ProgramEditorDialogContent({
       : blankProgram,
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const dateErrorId = useId();
 
   const datesRequired =
     !program ||
@@ -87,29 +93,32 @@ function ProgramEditorDialogContent({
       program.startDate || program.endDate || form.startDate || form.endDate,
     ) ||
     (form.status === "Active" && program.status !== "Active");
-  const dateError =
-    (datesRequired && (!form.startDate || !form.endDate)) ||
-    Boolean(form.startDate) !== Boolean(form.endDate)
-      ? "Both start and end dates are required."
-      : form.startDate && form.endDate && form.endDate < form.startDate
-        ? "End date must be on or after start date."
+
+  const hasEitherDate = Boolean(form.startDate || form.endDate);
+  const hasBothDates = Boolean(form.startDate && form.endDate);
+
+  const dateRangeError =
+    form.startDate && form.endDate && form.endDate < form.startDate
+      ? t("academic:period.order")
+      : datesRequired && hasEitherDate && !hasBothDates
+        ? t("academic:period.both")
         : null;
 
   const nameError =
-    form.name.trim().length > 200
-      ? "Program name must not exceed 200 characters."
-      : undefined;
+    form.name.trim().length > 200 ? t("academic:programs.nameMax") : undefined;
   const descriptionError =
     form.description.trim().length > 2000
-      ? "Description must not exceed 2000 characters."
+      ? t("academic:fields.descriptionMax")
       : undefined;
   const referenceError =
     form.hopeSchoolLink.length > 255
-      ? "School reference must not exceed 255 characters."
+      ? t("academic:programs.referenceMax")
       : undefined;
+
   const isFormValid =
     form.name.trim().length > 0 &&
-    !dateError &&
+    (!datesRequired || hasBothDates) &&
+    !dateRangeError &&
     !nameError &&
     !descriptionError &&
     !referenceError;
@@ -134,7 +143,7 @@ function ProgramEditorDialogContent({
       onSaved?.(saved);
       onClose();
     } catch (submitError) {
-      setError(normalizeApiError(submitError).message);
+      setError(normalizeApiError(submitError));
     } finally {
       setBusy(false);
     }
@@ -150,14 +159,16 @@ function ProgramEditorDialogContent({
             <GraduationCap size={20} />
           </span>
           <span className="block text-[17px] font-extrabold tracking-tight text-brand-950">
-            {program ? "Edit program" : "Create program"}
+            {program
+              ? t("academic:programs.edit")
+              : t("academic:programs.create")}
           </span>
         </span>
       }
       description={
         program
-          ? "Update program details and delivery period"
-          : "Set up basic details and delivery period for the program"
+          ? t("academic:programs.editIntro")
+          : t("academic:programs.createIntro")
       }
       footer={
         <div className="flex w-full items-center justify-end gap-2.5 pt-1">
@@ -167,14 +178,18 @@ function ProgramEditorDialogContent({
             onClick={onClose}
             className="h-[38px] rounded-lg border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
           >
-            Cancel
+            {t("academic:actions.cancel")}
           </Button>
           <Button
             disabled={busy || !isFormValid}
             onClick={submit}
             className="h-[38px] rounded-lg border border-transparent bg-brand-900 px-5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
           >
-            {busy ? "Saving…" : program ? "Save changes" : "Create program"}
+            {busy
+              ? t("academic:actions.saving")
+              : program
+                ? t("academic:actions.saveChanges")
+                : t("academic:programs.create")}
           </Button>
         </div>
       }
@@ -184,23 +199,18 @@ function ProgramEditorDialogContent({
           role="alert"
           className="mb-3.5 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-700"
         >
-          {error}
+          {getErrorMessage(error)}
         </p>
       )}
 
       <fieldset
         disabled={busy}
-        className="m-0 min-w-0 [min-inline-size:0] grid grid-cols-2 gap-3.5 border-0 p-0 max-md:grid-cols-1"
+        className="m-0 min-w-0 [min-inline-size:0] flex flex-col gap-4 border-0 p-0"
       >
         {/* Row 1: Program name (Full width) */}
-        <Field
-          label="Program name"
-          required
-          error={nameError}
-          className="col-span-2 max-md:col-span-1"
-        >
+        <Field label={t("academic:programs.name")} required error={nameError}>
           <input
-            placeholder="e.g. Hope English Development Program 2026"
+            placeholder={t("academic:programs.nameExample")}
             value={form.name}
             maxLength={200}
             required
@@ -210,121 +220,144 @@ function ProgramEditorDialogContent({
                 name: event.target.value,
               }))
             }
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
           />
         </Field>
 
         {/* Row 2: Dates (50% - 50%) */}
-        <Field label="Start date" required={datesRequired}>
-          <input
-            type="date"
-            value={form.startDate}
-            required={datesRequired}
-            disabled={program?.status === "Completed"}
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                startDate: event.target.value,
-              }))
-            }
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
-          />
-        </Field>
-
-        <Field
-          label="End date"
-          required={datesRequired}
-          error={dateError || undefined}
-        >
-          <input
-            type="date"
-            min={form.startDate || undefined}
-            aria-invalid={Boolean(dateError)}
-            value={form.endDate}
-            required={datesRequired}
-            disabled={program?.status === "Completed"}
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                endDate: event.target.value,
-              }))
-            }
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
-          />
-        </Field>
-
-        {/* Row 3: Status & School reference (50% - 50%) */}
-        <Field label="Status">
-          {program ? (
-            <div className="relative">
-              <span
-                className={cn(
-                  "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full",
-                  form.status === "Active"
-                    ? "bg-emerald-500"
-                    : form.status === "Completed"
-                      ? "bg-purple-500"
-                      : "bg-slate-400",
-                )}
-              />
-              <select
-                value={form.status}
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
+            <Field label={t("academic:fields.start")} required={datesRequired}>
+              <input
+                type="date"
+                aria-describedby={dateRangeError ? dateErrorId : undefined}
+                aria-invalid={Boolean(dateRangeError)}
+                value={form.startDate}
+                required={datesRequired}
                 disabled={program?.status === "Completed"}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,
-                    status: event.target.value as ProgramStatus,
+                    startDate: event.target.value,
                   }))
                 }
-                className="w-full rounded-lg border border-slate-300 bg-white !pl-9 pr-8 py-2.5 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer"
-              >
-                {(["Draft", "Active", "Completed"] as ProgramStatus[]).map(
-                  (status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ),
-                )}
-              </select>
-            </div>
-          ) : (
-            <div className="flex h-[42px] w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-slate-400" />
-                <span className="font-semibold text-slate-700">Draft</span>
-              </div>
-              <span className="text-xs font-medium text-slate-400">
-                Initial
-              </span>
-            </div>
+                className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm disabled:bg-slate-100 disabled:text-slate-400 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+              />
+            </Field>
+
+            <Field label={t("academic:fields.end")} required={datesRequired}>
+              <input
+                type="date"
+                aria-describedby={dateRangeError ? dateErrorId : undefined}
+                min={form.startDate || undefined}
+                aria-invalid={Boolean(dateRangeError)}
+                value={form.endDate}
+                required={datesRequired}
+                disabled={program?.status === "Completed"}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    endDate: event.target.value,
+                  }))
+                }
+                className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm disabled:bg-slate-100 disabled:text-slate-400 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+              />
+            </Field>
+          </div>
+
+          {dateRangeError && (
+            <p
+              id={dateErrorId}
+              role="alert"
+              className="text-[12px] leading-[1.45] text-red-600 font-medium"
+            >
+              {dateRangeError}
+            </p>
           )}
-        </Field>
+        </div>
 
-        <Field label="School reference" error={referenceError}>
-          <input
-            placeholder="e.g. Ref-2026-EN or document URL"
-            value={form.hopeSchoolLink}
-            maxLength={255}
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                hopeSchoolLink: event.target.value,
-              }))
-            }
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
-          />
-        </Field>
+        {/* Row 3: Status & School reference (50% - 50%) */}
+        <div className="grid grid-cols-2 gap-3.5 max-md:grid-cols-1">
+          <Field label={t("academic:fields.status")}>
+            {program ? (
+              <div className="relative">
+                <span
+                  className={cn(
+                    "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full",
+                    form.status === "Active"
+                      ? "bg-emerald-500"
+                      : form.status === "Completed"
+                        ? "bg-purple-500"
+                        : "bg-slate-400",
+                  )}
+                />
+                <select
+                  value={form.status}
+                  disabled={program?.status === "Completed"}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      status: event.target.value as ProgramStatus,
+                    }))
+                  }
+                  className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  {(["Draft", "Active", "Completed"] as ProgramStatus[]).map(
+                    (status) => (
+                      <option key={status} value={status}>
+                        {academicStatus(status)}
+                      </option>
+                    ),
+                  )}
+                </select>
+                <ChevronDown
+                  size={16}
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+              </div>
+            ) : (
+              <div className="flex h-[42px] min-h-[42px] w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-slate-400" />
+                  <span className="font-semibold text-slate-700">
+                    {t("academic:status.Draft")}
+                  </span>
+                </div>
+                <span className="text-xs font-medium text-slate-400">
+                  {t("academic:actions.initial")}
+                </span>
+              </div>
+            )}
+          </Field>
 
-        {/* Row 4: Description (Full width, 3 rows balanced) */}
+          <Field
+            label={t("academic:programs.reference")}
+            error={referenceError}
+          >
+            <input
+              placeholder={t("academic:programs.referenceExample")}
+              value={form.hopeSchoolLink}
+              maxLength={255}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  hopeSchoolLink: event.target.value,
+                }))
+              }
+              className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            />
+          </Field>
+        </div>
+
+        {/* Row 4: Description (Full width) */}
         <Field
-          label="Description"
+          label={t("academic:fields.description")}
           error={descriptionError}
-          className="col-span-2 max-md:col-span-1"
         >
           <textarea
             rows={3}
             maxLength={2000}
-            placeholder="Brief summary of program goals, target audience, or requirements..."
+            placeholder={t("academic:programs.descriptionPlaceholder")}
             value={form.description}
             className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
             onChange={(event) =>

@@ -15,18 +15,18 @@ public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, Gra
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
-    private readonly INotificationRealtimeService? _realtimeService;
+    private readonly IAppNotificationPublisher _publisher;
 
     public ReturnGradeCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        INotificationRealtimeService? realtimeService = null)
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
-        _realtimeService = realtimeService;
+        _publisher = publisher;
     }
 
     public async Task<GradeDto> Handle(ReturnGradeCommand request, CancellationToken cancellationToken)
@@ -61,15 +61,12 @@ public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, Gra
         var grade = submission.Grades.SingleOrDefault(item => item.IsCurrent)
             ?? throw new ConflictException("The submission has no current grade to return.");
         submission.Status = SubmissionStatus.Returned;
-        _context.Notifications.Add(new Notification
-        {
-            UserId = submission.StudentId,
-            Type = NotificationType.GradeReturned,
-            Title = "Đã có kết quả bài tập",
-            Content = submission.Assignment.Title,
-            LinkUrl = $"/student/assignments/{submission.AssignmentId}",
-            CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc))
-        });
+        _publisher.Enqueue(
+            submission.StudentId,
+            NotificationType.GradeReturned,
+            "Đã có kết quả bài tập",
+            submission.Assignment.Title,
+            $"/student/assignments/{submission.AssignmentId}");
 
         try
         {
@@ -80,18 +77,7 @@ public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, Gra
             throw new ConflictException("The submission was changed by another request. Refresh and try again.", exception);
         }
 
-        if (_realtimeService != null)
-        {
-            await _realtimeService.PushNotificationAsync(submission.StudentId, new Helix.Application.Features.Notifications.DTOs.NotificationDto
-            {
-                Type = NotificationType.GradeReturned,
-                Title = "Đã có kết quả bài tập",
-                Content = submission.Assignment.Title,
-                LinkUrl = $"/student/assignments/{submission.AssignmentId}",
-                CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc)),
-                IsRead = false
-            }, cancellationToken);
-        }
+        await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
 
         return new GradeDto(
             grade.Id, grade.SubmissionId, grade.Score, grade.Feedback,

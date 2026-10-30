@@ -12,6 +12,7 @@ import React, {
   type SVGProps,
 } from "react";
 import { createPortal } from "react-dom";
+import { i18n, useTranslation } from "@/shared/i18n";
 import {
   X,
   Search,
@@ -195,7 +196,30 @@ export function statusTone(status: unknown = ""): Tone {
 
 export function formatStatusLabel(status: unknown = ""): string {
   const value = String(status).trim();
-  if (!value) return "Unknown";
+  const keys = {
+    Active: "status.active",
+    Inactive: "status.inactive",
+    Pending: "status.pending",
+    Draft: "status.draft",
+    Archived: "status.archived",
+    Completed: "status.completed",
+    Done: "status.done",
+    Cancelled: "status.cancelled",
+    Upcoming: "status.upcoming",
+    InProgress: "status.inProgress",
+    Published: "status.published",
+    Closed: "status.closed",
+    Submitted: "status.submitted",
+    Returned: "status.returned",
+    Transferred: "status.transferred",
+    Present: "status.present",
+    Absent: "status.absent",
+    Late: "status.late",
+    Excused: "status.excused",
+  } as const;
+  const key = keys[value as keyof typeof keys];
+  if (key) return i18n.t(key);
+  if (!value) return i18n.t("status.unknown");
   return value
     .replace(/[_-]+/g, " ")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -217,6 +241,7 @@ export function StatusBadge({
   status: unknown;
   variant?: "pill" | "dot";
 }) {
+  useTranslation();
   const tone = statusTone(status);
   const label = formatStatusLabel(status);
 
@@ -418,6 +443,7 @@ export function Progress({
   label?: string;
   compact?: boolean;
 }) {
+  const { t } = useTranslation();
   const safeValue = Math.min(100, Math.max(0, value));
   return (
     <div className="min-w-[120px]">
@@ -433,7 +459,7 @@ export function Progress({
           compact && "h-[5px]",
         )}
         role="progressbar"
-        aria-label={label || "Progress"}
+        aria-label={label || t("states.progress")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={safeValue}
@@ -449,12 +475,13 @@ export function Progress({
 export function SearchField({
   value,
   onChange,
-  placeholder = "Search…",
+  placeholder,
 }: {
   value: string;
   onChange?: (value: string) => void;
   placeholder?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <label className="relative flex min-w-[min(320px,100%)] flex-[1_1_520px] items-center">
       <Search
@@ -466,8 +493,8 @@ export function SearchField({
         className={`${fieldControlClassName} pl-10`}
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
-        placeholder={placeholder}
-        aria-label={placeholder}
+        placeholder={placeholder ?? t("actions.searchPlaceholder")}
+        aria-label={placeholder ?? t("actions.searchPlaceholder")}
       />
     </label>
   );
@@ -718,6 +745,7 @@ export function Modal({
   dialogClassName,
   initialFocusRef,
 }: ModalProps) {
+  const { t } = useTranslation();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   const descriptionId = useId();
@@ -896,7 +924,7 @@ export function Modal({
               className="inline-grid h-[38px] w-[38px] place-items-center rounded-sm border border-transparent bg-transparent p-0 text-ink-muted hover:bg-brand-50 hover:text-brand-800"
               onClick={onClose}
               disabled={!onClose}
-              aria-label="Close dialog"
+              aria-label={t("actions.closeDialog")}
             >
               <X size={20} aria-hidden="true" />
             </button>
@@ -1026,6 +1054,7 @@ function labelFieldControls(
 
 export function Field({
   label,
+  labelSuffix,
   required = false,
   error = "",
   hint = "",
@@ -1033,6 +1062,7 @@ export function Field({
   children,
 }: {
   label: ReactNode;
+  labelSuffix?: ReactNode;
   required?: boolean;
   error?: string;
   hint?: string;
@@ -1041,20 +1071,32 @@ export function Field({
 }) {
   const labelId = useId();
   const messageId = useId();
+  const suffixId = useId();
   const hasMessage = Boolean(error || hint);
+  const describedBy =
+    [labelSuffix ? suffixId : undefined, hasMessage ? messageId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return (
-    <div className={cn("grid min-w-0 gap-[7px]", className)}>
-      <span id={labelId} className="text-[13px] font-[720] text-ink">
-        {label}
-        {required ? (
-          <b className="text-[var(--red-700)]" aria-hidden="true">
-            {" "}
-            *
-          </b>
+    <div className={cn("grid min-w-0 content-start gap-[7px]", className)}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span id={labelId} className="text-[13px] font-[720] text-ink">
+          {label}
+          {required ? (
+            <b className="text-[var(--red-700)]" aria-hidden="true">
+              {" "}
+              *
+            </b>
+          ) : null}
+        </span>
+        {labelSuffix ? (
+          <span id={suffixId} className="text-[11px] text-ink-subtle">
+            {labelSuffix}
+          </span>
         ) : null}
-      </span>
+      </div>
       {React.Children.map(children, (child) =>
-        labelFieldControls(child, labelId, hasMessage ? messageId : undefined),
+        labelFieldControls(child, labelId, describedBy),
       )}
       {error ? (
         <span
@@ -1077,8 +1119,8 @@ export function Field({
 }
 
 export function UploadZone({
-  title = "Drop a file here",
-  description = "Or choose a file from your device",
+  title,
+  description,
   accept = ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.mp4,.png,.jpg,.jpeg",
   maxSizeMb = 10,
   compact = false,
@@ -1095,7 +1137,11 @@ export function UploadZone({
   className?: string;
   onChange?: (file: File | null) => void;
 }) {
-  const [error, setError] = useState("");
+  const { t } = useTranslation();
+  const [error, setError] = useState<{
+    kind: "empty" | "types" | "size";
+    value?: string | number;
+  } | null>(null);
   const [selected, setSelected] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -1108,24 +1154,24 @@ export function UploadZone({
       ? `.${file.name.split(".").pop()?.toLowerCase()}`
       : "";
     if (!file.size) {
-      setError("Choose a file that is not empty.");
+      setError({ kind: "empty" });
       setSelected(null);
       onChange?.(null);
       return;
     }
     if (extensions.length && !extensions.includes(extension)) {
-      setError(`Choose one of these file types: ${extensions.join(", ")}.`);
+      setError({ kind: "types", value: extensions.join(", ") });
       setSelected(null);
       onChange?.(null);
       return;
     }
     if (file.size > maxSizeMb * 1024 * 1024) {
-      setError(`File must be ${maxSizeMb} MB or smaller.`);
+      setError({ kind: "size", value: maxSizeMb });
       setSelected(null);
       onChange?.(null);
       return;
     }
-    setError("");
+    setError(null);
     setSelected(file);
     onChange?.(file);
   };
@@ -1182,10 +1228,14 @@ export function UploadZone({
       >
         <UploadCloud size={compact ? 20 : 24} />
       </div>
-      <strong className="text-sm font-bold text-ink">{title}</strong>
-      <span className="text-xs text-ink-muted">{description}</span>
+      <strong className="text-sm font-bold text-ink">
+        {title ?? t("common:upload.title")}
+      </strong>
+      <span className="text-xs text-ink-muted">
+        {description ?? t("common:upload.description")}
+      </span>
       <small className="text-[11px] text-ink-subtle">
-        Supported formats: {accept} · Max {maxSizeMb} MB
+        {t("common:upload.supported", { formats: accept, size: maxSizeMb })}
       </small>
       <input
         className="pointer-events-none absolute opacity-0"
@@ -1199,12 +1249,16 @@ export function UploadZone({
           className="mt-1 inline-flex max-w-full items-center gap-1.5 break-all rounded-lg bg-brand-100/70 px-2.5 py-1 text-xs font-semibold text-brand-900"
           role="status"
         >
-          Selected: {selected.name}
+          {t("common:upload.selected", { name: selected.name })}
         </div>
       ) : null}
       {error ? (
         <small className="text-xs font-medium text-red-700" role="alert">
-          {error}
+          {error.kind === "empty"
+            ? t("common:upload.empty")
+            : error.kind === "types"
+              ? t("common:upload.types", { types: error.value })
+              : t("common:upload.size", { size: error.value })}
         </small>
       ) : null}
     </label>
@@ -1330,8 +1384,8 @@ export function ConfirmDialog({
   isOpen,
   title,
   description,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
+  confirmLabel,
+  cancelLabel,
   isPending = false,
   onConfirm,
   onClose,
@@ -1346,6 +1400,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Modal
       open={isOpen}
@@ -1355,15 +1410,15 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="outline" disabled={isPending} onClick={onClose}>
-            {cancelLabel}
+            {cancelLabel ?? t("common:actions.cancel")}
           </Button>
           <Button variant="danger" isLoading={isPending} onClick={onConfirm}>
-            {confirmLabel}
+            {confirmLabel ?? t("common:actions.confirm")}
           </Button>
         </>
       }
     >
-      <span className="sr-only">Confirmation required</span>
+      <span className="sr-only">{t("common:confirmation.required")}</span>
     </Modal>
   );
 }

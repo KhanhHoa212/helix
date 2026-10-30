@@ -5,18 +5,19 @@ import BrandLogo from "@/components/common/BrandLogo";
 import WelcomeIntro from "@/components/common/WelcomeIntro";
 import { Modal } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
+import LanguageSelector from "@/components/common/LanguageSelector";
+import { useTranslation } from "@/shared/i18n";
 
 export default function LoginShell({
   children,
   busy,
   initialFocusRef,
-  title = "Sign in to HELIX",
 }: {
   children: ReactNode;
   busy: boolean;
-  initialFocusRef?: RefObject<HTMLInputElement | null>;
-  title?: string;
+  initialFocusRef: RefObject<HTMLInputElement | null>;
 }) {
+  const { t } = useTranslation("auth");
   const navigate = useNavigate();
   const [closing, setClosing] = useState(false);
 
@@ -44,7 +45,7 @@ export default function LoginShell({
       </div>
       <Modal
         open
-        title={title}
+        title={t("signInTitle")}
         hideHeader
         onClose={busy ? undefined : close}
         closeOnBackdrop={false}
@@ -55,9 +56,10 @@ export default function LoginShell({
       >
         <div className="mb-5 flex items-center justify-between gap-4">
           <BrandLogo />
+          <LanguageSelector className="ml-auto" />
           <button
             type="button"
-            aria-label="Back to welcome"
+            aria-label={t("backWelcome")}
             className="grid size-10 shrink-0 place-items-center rounded-xl border-0 bg-transparent text-ink-muted transition-colors hover:bg-brand-50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait disabled:opacity-50"
             onClick={close}
             disabled={busy || closing}

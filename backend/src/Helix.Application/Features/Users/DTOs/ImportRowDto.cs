@@ -12,4 +12,4 @@ public record ImportRowDto(
     bool IsValid,
     List<ImportRowErrorDto> Errors);
 
-public record ImportRowErrorDto(string Field, string Message);
+public record ImportRowErrorDto(string Field, string Message, string? Code = null, IReadOnlyDictionary<string, object>? Parameters = null);

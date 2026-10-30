@@ -171,9 +171,13 @@ function overview(filter) {
 }
 async function open(routePath = "/coordinator") {
   const page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width: 1440, height: 1100 },
     reducedMotion: "reduce",
   });
+  await page.addInitScript(() =>
+    localStorage.setItem("helix.ui.language.v1", "en"),
+  );
   await page.clock.setFixedTime(new Date(stamp));
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/hubs/**", (route) =>

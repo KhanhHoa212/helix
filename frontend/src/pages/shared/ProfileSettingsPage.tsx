@@ -1,17 +1,17 @@
-import React from "react";
+import { useTranslation } from "@/shared/i18n";
 import { PageHeader } from "@/components/ui";
 import { UnavailableState } from "@/components/common/AsyncStates";
 export default function ProfileSettingsPage() {
+  const { t } = useTranslation();
   return (
     <>
       <PageHeader
-        eyebrow="ACCOUNT"
-        title="Profile settings"
-        description="Account changes require a supported server endpoint."
+        eyebrow={t("notifications:account")}
+        title={t("notifications:profileTitle")}
       />
       <UnavailableState
-        title="Profile changes are unavailable"
-        description="The server does not currently provide profile or password mutation endpoints."
+        title={t("notifications:profileUnavailable")}
+        description={t("notifications:profileHelp")}
       />
     </>
   );

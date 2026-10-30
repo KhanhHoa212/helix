@@ -35,7 +35,7 @@ public class BatchEnrollmentPreviewTests
         target.Capacity++;
 
         var handler = new EnrollBatchStudentsCommandHandler(db.Object, current,
-            Mock.Of<IDateTimeService>(c => c.UtcNow == new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc)), Mock.Of<IAuditScope>());
+            Mock.Of<IDateTimeService>(c => c.UtcNow == new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc)), Mock.Of<IAuditScope>(), Mock.Of<IAppNotificationPublisher>());
         var error = await Assert.ThrowsAsync<ConflictException>(() =>
             handler.Handle(new(1, 5, ExpectedPreviewVersion: preview.Version), default));
 

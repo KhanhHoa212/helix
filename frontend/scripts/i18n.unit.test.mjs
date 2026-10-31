@@ -174,6 +174,31 @@ test("an existing coded error is translated at display time; legacy server text 
   assert.equal(messages.getErrorMessage(legacy), legacy.message);
   await runtime.changeLanguage("en");
 });
+
+test("auth login errors are translated at display time in both EN and VI without leaking status", async () => {
+  const error = {
+    code: "AUTH_INVALID_CREDENTIALS",
+    message: "Invalid email or password.",
+  };
+  await runtime.changeLanguage("en");
+  assert.equal(
+    messages.getErrorMessage(error),
+    "Incorrect email or password. Please try again.",
+  );
+  await runtime.changeLanguage("vi");
+  assert.equal(
+    messages.getErrorMessage(error),
+    "Email hoặc mật khẩu không chính xác. Vui lòng thử lại.",
+  );
+  const legacy = {
+    message: "Invalid email or password.",
+  };
+  assert.equal(
+    messages.getErrorMessage(legacy),
+    "Email hoặc mật khẩu không chính xác. Vui lòng thử lại.",
+  );
+  await runtime.changeLanguage("en");
+});
 test("Vietnamese falls back to English when a translation is missing", async () => {
   runtime.i18n.addResource("en", "common", "auditFallback", "English fallback");
   await runtime.changeLanguage("vi");

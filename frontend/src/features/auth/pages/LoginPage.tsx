@@ -3,7 +3,7 @@ import { useLanguage } from "@/shared/i18n";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { AlertCircle, ArrowUpSquare, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import LoginShell from "@/features/auth/components/LoginShell";
 import { Button, Field, InlineNotice } from "@/components/ui";
@@ -54,16 +54,24 @@ export default function LoginPage() {
   const emailId = useId();
   const passwordId = useId();
   const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const googleRef = useRef<HTMLDivElement>(null);
   const loginInFlight = useRef(false);
   const [googleWidth, setGoogleWidth] = useState(400);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
+  const [capsLockActive, setCapsLockActive] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const googleClientConfigured = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
   const busy = loading || isRestoring;
+  const isAuthError = Boolean(
+    error &&
+      (error.status === 401 ||
+        error.code === "AUTH_INVALID_CREDENTIALS" ||
+        error.message === "Invalid email or password."),
+  );
 
   useEffect(() => {
     const container = googleRef.current;
@@ -104,6 +112,8 @@ export default function LoginPage() {
       setError(
         normalizeApiError(nextError, "Sign-in failed. Please try again."),
       );
+      passwordRef.current?.focus();
+      passwordRef.current?.select();
     } finally {
       loginInFlight.current = false;
       setLoading(false);
@@ -139,16 +149,25 @@ export default function LoginPage() {
               ref={emailRef}
               id={emailId}
               name="email"
-              className="h-12 rounded-xl px-3.5 text-base md:text-sm focus:ring-2"
+              className={`h-12 rounded-xl px-3.5 text-base md:text-sm focus:ring-2 transition-colors ${
+                isAuthError
+                  ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+                  : ""
+              }`}
               type="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (error) setError(null);
+              }}
               autoComplete="email"
               placeholder={t("auth:enterEmail")}
               required
               readOnly={busy}
               aria-invalid={
-                Boolean(error?.fieldErrors?.Email?.length) || undefined
+                Boolean(error?.fieldErrors?.Email?.length) ||
+                isAuthError ||
+                undefined
               }
             />
           </Field>
@@ -164,18 +183,35 @@ export default function LoginPage() {
             >
               <div className="relative">
                 <input
+                  ref={passwordRef}
                   id={passwordId}
                   name="password"
-                  className="h-12 rounded-xl px-3.5 pr-12 text-base md:text-sm focus:ring-2"
+                  className={`h-12 rounded-xl px-3.5 pr-12 text-base md:text-sm focus:ring-2 transition-colors ${
+                    isAuthError
+                      ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+                      : ""
+                  }`}
                   type={show ? "text" : "password"}
                   value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    if (error) setError(null);
+                  }}
+                  onKeyDown={(e) =>
+                    setCapsLockActive(e.getModifierState("CapsLock"))
+                  }
+                  onKeyUp={(e) =>
+                    setCapsLockActive(e.getModifierState("CapsLock"))
+                  }
+                  onBlur={() => setCapsLockActive(false)}
                   autoComplete="current-password"
                   placeholder={t("auth:enterPassword")}
                   required
                   readOnly={busy}
                   aria-invalid={
-                    Boolean(error?.fieldErrors?.Password?.length) || undefined
+                    Boolean(error?.fieldErrors?.Password?.length) ||
+                    isAuthError ||
+                    undefined
                   }
                 />
                 <button
@@ -195,6 +231,20 @@ export default function LoginPage() {
                   )}
                 </button>
               </div>
+              {capsLockActive && (
+                <div
+                  className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-700"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <ArrowUpSquare
+                    size={14}
+                    className="shrink-0 text-amber-600"
+                    aria-hidden="true"
+                  />
+                  <span>{t("auth:capsLockWarning")}</span>
+                </div>
+              )}
             </Field>
             <Link
               to="/forgot-password"
@@ -205,10 +255,18 @@ export default function LoginPage() {
           </div>
         </div>
         {error ? (
-          <div className="mt-4">
-            <InlineNotice tone="danger" title={t("auth:unableSignIn")}>
+          <div
+            className="mt-3.5 flex items-center gap-2.5 rounded-xl border border-red-200/90 bg-red-50/80 px-3.5 py-2.5 text-[13px] text-red-700 shadow-xs animate-in fade-in slide-in-from-top-1 duration-200"
+            role="alert"
+          >
+            <AlertCircle
+              size={16}
+              className="shrink-0 text-red-500"
+              aria-hidden="true"
+            />
+            <span className="flex-1 leading-snug font-medium">
               {getErrorMessage(error)}
-            </InlineNotice>
+            </span>
           </div>
         ) : null}
         <Button

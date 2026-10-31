@@ -1,3 +1,7 @@
+import { useTranslation } from "@/shared/i18n";
+
+import { mentorText } from "@/features/mentor/i18n";
+
 import { useState } from "react";
 import { EmptyState } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -7,14 +11,15 @@ import { useApiResource, pageCount } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { useAuth } from "@/features/auth/AuthContext";
 
-const warningLabels = {
-  NotConfigured: "No limit set",
-  WithinLimit: "Within limit",
-  AtLimit: "At absence limit",
-  Exceeded: "Absence limit exceeded",
-};
-
 export function ClassAttendanceSummary({ classId }: { classId: number }) {
+  useTranslation("mentor");
+  const warningLabels = {
+    NotConfigured: mentorText("noLimitSet"),
+    WithinLimit: mentorText("withinLimit"),
+    AtLimit: mentorText("atAbsenceLimit"),
+    Exceeded: mentorText("absenceLimitExceeded"),
+  };
+
   const { user } = useAuth();
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -32,44 +37,49 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
   if (!resource.data) return null;
   const { policy, students } = resource.data;
   return (
-    <section className="space-y-4" aria-label="Student attendance overview">
+    <section
+      className="space-y-4"
+      aria-label={mentorText("studentAttendanceOverview")}
+    >
       <div className="rounded-lg border border-line bg-white p-4">
         <h3 className="text-sm font-semibold text-ink">
-          Attendance in this class
+          {mentorText("attendanceInThisClass")}{" "}
         </h3>
         <p className="mt-1 text-sm text-ink-muted break-words">
           {policy.courseName}:{" "}
           {policy.maxAbsences === null
-            ? "No absence limit configured"
-            : `Maximum ${policy.maxAbsences} absences allowed`}
-          . The Coordinator manages this limit for all classes in the course.
+            ? mentorText("noAbsenceLimitConfigured")
+            : mentorText("absenceWarningThreshold", {
+                count: policy.maxAbsences,
+              })}
+          {mentorText("coordinatorManagesAbsenceThreshold")}
         </p>
         <p className="mt-1 text-xs text-ink-muted">
-          Counts include started, non-cancelled sessions in this class only.
-          Unrecorded and historical Late/Excused statuses are listed separately.
-          Warnings do not change enrollment.
+          {mentorText(
+            "countsIncludeStartedNonCancelledSessionsInThisClassOnlyUnrecordedAnd",
+          )}{" "}
         </p>
       </div>
       {students.items.length === 0 ? (
         <EmptyState
-          title="No student attendance history"
-          description="Students will appear after enrollment."
+          title={mentorText("noStudentAttendanceHistory")}
+          description={mentorText("studentsWillAppearAfterEnrollment")}
         />
       ) : (
         <div className="rounded-lg border border-line bg-white overflow-x-auto">
           <table className="block w-full text-left text-sm sm:table sm:min-w-[660px]">
             <caption className="sr-only">
-              Attendance totals for each student in this class
+              {mentorText("attendanceTotalsForEachStudentInThisClass")}{" "}
             </caption>
             <thead className="hidden border-b border-line bg-surface-2 text-ink-muted sm:table-header-group">
               <tr>
                 {[
-                  "Student",
-                  "Present",
-                  "Absent",
-                  "Unrecorded",
-                  "Legacy",
-                  "Status",
+                  mentorText("student"),
+                  mentorText("present"),
+                  mentorText("absent"),
+                  mentorText("unrecorded"),
+                  mentorText("legacy"),
+                  mentorText("status"),
                 ].map((label) => (
                   <th
                     key={label}
@@ -98,7 +108,7 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
                       className="text-ink-muted sm:hidden"
                       aria-hidden="true"
                     >
-                      Present
+                      {mentorText("present")}{" "}
                     </span>
                     {student.presentCount}
                   </td>
@@ -107,7 +117,7 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
                       className="text-ink-muted sm:hidden"
                       aria-hidden="true"
                     >
-                      Absent
+                      {mentorText("absent")}{" "}
                     </span>
                     {student.absentCount}
                   </td>
@@ -116,7 +126,7 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
                       className="text-ink-muted sm:hidden"
                       aria-hidden="true"
                     >
-                      Unrecorded
+                      {mentorText("unrecorded")}{" "}
                     </span>
                     {student.unrecordedCount}
                   </td>
@@ -125,7 +135,7 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
                       className="text-ink-muted sm:hidden"
                       aria-hidden="true"
                     >
-                      Legacy
+                      {mentorText("legacy")}{" "}
                     </span>
                     {student.legacyCount}
                   </td>

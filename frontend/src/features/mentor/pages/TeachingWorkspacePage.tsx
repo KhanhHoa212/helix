@@ -1,3 +1,7 @@
+import { mentorStatus, mentorText } from "@/features/mentor/i18n";
+
+import { getLocale, getLanguage, useTranslation } from "@/shared/i18n";
+
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,6 +64,7 @@ function formatSlotTime(startTime?: string, endTime?: string): string {
 }
 
 export default function TeachingWorkspacePage() {
+  useTranslation("mentor");
   const queryClient = useQueryClient();
   const { classId: paramClassId, sessionId: paramSessionId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -357,7 +362,7 @@ export default function TeachingWorkspacePage() {
         <ErrorState
           error={normalizeApiError(
             classesError,
-            "Unable to load assigned classes.",
+            mentorText("unableToLoadAssignedClasses"),
           )}
           onRetry={() => void refetchClasses()}
         />
@@ -377,7 +382,7 @@ export default function TeachingWorkspacePage() {
     return (
       <div className="mx-auto w-full max-w-lg space-y-4 p-4 sm:p-8">
         <Button variant="outline" onClick={() => navigate("/mentor/classes")}>
-          Back to My Classes
+          {mentorText("backToMyClasses")}{" "}
         </Button>
         {directClassResource.isLoading ? (
           <SkeletonState />
@@ -385,7 +390,7 @@ export default function TeachingWorkspacePage() {
           <ErrorState
             error={normalizeApiError(
               directClassResource.error,
-              "Unable to load this class.",
+              mentorText("unableToLoadThisClass"),
             )}
             onRetry={() => void directClassResource.refetch()}
           />
@@ -403,8 +408,10 @@ export default function TeachingWorkspacePage() {
     return (
       <div className="p-8 max-w-lg mx-auto">
         <EmptyState
-          title="No classes assigned"
-          description="You are currently not assigned as a Mentor to any classes. Please contact your Coordinator for assistance."
+          title={mentorText("noClassesAssigned")}
+          description={mentorText(
+            "youAreCurrentlyNotAssignedAsAMentorToAnyClassesPlease",
+          )}
         />
       </div>
     );
@@ -438,11 +445,11 @@ export default function TeachingWorkspacePage() {
               <button
                 type="button"
                 onClick={() => navigate("/mentor/classes")}
-                aria-label="Back to My Classes"
+                aria-label={mentorText("backToMyClasses")}
                 className="inline-flex min-h-8 shrink-0 items-center gap-1 hover:text-brand-700"
               >
                 <ChevronLeft className="size-4" />
-                Classes
+                {mentorText("classes")}{" "}
               </button>
               <span aria-hidden="true">/</span>
               <span className="truncate">{currentClass?.courseName}</span>
@@ -452,12 +459,14 @@ export default function TeachingWorkspacePage() {
               ref={classSwitcherRef}
             >
               <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
-                {currentClass?.name || "Class workspace"}
+                {currentClass?.name || mentorText("classWorkspace")}
               </h1>
               <button
                 type="button"
                 onClick={() => setClassSwitcherOpen(!classSwitcherOpen)}
-                aria-label={`Change class: ${currentClass?.name || "Select class"}`}
+                aria-label={mentorText("changeClassNamed", {
+                  name: currentClass?.name || mentorText("selectAClass"),
+                })}
                 aria-expanded={classSwitcherOpen}
                 aria-controls="workspace-class-switcher"
                 className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-white"
@@ -472,14 +481,14 @@ export default function TeachingWorkspacePage() {
                 >
                   <div className="px-2 py-1 text-xs font-semibold text-ink-3 flex items-center justify-between">
                     <span>
-                      Assigned Classes (
+                      {mentorText("assignedClasses2")}{" "}
                       {switcher.data?.totalCount ??
                         classesPage?.totalCount ??
                         0}
                       )
                     </span>
                     <span className="text-xs text-brand-700 font-semibold">
-                      Switch
+                      {mentorText("switch")}{" "}
                     </span>
                   </div>
 
@@ -489,13 +498,13 @@ export default function TeachingWorkspacePage() {
                         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-ink-3" />
                         <input
                           type="text"
-                          placeholder="Filter classes..."
+                          placeholder={mentorText("filterClasses")}
                           value={classSearch}
                           onChange={(e) => {
                             setClassSearch(e.target.value);
                             setClassPage(1);
                           }}
-                          aria-label="Search assigned classes"
+                          aria-label={mentorText("searchAssignedClasses")}
                           className="w-full pl-7 pr-2 py-1 text-xs rounded-lg border border-line bg-surface-2 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-500"
                         />
                       </div>
@@ -514,7 +523,7 @@ export default function TeachingWorkspacePage() {
                       !switcher.error &&
                       filteredClasses.length === 0 && (
                         <p className="p-2 text-xs text-ink-muted">
-                          No matching classes.
+                          {mentorText("noMatchingClasses2")}{" "}
                         </p>
                       )}
                     {filteredClasses.map((c) => {
@@ -564,7 +573,7 @@ export default function TeachingWorkspacePage() {
                   </div>
                   {(switcher.data?.totalPages ?? 1) > 1 && (
                     <nav
-                      aria-label="Class pages"
+                      aria-label={mentorText("classPages")}
                       className="flex items-center justify-between gap-2 border-t border-line pt-2 text-xs"
                     >
                       <Button
@@ -573,7 +582,7 @@ export default function TeachingWorkspacePage() {
                         disabled={switcher.isFetching || classPage <= 1}
                         onClick={() => setClassPage((page) => page - 1)}
                       >
-                        Previous classes
+                        {mentorText("previousClasses")}{" "}
                       </Button>
                       <span>
                         {classPage} / {switcher.data?.totalPages}
@@ -587,7 +596,7 @@ export default function TeachingWorkspacePage() {
                         }
                         onClick={() => setClassPage((page) => page + 1)}
                       >
-                        Next classes
+                        {mentorText("nextClasses")}{" "}
                       </Button>
                     </nav>
                   )}
@@ -597,21 +606,21 @@ export default function TeachingWorkspacePage() {
                 <span className="hidden items-center gap-1.5 text-xs text-ink-muted sm:inline-flex">
                   <Users className="size-4" />
                   {currentClass.activeEnrollmentsCount} /{" "}
-                  {currentClass.capacity} students
+                  {currentClass.capacity} {mentorText("students")}{" "}
                 </span>
               )}
             </div>
           </div>
           <div className="flex min-w-0 max-w-full items-center gap-2">
             <nav
-              aria-label="Class workspace"
+              aria-label={mentorText("classWorkspace")}
               className="flex min-w-0 items-center gap-1 rounded-xl border border-line bg-white p-1"
             >
               {(
                 [
                   {
                     mode: "session",
-                    label: "Slots",
+                    label: mentorText("slots"),
                     icon: Calendar,
                     count:
                       (currentClass &&
@@ -624,13 +633,13 @@ export default function TeachingWorkspacePage() {
                   },
                   {
                     mode: "materials",
-                    label: "Materials",
+                    label: mentorText("materials"),
                     icon: Folder,
                     count: materialSummary?.totalCount ?? 0,
                   },
                   {
                     mode: "assignments",
-                    label: "Assignments",
+                    label: mentorText("assignments"),
                     icon: BookOpen,
                     count: assignmentSummary?.totalCount ?? 0,
                   },
@@ -664,8 +673,8 @@ export default function TeachingWorkspacePage() {
             <button
               type="button"
               onClick={handleRefreshAll}
-              aria-label="Refresh workspace data"
-              title="Refresh workspace data"
+              aria-label={mentorText("refreshWorkspaceData")}
+              title={mentorText("refreshWorkspaceData")}
               className="hidden size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-brand-100 sm:inline-flex"
             >
               <RotateCcw className="size-4" />
@@ -711,19 +720,21 @@ export default function TeachingWorkspacePage() {
                   size="sm"
                   aria-expanded={isSlotsOpen}
                   aria-controls="session-slots"
-                  aria-label="Show session slots"
+                  aria-label={mentorText("showSessionSlots")}
                   className="w-full justify-between bg-white lg:w-auto"
                   onClick={() => setIsSlotsOpen(true)}
                 >
                   <span className="inline-flex items-center gap-2 text-left">
                     <Calendar className="size-4 shrink-0" />
                     {activeSession
-                      ? `Slot ${activeSlotIndex || ""} · ${formatSlotDate(activeSession.sessionDate)}`
-                      : "Show session slots"}
+                      ? mentorText("slotWithDate", {
+                          number: activeSlotIndex || "",
+                          date: formatSlotDate(activeSession.sessionDate),
+                        })
+                      : mentorText("showSessionSlots")}
                   </span>
                   <span className="inline-flex items-center gap-2 font-normal">
-                    Change
-                    <ChevronDown className="size-4" />
+                    {mentorText("change")} <ChevronDown className="size-4" />
                   </span>
                 </Button>
               </div>
@@ -750,13 +761,13 @@ export default function TeachingWorkspacePage() {
 
                   <div className="space-y-1">
                     <h2 className="text-sm sm:text-base font-bold text-ink">
-                      No session slots scheduled yet for{" "}
-                      {currentClass?.name || "this class"}
+                      {mentorText("noSessionSlotsScheduledYetFor")}{" "}
+                      {currentClass?.name || mentorText("thisClass")}
                     </h2>
                     <p className="text-xs text-ink-2 leading-relaxed">
-                      The coordinator is currently organizing the session
-                      timetable. You can prepare teaching materials or create
-                      assignments in advance.
+                      {mentorText(
+                        "theCoordinatorIsCurrentlyOrganizingTheSessionTimetableYouCanPrepareTeaching",
+                      )}{" "}
                     </p>
                   </div>
 
@@ -772,14 +783,15 @@ export default function TeachingWorkspacePage() {
                           <Folder className="h-3.5 w-3.5" />
                         </div>
                         <span className="text-[11px] font-bold text-brand-700 group-hover:translate-x-0.5 transition-transform">
-                          Manage →
+                          {mentorText("manage")}{" "}
                         </span>
                       </div>
                       <div className="font-bold text-xs text-ink group-hover:text-brand-900">
-                        Class Materials ({materialSummary?.totalCount ?? 0})
+                        {mentorText("classMaterials2")}
+                        {materialSummary?.totalCount ?? 0})
                       </div>
                       <div className="text-[10px] text-ink-3 mt-0.5 leading-normal">
-                        Upload syllabi, slides, and files.
+                        {mentorText("uploadSyllabiSlidesAndFiles")}{" "}
                       </div>
                     </button>
 
@@ -793,21 +805,23 @@ export default function TeachingWorkspacePage() {
                           <BookOpen className="h-3.5 w-3.5" />
                         </div>
                         <span className="text-[11px] font-bold text-accent-700 group-hover:translate-x-0.5 transition-transform">
-                          Manage →
+                          {mentorText("manage")}{" "}
                         </span>
                       </div>
                       <div className="font-bold text-xs text-ink group-hover:text-accent-700">
-                        Assignments ({assignmentSummary?.totalCount ?? 0})
+                        {mentorText("assignments2")}
+                        {assignmentSummary?.totalCount ?? 0})
                       </div>
                       <div className="text-[10px] text-ink-3 mt-0.5 leading-normal">
-                        Create homework and quizzes.
+                        {mentorText("createHomeworkAndQuizzes")}{" "}
                       </div>
                     </button>
                   </div>
 
                   <div className="text-[10px] text-ink-3 pt-2 border-t border-line/60">
-                    💡 Session slots and attendance rosters will appear here
-                    once scheduled.
+                    {mentorText(
+                      "sessionSlotsAndAttendanceRostersWillAppearHereOnceScheduled",
+                    )}{" "}
                   </div>
                 </div>
               </div>
@@ -835,14 +849,16 @@ export default function TeachingWorkspacePage() {
                   {sessions.length === 0 && sessionStatusFilter ? (
                     <div className="p-6">
                       <EmptyState
-                        title="No sessions match this status"
-                        description="Choose another status to see the class schedule."
+                        title={mentorText("noSessionsMatchThisStatus")}
+                        description={mentorText(
+                          "chooseAnotherStatusToSeeTheClassSchedule",
+                        )}
                       />
                       <Button
                         variant="secondary"
                         onClick={() => handleSessionStatusChange("")}
                       >
-                        Clear status filter
+                        {mentorText("clearStatusFilter")}{" "}
                       </Button>
                     </div>
                   ) : activeSession &&
@@ -850,16 +866,19 @@ export default function TeachingWorkspacePage() {
                     <div className="p-6">
                       <ErrorState
                         error={{
-                          message:
-                            "This session does not belong to the selected class. Choose a session from the class schedule.",
+                          message: mentorText(
+                            "thisSessionDoesNotBelongToTheSelectedClassChooseASession",
+                          ),
                         }}
                       />
                     </div>
                   ) : activeSession?.status === "Cancelled" ? (
                     <div className="p-6">
                       <EmptyState
-                        title="This session was cancelled"
-                        description="Choose an available slot from the class schedule. Cancelled sessions are kept in the coordinator's history."
+                        title={mentorText("thisSessionWasCancelled")}
+                        description={mentorText(
+                          "chooseAnAvailableSlotFromTheClassScheduleCancelledSessionsAreKept",
+                        )}
                       />
                       <Button
                         variant="outline"
@@ -869,7 +888,7 @@ export default function TeachingWorkspacePage() {
                           )
                         }
                       >
-                        Back to class schedule
+                        {mentorText("backToClassSchedule")}{" "}
                       </Button>
                     </div>
                   ) : activeSession ? (
@@ -886,22 +905,31 @@ export default function TeachingWorkspacePage() {
                                 {Number(activeSession.sessionDate.slice(8, 10))}
                               </strong>
                               <span className="text-xs font-medium">
-                                {new Date(
-                                  `${activeSession.sessionDate}T00:00:00Z`,
-                                )
-                                  .toLocaleDateString("en-GB", {
-                                    month: "short",
-                                    timeZone: "UTC",
-                                  })
-                                  .toUpperCase()}
+                                {getLanguage() === "vi"
+                                  ? `T${Number(activeSession.sessionDate.slice(5, 7))}`
+                                  : new Date(
+                                      `${activeSession.sessionDate}T00:00:00Z`,
+                                    )
+                                      .toLocaleDateString(getLocale(), {
+                                        month: "short",
+                                        timeZone: "UTC",
+                                      })
+                                      .toUpperCase()}
                               </span>
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                                 <span className="text-xs font-medium text-ink-muted">
                                   {activeSlotIndex
-                                    ? `Slot ${String(activeSlotIndex).padStart(2, "0")}${slotCount ? ` / ${slotCount}` : ""}`
-                                    : "Selected session"}
+                                    ? mentorText("selectedSlotPosition", {
+                                        number: String(
+                                          activeSlotIndex,
+                                        ).padStart(2, "0"),
+                                        total: slotCount
+                                          ? ` / ${slotCount}`
+                                          : "",
+                                      })
+                                    : mentorText("selectedSession2")}
                                 </span>
                                 <Badge
                                   tone={
@@ -911,14 +939,14 @@ export default function TeachingWorkspacePage() {
                                   }
                                   className="text-xs font-medium"
                                 >
-                                  {activeSession.status}
+                                  {mentorStatus(activeSession.status)}
                                 </Badge>
                               </div>
                               <h2 className="break-words text-lg font-semibold text-ink">
                                 {activeSession.title ||
                                   new Date(
                                     `${activeSession.sessionDate}T00:00:00Z`,
-                                  ).toLocaleDateString("en-GB", {
+                                  ).toLocaleDateString(getLocale(), {
                                     weekday: "long",
                                     day: "numeric",
                                     month: "long",
@@ -949,7 +977,7 @@ export default function TeachingWorkspacePage() {
                                 className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-700 px-3 text-xs font-semibold text-white shadow-2xs hover:bg-brand-800 transition-colors"
                               >
                                 <Video className="h-3.5 w-3.5" />
-                                <span>Join Classroom</span>
+                                <span>{mentorText("joinClassroom")}</span>
                                 <ExternalLink className="h-3 w-3 ml-0.5 opacity-70" />
                               </a>
                             )}
@@ -960,7 +988,7 @@ export default function TeachingWorkspacePage() {
                                 rel="noopener noreferrer"
                                 className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-semibold text-ink hover:bg-slate-50 transition-colors"
                               >
-                                <span>Recording</span>
+                                <span>{mentorText("recording")}</span>
                                 <ExternalLink className="h-3 w-3 ml-0.5 opacity-70" />
                               </a>
                             )}
@@ -969,18 +997,27 @@ export default function TeachingWorkspacePage() {
 
                         {/* Session Sub-Tabs Bar */}
                         <nav
-                          aria-label="Session workspace"
+                          aria-label={mentorText("sessionWorkspace")}
                           className="mt-5 flex min-w-0 items-center gap-2 sm:gap-7"
                         >
                           {(
                             [
-                              { tab: "overview", label: "Overview" },
-                              { tab: "students", label: "Attendance" },
+                              {
+                                tab: "overview",
+                                label: mentorText("overview"),
+                              },
+                              {
+                                tab: "students",
+                                label: mentorText("attendance"),
+                              },
                               {
                                 tab: "exercises",
-                                label: "Quizzes & Exercises",
+                                label: mentorText("quizzesExercises2"),
                               },
-                              { tab: "materials", label: "Materials" },
+                              {
+                                tab: "materials",
+                                label: mentorText("materials"),
+                              },
                             ] as const
                           ).map(({ tab, label }) => (
                             <button
@@ -999,7 +1036,9 @@ export default function TeachingWorkspacePage() {
                             >
                               {tab === "exercises" ? (
                                 <>
-                                  <span className="sm:hidden">Exercises</span>
+                                  <span className="sm:hidden">
+                                    {mentorText("exercises")}
+                                  </span>
                                   <span className="hidden sm:inline">
                                     {label}
                                   </span>
@@ -1082,11 +1121,12 @@ export default function TeachingWorkspacePage() {
                           <Calendar className="h-5 w-5" />
                         </div>
                         <h3 className="text-xs sm:text-sm font-bold text-ink">
-                          Select a session slot
+                          {mentorText("selectASessionSlot")}{" "}
                         </h3>
                         <p className="text-[11px] text-ink-3 max-w-xs mx-auto">
-                          Choose a session slot from the list on the left to
-                          view attendance, quizzes, and learning materials.
+                          {mentorText(
+                            "chooseASessionSlotFromTheListOnTheLeftToView",
+                          )}{" "}
                         </p>
                       </div>
                     </div>

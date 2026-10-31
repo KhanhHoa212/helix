@@ -1,3 +1,11 @@
+import {
+  MentorNotice,
+  mentorMessage,
+  mentorText,
+} from "@/features/mentor/i18n";
+
+import { useTranslation } from "@/shared/i18n";
+
 import { useState } from "react";
 import {
   CheckCircle2,
@@ -39,7 +47,8 @@ import {
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Material } from "@/features/materials/types";
-import type { FeedbackMessage, PagedResponse } from "@/shared/types/api";
+import type { PagedResponse } from "@/shared/types/api";
+import type { MentorFeedback as FeedbackMessage } from "@/features/mentor/i18n";
 
 interface TeachingForm {
   meetingLink: string;
@@ -53,6 +62,7 @@ interface TeachingDraft {
 }
 
 export default function SessionDetailPage() {
+  useTranslation("mentor");
   const params = useParams();
   const [sessionId, setSessionId] = useState(params.sessionId || "");
   const [draft, setDraft] = useState<TeachingDraft | null>(null);
@@ -127,13 +137,16 @@ export default function SessionDetailPage() {
         notes: form.notes || null,
         expectedUpdatedAt: selected.updatedAt,
       });
-      setFeedback({ tone: "success", text: "Teaching information updated." });
+      setFeedback({
+        tone: "success",
+        text: mentorMessage("teachingInformationUpdated"),
+      });
       session.reload();
     } catch (error) {
       const value = normalizeApiError(error);
       setFeedback({
         tone: "danger",
-        text: value.message,
+        text: value,
       });
     } finally {
       setBusy(false);
@@ -144,10 +157,13 @@ export default function SessionDetailPage() {
     setBusy(true);
     try {
       await sessionsApi.attachMaterial(selected.id, material.id);
-      setFeedback({ tone: "success", text: "Material added to the session." });
+      setFeedback({
+        tone: "success",
+        text: mentorMessage("materialAddedToTheSession"),
+      });
       attached.reload();
     } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setFeedback({ tone: "danger", text: normalizeApiError(error) });
     } finally {
       setBusy(false);
     }
@@ -160,11 +176,11 @@ export default function SessionDetailPage() {
       setDetaching(null);
       setFeedback({
         tone: "success",
-        text: "Material removed from the session.",
+        text: mentorMessage("materialRemovedFromTheSession"),
       });
       attached.reload();
     } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setFeedback({ tone: "danger", text: normalizeApiError(error) });
     } finally {
       setBusy(false);
     }
@@ -175,13 +191,13 @@ export default function SessionDetailPage() {
     try {
       await sessionsApi.complete(selected.id, selected.updatedAt);
       setCompleting(false);
-      setFeedback({ tone: "success", text: "Session completed." });
+      setFeedback({ tone: "success", text: mentorMessage("sessionCompleted") });
       session.reload();
     } catch (error) {
       const value = normalizeApiError(error);
       setFeedback({
         tone: "danger",
-        text: value.message,
+        text: value,
       });
     } finally {
       setBusy(false);
@@ -200,15 +216,15 @@ export default function SessionDetailPage() {
           material.fileType,
         );
     } catch (error) {
-      setFeedback({ tone: "danger", text: normalizeApiError(error).message });
+      setFeedback({ tone: "danger", text: normalizeApiError(error) });
     }
   };
   const columns: DataTableColumn<Material>[] = [
-    { key: "title", label: "Material" },
-    { key: "skillAreaName", label: "Skill area" },
+    { key: "title", label: mentorText("material") },
+    { key: "skillAreaName", label: mentorText("skillArea") },
     {
       key: "actions",
-      label: "Actions",
+      label: mentorText("actions"),
       render: (item) => (
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -218,10 +234,10 @@ export default function SessionDetailPage() {
             onClick={() => openMaterial(item)}
           >
             {item.fileType === "Docx"
-              ? "Download"
+              ? mentorText("download")
               : item.fileType === "Link"
-                ? "Open link"
-                : "View file"}
+                ? mentorText("openLink")
+                : mentorText("viewFile")}
           </Button>
           {attachedIds.has(item.id) ? (
             <Button
@@ -230,7 +246,7 @@ export default function SessionDetailPage() {
               icon={Unlink}
               onClick={() => setDetaching(item)}
             >
-              Remove from session
+              {mentorText("removeFromSession")}{" "}
             </Button>
           ) : (
             <Button
@@ -240,7 +256,7 @@ export default function SessionDetailPage() {
               disabled={busy}
               onClick={() => attach(item)}
             >
-              Add to session
+              {mentorText("addToSession")}{" "}
             </Button>
           )}
         </div>
@@ -250,19 +266,21 @@ export default function SessionDetailPage() {
   return (
     <>
       <PageHeader
-        eyebrow="MENTOR"
-        title="Session workspace"
-        description="Update teaching details, manage session materials, and complete the session."
+        eyebrow={mentorText("mentor2")}
+        title={mentorText("sessionWorkspace")}
+        description={mentorText(
+          "updateTeachingDetailsManageSessionMaterialsAndCompleteTheSession",
+        )}
         actions={
           selected?.status === "Upcoming" ? (
             <Button icon={CheckCircle2} onClick={() => setCompleting(true)}>
-              Complete session
+              {mentorText("completeSession")}{" "}
             </Button>
           ) : null
         }
       />
       <Section>
-        <Field label="Session">
+        <Field label={mentorText("session2")}>
           <select
             value={sessionId}
             onChange={(event) => {
@@ -271,7 +289,7 @@ export default function SessionDetailPage() {
               setMaterialPage(1);
             }}
           >
-            <option value="">Select a session</option>
+            <option value="">{mentorText("selectASession")}</option>
             {pageItems(sessions.data).map((item) => (
               <option key={item.id} value={item.id}>
                 {item.sessionDate} · {item.className} · {item.startTime}
@@ -280,12 +298,14 @@ export default function SessionDetailPage() {
           </select>
         </Field>
         {!sessionId ? (
-          <EmptyState title="Select a session" />
+          <EmptyState title={mentorText("selectASession")} />
         ) : session.loading ? (
           <SkeletonState />
         ) : session.error || !selected ? (
           <ErrorState
-            error={session.error || new Error("Session is unavailable.")}
+            error={
+              session.error || new Error(mentorText("sessionIsUnavailable"))
+            }
             onRetry={session.reload}
           />
         ) : (
@@ -301,7 +321,7 @@ export default function SessionDetailPage() {
               <StatusBadge status={selected.status || "Unknown"} />
             </div>
             <div className="grid grid-cols-2 gap-[19px] max-md:grid-cols-1">
-              <Field label="Meeting link">
+              <Field label={mentorText("meetingLink")}>
                 <input
                   type="url"
                   value={form.meetingLink}
@@ -310,7 +330,7 @@ export default function SessionDetailPage() {
                   }
                 />
               </Field>
-              <Field label="Recording link">
+              <Field label={mentorText("recordingLink2")}>
                 <input
                   type="url"
                   value={form.recordingLink}
@@ -319,7 +339,7 @@ export default function SessionDetailPage() {
                   }
                 />
               </Field>
-              <Field label="Teaching notes">
+              <Field label={mentorText("teachingNotes")}>
                 <textarea
                   rows={4}
                   value={form.notes}
@@ -330,7 +350,9 @@ export default function SessionDetailPage() {
               </Field>
               <div className="col-span-full mt-5 flex items-center justify-end gap-[9px] max-md:col-auto">
                 <Button disabled={busy} onClick={save}>
-                  {busy ? "Saving…" : "Save teaching information"}
+                  {busy
+                    ? mentorText("saving")
+                    : mentorText("saveTeachingInformation")}
                 </Button>
               </div>
             </div>
@@ -339,8 +361,10 @@ export default function SessionDetailPage() {
       </Section>
       {selected ? (
         <Section
-          title="Session materials"
-          description="Only materials from your library for this class are available."
+          title={mentorText("sessionMaterials2")}
+          description={mentorText(
+            "onlyMaterialsFromYourLibraryForThisClassAreAvailable",
+          )}
         >
           {library.loading || attached.loading ? (
             <SkeletonState />
@@ -357,7 +381,7 @@ export default function SessionDetailPage() {
               <DataTable
                 columns={columns}
                 rows={pageItems(library.data)}
-                emptyTitle="No materials in your library"
+                emptyTitle={mentorText("noMaterialsInYourLibrary")}
               />
               <Pagination
                 page={materialPage}
@@ -376,25 +400,27 @@ export default function SessionDetailPage() {
       ) : null}
       <ConfirmDialog
         open={Boolean(detaching)}
-        title="Remove material from session?"
-        description="The material remains in your library and can be reused."
-        confirmLabel="Remove from session"
+        title={mentorText("removeMaterialFromSession2")}
+        description={mentorText(
+          "theMaterialRemainsInYourLibraryAndCanBeReused",
+        )}
+        confirmLabel={mentorText("removeFromSession")}
         busy={busy}
         onCancel={() => setDetaching(null)}
         onConfirm={detach}
       />
       <ConfirmDialog
         open={completing}
-        title="Complete session?"
-        description="The session status will change to Done."
-        confirmLabel="Complete session"
+        title={mentorText("completeSession2")}
+        description={mentorText("theSessionStatusWillChangeToDone")}
+        confirmLabel={mentorText("completeSession")}
         busy={busy}
         onCancel={() => setCompleting(false)}
         onConfirm={complete}
       />
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
+          <MentorNotice message={feedback.text} />
         </Toast>
       ) : null}
     </>

@@ -31,6 +31,7 @@ export const namespaces = [
   "monitoring",
   "assessments",
   "hopeRep",
+  "mentor",
 ] as const;
 
 /** Bundled resources keep a language switch synchronous: no form suspension. */

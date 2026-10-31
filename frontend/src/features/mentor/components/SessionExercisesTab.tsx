@@ -1,3 +1,13 @@
+import { normalizeUiError } from "@/shared/i18n/message";
+import { getLocale, useTranslation } from "@/shared/i18n";
+
+import {
+  MentorNotice,
+  mentorMessage,
+  mentorStatus,
+  mentorText,
+} from "@/features/mentor/i18n";
+
 import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui";
@@ -46,6 +56,7 @@ export function SessionExercisesTab({
   sessionId,
   sessionTitle,
 }: SessionExercisesTabProps) {
+  useTranslation("mentor");
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -139,11 +150,18 @@ export function SessionExercisesTab({
         publishingAssignment.updatedAt,
       );
       setPublishingAssignment(null);
-      toast.success("Assignment published to class.");
+      toast.success(
+        <MentorNotice message={mentorMessage("assignmentPublishedToClass")} />,
+      );
       handleRefresh();
     } catch (error) {
       toast.error(
-        normalizeApiError(error, "Unable to publish assignment.").message,
+        <MentorNotice
+          message={normalizeUiError(
+            error,
+            mentorMessage("unableToPublishAssignment"),
+          )}
+        />,
       );
     } finally {
       mutationLock.current = false;
@@ -164,12 +182,21 @@ export function SessionExercisesTab({
         closingAssignment.id,
         closingAssignment.updatedAt,
       );
-      toast.success("Assignment closed successfully.");
+      toast.success(
+        <MentorNotice
+          message={mentorMessage("assignmentClosedSuccessfully")}
+        />,
+      );
       setClosingAssignment(null);
       handleRefresh();
     } catch (err) {
       toast.error(
-        normalizeApiError(err, "Unable to close assignment.").message,
+        <MentorNotice
+          message={normalizeUiError(
+            err,
+            mentorMessage("unableToCloseAssignment"),
+          )}
+        />,
       );
     } finally {
       mutationLock.current = false;
@@ -196,12 +223,21 @@ export function SessionExercisesTab({
         deletingAssignment.id,
         deletingAssignment.updatedAt,
       );
-      toast.success("Assignment deleted successfully.");
+      toast.success(
+        <MentorNotice
+          message={mentorMessage("assignmentDeletedSuccessfully")}
+        />,
+      );
       setDeletingAssignment(null);
       handleRefresh();
     } catch (err) {
       toast.error(
-        normalizeApiError(err, "Unable to delete assignment.").message,
+        <MentorNotice
+          message={normalizeUiError(
+            err,
+            mentorMessage("unableToDeleteAssignment"),
+          )}
+        />,
       );
     } finally {
       mutationLock.current = false;
@@ -230,11 +266,20 @@ export function SessionExercisesTab({
         expectedUpdatedAt: assignment.updatedAt,
         sessionId: sessionId,
       });
-      toast.success("Assignment linked to session successfully!");
+      toast.success(
+        <MentorNotice
+          message={mentorMessage("assignmentLinkedToSessionSuccessfully")}
+        />,
+      );
       handleRefresh();
     } catch (err) {
       toast.error(
-        normalizeApiError(err, "Unable to link assignment to session.").message,
+        <MentorNotice
+          message={normalizeUiError(
+            err,
+            mentorMessage("unableToLinkAssignmentToSession"),
+          )}
+        />,
       );
     } finally {
       mutationLock.current = false;
@@ -252,7 +297,7 @@ export function SessionExercisesTab({
             : "bg-slate-100 text-ink-muted"
       }`}
     >
-      {status === "PastDue" ? "Past due" : status}
+      {mentorStatus(status)}
     </span>
   );
 
@@ -270,7 +315,7 @@ export function SessionExercisesTab({
     const items: ActionMenuItem[] = [];
     if (assignment.status !== "Draft" && assignment.hasInteractiveExercise) {
       items.push({
-        label: "View submissions",
+        label: mentorText("viewSubmissions2"),
         icon: CheckCircle,
         onSelect: () => openGrading(assignment),
       });
@@ -280,7 +325,7 @@ export function SessionExercisesTab({
       (assignment.status !== "Draft" || assignment.hasInteractiveExercise)
     ) {
       items.push({
-        label: "Edit details & deadline",
+        label: mentorText("editDetailsDeadline"),
         icon: Calendar,
         disabled: locked,
         onSelect: () => setDeadlineModalAssignment(assignment),
@@ -288,7 +333,7 @@ export function SessionExercisesTab({
     }
     if (assignment.status === "Draft" && !assignment.hasInteractiveExercise) {
       items.push({
-        label: "Publish to class",
+        label: mentorText("publishToClass"),
         icon: Send,
         disabled: locked,
         onSelect: () => setPublishingAssignment(assignment),
@@ -296,7 +341,7 @@ export function SessionExercisesTab({
     }
     if (assignment.hasInteractiveExercise) {
       items.push({
-        label: "Reuse assignment",
+        label: mentorText("reuseAssignment"),
         icon: Copy,
         disabled: locked,
         onSelect: () => {
@@ -307,7 +352,7 @@ export function SessionExercisesTab({
     }
     if (assignment.status === "Draft") {
       items.push({
-        label: "Delete draft",
+        label: mentorText("deleteDraft"),
         icon: Trash2,
         tone: "danger",
         divider: true,
@@ -318,8 +363,8 @@ export function SessionExercisesTab({
       items.push({
         label:
           assignment.status === "Closed"
-            ? "Reopen assignment"
-            : "Close assignment",
+            ? mentorText("reopenAssignment")
+            : mentorText("closeAssignment"),
         icon: assignment.status === "Closed" ? RotateCcw : Lock,
         disabled: locked,
         onSelect: () =>
@@ -343,37 +388,39 @@ export function SessionExercisesTab({
               id="session-assignment-heading"
               className="text-lg font-semibold text-ink"
             >
-              Quizzes & exercises
+              {mentorText("quizzesExercises")}{" "}
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
               {sessionAssignmentsPage && sessionAssignmentsPage.totalCount > 0
-                ? `${sessionAssignmentsPage.totalCount} assignment${sessionAssignmentsPage.totalCount === 1 ? "" : "s"} in this slot`
-                : "Prepare assignments for this lesson."}
+                ? mentorText("assignmentsInSlot", {
+                    count: sessionAssignmentsPage.totalCount,
+                  })
+                : mentorText("prepareAssignmentsForThisLesson")}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               onClick={() => setLibraryModalOpen(true)}
-              aria-label="Reuse assignment"
+              aria-label={mentorText("reuseAssignment")}
               variant="secondary"
               icon={Copy}
             >
-              Reuse
+              {mentorText("reuse")}{" "}
             </Button>
             <Button
               type="button"
               onClick={() => setCreateModalOpen(true)}
               icon={Plus}
             >
-              Create assignment
+              {mentorText("createAssignment")}{" "}
             </Button>
           </div>
         </header>
         {loadingSessionAssignments ? (
           <div
             role="status"
-            aria-label="Loading assignments"
+            aria-label={mentorText("loadingAssignments")}
             className="divide-y divide-line"
           >
             {[1, 2, 3].map((number) => (
@@ -391,8 +438,9 @@ export function SessionExercisesTab({
           />
         ) : sessionAssignments.length === 0 ? (
           <p className="px-5 py-8 text-sm leading-6 text-ink-muted">
-            No assignments in this slot. Create an assignment or reuse one from
-            your classes.
+            {mentorText(
+              "noAssignmentsInThisSlotCreateAnAssignmentOrReuseOneFrom",
+            )}{" "}
           </p>
         ) : (
           <div className="divide-y divide-line">
@@ -402,11 +450,11 @@ export function SessionExercisesTab({
                 deadline < new Date() && assignment.status === "Published";
               const primaryLabel = assignment.hasInteractiveExercise
                 ? assignment.status === "Draft"
-                  ? "Edit questions"
-                  : "View questions"
+                  ? mentorText("editQuestions")
+                  : mentorText("viewQuestions")
                 : assignment.status === "Draft"
-                  ? "Edit details"
-                  : "Grade";
+                  ? mentorText("editDetails")
+                  : mentorText("grade");
               return (
                 <article
                   key={assignment.id}
@@ -435,20 +483,20 @@ export function SessionExercisesTab({
                       </div>
                       <p className="mt-1.5 text-sm text-ink-muted">
                         {assignment.hasInteractiveExercise
-                          ? "Online quiz"
-                          : "File submission"}
+                          ? mentorText("onlineQuiz")
+                          : mentorText("fileSubmission2")}
                         <span className="mx-2 text-ink-subtle">·</span>
                         {assignment.skillAreaName}
                         <span className="mx-2 text-ink-subtle">·</span>
-                        {assignment.maxScore} points
+                        {assignment.maxScore} {mentorText("points")}{" "}
                       </p>
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                         <span className="text-xs text-ink-muted">
-                          Due{" "}
+                          {mentorText("due")}{" "}
                           <strong
                             className={`font-medium ${isOverdue ? "text-[var(--red-700)]" : "text-ink"}`}
                           >
-                            {deadline.toLocaleString("en-GB", {
+                            {deadline.toLocaleString(getLocale(), {
                               month: "short",
                               day: "numeric",
                               hour: "2-digit",
@@ -472,7 +520,9 @@ export function SessionExercisesTab({
                             {primaryLabel}
                           </Button>
                           <ActionMenu
-                            label={`More options for ${assignment.title}`}
+                            label={mentorText("assignmentMoreOptions", {
+                              title: assignment.title,
+                            })}
                             items={assignmentActions(assignment)}
                             triggerClassName="rounded-xl hover:bg-brand-100"
                           />
@@ -511,10 +561,11 @@ export function SessionExercisesTab({
           >
             <Folder className="size-4 shrink-0 text-ink-muted" />
             <span className="min-w-0 flex-1 text-sm font-medium text-ink">
-              Class pool
+              {mentorText("classPool")}{" "}
             </span>
             <span className="text-xs text-ink-muted">
-              {unassignedAssignmentsPage?.totalCount ?? "…"} unassigned
+              {unassignedAssignmentsPage?.totalCount ?? "…"}{" "}
+              {mentorText("unassignedLabel")}
             </span>
             {unassignedExpanded ? (
               <ChevronDown className="size-4 shrink-0 text-ink-muted" />
@@ -525,7 +576,9 @@ export function SessionExercisesTab({
           {unassignedExpanded && (
             <div id="unassigned-class-list" className="pt-3">
               <p className="mb-2 text-xs text-ink-muted">
-                Existing class assignments that are not linked to a slot.
+                {mentorText(
+                  "existingClassAssignmentsThatAreNotLinkedToASlot",
+                )}{" "}
               </p>
               {loadingUnassignedAssignments ? (
                 <div
@@ -533,7 +586,7 @@ export function SessionExercisesTab({
                   className="inline-flex items-center gap-2 py-4 text-sm text-ink-muted"
                 >
                   <Loader2 className="size-4 animate-spin" />
-                  Loading unassigned assignments…
+                  {mentorText("loadingUnassignedAssignments")}{" "}
                 </div>
               ) : unassignedAssignmentsError ? (
                 <ErrorState
@@ -542,7 +595,7 @@ export function SessionExercisesTab({
                 />
               ) : unassignedAssignments.length === 0 ? (
                 <p className="py-4 text-sm text-ink-muted">
-                  No unassigned assignments in this class.
+                  {mentorText("noUnassignedAssignmentsInThisClass")}{" "}
                 </p>
               ) : (
                 unassignedAssignments.map((assignment) => (
@@ -555,8 +608,9 @@ export function SessionExercisesTab({
                         {assignment.title}
                       </h3>
                       <p className="mt-1 text-xs text-ink-muted">
-                        {assignment.status} · {assignment.skillAreaName} ·{" "}
-                        {assignment.maxScore} points
+                        {mentorStatus(assignment.status)} ·{" "}
+                        {assignment.skillAreaName} · {assignment.maxScore}{" "}
+                        {mentorText("points")}{" "}
                       </p>
                     </div>
                     {assignment.status === "Draft" ? (
@@ -567,12 +621,12 @@ export function SessionExercisesTab({
                         variant="ghost"
                         size="sm"
                       >
-                        Assign to this slot
+                        {mentorText("assignToThisSlot")}{" "}
                         <ArrowRight className="size-4" />
                       </Button>
                     ) : (
                       <span className="text-xs text-ink-muted">
-                        Published (session locked)
+                        {mentorText("publishedSessionLocked")}{" "}
                       </span>
                     )}
                   </div>
@@ -594,7 +648,7 @@ export function SessionExercisesTab({
         </section>
       )}
       <p className="pt-1 text-xs text-ink-muted">
-        Assignments created here belong to the selected slot.
+        {mentorText("assignmentsCreatedHereBelongToTheSelectedSlot")}{" "}
       </p>
 
       {/* Modals */}
@@ -650,18 +704,22 @@ export function SessionExercisesTab({
       {/* Close Assignment Confirmation Dialog */}
       <ConfirmDialog
         open={Boolean(publishingAssignment)}
-        title="Publish assignment?"
-        description={`Students in this class will be able to submit work for "${publishingAssignment?.title ?? "this assignment"}" in this slot.`}
-        confirmLabel="Publish"
+        title={mentorText("publishAssignment")}
+        description={mentorText("publishInSlotDescription", {
+          title: publishingAssignment?.title ?? mentorText("assignment"),
+        })}
+        confirmLabel={mentorText("publish")}
         busy={actionLoadingId === publishingAssignment?.id}
         onCancel={() => setPublishingAssignment(null)}
         onConfirm={handleConfirmPublish}
       />
       <ConfirmDialog
         open={!!closingAssignment}
-        title="Close Assignment"
-        description={`Are you sure you want to close submissions for "${closingAssignment?.title}"? Students will no longer be able to submit their work.`}
-        confirmLabel="Close Submissions"
+        title={mentorText("closeAssignment2")}
+        description={mentorText("closeSubmissionsDescription", {
+          title: closingAssignment?.title ?? "",
+        })}
+        confirmLabel={mentorText("closeSubmissions")}
         tone="danger"
         busy={actionLoadingId === closingAssignment?.id}
         onCancel={() => setClosingAssignment(null)}
@@ -671,9 +729,11 @@ export function SessionExercisesTab({
       {/* Delete Draft Confirmation Dialog */}
       <ConfirmDialog
         open={!!deletingAssignment}
-        title="Delete Draft Assignment"
-        description={`Are you sure you want to delete draft assignment "${deletingAssignment?.title}"? This action cannot be undone.`}
-        confirmLabel="Delete Draft"
+        title={mentorText("deleteDraftAssignment")}
+        description={mentorText("deleteDraftDescription", {
+          title: deletingAssignment?.title ?? "",
+        })}
+        confirmLabel={mentorText("deleteDraft2")}
         tone="danger"
         busy={actionLoadingId === deletingAssignment?.id}
         onCancel={() => setDeletingAssignment(null)}

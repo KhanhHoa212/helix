@@ -1,3 +1,12 @@
+import {
+  MentorNotice,
+  mentorMessage,
+  mentorStatus,
+  mentorText,
+} from "@/features/mentor/i18n";
+
+import { useTranslation } from "@/shared/i18n";
+
 import React, { useEffect, useRef, useState } from "react";
 import { Users } from "lucide-react";
 import {
@@ -18,7 +27,7 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Attendance, AttendanceStatus } from "@/features/attendance/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import type { MentorFeedback as FeedbackMessage } from "@/features/mentor/i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { ClassAttendanceSummary } from "./ClassAttendanceSummary";
 
@@ -33,6 +42,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
   classId,
   isSessionMentor,
 }) => {
+  useTranslation("mentor");
   const queryClient = useQueryClient();
   const [overview, setOverview] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -138,14 +148,16 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
         }));
       setFeedback({
         tone: "success",
-        text: `Attendance saved for ${record.studentName}.`,
+        text: mentorMessage("attendanceSavedForStudent", {
+          name: record.studentName,
+        }),
       });
       resource.reload();
       void queryClient.invalidateQueries({ queryKey: ["attendance-summary"] });
       if (editingNote) setNoteRecord(null);
     } catch (err) {
       const error = normalizeApiError(err);
-      setFeedback({ tone: "danger", text: error.message });
+      setFeedback({ tone: "danger", text: error });
       if (error.status === 409) {
         if (editingNote) setNoteConflict(true);
         resource.reload();
@@ -189,7 +201,10 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2" aria-label="Attendance view">
+      <div
+        className="flex flex-wrap gap-2"
+        aria-label={mentorText("attendanceView")}
+      >
         <Button
           variant="secondary"
           className={
@@ -199,7 +214,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
           disabled={busyStudentId !== null}
           onClick={() => setOverview(false)}
         >
-          This session
+          {mentorText("thisSession")}{" "}
         </Button>
         <Button
           variant="secondary"
@@ -210,7 +225,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
           disabled={busyStudentId !== null}
           onClick={() => setOverview(true)}
         >
-          Student overview
+          {mentorText("studentOverview")}{" "}
         </Button>
       </div>
       {overview ? (
@@ -219,27 +234,27 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
         <>
           {feedback && (
             <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-              {feedback.text}
+              <MentorNotice message={feedback.text} />
             </Toast>
           )}
 
           <div className="bg-white p-4 rounded-lg border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Class Roster & Attendance
+                {mentorText("classRosterAttendance")}{" "}
               </h3>
               <p className="text-xs text-slate-500">
-                {resource.data?.totalCount ?? 0} enrolled students • Counts on
-                this page
+                {resource.data?.totalCount ?? 0}{" "}
+                {mentorText("enrolledStudentsCountsOnThisPage")}{" "}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
               <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {presentCount} Present
+                {presentCount} {mentorText("present")}{" "}
               </span>
               <span className="px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
-                {absentCount} Absent
+                {absentCount} {mentorText("absent")}{" "}
               </span>
             </div>
           </div>
@@ -252,10 +267,10 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
             <div className="bg-white rounded-lg border border-dashed border-slate-300 p-8 text-center">
               <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
               <p className="text-sm font-medium text-slate-700">
-                No students enrolled yet
+                {mentorText("noStudentsEnrolledYet")}{" "}
               </p>
               <p className="text-xs text-slate-500 mt-1">
-                Students enrolled in this class will appear here.
+                {mentorText("studentsEnrolledInThisClassWillAppearHere")}{" "}
               </p>
             </div>
           ) : (
@@ -264,10 +279,12 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                 <thead className="hidden bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-xs sm:table-header-group">
                   <tr>
                     <th className="sticky left-0 z-10 w-28 bg-slate-50 px-3 py-3">
-                      Student Name
+                      {mentorText("studentName")}{" "}
                     </th>
-                    <th className="px-4 py-3">Current Status</th>
-                    <th className="px-4 py-3 text-right">Attendance Action</th>
+                    <th className="px-4 py-3">{mentorText("currentStatus")}</th>
+                    <th className="px-4 py-3 text-right">
+                      {mentorText("attendanceAction")}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="block divide-y divide-slate-100 sm:table-row-group">
@@ -296,7 +313,9 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                                 : "bg-slate-50 text-slate-600 border-slate-200"
                             }`}
                           >
-                            {record.isRecorded ? record.status : "Not recorded"}
+                            {record.isRecorded
+                              ? mentorStatus(record.status, true)
+                              : mentorText("notRecorded")}
                           </span>
                         </td>
                         <td className="col-span-2 sm:px-4 sm:py-3 sm:text-right">
@@ -311,7 +330,13 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                                     resource.refreshing ||
                                     (record.isRecorded && record.status === st)
                                   }
-                                  aria-label={`Mark ${record.studentName} ${st}`}
+                                  aria-label={mentorText(
+                                    "markStudentAttendance",
+                                    {
+                                      name: record.studentName,
+                                      status: mentorStatus(st, true),
+                                    },
+                                  )}
                                   aria-pressed={
                                     record.isRecorded && record.status === st
                                   }
@@ -323,7 +348,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                                       : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                                   } disabled:opacity-50`}
                                 >
-                                  {st}
+                                  {mentorStatus(st, true)}
                                 </button>
                               ))}
                               <Button
@@ -338,7 +363,9 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                                 }
                                 title={
                                   !record.isRecorded
-                                    ? "Record attendance before adding a note"
+                                    ? mentorText(
+                                        "recordAttendanceBeforeAddingANote",
+                                      )
                                     : undefined
                                 }
                                 onClick={() => {
@@ -347,17 +374,17 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                                   setNoteConflict(false);
                                 }}
                               >
-                                Note
+                                {mentorText("note")}{" "}
                               </Button>
                             </div>
                           ) : (
                             <span className="text-slate-600 text-xs">
                               {Date.parse(record.serverNow ?? "") <
                               Date.parse(record.editableFrom ?? "")
-                                ? "Opens at session start"
+                                ? mentorText("opensAtSessionStart")
                                 : record.isLocked || expired
-                                  ? "Attendance locked"
-                                  : "Read-only"}
+                                  ? mentorText("attendanceLocked")
+                                  : mentorText("readOnly")}
                             </span>
                           )}
                         </td>
@@ -384,7 +411,9 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
           {noteRecord && (
             <Modal
               open
-              title={`Note for ${noteRecord.studentName}`}
+              title={mentorText("studentNote", {
+                name: noteRecord.studentName,
+              })}
               onClose={() => {
                 if (!saving.current) setNoteRecord(null);
               }}
@@ -395,7 +424,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                     disabled={busyStudentId !== null}
                     onClick={() => setNoteRecord(null)}
                   >
-                    Cancel
+                    {mentorText("cancel")}{" "}
                   </Button>
                   <Button
                     disabled={
@@ -418,12 +447,12 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                       );
                     }}
                   >
-                    Save note
+                    {mentorText("saveNote")}{" "}
                   </Button>
                 </>
               }
             >
-              <Field label="Note (optional)">
+              <Field label={mentorText("noteOptional")}>
                 <textarea
                   className={fieldControlClassName}
                   maxLength={255}
@@ -434,8 +463,9 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
               </Field>
               {noteConflict && (
                 <div role="alert">
-                  This attendance changed. Your note is kept. Close this dialog
-                  and review the latest status before saving again.
+                  {mentorText(
+                    "thisAttendanceChangedYourNoteIsKeptCloseThisDialogAndReview",
+                  )}{" "}
                 </div>
               )}
             </Modal>

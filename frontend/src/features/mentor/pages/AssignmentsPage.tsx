@@ -1,3 +1,13 @@
+import {
+  MentorNotice,
+  mentorText,
+  mentorMessage,
+  formatMentorMessage,
+} from "@/features/mentor/i18n";
+import type { UiError } from "@/shared/i18n/message";
+
+import { useTranslation } from "@/shared/i18n";
+
 import { useRef, useState, useMemo, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Plus, BookOpen, Trash2, Copy, Search, X } from "lucide-react";
@@ -24,7 +34,7 @@ import type {
   AssignmentListParams,
   AssignmentStatus,
 } from "@/features/assignments/types";
-import type { FeedbackMessage } from "@/shared/types/api";
+import type { MentorFeedback as FeedbackMessage } from "@/features/mentor/i18n";
 import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
 import { AssignmentCard } from "@/features/mentor/components/AssignmentCard";
 import AssignmentFilesModal from "@/features/mentor/components/AssignmentFilesModal";
@@ -32,6 +42,7 @@ import AssignmentFormDialog from "@/features/mentor/components/AssignmentFormDia
 import { getDefaultDeadline } from "@/features/assignments/utils/defaultDeadline";
 
 export default function AssignmentsPage() {
+  useTranslation("mentor");
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -70,7 +81,7 @@ export default function AssignmentsPage() {
 
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<Assignment | null>(null);
-  const [deleteError, setDeleteError] = useState("");
+  const [deleteError, setDeleteError] = useState<UiError | string>("");
   const deletingNow = useRef(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
 
@@ -115,10 +126,10 @@ export default function AssignmentsPage() {
         tone: "success",
         text:
           transition.action === "open"
-            ? "Assignment published to class."
+            ? mentorMessage("assignmentPublishedToClass")
             : transition.action === "close"
-              ? "Assignment closed."
-              : "Assignment reopened with new deadline.",
+              ? mentorMessage("assignmentClosed")
+              : mentorMessage("assignmentReopenedWithNewDeadline"),
       });
       setTransition(null);
       resource.reload();
@@ -126,9 +137,7 @@ export default function AssignmentsPage() {
       const value = normalizeApiError(error);
       setFeedback({
         tone: "danger",
-        text: [value.message, ...Object.values(value.fieldErrors).flat()]
-          .filter(Boolean)
-          .join("\n"),
+        text: value,
       });
     } finally {
       setBusy(false);
@@ -145,15 +154,19 @@ export default function AssignmentsPage() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-bold tracking-tight text-ink">
-              Assignments
+              {mentorText("assignments")}{" "}
             </h1>
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-800 border border-brand-200/70">
-              {totalCount} {totalCount === 1 ? "Assignment" : "Assignments"}
+              {totalCount}{" "}
+              {totalCount === 1
+                ? mentorText("assignment")
+                : mentorText("assignments")}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-ink-muted">
-            Create, manage quizzes, homework tasks, and interactive exercises
-            for your classes.
+            {mentorText(
+              "createManageQuizzesHomeworkTasksAndInteractiveExercisesForYourClasses",
+            )}{" "}
           </p>
         </div>
 
@@ -165,7 +178,7 @@ export default function AssignmentsPage() {
             icon={Copy}
             onClick={() => setReuse("pick")}
           >
-            Reuse assignment
+            {mentorText("reuseAssignment")}{" "}
           </Button>
           <Button
             type="button"
@@ -173,7 +186,7 @@ export default function AssignmentsPage() {
             icon={Plus}
             onClick={() => openForm()}
           >
-            Create assignment
+            {mentorText("createAssignment")}{" "}
           </Button>
         </div>
       </header>
@@ -183,11 +196,11 @@ export default function AssignmentsPage() {
         {/* Status Filter Tabs */}
         <div className="inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs">
           {[
-            { id: "", label: "All" },
-            { id: "Draft", label: "Drafts" },
-            { id: "Published", label: "Published" },
-            { id: "PastDue", label: "Past Due" },
-            { id: "Closed", label: "Closed" },
+            { id: "", label: mentorText("all") },
+            { id: "Draft", label: mentorText("drafts") },
+            { id: "Published", label: mentorText("published") },
+            { id: "PastDue", label: mentorText("pastDue2") },
+            { id: "Closed", label: mentorText("closed") },
           ].map((tab) => {
             const isSelected = statusFilter === tab.id;
             return (
@@ -220,7 +233,7 @@ export default function AssignmentsPage() {
               setSearch(e.target.value);
               setPageNumber(1);
             }}
-            placeholder="Search by title..."
+            placeholder={mentorText("searchByTitle2")}
             className="h-9 w-full pl-8 pr-8 text-xs rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all shadow-2xs"
           />
           {search && (
@@ -231,7 +244,7 @@ export default function AssignmentsPage() {
                 setPageNumber(1);
               }}
               className="absolute inset-y-0 right-1 my-auto inline-flex h-7 w-7 items-center justify-center text-ink-muted hover:text-ink"
-              aria-label="Clear search"
+              aria-label={mentorText("clearSearch")}
             >
               <X className="h-3 w-3" />
             </button>
@@ -251,12 +264,16 @@ export default function AssignmentsPage() {
               <BookOpen className="h-6 w-6" />
             </div>
             <h3 className="text-base font-bold text-ink">
-              No assignments found
+              {mentorText("noAssignmentsFound")}{" "}
             </h3>
             <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
               {search || statusFilter
-                ? "No assignments match your current search query or filter selection."
-                : "Create an assignment or reuse an existing exercise to get started."}
+                ? mentorText(
+                    "noAssignmentsMatchYourCurrentSearchQueryOrFilterSelection",
+                  )
+                : mentorText(
+                    "createAnAssignmentOrReuseAnExistingExerciseToGetStarted",
+                  )}
             </p>
             {(search || statusFilter) && (
               <div className="mt-4 flex items-center justify-center gap-2">
@@ -269,7 +286,7 @@ export default function AssignmentsPage() {
                     setPageNumber(1);
                   }}
                 >
-                  Reset filters
+                  {mentorText("resetFilters")}{" "}
                 </Button>
               </div>
             )}
@@ -353,7 +370,7 @@ export default function AssignmentsPage() {
       {/* Delete Confirmation Modal */}
       <Modal
         open={deleting !== null}
-        title="Delete assignment permanently?"
+        title={mentorText("deleteAssignmentPermanently")}
         onClose={busy ? undefined : () => setDeleting(null)}
         footer={
           <>
@@ -362,7 +379,7 @@ export default function AssignmentsPage() {
               disabled={busy}
               onClick={() => setDeleting(null)}
             >
-              Cancel
+              {mentorText("cancel")}{" "}
             </Button>
             <Button
               variant="danger"
@@ -378,30 +395,31 @@ export default function AssignmentsPage() {
                   setDeleting(null);
                   setFeedback({
                     tone: "success",
-                    text: "Assignment deleted successfully.",
+                    text: mentorMessage("assignmentDeletedSuccessfully"),
                   });
                   resource.reload();
                 } catch (error) {
-                  setDeleteError(normalizeApiError(error).message);
+                  setDeleteError(normalizeApiError(error));
                 } finally {
                   deletingNow.current = false;
                   setBusy(false);
                 }
               }}
             >
-              {busy ? "Deleting…" : "Delete"}
+              {busy ? mentorText("deleting") : mentorText("delete")}
             </Button>
           </>
         }
       >
         <p className="font-semibold text-ink break-words">{deleting?.title}</p>
         <p className="mt-2 text-xs leading-5 text-ink-muted">
-          This will permanently delete this assignment, all student submissions,
-          scores, and uploaded attachments. This action cannot be undone.
+          {mentorText(
+            "thisWillPermanentlyDeleteThisAssignmentAllStudentSubmissionsScoresAndUploaded",
+          )}{" "}
         </p>
         {deleteError && (
           <p role="alert" className="mt-3 text-xs text-red-700 font-medium">
-            {deleteError}
+            {formatMentorMessage(deleteError)}
           </p>
         )}
       </Modal>
@@ -418,16 +436,22 @@ export default function AssignmentsPage() {
       {/* Publish & Close Confirmation */}
       <ConfirmDialog
         open={Boolean(transition && transition.action !== "reopen")}
-        title={`${
-          transition?.action === "open" ? "Publish to class" : "Close"
-        } assignment?`}
+        title={
+          transition?.action === "open"
+            ? mentorText("publishAssignmentToClass")
+            : mentorText("closeAssignmentQuestion")
+        }
         description={
           transition?.action === "open"
-            ? "Students in this class will immediately see this assignment and can begin working on it."
-            : "Students will no longer be able to submit their work for this assignment."
+            ? mentorText(
+                "studentsInThisClassWillImmediatelySeeThisAssignmentAndCanBegin",
+              )
+            : mentorText("studentsWillNoLongerBeAbleToSubmitTheirWorkForThis")
         }
         confirmLabel={
-          transition?.action === "open" ? "Publish" : "Close assignment"
+          transition?.action === "open"
+            ? mentorText("publish")
+            : mentorText("closeAssignment")
         }
         busy={busy}
         onCancel={() => setTransition(null)}
@@ -438,8 +462,10 @@ export default function AssignmentsPage() {
       <Modal
         open={transition?.action === "reopen"}
         onClose={busy ? undefined : () => setTransition(null)}
-        title="Reopen assignment"
-        description="Choose a new deadline before reopening this assignment for students."
+        title={mentorText("reopenAssignment")}
+        description={mentorText(
+          "chooseANewDeadlineBeforeReopeningThisAssignmentForStudents",
+        )}
         footer={
           <>
             <Button
@@ -447,7 +473,7 @@ export default function AssignmentsPage() {
               disabled={busy}
               onClick={() => setTransition(null)}
             >
-              Cancel
+              {mentorText("cancel")}{" "}
             </Button>
             <button
               type="button"
@@ -455,12 +481,12 @@ export default function AssignmentsPage() {
               onClick={applyTransition}
               className="inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all disabled:opacity-50"
             >
-              {busy ? "Reopening…" : "Reopen assignment"}
+              {busy ? mentorText("reopening") : mentorText("reopenAssignment")}
             </button>
           </>
         }
       >
-        <Field label="New deadline" required>
+        <Field label={mentorText("newDeadline")} required>
           <input
             type="datetime-local"
             value={newDeadline}
@@ -473,7 +499,7 @@ export default function AssignmentsPage() {
       {/* Toast Feedback */}
       {feedback ? (
         <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-          {feedback.text}
+          <MentorNotice message={feedback.text} />
         </Toast>
       ) : null}
     </div>

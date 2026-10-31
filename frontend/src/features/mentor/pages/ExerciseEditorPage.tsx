@@ -1,3 +1,14 @@
+import type { UiError } from "@/shared/i18n/message";
+import {
+  formatMentorMessage,
+  MentorNotice,
+  mentorMessage,
+  mentorStatus,
+  mentorText,
+} from "@/features/mentor/i18n";
+
+import { useTranslation } from "@/shared/i18n";
+
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -50,18 +61,24 @@ import type {
 import { normalizeApiError } from "@/shared/api/apiError";
 import { cn } from "@/shared/utils/cn";
 
+function questionKinds(): { value: QuestionKind; label: string }[] {
+  return [
+    { value: "SingleChoice", label: mentorText("singleChoice1CorrectAnswer") },
+    {
+      value: "MultipleChoice",
+      label: mentorText("multipleChoiceMultipleAnswers"),
+    },
+    { value: "TrueFalse", label: mentorText("trueFalse") },
+    { value: "ShortAnswer", label: mentorText("shortAnswer") },
+    { value: "Essay", label: mentorText("essay") },
+    { value: "FillBlank", label: mentorText("fillInTheBlanks") },
+  ];
+}
+
 const control =
   "min-w-0 w-full max-w-full rounded-lg border border-line bg-surface p-2.5 text-sm";
-const kinds: { value: QuestionKind; label: string }[] = [
-  { value: "SingleChoice", label: "Single choice (1 correct answer)" },
-  { value: "MultipleChoice", label: "Multiple choice (Multiple answers)" },
-  { value: "TrueFalse", label: "True / False" },
-  { value: "ShortAnswer", label: "Short answer" },
-  { value: "Essay", label: "Essay" },
-  { value: "FillBlank", label: "Fill in the blanks" },
-];
-
 export default function ExerciseEditorPage() {
+  useTranslation("mentor");
   const { assignmentId } = useParams();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -92,12 +109,20 @@ export default function ExerciseEditorPage() {
       file.size > 50 * 1024 * 1024 ||
       file.size === 0
     ) {
-      toast.error("Choose a nonempty PDF or Word file, up to 50 MiB.");
+      toast.error(
+        <MentorNotice
+          message={mentorMessage("chooseANonemptyPdfOrWordFileUpTo50Mib")}
+        />,
+      );
       return;
     }
     if (/\.pdf$/i.test(file.name) && !query.data?.configured) {
       toast.error(
-        "PDF conversion is unavailable. You can still import Word files.",
+        <MentorNotice
+          message={mentorMessage(
+            "pdfConversionIsUnavailableYouCanStillImportWordFiles",
+          )}
+        />,
       );
       return;
     }
@@ -106,15 +131,21 @@ export default function ExerciseEditorPage() {
       await exercisesApi.import(id, file, setProgress, expectedUpdatedAt);
       await query.refetch();
       setReplacement(null);
-      toast.success("File received. Conversion is running in the background.");
+      toast.success(
+        <MentorNotice
+          message={mentorMessage(
+            "fileReceivedConversionIsRunningInTheBackground",
+          )}
+        />,
+      );
     } catch (error) {
-      toast.error(normalizeApiError(error).message);
+      toast.error(<MentorNotice message={normalizeApiError(error)} />);
     } finally {
       setBusy(false);
     }
   }
   if (query.isPending || (query.isFetching && !query.isFetchedAfterMount))
-    return <LoadingState label="Loading exercise editor…" />;
+    return <LoadingState label={mentorText("loadingExerciseEditor")} />;
   if (!query.data)
     return (
       <ErrorState
@@ -131,10 +162,12 @@ export default function ExerciseEditorPage() {
     <div className="space-y-6">
       <ConfirmDialog
         open={replacement !== null}
-        title="Replace exercise file?"
-        description="The current questions and answer key will be replaced after the new file uploads. This cannot be undone."
-        confirmLabel="Replace file"
-        cancelLabel="Keep current file"
+        title={mentorText("replaceExerciseFile")}
+        description={mentorText(
+          "theCurrentQuestionsAndAnswerKeyWillBeReplacedAfterTheNew",
+        )}
+        confirmLabel={mentorText("replaceFile")}
+        cancelLabel={mentorText("keepCurrentFile")}
         helpText=""
         busy={busy}
         onCancel={() => setReplacement(null)}
@@ -148,7 +181,7 @@ export default function ExerciseEditorPage() {
             to={returnTo}
             className="inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-brand-700 hover:text-brand-800 transition-colors"
           >
-            <ArrowLeft size={14} /> Back to assignments
+            <ArrowLeft size={14} /> {mentorText("backToAssignments")}{" "}
           </Link>
           <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight break-words">
             {data.title}
@@ -157,7 +190,7 @@ export default function ExerciseEditorPage() {
       </div>
       {query.error && (
         <p role="alert" className="rounded-xl bg-amber-50 p-4">
-          Unable to refresh status. Your edits have been preserved.
+          {mentorText("unableToRefreshStatusYourEditsHaveBeenPreserved")}{" "}
         </p>
       )}
       {!data.configured && data.status === "none" && !manualAuthoring && (
@@ -165,14 +198,16 @@ export default function ExerciseEditorPage() {
           role="alert"
           className="rounded-xl border border-amber-300 bg-amber-50 p-4"
         >
-          Word import is available. PDF conversion is currently unavailable.
+          {mentorText(
+            "wordImportIsAvailablePdfConversionIsCurrentlyUnavailable",
+          )}{" "}
         </p>
       )}
       {data.status === "none" && !manualAuthoring && (
         <div className="space-y-4 max-w-2xl mx-auto">
           <UploadZone
-            title="Drop your exercise file here"
-            description="Or choose a Word (.docx) or PDF file from your device"
+            title={mentorText("dropYourExerciseFileHere")}
+            description={mentorText("orChooseAWordDocxOrPdfFileFromYourDevice")}
             accept=".pdf,.docx,.doc"
             maxSizeMb={50}
             disabled={busy || data.assignmentStatus !== "Draft"}
@@ -184,7 +219,7 @@ export default function ExerciseEditorPage() {
           {busy && (
             <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-4 space-y-2">
               <div className="flex items-center justify-between text-xs font-semibold text-brand-900">
-                <span>Uploading and extracting questions…</span>
+                <span>{mentorText("uploadingAndExtractingQuestions")}</span>
                 <span>{progress}%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-brand-100">
@@ -203,23 +238,22 @@ export default function ExerciseEditorPage() {
               className="inline-flex items-center gap-1.5 font-bold text-brand-700 hover:text-brand-800 underline"
             >
               <FileDown className="h-4 w-4 shrink-0" />
-              <span>Download sample Word template (.docx)</span>
+              <span>{mentorText("downloadSampleWordTemplateDocx")}</span>
             </a>
 
             <span className="text-[11px] text-ink-subtle">
-              Automatic question & answer key extraction
+              {mentorText("automaticQuestionAnswerKeyExtraction")}{" "}
             </span>
           </div>
 
           <details className="rounded-xl border border-line bg-surface-muted/60 p-3.5 text-xs text-ink-muted">
             <summary className="cursor-pointer font-bold text-ink hover:text-brand-700">
-              Supported file formats & guidelines
+              {mentorText("supportedFileFormatsGuidelines")}{" "}
             </summary>
             <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-              Word documents (.docx) formatted with standard question numbers
-              (e.g. 1., 2.) and choices (A., B., C., D.) will be automatically
-              parsed into interactive questions and answer keys. PDF conversion
-              requires OCR.
+              {mentorText(
+                "wordDocumentsDocxFormattedWithStandardQuestionNumbersEG12",
+              )}{" "}
             </p>
           </details>
         </div>
@@ -232,13 +266,13 @@ export default function ExerciseEditorPage() {
           <div className="space-y-1">
             <h3 className="text-base font-bold text-ink">
               {data.status === "queued"
-                ? "Queued for question generation..."
-                : "Extracting questions in background..."}
+                ? mentorText("queuedForQuestionGeneration")
+                : mentorText("extractingQuestionsInBackground")}
             </h3>
             <p className="text-xs text-ink-muted leading-relaxed max-w-md mx-auto">
-              Helix is parsing the document, extracting multiple-choice options,
-              passages, and answer keys. The question review screen will appear
-              automatically in a moment.
+              {mentorText(
+                "helixIsParsingTheDocumentExtractingMultipleChoiceOptionsPassagesAndAnswer",
+              )}{" "}
             </p>
           </div>
         </div>
@@ -257,17 +291,19 @@ export default function ExerciseEditorPage() {
                 await exercisesApi.retry(id, data.updatedAt!);
                 await query.refetch();
               } catch (error) {
-                toast.error(normalizeApiError(error).message);
+                toast.error(
+                  <MentorNotice message={normalizeApiError(error)} />,
+                );
               } finally {
                 setBusy(false);
               }
             }}
           >
-            Retry conversion
+            {mentorText("retryConversion")}{" "}
           </Button>
           {data.assignmentStatus === "Draft" && (
             <label className="ml-3 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-700">
-              <Upload size={16} /> Choose another Word/PDF file
+              <Upload size={16} /> {mentorText("chooseAnotherWordPdfFile")}{" "}
               <input
                 type="file"
                 className="sr-only"
@@ -331,6 +367,7 @@ function Editor({
   onSaved: () => Promise<ExerciseReview>;
   returnTo: string;
 }) {
+  useTranslation("mentor");
   const navigate = useNavigate();
   const cache = useQueryClient();
   const [draft, setDraft] = useState<ExerciseDraft>(data.draft);
@@ -353,7 +390,7 @@ function Editor({
   const [publishComplete, setPublishComplete] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const [unpublishing, setUnpublishing] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<UiError | string>("");
   const [syncError, setSyncError] = useState(false);
   const [versionConflict, setVersionConflict] = useState(false);
   const [previewValues, setPreviewValues] = useState<Record<string, string>>(
@@ -439,19 +476,7 @@ function Editor({
     } catch (error) {
       const normalized = normalizeApiError(error);
       if (normalized.status === 409) setVersionConflict(true);
-      setMessage(
-        [
-          ...new Set(
-            [
-              normalized.message,
-              ...Object.values(normalized.fieldErrors).flat(),
-            ]
-              .flatMap((text) => text.split(/\r?\n/))
-              .map((text) => text.trim())
-              .filter(Boolean),
-          ),
-        ].join("\n"),
-      );
+      setMessage(normalized);
       setBusy(false);
       return;
     }
@@ -462,14 +487,22 @@ function Editor({
       setAssignmentVersion(refreshed.assignmentUpdatedAt);
       setDraft(refreshed.draft);
       setSyncError(false);
-      toast.success("Draft saved successfully.");
+      toast.success(
+        <MentorNotice message={mentorMessage("draftSavedSuccessfully")} />,
+      );
     } catch {
       setSyncError(true);
       setMessage(
-        "Questions saved to server, but refreshing the latest status failed. Your current questions are preserved. Click 'Reload saved version' to sync before making further edits.",
+        mentorMessage(
+          "questionsSavedToServerButRefreshingTheLatestStatusFailedYourCurrent",
+        ),
       );
       toast.warning(
-        "Questions saved to server, but refreshing status failed. Please reload to sync.",
+        <MentorNotice
+          message={mentorMessage(
+            "questionsSavedToServerButRefreshingStatusFailedPleaseReloadToSync",
+          )}
+        />,
       );
     } finally {
       setBusy(false);
@@ -479,7 +512,11 @@ function Editor({
   async function handlePublish() {
     if (busy || publishing || preview || writeBlocked || readOnly) return;
     if (draft.questions.length === 0) {
-      toast.error("Please add at least one question before publishing.");
+      toast.error(
+        <MentorNotice
+          message={mentorMessage("pleaseAddAtLeastOneQuestionBeforePublishing")}
+        />,
+      );
       return;
     }
 
@@ -511,7 +548,9 @@ function Editor({
       }
       if (!currentAssignmentVersion)
         throw new Error(
-          "The latest assignment version is unavailable. Reload before publishing.",
+          mentorText(
+            "theLatestAssignmentVersionIsUnavailableReloadBeforePublishing",
+          ),
         );
 
       const published = await assignmentsApi.open(
@@ -543,7 +582,11 @@ function Editor({
         .catch(() => {});
       setPublishComplete(true);
       toast.success(
-        "Assignment published to class! Students can now access this exercise.",
+        <MentorNotice
+          message={mentorMessage(
+            "assignmentPublishedToClassStudentsCanNowAccessThisExercise",
+          )}
+        />,
       );
     } catch (error) {
       const normalized = normalizeApiError(error);
@@ -551,16 +594,8 @@ function Editor({
         setVersionConflict(true);
         setConfirmPublish(false);
       }
-      const errorMsg = [
-        ...new Set(
-          [normalized.message, ...Object.values(normalized.fieldErrors).flat()]
-            .flatMap((text) => text.split(/\r?\n/))
-            .map((text) => text.trim())
-            .filter(Boolean),
-        ),
-      ].join("\n");
-      setMessage(errorMsg);
-      toast.error(normalized.message || "Failed to publish assignment.");
+      setMessage(normalized);
+      toast.error(<MentorNotice message={normalized} />);
     } finally {
       setPublishing(false);
       setBusy(false);
@@ -591,7 +626,11 @@ function Editor({
       );
       setConfirmUnpublish(false);
       toast.success(
-        "Assignment reverted to Draft. You can now revise questions freely.",
+        <MentorNotice
+          message={mentorMessage(
+            "assignmentRevertedToDraftYouCanNowReviseQuestionsFreely",
+          )}
+        />,
       );
       try {
         const refreshed = await onSaved();
@@ -601,9 +640,17 @@ function Editor({
       } catch {
         setSyncError(true);
         setMessage(
-          "The assignment was reverted to draft, but refreshing its status failed. Reload to sync before editing.",
+          mentorMessage(
+            "theAssignmentWasRevertedToDraftButRefreshingItsStatusFailedReload",
+          ),
         );
-        toast.warning("Reverted to draft. Reload to sync the latest status.");
+        toast.warning(
+          <MentorNotice
+            message={mentorMessage(
+              "revertedToDraftReloadToSyncTheLatestStatus",
+            )}
+          />,
+        );
       }
     } catch (error) {
       const normalized = normalizeApiError(error);
@@ -611,7 +658,7 @@ function Editor({
         setVersionConflict(true);
         setConfirmUnpublish(false);
       }
-      toast.error(normalized.message);
+      toast.error(<MentorNotice message={normalized} />);
     } finally {
       setUnpublishing(false);
       setBusy(false);
@@ -632,9 +679,13 @@ function Editor({
       setVersionConflict(false);
       setMessage("");
       setConfirmReload(false);
-      toast.success("Editor synchronized with latest saved version.");
+      toast.success(
+        <MentorNotice
+          message={mentorMessage("editorSynchronizedWithLatestSavedVersion")}
+        />,
+      );
     } catch (error) {
-      setMessage(normalizeApiError(error).message);
+      setMessage(normalizeApiError(error));
       setConfirmReload(false);
     } finally {
       setBusy(false);
@@ -660,10 +711,12 @@ function Editor({
     <div className="space-y-4">
       <ConfirmDialog
         open={confirmReload}
-        title="Reload saved version?"
-        description="Unsaved edits will be replaced by the latest saved version."
-        confirmLabel="Discard edits and reload"
-        cancelLabel="Keep editing"
+        title={mentorText("reloadSavedVersion")}
+        description={mentorText(
+          "unsavedEditsWillBeReplacedByTheLatestSavedVersion",
+        )}
+        confirmLabel={mentorText("discardEditsAndReload")}
+        cancelLabel={mentorText("keepEditing")}
         helpText=""
         busy={busy}
         onCancel={() => setConfirmReload(false)}
@@ -671,8 +724,10 @@ function Editor({
       />
       <Modal
         open={confirmPublish}
-        title="Publish assignment to class?"
-        description="Students in the assigned class will be able to view and complete this exercise immediately. Ensure all questions and answers are correct before publishing."
+        title={mentorText("publishAssignmentToClass")}
+        description={mentorText(
+          "studentsInTheAssignedClassWillBeAbleToViewAndComplete",
+        )}
         onClose={
           publishing || busy ? undefined : () => setConfirmPublish(false)
         }
@@ -683,7 +738,7 @@ function Editor({
               disabled={publishing || busy}
               onClick={() => setConfirmPublish(false)}
             >
-              Keep reviewing
+              {mentorText("keepReviewing")}{" "}
             </Button>
             <Button
               type="button"
@@ -693,20 +748,27 @@ function Editor({
               icon={Send}
               aria-disabled={writeBlocked || preview || undefined}
             >
-              <span>{publishing ? "Publishing…" : "Publish to Class"}</span>
+              <span>
+                {publishing
+                  ? mentorText("publishing")
+                  : mentorText("publishToClass2")}
+              </span>
             </Button>
           </div>
         }
       >
         <p className="text-xs text-ink-muted">
-          Once published, the exercise questions and answer keys will be locked
-          for grading integrity once student submissions begin.
+          {mentorText(
+            "oncePublishedTheExerciseQuestionsAndAnswerKeysWillBeLockedFor",
+          )}{" "}
         </p>
       </Modal>
       <Modal
         open={confirmUnpublish}
-        title="Revert assignment to draft?"
-        description="Students will no longer be able to see or take this assignment until you publish it again. Any unsaved edits will be preserved."
+        title={mentorText("revertAssignmentToDraft")}
+        description={mentorText(
+          "studentsWillNoLongerBeAbleToSeeOrTakeThisAssignment",
+        )}
         onClose={
           unpublishing || busy ? undefined : () => setConfirmUnpublish(false)
         }
@@ -717,7 +779,7 @@ function Editor({
               disabled={unpublishing || busy}
               onClick={() => setConfirmUnpublish(false)}
             >
-              Cancel
+              {mentorText("cancel")}{" "}
             </Button>
             <Button
               type="button"
@@ -725,22 +787,27 @@ function Editor({
               onClick={() => void handleUnpublish()}
               isLoading={unpublishing}
             >
-              <span>{unpublishing ? "Reverting…" : "Revert to Draft"}</span>
+              <span>
+                {unpublishing
+                  ? mentorText("reverting")
+                  : mentorText("revertToDraft")}
+              </span>
             </Button>
           </div>
         }
       >
         <p className="text-xs text-ink-muted">
-          Since no students have submitted yet, you can safely unpublish and
-          edit the question set.
+          {mentorText(
+            "sinceNoStudentsHaveSubmittedYetYouCanSafelyUnpublishAndEdit",
+          )}{" "}
         </p>
       </Modal>
       <ConfirmDialog
         open={navigation.state === "blocked"}
-        title="Leave the editor?"
-        description="Unsaved changes will be lost."
-        confirmLabel="Leave page"
-        cancelLabel="Stay"
+        title={mentorText("leaveTheEditor")}
+        description={mentorText("unsavedChangesWillBeLost")}
+        confirmLabel={mentorText("leavePage")}
+        cancelLabel={mentorText("stay")}
         helpText=""
         busy={busy}
         onCancel={() => navigation.state === "blocked" && navigation.reset()}
@@ -754,45 +821,54 @@ function Editor({
             <div className="flex items-center gap-2">
               <strong className="text-base text-ink">
                 {draft.questions.length}{" "}
-                {draft.questions.length === 1 ? "question" : "questions"}
+                {draft.questions.length === 1
+                  ? mentorText("question")
+                  : mentorText("questions")}
               </strong>
               <span className="text-xs text-ink-muted">
-                • Max score: {data.maxScore} pts
+                {mentorText("maxScore3")} {data.maxScore}{" "}
+                {mentorText("pts")}{" "}
               </span>
             </div>
             <p className="text-xs mt-0.5">
               {preview ? (
                 <span className="font-medium text-ink-muted">
-                  {practiceMode ? "Practice mode" : "Preview"} · Answers are not
-                  saved
+                  {practiceMode
+                    ? mentorText("practiceMode")
+                    : mentorText("preview")}{" "}
+                  {mentorText("answersAreNotSaved")}{" "}
                 </span>
               ) : isPublished ? (
                 hasSubmissions ? (
                   <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{" "}
-                    Published to class · Locked (
-                    {data.hasSubmissions ? "Submissions recorded" : ""})
+                    {mentorText("publishedToClassLocked")}{" "}
+                    {data.hasSubmissions
+                      ? mentorText("submissionsRecorded")
+                      : ""}
+                    )
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{" "}
-                    Published to class · Revert to draft to edit
+                    {mentorText("publishedToClassRevertToDraftToEdit")}{" "}
                   </span>
                 )
               ) : readOnly ? (
                 <span className="font-medium text-ink-muted">
-                  {data.assignmentStatus} · Read-only
+                  {data.assignmentStatus} {mentorText("readOnly2")}{" "}
                 </span>
               ) : dirty ? (
                 <span className="inline-flex items-center gap-1 font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                  <Clock className="h-3.5 w-3.5 text-amber-600" /> Unsaved edits
+                  <Clock className="h-3.5 w-3.5 text-amber-600" />{" "}
+                  {mentorText("unsavedEdits")}{" "}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 font-medium text-ink-muted bg-surface-muted px-2 py-0.5 rounded-full border border-line">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />{" "}
                   {draft.questions.length
-                    ? "Saved draft · Review before publishing"
-                    : "Saved draft · Add questions to continue"}
+                    ? mentorText("savedDraftReviewBeforePublishing")
+                    : mentorText("savedDraftAddQuestionsToContinue")}
                 </span>
               )}
             </p>
@@ -809,16 +885,16 @@ function Editor({
               size="sm"
               variant="secondary"
               disabled={busy || draft.questions.length === 0}
-              title="Practice together in class with instant feedback"
+              title={mentorText("practiceTogetherInClassWithInstantFeedback")}
             >
               <Tv className="h-3.5 w-3.5" />
-              <span>Practice mode</span>
+              <span>{mentorText("practiceMode")}</span>
             </Button>
           )}
 
           {statusVerified && !readOnly && !preview && (
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-xs font-bold text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors">
-              <Upload size={14} /> Replace Word/PDF
+              <Upload size={14} /> {mentorText("replaceWordPdf")}{" "}
               <input
                 type="file"
                 className="sr-only"
@@ -847,7 +923,7 @@ function Editor({
             }}
             disabled={busy || (!preview && draft.questions.length === 0)}
           >
-            {preview ? "Back to editor" : "Preview"}
+            {preview ? mentorText("backToEditor") : mentorText("preview")}
           </Button>
           {statusVerified && !readOnly && !preview && (
             <Button
@@ -857,7 +933,9 @@ function Editor({
               disabled={busy || writeBlocked}
               onClick={() => void save()}
             >
-              {isPublished ? "Save changes" : "Save draft"}
+              {isPublished
+                ? mentorText("saveChanges")
+                : mentorText("saveDraft")}
             </Button>
           )}
           {statusVerified &&
@@ -870,7 +948,7 @@ function Editor({
                 size="sm"
               >
                 <Send className="h-3.5 w-3.5" />
-                <span>Publish to Class</span>
+                <span>{mentorText("publishToClass2")}</span>
               </Button>
             ) : (
               isPublished &&
@@ -881,9 +959,11 @@ function Editor({
                   disabled={busy || writeBlocked}
                   onClick={() => setConfirmUnpublish(true)}
                   className="text-xs text-amber-800 hover:bg-amber-50 hover:text-amber-900 font-bold"
-                  title="Revert to draft before revising the question set"
+                  title={mentorText(
+                    "revertToDraftBeforeRevisingTheQuestionSet",
+                  )}
                 >
-                  Revert to Draft
+                  {mentorText("revertToDraft")}{" "}
                 </Button>
               )
             ))}
@@ -897,13 +977,17 @@ function Editor({
           <div>
             <strong>
               {staleVersion
-                ? "The saved version has changed."
-                : "Update saved, but status refresh failed."}
+                ? mentorText("theSavedVersionHasChanged")
+                : mentorText("updateSavedButStatusRefreshFailed")}
             </strong>
             <p className="mt-0.5">
               {staleVersion
-                ? "Your current questions are preserved. Reload and review the latest version before saving or publishing."
-                : "Your changes were saved on the server. Reload before making further changes to ensure you have the latest version."}
+                ? mentorText(
+                    "yourCurrentQuestionsArePreservedReloadAndReviewTheLatestVersionBefore",
+                  )
+                : mentorText(
+                    "yourChangesWereSavedOnTheServerReloadBeforeMakingFurtherChanges",
+                  )}
             </p>
           </div>
           <Button
@@ -913,7 +997,7 @@ function Editor({
             }
             disabled={busy}
           >
-            Reload to sync
+            {mentorText("reloadToSync")}{" "}
           </Button>
         </div>
       )}
@@ -921,10 +1005,12 @@ function Editor({
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <strong>
             {draft.questions.length === 0
-              ? "No questions were recognized from this Word file."
-              : "This Word layout needs manual comparison."}
+              ? mentorText("noQuestionsWereRecognizedFromThisWordFile")
+              : mentorText("thisWordLayoutNeedsManualComparison")}
           </strong>{" "}
-          Use the original to add and check every question before publishing.
+          {mentorText(
+            "useTheOriginalToAddAndCheckEveryQuestionBeforePublishing",
+          )}{" "}
           {data.sourceUrl && (
             <a
               href={data.sourceUrl}
@@ -932,7 +1018,7 @@ function Editor({
               rel="noreferrer"
               className="ml-2 font-semibold underline underline-offset-2"
             >
-              Download original
+              {mentorText("downloadOriginal")}{" "}
             </a>
           )}
         </div>
@@ -942,7 +1028,7 @@ function Editor({
           role="alert"
           className="whitespace-pre-wrap rounded-xl bg-red-50 p-4 text-sm text-red-800"
         >
-          {message}
+          {formatMentorMessage(message)}
         </p>
       )}
       {!preview && (
@@ -954,7 +1040,9 @@ function Editor({
               aria-controls="exercise-source"
               onClick={() => setShowSource(!showSource)}
             >
-              {showSource ? "Hide source" : "Compare with source"}
+              {showSource
+                ? mentorText("hideSource")
+                : mentorText("compareWithSource")}
             </Button>
           )}
           <Button
@@ -964,22 +1052,24 @@ function Editor({
               dirty ? setConfirmReload(true) : void reloadDraft()
             }
           >
-            Reload saved version
+            {mentorText("reloadSavedVersion2")}{" "}
           </Button>
         </div>
       )}
       {readOnly && (
         <p className="rounded-xl bg-brand-50 p-4">
           {isPublished
-            ? "This exercise is published."
-            : `This assignment is ${data.assignmentStatus.toLowerCase()}.`}{" "}
-          Questions and answer keys are read-only.
+            ? mentorText("thisExerciseIsPublished")
+            : mentorText("assignmentStatusDescription", {
+                status: mentorStatus(data.assignmentStatus),
+              })}{" "}
+          {mentorText("questionsAndAnswerKeysAreReadOnly")}{" "}
         </p>
       )}
       {preview ? (
         <div className="grid items-start gap-5 lg:grid-cols-[300px_1fr] xl:grid-cols-[320px_1fr]">
           <aside
-            aria-label="Preview question controls"
+            aria-label={mentorText("previewQuestionControls")}
             className="min-w-0 space-y-3.5 rounded-xl border border-line bg-surface p-4 shadow-2xs lg:sticky lg:top-20"
           >
             <div className="space-y-1">
@@ -994,11 +1084,13 @@ function Editor({
                 >
                   {practiceMode ? (
                     <>
-                      <Tv size={12} className="text-emerald-700" /> Practice
+                      <Tv size={12} className="text-emerald-700" />{" "}
+                      {mentorText("practice")}{" "}
                     </>
                   ) : (
                     <>
-                      <Eye size={12} className="text-brand-700" /> Preview
+                      <Eye size={12} className="text-brand-700" />{" "}
+                      {mentorText("preview")}{" "}
                     </>
                   )}
                 </span>
@@ -1008,22 +1100,29 @@ function Editor({
                   size="sm"
                   onClick={() => setPracticeMode(!practiceMode)}
                 >
-                  {practiceMode ? "Normal preview" : "Practice mode"}
+                  {practiceMode
+                    ? mentorText("normalPreview")
+                    : mentorText("practiceMode")}
                 </Button>
               </div>
               <h2 className="text-base font-bold pt-1 text-ink">
                 {question
-                  ? `Question ${selected + 1} / ${draft.questions.length}`
-                  : "No questions yet"}
+                  ? mentorText("questionPosition", {
+                      number: selected + 1,
+                      total: draft.questions.length,
+                    })
+                  : mentorText("noQuestionsYet")}
               </h2>
               <p className="text-xs text-ink-muted leading-relaxed">
                 {practiceMode
-                  ? "Selecting an answer shows instant feedback for automatically graded questions."
+                  ? mentorText(
+                      "selectingAnAnswerShowsInstantFeedbackForAutomaticallyGradedQuestions",
+                    )
                   : question?.options.length
                     ? question.kind === "MultipleChoice"
-                      ? "Choose all answers that apply"
-                      : "Choose one answer"
-                    : "Write your answer"}
+                      ? mentorText("chooseAllAnswersThatApply")
+                      : mentorText("chooseOneAnswer")
+                    : mentorText("writeYourAnswer")}
               </p>
             </div>
 
@@ -1039,7 +1138,7 @@ function Editor({
                 }}
                 className="h-8.5 text-xs font-semibold"
               >
-                Previous
+                {mentorText("previous")}{" "}
               </Button>
               <Button
                 size="sm"
@@ -1052,7 +1151,7 @@ function Editor({
                 }}
                 className="h-8.5 text-xs font-semibold"
               >
-                Next
+                {mentorText("next")}{" "}
               </Button>
             </div>
 
@@ -1075,9 +1174,10 @@ function Editor({
                     });
                   }}
                   className="w-full"
-                  title="Clear this answer to try again"
+                  title={mentorText("clearThisAnswerToTryAgain")}
                 >
-                  <RotateCcw size={13} /> Reset question {selected + 1}
+                  <RotateCcw size={13} /> {mentorText("resetQuestion")}{" "}
+                  {selected + 1}
                 </Button>
                 <Button
                   type="button"
@@ -1098,18 +1198,18 @@ function Editor({
                   <CheckCircle2 size={13} />
                   <span>
                     {revealedQuestions[question.id]
-                      ? "Answer revealed"
-                      : "Reveal this answer"}
+                      ? mentorText("answerRevealed")
+                      : mentorText("revealThisAnswer")}
                   </span>
                 </Button>
               </div>
             )}
 
             <p className="border-t border-line/60 pt-2.5 text-xs font-bold uppercase tracking-wider text-ink-muted">
-              Question list
+              {mentorText("questionList")}{" "}
             </p>
             <nav
-              aria-label="Preview question navigation"
+              aria-label={mentorText("previewQuestionNavigation")}
               className="grid max-h-52 grid-cols-4 gap-1.5 overflow-auto p-0.5"
             >
               {draft.questions.map((q, i) => {
@@ -1137,7 +1237,9 @@ function Editor({
                   <button
                     key={q.id}
                     type="button"
-                    aria-label={`Preview question ${i + 1}`}
+                    aria-label={mentorText("previewQuestionNumber", {
+                      number: i + 1,
+                    })}
                     aria-current={i === selected ? "step" : undefined}
                     onClick={() => {
                       setSelected(i);
@@ -1155,12 +1257,12 @@ function Editor({
             </nav>
             <p className="text-[11px] text-ink-muted text-center leading-tight">
               {practiceMode
-                ? "Practice mode · Instant feedback"
-                : "Preview only · Answers are not submitted."}
+                ? mentorText("practiceModeInstantFeedback")
+                : mentorText("previewOnlyAnswersAreNotSubmitted")}
             </p>
           </aside>
           <section
-            aria-label="Preview current question"
+            aria-label={mentorText("previewCurrentQuestion")}
             className="min-w-0 space-y-4"
           >
             {question ? (
@@ -1192,7 +1294,7 @@ function Editor({
               </div>
             ) : (
               <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted">
-                Return to editing to add a question.
+                {mentorText("returnToEditingToAddAQuestion")}{" "}
               </p>
             )}
           </section>
@@ -1200,20 +1302,24 @@ function Editor({
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] lg:gap-8">
           <aside
-            aria-label="Teacher question controls"
+            aria-label={mentorText("teacherQuestionControls")}
             className="min-w-0 space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-sm lg:sticky lg:top-24 lg:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-bold">
                 {question
-                  ? `Question ${selected + 1} of ${draft.questions.length}`
-                  : "Questions"}
+                  ? mentorText("questionPositionOf", {
+                      number: selected + 1,
+                      total: draft.questions.length,
+                    })
+                  : mentorText("questions2")}
               </h2>
             </div>
             <p className="text-sm text-ink-muted">
               {question
-                ? kinds.find((kind) => kind.value === question.kind)?.label
-                : "Add your first question"}
+                ? questionKinds().find((kind) => kind.value === question.kind)
+                    ?.label
+                : mentorText("addYourFirstQuestion")}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <Button
@@ -1226,11 +1332,11 @@ function Editor({
                   setPageNumber(draft.questions[selected - 1].sourcePage);
                 }}
               >
-                Previous
+                {mentorText("previous")}{" "}
               </Button>
               <Button
                 size="sm"
-                aria-label="Next question"
+                aria-label={mentorText("nextQuestion")}
                 variant="secondary"
                 icon={ArrowRight}
                 disabled={selected >= draft.questions.length - 1}
@@ -1239,21 +1345,21 @@ function Editor({
                   setPageNumber(draft.questions[selected + 1].sourcePage);
                 }}
               >
-                Next
+                {mentorText("next")}{" "}
               </Button>
             </div>
             <p className="border-t border-line pt-4 text-sm font-semibold">
-              Question list
+              {mentorText("questionList")}{" "}
             </p>
             <nav
-              aria-label="Teacher question navigation"
+              aria-label={mentorText("teacherQuestionNavigation")}
               className="grid max-h-64 grid-cols-4 gap-2 overflow-auto p-1"
             >
               {draft.questions.map((q, i) => (
                 <button
                   type="button"
                   key={q.id}
-                  aria-label={`Question ${i + 1}`}
+                  aria-label={mentorText("questionNumber", { number: i + 1 })}
                   aria-current={i === selected ? "step" : undefined}
                   onClick={() => {
                     setSelected(i);
@@ -1277,18 +1383,22 @@ function Editor({
               disabled={readOnly || busy || draft.questions.length >= 200}
               onClick={add}
             >
-              Add question
+              {mentorText("addQuestion")}{" "}
             </Button>
           </aside>
           <section
-            aria-label="Question editor"
+            aria-label={mentorText("questionEditor")}
             className="min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-8"
           >
             {!question ? (
               <p className="rounded-xl bg-surface-muted p-5 text-sm leading-6">
                 {hasSource
-                  ? "No structured questions were detected. Check the original and add each question. Images remain available in the source document."
-                  : "Add your first question to start writing this exercise. You can also import a Word or PDF file."}
+                  ? mentorText(
+                      "noStructuredQuestionsWereDetectedCheckTheOriginalAndAddEachQuestion",
+                    )
+                  : mentorText(
+                      "addYourFirstQuestionToStartWritingThisExerciseYouCanAlso",
+                    )}
               </p>
             ) : (
               <fieldset
@@ -1299,11 +1409,12 @@ function Editor({
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line">
                   <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                     <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-brand-50 border border-brand-200 text-xs font-bold text-brand-800">
-                      Question {selected + 1} of {draft.questions.length}
+                      {mentorText("question2")} {selected + 1}{" "}
+                      {mentorText("of")} {draft.questions.length}
                     </span>
                     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                       <select
-                        aria-label="Question type"
+                        aria-label={mentorText("questionType")}
                         className="min-w-0 max-w-full rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink focus:border-brand-700 focus:outline-none"
                         value={question.kind}
                         disabled={readOnly}
@@ -1352,7 +1463,7 @@ function Editor({
                           });
                         }}
                       >
-                        {kinds.map((k) => (
+                        {questionKinds().map((k) => (
                           <option key={k.value} value={k.value}>
                             {k.label}
                           </option>
@@ -1360,11 +1471,11 @@ function Editor({
                       </select>
                       <div className="flex items-center gap-1 bg-surface-muted border border-line rounded-lg px-2.5 py-1 text-xs">
                         <span className="text-ink-muted font-medium">
-                          Points:
+                          {mentorText("points2")}{" "}
                         </span>
                         <input
                           type="number"
-                          aria-label="Question points"
+                          aria-label={mentorText("questionPoints")}
                           min="0"
                           max="10000"
                           step="0.1"
@@ -1375,7 +1486,9 @@ function Editor({
                             update({ points: Number(e.target.value) })
                           }
                         />
-                        <span className="text-ink-muted">pts</span>
+                        <span className="text-ink-muted">
+                          {mentorText("pts")}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1393,20 +1506,20 @@ function Editor({
                         setSelected(Math.max(0, selected - 1));
                       }}
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-red-700 hover:bg-red-50 transition-colors px-2 py-1 rounded-lg"
-                      title="Delete question"
+                      title={mentorText("deleteQuestion")}
                     >
                       <Trash2 size={14} />
-                      <span>Delete</span>
+                      <span>{mentorText("delete")}</span>
                     </button>
                   )}
                 </div>
 
-                <Field label="Question prompt / stem *">
+                <Field label={mentorText("questionPromptStem")}>
                   <AutoGrowTextarea
                     className={control}
                     rows={2}
                     maxLength={10000}
-                    placeholder="Enter the question text..."
+                    placeholder={mentorText("enterTheQuestionText")}
                     value={question.prompt}
                     onChange={(e) => update({ prompt: e.target.value })}
                   />
@@ -1418,15 +1531,19 @@ function Editor({
                   className="rounded-xl border border-line bg-surface-muted/30 p-3"
                 >
                   <summary className="cursor-pointer text-xs font-bold text-ink hover:text-brand-700">
-                    Passage / instructions / context (optional)
+                    {mentorText("passageInstructionsContextOptional")}{" "}
                   </summary>
                   <div className="mt-2.5">
                     <AutoGrowTextarea
-                      aria-label="Passage / context / shared instructions"
+                      aria-label={mentorText(
+                        "passageContextSharedInstructions",
+                      )}
                       className={control}
                       rows={3}
                       maxLength={30000}
-                      placeholder="Optional reading passage or context that appears above this question..."
+                      placeholder={mentorText(
+                        "optionalReadingPassageOrContextThatAppearsAboveThisQuestion",
+                      )}
                       value={question.context}
                       onChange={(e) => update({ context: e.target.value })}
                     />
@@ -1437,12 +1554,14 @@ function Editor({
                   <div className="space-y-1 pt-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-ink">
-                        Answer options & correct key
+                        {mentorText("answerOptionsCorrectKey")}{" "}
                       </span>
                       <span className="text-ink-muted">
                         {question.kind === "MultipleChoice"
-                          ? "Check all correct options (multiple allowed)"
-                          : "Select the radio button for the correct answer"}
+                          ? mentorText("checkAllCorrectOptionsMultipleAllowed")
+                          : mentorText(
+                              "selectTheRadioButtonForTheCorrectAnswer",
+                            )}
                       </span>
                     </div>
                   </div>
@@ -1467,7 +1586,9 @@ function Editor({
                       <div className="flex items-center gap-2 shrink-0">
                         {question.kind === "MultipleChoice" ? (
                           <input
-                            aria-label={`Correct answer: option ${option.id}`}
+                            aria-label={mentorText("correctOption", {
+                              id: option.id,
+                            })}
                             type="checkbox"
                             className="h-4 w-4 rounded accent-emerald-600 cursor-pointer"
                             checked={isChecked}
@@ -1482,7 +1603,9 @@ function Editor({
                           />
                         ) : (
                           <input
-                            aria-label={`Correct answer: option ${option.id}`}
+                            aria-label={mentorText("correctOption", {
+                              id: option.id,
+                            })}
                             type="radio"
                             className="h-4 w-4 accent-emerald-600 cursor-pointer"
                             name={`correct-option-${question.id}`}
@@ -1503,7 +1626,7 @@ function Editor({
                       </div>
 
                       <AutoGrowTextarea
-                        aria-label={`Option ${option.id} text`}
+                        aria-label={mentorText("optionText", { id: option.id })}
                         className={cn(
                           control,
                           isChecked ? "bg-white border-emerald-200" : "",
@@ -1511,7 +1634,9 @@ function Editor({
                         value={option.text}
                         rows={1}
                         maxLength={5000}
-                        placeholder={`Option ${option.id} text...`}
+                        placeholder={mentorText("optionTextPlaceholder", {
+                          id: option.id,
+                        })}
                         onChange={(e) =>
                           update({
                             options: question.options.map((o, i) =>
@@ -1527,7 +1652,9 @@ function Editor({
                           <button
                             type="button"
                             className="p-1.5 rounded-lg text-ink-muted hover:text-red-700 hover:bg-red-50 transition-colors shrink-0"
-                            title={`Delete option ${option.id}`}
+                            title={mentorText("deleteOption", {
+                              id: option.id,
+                            })}
                             onClick={() =>
                               update({
                                 options: question.options.filter(
@@ -1567,14 +1694,16 @@ function Editor({
                         });
                       }}
                     >
-                      Add option
+                      {mentorText("addOption")}{" "}
                     </Button>
                   )}
 
                 {question.kind === "ShortAnswer" && (
                   <Field
-                    label="Accepted answers — one per line"
-                    hint="Case and punctuation matter; add all accepted variants here."
+                    label={mentorText("acceptedAnswersOnePerLine")}
+                    hint={mentorText(
+                      "caseAndPunctuationMatterAddAllAcceptedVariantsHere",
+                    )}
                   >
                     <AutoGrowTextarea
                       className={control}
@@ -1590,20 +1719,20 @@ function Editor({
                 {(question.kind === "Essay" ||
                   question.kind === "FillBlank") && (
                   <p className="text-sm text-ink-muted">
-                    The teacher grades this response manually.
+                    {mentorText("theTeacherGradesThisResponseManually")}{" "}
                   </p>
                 )}
 
                 {question.image && (
                   <div className="rounded-lg bg-brand-50 p-3 text-sm">
-                    Image/context selected from page {question.image.page}.
-                    Check that the crop includes all necessary content and does
-                    not reveal answers.
+                    {mentorText("imageContextSelectedFromPage")}{" "}
+                    {question.image.page}
+                    {mentorText("cropGuidance")}
                     <Button
                       variant="ghost"
                       onClick={() => update({ image: null })}
                     >
-                      Remove image
+                      {mentorText("removeImage")}{" "}
                     </Button>
                   </div>
                 )}
@@ -1618,7 +1747,7 @@ function Editor({
             )}
           >
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="font-bold">Source comparison</h2>
+              <h2 className="font-bold">{mentorText("sourceComparison")}</h2>
               {data.sourceUrl && (
                 <a
                   href={data.sourceUrl}
@@ -1626,18 +1755,20 @@ function Editor({
                   rel="noopener noreferrer"
                   className="text-sm text-brand-700 underline"
                 >
-                  Download original
+                  {mentorText("downloadOriginal")}{" "}
                 </a>
               )}
               <select
-                aria-label="Source page or section"
+                aria-label={mentorText("sourcePageOrSection")}
                 value={pageNumber}
                 onChange={(e) => setPageNumber(Number(e.target.value))}
                 className="rounded-lg border border-line p-2"
               >
                 {data.pages.map((p) => (
                   <option key={p.number} value={p.number}>
-                    {p.method.startsWith("docx-") ? "Word section" : "Page"}{" "}
+                    {p.method.startsWith("docx-")
+                      ? mentorText("wordSection")
+                      : mentorText("page")}{" "}
                     {p.number}
                   </option>
                 ))}
@@ -1662,7 +1793,9 @@ function Editor({
                     >
                       <img
                         src={page.imageUrl}
-                        alt={`Original PDF page ${page.number}`}
+                        alt={mentorText("originalPdfPage", {
+                          number: page.number,
+                        })}
                         draggable={false}
                         className="block w-full"
                       />
@@ -1684,17 +1817,24 @@ function Editor({
                   <div className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line p-4 text-sm leading-7">
                     <p className="mb-3 text-xs text-ink-muted">
                       {page.method === "docx-manual"
-                        ? "Text-only preview · Check the original Word layout"
+                        ? mentorText(
+                            "textOnlyPreviewCheckTheOriginalWordLayout",
+                          )
                         : page.method === "doc-manual"
-                          ? "No text extracted · Open the original Word file"
-                          : "Extracted text · Download original for layout"}
+                          ? mentorText("noTextExtractedOpenTheOriginalWordFile")
+                          : mentorText(
+                              "extractedTextDownloadOriginalForLayout",
+                            )}
                     </p>
                     {page.method === "docx-manual" ? (
                       <span>{page.text}</span>
                     ) : (
                       <ExerciseText
                         text={page.text
-                          .replaceAll("<answer-mark>", "【Answer marker: ")
+                          .replaceAll(
+                            "<answer-mark>",
+                            mentorText("answerMarker"),
+                          )
                           .replaceAll("</answer-mark>", "】")}
                       />
                     )}
@@ -1702,9 +1842,11 @@ function Editor({
                 )}
                 <details className="text-sm">
                   <summary className="cursor-pointer font-semibold">
-                    Import details
+                    {mentorText("importDetails")}{" "}
                     {page.warnings.length > 0
-                      ? ` · ${page.warnings.length} warnings`
+                      ? mentorText("warningCountSuffix", {
+                          count: page.warnings.length,
+                        })
                       : ""}
                   </summary>
                   <ul className="my-3 list-disc space-y-1 pl-5 text-amber-800">
@@ -1713,7 +1855,7 @@ function Editor({
                     ))}
                   </ul>
                   <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-muted p-3 font-sans">
-                    {page.text || "No text recognized; check the source image."}
+                    {page.text || mentorText("noRecognizedText")}
                   </pre>
                 </details>
               </>

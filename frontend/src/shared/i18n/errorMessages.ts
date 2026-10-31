@@ -156,6 +156,22 @@ export function getErrorMessage(
     error.message === "Your account is currently inactive."
   )
     return translate("auth:accountInactive");
+  if (
+    error.code === "IMPORT_FILE_SHEET" ||
+    error.message?.includes("sheet named 'Students'")
+  )
+    return translate("imports:validation.IMPORT_FILE_SHEET");
+  if (
+    error.code === "IMPORT_FILE_EMPTY" ||
+    error.message?.includes("The uploaded file contains no data rows")
+  )
+    return translate("imports:validation.IMPORT_FILE_EMPTY");
+  if (
+    error.code === "IMPORT_FILE_FORMAT" ||
+    error.code === "IMPORT_FILE_INVALID" ||
+    error.message?.includes("not a valid Excel")
+  )
+    return translate("imports:validation.IMPORT_FILE_INVALID");
   const firstIssue = error.validationIssues?.[0];
   if (firstIssue?.code === "IMPORT_FILE_HEADERS")
     return formatImportIssue(firstIssue);

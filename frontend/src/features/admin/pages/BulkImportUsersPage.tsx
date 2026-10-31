@@ -1,8 +1,8 @@
 import React, { useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2, UserCheck } from "lucide-react";
+import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2, UserCheck, AlertCircle } from "lucide-react";
 import { toast } from "@/shared/utils/toast";
-import { PageHeader, InlineNotice, Button } from "@/components/ui";
+import { PageHeader, Button } from "@/components/ui";
 import { ImportDropZone } from "@/components/common/ImportWizard/ImportDropZone";
 import { ImportPreviewTable } from "@/components/common/ImportWizard/ImportPreviewTable";
 import { useTranslation } from "@/shared/i18n";
@@ -178,11 +178,20 @@ export default function BulkImportUsersPage() {
         </div>
       </div>
 
-      {/* General Error Notice */}
-      {generalError && (
-        <InlineNotice tone="danger" title={t("bulkImport.processingError")}>
-          {generalError}
-        </InlineNotice>
+      {/* General Error Notice in Step 2 or 3 */}
+      {currentStep !== 1 && generalError && (
+        <div
+          className="flex items-start gap-2.5 rounded-xl border border-rose-200/90 bg-rose-50/80 p-3.5 text-xs text-rose-800 transition-all duration-200 shadow-xs"
+          role="alert"
+        >
+          <AlertCircle size={16} className="mt-0.5 shrink-0 text-rose-600 -translate-y-px" aria-hidden="true" />
+          <div className="flex-1 space-y-0.5">
+            <h4 className="text-xs font-bold text-rose-950 leading-snug">{t("bulkImport.processingError")}</h4>
+            <p className="mb-0 text-rose-800/90 leading-relaxed font-normal">
+              {generalError}
+            </p>
+          </div>
+        </div>
       )}
 
       {/* Wizard Step Content */}
@@ -191,6 +200,8 @@ export default function BulkImportUsersPage() {
           onFileSelected={handleFileSelected}
           isValidating={validateMutation.isPending}
           onDownloadTemplate={downloadStudentImportTemplate}
+          serverError={generalError}
+          onClearServerError={() => setGeneralError(null)}
         />
       )}
 
@@ -214,12 +225,20 @@ export default function BulkImportUsersPage() {
             ),
           }}
           errorNotice={(errorCount, validCount) => ({
-            title: t("bulkImport.errorsDetectedTitle"),
-            body: (
-              <>
-                {t("bulkImport.errorsDetectedBody", { errorCount, validCount })}
-              </>
-            ),
+            title:
+              validCount === 0
+                ? t("bulkImport.allRowsInvalidTitle")
+                : t("bulkImport.errorsDetectedTitle"),
+            body:
+              validCount === 0 ? (
+                <>
+                  {t("bulkImport.allRowsInvalidBody", { count: errorCount })}
+                </>
+              ) : (
+                <>
+                  {t("bulkImport.errorsDetectedBody", { errorCount, validCount })}
+                </>
+              ),
           })}
           headerAction={
             <Button
@@ -231,7 +250,9 @@ export default function BulkImportUsersPage() {
             >
               {confirmMutation.isPending
                 ? t("bulkImport.creatingAccountsBtn")
-                : t("bulkImport.createAccountsBtn", { count: validationResult.validCount })}
+                : validationResult.validCount === 0
+                  ? t("bulkImport.noValidAccounts")
+                  : t("bulkImport.createAccountsBtn", { count: validationResult.validCount })}
             </Button>
           }
           footerActions={
@@ -244,7 +265,9 @@ export default function BulkImportUsersPage() {
             >
               {confirmMutation.isPending
                 ? t("bulkImport.creatingAccountsBtn")
-                : t("bulkImport.createStudentAccountsBtn", { count: validationResult.validCount })}
+                : validationResult.validCount === 0
+                  ? t("bulkImport.noValidAccounts")
+                  : t("bulkImport.createStudentAccountsBtn", { count: validationResult.validCount })}
             </Button>
           }
         />

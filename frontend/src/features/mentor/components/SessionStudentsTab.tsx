@@ -62,6 +62,9 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
   );
 
   const records: Attendance[] = pageItems(resource.data);
+  const latestNoteRecord = records.find(
+    (record) => record.studentId === noteRecord?.studentId,
+  );
   const firstRecord = records[0];
   const editableUntil = firstRecord?.editableUntil;
   const editableFrom = firstRecord?.editableFrom;
@@ -429,7 +432,14 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                   <Button
                     disabled={
                       busyStudentId !== null ||
+                      resource.refreshing ||
+                      !!resource.error ||
                       expired ||
+                      noteRecord.isLocked ||
+                      latestNoteRecord?.isLocked ||
+                      !noteRecord.isRecorded ||
+                      (noteRecord.status !== "Present" &&
+                        noteRecord.status !== "Absent") ||
                       noteConflict ||
                       noteText.length > 255
                     }
@@ -452,6 +462,14 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                 </>
               }
             >
+              <p className="mb-3 text-sm text-ink-muted" aria-live="polite">
+                {mentorText("currentStatus")}:{" "}
+                {mentorStatus(noteRecord.status, true)}
+                {(noteRecord.isLocked ||
+                  latestNoteRecord?.isLocked ||
+                  expired) &&
+                  ` · ${mentorText("attendanceLocked")}`}
+              </p>
               <Field label={mentorText("noteOptional")}>
                 <textarea
                   className={fieldControlClassName}
@@ -462,10 +480,35 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                 />
               </Field>
               {noteConflict && (
-                <div role="alert">
-                  {mentorText(
-                    "thisAttendanceChangedYourNoteIsKeptCloseThisDialogAndReview",
-                  )}{" "}
+                <div className="mt-3 space-y-3">
+                  <p role="alert">
+                    {mentorText("attendanceNoteConflictReview")}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    disabled={
+                      busyStudentId !== null ||
+                      resource.refreshing ||
+                      !!resource.error ||
+                      !latestNoteRecord?.isRecorded
+                    }
+                    onClick={() => {
+                      if (!latestNoteRecord?.isRecorded) return;
+                      setNoteRecord(latestNoteRecord);
+                      setNoteConflict(false);
+                      setFeedback(null);
+                    }}
+                  >
+                    {mentorText("reviewLatestAttendance")}
+                  </Button>
+                </div>
+              )}
+              {resource.error && (
+                <div className="mt-3">
+                  <ErrorState
+                    error={resource.error}
+                    onRetry={resource.reload}
+                  />
                 </div>
               )}
             </Modal>

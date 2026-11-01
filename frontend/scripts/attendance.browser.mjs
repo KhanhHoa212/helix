@@ -45,6 +45,7 @@ try {
     let fail = false,
       writes = 0;
     let conflict = false;
+    let forceLocked = false;
     let deadline = "2026-10-07T17:00:00Z";
     let serverNow = "2026-10-07T02:00:00Z";
     let startsAt = "2026-10-07T02:00:00Z";
@@ -157,6 +158,7 @@ try {
             editableFrom: startsAt,
             editableUntil: deadline,
             isLocked:
+              forceLocked ||
               Date.parse(serverNow) < Date.parse(startsAt) ||
               Date.parse(serverNow) >= Date.parse(deadline),
           };
@@ -222,6 +224,160 @@ try {
     await page.getByRole("button", { name: "Save note", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(saved.get(1).note, "Arrived with parent");
+    if (width === 768) {
+      await firstRow.getByRole("button", { name: "Note", exact: true }).click();
+      const draft = "Draft survives a background roster load error";
+      const dialog = page.getByRole("dialog");
+      await dialog
+        .getByRole("textbox", { name: "Note (optional)" })
+        .fill(draft);
+      fail = true;
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await dialog
+        .getByText("Roster unavailable", { exact: true })
+        .waitFor({ timeout: 10000 });
+      assert.equal(
+        await dialog
+          .getByRole("button", { name: "Save note", exact: true })
+          .isDisabled(),
+        true,
+      );
+      assert.equal(
+        await dialog
+          .getByRole("textbox", { name: "Note (optional)" })
+          .inputValue(),
+        draft,
+      );
+      fail = false;
+      await dialog
+        .getByRole("button", { name: "Try again", exact: true })
+        .click();
+      await dialog
+        .getByRole("button", { name: "Save note", exact: true })
+        .click();
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(saved.get(1).note, draft);
+    }
+    // A stale note must be recoverable without closing the dialog or losing the draft.
+    await firstRow.getByRole("button", { name: "Note", exact: true }).click();
+    const noteDraft = "Keep this draft after another tab changes attendance";
+    await page
+      .getByRole("textbox", { name: "Note (optional)" })
+      .fill(noteDraft);
+    saved.set(1, {
+      ...saved.get(1),
+      status: "Present",
+      note: "Latest note from another tab",
+      updatedAt: "2026-10-07T01:01:00Z",
+    });
+    conflict = true;
+    if (width === 768) fail = true;
+    await page.getByRole("button", { name: "Save note", exact: true }).click();
+    const reviewLatest = page.getByRole("button", {
+      name: "Review latest attendance",
+      exact: true,
+    });
+    await reviewLatest.waitFor({ timeout: 3000 });
+    if (width === 768) {
+      const dialog = page.getByRole("dialog");
+      await dialog.getByText("Roster unavailable", { exact: true }).waitFor();
+      assert.equal(await reviewLatest.isDisabled(), true);
+      assert.equal(
+        await dialog
+          .getByRole("textbox", { name: "Note (optional)" })
+          .inputValue(),
+        noteDraft,
+      );
+      fail = false;
+      await dialog
+        .getByRole("button", { name: "Try again", exact: true })
+        .click();
+    }
+    assert.equal(
+      await page.getByRole("textbox", { name: "Note (optional)" }).inputValue(),
+      noteDraft,
+    );
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Save note", exact: true })
+        .isDisabled(),
+      true,
+    );
+    await reviewLatest.click();
+    await page
+      .getByRole("dialog")
+      .getByText("Current Status: Present", { exact: true })
+      .waitFor();
+    assert.equal(
+      await page.getByRole("textbox", { name: "Note (optional)" }).inputValue(),
+      noteDraft,
+    );
+    conflict = false;
+    await page.getByRole("button", { name: "Save note", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(
+      saved.get(1).status,
+      "Present",
+      "Saving the note must preserve the latest status",
+    );
+    assert.equal(saved.get(1).note, noteDraft);
+    assert.equal(
+      saved.get(1).expectedUpdatedAt,
+      "2026-10-07T01:01:00Z",
+      "Recovery must use the latest concurrency version",
+    );
+    if (width === 1440) {
+      await firstRow.getByRole("button", { name: "Note", exact: true }).click();
+      await page
+        .getByRole("textbox", { name: "Note (optional)" })
+        .fill("Draft retained after the session is locked");
+      forceLocked = true;
+      conflict = true;
+      await page
+        .getByRole("button", { name: "Save note", exact: true })
+        .click();
+      await reviewLatest.click();
+      await page
+        .getByRole("dialog")
+        .getByText(/Attendance locked/)
+        .waitFor();
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Save note", exact: true })
+          .isDisabled(),
+        true,
+      );
+      assert.equal(
+        await page
+          .getByRole("textbox", { name: "Note (optional)" })
+          .inputValue(),
+        "Draft retained after the session is locked",
+      );
+      await page.screenshot({
+        path: join(tmpdir(), "helix-attendance-note-locked.png"),
+        fullPage: true,
+      });
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Cancel", exact: true })
+        .click();
+      forceLocked = false;
+      conflict = false;
+      await page.reload();
+    }
+    // Restore Absent for the existing reload assertion below.
+    await page
+      .getByRole("button", { name: "Mark Student 1 Absent", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Mark Student 1 Absent", exact: true })
+      .waitFor({ state: "visible" });
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('button[aria-label="Mark Student 1 Absent"]')
+          ?.getAttribute("aria-pressed") === "true",
+    );
     await page.screenshot({
       path: join(tmpdir(), `helix-attendance-${width}.png`),
       fullPage: true,
@@ -283,6 +439,32 @@ try {
       .getByRole("button", { name: "Mark Student 1 Present", exact: true })
       .waitFor();
     await page
+      .getByRole("row")
+      .filter({ has: page.getByText("Student 1", { exact: true }) })
+      .getByRole("button", { name: "Note", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Note (optional)" })
+      .fill("Unsaved midnight draft");
+    await page
+      .getByRole("dialog")
+      .getByText(/Attendance locked/)
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Save note", exact: true })
+        .isDisabled(),
+      true,
+    );
+    assert.equal(
+      await page.getByRole("textbox", { name: "Note (optional)" }).inputValue(),
+      "Unsaved midnight draft",
+    );
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await page
       .getByText("Attendance locked", { exact: true })
       .first()
       .waitFor();
@@ -303,7 +485,7 @@ try {
     await page.close();
   }
   console.log(
-    "PASS: deep link, confirmed Absent, note editing, pagination, GET error, conflict/retry, midnight locking, timezone and overflow at 375/768/1440 (mock API).",
+    "PASS: deep link, confirmed Absent, note draft recovery with latest status/version, recovery GET error/retry, note locking, pagination, conflict/retry, midnight locking, timezone and overflow at 375/768/1440 (mock API).",
   );
 } finally {
   await browser?.close();

@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   FileText,
   GraduationCap,
@@ -11,7 +12,7 @@ import {
   Search,
   UserCheck,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   PageHeader,
@@ -23,6 +24,7 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
+import StudentAttendanceReport from "@/features/student/components/StudentAttendanceReport";
 import type { Session } from "@/features/sessions/types";
 import type { Course } from "@/features/coordinator/types";
 import type { Assignment } from "@/features/assignments/types";
@@ -42,8 +44,37 @@ interface EnrolledClassSummary {
 
 export default function MyCoursesPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeTab, setActiveTab] = useState<"enrolled" | "curriculum">("enrolled");
+  const tabParam = searchParams.get("tab");
+  const classIdParam = Number(searchParams.get("classId")) || null;
+  const activeTab: "enrolled" | "attendance" | "curriculum" =
+    location.pathname === "/student/attendance" || tabParam === "attendance"
+      ? "attendance"
+      : tabParam === "curriculum"
+        ? "curriculum"
+        : "enrolled";
+  const selectedAttendanceClassId = classIdParam;
+
+  const switchTab = (
+    nextTab: "enrolled" | "attendance" | "curriculum",
+    classId?: number,
+  ) => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTab === "enrolled") {
+      nextParams.delete("tab");
+      nextParams.delete("classId");
+    } else {
+      nextParams.set("tab", nextTab);
+      if (classId) nextParams.set("classId", String(classId));
+    }
+    if (location.pathname === "/student/attendance" && nextTab !== "attendance") {
+      navigate(`/student/courses?${nextParams.toString()}`, { replace: true });
+      return;
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const resource = useApiResource(async (signal) => {
     const [sessionsPage, coursesPage, assignmentsPage] = await Promise.all([
@@ -159,6 +190,14 @@ export default function MyCoursesPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
+              variant={activeTab === "attendance" ? "primary" : "secondary"}
+              size="sm"
+              icon={ClipboardCheck}
+              onClick={() => switchTab("attendance")}
+            >
+              Attendance report
+            </Button>
+            <Button
               variant="secondary"
               size="sm"
               icon={Calendar}
@@ -266,10 +305,10 @@ export default function MyCoursesPage() {
 
       {/* Search and Tab Navigation */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
-        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/80 rounded-xl border border-slate-200/60">
+        <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100/80 rounded-xl border border-slate-200/60">
           <button
             type="button"
-            onClick={() => setActiveTab("enrolled")}
+            onClick={() => switchTab("enrolled")}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === "enrolled"
                 ? "bg-white text-slate-900 shadow-xs"
@@ -280,7 +319,19 @@ export default function MyCoursesPage() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("curriculum")}
+            onClick={() => switchTab("attendance")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeTab === "attendance"
+                ? "bg-brand-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <ClipboardCheck size={13} />
+            Attendance report ({totalSessionsCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => switchTab("curriculum")}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === "curriculum"
                 ? "bg-white text-slate-900 shadow-xs"
@@ -291,25 +342,33 @@ export default function MyCoursesPage() {
           </button>
         </div>
 
-        <div className="relative sm:w-72">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            className={`${filterControlClassName} rounded-xl border-slate-200 bg-white/90 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
-            style={{ paddingLeft: "34px" }}
-            placeholder={
-              activeTab === "enrolled"
-                ? "Filter classes or mentors..."
-                : "Search course catalog..."
-            }
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+        {activeTab !== "attendance" && (
+          <div className="relative sm:w-72">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              className={`${filterControlClassName} rounded-xl border-slate-200 bg-white/90 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
+              style={{ paddingLeft: "34px" }}
+              placeholder={
+                activeTab === "enrolled"
+                  ? "Filter classes or mentors..."
+                  : "Search course catalog..."
+              }
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        )}
       </div>
 
       {/* Content Rendering by Tab */}
-      {activeTab === "enrolled" ? (
+      {activeTab === "attendance" ? (
+        <StudentAttendanceReport
+          classes={enrolledClasses}
+          initialClassId={selectedAttendanceClassId}
+          showClassFilter
+        />
+      ) : activeTab === "enrolled" ? (
         filteredEnrolled.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {filteredEnrolled.map((item) => (
@@ -458,10 +517,10 @@ export default function MyCoursesPage() {
                   <Button
                     size="sm"
                     variant="secondary"
-                    icon={Calendar}
-                    onClick={() => navigate("/student/timetable")}
+                    icon={ClipboardCheck}
+                    onClick={() => switchTab("attendance", item.classId)}
                   >
-                    Timetable
+                    Attendance report
                   </Button>
                   <Button
                     size="sm"
@@ -523,7 +582,7 @@ export default function MyCoursesPage() {
                   {curriculumCourses.length > 0 && (
                     <Button
                       variant="light"
-                      onClick={() => setActiveTab("curriculum")}
+                      onClick={() => switchTab("curriculum")}
                     >
                       Explore curriculum ({curriculumCourses.length} courses)
                     </Button>

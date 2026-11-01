@@ -6,6 +6,7 @@ import {
   Award,
   Calendar,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Download,
   ExternalLink,
@@ -31,6 +32,7 @@ import { materialsApi } from "@/features/materials/api/materialsApi";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import type { Session } from "@/features/sessions/types";
 import type { Attendance } from "@/features/attendance/types";
+import StudentAttendanceReport from "@/features/student/components/StudentAttendanceReport";
 import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
 import {
   downloadMaterial,
@@ -138,6 +140,7 @@ function SessionWorkspace({
   }, [classSessions.data]);
   const [openingMaterial, setOpeningMaterial] = useState(false);
   const [materialError, setMaterialError] = useState("");
+  const [viewMode, setViewMode] = useState<"slot" | "attendance">("slot");
 
   return (
     <div className="flex min-h-[calc(100dvh-170px)] min-w-0 flex-col gap-5">
@@ -155,6 +158,24 @@ function SessionWorkspace({
         </Link>
         {valid && correctClass && session.data && (
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setViewMode((prev) =>
+                  prev === "attendance" ? "slot" : "attendance",
+                )
+              }
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer ${
+                viewMode === "attendance"
+                  ? "border-brand-600 bg-brand-700 text-white shadow-2xs"
+                  : "border-line bg-white text-ink hover:border-brand-300 hover:text-brand-700"
+              }`}
+            >
+              <ClipboardCheck size={14} aria-hidden="true" />
+              {viewMode === "attendance"
+                ? "Back to slot workspace"
+                : "Attendance report"}
+            </button>
             <Link
               to="/student/courses"
               className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand-300 hover:text-brand-700"
@@ -212,9 +233,10 @@ function SessionWorkspace({
                       <Link
                         key={slot.id}
                         to={`/student/classes/${classId}/sessions/${slot.id}`}
-                        aria-current={active ? "page" : undefined}
+                        onClick={() => setViewMode("slot")}
+                        aria-current={active && viewMode === "slot" ? "page" : undefined}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                          active
+                          active && viewMode === "slot"
                             ? "border-brand-600 bg-brand-700 text-white shadow-2xs"
                             : done
                               ? "border-emerald-200 bg-emerald-50/60 text-emerald-900 hover:bg-emerald-100"
@@ -224,7 +246,7 @@ function SessionWorkspace({
                         <span>Slot {slotNum}</span>
                         <span
                           className={`text-[10px] ${
-                            active ? "text-brand-100" : "text-ink-muted"
+                            active && viewMode === "slot" ? "text-brand-100" : "text-ink-muted"
                           }`}
                         >
                           · {formatDate(slot.sessionDate)}
@@ -232,11 +254,45 @@ function SessionWorkspace({
                       </Link>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setViewMode((prev) =>
+                        prev === "attendance" ? "slot" : "attendance",
+                      )
+                    }
+                    className={`ml-auto inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      viewMode === "attendance"
+                        ? "border-brand-600 bg-brand-700 text-white shadow-2xs"
+                        : "border-brand-200 bg-brand-50/70 text-brand-800 hover:bg-brand-100"
+                    }`}
+                  >
+                    <ClipboardCheck size={13} />
+                    <span>Class attendance report</span>
+                  </button>
                 </div>
               </nav>
             )}
 
-            <header className="space-y-3 rounded-2xl border border-line bg-white p-5 shadow-2xs">
+            {viewMode === "attendance" ? (
+              <StudentAttendanceReport
+                classes={[
+                  {
+                    classId,
+                    className: session.data.className,
+                    mentorName: session.data.mentorName,
+                    sessions:
+                      sortedClassSlots.length > 0
+                        ? sortedClassSlots
+                        : [session.data],
+                  },
+                ]}
+                initialClassId={classId}
+                showClassFilter={false}
+              />
+            ) : (
+              <>
+                <header className="space-y-3 rounded-2xl border border-line bg-white p-5 shadow-2xs">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -504,18 +560,20 @@ function SessionWorkspace({
                 </ul>
               )}
             </section>
-            {!assignments.error && (
-              <Pagination
-                page={page}
-                totalPages={pageCount(assignments.data)}
-                totalCount={assignments.data?.totalCount}
-                pageSize={pageSize}
-                onChange={setPage}
-                onPageSizeChange={(size) => {
-                  setPageSize(size);
-                  setPage(1);
-                }}
-              />
+                {!assignments.error && (
+                  <Pagination
+                    page={page}
+                    totalPages={pageCount(assignments.data)}
+                    totalCount={assignments.data?.totalCount}
+                    pageSize={pageSize}
+                    onChange={setPage}
+                    onPageSizeChange={(size) => {
+                      setPageSize(size);
+                      setPage(1);
+                    }}
+                  />
+                )}
+              </>
             )}
           </>
         )

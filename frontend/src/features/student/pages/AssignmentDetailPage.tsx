@@ -622,6 +622,21 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
           meta={
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={assignment.status || "Unknown"} />
+              {assignment.sessionId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      studentSlotPath(assignment.classId, assignment.sessionId!),
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-bold text-purple-800 hover:bg-purple-100 cursor-pointer transition"
+                  title="Open this slot's materials and attendance"
+                >
+                  <Calendar size={13} />
+                  <span>{assignment.sessionTitle || `Slot #${assignment.sessionId}`}</span>
+                </button>
+              )}
               {isPastDue ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">
                   <Clock size={13} /> Past Due
@@ -895,9 +910,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         variant="light"
                         icon={Award}
                         onClick={() =>
-                          navigate(
-                            `/student/assignments/${assignment.id}/grade-feedback`,
-                          )
+                          navigate(`/student/grades/${assignment.id}`)
                         }
                         className="text-xs text-emerald-800 hover:text-emerald-950"
                       >

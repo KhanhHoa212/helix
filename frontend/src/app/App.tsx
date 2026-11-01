@@ -763,6 +763,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/assignments/:assignmentId/grade-feedback"
+        element={
+          <Guarded allow={roles.student} view="student-grade-feedback">
+            <GradeFeedbackPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/student/ai/*"
         element={
           <Guarded allow={roles.student} view="student-ai">

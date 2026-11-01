@@ -1,15 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   Calendar,
+  CheckCircle2,
   Clock,
   Download,
   ExternalLink,
   Eye,
   FileText,
+  GraduationCap,
   Paperclip,
+  UserCheck,
+  Video,
+  XCircle,
 } from "lucide-react";
 import { Button, StatusBadge } from "@/components/ui";
 import {
@@ -18,9 +24,13 @@ import {
   SkeletonState,
 } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
+import { useAuth } from "@/features/auth/AuthContext";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
+import { attendanceApi } from "@/features/attendance/api/attendanceApi";
+import type { Session } from "@/features/sessions/types";
+import type { Attendance } from "@/features/attendance/types";
 import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
 import {
   downloadMaterial,
@@ -54,6 +64,7 @@ function SessionWorkspace({
   rawSessionId?: string;
 }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const classId = Number(rawClassId),
     sessionId = Number(rawSessionId);
   const valid = [rawClassId, rawSessionId].every(
@@ -87,22 +98,80 @@ function SessionWorkspace({
     [sessionId],
     { enabled: valid && correctClass && !session.error },
   );
+  const classSessions = useApiResource(
+    (signal) =>
+      sessionsApi
+        .list({ classId, pageSize: 100, excludeCancelled: true }, { signal })
+        .catch(() => null),
+    [classId],
+    { enabled: valid && correctClass && !session.error },
+  );
+  const sessionAttendance = useApiResource(
+    async (signal) => {
+      try {
+        const paged = await attendanceApi.list(
+          sessionId,
+          { pageSize: 100 },
+          { signal },
+        );
+        const list = pageItems<Attendance>(paged);
+        return (
+          list.find((a) => !user?.id || a.studentId === user.id) || null
+        );
+      } catch {
+        return null;
+      }
+    },
+    [sessionId, user?.id],
+    { enabled: valid && correctClass && !session.error },
+  );
+  const sortedClassSlots = useMemo(() => {
+    const items = pageItems<Session>(classSessions.data).filter(
+      (s) => s.status !== "Cancelled",
+    );
+    return [...items].sort(
+      (a, b) =>
+        a.sessionDate.localeCompare(b.sessionDate) ||
+        a.startTime.localeCompare(b.startTime) ||
+        a.id - b.id,
+    );
+  }, [classSessions.data]);
   const [openingMaterial, setOpeningMaterial] = useState(false);
   const [materialError, setMaterialError] = useState("");
 
   return (
     <div className="flex min-h-[calc(100dvh-170px)] min-w-0 flex-col gap-5">
-      <Link
-        to={
-          session.data
-            ? `/student/timetable?week=${session.data.sessionDate}`
-            : "/student/timetable"
-        }
-        className="inline-flex min-h-9 items-center gap-2 self-start text-sm font-medium text-brand-800 hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" size={16} />
-        Back to timetable
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to={
+            session.data
+              ? `/student/timetable?week=${session.data.sessionDate}`
+              : "/student/timetable"
+          }
+          className="inline-flex min-h-9 items-center gap-2 self-start text-sm font-medium text-brand-800 hover:underline"
+        >
+          <ArrowLeft aria-hidden="true" size={16} />
+          Back to timetable
+        </Link>
+        {valid && correctClass && session.data && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/student/courses"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand-300 hover:text-brand-700"
+            >
+              <GraduationCap size={14} aria-hidden="true" />
+              My classes
+            </Link>
+            <Link
+              to={`/student/assignments?classId=${classId}`}
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand-300 hover:text-brand-700"
+            >
+              <FileText size={14} aria-hidden="true" />
+              All class assignments
+            </Link>
+          </div>
+        )}
+      </div>
       {!valid ? (
         <EmptyState
           title="Invalid session"
@@ -120,19 +189,91 @@ function SessionWorkspace({
       ) : (
         session.data && (
           <>
-            <header className="space-y-3 border-b border-line pb-4">
+            {/* Edunext-style Class Slots Switcher */}
+            {sortedClassSlots.length > 1 && (
+              <nav
+                aria-label="Class slots"
+                className="rounded-2xl border border-line bg-white p-3.5 shadow-2xs space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+                    {session.data.className} · Class Slots ({sortedClassSlots.length})
+                  </span>
+                  <span className="text-[11px] text-ink-muted">
+                    Select a slot to view its attendance, materials & coursework
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {sortedClassSlots.map((slot, idx) => {
+                    const slotNum = slot.classSessionNumber ?? idx + 1;
+                    const active = slot.id === sessionId;
+                    const done = slot.status === "Done";
+                    return (
+                      <Link
+                        key={slot.id}
+                        to={`/student/classes/${classId}/sessions/${slot.id}`}
+                        aria-current={active ? "page" : undefined}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                          active
+                            ? "border-brand-600 bg-brand-700 text-white shadow-2xs"
+                            : done
+                              ? "border-emerald-200 bg-emerald-50/60 text-emerald-900 hover:bg-emerald-100"
+                              : "border-line bg-surface-muted text-ink hover:border-brand-300"
+                        }`}
+                      >
+                        <span>Slot {slotNum}</span>
+                        <span
+                          className={`text-[10px] ${
+                            active ? "text-brand-100" : "text-ink-muted"
+                          }`}
+                        >
+                          · {formatDate(slot.sessionDate)}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </nav>
+            )}
+
+            <header className="space-y-3 rounded-2xl border border-line bg-white p-5 shadow-2xs">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm text-ink-muted">
-                    {session.data.className}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-brand-700">
+                      {session.data.className}
+                    </p>
+                    {session.data.classSessionNumber != null && (
+                      <span className="inline-flex items-center rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-800">
+                        Slot {session.data.classSessionNumber}
+                      </span>
+                    )}
+                  </div>
                   <h1 className="mt-1 break-words text-xl font-bold text-ink [overflow-wrap:anywhere]">
                     {session.data.title || "Learning session"}
                   </h1>
                 </div>
-                <StatusBadge status={session.data.status} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={session.data.status} />
+                  {session.data.meetingLink &&
+                    /^https?:\/\//i.test(session.data.meetingLink) && (
+                      <Button
+                        size="sm"
+                        icon={Video}
+                        onClick={() =>
+                          window.open(
+                            session.data?.meetingLink || undefined,
+                            "_blank",
+                            "noopener,noreferrer",
+                          )
+                        }
+                      >
+                        Join live class
+                      </Button>
+                    )}
+                </div>
               </div>
-              <div className="grid gap-2 text-sm text-ink-muted sm:flex sm:flex-wrap sm:gap-x-5">
+              <div className="grid gap-2 text-sm text-ink-muted sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 pt-2 border-t border-line/60">
                 <span className="inline-flex items-center gap-2">
                   <Calendar size={16} aria-hidden="true" />
                   {formatDate(session.data.sessionDate)}
@@ -143,7 +284,50 @@ function SessionWorkspace({
                   {session.data.endTime.slice(0, 5)}
                 </span>
                 <span>Mentor: {session.data.mentorName}</span>
+
+                {/* Attendance Status Pill */}
+                <span className="sm:ml-auto inline-flex items-center gap-1.5">
+                  <UserCheck size={15} className="text-brand-700" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-ink">
+                    Attendance:
+                  </span>
+                  {sessionAttendance.loading ? (
+                    <span className="text-xs text-ink-muted">Checking…</span>
+                  ) : sessionAttendance.data ? (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                        sessionAttendance.data.status === "Present"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : sessionAttendance.data.status === "Late"
+                            ? "border-amber-200 bg-amber-50 text-amber-800"
+                            : sessionAttendance.data.status === "Excused"
+                              ? "border-sky-200 bg-sky-50 text-sky-800"
+                              : "border-rose-200 bg-rose-50 text-rose-800"
+                      }`}
+                    >
+                      {sessionAttendance.data.status === "Present" ? (
+                        <CheckCircle2 size={12} aria-hidden="true" />
+                      ) : sessionAttendance.data.status === "Absent" ? (
+                        <XCircle size={12} aria-hidden="true" />
+                      ) : (
+                        <Clock size={12} aria-hidden="true" />
+                      )}
+                      {sessionAttendance.data.status}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-ink-muted">
+                      {session.data.status === "Upcoming"
+                        ? "Not taken yet"
+                        : "Pending record"}
+                    </span>
+                  )}
+                </span>
               </div>
+              {sessionAttendance.data?.note && (
+                <p className="text-xs text-ink-muted bg-surface-muted rounded-lg px-3 py-2 border border-line/60">
+                  Attendance note: {sessionAttendance.data.note}
+                </p>
+              )}
             </header>
 
             {/* Slot Materials Section */}
@@ -275,9 +459,19 @@ function SessionWorkspace({
                             ? "Online test"
                             : "File submission"}
                         </span>
-                        <StatusBadge
-                          status={item.currentSubmission?.status || item.status}
-                        />
+                        <div className="flex items-center gap-1.5">
+                          {item.currentSubmission?.status === "Returned" &&
+                            item.currentSubmission.currentGrade && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800">
+                                <Award size={12} aria-hidden="true" />
+                                {item.currentSubmission.currentGrade.score} /{" "}
+                                {item.maxScore}
+                              </span>
+                            )}
+                          <StatusBadge
+                            status={item.currentSubmission?.status || item.status}
+                          />
+                        </div>
                       </div>
                       <h3 className="break-words text-base font-semibold text-ink [overflow-wrap:anywhere]">
                         {item.title}

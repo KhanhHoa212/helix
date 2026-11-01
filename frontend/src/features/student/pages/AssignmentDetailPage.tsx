@@ -958,7 +958,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
             ) : canSubmit ? (
               /* State 2: Form to Upload & Submit */
               <div className="space-y-4">
-                {/* Demo Presentation Bar / Khung bài làm mẫu */}
+                {/* Demo Presentation Bar */}
                 <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/90 via-sky-50/50 to-white p-4 shadow-2xs space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-0.5">
@@ -967,12 +967,12 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                           <Sparkles size={11} /> DEMO PRESET
                         </span>
                         <span className="text-xs font-bold text-slate-800">
-                          Khung bài nộp sẵn cho Giảng viên xem
+                          Quick sample submission template
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-600">
-                        Bấm 1-click để tự động điền bài luận chuẩn & đính kèm
-                        file nộp bài demo.
+                        One-click to pre-fill a sample essay response and attach
+                        a demo submission file.
                       </p>
                     </div>
                   </div>
@@ -984,10 +984,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                       disabled={busy}
                       onClick={() => handleFillDemo("pdf")}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                      title="Điền bài luận và tự động gắn file PDF mẫu"
+                      title="Fill sample response and attach sample PDF file"
                     >
                       <Sparkles size={13} />
-                      <span>Điền mẫu & Gắn file PDF</span>
+                      <span>Fill sample & attach PDF</span>
                     </button>
 
                     <button
@@ -995,10 +995,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                       disabled={busy}
                       onClick={() => handleFillDemo("docx")}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 shadow-2xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                      title="Điền bài luận và tự động gắn file Word (.docx) mẫu"
+                      title="Fill sample response and attach sample Word (.docx) file"
                     >
                       <FileText size={13} className="text-indigo-600" />
-                      <span>Gắn file Word (.docx)</span>
+                      <span>Attach Word (.docx)</span>
                     </button>
 
                     <button
@@ -1006,10 +1006,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                       disabled={busy}
                       onClick={() => handleDownloadSampleFile("pdf")}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer transition"
-                      title="Tải file mẫu về máy để demo kéo thả thủ công"
+                      title="Download sample file to test manual drag and drop"
                     >
                       <Download size={13} />
-                      <span>Tải file về máy</span>
+                      <span>Download sample file</span>
                     </button>
 
                     {(textResponse.trim() || files.length > 0) && (
@@ -1018,10 +1018,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         disabled={busy}
                         onClick={handleClearDraft}
                         className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ml-auto transition"
-                        title="Xóa trắng nháp để làm lại từ đầu"
+                        title="Clear draft to start from scratch"
                       >
                         <RotateCcw size={12} />
-                        <span>Xóa nháp</span>
+                        <span>Clear draft</span>
                       </button>
                     )}
                   </div>

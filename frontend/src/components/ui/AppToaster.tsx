@@ -6,8 +6,10 @@ import {
   X,
 } from "lucide-react";
 import { Toaster } from "sonner";
+import { useTranslation } from "@/shared/i18n";
 
 export default function AppToaster() {
+  const { t } = useTranslation();
   // The app header is 53px including its border. Keep a clear gap below it,
   // including on notched mobile screens, without changing queue/expiry behavior.
   const top = "calc(72px + env(safe-area-inset-top, 0px))";
@@ -29,7 +31,8 @@ export default function AppToaster() {
         info: <Info size={20} className="text-brand-600" />,
         close: <X size={16} />,
       }}
-      toastOptions={{ closeButtonAriaLabel: "Dismiss notification" }}
+      containerAriaLabel={t("toast.label")}
+      toastOptions={{ closeButtonAriaLabel: t("toast.dismiss") }}
     />
   );
 }

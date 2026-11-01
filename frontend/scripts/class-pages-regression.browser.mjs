@@ -110,10 +110,14 @@ const measurements = [];
 const checks = [];
 async function open(route, role = "Mentor", width = 1440) {
   const page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width, height: 1000 },
     reducedMotion: "reduce",
   });
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    window.localStorage.setItem("helix.ui.language.v1", "en");
+  });
   page.on("console", (msg) => {
     if (
       msg.type() === "error" &&

@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   RefreshCw,
@@ -5,7 +6,6 @@ import {
   ArrowRight,
   Plus,
   User,
-  Eye,
   FileCheck2,
 } from "lucide-react";
 import {
@@ -29,13 +29,13 @@ import {
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime, fromNow } from "@/shared/utils/date";
 
-const statusFilterItems = [
-  { value: "all", label: "All imports" },
-  { value: "Pending", label: "Pending" },
-  { value: "Approved", label: "Approved" },
-  { value: "Rejected", label: "Rejected" },
-  { value: "Cancelled", label: "Cancelled" },
-];
+const statusFilterValues = [
+  "all",
+  "Pending",
+  "Approved",
+  "Rejected",
+  "Cancelled",
+] as const;
 
 export default function ImportBatchListView({
   basePath,
@@ -44,8 +44,13 @@ export default function ImportBatchListView({
   basePath: string;
   review?: boolean;
 }) {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const statusFilterItems = statusFilterValues.map((value) => ({
+    value,
+    label: t(`imports:status.${value}`),
+  }));
 
   const page = Number(params.get("page"));
   const pageNumber =
@@ -55,7 +60,7 @@ export default function ImportBatchListView({
     PAGE_SIZE_OPTIONS.find((size) => size === requestedSize) ??
     DEFAULT_PAGE_SIZE;
 
-  const defaultStatus = review ? "Pending" : "all";
+  const defaultStatus = "all";
   const rawStatus = params.get("status");
   const activeStatus = rawStatus
     ? (statusFilterItems.find(
@@ -72,11 +77,32 @@ export default function ImportBatchListView({
     searchTerm: searchTerm.trim() || undefined,
   });
 
+  // Query counts for tabs
+  const pendingCountQuery = useImportBatches({
+    pageNumber: 1,
+    pageSize: 1,
+    status: "Pending",
+  });
+  const allCountQuery = useImportBatches({
+    pageNumber: 1,
+    pageSize: 1,
+  });
+
+  const pendingCount =
+    activeStatus === "Pending" && !searchTerm
+      ? (query.data?.totalCount ?? 0)
+      : (pendingCountQuery.data?.totalCount ?? 0);
+
+  const allCount =
+    activeStatus === "all" && !searchTerm
+      ? (query.data?.totalCount ?? 0)
+      : (allCountQuery.data?.totalCount ?? 0);
+
   function changeParam(key: string, value: string, resetPage = true) {
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        if (value && !(key === "status" && !review && value === "all")) {
+        if (value && !(key === "status" && value === "all")) {
           next.set(key, value);
         } else {
           next.delete(key);
@@ -98,12 +124,10 @@ export default function ImportBatchListView({
       <div className="flex flex-wrap items-center justify-between gap-4 px-1">
         <div>
           <h1 className="text-[24px] font-extrabold text-brand-950">
-            {review ? "Review Student Imports" : "Student Import History"}
+            {review ? t("imports:reviewTitle") : t("imports:historyTitle")}
           </h1>
           <p className="mt-1 text-[14px] text-ink-muted">
-            {review
-              ? "Review submitted candidate batches from Hope School. Approve to create student accounts and enable subsequent class enrollment."
-              : "Track and monitor the status of student lists submitted for approval. View feedback and accounts created."}
+            {review ? t("imports:reviewIntro") : t("imports:historyIntro")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -113,7 +137,7 @@ export default function ImportBatchListView({
               className={buttonClassName({ variant: "primary" })}
             >
               <Plus size={16} />
-              <span>Import students</span>
+              <span>{t("imports:importStudents")}</span>
             </Link>
           )}
           <Button
@@ -122,36 +146,53 @@ export default function ImportBatchListView({
             disabled={query.isFetching}
             onClick={() => void query.refetch()}
           >
-            {query.isFetching ? "Refreshing…" : "Refresh"}
+            {query.isFetching ? t("imports:refreshing") : t("imports:refresh")}
           </Button>
         </div>
       </div>
 
       {/* ─── Filter & Search Bar (Matches ProgramsPage & CoursesPage) ─── */}
-      <div className="flex flex-col gap-4 rounded-[24px] border border-black/[0.04] bg-white p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-[24px] border border-black/[0.04] bg-white p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)] xl:flex-row xl:items-center xl:justify-between">
         <StatusFilterTabs
-          items={statusFilterItems.map((item) => ({
-            ...item,
-            count:
-              item.value === activeStatus && query.data
-                ? query.data.totalCount
-                : undefined,
-          }))}
+          items={statusFilterItems.map((item) => {
+            let count: number | undefined;
+            let badgeClassName: string | undefined;
+
+            if (item.value === "all") {
+              count = allCount > 0 ? allCount : undefined;
+            } else if (item.value === "Pending") {
+              // Always show pending batch count if there are pending items so user knows new imports await review
+              count = pendingCount > 0 ? pendingCount : undefined;
+              if (pendingCount > 0 && activeStatus !== "Pending") {
+                badgeClassName =
+                  "bg-amber-100 text-amber-900 border border-amber-300 font-bold";
+              }
+            } else if (item.value === activeStatus && query.data) {
+              count =
+                query.data.totalCount > 0 ? query.data.totalCount : undefined;
+            }
+
+            return {
+              ...item,
+              count,
+              badgeClassName,
+            };
+          })}
           value={activeStatus}
           onChange={(val) => changeParam("status", val)}
         />
-        <div className="w-full sm:max-w-[320px]">
+        <div className="w-full xl:max-w-[320px]">
           <SearchField
             value={searchTerm}
             onChange={(val) => changeParam("search", val)}
-            placeholder="Search by file name or submitter…"
+            placeholder={t("imports:searchBatches")}
           />
         </div>
       </div>
 
       {/* ─── Main Content ─── */}
       {query.isPending ? (
-        <LoadingState label="Loading student imports…" />
+        <LoadingState label={t("imports:loadingBatches")} />
       ) : query.isError ? (
         <ErrorState
           error={normalizeApiError(query.error)}
@@ -163,45 +204,23 @@ export default function ImportBatchListView({
             <EmptyState
               title={
                 hasActiveFilters
-                  ? "No matching import batches found"
-                  : "No student imports yet"
+                  ? t("imports:noMatchingBatches")
+                  : t("imports:noBatches")
               }
               description={
                 hasActiveFilters
-                  ? "Try adjusting your search keywords or switching status filters."
+                  ? t("imports:filterHelp")
                   : review
-                    ? "Candidate batches submitted by Hope School representatives will appear here for your review."
-                    : "Submit your first student Excel roster to begin the review and account provisioning workflow."
+                    ? t("imports:emptyReviewHelp")
+                    : t("imports:emptyHistoryHelp")
               }
               action={
-                hasActiveFilters ? (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setParams(
-                        (current) => {
-                          const next = new URLSearchParams(current);
-                          next.delete("search");
-                          next.delete("page");
-                          if (review) {
-                            next.set("status", "Pending");
-                          } else {
-                            next.delete("status");
-                          }
-                          return next;
-                        },
-                        { replace: true, preventScrollReset: true },
-                      );
-                    }}
-                  >
-                    Reset filters
-                  </Button>
-                ) : !review ? (
+                !hasActiveFilters && !review ? (
                   <Link
                     to="/hope-school-rep/import"
                     className={buttonClassName()}
                   >
-                    Upload student roster
+                    {t("imports:uploadRoster")}
                   </Link>
                 ) : undefined
               }
@@ -213,7 +232,7 @@ export default function ImportBatchListView({
               columns={[
                 {
                   key: "fileName",
-                  label: "Batch File & ID",
+                  label: t("imports:batchFileId"),
                   render: (batch) => (
                     <div className="flex items-center gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
@@ -225,10 +244,11 @@ export default function ImportBatchListView({
                           to={`${basePath}/${batch.id}${params.get("classId") ? `?classId=${encodeURIComponent(params.get("classId")!)}` : ""}`}
                           state={{ importListSearch: location.search }}
                         >
-                          {batch.fileName || `Student Import #${batch.id}`}
+                          {batch.fileName ||
+                            t("imports:batchName", { id: batch.id })}
                         </Link>
                         <span className="font-mono text-[11px] text-ink-subtle">
-                          Batch #{batch.id}
+                          {t("imports:batchId", { id: batch.id })}
                         </span>
                       </div>
                     </div>
@@ -236,17 +256,19 @@ export default function ImportBatchListView({
                 },
                 {
                   key: "status",
-                  label: "Status",
+                  label: t("imports:statusLabel"),
                   render: (batch) => (
                     <ImportBatchStatusBadge status={batch.status} />
                   ),
                 },
                 {
                   key: "totalRecords",
-                  label: "Students",
+                  label: t("imports:studentsLabel"),
                   render: (batch) => (
                     <span className="inline-flex items-center rounded-md bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink">
-                      {batch.totalRecords} students
+                      {t("imports:studentsCount", {
+                        count: batch.totalRecords,
+                      })}
                     </span>
                   ),
                 },
@@ -254,12 +276,13 @@ export default function ImportBatchListView({
                   ? [
                       {
                         key: "submittedByName",
-                        label: "Submitted By",
+                        label: t("imports:submittedByLabel"),
                         render: (batch: (typeof query.data.items)[0]) => (
                           <div className="flex items-center gap-1.5 text-xs text-ink">
                             <User className="h-3.5 w-3.5 text-ink-muted" />
                             <span>
-                              {batch.submittedByName || "Representative"}
+                              {batch.submittedByName ||
+                                t("imports:representative")}
                             </span>
                           </div>
                         ),
@@ -268,7 +291,7 @@ export default function ImportBatchListView({
                   : []),
                 {
                   key: "createdAt",
-                  label: "Submitted",
+                  label: t("imports:submittedLabel"),
                   render: (batch) => (
                     <div className="text-xs">
                       <span className="text-ink font-medium">
@@ -282,12 +305,18 @@ export default function ImportBatchListView({
                 },
                 {
                   key: "reviewedAt",
-                  label: "Review Decision",
+                  label: t("imports:decisionLabel"),
                   render: (batch) =>
-                    batch.reviewedAt ? (
+                    batch.status === "Cancelled" ? (
+                      <span className="text-xs text-ink-muted">
+                        {t("imports:cancelledAt", {
+                          date: formatDateTime(batch.updatedAt),
+                        })}
+                      </span>
+                    ) : batch.reviewedAt ? (
                       <div className="text-xs">
                         <span className="text-ink font-medium">
-                          {batch.reviewedByName || "Reviewed"}
+                          {batch.reviewedByName || t("imports:reviewed")}
                         </span>
                         <span className="block text-[11px] text-ink-subtle">
                           {formatDateTime(batch.reviewedAt)}
@@ -295,15 +324,17 @@ export default function ImportBatchListView({
                       </div>
                     ) : (
                       <span className="text-xs text-amber-700 italic">
-                        Awaiting review
+                        {batch.status === "Pending"
+                          ? t("imports:awaitingReview")
+                          : t("imports:reviewCompleted")}
                       </span>
                     ),
                 },
                 {
                   key: "action",
-                  label: "Action",
+                  label: t("imports:actionLabel"),
                   align: "right",
-                  width: "120px",
+                  width: "140px",
                   render: (batch) => {
                     const isPendingReview =
                       review && batch.status === "Pending";
@@ -313,7 +344,7 @@ export default function ImportBatchListView({
                           to={`${basePath}/${batch.id}${params.get("classId") ? `?classId=${encodeURIComponent(params.get("classId")!)}` : ""}`}
                           state={{ importListSearch: location.search }}
                           className={cn(
-                            "group inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-xs transition-all duration-150 active:scale-[0.98]",
+                            "group inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-all duration-150 active:scale-[0.98]",
                             isPendingReview
                               ? "bg-brand-600 text-white hover:bg-brand-700 hover:shadow-md"
                               : "border border-line bg-surface text-ink hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900",
@@ -322,13 +353,10 @@ export default function ImportBatchListView({
                           {isPendingReview ? (
                             <>
                               <FileCheck2 className="h-3.5 w-3.5 text-white/90 transition-transform duration-150 group-hover:scale-110" />
-                              <span>Review</span>
+                              <span>{t("imports:review")}</span>
                             </>
                           ) : (
-                            <>
-                              <Eye className="h-3.5 w-3.5 text-ink-subtle transition-colors duration-150 group-hover:text-brand-700" />
-                              <span>Details</span>
-                            </>
+                            <span>{t("imports:details")}</span>
                           )}
                           <ArrowRight
                             className={cn(

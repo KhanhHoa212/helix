@@ -1,3 +1,5 @@
+import { useTranslation } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { ChevronRight } from "lucide-react";
@@ -9,10 +11,8 @@ import {
   type SampleClass,
 } from "@/features/coordinator/dashboard-preview/sampleData";
 import { Percent, PreviewPanel, type InspectSample } from "./PreviewPrimitives";
-
 const tableClass =
   "w-full text-left text-xs [&_th]:pb-3 [&_th]:font-medium [&_th]:text-ink-subtle [&_td]:py-3.5 [&_td]:tabular-nums [&_tbody_tr]:border-t [&_tbody_tr]:border-line/70";
-
 export function ComparisonWidget({
   classes,
   weeks,
@@ -22,6 +22,8 @@ export function ComparisonWidget({
   weeks: number;
   inspect: InspectSample;
 }) {
+  const { t } = useTranslation();
+
   const [level, setLevel] = useState<"Class" | "Course" | "Program">("Class");
   const [sort, setSort] = useState("support");
   const rows = comparisonRows(classes, level, weeks).sort((a, b) =>
@@ -31,13 +33,13 @@ export function ComparisonWidget({
   );
   return (
     <PreviewPanel
-      title="Academic watchlist"
-      description={`${weeks}-week weighted rates · latest-week grading queue · fictional cohort. Compare without losing scope.`}
+      title={t("monitoring:watchlist")}
+      description={t("monitoring:weightedScope", { weeks })}
       action={
         <div className="flex gap-3">
           <div
             className="flex rounded-lg bg-brand-50 p-1"
-            aria-label="Comparison level"
+            aria-label={t("monitoring:comparisonLevel")}
           >
             {(["Class", "Course", "Program"] as const).map((item) => (
               <button
@@ -46,120 +48,159 @@ export function ComparisonWidget({
                 onClick={() => setLevel(item)}
                 className={`rounded-md px-3 py-1 text-xs font-semibold focus-visible:outline-brand-600 ${level === item ? "bg-white text-brand-900 shadow-sm" : "text-ink-subtle"}`}
               >
-                {item}
+                {t(`monitoring:level.${item}`)}
               </button>
             ))}
           </div>
           <select
-            aria-label="Watchlist sort"
+            aria-label={t("monitoring:watchlistSort")}
             value={sort}
             onChange={(event) => setSort(event.target.value)}
             className="rounded-lg border border-line bg-white px-2 text-xs text-ink-muted"
           >
-            <option value="support">Support first</option>
-            <option value="grading">Grading backlog</option>
+            <option value="support">{t("monitoring:supportFirst")}</option>
+            <option value="grading">{t("monitoring:backlog")}</option>
           </select>
         </div>
       }
     >
-      <table className={tableClass}>
-        <caption className="sr-only">
-          Sample {level} comparison for selected cohort
-        </caption>
-        <thead>
-          <tr>
-            <th>{level}</th>
-            <th>Enrollment</th>
-            <th>Attendance</th>
-            <th>Work submitted</th>
-            <th>Awaiting grade</th>
-            <th>Priority support</th>
-            <th>
-              <span className="sr-only">Inspect</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} className="hover:bg-brand-50/50">
-              <td className="w-[27%] pr-3">
-                <button
-                  type="button"
-                  className="text-left font-semibold text-brand-950 hover:text-brand-700 focus-visible:outline-brand-600"
-                  onClick={(event) =>
-                    inspect(
-                      {
-                        title: row.name,
-                        description: `Sample ${level.toLowerCase()} · ${row.context}`,
-                        facts: [
-                          {
-                            label: "Enrollment seats",
-                            value: `${row.enrolled}/${row.capacity}`,
-                          },
-                          {
-                            label: "Attendance",
-                            value: `${row.attendance ?? "Unknown"}% · ${row.coverage ?? "Unknown"}% recorded`,
-                          },
-                          {
-                            label: "Submitted work",
-                            value: `${row.completion ?? "Unknown"}% of due opportunities`,
-                          },
-                          {
-                            label: "Awaiting grade / unreleased",
-                            value: `${row.grading} / ${row.unreleased}`,
-                          },
-                          {
-                            label: "Priority support",
-                            value: `${row.priority} fictional learners`,
-                          },
-                        ],
-                        note: "Rates use summed numerators and denominators, not averages of class percentages. Support labels are illustrative; they are not an implemented risk model.",
-                      },
-                      event.currentTarget,
-                    )
-                  }
-                >
-                  {row.name}
-                  <span className="mt-1 block text-[10px] font-normal text-ink-subtle">
-                    {row.context}
-                  </span>
-                </button>
-              </td>
-              <td>
-                {row.enrolled}
-                <span className="text-ink-subtle">/{row.capacity}</span>
-              </td>
-              <td>
-                <Percent value={row.attendance} />
-                <span className="mt-1 block text-[10px] text-ink-subtle">
-                  <Percent value={row.coverage} /> recorded
-                </span>
-              </td>
-              <td>
-                <Percent value={row.completion} />
-              </td>
-              <td>
-                {row.grading}
-                <span className="mt-1 block text-[10px] text-ink-subtle">
-                  {row.unreleased} unreleased
-                </span>
-              </td>
-              <td>
-                <span className="rounded-full bg-[var(--yellow-100)] px-2 py-1 font-semibold text-[var(--yellow-800)]">
-                  {row.priority} learners
-                </span>
-              </td>
-              <td>
-                <ChevronRight size={14} className="text-ink-subtle" />
-              </td>
+      <div className="max-w-full overflow-x-auto">
+        <table className={`${tableClass} min-w-[600px]`}>
+          <caption className="sr-only">
+            {t("monitoring:comparisonCaption", {
+              level: t(`monitoring:level.${level}`),
+            })}
+          </caption>
+          <thead>
+            <tr>
+              <th>{t(`monitoring:level.${level}`)}</th>
+              <th>{t("monitoring:enrollment")}</th>
+              <th>{t("monitoring:attendance")}</th>
+              <th>{t("monitoring:submittedWork")}</th>
+              <th>{t("monitoring:awaitingGrade")}</th>
+              <th>{t("monitoring:prioritySupport")}</th>
+              <th>
+                <span className="sr-only">{t("monitoring:inspect")}</span>
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} className="hover:bg-brand-50/50">
+                <td className="w-[27%] pr-3">
+                  <button
+                    type="button"
+                    className="text-left font-semibold text-brand-950 hover:text-brand-700 focus-visible:outline-brand-600"
+                    onClick={(event) =>
+                      inspect(
+                        {
+                          title: row.name,
+                          description: {
+                            key: `monitoring:sampleContextByLevel.${level}` as const,
+                            values: {
+                              context: row.context,
+                              count: row.group.length,
+                            },
+                          },
+                          facts: [
+                            {
+                              label: {
+                                key: "monitoring:enrollmentSeats",
+                              },
+                              value: `${row.enrolled}/${row.capacity}`,
+                            },
+                            {
+                              label: {
+                                key: "monitoring:attendance",
+                              },
+                              value:
+                                row.attendance === null || row.coverage === null
+                                  ? { key: "monitoring:unknown" }
+                                  : {
+                                      key: "monitoring:attendanceCoverage",
+                                      values: {
+                                        attendance: row.attendance,
+                                        coverage: row.coverage,
+                                      },
+                                    },
+                            },
+                            {
+                              label: {
+                                key: "monitoring:submittedWorkLabel",
+                              },
+                              value:
+                                row.completion === null
+                                  ? { key: "monitoring:unknown" }
+                                  : {
+                                      key: "monitoring:ofDue",
+                                      values: { percent: row.completion },
+                                    },
+                            },
+                            {
+                              label: {
+                                key: "monitoring:gradingPair",
+                              },
+                              value: `${row.grading} / ${row.unreleased}`,
+                            },
+                            {
+                              label: {
+                                key: "monitoring:prioritySupport",
+                              },
+                              value: {
+                                key: "monitoring:fictionalLearners",
+                                values: { count: row.priority },
+                              },
+                            },
+                          ],
+                          note: {
+                            key: "monitoring:weightedHelp",
+                          },
+                        },
+                        event.currentTarget,
+                      )
+                    }
+                  >
+                    {row.name}
+                    <span className="mt-1 block text-[10px] font-normal text-ink-subtle">
+                      {row.context}
+                    </span>
+                  </button>
+                </td>
+                <td>
+                  {row.enrolled}
+                  <span className="text-ink-subtle">/{row.capacity}</span>
+                </td>
+                <td>
+                  <Percent value={row.attendance} />
+                  <span className="mt-1 block text-[10px] text-ink-subtle">
+                    <Percent value={row.coverage} /> {t("monitoring:recorded")}
+                  </span>
+                </td>
+                <td>
+                  <Percent value={row.completion} />
+                </td>
+                <td>
+                  {row.grading}
+                  <span className="mt-1 block text-[10px] text-ink-subtle">
+                    {t("monitoring:unreleasedCount", { count: row.unreleased })}
+                  </span>
+                </td>
+                <td>
+                  <span className="rounded-full bg-[var(--yellow-100)] px-2 py-1 font-semibold text-[var(--yellow-800)]">
+                    {t("monitoring:learnersCount", { count: row.priority })}
+                  </span>
+                </td>
+                <td>
+                  <ChevronRight size={14} className="text-ink-subtle" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </PreviewPanel>
   );
 }
-
 export function HealthWidget({
   classes,
   weeks,
@@ -169,13 +210,15 @@ export function HealthWidget({
   weeks: number;
   inspect: InspectSample;
 }) {
+  const { t } = useTranslation();
+
   const rows = [...classes].sort(
     (a, b) => (a.health ?? Infinity) - (b.health ?? Infinity),
   );
   return (
     <PreviewPanel
-      title="Class health signals"
-      description="Illustrative scores, not an implemented health formula. Lowest scores first; unknown stays unknown."
+      title={t("monitoring:healthTitle")}
+      description={t("monitoring:healthHelp")}
     >
       <div className="space-y-1">
         {rows.slice(0, 5).map((item) => {
@@ -187,35 +230,77 @@ export function HealthWidget({
               onClick={(event) =>
                 inspect(
                   {
-                    title: `${item.name} · health signals`,
-                    description:
-                      "Sample signal breakdown · no automatic intervention",
+                    title: {
+                      key: "monitoring:healthNamed",
+                      values: { name: item.name },
+                    },
+                    description: {
+                      key: "monitoring:healthEvidence",
+                    },
                     facts: [
                       {
-                        label: "Illustrative health score",
+                        label: {
+                          key: "monitoring:healthScore",
+                        },
                         value:
                           item.health === null
-                            ? "Not enough evidence"
-                            : `${item.health}/100`,
+                            ? {
+                                key: "monitoring:notEnoughEvidence",
+                              }
+                            : {
+                                key: "monitoring:healthOutOf100",
+                                values: { count: item.health },
+                              },
                       },
                       {
-                        label: "Attendance",
-                        value: `${aggregate.attendance}% of recorded opportunities`,
+                        label: {
+                          key: "monitoring:attendance",
+                        },
+                        value:
+                          aggregate.attendance === null
+                            ? { key: "monitoring:unknown" }
+                            : {
+                                key: "monitoring:ofRecorded",
+                                values: { percent: aggregate.attendance },
+                              },
                       },
                       {
-                        label: "Assignment submission",
-                        value: `${aggregate.completion}% of due opportunities`,
+                        label: {
+                          key: "monitoring:submission",
+                        },
+                        value:
+                          aggregate.completion === null
+                            ? { key: "monitoring:unknown" }
+                            : {
+                                key: "monitoring:ofDue",
+                                values: { percent: aggregate.completion },
+                              },
                       },
                       {
-                        label: "Latest grading queue",
-                        value: `${aggregate.grading} awaiting grade`,
+                        label: {
+                          key: "monitoring:latestQueue",
+                        },
+                        value: {
+                          key: "monitoring:awaitingCount",
+                          values: { count: aggregate.grading },
+                        },
                       },
                       {
-                        label: "Evidence coverage",
-                        value: `${aggregate.coverage}% attendance recorded`,
+                        label: {
+                          key: "monitoring:evidenceCoverage",
+                        },
+                        value:
+                          aggregate.coverage === null
+                            ? { key: "monitoring:unknown" }
+                            : {
+                                key: "monitoring:attendanceRecorded",
+                                values: { percent: aggregate.coverage },
+                              },
                       },
                     ],
-                    note: "The displayed score is a design fixture, not the average of these signals. A real model requires agreed thresholds, grade normalization and snapshot history.",
+                    note: {
+                      key: "monitoring:healthLimit",
+                    },
                   },
                   event.currentTarget,
                 )
@@ -230,8 +315,10 @@ export function HealthWidget({
                   {item.name}
                 </p>
                 <p className="mt-1 text-[10px] text-ink-subtle">
-                  Attendance <Percent value={aggregate.attendance} /> ·
-                  submitted <Percent value={aggregate.completion} />
+                  {t("monitoring:attendance")}
+                  <Percent value={aggregate.attendance} /> ·
+                  {t("monitoring:submitted")}{" "}
+                  <Percent value={aggregate.completion} />
                 </p>
               </div>
               <ChevronRight size={14} className="text-ink-subtle" />
@@ -240,14 +327,15 @@ export function HealthWidget({
         })}
       </div>
       <p className="mt-3 text-[11px] text-ink-subtle">
-        {Math.min(rows.length, 5)} of {rows.length} sample classes shown.{" "}
-        {rows.filter((item) => item.health === null).length} unknown health
-        scores. Inspect for evidence; no benchmark or pass threshold applied.
+        {t("monitoring:sampleClassSummary", {
+          shown: Math.min(rows.length, 5),
+          total: rows.length,
+          unknown: rows.filter((item) => item.health === null).length,
+        })}
       </p>
     </PreviewPanel>
   );
 }
-
 export function SupportWidget({
   classes,
   inspect,
@@ -255,14 +343,28 @@ export function SupportWidget({
   classes: SampleClass[];
   inspect: InspectSample;
 }) {
+  const { t } = useTranslation();
+
   const support = sampleSupport.filter((student) =>
     classes.some((item) => item.id === student.classId),
   );
   const risk = [
-    { key: "supported" as const, label: "No flag", color: "#237a47" },
-    { key: "watch" as const, label: "Watch", color: "#d18b00" },
-    { key: "priority" as const, label: "Priority", color: "#b93632" },
-    { key: "unknown" as const, label: "Unknown", color: "#c4d5df" },
+    {
+      key: "supported" as const,
+      label: t("monitoring:noFlag"),
+      color: "#237a47",
+    },
+    { key: "watch" as const, label: t("monitoring:watch"), color: "#d18b00" },
+    {
+      key: "priority" as const,
+      label: t("monitoring:priority"),
+      color: "#b93632",
+    },
+    {
+      key: "unknown" as const,
+      label: t("monitoring:unknown"),
+      color: "#c4d5df",
+    },
   ].map((item) => ({
     ...item,
     value: classes.reduce((sum, cls) => sum + cls.risk[item.key], 0),
@@ -270,10 +372,10 @@ export function SupportWidget({
   const total = risk.reduce((sum, item) => sum + item.value, 0);
   return (
     <PreviewPanel
-      title="Students needing support"
-      description="Sample signals, not diagnoses. Named examples are a shortlist, not the full cohort."
+      title={t("monitoring:supportTitle")}
+      description={t("monitoring:supportHelp")}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_200px] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_200px] gap-6">
         <div className="divide-y divide-line/70">
           {support.length ? (
             support.map((student) => (
@@ -285,13 +387,43 @@ export function SupportWidget({
                   inspect(
                     {
                       title: student.name,
-                      description: `Fictional learner · ${classes.find((item) => item.id === student.classId)?.name}`,
+                      description: {
+                        key: "monitoring:fictionalLearner",
+                        values: {
+                          name:
+                            classes.find((item) => item.id === student.classId)
+                              ?.name ?? "",
+                        },
+                      },
                       facts: [
-                        { label: "Sample support label", value: student.level },
-                        { label: "Reason", value: student.reason },
-                        { label: "Evidence", value: student.evidence },
+                        {
+                          label: {
+                            key: "monitoring:supportLabel",
+                          },
+                          value: {
+                            key: `monitoring:tier.${student.level}` as const,
+                          },
+                        },
+                        {
+                          label: {
+                            key: "monitoring:reason",
+                          },
+                          value: {
+                            key: student.reason,
+                          },
+                        },
+                        {
+                          label: {
+                            key: "monitoring:evidence",
+                          },
+                          value: {
+                            key: student.evidence,
+                          },
+                        },
                       ],
-                      note: "Coordinator would review evidence before contacting a mentor or representative. This preview does not generate risk flags or send any outreach.",
+                      note: {
+                        key: "monitoring:supportLimit",
+                      },
                     },
                     event.currentTarget,
                   )
@@ -304,25 +436,24 @@ export function SupportWidget({
                   <span
                     className={`rounded-full px-2 py-1 text-[10px] font-semibold ${student.level === "Priority" ? "bg-[var(--red-100)] text-[var(--red-700)]" : student.level === "Unknown" ? "bg-brand-50 text-ink-muted" : "bg-[var(--yellow-100)] text-[var(--yellow-800)]"}`}
                   >
-                    {student.level}
+                    {t(`monitoring:tier.${student.level}`)}
                   </span>
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-ink-subtle">
-                  {student.reason}
+                  {t(student.reason)}
                 </p>
                 <span className="mt-1 inline-block text-[10px] font-semibold text-brand-700">
-                  Review evidence →
+                  {t("monitoring:reviewEvidence")}
                 </span>
               </button>
             ))
           ) : (
             <p className="py-6 text-sm text-ink-muted">
-              No named sample cases in this scope. This is not proof that every
-              learner is healthy.
+              {t("monitoring:noNamedCases")}
             </p>
           )}
         </div>
-        <div className="border-l border-line pl-5">
+        <div className="border-t border-line pt-5 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
           <div className="relative h-36">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart accessibilityLayer>
@@ -341,16 +472,19 @@ export function SupportWidget({
                   ))}
                 </Pie>
                 <Tooltip
-                  formatter={(value, name) => [value, `Sample ${name}`]}
+                  formatter={(value, name) => [
+                    typeof value === "number" ? formatNumber(value) : value,
+                    t("monitoring:sampleTooltip", { name: String(name) }),
+                  ]}
                 />
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
               <strong className="text-xl font-bold text-brand-950">
-                {total}
+                {formatNumber(total)}
               </strong>
               <span className="text-[10px] text-ink-subtle">
-                sample learners
+                {t("monitoring:sampleLearners")}
               </span>
             </div>
           </div>
@@ -378,7 +512,6 @@ export function SupportWidget({
     </PreviewPanel>
   );
 }
-
 export function MentorWidget({
   classes,
   inspect,
@@ -388,6 +521,8 @@ export function MentorWidget({
   inspect: InspectSample;
   mode?: "combined" | "teaching" | "grading";
 }) {
+  const { t } = useTranslation();
+
   const mentors = [...new Set(classes.map((item) => item.mentor))]
     .map((name) => {
       const assigned = classes.filter((item) => item.mentor === name);
@@ -410,87 +545,101 @@ export function MentorWidget({
     <PreviewPanel
       title={
         mode === "teaching"
-          ? "Mentor teaching load"
+          ? t("monitoring:mentorLoad")
           : mode === "grading"
-            ? "Grading queue by mentor"
-            : "Mentor workload & grading"
+            ? t("monitoring:mentorQueue")
+            : t("monitoring:mentorWorkload")
       }
       description={
         mode === "teaching"
-          ? "Sample assigned classes and enrollment seats. This does not establish teaching hours or mentor availability."
-          : "Sample current queue, not mentor availability. Latest attempts awaiting grade are separate from unreleased grades."
+          ? t("monitoring:mentorTeachingHelp")
+          : t("monitoring:mentorQueueHelp")
       }
     >
-      <table className={tableClass}>
-        <caption className="sr-only">Sample mentor workload</caption>
-        <thead>
-          <tr>
-            <th>Mentor</th>
-            <th>Classes</th>
-            <th>Seats</th>
-            {mode !== "teaching" && (
-              <>
-                <th>Awaiting grade</th>
-                <th>Unreleased</th>
-              </>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {mentors.map((mentor) => (
-            <tr key={mentor.name}>
-              <td>
-                <button
-                  type="button"
-                  className="font-semibold text-brand-950 hover:text-brand-700 focus-visible:outline-brand-600"
-                  onClick={(event) =>
-                    inspect(
-                      {
-                        title: mentor.name,
-                        description: "Fictional mentor · scoped workload",
-                        facts: [
-                          {
-                            label: "Assigned classes",
-                            value: mentor.assigned
-                              .map((item) => item.name)
-                              .join(", "),
-                          },
-                          {
-                            label: "Enrollment seats",
-                            value: String(mentor.seats),
-                          },
-                          {
-                            label: "Awaiting grade",
-                            value: String(mentor.pending),
-                          },
-                          {
-                            label: "Unreleased grades",
-                            value: String(mentor.unreleased),
-                          },
-                        ],
-                        note: "Class counts do not establish available teaching hours. No workload limit, mentor schedule availability or automated reassignment is inferred.",
-                      },
-                      event.currentTarget,
-                    )
-                  }
-                >
-                  {mentor.name}
-                </button>
-              </td>
-              <td>{mentor.assigned.length}</td>
-              <td>{mentor.seats}</td>
+      <div className="max-w-full overflow-x-auto">
+        <table className={`${tableClass} min-w-[600px]`}>
+          <caption className="sr-only">{t("monitoring:sampleMentor")}</caption>
+          <thead>
+            <tr>
+              <th>{t("monitoring:mentor")}</th>
+              <th>{t("monitoring:classes")}</th>
+              <th>{t("monitoring:seats")}</th>
               {mode !== "teaching" && (
                 <>
-                  <td className="font-semibold text-brand-800">
-                    {mentor.pending}
-                  </td>
-                  <td>{mentor.unreleased}</td>
+                  <th>{t("monitoring:awaitingGrade")}</th>
+                  <th>{t("monitoring:unreleased")}</th>
                 </>
               )}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {mentors.map((mentor) => (
+              <tr key={mentor.name}>
+                <td>
+                  <button
+                    type="button"
+                    className="font-semibold text-brand-950 hover:text-brand-700 focus-visible:outline-brand-600"
+                    onClick={(event) =>
+                      inspect(
+                        {
+                          title: mentor.name,
+                          description: {
+                            key: "monitoring:fictionalMentor",
+                          },
+                          facts: [
+                            {
+                              label: {
+                                key: "monitoring:assignedClasses",
+                              },
+                              value: mentor.assigned
+                                .map((item) => item.name)
+                                .join(", "),
+                            },
+                            {
+                              label: {
+                                key: "monitoring:enrollmentSeats",
+                              },
+                              value: mentor.seats,
+                            },
+                            {
+                              label: {
+                                key: "monitoring:awaitingGrade",
+                              },
+                              value: mentor.pending,
+                            },
+                            {
+                              label: {
+                                key: "monitoring:unreleasedGrades",
+                              },
+                              value: mentor.unreleased,
+                            },
+                          ],
+                          note: {
+                            key: "monitoring:mentorLimit",
+                          },
+                        },
+                        event.currentTarget,
+                      )
+                    }
+                  >
+                    {mentor.name}
+                  </button>
+                </td>
+                <td>{mentor.assigned.length}</td>
+                <td>{mentor.seats}</td>
+                {mode !== "teaching" && (
+                  <>
+                    <td className="font-semibold text-brand-800">
+                      {mentor.pending}
+                    </td>
+                    <td>{mentor.unreleased}</td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </PreviewPanel>
   );
 }

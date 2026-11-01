@@ -176,7 +176,7 @@ export const AuditActionBadge = memo(function AuditActionBadge({
       {showIcon ? (
         <Icon className={cn("w-3.5 h-3.5 shrink-0", config.iconColor)} aria-hidden="true" />
       ) : null}
-      <span className="truncate">{config.label}</span>
+      <span className="truncate">{formatAuditAction(action)}</span>
     </span>
   );
 });

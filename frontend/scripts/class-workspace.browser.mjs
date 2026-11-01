@@ -141,18 +141,37 @@ const classes = [
     upcomingSessions: [session(6)],
     canGenerateSessions: false,
   },
+  ...Array.from({ length: 7 }, (_, index) => ({
+    ...base,
+    id: index + 7,
+    name: `Navigator class ${index + 7}`,
+    ...(index === 2 ? { mentorAvailable: false, setupIssues: ["Mentor"] } : {}),
+  })),
 ];
-const paged = (items, url) => ({
-  items,
-  pageNumber: Number(url?.searchParams.get("pageNumber") || 1),
-  pageSize: Number(url?.searchParams.get("pageSize") || 20),
-  totalCount: items.length,
-  totalPages: items.length ? 1 : 0,
-});
+const courseOptions = Array.from({ length: 21 }, (_, index) => ({
+  id: index + 2,
+  name: index === 0 ? base.courseName : `Course option ${index + 2}`,
+  programId: 1,
+  programName: base.programName,
+  status: "Active",
+}));
+const paged = (items, url) => {
+  const pageNumber = Number(url?.searchParams.get("pageNumber") || 1);
+  const pageSize = Number(url?.searchParams.get("pageSize") || 20);
+  return {
+    items: items.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+    pageNumber,
+    pageSize,
+    totalCount: items.length,
+    totalPages: Math.max(1, Math.ceil(items.length / pageSize)),
+  };
+};
 let browser;
 let page;
 let mentorReads = 0;
 let mentorWrites = 0;
+let delayDirectory = false;
+let failDirectory = false;
 const errors = [];
 const checks = [];
 const unexpectedWrites = [];
@@ -172,10 +191,14 @@ try {
   assert(ready, "Vite failed to start");
   browser = await chromium.launch({ channel: "chrome", headless: true });
   page = await browser.newPage({
+    locale: "en-GB",
     viewport: { width: 1440, height: 1000 },
     reducedMotion: "reduce",
   });
   page.setDefaultTimeout(12000);
+  await page.addInitScript(() => {
+    window.localStorage.setItem("helix.ui.language.v1", "en");
+  });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
@@ -229,10 +252,22 @@ try {
       });
     }
     if (path === "/api/classes") {
+      if (delayDirectory)
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      if (failDirectory)
+        return route.fulfill({
+          status: 503,
+          json: { message: "Directory unavailable" },
+        });
       const search = url.searchParams.get("search")?.toLowerCase() || "";
       return route.fulfill({
         json: paged(
-          classes.filter((c) => c.name.toLowerCase().includes(search)),
+          classes.filter(
+            (c) =>
+              c.name.toLowerCase().includes(search) &&
+              (!url.searchParams.get("courseId") ||
+                c.courseId === Number(url.searchParams.get("courseId"))),
+          ),
           url,
         ),
       });
@@ -243,9 +278,12 @@ try {
       });
     if (path === "/api/courses")
       return route.fulfill({
-        json: paged(
-          [{ id: 2, name: base.courseName, programId: 1, status: "Active" }],
-          url,
+        json: paged(courseOptions, url),
+      });
+    if (/^\/api\/courses\/\d+$/.test(path))
+      return route.fulfill({
+        json: courseOptions.find(
+          (course) => course.id === Number(path.split("/").at(-1)),
         ),
       });
     if (path === "/api/sessions") {
@@ -347,6 +385,99 @@ try {
     .waitFor();
   checks.push(
     "Switching classes preserves tab/search/course scope; browser Back works and filtered-out selection remains explicit",
+  );
+
+  await page.goto(origin + "/coordinator/classes/1/students");
+  const directory = page.getByRole("region", {
+    name: "Class directory",
+    exact: true,
+  });
+  const notice = directory.getByRole("status", {
+    name: "Selected class visibility",
+    exact: true,
+  });
+  const outsideMessage =
+    "The selected class is outside this page or filter. Its workspace remains open.";
+  await directory
+    .getByRole("button", { name: "Next page", exact: true })
+    .waitFor();
+  assert.equal(await directory.locator("button button").count(), 0);
+  const warningBadge = directory
+    .getByRole("listitem")
+    .filter({ hasText: "Navigator class 9" })
+    .getByRole("button", { name: /^Setup needs review:/ });
+  const beforeWarning = page.url();
+  await warningBadge.click();
+  await directory.getByRole("tooltip").waitFor();
+  assert.equal(
+    page.url(),
+    beforeWarning,
+    "Inspecting a warning must not select its class",
+  );
+  await warningBadge.press("Escape");
+  await directory.getByRole("tooltip").waitFor({ state: "hidden" });
+  delayDirectory = true;
+  await directory
+    .getByRole("button", { name: "Next page", exact: true })
+    .click();
+  await notice
+    .getByText(
+      "Updating the class list. The selected workspace remains open.",
+      { exact: true },
+    )
+    .waitFor();
+  await notice.getByText(outsideMessage, { exact: true }).waitFor();
+  assert.match(page.url(), /\/classes\/1\/students\?page=2$/);
+  await header
+    .getByRole("heading", { name: "Foundation Draft", exact: true })
+    .waitFor();
+  await directory.getByRole("button", { name: /^Navigator class 11/ }).click();
+  await header
+    .getByRole("heading", { name: "Navigator class 11", exact: true })
+    .waitFor();
+  assert.equal(await notice.count(), 0);
+  await directory
+    .getByRole("button", { name: "Previous page", exact: true })
+    .click();
+  await notice.getByText(outsideMessage, { exact: true }).waitFor();
+  await directory.getByRole("button", { name: /^Navigator class 10/ }).focus();
+  const noticeBox = await notice.boundingBox();
+  const directoryBox = await directory.boundingBox();
+  assert(
+    noticeBox.y >= directoryBox.y &&
+      noticeBox.y + noticeBox.height <= directoryBox.y + directoryBox.height,
+  );
+  await page.reload();
+  await notice.getByText(outsideMessage, { exact: true }).waitFor();
+  await header
+    .getByRole("heading", { name: "Navigator class 11", exact: true })
+    .waitFor();
+  await page.goBack();
+  await header
+    .getByRole("heading", { name: "Foundation Draft", exact: true })
+    .waitFor();
+  delayDirectory = false;
+  failDirectory = true;
+  await directory
+    .getByRole("textbox", { name: "Search classes", exact: true })
+    .fill("directory-failure");
+  await notice
+    .getByText(
+      "The class list could not be loaded. The selected workspace remains open.",
+      { exact: true },
+    )
+    .waitFor();
+  failDirectory = false;
+  await directory
+    .getByRole("button", { name: "Try again", exact: true })
+    .click();
+  await notice.getByText(outsideMessage, { exact: true }).waitFor();
+  await directory
+    .getByRole("textbox", { name: "Search classes", exact: true })
+    .fill("");
+  await notice.waitFor({ state: "hidden" });
+  checks.push(
+    "Directory paging, loading, scrolling, reload, Back and failed-list retry retain the selected class/tab and show only confirmed membership notices",
   );
 
   await page.goto(origin + "/coordinator/classes/2/setup?courseId=2#sessions");
@@ -499,6 +630,52 @@ try {
   }
   checks.push(
     "Individual-session classes are not falsely blocked by missing templates; Overview/Settings fit laptop and mobile widths",
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(origin + "/coordinator/classes/3/sessions");
+  const sessionRow = page
+    .getByRole("listitem")
+    .filter({ hasText: "Reading strategies" });
+  await sessionRow.waitFor();
+  assert(
+    (await sessionRow.boundingBox()).height < 130,
+    "Laptop session row should fit a compact two-line layout",
+  );
+  await sessionRow.getByRole("button", { name: /Actions for/ }).click();
+  await page
+    .getByRole("menuitem", { name: "Edit session / mentor", exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  checks.push("Laptop rows stay compact without hiding session actions");
+
+  await page.getByRole("button", { name: "More courses", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Filter classes by course", exact: true })
+    .click();
+  await page
+    .getByRole("option", {
+      name: "Course option 22 · Hope English",
+      exact: true,
+    })
+    .click();
+  await page.getByText("No classes found", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Previous courses", exact: true })
+    .click();
+  await page.waitForFunction(() => {
+    const trigger = document.querySelector(
+      '[aria-label="Filter classes by course"]',
+    );
+    return trigger?.textContent?.includes("Course option 22 · Hope English");
+  });
+  await page.reload();
+  await page.waitForFunction(() =>
+    document
+      .querySelector('[aria-label="Filter classes by course"]')
+      ?.textContent?.includes("Course option 22 · Hope English"),
+  );
+  checks.push(
+    "Selected Course name survives empty results, option paging and reloading a deep link",
   );
   assert.deepEqual(unexpectedWrites, []);
   assert.deepEqual(errors, []);

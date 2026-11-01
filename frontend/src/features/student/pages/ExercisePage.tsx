@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -89,32 +89,11 @@ function ExerciseForm({
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState(0);
   const [showQuestionList, setShowQuestionList] = useState(false);
-  const [starred, setStarred] = useState<Record<string, boolean>>(() => {
-    try {
-      const raw = localStorage.getItem(`exercise-starred-${data.assignmentId}`);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [starred, setStarred] = useState<Record<string, boolean>>({});
 
-  const toggleStar = useCallback(
-    (questionId: string) => {
-      setStarred((prev) => {
-        const next = { ...prev, [questionId]: !prev[questionId] };
-        try {
-          localStorage.setItem(
-            `exercise-starred-${data.assignmentId}`,
-            JSON.stringify(next),
-          );
-        } catch {
-          // ignore
-        }
-        return next;
-      });
-    },
-    [data.assignmentId],
-  );
+  const toggleStar = useCallback((questionId: string) => {
+    setStarred((prev) => ({ ...prev, [questionId]: !prev[questionId] }));
+  }, []);
 
   const starredCount = useMemo(
     () => Object.values(starred).filter(Boolean).length,

@@ -9,8 +9,12 @@ try {
   for (const role of ["Mentor", "Student", "Coordinator"]) {
     for (const width of [375, 1440]) {
       const context = await browser.newContext({
+        locale: "en-GB",
         viewport: { width, height: 950 },
       });
+      await context.addInitScript(() =>
+        localStorage.setItem("helix.ui.language.v1", "en"),
+      );
       const state = await installFixtures(context, role);
       state.cancelledSessionId = 4;
       if (role === "Coordinator") {
@@ -29,7 +33,7 @@ try {
           : `/${role.toLowerCase()}/timetable`;
       await page.goto(`${origin}${path}?week=2026-10-19`);
       await page
-        .getByRole("button", { name: /Foundation B2, Slot 1, 2026-10-23,/ })
+        .getByRole("button", { name: /Foundation B2, Session 1, 2026-10-23,/ })
         .filter({ visible: true })
         .waitFor();
       assert.equal(
@@ -48,16 +52,25 @@ try {
       await page
         .getByRole("button", { name: "Table View", exact: true })
         .click();
-      await page
-        .getByRole("row")
-        .filter({ hasText: "Foundation B2" })
-        .waitFor();
+      if (width >= 768)
+        await page
+          .getByRole("row")
+          .filter({ hasText: "Foundation B2" })
+          .waitFor();
+      else
+        await page
+          .getByRole("button", {
+            name: /Foundation B2, Session 1, 2026-10-23,/,
+          })
+          .filter({ visible: true })
+          .waitFor();
       assert.equal(
         await page
           .getByRole("row")
           .filter({ hasText: "Foundation B2" })
+          .filter({ visible: true })
           .count(),
-        1,
+        width >= 768 ? 1 : 0,
       );
       assert.equal(
         await page

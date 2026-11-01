@@ -323,7 +323,16 @@ public class AssignMentorToClassCommandHandlerTests
         _contextMock.Setup(c => c.Classes).Returns(classesMock.Object);
         _contextMock.Setup(c => c.Users).Returns(usersMock.Object);
         _contextMock.Setup(c => c.Notifications).Returns(notifDbSetMock.Object);
-        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var nextNotifId = 1L;
+        _contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                foreach (var n in notifications.Where(x => x.Id == 0))
+                {
+                    n.Id = nextNotifId++;
+                }
+            })
+            .ReturnsAsync(1);
 
         var realtimeMock = new Mock<INotificationRealtimeService>();
         var handler = CreateHandler(realtimeMock.Object);

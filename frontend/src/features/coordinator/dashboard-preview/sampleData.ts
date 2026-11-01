@@ -157,29 +157,29 @@ export const sampleSupport = [
     name: "Demo learner Alex",
     classId: "sample-class-2",
     level: "Priority",
-    reason: "Repeated absences and missing work",
-    evidence: "3 absent sessions · 2 missing assignments",
+    reason: "monitoring:sampleSupport.reason0",
+    evidence: "monitoring:sampleSupport.evidence0",
   },
   {
     name: "Demo learner Jordan",
     classId: "sample-class-6",
     level: "Priority",
-    reason: "Attendance has fallen over four weeks",
-    evidence: "4 absent sessions · attendance declining",
+    reason: "monitoring:sampleSupport.reason1",
+    evidence: "monitoring:sampleSupport.evidence1",
   },
   {
     name: "Demo learner Taylor",
     classId: "sample-class-4",
     level: "Watch",
-    reason: "Assignment engagement needs follow-up",
-    evidence: "2 missing assignments · 1 submitted late",
+    reason: "monitoring:sampleSupport.reason2",
+    evidence: "monitoring:sampleSupport.evidence2",
   },
   {
     name: "Demo learner Riley",
     classId: "sample-class-8",
     level: "Unknown",
-    reason: "Not enough recorded evidence",
-    evidence: "6 unrecorded attendance opportunities in class",
+    reason: "monitoring:sampleSupport.reason3",
+    evidence: "monitoring:sampleSupport.evidence3",
   },
 ] as const;
 
@@ -251,8 +251,12 @@ export function vietnamDate(now = new Date()): string {
     .slice(0, 10);
 }
 
-export function dateLabel(date: string, short = false): string {
-  return new Intl.DateTimeFormat("en-GB", {
+export function dateLabel(
+  date: string,
+  short = false,
+  locale = "en-GB",
+): string {
+  return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: short ? "short" : "long",
     ...(short ? {} : { year: "numeric" }),

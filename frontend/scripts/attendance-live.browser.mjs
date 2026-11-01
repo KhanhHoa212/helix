@@ -164,7 +164,7 @@ try {
     for (const value of ["0", "", "2"]) {
       await input.fill(value);
       await page
-        .getByRole("button", { name: "Save limit", exact: true })
+        .getByRole("button", { name: "Save threshold", exact: true })
         .click();
       await page
         .getByText("Attendance limit saved for all classes in this course.", {

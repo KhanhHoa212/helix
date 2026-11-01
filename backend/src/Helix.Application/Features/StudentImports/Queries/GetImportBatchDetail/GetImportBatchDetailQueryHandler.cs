@@ -28,6 +28,6 @@ public class GetImportBatchDetailQueryHandler : IRequestHandler<GetImportBatchDe
         // any Hope School batch detail, regardless of who submitted it.
         var query = _context.ImportBatches.AsNoTracking().Where(batch => batch.Id == request.BatchId);
         return await query.Select(ImportBatchProjection.Detail).SingleOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId);
+            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId, "IMPORT_BATCH_NOT_FOUND");
     }
 }

@@ -91,6 +91,7 @@ public class CreateClassCommandHandler : IRequestHandler<CreateClassCommand, Cla
             }
         }
 
+        await Sessions.Timetable.TimetableSlotPolicy.RequireAsync(_context, domainSlots, cancellationToken);
         var pattern = !string.IsNullOrWhiteSpace(request.SchedulePattern)
             ? request.SchedulePattern.Trim()
             : ScheduleFormatter.FormatSchedulePattern(domainSlots);

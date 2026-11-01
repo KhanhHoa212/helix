@@ -1,6 +1,8 @@
+import { useTranslation } from "@/shared/i18n";
 import type { ComponentProps } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
+import { cn } from "@/shared/utils/cn";
 
 /** Structural breadcrumbs stay stable; this link remembers the search/list origin. */
 export function AcademicEntityLink(props: ComponentProps<typeof Link>) {
@@ -15,7 +17,8 @@ export function AcademicEntityLink(props: ComponentProps<typeof Link>) {
   );
 }
 
-export function WorkspaceBackLink() {
+export function WorkspaceBackLink({ className }: { className?: string } = {}) {
+  const { t } = useTranslation();
   const location = useLocation();
   const state: unknown = location.state;
   const backTo =
@@ -42,18 +45,21 @@ export function WorkspaceBackLink() {
   const pathname = backTo.split(/[?#]/)[0];
   if (pathname === location.pathname) return null;
   const label = isOverview
-    ? "Back to overview"
+    ? t("academic:navigation.overview")
     : isMonitoring
-      ? "Back to monitoring"
+      ? t("academic:navigation.monitoring")
       : /^\/coordinator\/programs\/\d+$/.test(pathname)
-        ? "Back to program"
+        ? t("academic:navigation.program")
         : /^\/coordinator\/courses\/\d+$/.test(pathname)
-          ? "Back to course"
-          : "Back to results";
+          ? t("academic:navigation.course")
+          : t("academic:navigation.results");
   return (
     <Link
       to={backTo}
-      className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline"
+      className={cn(
+        "inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline",
+        className !== undefined ? className : "mb-3",
+      )}
     >
       <ArrowLeft size={14} aria-hidden="true" /> {label}
     </Link>

@@ -33,12 +33,12 @@ public class CancelImportBatchCommandHandler : IRequestHandler<CancelImportBatch
 
         var batch = await _context.ImportBatches.Include(item => item.Rows)
             .SingleOrDefaultAsync(item => item.Id == request.BatchId, cancellationToken)
-            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId);
+            ?? throw new NotFoundException(nameof(ImportBatch), request.BatchId, "IMPORT_BATCH_NOT_FOUND");
 
         // All Hope School accounts share one dataset: any representative may cancel
         // any pending Hope School batch, regardless of who submitted it.
         if (batch.Status != ImportBatchStatus.Pending || batch.UpdatedAt != request.ExpectedUpdatedAt)
-            throw new ConflictException("The batch has already been processed or changed. Refresh and try again.");
+            throw new ConflictException("The batch has already been processed or changed. Refresh and try again.", "IMPORT_CHANGED");
 
         batch.Status = ImportBatchStatus.Cancelled;
         foreach (var row in batch.Rows)
@@ -52,7 +52,7 @@ public class CancelImportBatchCommandHandler : IRequestHandler<CancelImportBatch
         }
         catch (DbUpdateConcurrencyException exception)
         {
-            throw new ConflictException("The batch was modified by another request. Refresh and try again.", exception);
+            throw new ConflictException("The batch was modified by another request. Refresh and try again.", exception, "IMPORT_CHANGED");
         }
 
         return await _context.ImportBatches.AsNoTracking().Where(item => item.Id == batch.Id)

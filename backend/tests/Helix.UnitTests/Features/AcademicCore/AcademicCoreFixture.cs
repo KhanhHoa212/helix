@@ -12,7 +12,7 @@ using Program = Helix.Domain.Entities.Program;
 
 internal sealed class AcademicCoreFixture
 {
-    public Mock<IApplicationDbContext> Db { get; } = new();
+    public Mock<IApplicationDbContext> Db { get; } = Helix.UnitTests.TestSupport.MockDbSetFactory.CreateContext();
     public Mock<INotificationRealtimeService> Realtime { get; } = new();
     public IDateTimeService Clock { get; } = Mock.Of<IDateTimeService>(c =>
         c.UtcNow == new DateTime(2026, 10, 6, 12, 0, 0, DateTimeKind.Utc));
@@ -40,7 +40,16 @@ internal sealed class AcademicCoreFixture
         var notifications = Notifications.BuildMockDbSet();
         notifications.Setup(n => n.Add(It.IsAny<Notification>())).Callback<Notification>(Notifications.Add);
         Db.SetupGet(c => c.Notifications).Returns(notifications.Object);
-        Db.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var nextNotificationId = 1L;
+        Db.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                foreach (var n in Notifications.Where(x => x.Id == 0))
+                {
+                    n.Id = nextNotificationId++;
+                }
+            })
+            .ReturnsAsync(1);
         Realtime.Setup(r => r.PushNotificationAsync(It.IsAny<long>(), It.IsAny<NotificationDto>(),
             It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         Publisher = new Helix.Application.Common.Notifications.AppNotificationPublisher(

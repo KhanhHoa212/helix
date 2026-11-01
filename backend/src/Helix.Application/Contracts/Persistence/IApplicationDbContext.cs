@@ -49,6 +49,9 @@ public interface IApplicationDbContext
     DbSet<AttemptAnswer> AttemptAnswers { get; }
     DbSet<AssessmentResult> AssessmentResults { get; }
     DbSet<OutboxEmailJob> OutboxEmailJobs { get; }
+    DbSet<StudentAiMemory> StudentAiMemories { get; }
+    DbSet<AiPracticeSession> AiPracticeSessions { get; }
+    DbSet<AiPracticeTurn> AiPracticeTurns { get; }
 
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }

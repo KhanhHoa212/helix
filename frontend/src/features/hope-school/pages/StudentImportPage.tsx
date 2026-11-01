@@ -233,8 +233,8 @@ export default function StudentImportPage() {
         </div>
       </div>
 
-      {/* General Error Notice */}
-      {error ? <ImportRequestError error={error} /> : null}
+      {/* General Error Notice in Step 2 */}
+      {preview && error ? <ImportRequestError error={error} /> : null}
 
       {/* Step 1: Upload */}
       {!preview && (
@@ -242,6 +242,8 @@ export default function StudentImportPage() {
           onFileSelected={selectFile}
           isValidating={validating}
           onDownloadTemplate={downloadTemplate}
+          serverError={error ? <ImportRequestError error={error} /> : null}
+          onClearServerError={() => setError(null)}
         />
       )}
 

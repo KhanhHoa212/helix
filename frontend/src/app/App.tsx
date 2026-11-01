@@ -107,6 +107,9 @@ const ExercisePage = lazy(
 const StudentDashboardPage = lazy(
   () => import("@/features/student/pages/StudentDashboardPage"),
 );
+const HopeMonitoringPage = lazy(
+  () => import("@/features/hope-school/pages/HopeMonitoringPage"),
+);
 const HopeSchoolDashboardPage = lazy(
   () => import("@/features/hope-school/pages/HopeSchoolDashboardPage"),
 );
@@ -786,6 +789,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.hopeSchool} view="hope-school">
             <HopeSchoolDashboardPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school-rep/monitoring/:tab?"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-monitoring">
+            <HopeMonitoringPage />
           </Guarded>
         }
       />

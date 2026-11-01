@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { EmptyState } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -8,13 +9,15 @@ import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { useAuth } from "@/features/auth/AuthContext";
 
 const warningLabels = {
-  NotConfigured: "No limit set",
-  WithinLimit: "Within limit",
-  AtLimit: "At absence limit",
-  Exceeded: "Absence limit exceeded",
-};
+  NotConfigured: "academic:attendanceConfirmation.notConfigured",
+  WithinLimit: "academic:attendanceConfirmation.within",
+  AtLimit: "academic:attendanceConfirmation.atLimit",
+  Exceeded: "academic:attendanceConfirmation.exceeded",
+  NoConfirmedData: "academic:attendanceConfirmation.noConfirmedWarning",
+} as const;
 
 export function ClassAttendanceSummary({ classId }: { classId: number }) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -45,9 +48,7 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
           . The Coordinator manages this limit for all classes in the course.
         </p>
         <p className="mt-1 text-xs text-ink-muted">
-          Counts include started, non-cancelled sessions in this class only.
-          Unrecorded and historical Late/Excused statuses are listed separately.
-          Warnings do not change enrollment.
+          {t("academic:attendanceConfirmation.summaryHelp")}
         </p>
       </div>
       {students.items.length === 0 ? (
@@ -119,6 +120,13 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
                       Unrecorded
                     </span>
                     {student.unrecordedCount}
+                    {(student.needsReviewCount ?? 0) > 0 && (
+                      <p className="text-xs text-amber-800">
+                        {t("academic:attendanceConfirmation.reviewCount", {
+                          count: student.needsReviewCount ?? 0,
+                        })}
+                      </p>
+                    )}
                   </td>
                   <td className="flex justify-between gap-3 px-4 py-1 tabular-nums sm:table-cell sm:py-3">
                     <span
@@ -132,7 +140,17 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
                   <td
                     className={`block px-4 py-2 sm:table-cell sm:py-3 ${student.warning === "Exceeded" ? "text-red-700 font-semibold" : student.warning === "AtLimit" ? "text-amber-800 font-semibold" : "text-ink-muted"}`}
                   >
-                    {warningLabels[student.warning]}
+                    {student.presentCount +
+                      student.absentCount +
+                      student.legacyCount ===
+                      0 && student.eligibleCount > 0
+                      ? t("academic:attendanceConfirmation.noConfirmedWarning")
+                      : t(warningLabels[student.warning])}
+                    {student.unrecordedCount > 0 && (
+                      <p className="text-xs font-normal text-ink-muted">
+                        {t("academic:attendanceConfirmation.coverageWarning")}
+                      </p>
+                    )}
                   </td>
                 </tr>
               ))}

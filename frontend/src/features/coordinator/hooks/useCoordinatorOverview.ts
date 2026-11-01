@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/AuthContext";
 import { dashboardApi } from "@/features/coordinator/api/dashboardApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
-import { vietnamDate } from "@/features/coordinator/dashboard-preview/sampleData";
+import { vietnamDate } from "@/shared/utils/vietnamTime";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import type { ClassSetupIssueFilter } from "@/features/coordinator/types/dashboard";
 

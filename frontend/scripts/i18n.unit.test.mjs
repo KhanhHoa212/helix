@@ -1022,21 +1022,19 @@ test("import review uses contextual statuses while preserving authored feedback 
   await runtime.changeLanguage("en");
 });
 
-test("monitoring translates live/demo boundaries and preserves weighted counts, unknown attendance and authored evidence", async () => {
-  const demo = await vite.ssrLoadModule(
-    "/src/features/coordinator/components/monitoring/demoData.ts",
-  );
+test("monitoring uses live-only components and preserves weighted counts, unknown attendance and authored evidence", async () => {
+  const demo = await vite.ssrLoadModule("/scripts/fixtures/monitoringData.ts");
   const { LiveOperations } = await vite.ssrLoadModule(
-    "/src/features/coordinator/components/monitoring/LiveOperations.tsx",
+    "/src/features/monitoring/components/LiveOperations.tsx",
   );
   const { LiveLearning } = await vite.ssrLoadModule(
-    "/src/features/coordinator/components/monitoring/LiveLearning.tsx",
+    "/src/features/monitoring/components/LiveLearning.tsx",
   );
   const { LiveStudentEvidence } = await vite.ssrLoadModule(
-    "/src/features/coordinator/components/monitoring/LiveStudentEvidence.tsx",
+    "/src/features/monitoring/components/LiveStudentEvidence.tsx",
   );
   const { WidgetState } = await vite.ssrLoadModule(
-    "/src/features/coordinator/components/dashboard-preview/PreviewPrimitives.tsx",
+    "/src/features/monitoring/components/MonitoringStates.tsx",
   );
   const scope = { weeks: 4, pageNumber: 1, pageSize: 20 };
   const data = [
@@ -1060,8 +1058,8 @@ test("monitoring translates live/demo boundaries and preserves weighted counts, 
   for (const lang of ["en", "vi"]) {
     await runtime.changeLanguage(lang);
     for (const [Component, value, title] of [
-      [LiveOperations, data[0], "monitoring:capacitySetup"],
-      [LiveLearning, data[1], "monitoring:attendanceTrend"],
+      [LiveOperations, data[0], "monitoring:operationsTable"],
+      [LiveLearning, data[1], "monitoring:additionalAnalysis"],
       [LiveStudentEvidence, data[2], "monitoring:studentLearning"],
     ]) {
       const html = render(Component, value);
@@ -1072,14 +1070,43 @@ test("monitoring translates live/demo boundaries and preserves weighted counts, 
       assert.ok(!html.includes("monitoring:"));
       if (Component === LiveLearning)
         assert.ok(
-          html.includes(value.eligibilityNote),
-          "legacy server evidence stays original",
+          html.includes(runtime.translate("monitoring:historyLimit")),
+          "system methodology follows the UI language",
         );
     }
     const failed = renderToStaticMarkup(
       React.createElement(WidgetState, { error: true, retry() {} }),
     );
     assert.ok(failed.includes(runtime.translate("monitoring:liveFailed")));
+    const storedUpcoming = structuredClone(data[0]);
+    storedUpcoming.classes.items[0].status = "Upcoming";
+    storedUpcoming.classes.items[0].deliveryState = "Started";
+    storedUpcoming.classes.items[0].statusNeedsReview = true;
+    const operationHtml = render(LiveOperations, storedUpcoming);
+    assert.ok(
+      operationHtml.includes(
+        runtime.translate("monitoring:deliveryState.Started"),
+      ),
+    );
+    assert.ok(
+      operationHtml.includes(runtime.translate("monitoring:storedStatusLabel")),
+    );
+    const attributed = {
+      ...data[1],
+      attendance: {
+        ...data[1].attendance,
+        unattributedRecords: 7,
+        legacyRecords: 2,
+      },
+    };
+    assert.ok(
+      render(LiveLearning, attributed).includes(
+        runtime.translate("monitoring:attendanceAttributionHelp", {
+          unattributed: 7,
+          legacy: 2,
+        }),
+      ),
+    );
     const noRecords = {
       ...data[1],
       attendance: {
@@ -1094,7 +1121,10 @@ test("monitoring translates live/demo boundaries and preserves weighted counts, 
     assert.ok(html.includes(runtime.translate("monitoring:notEnough")));
     assert.ok(
       html.includes(
-        runtime.translate("monitoring:attendanceNotRecorded", { count: 10 }),
+        runtime.translate("monitoring:recordedSummary", {
+          recorded: "0",
+          expected: "10",
+        }),
       ),
     );
   }

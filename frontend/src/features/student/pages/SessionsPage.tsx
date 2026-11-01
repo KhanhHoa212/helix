@@ -1,3 +1,5 @@
+import { useTranslation } from "@/shared/i18n";
+import { attendanceRecordingState } from "@/features/attendance/presentation";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -57,6 +59,7 @@ import type { FeedbackMessage } from "@/shared/types/api";
 type StatusTab = "all" | "Upcoming" | "Done" | "Cancelled";
 
 export default function SessionsPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<StatusTab>("all");
@@ -521,7 +524,7 @@ export default function SessionsPage() {
               <div className="flex items-center gap-2 border-b border-line pb-2">
                 <UserCheck size={16} className="text-brand-700" />
                 <h3 className="font-bold text-ink text-sm">
-                  Your Attendance Record
+                  {t("academic:attendanceConfirmation.recordTitle")}
                 </h3>
               </div>
 
@@ -530,11 +533,12 @@ export default function SessionsPage() {
                   Checking attendance records...
                 </p>
               ) : sessionAttendance.data &&
-                sessionAttendance.data.isRecorded ? (
+                attendanceRecordingState(sessionAttendance.data) ===
+                  "Confirmed" ? (
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-ink-muted">
-                      Recorded Status:
+                      {t("academic:attendanceConfirmation.recordedStatus")}
                     </span>
                     {sessionAttendance.data.status === "Present" && (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-bold text-emerald-800">
@@ -567,9 +571,15 @@ export default function SessionsPage() {
                 <div className="flex items-center gap-2 text-xs text-ink-subtle pt-1">
                   <AlertCircle size={14} />
                   <span>
-                    {activeSession.status === "Done"
-                      ? "Attendance record has not been published yet."
-                      : "Attendance will be taken by your mentor during the lesson."}
+                    {sessionAttendance.data &&
+                    attendanceRecordingState(sessionAttendance.data) ===
+                      "NotApplicable"
+                      ? t("academic:attendanceConfirmation.NotApplicable")
+                      : sessionAttendance.data &&
+                          attendanceRecordingState(sessionAttendance.data) ===
+                            "NeedsReview"
+                        ? t("academic:attendanceConfirmation.unverifiedHelp")
+                        : t("academic:attendanceConfirmation.studentPending")}
                   </span>
                 </div>
               )}

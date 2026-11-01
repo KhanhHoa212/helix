@@ -4,7 +4,7 @@ import {
   attendanceTotals,
   assignmentTotal,
   readMonitoringScope,
-} from "../src/features/coordinator/types/monitoring.ts";
+} from "../src/features/monitoring/types.ts";
 import {
   aggregateWeeks,
   comparisonRows,
@@ -13,7 +13,7 @@ import {
   sampleSupport,
   selectSampleClasses,
   vietnamDate,
-} from "../src/features/coordinator/dashboard-preview/sampleData.ts";
+} from "./fixtures/dashboardSampleData.ts";
 
 test("LiveAttendance_UnknownRecords_DoNotBecomeAbsence", () => {
   const value = attendanceTotals({
@@ -48,6 +48,13 @@ test("LiveScope_InvalidAndSampleParams_DoNotLeakToLiveRequest", () => {
     {
       programId: undefined,
       courseId: undefined,
+      classId: undefined,
+      studentId: undefined,
+      fromDate: undefined,
+      toDate: undefined,
+      search: undefined,
+      problem: undefined,
+      sort: undefined,
       weeks: 8,
       pageNumber: 1,
       pageSize: 20,
@@ -57,7 +64,20 @@ test("LiveScope_InvalidAndSampleParams_DoNotLeakToLiveRequest", () => {
     readMonitoringScope(
       new URLSearchParams("programId=1&courseId=2&weeks=4&page=3&pageSize=50"),
     ),
-    { programId: 1, courseId: 2, weeks: 4, pageNumber: 3, pageSize: 50 },
+    {
+      programId: 1,
+      courseId: 2,
+      classId: undefined,
+      studentId: undefined,
+      fromDate: undefined,
+      toDate: undefined,
+      search: undefined,
+      problem: undefined,
+      sort: undefined,
+      weeks: 4,
+      pageNumber: 3,
+      pageSize: 50,
+    },
   );
 });
 
@@ -152,4 +172,44 @@ test("Percentage_NoEvidence_PreservesUnknownInsteadOfZero", () => {
 test("VietnamDate_UtcBoundary_UsesVietnamCalendarDay", () => {
   assert.equal(vietnamDate(new Date("2026-10-02T17:30:00Z")), "2026-10-03");
   assert.equal(vietnamDate(new Date("2026-10-02T16:59:00Z")), "2026-10-02");
+});
+
+test("LearningToStudents_PreservesScopeAndPeriod_DropsSourcePageAndReport", async () => {
+  const { monitoringStudentsUrl } = await import(
+    "../src/features/monitoring/navigation.ts"
+  );
+  const params = new URLSearchParams(
+    "programId=1&courseId=2&fromDate=2026-10-01&toDate=2026-10-28&problem=MissingWork&page=4&sort=name&search=test&report=old&studentId=3",
+  );
+  for (const hope of [false, true]) {
+    const url = new URL(monitoringStudentsUrl(hope, params, 7), "http://test");
+    assert.equal(
+      url.pathname,
+      `${hope ? "/hope-school-rep" : "/coordinator"}/monitoring/students`,
+    );
+    for (const key of [
+      "programId",
+      "courseId",
+      "fromDate",
+      "toDate",
+      "problem",
+    ])
+      assert.equal(url.searchParams.get(key), params.get(key));
+    assert.equal(url.searchParams.get("classId"), "7");
+    for (const key of ["page", "sort", "search", "report", "studentId"])
+      assert.equal(url.searchParams.has(key), false);
+  }
+  assert.equal(params.get("page"), "4");
+});
+
+test("MonitoringRange_PreservesYearsAndVietnamCalendarDates", async () => {
+  const { dateRangeLabels } = await import(
+    "../src/features/monitoring/format.ts"
+  );
+  const across = dateRangeLabels("2025-12-29", "2026-01-02");
+  assert.match(across.from, /2025/);
+  assert.match(across.to, /2026/);
+  const within = dateRangeLabels("2026-10-01", "2026-10-29", "vi-VN");
+  assert.match(within.to, /2026/);
+  assert.match(within.from, /1/);
 });

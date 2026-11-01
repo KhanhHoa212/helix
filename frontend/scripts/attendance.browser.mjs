@@ -127,6 +127,9 @@ try {
             studentName: `Student ${id}`,
             ...request.postDataJSON(),
             isRecorded: true,
+            recordingState: "Confirmed",
+            recordedBy: 2,
+            recordedAt: "2026-10-07T02:00:00Z",
             isLocked: false,
             updatedAt: "2026-10-07T01:00:00Z",
           };
@@ -147,7 +150,8 @@ try {
               sessionId: 901,
               studentId: id,
               studentName: `Student ${id}`,
-              status: "Absent",
+              status: null,
+              recordingState: "NotRecorded",
               isRecorded: false,
               isLocked: false,
               updatedAt: null,
@@ -283,7 +287,9 @@ try {
       .getByRole("button", { name: "Mark Student 1 Present", exact: true })
       .waitFor();
     await page
-      .getByText("Attendance locked", { exact: true })
+      .getByText("Editing closed · unresolved attendance remains unrecorded", {
+        exact: true,
+      })
       .first()
       .waitFor();
     assert.equal(

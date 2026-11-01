@@ -1,11 +1,8 @@
 import client from "@/shared/api/client";
-import type {
-  ApiRequestConfig,
-  PagedResponse,
-  PaginationParams,
-} from "@/shared/types/api";
+import type { ApiRequestConfig, PaginationParams } from "@/shared/types/api";
 import type {
   Attendance,
+  SessionAttendancePage,
   AttendanceInput,
   CourseAttendancePolicy,
   ClassAttendanceSummary,
@@ -47,9 +44,9 @@ export const attendanceApi = {
     sessionId: number,
     params: PaginationParams = {},
     config: ApiRequestConfig = {},
-  ): Promise<PagedResponse<Attendance>> =>
+  ): Promise<SessionAttendancePage> =>
     (
-      await client.get<PagedResponse<Attendance>>(
+      await client.get<SessionAttendancePage>(
         `/attendance/sessions/${sessionId}`,
         { ...config, params },
       )

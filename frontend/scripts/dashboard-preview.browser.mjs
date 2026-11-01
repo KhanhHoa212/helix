@@ -59,6 +59,7 @@ const classOperation = {
   missingPeriod: false,
   sessions: 5,
   upcomingSessions: 3,
+  nonCancelledSessions: 5,
 };
 const overview = {
   asOfUtc: stamp,
@@ -132,7 +133,7 @@ const fail = (route) =>
 async function open(
   role = "Coordinator",
   width = 1440,
-  routePath = "/coordinator/dashboard-preview",
+  routePath = "/coordinator",
 ) {
   const page = await browser.newPage({
     locale: "en-GB",
@@ -149,8 +150,124 @@ async function open(
     const endpoint = new URL(request.url()).pathname;
     if (!endpoint.startsWith("/api/")) return route.continue();
     requests.push({ method: request.method(), url: request.url() });
+    const monitoringPrefix =
+      role === "HopeSchoolRepresentative"
+        ? "/api/hopemonitoring"
+        : "/api/coordinatordashboard";
+    const q = new URL(request.url()).searchParams;
+    if (endpoint === `${monitoringPrefix}/options`) {
+      const kind = q.get("kind");
+      let items =
+        kind === "program"
+          ? [
+              { id: 1, name: "Live Hope English" },
+              { id: 2, name: "Other live program" },
+            ]
+          : kind === "course"
+            ? [{ id: 1, name: "Live Foundations" }]
+            : [{ id: 7, name: "Live Foundation 01" }];
+      if (q.get("selectedId"))
+        items = items.filter((item) => item.id === Number(q.get("selectedId")));
+      return route.fulfill({ json: pageOf(items, 20) });
+    }
+    const context = {
+      mode: "PeriodLearning",
+      evaluatedAtUtc: stamp,
+      fromDate: "2026-08-10",
+      toDate: "2026-10-03",
+      timeZone: "Asia/Ho_Chi_Minh",
+      rulesVersion: "monitoring-v2",
+      includesCurrentDay: true,
+    };
+    if (endpoint === `${monitoringPrefix}/evidence`)
+      return route.fulfill({
+        json: {
+          context,
+          attendance,
+          assignments: work,
+          attendanceRows:
+            q.get("kind") === "attendance"
+              ? pageOf(
+                  [
+                    {
+                      sessionId: 41,
+                      studentId: 12,
+                      studentName: "Live Student",
+                      title: "Speaking session",
+                      date: "2026-10-01",
+                      startTime: "17:00:00",
+                      endTime: "18:00:00",
+                      status: "Present",
+                      legacyRecord: false,
+                      recordedAt: stamp,
+                    },
+                  ],
+                  20,
+                )
+              : null,
+          assignmentRows:
+            q.get("kind") === "assignments"
+              ? pageOf(
+                  [
+                    {
+                      assignmentId: 51,
+                      studentId: 12,
+                      studentName: "Live Student",
+                      title: "English writing task",
+                      deadline: stamp,
+                      submissionId: 61,
+                      submittedAt: stamp,
+                      status: "Returned",
+                      returnedScorePercent: 80,
+                      returnedFeedback: "Clear introduction.",
+                    },
+                  ],
+                  20,
+                )
+              : null,
+        },
+      });
+    if (endpoint === `${monitoringPrefix}/reports/limits`)
+      return route.fulfill({
+        json: {
+          maxRows: 2000,
+          maxEvidence: 20000,
+          maxFileSizeBytes: 10485760,
+          retentionHours: 24,
+        },
+      });
     if (
-      /^\/api\/coordinatordashboard\/(operations|learning|students)$/.test(
+      endpoint === `${monitoringPrefix}/reports` ||
+      endpoint.startsWith(`${monitoringPrefix}/reports/`)
+    )
+      return route.fulfill({
+        json: {
+          id: "89596c78-f497-46c3-9165-012345678901",
+          context: { ...context, mode: "ReportSnapshot" },
+          view: "students",
+          language: "en",
+          expiresAt: "2026-10-04T05:00:00Z",
+          tables: [
+            {
+              key: "summary",
+              en: "Summary",
+              vi: "Summary",
+              columns: [
+                {
+                  key: "students",
+                  en: "Students",
+                  vi: "Students",
+                  type: "number",
+                },
+              ],
+              rows: [[20]],
+              totalCount: 1,
+            },
+          ],
+        },
+      });
+    if (
+      /^\/api\/(coordinatordashboard|hopemonitoring)\/(operations|learning|students)$/.test(
         endpoint,
       )
     ) {
@@ -172,6 +289,22 @@ async function open(
             asOfUtc: stamp,
             operationalClasses: scopedEmpty ? 0 : 14,
             inProgressClasses: 6,
+            upcomingClasses: 8,
+            teachingSetupCompleteCount: 10,
+            inProgressMissingSetup: 1,
+            upcomingMissingSetup: 3,
+            inProgressSeats: 86,
+            upcomingSeats: 100,
+            attentionCounts: {
+              All: 14,
+              MissingSetup: 4,
+              InProgressMissingSetup: 1,
+              UpcomingMissingSetup: 3,
+              MissingMentor: 2,
+              MissingPeriod: 1,
+              NoSessions: 3,
+              Full: 0,
+            },
             preparationClasses: 2,
             enrollmentSeats: scopedEmpty ? 0 : 186,
             uniqueStudents: scopedEmpty ? 0 : 160,
@@ -205,6 +338,14 @@ async function open(
         asOfUtc: stamp,
         fromDate: "2026-08-10",
         toDate: "2026-10-03",
+        attentionCounts: {
+          All: 21,
+          Absent: 1,
+          Unrecorded: 1,
+          MissingWork: 1,
+          NoEvidence: 0,
+          UnrecordedOpportunities: 2,
+        },
         eligibilityNote:
           "Joining after a deadline does not create a missing assignment. Re-enrollment history may be incomplete.",
       };
@@ -212,6 +353,16 @@ async function open(
         return route.fulfill({
           json: {
             ...common,
+            context,
+            summary: {
+              uniqueStudents: 20,
+              studentClassRows: 21,
+              recordedAbsences: 15,
+              missingAssignments: 22,
+              unrecordedAttendance: 8,
+              studentsWithEvidence: 20,
+              studentsWithoutEvidence: 0,
+            },
             students: paged([
               {
                 studentId: 12,
@@ -229,6 +380,8 @@ async function open(
       return route.fulfill({
         json: {
           ...common,
+          context,
+          queueAvailable: role !== "HopeSchoolRepresentative",
           attendance: scopedEmpty
             ? { present: 0, late: 0, absent: 0, excused: 0, unrecorded: 0 }
             : attendance,
@@ -450,528 +603,141 @@ try {
       process.env.CHROME_PATH ||
       "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   });
-  const page = await open();
+  const overviewPage = await open();
+  auditPage = overviewPage;
+  await overviewPage.getByText("Live intake.csv").waitFor();
+  assert.ok(overviewRequests > 0, "Overview uses the real transport contract");
+  await assertNoOverflow(overviewPage);
+  await overviewPage.close();
+  const page = await open(
+    "Coordinator",
+    1366,
+    "/coordinator/monitoring/operations?demo=1&sampleWeeks=4",
+  );
   auditPage = page;
   await page
-    .getByRole("heading", { name: "Academic operations", exact: true })
+    .getByRole("heading", { name: "Class operations", exact: true })
     .waitFor();
+  assert.equal(new URL(page.url()).searchParams.has("demo"), false);
+  assert.equal(await page.getByLabel("Sample analytics scope").count(), 0);
+  await page.getByLabel("Choose a program").click();
   await page
-    .getByRole("status", { name: "Loading executive overview", exact: true })
+    .getByRole("button", { name: "Live Hope English", exact: true })
+    .click();
+  await page.getByLabel("Choose a course").click();
+  await page
+    .getByRole("button", { name: "Live Foundations", exact: true })
+    .click();
+  assert.equal(new URL(page.url()).searchParams.get("courseId"), "1");
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Live page two class", exact: true })
     .waitFor();
-  await page.getByText("186", { exact: true }).waitFor();
-  await page.getByText("Live Mentor", { exact: false }).waitFor();
-  await page.getByText("Live intake.csv").waitFor();
   await assertNoOverflow(page);
-  await page.screenshot({ path: path.join(output, "1440-overview.png") });
-  const before = overviewRequests;
   await page
-    .getByLabel("Sample program", { exact: true })
-    .selectOption("Hope English");
+    .getByRole("navigation", { name: "Monitoring views", exact: true })
+    .getByRole("link", { name: "Teaching & learning", exact: true })
+    .click();
   await page
-    .getByLabel("Sample course", { exact: true })
-    .selectOption("Foundations");
-  await page.getByLabel("Sample analytics period").selectOption("4");
+    .getByRole("combobox", {
+      name: "Learning period (Vietnam time)",
+      exact: true,
+    })
+    .selectOption("4");
   await page
-    .getByText("2 fictional classes · Live widgets stay systemwide")
+    .getByRole("heading", { name: "Class learning evidence", exact: true })
     .waitFor();
-  assert.equal(
-    overviewRequests,
-    before,
-    "Sample filters must not pretend to filter systemwide API",
-  );
-  assert.equal(
-    await page
-      .getByLabel("Live executive overview")
-      .getByText("186", { exact: true })
-      .count(),
-    1,
-  );
-  const watchlist = page.getByRole("region", {
-    name: "Academic watchlist",
-    exact: true,
-  });
-  await watchlist.getByRole("button", { name: "Course", exact: true }).click();
-  assert.equal(await watchlist.locator("tbody tr").count(), 1);
-  await watchlist.getByRole("button", { name: "Program", exact: true }).click();
-  assert.equal(await watchlist.locator("tbody tr").count(), 1);
-  await watchlist.getByRole("button", { name: "Class", exact: true }).click();
-  const evidenceTrigger = watchlist.getByRole("button", {
-    name: /Foundation A2/,
-  });
-  await evidenceTrigger.click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByText("Design preview only.", { exact: false }).waitFor();
-  await page.screenshot({ path: path.join(output, "evidence-panel.png") });
+  await page
+    .getByRole("navigation", { name: "Monitoring views", exact: true })
+    .getByRole("link", { name: "Students", exact: true })
+    .click();
+  await page.getByText("Live Student", { exact: true }).waitFor();
+  const inspect = page.getByRole("button", { name: "Inspect", exact: true });
+  await inspect.click();
+  await page
+    .getByRole("dialog")
+    .getByText("Speaking session", { exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Assignments due", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByText("English writing task", { exact: true })
+    .waitFor();
   await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
-  assert.ok(
-    await evidenceTrigger.evaluate(
-      (element) => element === document.activeElement,
-    ),
-    "Evidence panel must restore focus",
-  );
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.ok(await inspect.evaluate((el) => el === document.activeElement));
   await page
-    .getByLabel("Sample program", { exact: true })
-    .selectOption("Learning Pathways");
-  assert.equal(
-    await page.getByLabel("Sample course", { exact: true }).inputValue(),
-    "",
-    "Changing program resets dependent course",
-  );
-  await page.getByLabel("Sample program", { exact: true }).selectOption("");
-  await page.getByLabel("Sample analytics period").selectOption("8");
+    .getByRole("button", { name: "Export report", exact: true })
+    .click();
   await page
-    .getByRole("heading", { name: "Learning engagement", exact: true })
-    .scrollIntoViewIfNeeded();
-  await page.screenshot({ path: path.join(output, "1440-learning.png") });
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({
-    path: path.join(output, "1440-full.png"),
-    fullPage: true,
-  });
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await page.evaluate(() => window.scrollTo(0, 0));
+    .getByRole("button", { name: "Create capture", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Report capture", exact: true })
+    .waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await page.setViewportSize({ width: 390, height: 844 });
   await assertNoOverflow(page);
-  await page.screenshot({ path: path.join(output, "1366-overview.png") });
-  await page.getByRole("button", { name: "Next 7 days", exact: true }).click();
-  await page
-    .getByRole("region", { name: "Delivery agenda", exact: true })
-    .getByText("Live Mentor", { exact: false })
-    .waitFor();
-  assert.ok(
-    requests.some(
-      (req) =>
-        req.url.includes("toDate=2026-10-09") &&
-        req.url.includes("notStartedOnly=true"),
-    ),
-  );
-  assert.equal(
-    await page
-      .getByRole("link", { name: "Review setup", exact: false })
-      .getAttribute("href"),
-    "/coordinator/classes/7/setup#mentor",
-  );
-  assert.equal(
-    await page
-      .getByRole("link", { name: /Live intake.csv/ })
-      .getAttribute("href"),
-    "/coordinator/import-reviews/9",
-  );
-
-  assert.equal(
-    await page
-      .getByRole("region", { name: "Program delivery snapshot", exact: true })
-      .getByRole("link", { name: /Live Hope English/ })
-      .getAttribute("href"),
-    "/coordinator/programs/1",
-  );
-  await page
-    .getByLabel("Sample program", { exact: true })
-    .selectOption("Hope English");
-  await page
-    .getByLabel("Sample course", { exact: true })
-    .selectOption("Foundations");
-  await page.getByLabel("Sample analytics period").selectOption("4");
-  await page.waitForURL(
-    (url) =>
-      url.searchParams.get("sampleProgram") === "Hope English" &&
-      url.searchParams.get("sampleCourse") === "Foundations" &&
-      url.searchParams.get("sampleWeeks") === "4",
-  );
-  await page
-    .getByRole("region", { name: "Program delivery snapshot", exact: true })
-    .getByRole("link", { name: /Live Hope English/ })
-    .click();
-  await page
-    .getByRole("link", { name: "Back to dashboard preview", exact: true })
-    .click();
-  assert.equal(
-    await page.getByLabel("Sample program", { exact: true }).inputValue(),
-    "Hope English",
-  );
-  assert.equal(
-    await page.getByLabel("Sample course", { exact: true }).inputValue(),
-    "Foundations",
-  );
-  assert.equal(
-    await page.getByLabel("Sample analytics period").inputValue(),
-    "4",
-  );
-  await page.getByRole("button", { name: "Next 7 days", exact: true }).click();
-  failOverview = true;
-  await page
-    .getByRole("button", { name: "Refresh live data", exact: true })
-    .click();
-  await page
-    .getByRole("region", { name: "Executive overview", exact: true })
-    .getByRole("alert")
-    .waitFor();
-  assert.equal(await page.getByLabel("Live executive overview").count(), 0);
-  await page
-    .getByRole("heading", { name: "Attendance trend", exact: true })
-    .waitFor();
-  failOverview = false;
-  await page
-    .getByRole("region", { name: "Executive overview", exact: true })
-    .getByRole("button", { name: "Retry live data" })
-    .click();
-  await page.getByLabel("Live executive overview").waitFor();
-  failAgenda = true;
-  failIntake = true;
-  await page
-    .getByRole("button", { name: "Refresh live data", exact: true })
-    .click();
-  await page
-    .getByRole("region", { name: "Delivery agenda", exact: true })
-    .getByRole("alert")
-    .waitFor();
-  await page
-    .getByRole("region", { name: "Pending student intake", exact: true })
-    .getByRole("alert")
-    .waitFor();
-  failAgenda = false;
-  failIntake = false;
-  empty = true;
-  await page
-    .getByRole("button", { name: "Refresh live data", exact: true })
-    .click();
-  await page.getByText("No upcoming sessions in the next 7 days.").waitFor();
-  await page.getByText("No pending import requests.").waitFor();
-  await page.getByText("No active programs to display.").waitFor();
-  await page
-    .getByText(
-      "No setup gaps outside Draft programs. Preparation work is shown separately.",
-    )
-    .waitFor();
-  assert.equal(
-    await page
-      .getByLabel("Live executive overview")
-      .getByText("186", { exact: true })
-      .count(),
-    0,
-  );
+  await page.screenshot({
+    path: path.join(output, "monitoring-mobile.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await assertNoOverflow(page);
+  await page.screenshot({
+    path: path.join(output, "monitoring-desktop.png"),
+    fullPage: true,
+  });
   await page.close();
-
-  // The new destinations reuse the preview widgets, but have distinct purposes.
-  empty = false;
-  const quick = await open("Coordinator", 1440, "/coordinator");
-  auditPage = quick;
-  await quick.getByLabel("Live executive overview").waitFor();
-  assert.equal(
-    await quick
-      .getByLabel("Live executive overview")
-      .locator(":scope > a")
-      .count(),
-    4,
+  const hope = await open(
+    "HopeSchoolRepresentative",
+    1366,
+    "/hope-school-rep/monitoring/learning",
   );
-  assert.equal(
-    await quick
-      .getByRole("heading", { name: "Attendance trend", exact: true })
-      .count(),
-    0,
-  );
-  assert.equal(
-    await quick
-      .getByRole("heading", { name: "Class health signals", exact: true })
-      .count(),
-    0,
-  );
-  const attention = quick.getByRole("region", {
-    name: "Needs attention",
-    exact: true,
-  });
-  const preparation = quick.getByRole("region", {
-    name: "Program preparation",
-    exact: true,
-  });
-  await preparation.getByText("Draft template", { exact: true }).waitFor();
-  assert.equal(
-    await attention.getByText("Draft template", { exact: true }).count(),
-    0,
-  );
-  await attention
-    .getByText("Showing 1 of 2 classes", { exact: false })
+  auditPage = hope;
+  await hope
+    .getByRole("heading", { name: "Class learning evidence", exact: true })
     .waitFor();
-  await preparation
-    .getByText("Showing 1 of 2 Draft classes", { exact: false })
-    .waitFor();
-  assert.equal(
-    await preparation
-      .getByRole("link", { name: /Draft template.*Continue setup/ })
-      .getAttribute("href"),
-    "/coordinator/classes/8/setup#mentor",
-  );
-  await quick
-    .getByRole("button", { name: "Create program", exact: true })
-    .click();
-  await quick
-    .getByRole("dialog")
-    .getByRole("heading", { name: "Create program", exact: true })
-    .waitFor();
-  await quick
-    .getByRole("dialog")
-    .getByRole("button", { name: "Cancel", exact: true })
-    .click();
-  await assertNoOverflow(quick);
-  await quick.screenshot({
-    path: path.join(output, "overview-new-1440.png"),
-    fullPage: true,
-  });
-  await quick.setViewportSize({ width: 1366, height: 768 });
-  await assertNoOverflow(quick);
-  await quick.screenshot({
-    path: path.join(output, "overview-new-1366.png"),
-    fullPage: true,
-  });
-  await quick
-    .getByRole("region", { name: "Quick access", exact: true })
-    .getByRole("link", { name: "Monitoring", exact: true })
-    .click();
-  await quick
-    .getByRole("heading", { name: "Monitoring", exact: true })
-    .waitFor();
-  const monitoringNav = quick.getByRole("navigation", {
+  const views = hope.getByRole("navigation", {
     name: "Monitoring views",
     exact: true,
   });
-  assert.equal(await monitoringNav.getByRole("link").count(), 3);
+  assert.equal(await views.getByRole("link").count(), 2);
   assert.equal(
-    await monitoringNav
-      .getByRole("link", { name: "Operations", exact: true })
-      .getAttribute("aria-current"),
-    "page",
-  );
-  await quick
-    .getByRole("heading", { name: "Mentor teaching load", exact: true })
-    .waitFor();
-  assert.equal(
-    await quick
-      .getByRole("heading", { name: "Grading queue by mentor", exact: true })
+    await hope
+      .getByRole("heading", { name: "Current grading queue", exact: true })
       .count(),
     0,
   );
-  await quick.getByLabel("Choose live program").click();
-  await quick
-    .getByRole("button", { name: "Live Hope English", exact: true })
-    .click();
-  await quick.getByLabel("Choose live course").click();
-  await quick
-    .getByRole("button", { name: "Live Foundations", exact: true })
-    .click();
-  await quick
-    .getByRole("heading", { name: "Class capacity & setup", exact: true })
-    .waitFor();
-  const setupPanel = quick.getByRole("region", {
-    name: "Class capacity & setup",
-    exact: true,
-  });
-  await setupPanel
-    .getByRole("link", { name: "Configure schedule →", exact: true })
-    .waitFor();
-  assert.equal(await setupPanel.getByText("Ready", { exact: true }).count(), 0);
-  assert.ok(
-    requests.some(
-      (req) =>
-        req.url.includes("/coordinatordashboard/operations?") &&
-        req.url.includes("programId=1") &&
-        req.url.includes("courseId=1"),
-    ),
-  );
-  await quick.getByRole("button", { name: "Next page", exact: true }).click();
-  await quick
-    .getByRole("link", { name: "Live page two class", exact: true })
-    .waitFor();
-  assert.ok(
-    requests.some(
-      (req) =>
-        req.url.includes("/operations?") && req.url.includes("pageNumber=2"),
-    ),
-  );
-  await quick
-    .getByRole("button", { name: "Previous page", exact: true })
-    .click();
-  await quick
-    .getByRole("link", { name: "Live Hope English", exact: true })
-    .click();
-  await quick
-    .getByRole("link", { name: "Back to monitoring", exact: true })
-    .click();
-  assert.ok(
-    quick.url().includes("programId=1") && quick.url().includes("courseId=1"),
-    "Real scope survives entity drill-down",
-  );
-  await assertNoOverflow(quick);
-  await quick.screenshot({
-    path: path.join(output, "monitoring-operations-1366.png"),
-    fullPage: true,
-  });
-  await monitoringNav
-    .getByRole("link", { name: "Learning", exact: true })
-    .click();
-  await quick.getByLabel("Live analytics period").selectOption("4");
-  await quick
-    .getByRole("heading", { name: "Attendance trend", exact: true })
-    .waitFor();
-  await quick
-    .getByRole("heading", { name: "Current grading queue", exact: true })
-    .waitFor();
-  assert.ok(
-    requests.some(
-      (req) =>
-        req.url.includes("/learning?") &&
-        req.url.includes("weeks=4") &&
-        req.url.includes("courseId=1"),
-    ),
-  );
-  assert.equal(await quick.getByLabel("Sample analytics scope").count(), 0);
-  await assertNoOverflow(quick);
-  await quick.screenshot({
-    path: path.join(output, "monitoring-learning-1366.png"),
-    fullPage: true,
-  });
-  await monitoringNav
-    .getByRole("link", { name: "Student support", exact: true })
-    .click();
-  await quick.getByText("Live Student", { exact: true }).waitFor();
-  const liveEvidenceTrigger = quick.getByRole("button", {
-    name: "Inspect",
-    exact: true,
-  });
-  await liveEvidenceTrigger.click();
-  await quick
-    .getByRole("dialog")
-    .getByText("Read-only recorded evidence.", { exact: false })
-    .waitFor();
-  assert.equal(
-    await quick
-      .getByRole("dialog")
-      .getByText("Sample", { exact: true })
-      .count(),
-    0,
-  );
-  await quick.keyboard.press("Escape");
-  await quick.getByRole("dialog").waitFor({ state: "hidden" });
-  assert.ok(
-    await liveEvidenceTrigger.evaluate(
-      (element) => element === document.activeElement,
-    ),
-  );
-  await quick
-    .getByText("Illustrative Risk & Class Health design — sample only", {
-      exact: true,
-    })
-    .click();
-  await quick
-    .getByLabel("Sample program", { exact: true })
-    .selectOption("Hope English");
-  await quick
-    .getByLabel("Sample course", { exact: true })
-    .selectOption("Foundations");
-  assert.equal(
-    await quick.getByLabel("Sample program", { exact: true }).inputValue(),
-    "Hope English",
-  );
-  await quick
-    .getByRole("heading", { name: "Class health signals", exact: true })
-    .waitFor();
-  await assertNoOverflow(quick);
-  await quick.screenshot({
-    path: path.join(output, "monitoring-students-1366.png"),
-    fullPage: true,
-  });
-  await quick.setViewportSize({ width: 1440, height: 1000 });
-  await assertNoOverflow(quick);
-  await quick.screenshot({
-    path: path.join(output, "monitoring-students-1440.png"),
-    fullPage: true,
-  });
-  await quick.goBack();
-  await quick
-    .getByRole("heading", { name: "Attendance trend", exact: true })
-    .waitFor();
-  assert.equal(
-    await quick.getByLabel("Live analytics period").inputValue(),
-    "4",
-    "Browser back preserves live period",
-  );
-  await quick.getByLabel("Choose live program").click();
-  await quick
-    .getByRole("button", { name: "Other live program", exact: true })
-    .click();
-  assert.ok(
-    !new URL(quick.url()).searchParams.has("courseId"),
-    "Live parent resets dependent course",
-  );
-  await quick
-    .getByText("No class evidence in this scope.", { exact: true })
-    .waitFor();
-  await quick.goto(`${origin}/coordinator/monitoring/invalid?programId=1`);
-  await quick.waitForURL("**/monitoring?programId=1");
-  await quick
-    .getByRole("heading", { name: "Class capacity & setup", exact: true })
-    .waitFor();
-  failMonitoring = true;
-  await quick
-    .getByRole("button", { name: "Refresh live data", exact: true })
-    .click();
-  await quick.getByRole("alert").waitFor();
-  assert.equal(
-    await quick
-      .getByRole("heading", { name: "Mentor teaching load", exact: true })
-      .count(),
-    0,
-    "Failed live data is not replaced by sample load",
-  );
-  failMonitoring = false;
-  await quick
-    .getByRole("button", { name: "Retry live data", exact: true })
-    .click();
-  await quick
-    .getByRole("heading", { name: "Mentor teaching load", exact: true })
-    .waitFor();
-  empty = true;
-  await quick
-    .getByRole("button", { name: "Refresh live data", exact: true })
-    .click();
-  await quick
-    .getByText("No operational classes in this scope.", { exact: true })
-    .waitFor();
-  await quick.close();
-
-  const forbidden = await open("Mentor");
-  await forbidden
-    .getByRole("heading", { name: "Access denied", exact: true })
-    .waitFor();
-  await forbidden.close();
-  const forbiddenMonitoring = await open(
+  assert.equal(await hope.locator('main a[href^="/coordinator/"]').count(), 0);
+  await assertNoOverflow(hope);
+  await hope.close();
+  const forbidden = await open(
     "Student",
     1440,
     "/coordinator/monitoring/learning",
   );
-  await forbiddenMonitoring
+  auditPage = forbidden;
+  await forbidden
     .getByRole("heading", { name: "Access denied", exact: true })
     .waitFor();
-  await forbiddenMonitoring.close();
+  await forbidden.close();
   assert.deepEqual(errors, []);
-  assert.ok(
-    !requests.some((req) => req.url.includes("sample-")),
-    "Sample entity identifiers must never reach API",
-  );
-  assert.ok(
-    !requests.some((req) =>
-      /\/(attendance|assignments|grades|risk|health)(?:[/?]|$)/.test(req.url),
-    ),
-    "Preview must not broaden role permissions",
-  );
   assert.ok(
     !requests.some(
       (req) =>
-        req.method !== "GET" && !/\/(auth\/refresh|negotiate)/.test(req.url),
+        req.method !== "GET" &&
+        !/\/(auth\/refresh|negotiate|reports)(?:[/?]|$)/.test(req.url),
     ),
-    "Dashboard must not mutate business data",
+    "No business mutations in monitoring",
   );
   console.log(
-    "Dashboard browser audit passed: Overview + 3 Monitoring views + legacy preview, 1440/1366 layout, Draft preparation, live/sample separation, rapid dependent filters, browser back, evidence focus, agenda, drill-down/return scope, loading/error/retry/empty, role guards and no business writes.",
+    "Dashboard audit passed: real-data routes, dependent filters, pagination, scope, evidence, immutable-report preview, laptop/mobile layout and Hope Rep role boundaries.",
   );
 } catch (error) {
   if (auditPage && !auditPage.isClosed()) {

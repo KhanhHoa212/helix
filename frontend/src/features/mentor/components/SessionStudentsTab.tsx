@@ -1,3 +1,9 @@
+import { useTranslation } from "@/shared/i18n";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import {
+  attendanceRecordingState,
+  attendanceChangeNeedsReason,
+} from "@/features/attendance/presentation";
 import React, { useEffect, useRef, useState } from "react";
 import { Users } from "lucide-react";
 import {
@@ -33,7 +39,14 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
   classId,
   isSessionMentor,
 }) => {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [correction, setCorrection] = useState<{
+    record: Attendance;
+    status: "Present" | "Absent";
+  } | null>(null);
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [correctionConflict, setCorrectionConflict] = useState(false);
   const [overview, setOverview] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const [busyStudentId, setBusyStudentId] = useState<number | null>(null);
@@ -51,7 +64,11 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
     [sessionId, pageNumber, pageSize],
   );
 
-  const records: Attendance[] = pageItems(resource.data);
+  const records: Attendance[] = pageItems(resource.data).map((record) => ({
+    ...record,
+    isRecorded: attendanceRecordingState(record) === "Confirmed",
+    recordingState: attendanceRecordingState(record),
+  }));
   const firstRecord = records[0];
   const editableUntil = firstRecord?.editableUntil;
   const editableFrom = firstRecord?.editableFrom;
@@ -110,6 +127,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
     newStatus: "Present" | "Absent",
     note = record.note,
     editingNote = false,
+    reason?: string,
   ) => {
     if (
       !isSessionMentor ||
@@ -119,6 +137,16 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
       (!editingNote && record.isRecorded && record.status === newStatus)
     )
       return;
+    if (
+      !editingNote &&
+      !reason &&
+      attendanceChangeNeedsReason(record, newStatus)
+    ) {
+      setCorrection({ record, status: newStatus });
+      setCorrectionReason("");
+      setCorrectionConflict(false);
+      return;
+    }
     saving.current = true;
     setBusyStudentId(record.studentId);
     setFeedback(null);
@@ -127,6 +155,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
         status: newStatus,
         note,
         expectedUpdatedAt: record.updatedAt,
+        correctionReason: reason,
       });
       const loadedPage = resource.data;
       if (loadedPage)
@@ -138,16 +167,27 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
         }));
       setFeedback({
         tone: "success",
-        text: `Attendance saved for ${record.studentName}.`,
+        text: t("academic:attendanceConfirmation.saved", {
+          name: record.studentName,
+        }),
       });
       resource.reload();
       void queryClient.invalidateQueries({ queryKey: ["attendance-summary"] });
       if (editingNote) setNoteRecord(null);
+      setCorrection(null);
+      setCorrectionReason("");
+      void queryClient.invalidateQueries({
+        predicate: (query) =>
+          query.queryKey.some(
+            (key) => key === "monitoring" || key === "class-enrollments",
+          ),
+      });
     } catch (err) {
       const error = normalizeApiError(err);
-      setFeedback({ tone: "danger", text: error.message });
+      setFeedback({ tone: "danger", text: getErrorMessage(error) });
       if (error.status === 409) {
         if (editingNote) setNoteConflict(true);
+        if (correction) setCorrectionConflict(true);
         resource.reload();
       }
     } finally {
@@ -182,10 +222,12 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
     },
   };
 
-  const presentCount = records.filter((r) => r.status === "Present").length;
-  const absentCount = records.filter(
-    (r) => r.isRecorded && r.status === "Absent",
-  ).length;
+  const presentCount =
+    resource.data?.summary?.present ??
+    records.filter((r) => r.isRecorded && r.status === "Present").length;
+  const absentCount =
+    resource.data?.summary?.absent ??
+    records.filter((r) => r.isRecorded && r.status === "Absent").length;
 
   return (
     <div className="space-y-4">
@@ -199,7 +241,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
           disabled={busyStudentId !== null}
           onClick={() => setOverview(false)}
         >
-          This session
+          {t("academic:attendanceConfirmation.sessionView")}
         </Button>
         <Button
           variant="secondary"
@@ -210,7 +252,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
           disabled={busyStudentId !== null}
           onClick={() => setOverview(true)}
         >
-          Student overview
+          {t("academic:attendanceConfirmation.overview")}
         </Button>
       </div>
       {overview ? (
@@ -226,23 +268,44 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
           <div className="bg-white p-4 rounded-lg border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Class Roster & Attendance
+                {t("academic:attendanceConfirmation.roster")}
               </h3>
               <p className="text-xs text-slate-500">
-                {resource.data?.totalCount ?? 0} enrolled students • Counts on
-                this page
+                {resource.data?.summary?.applicable === false
+                  ? t("academic:attendanceConfirmation.NotApplicable")
+                  : resource.data?.summary
+                    ? t("academic:attendanceConfirmation.rosterSummary", {
+                        count: resource.data.summary.expected,
+                        confirmed: resource.data.summary.confirmed,
+                      })
+                    : t("academic:attendanceConfirmation.pageSummary", {
+                        count: resource.data?.totalCount ?? 0,
+                      })}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <div
+              className={`${resource.data?.summary?.applicable === false ? "hidden" : "flex"} flex-wrap items-center gap-2 text-xs font-semibold`}
+            >
               <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {presentCount} Present
+                {presentCount} {t("academic:attendanceConfirmation.Present")}
               </span>
               <span className="px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
-                {absentCount} Absent
+                {absentCount} {t("academic:attendanceConfirmation.Absent")}
+              </span>
+              <span className="rounded-md border border-line bg-slate-50 px-2.5 py-1 text-ink-muted">
+                {t("academic:attendanceConfirmation.pending", {
+                  count: resource.data?.summary
+                    ? resource.data.summary.expected -
+                      resource.data.summary.confirmed
+                    : records.filter((r) => !r.isRecorded).length,
+                })}
               </span>
             </div>
           </div>
+          <p className="text-xs text-ink-muted">
+            {t("academic:attendanceConfirmation.pendingHelp")}
+          </p>
 
           {resource.loading ? (
             <SkeletonState />
@@ -291,12 +354,18 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                         <td className="sm:px-4 sm:py-3">
                           <span
                             className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                              record.isRecorded
+                              record.isRecorded && record.status
                                 ? `${statusColors[record.status].bg} ${statusColors[record.status].text} ${statusColors[record.status].border}`
                                 : "bg-slate-50 text-slate-600 border-slate-200"
                             }`}
                           >
-                            {record.isRecorded ? record.status : "Not recorded"}
+                            {record.isRecorded && record.status
+                              ? t(
+                                  `academic:attendanceConfirmation.${record.status}`,
+                                )
+                              : t(
+                                  `academic:attendanceConfirmation.${attendanceRecordingState(record) === "NotApplicable" ? "NotApplicable" : attendanceRecordingState(record) === "NeedsReview" ? "NeedsReview" : "NotRecorded"}`,
+                                )}
                           </span>
                         </td>
                         <td className="col-span-2 sm:px-4 sm:py-3 sm:text-right">
@@ -311,7 +380,15 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                                     resource.refreshing ||
                                     (record.isRecorded && record.status === st)
                                   }
-                                  aria-label={`Mark ${record.studentName} ${st}`}
+                                  aria-label={t(
+                                    "academic:attendanceConfirmation.mark",
+                                    {
+                                      name: record.studentName,
+                                      status: t(
+                                        `academic:attendanceConfirmation.${st}`,
+                                      ),
+                                    },
+                                  )}
                                   aria-pressed={
                                     record.isRecorded && record.status === st
                                   }
@@ -323,7 +400,7 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                                       : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                                   } disabled:opacity-50`}
                                 >
-                                  {st}
+                                  {t(`academic:attendanceConfirmation.${st}`)}
                                 </button>
                               ))}
                               <Button
@@ -354,10 +431,12 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                             <span className="text-slate-600 text-xs">
                               {Date.parse(record.serverNow ?? "") <
                               Date.parse(record.editableFrom ?? "")
-                                ? "Opens at session start"
+                                ? t("academic:attendanceConfirmation.opens")
                                 : record.isLocked || expired
-                                  ? "Attendance locked"
-                                  : "Read-only"}
+                                  ? t("academic:attendanceConfirmation.locked")
+                                  : t(
+                                      "academic:attendanceConfirmation.readOnly",
+                                    )}
                             </span>
                           )}
                         </td>
@@ -380,6 +459,66 @@ export const SessionStudentsTab: React.FC<SessionStudentsTabProps> = ({
                 setPageNumber(1);
               }}
             />
+          )}
+          {correction && (
+            <Modal
+              open
+              title={t("academic:attendanceConfirmation.correctionTitle")}
+              onClose={() => {
+                if (!saving.current) setCorrection(null);
+              }}
+              footer={
+                <>
+                  <Button
+                    variant="secondary"
+                    disabled={busyStudentId !== null}
+                    onClick={() => setCorrection(null)}
+                  >
+                    {t("academic:attendanceConfirmation.cancel")}
+                  </Button>
+                  <Button
+                    disabled={
+                      busyStudentId !== null ||
+                      correctionConflict ||
+                      expired ||
+                      !correctionReason.trim() ||
+                      correctionReason.length > 255
+                    }
+                    onClick={() =>
+                      void handleUpdateStatus(
+                        correction.record,
+                        correction.status,
+                        correction.record.note,
+                        false,
+                        correctionReason.trim(),
+                      )
+                    }
+                  >
+                    {t("academic:attendanceConfirmation.confirm")}
+                  </Button>
+                </>
+              }
+            >
+              <p className="text-sm text-ink-muted">
+                {t("academic:attendanceConfirmation.correctionHelp")}
+              </p>
+              <Field
+                label={t("academic:attendanceConfirmation.correctionReason")}
+              >
+                <textarea
+                  className={fieldControlClassName}
+                  maxLength={255}
+                  value={correctionReason}
+                  disabled={busyStudentId !== null}
+                  onChange={(event) => setCorrectionReason(event.target.value)}
+                />
+              </Field>
+              {correctionConflict && (
+                <p role="alert">
+                  {t("academic:attendanceConfirmation.correctionConflict")}
+                </p>
+              )}
+            </Modal>
           )}
           {noteRecord && (
             <Modal

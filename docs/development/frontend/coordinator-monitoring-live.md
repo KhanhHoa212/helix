@@ -1,100 +1,87 @@
-# Coordinator Monitoring — P1 live read models
+# Monitoring: real data, evidence and report captures
 
-Implemented 4 October 2026. P0 introduced Overview / Monitoring separation;
-P1 replaces operational and learning fixtures with Coordinator-only read models.
-The legacy `/coordinator/dashboard-preview` remains an explicitly labelled design
-preview. No migration, new dependency, learning-data mutation, or risk model is added.
+Implemented 2026-10-28. The shared frontend feature is `src/features/monitoring`; Coordinator and Hope Rep have separate routed entry points and separate API authorization boundaries. Runtime demo data, source switches, sample risk/health views and sample fallbacks have been removed. Old `demo` bookmarks are normalized to the real-data route. Synthetic datasets live only in `frontend/scripts/fixtures` for tests.
 
-## API and scopes
+## Views and navigation
 
-All endpoints below require an active Coordinator. Controllers dispatch CQRS queries;
-handlers project through `IApplicationDbContext`, using `AsNoTracking` and cancellation.
-They never call the Mentor-only attendance, submission, or grading write APIs.
+Coordinator has Class operations, Teaching & learning, and Students. Hope Rep has the latter two; class setup and grading-queue actions are not offered. Learning starts with same-period KPI counts and a class comparison table. Weekly charts are collapsed by default and need eligible observations in at least two weeks. Null denominators show no rate or progress bar. The current class mentor is not presented as the historical teacher. Operations uses a full-width table with stored status/delivery dates, seats, current mentor, non-cancelled sessions and setup exceptions. The default priority is in-progress setup gaps, upcoming setup gaps, then other classes, with date/name/ID tie-breaks; name sort is also available. All views retain Program/Course/Class scope in the URL. Parent changes clear child IDs; tab changes clear incompatible problem/search/sort/page values. Options are searched and paged on the server; selected labels resolve independently of the option page.
 
-| GET `/api/coordinatordashboard/...` | Content | Scope |
-| --- | --- | --- |
-| `operations` | Current class/capacity/setup totals, paged class directory, top 5 mentor teaching load | Upcoming/InProgress Class + Active Course + Active Program. Draft preparations separately counted, not urgent issues. |
-| `learning` | Weekly attendance and due-work outcomes, paged class comparisons, current grading queues | All lifecycle statuses with actual opportunities in the selected period; Completed/Archived history is not discarded. |
-| `students` | Paged student × class evidence, recorded absence/missing work counts | Same learning period; sorted by recorded absences, missing work, name, student ID, class ID. No risk classification. |
+The period is 4/8 Vietnam calendar weeks, or a paired custom date range of at most 366 days ending no later than today. Current-day reads stop at the evaluated instant; a completed date stops at its last PostgreSQL microsecond. Operations ignores learning dates and is labeled current. Current grading queues use current time and Program/Course/Class scope, independently of the learning period and issue filter; their separate `QueueContext` states this explicitly.
 
-Parameters: optional positive `ProgramId`, `CourseId`; `Weeks=4|8`; `PageNumber>0`,
-`PageSize=1..100`. Pagination has deterministic ordering and an overflow-safe page
-limit. Period starts on Vietnam-local Monday, includes 4/8 calendar weeks up to now,
-and ends in a partial current week. Operations is a current snapshot, not a historical
-enrollment trend; its session status counts are lifetime counts for that current cohort.
+Result filters and stable attention counts use class grain for operations/learning and Student × Class grain for students. Attention counts are computed before the problem filter; categories can overlap. Headline totals, table/chart results and exports apply the chosen problem filter before pagination. Student attention counts also follow the search. Learning → Students preserves parent scope, class, period and compatible problem, dropping source sorting, page, search, student and report IDs. Student search matches name or numeric student ID. Sorting is stable with ID tie-breaks. The client clamps an out-of-range page via shared Pagination. A live scope change closes the evidence drawer. Closing it refreshes the live summary; it never labels a new detail read as the old summary snapshot.
 
-Overview's operational class, assigned mentor, enrollment-seat and weekly session
-totals now use the same Active-parent cohort. The setup total includes Active/Draft
-preparation, with Draft separated in the existing Preparation widget.
+## API and consistency
 
-## Confirmed metric rules (B1–B6)
+Coordinator routes retain `/api/coordinatordashboard/{operations|learning|students|options|evidence}`. Hope Rep uses `/api/hopemonitoring/{learning|students|options|evidence}`. `Kind=attendance|assignments` selects an evidence list and requires ClassId. Evidence carries actual SessionId/AssignmentId/SubmissionId, eligibility counts, date/time, student and persisted decisions. Coordinator can see recorder metadata; Hope Rep cannot. Score and feedback are returned only for a current grade on a Returned submission.
 
-- **People vs seats:** distinct StudentId in active operational enrollments vs count
-  of those enrollment rows. Never calculate unique students by adding class counts.
-- **Attendance:** only ended non-cancelled sessions. Expected opportunities use the
-  retained enrollment interval at session start (Vietnam UTC+07). Existing records
-  also preserve historical evidence after re-enrollment. A record is known only when
-  both RecordedAt and RecordedBy exist. Present + Late / all known statuses is the
-  attendance rate; known / (known + unrecorded) is recording coverage. Unknown is
-  neither absence nor zero-percent attendance. Empty denominators remain unknown.
-- **Assignment opportunities:** currently Published/PastDue/Closed assignments whose
-  deadlines fall in the period and have been reached. Distinct student × assignment,
-  enrolled at the deadline: `EnrolledAt <= Deadline < UnenrolledAt` (open interval when
-  still Active). A student joining **after** the deadline is excluded, never missing.
-  Draft assignments and withdrawn/NotSubmitted responses do not count as submissions.
-- **Latest work:** latest valid submitted attempt, with deterministic ID tie-break.
-  Only current grades count. Missing / awaiting grade / unreleased / returned form
-  mutually exclusive opportunity states. Rates use summed counts, not averaged rates.
-- **Current grading queue:** all dates in the selected Program/Course scope, independent
-  of the chart period. Deadline must have passed, no newer attempt can exist (matching
-  the grading handler), and a valid submission must exist. Awaiting current grade and
-  current graded-but-not-Returned are separate. No invented overdue SLA or load limit.
-- **Support:** recorded evidence is live. Risk tiers, support classifications and Class
-  Health scores remain fictional fixtures behind an explicitly Sample-labelled section.
-  No outreach, support case, availability estimate, or intervention is persisted.
+Requests are CQRS handlers over IApplicationDbContext. Monitoring read requests run in a short RepeatableRead transaction through MonitoringReadBehavior; ordinary command transaction isolation is unchanged. Context includes evaluation time, Vietnam timezone, rule version, mode and audience. This consistency applies to one response, not to separate live requests or a historic reconstruction.
 
-## Historical limitations
+Backend validates ID hierarchy and per-view problem/sort whitelists. Query keys contain actor and audience. The server derives audience from the active authenticated account. An internal audience flag cannot be bound from HTTP query/body fields. Hope population remains CreatedUserId on Approved import rows, shared across representatives. Allowed student IDs are applied before observations, enrollment union, aggregates, options, details and exports. Other classmates do not contribute to Hope denominators. Old matched accounts outside this population are not inferred from email or school names.
 
-Enrollment stores EnrolledAt / UnenrolledAt, but re-enrollment overwrites the interval.
-No read query can recover deleted intervals. Recorded attendance survives via stored
-records; missing assignment opportunities before the overwritten interval cannot be
-reconstructed. The UI and API disclose this limitation rather than treating all current
-students as eligible for all old work. Accurate immutable historical analytics would
-require a separately agreed enrollment/publication history design.
+## Metric rules
 
-Assignment has no PublishedAt/history field. Charts reflect **current outcomes** grouped
-by session date / assignment deadline, not "what was known on that historical day".
-No fake deltas, prior-snapshot risk trend, or health score is inferred. Stored Upcoming
-session status does not guarantee a future date; Operations labels this explicitly.
+- Operational classes: Upcoming/InProgress class with Active Course and Active Program; Draft preparation is separate. Enrollment seats and distinct students are separate quantities.
+- Teaching setup requires a valid active mentor, class dates within valid program dates (the shared `ClassSetupIssues` predicates), and at least one non-cancelled dated session. No enrollment minimum is implied. Row setup and summary share these predicates. A weekly template is not required for classes scheduled with individual sessions. Mentor assignment is a current class assignment, not a claim about availability or the historical teacher.
+- Attendance: ended, non-cancelled sessions; enrollment eligibility at session start. Retained historical attendance is preserved. Rule version `monitoring-v3` counts each saved attendance decision, consistent with class attendance summaries. Only an absent record is unrecorded; a saved Absent remains Absent. Missing recorder identity and missing recording time are separate attribution warnings, not invented absence or proof of automatic/system origin. Attendance = (Present + Late) / (Present + Late + Absent + Excused). Coverage = recorded / eligible opportunities. Unknown is never absence.
+- Due work: non-Draft assignments due in the period, enrollment eligibility at the deadline, latest valid submitted attempt, current grade only. Missing / AwaitingGrade / Unreleased / Returned partition opportunities. The current queue follows grading-handler latest-attempt rules, including a newer withdrawn attempt superseding an older attempt.
+- Students: union of current active enrollment pairs and retained eligible period opportunities. One row per Student × Class; distinct people are summarized separately. A student without eligible evidence has a no-data state rather than a zero/perfect rate.
+- Counts can be measured zero. A zero denominator remains null/NoOpportunities, not 0%. Attendance data states distinguish Available, Partial and Unrecorded. The UI explains missing data and retained-history limits in both languages.
 
-## Frontend behavior
+Re-enrollment overwrites intervals; original publication/deadline history is not retained. These limits are shown rather than reconstructed or filled with synthetic opportunities. No risk thresholds, SLA, intervention workflow or automatic reminders were introduced.
 
-- Preserve HELIX palette, desktop/laptop layout, existing Recharts and Base UI drawer.
-- Fetch only the active Monitoring tab. Live filters use URL `programId`, `courseId`,
-  `weeks`; changing parent/period/page size resets page, parent also resets Course.
-- Existing paged/searchable Program/Course endpoints provide filter choices. Options
-  are not silently truncated to the first 100 records. Sample filters remain separate.
-- Class, Course and Program links reuse `AcademicEntityLink`; the existing workspace
-  back-link returns to the same Monitoring scope. Student links go to an existing class
-  roster, not a nonexistent Coordinator student-detail or Mentor grading workspace.
-- Live evidence drawer is read-only, labelled Live, supports Escape and focus return.
-  Sample identifiers never reach API requests. Failures never fall back to fixtures or
-  present cached results as a successful refresh. Loading, error/retry and empty states
-  are explicit. Charts include count-table alternatives and no invented null-to-zero rate.
+## Reports
 
-## Verification
+`POST .../reports` captures the current view with all matching pages, scope, problem/search filters, period and optional detailed evidence. Each report covers one view; create another capture for another view. Reports are not limited to the visible page. XLSX and a ZIP containing one UTF-8 BOM CSV per table are generated from the exact same immutable JSON capture used by the report preview. The UI opens that capture explicitly and marks its timestamp; it does not claim the previously displayed live values were frozen retroactively.
 
-Backend behavior tests cover late joins/deadline boundary, exits, repeated enrollments,
-attempts, withdrawn responses, current vs historical grades, current backlog outside
-the chart period, unknown/missing attendance rows, Vietnam session-start eligibility,
-cancelled/future sessions, completed-class history, filters, pagination and role guards.
+Capture is materialized in one RepeatableRead transaction; spreadsheet generation and object uploads happen after the DB transaction closes. Tables retain IDs, raw counts, availability, computed weighted percentages and relevant times. Authored names, assignment titles and returned feedback are preserved; UI/system labels use the selected file language. Dates and quantities are typed in XLSX; identifiers are text so bigint precision and leading zeros are preserved. CSV formula-like text is escaped. No submission files or default email/phone exports are included.
 
-Frontend checks: typecheck, lint, build, quality/routes, numeric/scope Node tests,
-Coordinator workflow audit, Dashboard browser audit at 1366/1440. Browser transports are
-synthetic; fixture values are not production fallback data. PostgreSQL provider SQL
-translation is checked offline, without connecting to a database. This does not establish
-real-database execution-plan performance or an authenticated API integration result.
+Metadata is the new `MonitoringReport` entity/table. Migration: `20261028094930_AddMonitoringReports`. Private dataset/XLSX/CSV object keys are journaled before uploading. Failed/expired captures are cleaned by the existing file-maintenance worker; status becomes Expired after confirmed deletion. There is no automatic historical-period ledger or new Redis/job dependency.
 
-Restart/redeploy the API together with the frontend to expose the three new endpoints.
-Profile the period-bounded aggregate queries against representative data before broad
-production rollout; add indexes/read-model optimization only if measurement warrants it.
+Initial explicit limits: 2,000 result rows, 20,000 evidence rows, a per-file cap equal to min(20,000,000 bytes, the configured storage maximum), two concurrent creations per application process, 24-hour retention. GET `reports/limits` exposes the authenticated effective limits to the creation dialog. JSON, XLSX and ZIP are all built and size-checked before metadata persistence or any upload. Student report evidence is restricted to selected Student × Class pairs in the database query, before counting/paging/quota checks. Oversized captures fail with a translated instruction to narrow scope; rows/cells are not silently truncated. These are conservative first-release bounds, not a production load-test result. Multi-instance global rate limiting and background generation remain future work if measured traffic requires them.
+
+Create/read/download recheck active role, actor ownership and audience. Hope captures also retain the authorized population and invalidate reads/downloads if a captured member is no longer approved. Signed private download links last at most five minutes and never exceed report expiry. PDF, multi-view combined workbooks and long-term historical reporting are outside this release.
+
+## Verification and rollout
+
+- Unit tests cover metric denominators, unknown/legacy attendance, late enrollment, current queue vs past period, current population without opportunities, Hope exclusion and queue privacy, exact evidence IDs, returned-only scores, report ownership/expiry, immutable preview after source changes, formula escaping and Vietnam times.
+- Npgsql SQL translation tests exercise production observation projections and grouped unions without connecting to a database.
+- Manual browser verification uses a separate loopback transport fixture, never production data: EN/VI, scope changes, custom period, tab navigation, evidence and Esc/focus return, report setup/preview, desktop and 390px layout, and Hope's two-view boundary.
+- `test:dashboard:browser` now asserts real-data behavior instead of requiring the retired sample UI. It was updated and syntax/lint checked; this browser script was not executed through CLI in the agent session. UI interactions were verified through the connected browser.
+
+Before rollout: review/apply the new migration, then verify authenticated report creation, private storage upload/download and TTL cleanup against a disposable PostgreSQL/R2 environment. No database migration, deployment, commit or push was performed as part of this implementation. SQL generation/model-diff checks do not replace that integration check.
+
+## Refinement verification (2026-10-29)
+
+Regression tests cover GET/export filter parity, stable pre-filter facets, distinct setup gaps, current mentor labels, selected-pair evidence quotas, pre-upload rejection, and EN/VI system labels without translating authored text. Read-only PostgreSQL verification checked scope totals, filtered facets, summaries/evidence, and locally generated XLSX/CSV ZIP. UI checks use an isolated transport fixture, separate from the real-data checks; they do not establish private R2 upload or deployed-environment behavior. No schema change is required for this refinement.
+
+
+## Delivery and usability refinement (2026-10-29)
+
+- Stored class status remains unchanged. Monitoring shows delivery progress separately, using the existing delivery-lock rule: InProgress, a completed/past-started non-cancelled session, or saved attendance indicates started delivery. A past planned end takes precedence for review; neither a date nor a session start proves teaching occurred or completes the class. All boundaries use Vietnam time.
+- Operations filters `InProgress` / `Upcoming` now mean started / not-started delivery, excluding past-end classes; `PastEnd` and `StatusReview` expose review cases. Counts, results and exports use the same predicates. Priority puts started classes with setup gaps first, then status/date review, then remaining setup gaps. No reminder, risk score or write workflow was added.
+- Scope pickers use bounded, collision-aware popovers, paged server search, IDs and parent names for disambiguation. The unified toolbar wraps at narrow widths; the Operations table scrolls horizontally only. Range summaries retain the calendar year. Live keyboard, focus and visual responsive checks for this refinement remain pending because the desktop browser tool failed to initialize.
+- Evidence retains a matching attendance/work issue by default and offers all statuses for the selected class/learner. Changing evidence kind only applies a compatible issue. Closing a drawer refreshes the live summary.
+- Coordinator-only GET `/api/coordinatordashboard/grading-queue` pages current latest submissions awaiting grading/release, independent of the learning period or issue filter, with the same scoped class population as its summary. It returns no unreleased score/feedback. Hope Rep has no queue endpoint or UI. Learning reports include the same current queue with an explicit all-time section.
+- Report metadata resolves scope names inside the capture transaction, preserves authored names/searches, and states attribution limits. Preview table headings and numbers follow the captured file language even when the UI language changes. Optional evidence intentionally includes all statuses in the period for matching classes/learners; it does not silently narrow to one issue.
+- This refinement adds no migration and does not update class statuses, attendance metadata or real database rows. Read-only PostgreSQL verification and in-memory regression tests are separate from outstanding authenticated R2 upload/download checks.
+
+
+## Dashboard overview (2026-11-01)
+
+The base Monitoring route now opens one overview, with a default four-week Vietnam-calendar period. Four summary cards show confirmed attendance, due-work submission, current published mean (normalized to percent), and distinct students meeting review criteria. Weekly attendance/coverage and deadline-based assignment states sit below the attention and teaching panels; a paged class comparison opens the existing evidence drawer. Operations, learning and student URLs remain available as detail destinations with a back-to-overview link. Scope and period survive these transitions; incompatible issue/sort/page values are cleared.
+
+Review criteria are explicit signals rather than an AI risk classification: at least two current published assignment results strictly below 50% in the selected period; at least one eligible overdue assignment not submitted; or confirmed cumulative absences reaching the configured course limit through the period end. Exactly 50% does not count as low. Pending and unreleased grades do not contribute to mean scores or low-result counts. One student in multiple classes counts once on the card and separately in the case list. Missing confirmation never becomes absence.
+
+The dashboard response is attached to the learning read model. Report captures include overview totals, all matching review cases (subject to the existing row limit), and per-class published grades. Student reports also include low-result counts. Report reads omit UI-only student facet counts on each page. Hope Rep uses the same layout with server-authorized student scope and no grading queue or class-setup action. No new migration is required for these dashboard additions.
+
+Run `node scripts/monitoring-dashboard.browser.mjs` from `frontend` for isolated fixture-based navigation, evidence, empty-state and responsive checks. Set `HELIX_UI_LANGUAGE=vi` for Vietnamese. These fixtures are test-only; they are never a runtime fallback. Backend coverage includes score normalization, the strict 5/10 boundary, minimum two published results, and PostgreSQL query translation. Private report uploads and downloads still require an authenticated storage integration check.
+
+
+## Dashboard completion (2026-11-01)
+
+- All four cards open contextual drawers. Attendance/work/grades support server-paged evidence and status filters; grades include skill aggregates and published-result sample sizes. The attention drawer pages all Student × Class cases, filters by reason, and opens the selected learner's evidence. Period summaries explicitly separate current published grades from cumulative confirmed absences.
+- Weekly chart interactions open evidence bounded to the clicked week and the original period; equivalent week buttons provide keyboard access. No interpolated trend points or missing decisions are synthesized.
+- The teaching drawer groups by each session's assigned mentor, shows elapsed/non-cancelled sessions and confirmed completion, and sums scheduled minutes. Selecting a mentor narrows their pending sessions. Hours are scheduled time, never a measurement of actual teaching quality. Current grading queues remain Coordinator-only and all time.
+- Dashboard requests set `Overview=true`: the class table includes scoped classes without learning evidence. Search matches class/course/program across all pages. Name, review-count and published-mean ordering happen before pagination. Table-only search/sort are stripped from dashboard report creation and do not change the headline population. Rows include scoped enrollment/capacity and students meeting review criteria; no-evidence rows are labeled explicitly.
+- On narrow screens the scope form is collapsible and cards use two columns. Dialogs retain focus/escape behavior. Class evidence previews the first 20 students and states the preview limit; the existing full roster remains available to Coordinator.
+- Reports add session-mentor delivery, unconfirmed elapsed sessions, skill-grade aggregates and class enrollment/review counts. Existing report row/file limits and immutable capture rules remain in force. These changes require no database migration.

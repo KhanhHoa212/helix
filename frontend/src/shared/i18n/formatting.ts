@@ -16,6 +16,9 @@ export function formatPercent(
 }
 
 /** For an existing percentage (e.g. a returned grade of 90.25), retain its digits. */
-export function formatPercentageValue(value: number): string {
-  return `${formatNumber(value, { maximumFractionDigits: 20 })}%`;
+export function formatPercentageValue(
+  value: number,
+  maximumFractionDigits = 20,
+): string {
+  return `${formatNumber(value, { maximumFractionDigits })}%`;
 }

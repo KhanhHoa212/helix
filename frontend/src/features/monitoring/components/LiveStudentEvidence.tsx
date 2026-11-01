@@ -1,3 +1,4 @@
+import type { InspectMonitoring } from "./MonitoringEvidenceDrawer";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { useTranslation, getLocale } from "@/shared/i18n";
 
@@ -10,23 +11,16 @@ import {
   UsersRound,
 } from "lucide-react";
 import Pagination from "@/components/common/Pagination";
-import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
-import { coordinatorRoutes } from "@/features/coordinator/routes";
-import {
-  WidgetState,
-  Percent,
-  type InspectSample,
-} from "@/features/coordinator/components/dashboard-preview/PreviewPrimitives";
-import type { LiveResource } from "@/features/coordinator/types";
-import {
-  percentage,
-  dateLabel,
-} from "@/features/coordinator/dashboard-preview/sampleData";
+import { MonitoringEntityLink as AcademicEntityLink } from "../context";
+import { monitoringRoutes as coordinatorRoutes } from "../context";
+import { WidgetState, Percent } from "./MonitoringStates";
+import type { LiveResource } from "../types";
+import { percentage, dateRangeLabels } from "@/features/monitoring/format";
 import {
   attendanceTotals,
   assignmentTotal,
   type CoordinatorStudentEvidence,
-} from "@/features/coordinator/types/monitoring";
+} from "@/features/monitoring/types";
 import {
   Avatar,
   KpiTile,
@@ -34,15 +28,13 @@ import {
   Pill,
   ProgressBar,
   tableClass,
-} from "@/features/coordinator/components/monitoring/MonitoringUi";
+} from "@/features/monitoring/components/MonitoringUi";
 export function LiveStudentEvidence({
   resource,
   inspect,
-  demo = false,
 }: {
   resource: LiveResource<CoordinatorStudentEvidence>;
-  inspect: InspectSample;
-  demo?: boolean;
+  inspect: InspectMonitoring;
 }) {
   const { t } = useTranslation();
 
@@ -63,42 +55,50 @@ export function LiveStudentEvidence({
     next.set("pageSize", String(size));
     setParams(next, { replace: true });
   };
-  const onPage = page.items.reduce(
-    (sum, item) => ({
-      absent: sum.absent + item.attendance.absent,
-      unknown: sum.unknown + item.attendance.unrecorded,
-      missing: sum.missing + item.assignments.missing,
-    }),
-    { absent: 0, unknown: 0, missing: 0 },
-  );
-  const students = new Set(page.items.map((item) => item.studentId)).size;
+  const summary = value.summary;
   return (
     <div className="space-y-5" aria-label={t("monitoring:supportEvidence")}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile
           icon={UsersRound}
-          label={t("monitoring:studentClassRows")}
-          value={page.totalCount}
-          caption={t("monitoring:pageStudents", { count: students })}
+          label={t("monitoring:uniqueStudentsScope")}
+          value={
+            summary
+              ? formatNumber(summary.uniqueStudents)
+              : t("monitoring:notEnough")
+          }
+          caption={t("monitoring:studentPairs", { count: page.totalCount })}
         />
         <KpiTile
           icon={CalendarX2}
           label={t("monitoring:recordedAbsences")}
-          value={onPage.absent}
-          caption={t("monitoring:pageScope")}
+          value={
+            summary
+              ? formatNumber(summary.recordedAbsences)
+              : t("monitoring:notEnough")
+          }
+          caption={t("monitoring:wholeScope")}
           tone="danger"
         />
         <KpiTile
           icon={ClipboardX}
           label={t("monitoring:missingWork")}
-          value={onPage.missing}
-          caption={t("monitoring:duePage")}
+          value={
+            summary
+              ? formatNumber(summary.missingAssignments)
+              : t("monitoring:notEnough")
+          }
+          caption={t("monitoring:wholeScope")}
           tone="warning"
         />
         <KpiTile
           icon={CircleHelp}
           label={t("monitoring:unknownAttendance")}
-          value={onPage.unknown}
+          value={
+            summary
+              ? formatNumber(summary.unrecordedAttendance)
+              : t("monitoring:notEnough")
+          }
           caption={t("monitoring:unknownNotAbsence")}
           tone="neutral"
         />
@@ -106,13 +106,18 @@ export function LiveStudentEvidence({
 
       <Panel
         icon={UsersRound}
-        demo={demo}
         title={t("monitoring:studentLearning")}
         description={t("monitoring:studentEvidencePeriod", {
-          from: dateLabel(value.fromDate, true, getLocale()),
-          to: dateLabel(value.toDate, true, getLocale()),
+          ...dateRangeLabels(value.fromDate, value.toDate, getLocale()),
         })}
       >
+        {summary && summary.studentsWithoutEvidence > 0 && (
+          <p className="mb-4 rounded-lg bg-slate-50 p-3 text-xs text-ink-muted">
+            {t("monitoring:noEvidenceStudents", {
+              count: summary.studentsWithoutEvidence,
+            })}
+          </p>
+        )}
         {!page.items.length ? (
           <WidgetState empty={t("monitoring:noStudentEvidence")} />
         ) : (
@@ -146,7 +151,7 @@ export function LiveStudentEvidence({
                             </strong>
                             <AcademicEntityLink
                               to={coordinatorRoutes.classStudents(item.classId)}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-900 hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900 hover:underline"
                             >
                               <span>
                                 {t("monitoring:rosterNamed", {
@@ -158,9 +163,14 @@ export function LiveStudentEvidence({
                                 className="text-ink-muted"
                               />
                             </AcademicEntityLink>
-                            <p className="max-w-[240px] truncate text-[11px] text-ink-subtle">
+                            <p className="max-w-[240px] truncate text-xs text-ink-subtle">
                               {item.courseName} · {item.programName}
                             </p>
+                            {item.hasEvidence === false && (
+                              <p className="mt-1 text-xs text-ink-muted">
+                                {t("monitoring:noEvidenceRow")}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -172,9 +182,10 @@ export function LiveStudentEvidence({
                                 value={percentage(a.attended, a.recorded)}
                               />
                             </strong>
-                            <span className="text-[11px] text-ink-subtle">
-                              {formatNumber(a.attended)}/
-                              {formatNumber(a.recorded)}
+                            <span className="text-xs text-ink-subtle">
+                              {a.recorded > 0
+                                ? `${formatNumber(a.attended)}/${formatNumber(a.recorded)}`
+                                : ""}
                             </span>
                           </div>
                           <ProgressBar
@@ -185,28 +196,47 @@ export function LiveStudentEvidence({
                       </td>
                       <td className="pr-4">
                         <div className="flex flex-wrap gap-1.5">
-                          <Pill
-                            tone={item.attendance.absent ? "danger" : "neutral"}
-                          >
-                            {t("monitoring:absentCount", {
-                              count: item.attendance.absent,
-                            })}
-                          </Pill>
-                          <Pill>
-                            {t("monitoring:unknownCount", {
-                              count: item.attendance.unrecorded,
-                            })}
-                          </Pill>
+                          {item.attendance.absent > 0 && (
+                            <Pill tone="danger">
+                              {t("monitoring:absentCount", {
+                                count: item.attendance.absent,
+                              })}
+                            </Pill>
+                          )}
+                          {item.attendance.unrecorded > 0 && (
+                            <Pill>
+                              {t("monitoring:unknownCount", {
+                                count: item.attendance.unrecorded,
+                              })}
+                            </Pill>
+                          )}
+                          {(item.attendance.needsReviewRecords ?? 0) > 0 && (
+                            <Pill tone="warning">
+                              {t(
+                                "academic:attendanceConfirmation.reviewCount",
+                                {
+                                  count:
+                                    item.attendance.needsReviewRecords ?? 0,
+                                },
+                              )}
+                            </Pill>
+                          )}
+                          {item.attendance.absent === 0 &&
+                            item.attendance.unrecorded === 0 && (
+                              <span className="text-ink-subtle">—</span>
+                            )}
                         </div>
                       </td>
                       <td className="pr-4">
                         <div className="min-w-[110px]">
                           <div className="flex items-baseline justify-between gap-2">
                             <strong className="text-brand-950">
-                              {formatNumber(submitted)}/{formatNumber(due)}
+                              {due > 0
+                                ? `${formatNumber(submitted)}/${formatNumber(due)}`
+                                : t("monitoring:noDueWork")}
                             </strong>
-                            <span className="text-[11px] text-ink-subtle">
-                              {t("monitoring:submitted")}
+                            <span className="text-xs text-ink-subtle">
+                              {due > 0 ? t("monitoring:submitted") : ""}
                             </span>
                           </div>
                           <ProgressBar
@@ -214,8 +244,15 @@ export function LiveStudentEvidence({
                             tone="success"
                             className="mt-1.5 !h-1.5"
                           />
+                          {(item.lowResults ?? 0) >= 2 && (
+                            <p className="mt-1 text-xs font-semibold text-rose-700">
+                              {t("monitoring:dashboard.lowReason", {
+                                count: item.lowResults,
+                              })}
+                            </p>
+                          )}
                           {item.assignments.missing > 0 && (
-                            <p className="mt-1 text-[11px] font-semibold text-[#c2481c]">
+                            <p className="mt-1 text-xs font-semibold text-[#c2481c]">
                               {t("monitoring:missingCount", {
                                 count: item.assignments.missing,
                               })}
@@ -225,57 +262,20 @@ export function LiveStudentEvidence({
                       </td>
                       <td className="text-right">
                         <button
-                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:border-brand-600/40 hover:bg-brand-50 focus-visible:outline-brand-600"
+                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
                           onClick={(event) =>
                             inspect(
                               {
-                                live: !demo,
-                                demo,
-                                title: `${item.name} · ${item.className}`,
-                                description: demo
-                                  ? {
-                                      key: "monitoring:demoEvidence",
-                                    }
-                                  : {
-                                      key: "monitoring:recordedEvidence",
-                                    },
-                                facts: [
-                                  {
-                                    label: {
-                                      key: "monitoring:attendanceFacts",
-                                    },
-                                    value: `${item.attendance.present} / ${item.attendance.late} / ${item.attendance.absent} / ${item.attendance.excused}`,
-                                  },
-                                  {
-                                    label: {
-                                      key: "monitoring:unrecordedFacts",
-                                    },
-                                    value: item.attendance.unrecorded,
-                                  },
-                                  {
-                                    label: {
-                                      key: "monitoring:assignmentFacts",
-                                    },
-                                    value: `${formatNumber(due)} / ${item.assignments.missing}`,
-                                  },
-                                  {
-                                    label: {
-                                      key: "monitoring:gradingFacts",
-                                    },
-                                    value: `${item.assignments.awaitingGrade} / ${item.assignments.unreleased} / ${item.assignments.returned}`,
-                                  },
-                                ],
-                                note: demo
-                                  ? {
-                                      key: "monitoring:demoStudentsEligibility",
-                                    }
-                                  : value.eligibilityNote,
+                                classId: item.classId,
+                                studentId: item.studentId,
+                                name: item.name,
+                                className: item.className,
                               },
                               event.currentTarget,
                             )
                           }
                         >
-                          <span>{t("monitoring:inspect")}</span>
+                          {t("monitoring:inspect")}
                           <ArrowRight size={12} />
                         </button>
                       </td>
@@ -294,7 +294,7 @@ export function LiveStudentEvidence({
           onChange={changePage}
           onPageSizeChange={(size) => changePage(1, size)}
         />
-        <p className="mt-3 text-[11px] leading-relaxed text-ink-subtle">
+        <p className="mt-3 text-xs leading-relaxed text-ink-subtle">
           {t("monitoring:studentLimit")}
         </p>
       </Panel>

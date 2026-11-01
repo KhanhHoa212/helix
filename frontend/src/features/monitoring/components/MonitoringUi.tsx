@@ -1,7 +1,6 @@
 import { formatNumber } from "@/shared/i18n/formatting";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { SourceTag } from "@/features/coordinator/components/dashboard-preview/PreviewPrimitives";
 export type Tone = "brand" | "success" | "warning" | "danger" | "neutral";
 export const palette = {
   brand: "#1392ec",
@@ -58,7 +57,6 @@ export function Panel({
   icon: Icon,
   title,
   description,
-  demo,
   action,
   children,
   className = "",
@@ -66,7 +64,6 @@ export function Panel({
   icon: LucideIcon;
   title: string;
   description: string;
-  demo: boolean;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -86,7 +83,6 @@ export function Panel({
               <h3 className="text-[15px] font-bold tracking-tight text-brand-950">
                 {title}
               </h3>
-              <SourceTag live={!demo} demo={demo} />
             </div>
             <p className="mt-1 text-xs leading-relaxed text-ink-subtle">
               {description}
@@ -166,6 +162,7 @@ export function KpiTile({
   tone = "brand",
   progress,
   trend,
+  action,
 }: {
   icon: LucideIcon;
   label: string;
@@ -174,12 +171,13 @@ export function KpiTile({
   tone?: Tone;
   progress?: number | null;
   trend?: Array<number | null>;
+  action?: ReactNode;
 }) {
   const style = toneStyle[tone];
   return (
     <section
       aria-label={label}
-      className="group relative overflow-hidden rounded-[22px] border border-line/70 bg-white p-5 shadow-[0_6px_24px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgb(6,43,74,0.08)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className="group relative flex min-h-40 flex-col overflow-hidden rounded-2xl border border-line/70 bg-white p-3.5 shadow-[0_6px_24px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgb(6,43,74,0.08)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
       <span
         aria-hidden="true"
@@ -188,18 +186,21 @@ export function KpiTile({
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-xs font-semibold text-ink-muted">{label}</h3>
         <span
-          className={`grid h-8 w-8 place-items-center rounded-xl ${style.chip}`}
+          className={`grid h-7 w-7 place-items-center rounded-xl ${style.chip}`}
         >
           <Icon size={16} aria-hidden="true" />
         </span>
       </div>
-      <strong className="mt-3 block text-[30px] font-bold leading-none tracking-tight tabular-nums text-brand-950">
+      <strong className="mt-1.5 block text-[26px] font-bold leading-none tracking-tight tabular-nums text-brand-950">
         {typeof value === "number" ? formatNumber(value) : value}
       </strong>
       <p className="mt-2 text-xs leading-relaxed text-ink-subtle">{caption}</p>
-      {progress !== undefined && progress !== null && (
-        <ProgressBar value={progress} tone={tone} className="mt-3" />
-      )}
+      <div className="mt-auto pt-3">
+        {progress !== undefined && progress !== null && (
+          <ProgressBar value={progress} tone={tone} />
+        )}
+        {action}
+      </div>
       {trend && (
         <div className="mt-3">
           <Sparkline values={trend} color={style.ring} />
@@ -219,7 +220,8 @@ export function ProgressBar({
   className?: string;
   label?: string;
 }) {
-  const width = Math.max(0, Math.min(value ?? 0, 100));
+  if (value === null) return null;
+  const width = Math.max(0, Math.min(value, 100));
   return (
     <div
       role="progressbar"

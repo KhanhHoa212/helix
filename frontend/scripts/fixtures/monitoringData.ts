@@ -217,8 +217,10 @@ export function demoOperations(scope: MonitoringParams): CoordinatorOperations {
     mentorName: row[5],
     missingMentor: row[5] === null,
     missingPeriod: !row[6],
-    missingSchedule: row[6] && row[7] === 0,
+    missingSessions: row[7] === 0,
+    isTeachingSetupComplete: row[5] !== null && Boolean(row[6]) && row[7] > 0,
     sessions: row[7],
+    nonCancelledSessions: row[7],
     upcomingSessions: row[8],
   }));
   const load = new Map<string, { classes: number; seats: number }>();
@@ -230,12 +232,30 @@ export function demoOperations(scope: MonitoringParams): CoordinatorOperations {
     load.set(item.mentorName, entry);
   }
   const seats = classes.reduce((sum, item) => sum + item.enrollmentSeats, 0);
+  const inProgressClasses = classes.filter((c) => c.status === "InProgress");
+  const upcomingClasses = classes.filter((c) => c.status === "Upcoming");
   return {
     asOfUtc: new Date().toISOString(),
     operationalClasses: classes.length,
-    inProgressClasses: classes.filter((c) => c.status === "InProgress").length,
-    preparationClasses: 3,
+    inProgressClasses: inProgressClasses.length,
+    inProgressMissingSetup: inProgressClasses.filter(
+      (c) => !c.isTeachingSetupComplete,
+    ).length,
+    upcomingClasses: upcomingClasses.length,
+    upcomingMissingSetup: upcomingClasses.filter(
+      (c) => !c.isTeachingSetupComplete,
+    ).length,
+    teachingSetupCompleteCount: classes.filter((c) => c.isTeachingSetupComplete)
+      .length,
     enrollmentSeats: seats,
+    inProgressSeats: inProgressClasses.reduce(
+      (sum, c) => sum + c.enrollmentSeats,
+      0,
+    ),
+    upcomingSeats: upcomingClasses.reduce(
+      (sum, c) => sum + c.enrollmentSeats,
+      0,
+    ),
     uniqueStudents: Math.round(seats * 0.93),
     capacity: classes.reduce((sum, item) => sum + item.capacity, 0),
     mentorAssigned: classes.filter((c) => !c.missingMentor).length,
@@ -378,6 +398,7 @@ export function demoLearning(scope: MonitoringParams): CoordinatorLearning {
   const trendAttendance = weekAttendance.slice(-count);
   const trendAssignments = weekAssignments.slice(-count);
   const classes: ClassLearning[] = learningRows.map((row, index) => ({
+    currentMentorName: null,
     classId: 9000 + index,
     name: row[0],
     courseName: row[1],

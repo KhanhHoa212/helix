@@ -10,6 +10,7 @@ import {
   UnavailableState,
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
+import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage";
 import ScrollToHash from "@/components/common/ScrollToHash";
 import { useTranslation } from "@/shared/i18n";
 
@@ -712,7 +713,11 @@ function AppRoutes() {
       />
       <Route
         path="/student/sessions"
-        element={<Navigate to="/student/timetable" replace />}
+        element={
+          <Guarded allow={roles.student} view="student-timetable">
+            <Navigate to="/student/timetable" replace />
+          </Guarded>
+        }
       />
       <Route
         path="/student/attendance"
@@ -781,9 +786,9 @@ function AppRoutes() {
       <Route
         path="/student/ai/*"
         element={
-          <Guarded allow={roles.student} view="student-ai">
-            <UnavailableState title="AI Practice is unavailable" />
-          </Guarded>
+          <AppShell containedContent>
+            <AiPracticePage />
+          </AppShell>
         }
       />
       <Route

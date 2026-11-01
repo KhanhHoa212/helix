@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Calendar,
   FileSpreadsheet,
   Mail,
   Menu as MenuIcon,
@@ -39,6 +38,7 @@ import {
 } from "@/features/admin/components/UserBadges";
 import { RoleFilterDropdown } from "@/features/admin/components/RoleFilterDropdown";
 import { StatusFilterDropdown } from "@/features/admin/components/StatusFilterDropdown";
+import { DateRangePicker } from "@/features/admin/components/DateRangePicker";
 import {
   getAdminApiErrorMessage,
   useCreateUser,
@@ -59,25 +59,40 @@ import { useDebounce } from "@/shared/hooks/useDebounce";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import type { FeedbackMessage } from "@/shared/types/api";
+import { useTranslation } from "@/shared/i18n";
 
-function toLocalDayIso(date: string, endOfDay = false): string | undefined {
-  if (!date) return undefined;
-  const [year, month, day] = date.split("-").map(Number);
-  if (!year || !month || !day) return undefined;
-  const boundary = new Date(
-    year,
-    month - 1,
-    day,
-    endOfDay ? 23 : 0,
-    endOfDay ? 59 : 0,
-    endOfDay ? 59 : 0,
-    endOfDay ? 999 : 0,
-  );
-  return boundary.toISOString();
+function toVietnamDayBoundaryUtc(
+  date: string,
+  endOfDay = false,
+): string | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return undefined;
+
+  const [, year, month, day] = match;
+  const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+  if (
+    parsed.getFullYear() !== Number(year) ||
+    parsed.getMonth() !== Number(month) - 1 ||
+    parsed.getDate() !== Number(day)
+  ) {
+    return undefined;
+  }
+
+  // Calendar dates are Vietnam-local, but PostgreSQL timestamptz parameters
+  // must be sent as UTC DateTimeOffset values by Npgsql.
+  const localTime = endOfDay ? "23:59:59" : "00:00:00";
+  const utcBoundary = new Date(`${date}T${localTime}+07:00`).toISOString();
+
+  // PostgreSQL stores microseconds; use its final representable instant for
+  // the inclusive end-of-day filter.
+  return endOfDay
+    ? utcBoundary.replace(".000Z", ".999999Z")
+    : utcBoundary;
 }
 
 export default function UserManagementPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation("admin");
   const { user: authUser } = useAuth();
   const [filters, setFilters] = useState<
     UserListParams & {
@@ -123,10 +138,10 @@ export default function UserManagementPage() {
     role: filters.role || undefined,
     status: filters.status || undefined,
     searchTerm: debouncedSearchTerm.trim() || undefined,
-    createdFrom: toLocalDayIso(filters.createdFrom),
+    createdFrom: toVietnamDayBoundaryUtc(filters.createdFrom),
     createdTo: dateRangeInvalid
       ? undefined
-      : toLocalDayIso(filters.createdTo, true),
+      : toVietnamDayBoundaryUtc(filters.createdTo, true),
     pageNumber: filters.pageNumber,
     pageSize: filters.pageSize,
   });
@@ -165,13 +180,13 @@ export default function UserManagementPage() {
       setNotice({
         tone: "success",
         text: hasManualPassword
-          ? "User created with active status."
-          : `User created. Activation email queued for ${data.email} with a password setup link valid for 72 hours.`,
+          ? t("users.noticeCreatedActive")
+          : t("users.noticeCreatedQueued", { email: data.email }),
       });
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(error, "Could not create user."),
+        text: getAdminApiErrorMessage(error, t("users.noticeCreateFailed")),
       });
     }
   };
@@ -189,11 +204,11 @@ export default function UserManagementPage() {
         },
       });
       setEditingUser(null);
-      setNotice({ tone: "success", text: "User updated." });
+      setNotice({ tone: "success", text: t("users.noticeUpdated") });
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(error, "Could not update user."),
+        text: getAdminApiErrorMessage(error, t("users.noticeUpdateFailed")),
       });
     }
   };
@@ -205,12 +220,12 @@ export default function UserManagementPage() {
         id: target.id,
         status: target.status === "Active" ? "Inactive" : "Active",
       });
-      setNotice({ tone: "success", text: "User status updated." });
+      setNotice({ tone: "success", text: t("users.noticeStatusUpdated") });
       setTarget(null);
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(error, "Could not update user status."),
+        text: getAdminApiErrorMessage(error, t("users.noticeStatusUpdateFailed")),
       });
     }
   };
@@ -223,21 +238,18 @@ export default function UserManagementPage() {
         result.emailSent
           ? {
               tone: "success",
-              text: `Activation email resent to ${resendingUser.email}. Valid for 72 hours.`,
+              text: t("users.noticeResentSuccess", { email: resendingUser.email }),
             }
           : {
               tone: "warning",
-              text: `New activation link created for ${resendingUser.email}, but the email could not be delivered. Check the mail server and try resending.`,
+              text: t("users.noticeResentUndelivered", { email: resendingUser.email }),
             },
       );
       setResendingUser(null);
     } catch (error) {
       setNotice({
         tone: "danger",
-        text: getAdminApiErrorMessage(
-          error,
-          "Could not resend activation email.",
-        ),
+        text: getAdminApiErrorMessage(error, t("users.noticeResendFailed")),
       });
     }
   };
@@ -245,7 +257,7 @@ export default function UserManagementPage() {
   const columns: DataTableColumn<UserDto>[] = [
     {
       key: "id",
-      label: "ID",
+      label: t("users.columnId"),
       width: "60px",
       render: (row) => (
         <span className="font-mono text-xs text-ink-subtle font-medium">
@@ -255,7 +267,7 @@ export default function UserManagementPage() {
     },
     {
       key: "fullName",
-      label: "User",
+      label: t("users.columnUser"),
       width: "26%",
       render: (row) => {
         const isCurrent = authUser?.id === row.id;
@@ -267,7 +279,7 @@ export default function UserManagementPage() {
               </strong>
               {isCurrent && (
                 <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-50 text-brand-700 px-1.5 py-0.5 rounded border border-brand-200 shrink-0">
-                  You
+                  {t("users.youTag")}
                 </span>
               )}
             </div>
@@ -280,7 +292,7 @@ export default function UserManagementPage() {
     },
     {
       key: "role",
-      label: "Role",
+      label: t("users.columnRole"),
       width: "15%",
       align: "center",
       render: (row) => (
@@ -291,7 +303,7 @@ export default function UserManagementPage() {
     },
     {
       key: "status",
-      label: "Status",
+      label: t("users.columnStatus"),
       width: "12%",
       align: "center",
       render: (row) => (
@@ -302,7 +314,7 @@ export default function UserManagementPage() {
     },
     {
       key: "phone",
-      label: "Phone",
+      label: t("users.columnPhone"),
       width: "13%",
       align: "center",
       render: (row) => (
@@ -313,7 +325,7 @@ export default function UserManagementPage() {
     },
     {
       key: "createdAt",
-      label: "Joined",
+      label: t("users.columnJoined"),
       width: "12%",
       align: "center",
       render: (row) => (
@@ -324,21 +336,21 @@ export default function UserManagementPage() {
     },
     {
       key: "actions",
-      label: "Actions",
+      label: t("users.columnActions"),
       width: "96px",
       align: "center",
       render: (row) => {
         const isSelf = authUser?.id === row.id;
         const items: ActionMenuItem[] = [
           {
-            label: "Edit user",
+            label: t("users.editUser"),
             icon: Pencil,
             onSelect: () => setEditingUser(row),
           },
           ...(row.status === "Pending"
             ? [
                 {
-                  label: "Resend activation",
+                  label: t("users.resendActivation"),
                   icon: Mail,
                   onSelect: () => setResendingUser(row),
                 },
@@ -347,12 +359,12 @@ export default function UserManagementPage() {
           ...(row.status === "Active"
             ? [
                 {
-                  label: "Deactivate user",
+                  label: t("users.deactivateUser"),
                   icon: UserX,
                   tone: "danger" as const,
                   disabled: isSelf,
                   title: isSelf
-                    ? "You cannot change your own account status"
+                    ? t("users.selfStatusDisabled")
                     : undefined,
                   divider: true,
                   onSelect: () => setTarget(row),
@@ -361,11 +373,11 @@ export default function UserManagementPage() {
             : row.status === "Inactive"
               ? [
                   {
-                    label: "Activate user",
+                    label: t("users.activateUser"),
                     icon: UserCheck,
                     disabled: isSelf,
                     title: isSelf
-                      ? "You cannot change your own account status"
+                      ? t("users.selfStatusDisabled")
                       : undefined,
                     divider: true,
                     onSelect: () => setTarget(row),
@@ -377,7 +389,7 @@ export default function UserManagementPage() {
         return (
           <div className="flex justify-center">
             <ActionMenu
-              label={`Actions for ${row.fullName}`}
+              label={t("users.actionsFor", { name: row.fullName })}
               items={items}
               size="sm"
               triggerIcon={MenuIcon}
@@ -392,9 +404,9 @@ export default function UserManagementPage() {
   return (
     <>
       <PageHeader
-        eyebrow="ADMIN"
-        title="User management"
-        description="Create accounts, assign roles, and manage account status."
+        eyebrow={t("users.eyebrow")}
+        title={t("users.title")}
+        description={t("users.description")}
         actions={
           <div className="flex items-center gap-2.5">
             <Button
@@ -402,10 +414,10 @@ export default function UserManagementPage() {
               icon={FileSpreadsheet}
               onClick={() => navigate("/admin/users/import")}
             >
-              Import students
+              {t("users.importStudents")}
             </Button>
             <Button icon={UserPlus} onClick={() => setShowCreate(true)}>
-              Create user
+              {t("users.createUser")}
             </Button>
           </div>
         }
@@ -415,7 +427,7 @@ export default function UserManagementPage() {
           <SearchField
             value={filters.searchTerm}
             onChange={(value) => changeFilter("searchTerm", value)}
-            placeholder="Search by name or email…"
+            placeholder={t("users.searchPlaceholder")}
           />
           <RoleFilterDropdown
             value={filters.role}
@@ -426,39 +438,18 @@ export default function UserManagementPage() {
             onChange={(status) => changeFilter("status", status)}
           />
 
-          <div className="flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 h-[38px] text-xs shadow-2xs">
-            <Calendar size={14} className="text-ink-subtle shrink-0" />
-            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
-              From:
-            </span>
-            <input
-              type="date"
-              className="bg-transparent border-0 text-xs text-ink focus:outline-none p-0 cursor-pointer"
-              aria-label="Filter by created from date"
-              value={filters.createdFrom}
-              max={filters.createdTo || undefined}
-              onChange={(event) =>
-                changeFilter("createdFrom", event.target.value)
-              }
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 h-[38px] text-xs shadow-2xs">
-            <Calendar size={14} className="text-ink-subtle shrink-0" />
-            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
-              To:
-            </span>
-            <input
-              type="date"
-              className="bg-transparent border-0 text-xs text-ink focus:outline-none p-0 cursor-pointer"
-              aria-label="Filter by created to date"
-              value={filters.createdTo}
-              min={filters.createdFrom || undefined}
-              onChange={(event) =>
-                changeFilter("createdTo", event.target.value)
-              }
-            />
-          </div>
+          <DateRangePicker
+            from={filters.createdFrom}
+            to={filters.createdTo}
+            onChange={({ from, to }) =>
+              setFilters((current) => ({
+                ...current,
+                createdFrom: from,
+                createdTo: to,
+                pageNumber: 1,
+              }))
+            }
+          />
 
           {(filters.searchTerm ||
             filters.role ||
@@ -466,7 +457,7 @@ export default function UserManagementPage() {
             filters.createdFrom ||
             filters.createdTo) && (
             <Button size="sm" variant="ghost" onClick={resetFilters}>
-              Clear filters
+              {t("users.clearFilters")}
             </Button>
           )}
         </div>
@@ -475,8 +466,7 @@ export default function UserManagementPage() {
             className="mb-3 text-xs font-medium text-[var(--red-700)]"
             role="alert"
           >
-            End date must be on or after the start date. The end date filter is
-            ignored until the range is valid.
+            {t("users.dateRangeInvalid")}
           </p>
         ) : null}
         {usersQuery.isPending ? (
@@ -491,8 +481,8 @@ export default function UserManagementPage() {
             <DataTable
               columns={columns}
               rows={pageItems(usersQuery.data)}
-              emptyTitle="No users found"
-              emptyText="Try changing the current filters."
+              emptyTitle={t("users.emptyTitle")}
+              emptyText={t("users.emptyText")}
               tableLayout="fixed"
             />
             <Pagination
@@ -532,10 +522,10 @@ export default function UserManagementPage() {
       />
       <ConfirmDialog
         open={Boolean(target)}
-        title={`${target?.status === "Active" ? "Deactivate" : "Activate"} user?`}
-        description="The account access status will change immediately."
+        title={target?.status === "Active" ? t("users.deactivateConfirmTitle") : t("users.activateConfirmTitle")}
+        description={t("users.statusChangeConfirmDesc")}
         confirmLabel={
-          target?.status === "Active" ? "Deactivate user" : "Activate user"
+          target?.status === "Active" ? t("users.deactivateUser") : t("users.activateUser")
         }
         busy={setUserStatus.isPending}
         onCancel={() => setTarget(null)}
@@ -543,13 +533,16 @@ export default function UserManagementPage() {
       />
       <ConfirmDialog
         open={Boolean(resendingUser)}
-        title="Resend activation email?"
+        title={t("users.resendConfirmTitle")}
         description={
           resendingUser
-            ? `Resend the activation email to ${resendingUser.fullName} (${resendingUser.email})? The previous link will be invalidated and the new link expires in 72 hours.`
+            ? t("users.resendConfirmDesc", {
+                name: resendingUser.fullName,
+                email: resendingUser.email,
+              })
             : ""
         }
-        confirmLabel="Resend email"
+        confirmLabel={t("users.resendConfirmAction")}
         tone="primary"
         busy={resendActivation.isPending}
         onCancel={() => setResendingUser(null)}

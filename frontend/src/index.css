@@ -354,3 +354,73 @@ a {
     max-width: 64px;
   }
 }
+
+/* DateRangePicker styling - Align react-day-picker with HELIX design tokens */
+.users-date-range-calendar.rdp-root {
+  --rdp-accent-color: var(--blue-600);
+  --rdp-accent-background-color: var(--blue-50);
+  --rdp-day-height: 34px;
+  --rdp-day-width: 34px;
+  --rdp-day_button-height: 32px;
+  --rdp-day_button-width: 32px;
+  --rdp-day_button-border-radius: 8px;
+  --rdp-range_middle-background-color: var(--blue-50);
+  --rdp-range_middle-color: var(--blue-900);
+  --rdp-range_start-date-background-color: var(--blue-600);
+  --rdp-range_start-color: #ffffff;
+  --rdp-range_end-date-background-color: var(--blue-600);
+  --rdp-range_end-color: #ffffff;
+  --rdp-range_start-background: linear-gradient(90deg, transparent 50%, var(--blue-50) 50%);
+  --rdp-range_end-background: linear-gradient(90deg, var(--blue-50) 50%, transparent 50%);
+  --rdp-today-color: var(--blue-600);
+  --rdp-selected-border: none;
+}
+
+.users-date-range-calendar .rdp-selected {
+  font-size: 13px !important;
+  font-weight: 600;
+}
+
+.users-date-range-calendar .rdp-day_button {
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.users-date-range-calendar .rdp-day_button:hover:not(:disabled) {
+  background-color: var(--blue-50);
+  color: var(--blue-900);
+}
+
+.users-date-range-calendar .rdp-range_start .rdp-day_button,
+.users-date-range-calendar .rdp-range_end .rdp-day_button {
+  background-color: var(--blue-600) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.users-date-range-calendar .rdp-range_middle .rdp-day_button {
+  background-color: transparent !important;
+  color: var(--blue-900) !important;
+  font-weight: 500;
+}
+
+.users-date-range-calendar .rdp-today:not(.rdp-range_start):not(.rdp-range_end) .rdp-day_button {
+  color: var(--blue-600);
+  font-weight: 700;
+  position: relative;
+}
+
+.users-date-range-calendar .rdp-today:not(.rdp-range_start):not(.rdp-range_end):not(.rdp-range_middle) .rdp-day_button::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: var(--blue-600);
+}
+

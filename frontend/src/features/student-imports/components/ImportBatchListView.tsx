@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Plus,
   User,
-  Eye,
   FileCheck2,
 } from "lucide-react";
 import {
@@ -61,7 +60,7 @@ export default function ImportBatchListView({
     PAGE_SIZE_OPTIONS.find((size) => size === requestedSize) ??
     DEFAULT_PAGE_SIZE;
 
-  const defaultStatus = review ? "Pending" : "all";
+  const defaultStatus = "all";
   const rawStatus = params.get("status");
   const activeStatus = rawStatus
     ? (statusFilterItems.find(
@@ -78,11 +77,32 @@ export default function ImportBatchListView({
     searchTerm: searchTerm.trim() || undefined,
   });
 
+  // Query counts for tabs
+  const pendingCountQuery = useImportBatches({
+    pageNumber: 1,
+    pageSize: 1,
+    status: "Pending",
+  });
+  const allCountQuery = useImportBatches({
+    pageNumber: 1,
+    pageSize: 1,
+  });
+
+  const pendingCount =
+    activeStatus === "Pending" && !searchTerm
+      ? (query.data?.totalCount ?? 0)
+      : (pendingCountQuery.data?.totalCount ?? 0);
+
+  const allCount =
+    activeStatus === "all" && !searchTerm
+      ? (query.data?.totalCount ?? 0)
+      : (allCountQuery.data?.totalCount ?? 0);
+
   function changeParam(key: string, value: string, resetPage = true) {
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        if (value && !(key === "status" && !review && value === "all")) {
+        if (value && !(key === "status" && value === "all")) {
           next.set(key, value);
         } else {
           next.delete(key);
@@ -134,13 +154,30 @@ export default function ImportBatchListView({
       {/* ─── Filter & Search Bar (Matches ProgramsPage & CoursesPage) ─── */}
       <div className="flex flex-col gap-4 rounded-[24px] border border-black/[0.04] bg-white p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)] xl:flex-row xl:items-center xl:justify-between">
         <StatusFilterTabs
-          items={statusFilterItems.map((item) => ({
-            ...item,
-            count:
-              item.value === activeStatus && query.data
-                ? query.data.totalCount
-                : undefined,
-          }))}
+          items={statusFilterItems.map((item) => {
+            let count: number | undefined;
+            let badgeClassName: string | undefined;
+
+            if (item.value === "all") {
+              count = allCount > 0 ? allCount : undefined;
+            } else if (item.value === "Pending") {
+              // Always show pending batch count if there are pending items so user knows new imports await review
+              count = pendingCount > 0 ? pendingCount : undefined;
+              if (pendingCount > 0 && activeStatus !== "Pending") {
+                badgeClassName =
+                  "bg-amber-100 text-amber-900 border border-amber-300 font-bold";
+              }
+            } else if (item.value === activeStatus && query.data) {
+              count =
+                query.data.totalCount > 0 ? query.data.totalCount : undefined;
+            }
+
+            return {
+              ...item,
+              count,
+              badgeClassName,
+            };
+          })}
           value={activeStatus}
           onChange={(val) => changeParam("status", val)}
         />
@@ -178,29 +215,7 @@ export default function ImportBatchListView({
                     : t("imports:emptyHistoryHelp")
               }
               action={
-                hasActiveFilters ? (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setParams(
-                        (current) => {
-                          const next = new URLSearchParams(current);
-                          next.delete("search");
-                          next.delete("page");
-                          if (review) {
-                            next.set("status", "Pending");
-                          } else {
-                            next.delete("status");
-                          }
-                          return next;
-                        },
-                        { replace: true, preventScrollReset: true },
-                      );
-                    }}
-                  >
-                    {t("imports:resetFilters")}
-                  </Button>
-                ) : !review ? (
+                !hasActiveFilters && !review ? (
                   <Link
                     to="/hope-school-rep/import"
                     className={buttonClassName()}
@@ -319,7 +334,7 @@ export default function ImportBatchListView({
                   key: "action",
                   label: t("imports:actionLabel"),
                   align: "right",
-                  width: "120px",
+                  width: "140px",
                   render: (batch) => {
                     const isPendingReview =
                       review && batch.status === "Pending";
@@ -329,7 +344,7 @@ export default function ImportBatchListView({
                           to={`${basePath}/${batch.id}${params.get("classId") ? `?classId=${encodeURIComponent(params.get("classId")!)}` : ""}`}
                           state={{ importListSearch: location.search }}
                           className={cn(
-                            "group inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-xs transition-all duration-150 active:scale-[0.98]",
+                            "group inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-all duration-150 active:scale-[0.98]",
                             isPendingReview
                               ? "bg-brand-600 text-white hover:bg-brand-700 hover:shadow-md"
                               : "border border-line bg-surface text-ink hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900",
@@ -341,10 +356,7 @@ export default function ImportBatchListView({
                               <span>{t("imports:review")}</span>
                             </>
                           ) : (
-                            <>
-                              <Eye className="h-3.5 w-3.5 text-ink-subtle transition-colors duration-150 group-hover:text-brand-700" />
-                              <span>{t("imports:details")}</span>
-                            </>
+                            <span>{t("imports:details")}</span>
                           )}
                           <ArrowRight
                             className={cn(

@@ -350,8 +350,13 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.admin} view="admin-timetable">
             <UnavailableState
-              title="System schedule is unavailable"
-              description="No administrator session-query endpoint is currently provided."
+              title={t("admin:systemConfig.scheduleUnavailableTitle", {
+                defaultValue: "System schedule is unavailable",
+              })}
+              description={t("admin:systemConfig.scheduleUnavailableDesc", {
+                defaultValue:
+                  "No administrator session-query endpoint is currently provided.",
+              })}
             />
           </Guarded>
         }

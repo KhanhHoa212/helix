@@ -13,5 +13,6 @@ public class RecordAttendanceCommandValidator : AbstractValidator<RecordAttendan
             .Must(status => status is AttendanceStatus.Present or AttendanceStatus.Absent)
             .WithMessage("Choose Present or Absent.");
         RuleFor(command => command.Note).MaximumLength(255);
+        RuleFor(command => command.CorrectionReason).MaximumLength(255);
     }
 }

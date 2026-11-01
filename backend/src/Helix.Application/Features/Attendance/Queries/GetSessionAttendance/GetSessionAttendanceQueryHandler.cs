@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.Attendance.Queries.GetSessionAttendance;
 
-public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttendanceQuery, PagedResponse<AttendanceDto>>
+public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttendanceQuery, SessionAttendancePageDto>
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
@@ -27,7 +27,7 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
         _clock = clock;
     }
 
-    public async Task<PagedResponse<AttendanceDto>> Handle(GetSessionAttendanceQuery request, CancellationToken cancellationToken)
+    public async Task<SessionAttendancePageDto> Handle(GetSessionAttendanceQuery request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         var session = await _context.Sessions.AsNoTracking()
@@ -66,6 +66,15 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
         }
 
         var totalCount = await roster.CountAsync(cancellationToken);
+        var scopedRecords = _context.AttendanceRecords.AsNoTracking().Where(record => record.SessionId == request.SessionId
+            && roster.Any(student => student.Id == record.StudentId));
+        var confirmed = await scopedRecords.CountAsync(record => record.ConfirmationState == AttendanceConfirmationState.Confirmed, cancellationToken);
+        var review = await scopedRecords.CountAsync(record => record.ConfirmationState == AttendanceConfirmationState.NeedsReview, cancellationToken);
+        var summary = new SessionAttendanceSummaryDto(totalCount, confirmed,
+            await scopedRecords.CountAsync(record => record.ConfirmationState == AttendanceConfirmationState.Confirmed && record.Status == AttendanceStatus.Present, cancellationToken),
+            await scopedRecords.CountAsync(record => record.ConfirmationState == AttendanceConfirmationState.Confirmed && record.Status == AttendanceStatus.Absent, cancellationToken),
+            review, totalCount - confirmed - review);
+        if (session.Status == SessionStatus.Cancelled) summary = new(0, 0, 0, 0, 0, 0, false);
         var rows = await roster
             .OrderBy(item => item.FullName)
             .ThenBy(item => item.Id)
@@ -81,6 +90,8 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
                     {
                         Id = (long?)record.Id,
                         record.Status,
+                        record.ConfirmationState,
+                        record.RecordingSource,
                         record.Note,
                         record.RecordedBy,
                         record.RecordedAt,
@@ -91,21 +102,28 @@ public class GetSessionAttendanceQueryHandler : IRequestHandler<GetSessionAttend
             })
             .ToListAsync(cancellationToken);
 
-        return new PagedResponse<AttendanceDto>
+        return new SessionAttendancePageDto
         {
             Items = rows.Select(row => new AttendanceDto(
                 row.Record?.Id,
                 request.SessionId,
                 row.StudentId,
                 row.FullName,
-                row.Record?.Status ?? AttendanceStatus.Absent,
+                session.Status != SessionStatus.Cancelled && row.Record?.ConfirmationState == AttendanceConfirmationState.Confirmed ? row.Record.Status : null,
                 row.Record?.Note,
                 row.Record?.RecordedBy,
                 row.Record?.RecordedAt,
-                row.Record is not null,
-                !isAdmin && (row.Record?.IsLocked == true || !attendanceWindowOpen),
+                session.Status != SessionStatus.Cancelled && row.Record?.ConfirmationState == AttendanceConfirmationState.Confirmed,
+                session.Status == SessionStatus.Cancelled || !isAdmin && (row.Record?.IsLocked == true || !attendanceWindowOpen),
                 row.Record?.UpdatedAt, new DateTimeOffset(utcNow), AttendanceWindow.EndsAt(session.SessionDate),
-                AttendanceWindow.StartsAt(session.SessionDate, session.StartTime))).ToList(),
+                AttendanceWindow.StartsAt(session.SessionDate, session.StartTime))
+                {
+                    RecordingState = session.Status == SessionStatus.Cancelled ? "NotApplicable"
+                        : row.Record?.ConfirmationState == AttendanceConfirmationState.Confirmed ? "Confirmed"
+                        : row.Record?.ConfirmationState == AttendanceConfirmationState.NeedsReview ? "NeedsReview" : "NotRecorded",
+                    RecordingSource = row.Record?.RecordingSource.ToString()
+                }).ToList(),
+            Summary = summary,
             PageNumber = request.PageNumber,
             PageSize = request.PageSize,
             TotalCount = totalCount

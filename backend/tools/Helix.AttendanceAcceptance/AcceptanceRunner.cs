@@ -15,7 +15,6 @@ using Helix.API.Middlewares;
 using Helix.Application;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
-using Helix.Application.Features.Attendance.Commands.FinalizeAttendance;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.Infrastructure.Persistence;
@@ -366,18 +365,11 @@ internal sealed class AcceptanceRunner
         Check(locked.GetProperty("items").EnumerateArray().All(item => item.GetProperty("isLocked").GetBoolean()), "Server DTO locks all Mentor rows at midnight");
         await Expect(HttpMethod.Put, RecordUrl(f.Students[2]), f.Admin, Mark("Absent", Version(mark)), 200, "Admin exception retains version checks");
         _clock.Set(11);
-        await using (var scope = _app!.Services.CreateAsyncScope())
-            await scope.ServiceProvider.GetRequiredService<ISender>().Send(new FinalizeAttendanceCommand());
-        await using (var scope = _app!.Services.CreateAsyncScope())
-        {
-            var repeat = await scope.ServiceProvider.GetRequiredService<ISender>().Send(new FinalizeAttendanceCommand());
-            Check(repeat.CreatedCount == 0, "Finalization rerun is idempotent on real PostgreSQL");
-        }
         await using var context = Context(_testConnection);
-        Check(await context.AttendanceRecords.CountAsync(item => item.SessionId == f.Live.Id) == 122, "Finalizer saves missing Absent decisions for eligible roster");
-        Check(!await context.AttendanceRecords.AnyAsync(item => item.SessionId == f.Future.Id || item.SessionId == f.Cancelled.Id), "Finalizer excludes future and cancelled sessions");
-        Check((await context.AttendanceRecords.SingleAsync(item => item.SessionId == f.Live.Id && item.StudentId == f.Students[0].Id)).Status == AttendanceStatus.Present,
-            "Finalizer never overwrites an actual Mentor decision");
+        Check(await context.AttendanceRecords.CountAsync(item => item.SessionId == f.Live.Id) < 122,
+            "Ended sessions leave the unrecorded roster pending, never automatically absent");
+        Check(!await context.AttendanceRecords.AnyAsync(item => item.SessionId == f.Future.Id || item.SessionId == f.Cancelled.Id),
+            "Future and cancelled sessions do not acquire automatic decisions");
         _clock.Set(11, 30);
     }
 
@@ -453,7 +445,7 @@ internal sealed class AcceptanceRunner
     }
     private static object UserView(User user) => new { user.Id, user.FullName, user.Email, role = user.Role.ToString(), status = user.Status.ToString() };
     private string RecordUrl(User student) => $"/api/attendance/sessions/{_fixture.Live.Id}/students/{student.Id}";
-    private static object Mark(string status, DateTimeOffset? expectedUpdatedAt = null, string? note = null) => new { status, expectedUpdatedAt, note };
+    private static object Mark(string status, DateTimeOffset? expectedUpdatedAt = null, string? note = null) => new { status, expectedUpdatedAt, note, correctionReason = expectedUpdatedAt.HasValue ? "Verified against the class record" : null };
     private static object Limit(int? maxAbsences, DateTimeOffset? expectedUpdatedAt = null) => new { maxAbsences, expectedUpdatedAt };
     private static DateTimeOffset? Version(JsonElement row) => row.GetProperty("updatedAt").ValueKind == JsonValueKind.Null ? null : row.GetProperty("updatedAt").GetDateTimeOffset();
     private void Check(bool condition, string label)

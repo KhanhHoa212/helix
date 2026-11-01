@@ -24,6 +24,6 @@ internal static class AttendanceRoster
                 && (enrollment.Status != EnrollmentStatus.Transferred
                     || enrollment.UnenrolledAt > start))
             || context.AttendanceRecords.Any(record => record.SessionId == sessionId
-                && record.StudentId == student.Id));
+                && record.StudentId == student.Id && record.ConfirmationState != AttendanceConfirmationState.Voided));
     }
 }

@@ -132,6 +132,7 @@ public static class DependencyInjection
 
         services.AddScoped<CloudflareR2StorageService>();
         services.AddScoped<IFileStorageService>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
+        services.AddScoped<IFileStorageLimits>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
         services.AddScoped<IExerciseSourceStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
         services.Configure<LocalOcrOptions>(configuration.GetSection("LocalOcr"));
         services.AddScoped<IExercisePdfService, LocalExercisePdfService>();
@@ -145,7 +146,6 @@ public static class DependencyInjection
             services.AddHostedService<ExerciseImportWorker>();
             services.AddHostedService<ExerciseTemplateImportWorker>();
             services.AddHostedService<AssignmentFileDeletionWorker>();
-            services.AddHostedService<AttendanceFinalizationWorker>();
         }
 
         // SMTP email. Bound but NOT validated on startup:

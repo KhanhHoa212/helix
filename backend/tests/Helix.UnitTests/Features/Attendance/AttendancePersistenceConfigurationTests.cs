@@ -67,6 +67,21 @@ public class AttendancePersistenceConfigurationTests
     }
 
     [Fact]
+    public void AttendanceModel_NoDefaultAbsenceAndLegacyRowsAreQuarantinedInMigrationSql()
+    {
+        using var db=CreateContext();
+        var entity=db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AttendanceRecord))!;
+        Assert.Null(entity.FindProperty(nameof(AttendanceRecord.Status))!.FindAnnotation(RelationalAnnotationNames.DefaultValue));
+        var sql=db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().GenerateScript(
+            "20261028094930_AddMonitoringReports","20261101030000_RequireManualAttendanceConfirmation");
+        Assert.Contains("LegacyReviewRequired",sql);
+        Assert.Contains("recorded_by IS NOT NULL AND recorded_at IS NOT NULL",sql);
+        Assert.Contains("needs_review",sql);
+        Assert.DoesNotContain("DELETE FROM attendance_records",sql,StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("INSERT INTO attendance_records",sql,StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void PolicyEndpoint_WriteRolesExcludeMentorEvenWhenTokenHasMentorRole()
     {
         var method = typeof(AttendanceController).GetMethod(nameof(AttendanceController.SetCoursePolicy))!;

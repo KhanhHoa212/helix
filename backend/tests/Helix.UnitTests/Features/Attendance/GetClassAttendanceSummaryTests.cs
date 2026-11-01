@@ -17,9 +17,9 @@ public class GetClassAttendanceSummaryTests
     {
         var fixture = new Fixture();
         fixture.Records.AddRange([
-            new() { SessionId = 1, StudentId = 3, Status = AttendanceStatus.Present },
-            new() { SessionId = 2, StudentId = 3, Status = AttendanceStatus.Absent },
-            new() { SessionId = 3, StudentId = 3, Status = AttendanceStatus.Late }]);
+            new() { SessionId = 1, StudentId = 3, ConfirmationState = AttendanceConfirmationState.Confirmed, RecordedBy = 7, RecordedAt = DateTimeOffset.UnixEpoch, Status = AttendanceStatus.Present },
+            new() { SessionId = 2, StudentId = 3, ConfirmationState = AttendanceConfirmationState.Confirmed, RecordedBy = 7, RecordedAt = DateTimeOffset.UnixEpoch, Status = AttendanceStatus.Absent },
+            new() { SessionId = 3, StudentId = 3, ConfirmationState = AttendanceConfirmationState.Confirmed, RecordedBy = 7, RecordedAt = DateTimeOffset.UnixEpoch, Status = AttendanceStatus.Late }]);
         var row = Assert.Single((await fixture.Get()).Students.Items);
         Assert.Equal(1, row.PresentCount);
         Assert.Equal(1, row.AbsentCount);
@@ -35,9 +35,9 @@ public class GetClassAttendanceSummaryTests
         fixture.Sessions[0].SessionDate = new(2026, 10, 14);
         fixture.Sessions[1].Status = SessionStatus.Cancelled;
         fixture.Sessions[2].ClassId = 20;
-        fixture.Records.AddRange([new() { SessionId = 1, StudentId = 3, Status = AttendanceStatus.Absent },
-            new() { SessionId = 2, StudentId = 3, Status = AttendanceStatus.Absent },
-            new() { SessionId = 3, StudentId = 3, Status = AttendanceStatus.Absent }]);
+        fixture.Records.AddRange([new() { SessionId = 1, StudentId = 3, ConfirmationState = AttendanceConfirmationState.Confirmed, RecordedBy = 7, RecordedAt = DateTimeOffset.UnixEpoch, Status = AttendanceStatus.Absent },
+            new() { SessionId = 2, StudentId = 3, ConfirmationState = AttendanceConfirmationState.Confirmed, RecordedBy = 7, RecordedAt = DateTimeOffset.UnixEpoch, Status = AttendanceStatus.Absent },
+            new() { SessionId = 3, StudentId = 3, ConfirmationState = AttendanceConfirmationState.Confirmed, RecordedBy = 7, RecordedAt = DateTimeOffset.UnixEpoch, Status = AttendanceStatus.Absent }]);
         var row = Assert.Single((await fixture.Get()).Students.Items);
         Assert.Equal(0, row.AbsentCount);
         Assert.Equal(1, row.EligibleCount);
@@ -48,16 +48,17 @@ public class GetClassAttendanceSummaryTests
     public async Task Get_NotYetStartedToday_IsExcludedUsingVietnamTime()
     {
         var fixture = new Fixture();
-        fixture.Sessions.ForEach(session => { session.SessionDate = new(2026, 10, 13); session.StartTime = new(18, 0); });
+        fixture.Sessions.ForEach(session => { session.SessionDate = new(2026, 10, 13); session.StartTime = new(18, 0); session.EndTime = new(19,0); });
         var row = Assert.Single((await fixture.Get()).Students.Items);
         Assert.Equal(0, row.EligibleCount); // Clock is 10:00 UTC = 17:00 Vietnam.
+        Assert.Equal("NoConfirmedData", row.Warning);
     }
 
     [Fact]
-    public async Task Get_SessionStartBoundary_IsIncluded()
+    public async Task Get_SessionEndBoundary_IsIncluded()
     {
         var fixture = new Fixture();
-        fixture.Sessions.ForEach(session => { session.SessionDate = new(2026, 10, 13); session.StartTime = new(17, 0); });
+        fixture.Sessions.ForEach(session => { session.SessionDate = new(2026, 10, 13); session.StartTime = new(16, 0); session.EndTime = new(17,0); });
         Assert.Equal(4, Assert.Single((await fixture.Get()).Students.Items).EligibleCount);
     }
 
@@ -85,7 +86,7 @@ public class GetClassAttendanceSummaryTests
         var fixture = new Fixture();
         fixture.Enrollments[0].Status = EnrollmentStatus.Transferred;
         fixture.Enrollments[0].UnenrolledAt = DateTimeOffset.UnixEpoch;
-        fixture.Records.Add(new() { SessionId = 1, StudentId = 3, Status = AttendanceStatus.Present });
+        fixture.Records.Add(new() { SessionId = 1, StudentId = 3, ConfirmationState = AttendanceConfirmationState.Confirmed, RecordedBy = 7, RecordedAt = DateTimeOffset.UnixEpoch, Status = AttendanceStatus.Present });
         var row = Assert.Single((await fixture.Get()).Students.Items);
         Assert.Equal(1, row.EligibleCount);
         Assert.Equal(1, row.PresentCount);
@@ -103,7 +104,7 @@ public class GetClassAttendanceSummaryTests
 
     [Theory]
     [InlineData(null, 1, "NotConfigured")]
-    [InlineData(0, 0, "WithinLimit")]
+    [InlineData(0, 0, "NoConfirmedData")]
     [InlineData(0, 1, "Exceeded")]
     [InlineData(2, 1, "WithinLimit")]
     [InlineData(2, 2, "AtLimit")]
@@ -113,7 +114,7 @@ public class GetClassAttendanceSummaryTests
         var fixture = new Fixture();
         fixture.Policies.Add(new() { CourseId = 1, MaxAbsences = limit });
         for (var index = 1; index <= absences; index++)
-            fixture.Records.Add(new() { SessionId = index, StudentId = 3, Status = AttendanceStatus.Absent });
+            fixture.Records.Add(new() { SessionId = index, StudentId = 3, ConfirmationState = AttendanceConfirmationState.Confirmed, RecordedBy = 7, RecordedAt = DateTimeOffset.UnixEpoch, Status = AttendanceStatus.Absent });
         Assert.Equal(warning, Assert.Single((await fixture.Get()).Students.Items).Warning);
     }
 
@@ -152,6 +153,18 @@ public class GetClassAttendanceSummaryTests
     [InlineData(1, 101)]
     public async Task Validate_InvalidPagination_IsRejected(int page, int size) =>
         Assert.False((await new GetClassAttendanceSummaryQueryValidator().ValidateAsync(new GetClassAttendanceSummaryQuery(10, page, size))).IsValid);
+
+    [Fact]
+    public async Task Get_UnverifiedAbsence_NeverTriggersCourseLimitWarning()
+    {
+        var f=new Fixture();
+        f.Policies.Add(new(){CourseId=1,MaxAbsences=0});
+        f.Records.Add(new(){SessionId=1,StudentId=3,Status=AttendanceStatus.Absent,
+            ConfirmationState=AttendanceConfirmationState.NeedsReview,RecordedAt=DateTimeOffset.UtcNow});
+        var row=Assert.Single((await f.Get()).Students.Items);
+        Assert.Equal(0,row.AbsentCount); Assert.Equal(4,row.UnrecordedCount); Assert.Equal(1,row.NeedsReviewCount);
+        Assert.Equal("NoConfirmedData",row.Warning);
+    }
 
     private sealed class Fixture
     {

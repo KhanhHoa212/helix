@@ -43,8 +43,9 @@ public class GetSessionAttendanceTests
         fixture.Records.Add(new AttendanceRecord { SessionId = 1, StudentId = 3, Status = AttendanceStatus.Late });
         var result = await fixture.Get();
         var historical = Assert.Single(result.Items, item => item.StudentId == 3);
-        Assert.True(historical.IsRecorded);
-        Assert.Equal(AttendanceStatus.Late, historical.Status);
+        Assert.False(historical.IsRecorded);
+        Assert.Null(historical.Status);
+        Assert.Equal("NeedsReview", historical.RecordingState);
     }
 
     [Fact]
@@ -81,6 +82,55 @@ public class GetSessionAttendanceTests
         await Assert.ThrowsAsync<ForbiddenAccessException>(fixture.Get);
     }
 
+    [Theory]
+    [InlineData(4)]
+    [InlineData(17)]
+    [InlineData(23)]
+    public async Task Get_AfterSessionOrEditingDeadline_NeverCreatesAbsence(int utcHour)
+    {
+        var f = new Fixture();
+        f.Clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026,10,7,utcHour,0,0,DateTimeKind.Utc));
+        var result = await f.Get();
+        Assert.All(result.Items, r => { Assert.Null(r.Status); Assert.False(r.IsRecorded); Assert.Equal("NotRecorded",r.RecordingState); });
+        Assert.Equal(0,result.Summary.Absent);
+        Assert.Equal(2,result.Summary.NotRecorded);
+        Assert.Empty(f.Records);
+    }
+
+    [Fact]
+    public async Task Get_UnverifiedAutomaticAbsence_IsPendingUntilManuallyConfirmed()
+    {
+        var f = new Fixture();
+        f.Records.Add(new() {SessionId=1, StudentId=3, Status=AttendanceStatus.Absent,
+            ConfirmationState=AttendanceConfirmationState.NeedsReview, RecordingSource=AttendanceRecordingSource.LegacyUnknown,
+            RecordedAt=DateTimeOffset.UtcNow});
+        var result=await f.Get();
+        Assert.Equal(0,result.Summary.Absent);
+        Assert.Equal(1,result.Summary.NeedsReview);
+        Assert.Equal(0,result.Summary.Confirmed);
+        Assert.Equal("NeedsReview",Assert.Single(result.Items,r=>r.StudentId==3).RecordingState);
+    }
+
+    [Fact]
+    public async Task Get_VoidedDecision_IsNotAnAbsence()
+    {
+        var f=new Fixture();
+        f.Records.Add(new(){SessionId=1,StudentId=3,Status=AttendanceStatus.Absent,ConfirmationState=AttendanceConfirmationState.Voided});
+        var result=await f.Get();
+        Assert.Equal(0,result.Summary.Absent); Assert.Equal(2,result.Summary.NotRecorded);
+        Assert.Null(Assert.Single(result.Items,r=>r.StudentId==3).Status);
+    }
+
+    [Fact]
+    public async Task Get_CancelledSession_DoesNotPublishStoredAbsence()
+    {
+        var f=new Fixture(); f.Sessions[0].Status=SessionStatus.Cancelled;
+        f.Records.Add(new(){SessionId=1,StudentId=3,Status=AttendanceStatus.Absent,ConfirmationState=AttendanceConfirmationState.Confirmed,RecordedBy=7,RecordedAt=DateTimeOffset.UnixEpoch});
+        var result=await f.Get();
+        Assert.False(result.Summary.Applicable); Assert.Equal(0,result.Summary.Expected);
+        Assert.All(result.Items,r=>{Assert.Null(r.Status);Assert.False(r.IsRecorded);Assert.True(r.IsLocked);Assert.Equal("NotApplicable",r.RecordingState);});
+    }
+
     private sealed class Fixture
     {
         public Mock<IDateTimeService> Clock { get; } = new();
@@ -109,7 +159,7 @@ public class GetSessionAttendanceTests
             Clock.SetupGet(clock => clock.UtcNow).Returns(new DateTime(2026, 10, 7, 4, 0, 0, DateTimeKind.Utc));
         }
 
-        public Task<PagedResponse<AttendanceDto>> Get() =>
+        public Task<SessionAttendancePageDto> Get() =>
             new GetSessionAttendanceQueryHandler(_context.Object, _actor.Object, Clock.Object).Handle(new(1), CancellationToken.None);
     }
 }

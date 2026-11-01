@@ -10,7 +10,7 @@ public record RecordAttendanceCommand(
     long StudentId,
     AttendanceStatus Status,
     string? Note,
-    DateTimeOffset? ExpectedUpdatedAt = null) : IRequest<AttendanceDto>, IAuditableCommand
+    DateTimeOffset? ExpectedUpdatedAt = null, string? CorrectionReason = null) : IRequest<AttendanceDto>, IAuditableCommand
 {
     public string AuditAction => "Attendance.Recorded";
     public string AuditEntityType => "Attendance";

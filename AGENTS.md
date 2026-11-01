@@ -269,10 +269,13 @@ completion.
 - **BR-07–12 — Academic/enrollment:** Course belongs to Program, Class belongs to Course;
   Program state is Coordinator-controlled; capacity applies to enrollment/transfer;
   unenroll/transfer preserves learning history.
-- **BR-13–18 — Attendance/session:** live attendance defaults to Absent; allowed values
-  are Present/Late/Absent/Excused; correction grace period defaults to 24 hours, then
-  only Admin may edit; one record per student/session; room link opens at most 15 minutes
-  before start.
+- **BR-13–18 — Attendance/session (updated 2026-11-01):** new attendance requires an
+  explicit authorized Present/Absent decision. Missing or unverified attendance never
+  counts as absence, including after the session or editing deadline. Late/Excused
+  remain readable historical values. Mentor editing opens at session start and closes
+  at the next Vietnam-local midnight; Admin corrections require a reason. One current
+  record per student/session; corrections and invalidations retain audit history.
+  Room link opens at most 15 minutes before start.
 - **BR-19–29 — Assignment/grading:** Mentor configures late submission, 0–100% penalty,
   and resubmission; final-submission confirmation is required where applicable; returned
   grades require written feedback; grade edits require a reason and retain history;
@@ -288,8 +291,8 @@ completion.
 Known implementation gaps that require explicit attention:
 
 - BR-01 (account lockout), BR-02 (password reset: 15-minute token, anti-enumeration, session revocation), and BR-03 (activation token & resend) are implemented.
-- Attendance currently allows Mentor changes only on the session's Vietnam-local date,
-  not a 24-hour grace period.
+- Attendance uses the explicitly retained Vietnam-local midnight editing window;
+  see `docs/development/attendance-confirmation.md` for migration and verification rules.
 - Assignment validation/database constraints currently disable late submissions and
   require a zero penalty.
 - Risk, class-health, and matching models do not exist yet; placement/assessment

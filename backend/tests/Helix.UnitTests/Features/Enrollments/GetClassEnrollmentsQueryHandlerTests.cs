@@ -169,24 +169,45 @@ public class GetClassEnrollmentsQueryHandlerTests
         };
         _enrollments.Add(enrollment);
 
-        var session = new Session { Id = 1, ClassId = _class.Id, Title = "Session 1",
-            SessionDate = new DateOnly(2026, 9, 30), StartTime = new TimeOnly(8, 0), EndTime = new TimeOnly(9, 0) };
+        var session = new Session
+        {
+            Id = 1,
+            ClassId = _class.Id,
+            Title = "Session 1",
+            SessionDate = new DateOnly(2026, 9, 30),
+            StartTime = new TimeOnly(8, 0),
+            EndTime = new TimeOnly(9, 0)
+        };
         _sessions.Add(session);
         var attendanceRecords = new List<AttendanceRecord>
         {
-            new() { Id = 1, SessionId = session.Id, Session = session, StudentId = student.Id, Status = AttendanceStatus.Present,
+            new() { Id = 1, SessionId = session.Id, Session = session, StudentId = student.Id, ConfirmationState = AttendanceConfirmationState.Confirmed, Status = AttendanceStatus.Present,
                 RecordedAt = Now, RecordedBy = 20 }
         };
         _context.Setup(c => c.AttendanceRecords).Returns(MockDbSetFactory.Create(attendanceRecords).Object);
 
         enrollment.EnrolledAt = Now.AddDays(-2);
-        var assignment = new Assignment { Id = 10, ClassId = _class.Id, Title = "Homework 1", Status = AssignmentStatus.Published,
-            Deadline = Now.AddHours(-1), MaxScore = 10 };
+        var assignment = new Assignment
+        {
+            Id = 10,
+            ClassId = _class.Id,
+            Title = "Homework 1",
+            Status = AssignmentStatus.Published,
+            Deadline = Now.AddHours(-1),
+            MaxScore = 10
+        };
         var assignments = new List<Assignment> { assignment };
         _context.Setup(c => c.Assignments).Returns(MockDbSetFactory.Create(assignments).Object);
 
-        var submission = new Submission { Id = 100, AssignmentId = assignment.Id, Assignment = assignment, StudentId = student.Id,
-            Status = SubmissionStatus.Returned, SubmittedAt = Now.AddHours(-2) };
+        var submission = new Submission
+        {
+            Id = 100,
+            AssignmentId = assignment.Id,
+            Assignment = assignment,
+            StudentId = student.Id,
+            Status = SubmissionStatus.Returned,
+            SubmittedAt = Now.AddHours(-2)
+        };
         var submissions = new List<Submission> { submission };
         _context.Setup(c => c.Submissions).Returns(MockDbSetFactory.Create(submissions).Object);
 
@@ -252,10 +273,23 @@ public class GetClassEnrollmentsQueryHandlerTests
         AddResult(second, 401, 2, SubmissionStatus.Returned, 90m);
         AddResult(unreleased, 401, 3, SubmissionStatus.Graded, 0m);
         _grades.Add(new Grade { SubmissionId = 1, Score = 0m, IsCurrent = false });
-        _submissions.Add(new Submission { Id = 4, AssignmentId = 1, StudentId = 401,
-            AttemptNumber = 0, Status = SubmissionStatus.Submitted, SubmittedAt = Now.AddHours(-3) });
-        _submissions.Add(new Submission { Id = 5, AssignmentId = 2, StudentId = 401,
-            AttemptNumber = 2, Status = SubmissionStatus.NotSubmitted });
+        _submissions.Add(new Submission
+        {
+            Id = 4,
+            AssignmentId = 1,
+            StudentId = 401,
+            AttemptNumber = 0,
+            Status = SubmissionStatus.Submitted,
+            SubmittedAt = Now.AddHours(-3)
+        });
+        _submissions.Add(new Submission
+        {
+            Id = 5,
+            AssignmentId = 2,
+            StudentId = 401,
+            AttemptNumber = 2,
+            Status = SubmissionStatus.NotSubmitted
+        });
 
         var row = Assert.Single((await CreateHandler().Handle(new(_class.Id), default)).Items);
 
@@ -277,13 +311,20 @@ public class GetClassEnrollmentsQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_Attendance_PreservesLegacyAndUnrecordedWithoutTreatingThemAsAbsence()
+    public async Task Handle_Attendance_CountsSavedDecisionsAndKeepsMissingRowsSeparate()
     {
         AddStudent(401, Now.AddDays(-1));
         Session AddSession(long id, DateOnly date, SessionStatus status = SessionStatus.Upcoming)
         {
-            var session = new Session { Id = id, ClassId = _class.Id, SessionDate = date,
-                StartTime = new TimeOnly(8, 0), EndTime = new TimeOnly(9, 0), Status = status };
+            var session = new Session
+            {
+                Id = id,
+                ClassId = _class.Id,
+                SessionDate = date,
+                StartTime = new TimeOnly(8, 0),
+                EndTime = new TimeOnly(9, 0),
+                Status = status
+            };
             _sessions.Add(session);
             return session;
         }
@@ -296,15 +337,21 @@ public class GetClassEnrollmentsQueryHandlerTests
         AddSession(6, today.AddDays(-3));
         AddSession(7, today.AddDays(-3));
         foreach (var id in new long[] { 1, 4, 5, 7 })
-            _attendance.Add(new AttendanceRecord { SessionId = id, StudentId = 401,
-                Status = AttendanceStatus.Present, RecordedAt = Now, RecordedBy = 20 });
-        _attendance.Add(new AttendanceRecord { SessionId = 2, StudentId = 401, Status = AttendanceStatus.Absent });
+            _attendance.Add(new AttendanceRecord
+            {
+                SessionId = id,
+                StudentId = 401,
+                ConfirmationState = AttendanceConfirmationState.Confirmed, Status = AttendanceStatus.Present,
+                RecordedAt = Now,
+                RecordedBy = 20
+            });
+        _attendance.Add(new AttendanceRecord { SessionId = 2, StudentId = 401, ConfirmationState = AttendanceConfirmationState.Confirmed, Status = AttendanceStatus.Absent });
 
         var row = Assert.Single((await CreateHandler().Handle(new(_class.Id), default)).Items);
 
         Assert.Equal(2, row.AttendedSessionsCount);
-        Assert.Equal(2, row.TotalRecordedSessionsCount);
-        Assert.Equal(2, row.UnrecordedSessionsCount);
+        Assert.Equal(3, row.TotalRecordedSessionsCount);
+        Assert.Equal(1, row.UnrecordedSessionsCount);
         Assert.Equal(1, row.LegacyAttendanceRecordsCount);
     }
 
@@ -327,11 +374,25 @@ public class GetClassEnrollmentsQueryHandlerTests
 
     private Enrollment AddStudent(long id, DateTimeOffset joined)
     {
-        var student = new User { Id = id, Role = UserRole.Student, Status = UserStatus.Active,
-            FullName = $"Student {id}", Email = $"student{id}@example.test" };
+        var student = new User
+        {
+            Id = id,
+            Role = UserRole.Student,
+            Status = UserStatus.Active,
+            FullName = $"Student {id}",
+            Email = $"student{id}@example.test"
+        };
         _users.Add(student);
-        var row = new Enrollment { Id = id, ClassId = _class.Id, Class = _class, StudentId = id,
-            Student = student, Status = EnrollmentStatus.Active, EnrolledAt = joined };
+        var row = new Enrollment
+        {
+            Id = id,
+            ClassId = _class.Id,
+            Class = _class,
+            StudentId = id,
+            Student = student,
+            Status = EnrollmentStatus.Active,
+            EnrolledAt = joined
+        };
         _enrollments.Add(row);
         return row;
     }
@@ -345,8 +406,15 @@ public class GetClassEnrollmentsQueryHandlerTests
 
     private void AddResult(Assignment assignment, long studentId, long id, SubmissionStatus status, decimal score)
     {
-        var submission = new Submission { Id = id, AssignmentId = assignment.Id, StudentId = studentId,
-            Status = status, SubmittedAt = Now.AddHours(-2), AttemptNumber = 1 };
+        var submission = new Submission
+        {
+            Id = id,
+            AssignmentId = assignment.Id,
+            StudentId = studentId,
+            Status = status,
+            SubmittedAt = Now.AddHours(-2),
+            AttemptNumber = 1
+        };
         _submissions.Add(submission);
         _grades.Add(new Grade { SubmissionId = id, Score = score, IsCurrent = true });
     }

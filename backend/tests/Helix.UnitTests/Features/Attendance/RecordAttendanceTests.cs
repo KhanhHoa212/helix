@@ -53,7 +53,7 @@ public class RecordAttendanceTests
 
         // Act
         var result = await handler.Handle(
-            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null, updatedAt), CancellationToken.None);
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null, updatedAt, "Checked attendance evidence"), CancellationToken.None);
 
         // Assert
         Assert.Equal(AttendanceStatus.Present, result.Status);
@@ -74,7 +74,7 @@ public class RecordAttendanceTests
 
         // Act
         var exception = await Record.ExceptionAsync(() => handler.Handle(
-            new RecordAttendanceCommand(1, 3, AttendanceStatus.Late, null, updatedAt), CancellationToken.None));
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Late, null, updatedAt, "Checked attendance evidence"), CancellationToken.None));
 
         // Assert
         Assert.IsType<ConflictException>(exception);
@@ -136,7 +136,7 @@ public class RecordAttendanceTests
         // Act
         var result = await handler.Handle(
             new RecordAttendanceCommand(
-                1, 3, AttendanceStatus.Present, "Approved", fixture.Records[0].UpdatedAt),
+                1, 3, AttendanceStatus.Present, "Approved", fixture.Records[0].UpdatedAt, "Admin verified the class record"),
             CancellationToken.None);
 
         // Assert
@@ -249,7 +249,7 @@ public class RecordAttendanceTests
         var fixture = CreateFixture(existingRecordedAt: new DateTimeOffset(2026, 9, 12, 0, 0, 0, TimeSpan.Zero));
         fixture.Records[0].IsLocked = true;
         await Assert.ThrowsAsync<ConflictException>(() => fixture.CreateHandler().Handle(
-            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null, fixture.Records[0].UpdatedAt), CancellationToken.None));
+            new RecordAttendanceCommand(1, 3, AttendanceStatus.Present, null, fixture.Records[0].UpdatedAt, "Checked attendance evidence"), CancellationToken.None));
         fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -322,6 +322,78 @@ public class RecordAttendanceTests
         fixture.Context.Verify(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Correct_WithoutReason_DoesNotAlterConfirmedDecision()
+    {
+        var f=CreateFixture(existingRecordedAt:DateTimeOffset.UnixEpoch);
+        await Assert.ThrowsAsync<ValidationException>(()=>f.CreateHandler().Handle(
+            new(1,3,AttendanceStatus.Present,null,f.Records[0].UpdatedAt),CancellationToken.None));
+        Assert.Equal(AttendanceStatus.Absent,f.Records[0].Status);
+        f.Context.Verify(c=>c.SaveChangesAsync(It.IsAny<CancellationToken>()),Times.Never);
+    }
+
+    [Theory]
+    [InlineData(AttendanceStatus.Present)]
+    [InlineData(AttendanceStatus.Absent)]
+    public async Task Record_VerifiesLegacyDecision_RequiresReasonAndKeepsManualAttribution(AttendanceStatus status)
+    {
+        var f=CreateFixture(existingRecordedAt:DateTimeOffset.UnixEpoch);
+        f.Records[0].ConfirmationState=AttendanceConfirmationState.NeedsReview;
+        var result=await f.CreateHandler().Handle(new(1,3,status,null,f.Records[0].UpdatedAt,"Checked class evidence"),CancellationToken.None);
+        Assert.True(result.IsRecorded); Assert.Equal(status,result.Status); Assert.Equal("Confirmed",result.RecordingState);
+        Assert.Equal(AttendanceConfirmationState.Confirmed,f.Records[0].ConfirmationState);
+        Assert.Equal(AttendanceRecordingSource.Manual,f.Records[0].RecordingSource);
+        Assert.Equal(2,f.Records[0].RecordedBy);
+    }
+
+    [Fact]
+    public async Task Void_AdminInvalidation_PreservesStoredResultAndAuditReason()
+    {
+        var f=CreateFixture(actorRole:UserRole.Admin,actorId:9,existingRecordedAt:DateTimeOffset.UnixEpoch);
+        var audit=new Helix.Application.Common.Security.AuditScope {Current=new AuditLog()};
+        var result=await new Helix.Application.Features.Attendance.Commands.VoidAttendance.VoidAttendanceCommandHandler(
+            f.Context.Object,f.CurrentUser.Object,f.Clock.Object,audit).Handle(
+                new(1,3,"Incorrect automatic record",f.Records[0].UpdatedAt),CancellationToken.None);
+        Assert.False(result.IsRecorded); Assert.Null(result.Status);
+        Assert.Equal(AttendanceConfirmationState.Voided,f.Records[0].ConfirmationState);
+        Assert.Equal(AttendanceStatus.Absent,f.Records[0].Status);
+        Assert.Contains("Incorrect automatic record",audit.Current!.Details);
+        Assert.Contains("Previous",audit.Current.Details);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Mentor)]
+    [InlineData(UserRole.Coordinator)]
+    [InlineData(UserRole.Student)]
+    public async Task Void_NonAdmin_IsForbidden(UserRole role)
+    {
+        var f=CreateFixture(actorRole:role,existingRecordedAt:DateTimeOffset.UnixEpoch);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(()=>new Helix.Application.Features.Attendance.Commands.VoidAttendance.VoidAttendanceCommandHandler(
+            f.Context.Object,f.CurrentUser.Object,f.Clock.Object).Handle(new(1,3,"Invalid",f.Records[0].UpdatedAt),CancellationToken.None));
+        Assert.Equal(AttendanceConfirmationState.Confirmed,f.Records[0].ConfirmationState);
+        f.Context.Verify(c=>c.SaveChangesAsync(It.IsAny<CancellationToken>()),Times.Never);
+    }
+
+    [Fact]
+    public async Task Void_StaleVersion_DoesNotInvalidateDecision()
+    {
+        var f=CreateFixture(actorRole:UserRole.Admin,actorId:9,existingRecordedAt:DateTimeOffset.UnixEpoch);
+        await Assert.ThrowsAsync<ConflictException>(()=>new Helix.Application.Features.Attendance.Commands.VoidAttendance.VoidAttendanceCommandHandler(
+            f.Context.Object,f.CurrentUser.Object,f.Clock.Object).Handle(new(1,3,"Checked",f.Records[0].UpdatedAt.AddSeconds(-1)),CancellationToken.None));
+        Assert.Equal(AttendanceConfirmationState.Confirmed,f.Records[0].ConfirmationState);
+        f.Context.Verify(c=>c.SaveChangesAsync(It.IsAny<CancellationToken>()),Times.Never);
+    }
+
+    [Fact]
+    public async Task Void_MissingReason_DoesNotInvalidateDecision()
+    {
+        var f=CreateFixture(actorRole:UserRole.Admin,actorId:9,existingRecordedAt:DateTimeOffset.UnixEpoch);
+        await Assert.ThrowsAsync<ValidationException>(()=>new Helix.Application.Features.Attendance.Commands.VoidAttendance.VoidAttendanceCommandHandler(
+            f.Context.Object,f.CurrentUser.Object,f.Clock.Object).Handle(new(1,3," ",f.Records[0].UpdatedAt),CancellationToken.None));
+        Assert.Equal(AttendanceConfirmationState.Confirmed,f.Records[0].ConfirmationState);
+        f.Context.Verify(c=>c.SaveChangesAsync(It.IsAny<CancellationToken>()),Times.Never);
+    }
+
     private static Fixture CreateFixture(
         UserRole actorRole = UserRole.Mentor,
         long actorId = 2,
@@ -358,6 +430,7 @@ public class RecordAttendanceTests
                 SessionId = 1,
                 StudentId = 3,
                 Status = AttendanceStatus.Absent,
+                ConfirmationState = AttendanceConfirmationState.Confirmed,
                 RecordedAt = existingRecordedAt,
                 UpdatedAt = existingUpdatedAt ?? existingRecordedAt.Value
             });

@@ -17,6 +17,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     }
 
     // Module 1: Users & Auth
+    public DbSet<MonitoringReport> MonitoringReports => Set<MonitoringReport>();
     public DbSet<User> Users => Set<User>();
     public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
     public DbSet<ImportBatchRow> ImportBatchRows => Set<ImportBatchRow>();
@@ -90,6 +91,18 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         base.OnModelCreating(builder);
 
         builder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+    }
+
+    public async Task ExecuteMonitoringReadAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        if (Database.CurrentTransaction != null) { await operation(cancellationToken); return; }
+        var strategy = Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken);
+            try { await operation(cancellationToken); await transaction.CommitAsync(cancellationToken); }
+            catch { await transaction.RollbackAsync(cancellationToken); throw; }
+        });
     }
 
     public async Task ExecuteInTransactionAsync(
@@ -190,30 +203,6 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id IN ({sourceClassId}, {targetClassId}) ORDER BY enrollment_id FOR UPDATE", token);
             await operation(token);
         }, cancellationToken);
-
-    public Task ExecuteAttendanceFinalizationAsync(long sessionId,
-        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
-        ExecuteLockedAsync(async token =>
-        {
-            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = {sessionId} FOR SHARE", token);
-            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id = (SELECT class_id FROM sessions WHERE session_id = {sessionId}) ORDER BY enrollment_id FOR SHARE", token);
-            await operation(token);
-        }, cancellationToken);
-
-    public Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
-        CancellationToken cancellationToken = default)
-    {
-        var now = PersistenceTimestamp.ToDatabasePrecision(recordedAt.ToUniversalTime());
-        // Deterministic insert order avoids competing workers locking unique keys
-        // in opposite orders. Never overwrite an actual mentor decision.
-        return Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO attendance_records (session_id, student_id, status, recorded_at, updated_at)
-            SELECT {sessionId}, student_id, 'absent', {now}, {now}
-            FROM unnest({studentIds}) AS roster(student_id)
-            ORDER BY student_id
-            ON CONFLICT (session_id, student_id) DO NOTHING
-            """, cancellationToken);
-    }
 
     // Auth token consumption: the conditional UPDATE is the single-use gate. Two concurrent
     // submissions with the same link both issue this statement; the token match can succeed
@@ -453,7 +442,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await transaction.CommitAsync(cancellationToken);
         }
         catch (Exception exception) when (exception.GetBaseException() is PostgresException
-               { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+        { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
         {
             throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
         }

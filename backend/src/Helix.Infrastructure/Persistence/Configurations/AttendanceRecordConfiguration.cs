@@ -12,6 +12,9 @@ public class AttendanceRecordConfiguration : IEntityTypeConfiguration<Attendance
         builder.ToTable("attendance_records", table =>
         {
             table.HasCheckConstraint("ck_attendance_records_status", "status IN ('present', 'late', 'absent', 'excused')");
+            table.HasCheckConstraint("ck_attendance_confirmation_state", "confirmation_state IN ('needs_review', 'confirmed', 'voided')");
+            table.HasCheckConstraint("ck_attendance_recording_source", "recording_source IN ('manual', 'legacy_automatic', 'legacy_unknown')");
+            table.HasCheckConstraint("ck_attendance_confirmed_decision", "confirmation_state <> 'confirmed' OR (recording_source = 'manual' AND recorded_at IS NOT NULL)");
         });
 
         builder.HasKey(a => a.Id);
@@ -25,11 +28,20 @@ public class AttendanceRecordConfiguration : IEntityTypeConfiguration<Attendance
             .HasColumnName("status")
             .IsRequired()
             .HasMaxLength(20)
-            .HasDefaultValue(AttendanceStatus.Absent)
-            .HasSentinel((AttendanceStatus)(-1))
             .HasConversion(
                 v => v.ToString().ToLowerInvariant(),
                 v => Enum.Parse<AttendanceStatus>(v, true));
+
+        builder.Property(a => a.ConfirmationState).HasColumnName("confirmation_state").HasMaxLength(20)
+            .HasDefaultValue(AttendanceConfirmationState.NeedsReview)
+            .HasConversion(v => v == AttendanceConfirmationState.Confirmed ? "confirmed" : v == AttendanceConfirmationState.Voided ? "voided" : "needs_review",
+                v => v == "confirmed" ? AttendanceConfirmationState.Confirmed : v == "voided" ? AttendanceConfirmationState.Voided : AttendanceConfirmationState.NeedsReview);
+        builder.Property(a => a.RecordingSource).HasColumnName("recording_source").HasMaxLength(24)
+            .HasDefaultValue(AttendanceRecordingSource.LegacyUnknown)
+            .HasSentinel((AttendanceRecordingSource)(-1))
+            .HasConversion(v => v == AttendanceRecordingSource.Manual ? "manual" : v == AttendanceRecordingSource.LegacyAutomatic ? "legacy_automatic" : "legacy_unknown",
+                v => v == "manual" ? AttendanceRecordingSource.Manual : v == "legacy_automatic" ? AttendanceRecordingSource.LegacyAutomatic : AttendanceRecordingSource.LegacyUnknown);
+        builder.Property(a => a.CorrectionReason).HasColumnName("correction_reason").HasMaxLength(255);
 
         builder.Property(a => a.Note).HasColumnName("note").HasMaxLength(255);
         builder.Property(a => a.RecordedBy).HasColumnName("recorded_by");

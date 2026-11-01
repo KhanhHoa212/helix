@@ -26,6 +26,7 @@ public class AssignmentFileDeletionWorker(IServiceScopeFactory scopes, ILogger<A
                     _lastReconciliation = DateTimeOffset.UtcNow;
                     var reconciliation = scope.ServiceProvider.GetRequiredService<IAssetReconciliationService>();
                     await reconciliation.ReconcilePendingOrFailedLogsAsync(stoppingToken);
+                    await scope.ServiceProvider.GetRequiredService<Helix.Application.Features.Dashboard.Reports.MonitoringReportService>().Cleanup(stoppingToken);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }

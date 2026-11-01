@@ -15,7 +15,14 @@ public class AttendanceRecord : IHasUpdatedAt
 
     public long StudentId { get; set; }
 
-    public AttendanceStatus Status { get; set; } = AttendanceStatus.Absent;
+    // No default decision: every new result must be explicitly supplied.
+    public AttendanceStatus Status { get; set; } = (AttendanceStatus)(-1);
+
+    public AttendanceConfirmationState ConfirmationState { get; set; } = AttendanceConfirmationState.NeedsReview;
+
+    public AttendanceRecordingSource RecordingSource { get; set; } = AttendanceRecordingSource.Manual;
+
+    public string? CorrectionReason { get; set; }
 
     public string? Note { get; set; }
 

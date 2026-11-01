@@ -106,6 +106,8 @@ vite.config.ts.timestamp-*
 *.tsbuildinfo
 
 ## Testing
+TestResults/
+*.dmp
 coverage/
 *.lcov
 .venv/

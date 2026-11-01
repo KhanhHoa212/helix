@@ -15,15 +15,17 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly IAuditScope? _auditScope;
 
     public RecordAttendanceCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IDateTimeService clock)
+        IDateTimeService clock, IAuditScope? auditScope = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
+        _auditScope = auditScope;
     }
 
     public async Task<AttendanceDto> Handle(RecordAttendanceCommand request, CancellationToken cancellationToken)
@@ -90,10 +92,25 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
         var record = await _context.AttendanceRecords
             .SingleOrDefaultAsync(item => item.SessionId == request.SessionId && item.StudentId == request.StudentId, cancellationToken);
 
+        if (request.Status is not (AttendanceStatus.Present or AttendanceStatus.Absent))
+            throw new ValidationException("Status", "Choose Present or Absent.");
+        var previous = record is null ? "NotRecorded" : $"{record.ConfirmationState}:{record.Status}:{record.RecordingSource}";
+        if (record == null && request.ExpectedUpdatedAt.HasValue)
+            throw new ConflictException("Attendance no longer matches the loaded record. Refresh and try again.");
+        if (record != null && (!request.ExpectedUpdatedAt.HasValue || record.UpdatedAt != request.ExpectedUpdatedAt.Value))
+            throw new ConflictException("Attendance was changed by another request. Refresh and try again.");
+        if (record != null && !isAdmin && record.IsLocked)
+            throw new ConflictException("The attendance correction period has expired.");
+        var previousRecordedBy = record?.RecordedBy;
+        var previousRecordedAt = record?.RecordedAt;
+        var correction = (record != null && (record.ConfirmationState == AttendanceConfirmationState.NeedsReview
+            || record.ConfirmationState == AttendanceConfirmationState.Confirmed && record.Status != request.Status))
+            || isAdmin && !attendanceWindowOpen;
+        if (correction && string.IsNullOrWhiteSpace(request.CorrectionReason))
+            throw new ValidationException("CorrectionReason", "Explain the attendance correction.", "ATTENDANCE_CORRECTION_REASON_REQUIRED");
+
         if (record is null)
         {
-            if (request.ExpectedUpdatedAt.HasValue)
-                throw new ConflictException("Attendance no longer matches the loaded record. Refresh and try again.");
             record = new AttendanceRecord
             {
                 SessionId = request.SessionId,
@@ -101,28 +118,27 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
                 Status = request.Status,
                 Note = Normalize(request.Note),
                 RecordedBy = actor.Id,
-                RecordedAt = now
+                RecordedAt = now,
+                ConfirmationState = AttendanceConfirmationState.Confirmed,
+                RecordingSource = AttendanceRecordingSource.Manual,
+                CorrectionReason = Normalize(request.CorrectionReason)
             };
             _context.AttendanceRecords.Add(record);
         }
         else
         {
-            if (!isAdmin && record.IsLocked)
-            {
-                throw new ConflictException("The attendance correction period has expired.");
-            }
-
-            if (!request.ExpectedUpdatedAt.HasValue || record.UpdatedAt != request.ExpectedUpdatedAt.Value)
-            {
-                throw new ConflictException("Attendance was changed by another request. Refresh and try again.");
-            }
-
             record.Status = request.Status;
             record.Note = Normalize(request.Note);
             record.RecordedBy = actor.Id;
             record.RecordedAt = now;
+            record.ConfirmationState = AttendanceConfirmationState.Confirmed;
+            record.RecordingSource = AttendanceRecordingSource.Manual;
+            record.CorrectionReason = Normalize(request.CorrectionReason);
         }
 
+        _auditScope?.Enrich($"{request.SessionId}:{request.StudentId}",
+            System.Text.Json.JsonSerializer.Serialize(new { Previous = previous, PreviousRecordedBy = previousRecordedBy, PreviousRecordedAt = previousRecordedAt, Current = $"Confirmed:{record.Status}:Manual", Reason = record.CorrectionReason },
+                new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
@@ -137,7 +153,8 @@ public class RecordAttendanceCommandHandler : IRequestHandler<RecordAttendanceCo
             record.Status, record.Note, record.RecordedBy, record.RecordedAt,
             true, !isAdmin && (record.IsLocked || !attendanceWindowOpen),
             record.UpdatedAt, now, AttendanceWindow.EndsAt(session.SessionDate),
-            AttendanceWindow.StartsAt(session.SessionDate, session.StartTime));
+            AttendanceWindow.StartsAt(session.SessionDate, session.StartTime))
+            { RecordingState = "Confirmed", RecordingSource = "Manual" };
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

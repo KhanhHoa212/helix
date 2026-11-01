@@ -43,7 +43,7 @@ public sealed class GetClassAttendanceSummaryQueryHandler(IApplicationDbContext 
         var time = TimeOnly.FromDateTime(localNow.DateTime);
         var sessions = await context.Sessions.AsNoTracking().Where(session => session.ClassId == request.ClassId
             && session.Status != SessionStatus.Cancelled && (session.SessionDate < today
-                || session.SessionDate == today && session.StartTime <= time))
+                || session.SessionDate == today && session.EndTime <= time))
             .Select(session => new { session.Id, session.SessionDate, session.StartTime }).ToListAsync(cancellationToken);
         var sessionIds = sessions.Select(session => session.Id).ToArray();
         var enrollments = await context.Enrollments.AsNoTracking().Where(enrollment => enrollment.ClassId == request.ClassId
@@ -54,17 +54,21 @@ public sealed class GetClassAttendanceSummaryQueryHandler(IApplicationDbContext 
         var recordLookup = records.ToLookup(record => record.StudentId);
         var items = students.Select(student =>
         {
-            var decisions = recordLookup[student.Id].ToDictionary(record => record.SessionId);
-            var eligible = sessions.Count(session => decisions.ContainsKey(session.Id)
+            var retained = recordLookup[student.Id].ToDictionary(record => record.SessionId);
+            var decisions = retained.Where(pair => pair.Value.ConfirmationState == AttendanceConfirmationState.Confirmed)
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+            var eligible = sessions.Count(session => retained.TryGetValue(session.Id, out var history) && history.ConfirmationState != AttendanceConfirmationState.Voided
                 || enrollmentLookup[student.Id].Any(enrollment =>
                     AttendanceRoster.Includes(enrollment, AttendanceWindow.StartsAt(session.SessionDate, session.StartTime))));
             var present = decisions.Values.Count(record => record.Status == AttendanceStatus.Present);
             var absent = decisions.Values.Count(record => record.Status == AttendanceStatus.Absent);
             var legacy = decisions.Count - present - absent;
-            var warning = policy?.MaxAbsences is not int limit ? "NotConfigured"
+            var warning = decisions.Count == 0 ? "NoConfirmedData"
+                : policy?.MaxAbsences is not int limit ? "NotConfigured"
                 : absent > limit ? "Exceeded" : limit > 0 && absent == limit ? "AtLimit" : "WithinLimit";
             return new StudentAttendanceSummaryDto(student.Id, student.FullName, present, absent,
-                eligible - decisions.Count, legacy, eligible, warning);
+                eligible - decisions.Count, legacy, eligible, warning)
+                { NeedsReviewCount = retained.Values.Count(record => record.ConfirmationState == AttendanceConfirmationState.NeedsReview) };
         }).ToList();
         return new(classItem.Id, classItem.Name, new(course.Id, course.Name, policy?.MaxAbsences, policy?.UpdatedAt),
             new PagedResponse<StudentAttendanceSummaryDto>

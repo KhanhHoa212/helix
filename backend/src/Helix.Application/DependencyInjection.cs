@@ -25,9 +25,13 @@ public static class DependencyInjection
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(AuditBehavior<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
 
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(MonitoringReadBehavior<,>));
+
         // Per-request audit enrichment bridge (scoped: carries the pending AuditLog row).
         services.AddScoped<IAuditScope, AuditScope>();
         services.AddScoped<Helix.Application.Contracts.Services.IAppNotificationPublisher, Helix.Application.Common.Notifications.AppNotificationPublisher>();
+
+        services.AddScoped<Helix.Application.Features.Dashboard.Reports.MonitoringReportService>();
 
         services.AddAutoMapper(cfg => cfg.AddMaps(assembly));
 

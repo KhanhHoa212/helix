@@ -49,6 +49,12 @@ public class AttendanceController : BaseApiController
         Ok(await _mediator.Send(
             new GetSessionAttendanceQuery(sessionId, pageNumber, pageSize), cancellationToken));
 
+    [HttpPost("sessions/{sessionId:long}/students/{studentId:long}/void")]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> Void(long sessionId, long studentId, [FromBody] VoidAttendanceRequest request, CancellationToken ct) =>
+        Ok(await _mediator.Send(new Helix.Application.Features.Attendance.Commands.VoidAttendance.VoidAttendanceCommand(
+            sessionId, studentId, request.Reason, request.ExpectedUpdatedAt), ct));
+
     [HttpPut("sessions/{sessionId:long}/students/{studentId:long}")]
     [Authorize(Roles = Roles.Admin + "," + Roles.Mentor)]
     public async Task<IActionResult> Record(
@@ -58,15 +64,17 @@ public class AttendanceController : BaseApiController
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(
             new RecordAttendanceCommand(
-                sessionId, studentId, request.Status, request.Note, request.ExpectedUpdatedAt),
+                sessionId, studentId, request.Status, request.Note, request.ExpectedUpdatedAt, request.CorrectionReason),
             cancellationToken));
 }
 
 public record RecordAttendanceRequest(
     [property: JsonRequired] Helix.Domain.Enums.AttendanceStatus Status,
     string? Note,
-    DateTimeOffset? ExpectedUpdatedAt);
+    DateTimeOffset? ExpectedUpdatedAt, string? CorrectionReason = null);
 
 public sealed record SetCourseAttendancePolicyRequest(
     [property: JsonRequired] int? MaxAbsences,
     DateTimeOffset? ExpectedUpdatedAt);
+
+public sealed record VoidAttendanceRequest([property: JsonRequired] string Reason, [property: JsonRequired] DateTimeOffset ExpectedUpdatedAt);

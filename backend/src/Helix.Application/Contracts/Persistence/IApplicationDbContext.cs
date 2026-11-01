@@ -5,6 +5,7 @@ namespace Helix.Application.Contracts.Persistence;
 
 public interface IApplicationDbContext
 {
+    DbSet<MonitoringReport> MonitoringReports { get; }
     DbSet<User> Users { get; }
     DbSet<ImportBatch> ImportBatches { get; }
     DbSet<ImportBatchRow> ImportBatchRows { get; }
@@ -57,6 +58,8 @@ public interface IApplicationDbContext
         Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
+    Task ExecuteMonitoringReadAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
@@ -64,10 +67,6 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
     Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
-    Task ExecuteAttendanceFinalizationAsync(long sessionId,
-        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
-    Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,
-        CancellationToken cancellationToken = default);
     Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,

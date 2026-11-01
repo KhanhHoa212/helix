@@ -13,13 +13,14 @@ namespace Helix.Infrastructure.Services;
 /// Cloudflare R2 implementation of <see cref="IFileStorageService"/> (S3-compatible API).
 /// Buckets stay PRIVATE — every read goes through a short-lived presigned URL (BR-40/41, NFR Security).
 /// </summary>
-public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceStorage
+public class CloudflareR2StorageService : IFileStorageService, IExerciseSourceStorage, IFileStorageLimits
 {
     private const int MaxSafeFileNameLength = 100;
 
     private readonly IAmazonS3 _s3Client;
     private readonly R2Options _options;
     private readonly ILogger<CloudflareR2StorageService> _logger;
+    public long MaxFileSizeBytes => _options.MaxFileSizeBytes;
 
     public CloudflareR2StorageService(
         IAmazonS3 s3Client,

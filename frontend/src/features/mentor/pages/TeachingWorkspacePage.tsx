@@ -481,11 +481,12 @@ export default function TeachingWorkspacePage() {
                 >
                   <div className="px-2 py-1 text-xs font-semibold text-ink-3 flex items-center justify-between">
                     <span>
-                      {mentorText("assignedClasses2")}{" "}
-                      {switcher.data?.totalCount ??
-                        classesPage?.totalCount ??
-                        0}
-                      )
+                      {mentorText("assignedClasses2", {
+                        count:
+                          switcher.data?.totalCount ??
+                          classesPage?.totalCount ??
+                          0,
+                      })}
                     </span>
                     <span className="text-xs text-brand-700 font-semibold">
                       {mentorText("switch")}{" "}

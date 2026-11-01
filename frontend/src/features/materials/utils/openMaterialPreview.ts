@@ -20,12 +20,16 @@ export async function openMaterialPreview(
   tab.opener = null;
   try {
     const url = await loadUrl();
-    const parsed = new URL(url);
+    if (!url || typeof url !== "string")
+      throw Object.assign(new Error("The material link is unavailable."), {
+        code: "MATERIAL_LINK_UNAVAILABLE",
+      });
+    const parsed = new URL(url, window.location.origin);
     if (!["http:", "https:"].includes(parsed.protocol))
       throw Object.assign(new Error("The material link is unavailable."), {
         code: "MATERIAL_LINK_UNAVAILABLE",
       });
-    tab.location.replace(url);
+    tab.location.replace(parsed.toString());
   } catch (error) {
     tab.close();
     throw error;

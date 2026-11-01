@@ -10,7 +10,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, StatusBadge } from "@/components/ui";
+import { Button, PageHeader, StatusBadge } from "@/components/ui";
 import {
   ErrorState,
   SkeletonState,
@@ -99,32 +99,13 @@ export default function GradeFeedbackPage() {
         </Button>
       </div>
 
-      {/* Modern Hero Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
-        {/* Decorative left accent stripe */}
-        <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-emerald-500 via-brand-500 to-brand-700 rounded-l-2xl" />
-
-        {/* Subtle radial texture background */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(236_253_245_/_0.7)_0%,_transparent_65%)] pointer-events-none" />
-
-        <div className="relative flex flex-col gap-4 px-6 py-5 sm:px-7 sm:py-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-emerald-700">
-              STUDENT · EVALUATION · {assignment.className?.toUpperCase()}
-            </p>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
-              {assignment.title}
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-600">
-              Skill area: <span className="font-semibold text-slate-800">{assignment.skillAreaName}</span> · Maximum score: {assignment.maxScore} pts
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <StatusBadge status="Returned" />
-          </div>
-        </div>
-      </div>
+      {/* Standardized PageHeader */}
+      <PageHeader
+        eyebrow={`STUDENT · EVALUATION · ${assignment.className?.toUpperCase()}`}
+        title={assignment.title}
+        description={`Skill area: ${assignment.skillAreaName || "General English"} · Maximum score: ${assignment.maxScore} pts`}
+        actions={<StatusBadge status="Returned" />}
+      />
 
       {/* Main Score & Feedback Card */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">

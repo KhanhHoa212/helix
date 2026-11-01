@@ -12,9 +12,11 @@ import {
   Download,
   ExternalLink,
   Eye,
+  FileText,
   HelpCircle,
   Paperclip,
   Search,
+  Sparkles,
   User,
   UserCheck,
   Video,
@@ -41,6 +43,8 @@ import {
 } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
+import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import type { Assignment } from "@/features/assignments/types";
 import {
   downloadMaterial,
   materialDownloadName,
@@ -86,6 +90,18 @@ export default function SessionsPage() {
       activeSession
         ? sessionsApi.materials(activeSession.id, { signal })
         : Promise.resolve([]),
+    [activeSession?.id],
+  );
+
+  // Load assignments for active session
+  const sessionAssignments = useApiResource(
+    (signal) =>
+      activeSession
+        ? assignmentsApi.list(
+            { sessionId: activeSession.id, pageSize: 20 },
+            { signal },
+          )
+        : Promise.resolve(null),
     [activeSession?.id],
   );
 
@@ -664,6 +680,97 @@ export default function SessionsPage() {
                               Download
                             </Button>
                           )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Session Homework & Quizzes */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 border-b border-line pb-2">
+                <Sparkles size={16} className="text-amber-600" />
+                <h3 className="font-bold text-ink text-sm">
+                  Session Coursework & Quizzes ({(sessionAssignments.data?.items || []).length})
+                </h3>
+              </div>
+
+              {sessionAssignments.loading ? (
+                <p className="text-xs text-ink-subtle italic">
+                  Loading assignments...
+                </p>
+              ) : sessionAssignments.error ? (
+                <p className="text-xs text-red-600">
+                  Failed to load assignments for this session.
+                </p>
+              ) : !(sessionAssignments.data?.items || []).length ? (
+                <p className="text-xs text-ink-subtle italic">
+                  No assignments or quizzes assigned to this session.
+                </p>
+              ) : (
+                <div className="grid gap-2">
+                  {sessionAssignments.data?.items?.map((a: Assignment) => {
+                    const isQuiz = Boolean(a.hasInteractiveExercise);
+                    const sub = a.currentSubmission;
+                    const hasSub = Boolean(sub && sub.status !== "NotSubmitted");
+                    return (
+                      <div
+                        key={a.id}
+                        className="flex flex-col gap-2 p-3 rounded-xl border border-line bg-surface-muted hover:border-brand-300 transition"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                  isQuiz
+                                    ? "bg-sky-50 text-sky-800 border border-sky-200"
+                                    : "bg-amber-50 text-amber-800 border border-amber-200"
+                                }`}
+                              >
+                                {isQuiz ? (
+                                  <>
+                                    <Sparkles size={10} className="text-sky-600" /> Daily Quiz
+                                  </>
+                                ) : (
+                                  <>
+                                    <FileText size={10} className="text-amber-600" /> Written Essay
+                                  </>
+                                )}
+                              </span>
+                              <span className="text-[10px] text-ink-subtle">
+                                {a.maxScore} pts
+                              </span>
+                            </div>
+                            <p className="font-semibold text-ink text-xs line-clamp-1 m-0">
+                              {a.title}
+                            </p>
+                            <span className="text-[10px] text-ink-muted flex items-center gap-1 mt-0.5">
+                              <Clock size={11} className="text-ink-subtle" />
+                              Due {new Date(a.deadline).toLocaleString()}
+                            </span>
+                          </div>
+                          {sub && <StatusBadge status={sub.status} />}
+                        </div>
+                        <div className="flex justify-end pt-2 border-t border-line/40">
+                          <Button
+                            size="sm"
+                            variant={hasSub ? "secondary" : "primary"}
+                            onClick={() => {
+                              navigate(
+                                `/student/assignments/${a.id}${isQuiz ? "/exercise" : ""}?sessionId=${activeSession.id}&classId=${activeSession.classId}`,
+                              );
+                            }}
+                            className="h-7 px-2.5 text-[11px]"
+                          >
+                            {hasSub
+                              ? "View submission"
+                              : isQuiz
+                                ? "Start quiz"
+                                : "Submit work"}
+                          </Button>
                         </div>
                       </div>
                     );

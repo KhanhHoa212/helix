@@ -718,6 +718,14 @@ function AppRoutes() {
         element={<Navigate to="/student/timetable" replace />}
       />
       <Route
+        path="/student/attendance"
+        element={
+          <Guarded allow={roles.student} view="student-courses">
+            <MyCoursesPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/student/classes/:classId/sessions/:sessionId"
         element={
           <Guarded allow={roles.student} view="student-timetable">
@@ -759,6 +767,14 @@ function AppRoutes() {
       />
       <Route
         path="/student/grades/:assignmentId"
+        element={
+          <Guarded allow={roles.student} view="student-grade-feedback">
+            <GradeFeedbackPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/assignments/:assignmentId/grade-feedback"
         element={
           <Guarded allow={roles.student} view="student-grade-feedback">
             <GradeFeedbackPage />

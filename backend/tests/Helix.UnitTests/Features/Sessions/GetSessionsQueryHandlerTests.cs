@@ -15,6 +15,49 @@ public class GetSessionsQueryHandlerTests
     [InlineData(UserRole.Coordinator)]
     [InlineData(UserRole.Mentor)]
     [InlineData(UserRole.Student)]
+    public async Task ClassSessionNumber_UsesWholeClassHistoryAcrossWeekStatusMentorAndPageFilters(UserRole role)
+    {
+        var actor = new User { Id = 99, Role = role, Status = UserStatus.Active };
+        var currentMentor = new User { Id = 99, FullName = "Current mentor" };
+        var formerMentor = new User { Id = 66, FullName = "Former mentor" };
+        var group = CreateClass(10, "Class A", 99);
+        group.Enrollments.Add(new Enrollment { ClassId = group.Id, StudentId = 99, Status = EnrollmentStatus.Active });
+        var sessions = Enumerable.Range(1, 12).Select(index =>
+        {
+            var session = CreateSession(index, group, index < 8 ? formerMentor : currentMentor,
+                new DateOnly(2026, 10, index));
+            session.Status = index < 8 ? SessionStatus.Done : SessionStatus.Upcoming;
+            return session;
+        }).ToList();
+        var cancelled = CreateSession(100, group, currentMentor, new DateOnly(2026, 9, 1));
+        cancelled.Status = SessionStatus.Cancelled;
+        sessions.Add(cancelled);
+        sessions.Add(CreateSession(200, CreateClass(20, "Other class", 99), currentMentor, new DateOnly(2026, 9, 1)));
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create<User>([actor]).Object);
+        context.SetupGet(c => c.Sessions).Returns(MockDbSetFactory.Create(sessions).Object);
+        context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(group.Enrollments.ToList()).Object);
+        var current = Mock.Of<ICurrentUserService>(c => c.IsAuthenticated && c.UserId == "99");
+        var clock = Mock.Of<IDateTimeService>();
+        var handler = new GetSessionsQueryHandler(context.Object, current, clock);
+        var filter = new GetSessionsQuery(ClassId: 10, FromDate: new(2026, 10, 8), ToDate: new(2026, 10, 10),
+            Status: SessionStatus.Upcoming, ExcludeCancelled: true);
+        var week = await handler.Handle(filter, default);
+        var secondPage = await handler.Handle(filter with { PageSize = 1, PageNumber = 2 }, default);
+        var detailHandler = new GetSessionByIdQueryHandler(context.Object, current, clock);
+        var detail = await detailHandler.Handle(new(10), default);
+        var cancelledDetail = await detailHandler.Handle(new(100), default);
+        Assert.Equal(new int?[] { 8, 9, 10 }, week.Items.Select(s => s.ClassSessionNumber));
+        Assert.Equal(9, Assert.Single(secondPage.Items).ClassSessionNumber);
+        Assert.Equal(10, detail.ClassSessionNumber);
+        Assert.Null(cancelledDetail.ClassSessionNumber);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Coordinator)]
+    [InlineData(UserRole.Mentor)]
+    [InlineData(UserRole.Student)]
     public async Task Handle_ExcludeCancelled_FiltersBeforePagingAndPreservesHistory(UserRole role)
     {
         var actor = new User { Id = 99, Role = role, Status = UserStatus.Active };

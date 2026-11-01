@@ -22,13 +22,20 @@ Requirements: .NET 10 SDK, Node compatible with `frontend/package.json`, npm, Gi
 The script:
 
 1. Copies frontend build inputs into a new OS-temporary workspace, excluding `.env*`, dependencies and old artifacts. A running Vite server does not need to be stopped.
-2. Runs `npm ci`, TypeScript, ESLint, the security regression suite, the runtime dependency audit (`npm audit --omit=dev`) and production build there. `HELIX_DEPLOY_BUILD=1` disables Vite's local dotenv loading. Only the explicit public Google Client ID is passed through; inherited `VITE_*` values are temporarily removed and restored afterwards.
+2. Runs `npm ci`, TypeScript, ESLint, the security regression suite, the runtime dependency audit (`npm audit --omit=dev`) and production build there. `HELIX_DEPLOY_BUILD=1` disables Vite's local dotenv loading. Only the explicit public Google Client ID and Vietnamese UI flag are passed through; inherited `VITE_*` values are temporarily removed and restored afterwards. The i18n regression suite also runs before the production build.
 3. Runs Release backend unit tests. Tests use mocks, not the Supabase database.
 4. Publishes `Helix.API` for `linux-x64`, framework-dependent, without a native apphost.
 5. Copies the fresh frontend build into published `wwwroot`; rejects known local/source/credential files; excludes Development settings from publish.
 6. Adds a nonpublic provenance manifest and creates the ZIP with `Helix.API.dll` at its root, printing its path/SHA256.
 
 No Google Client ID means Google sign-in is disabled in that build; adding an App Service environment variable afterwards cannot change compiled React. Rebuild to enable/change it. Backend `Google__ClientId` must match, and Google Console must allow the real HTTPS frontend origin. HELIX uses ID-token verification, not an invented `/signin-google` redirect.
+
+Vietnamese is an explicit build-time opt-in. For a local release package, use
+`-EnableVietnameseUi 'true'`; the default is `'false'`. The packaging manifest records
+`vietnameseUiEnabled`. An App Service runtime variable cannot change the compiled
+UI flag; rebuild the frontend package. The public environment regression test
+`./scripts/tests/public-frontend-environment.test.ps1` verifies on/off/default and
+rejects invalid values without admitting other inherited frontend variables.
 
 `-SkipChecks` explicitly skips TypeScript/lint/security/audit/unit gates, not install/build/publish. Use only after running the same gates independently; it is recorded in the manifest. `-RuntimeIdentifier win-x64` is available for isolated Windows smoke tests, **not** for the Linux deployment. CI uses `-OutputDirectory` with a new directory outside the repository; existing directories are rejected, never overwritten.
 
@@ -117,6 +124,7 @@ In GitHub repository **Settings -> Secrets and variables -> Actions -> Variables
 | Variable | Value |
 | --- | --- |
 | `VITE_GOOGLE_CLIENT_ID` | Public Google web OAuth Client ID (`...apps.googleusercontent.com`), not a Client Secret |
+| `VITE_ENABLE_VI_UI` | Optional: `true` enables English–Vietnamese selection in the compiled UI. Missing/`false` keeps English and hides the selector. Rebuild after changing it. |
 | `AZURE_WEBAPP_URL` | Exact HTTPS origin copied from App Service Default domain, no extra path/query |
 | `AZURE_DEPLOY_ENABLED` | Leave unset/`false` until the checklist below is complete; set `true` once to enable automatic main deployment |
 

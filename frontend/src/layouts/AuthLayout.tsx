@@ -1,3 +1,4 @@
+import { useTranslation } from "@/shared/i18n";
 import type { MouseEvent, ReactNode } from "react";
 import {
   ArrowUpRight,
@@ -10,14 +11,15 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import BrandLogo from "@/components/common/BrandLogo";
+import LanguageSelector from "@/components/common/LanguageSelector";
 
 const featureClass = "flex gap-2.5 text-white/85";
 const featureCopyClass = "grid gap-1";
 
 export default function AuthLayout({
   children,
-  title = "Every lesson is a step forward.",
-  note = "A clear, warm English learning space designed for the Hope School community.",
+  title,
+  note,
   centered: _centered = false,
 }: {
   children: ReactNode;
@@ -25,6 +27,7 @@ export default function AuthLayout({
   note?: string;
   centered?: boolean;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const goWelcome = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -40,7 +43,7 @@ export default function AuthLayout({
               className="inline-flex no-underline"
               href="/welcome"
               onClick={goWelcome}
-              aria-label="Go to the HELIX welcome page"
+              aria-label={t("public:welcomeHome")}
             >
               <BrandLogo inverse />
             </a>
@@ -51,42 +54,44 @@ export default function AuthLayout({
               HOPE ENGLISH LEARNING EXPERIENCE
             </span>
             <h1 className="mb-[26px] max-w-[660px] text-[clamp(42px,5vw,74px)] font-extrabold leading-[0.98] text-white">
-              {title}
+              {title ?? t("public:lesson")}
             </h1>
-            <p className="max-w-[520px] text-lg text-white/80">{note}</p>
+            <p className="max-w-[520px] text-lg text-white/80">
+              {note ?? t("public:layoutNote")}
+            </p>
             <div className="mt-7 flex items-center gap-2 text-xs font-bold text-white/70">
               <span className="h-px w-8 bg-accent-500" />
-              Learn with intent · Grow with confidence
+              {t("public:intent")}
             </div>
           </div>
           <div
             className="grid grid-cols-3 gap-3 border-t border-white/15 pt-5"
-            aria-label="HELIX features"
+            aria-label={t("public:features")}
           >
             <div className={featureClass}>
               <BookOpenCheck size={20} />
               <span className={featureCopyClass}>
-                <strong className="text-xs">Learn in rhythm</strong>
+                <strong className="text-xs">{t("public:learnRhythm")}</strong>
                 <small className="text-[10px] text-white/55">
-                  Sessions and assignments in one calm flow.
+                  {t("public:sessionsAssignments")}
                 </small>
               </span>
             </div>
             <div className={featureClass}>
               <LineChart size={20} />
               <span className={featureCopyClass}>
-                <strong className="text-xs">See progress</strong>
+                <strong className="text-xs">{t("public:seeProgress")}</strong>
                 <small className="text-[10px] text-white/55">
-                  Every milestone is visible and meaningful.
+                  {t("public:milestones")}
                 </small>
               </span>
             </div>
             <div className={featureClass}>
               <HeartHandshake size={20} />
               <span className={featureCopyClass}>
-                <strong className="text-xs">Stay supported</strong>
+                <strong className="text-xs">{t("public:staySupported")}</strong>
                 <small className="text-[10px] text-white/55">
-                  Mentor feedback is part of the journey.
+                  {t("public:feedbackJourney")}
                 </small>
               </span>
             </div>
@@ -109,7 +114,8 @@ export default function AuthLayout({
 
       <section className="relative flex min-h-screen flex-col bg-white px-[clamp(32px,5vw,92px)] pb-6 pt-[34px]">
         <div className="absolute inset-x-[clamp(32px,5vw,92px)] top-[27px] flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.08em] text-ink-subtle">
-          <span>Hope School learning community</span>
+          <span>{t("public:schoolCommunity")}</span>
+          <LanguageSelector />
           <ArrowUpRight size={17} />
         </div>
         <div className="my-auto w-full max-w-[500px] self-center pt-12">
@@ -128,29 +134,31 @@ export default function AuthLayout({
               <Sparkles size={14} />
               <span className="grid">
                 <small className="text-[8px] font-bold tracking-wider text-accent-700">
-                  NEW IN HELIX
+                  {t("public:new")}
                 </small>
                 <strong className="text-[10px]">
-                  Your AI speaking companion
+                  {t("public:aiCompanion")}
                 </strong>
               </span>
             </div>
             <div className="absolute inset-x-5 bottom-5 z-[1] text-white">
               <span className="flex items-center gap-2 text-[9px] font-bold tracking-wider text-white/75">
-                <i className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> AI
-                COACH ONLINE
+                <i className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                {t("public:aiOnline")}
               </span>
               <h3 className="my-2 text-2xl text-white">
-                Practice out loud.
+                {t("public:outLoud")}
                 <br />
-                Grow without pressure.
+                {t("public:noPressure")}
               </h3>
               <div className="flex gap-3">
                 <b className="inline-flex items-center gap-1.5 text-[10px]">
-                  <Headphones size={15} /> Listen
+                  <Headphones size={15} />
+                  {t("public:listen")}
                 </b>
                 <b className="inline-flex items-center gap-1.5 text-[10px]">
-                  <MessageCircle size={15} /> Speak
+                  <MessageCircle size={15} />
+                  {t("public:speak")}
                 </b>
               </div>
             </div>

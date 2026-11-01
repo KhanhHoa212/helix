@@ -21,7 +21,7 @@ public class GetHopeSchoolSummaryQueryHandler(
             && actor.Role != UserRole.Coordinator
             && actor.Role != UserRole.Admin)
         {
-            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view this summary.");
+            throw new ForbiddenAccessException("Only Hope School Representatives, Coordinators, or Admins can view this summary.", "HOPE_WORKSPACE_FORBIDDEN");
         }
 
         // Students imported through Hope School batches: rows with a created user ID from

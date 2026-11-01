@@ -1,6 +1,12 @@
+import {
+  enrollmentLabel,
+  studentAccountLabel,
+} from "@/features/coordinator/utils/classMessages";
+import { formatPercent, formatPercentageValue } from "@/shared/i18n/formatting";
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, UserPlus } from "lucide-react";
+import { Info, Search, UserPlus } from "lucide-react";
 import {
   Badge,
   Button,
@@ -36,6 +42,7 @@ interface ClassStudentsTabProps {
 export default function ClassStudentsTab({
   classDetail,
 }: ClassStudentsTabProps) {
+  const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
@@ -87,72 +94,88 @@ export default function ClassStudentsTab({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* ─── Capacity & Occupancy Banner ─── */}
-      <div className="rounded-xl border border-line bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h3 className="text-base font-bold text-ink">Class roster</h3>
-            <p className="text-sm text-ink-muted">
-              {classDetail.activeEnrollmentsCount} student
-              {classDetail.activeEnrollmentsCount === 1 ? "" : "s"} enrolled out
-              of {classDetail.capacity} capacity (
-              {classDetail.capacity - classDetail.activeEnrollmentsCount} seats
-              remaining)
-            </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 py-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold text-ink">
+              {t("academic:classStudents.roster")}
+            </span>
+            <span className="text-xs text-ink-muted">·</span>
+            <span className="text-xs font-semibold text-ink-dark">
+              {t("academic:classStudents.ratio", {
+                enrolled: classDetail.activeEnrollmentsCount,
+                capacity: classDetail.capacity,
+              })}
+            </span>
+            <span className="text-xs text-ink-muted">
+              {t("academic:classStudents.remaining", {
+                count:
+                  classDetail.capacity - classDetail.activeEnrollmentsCount,
+              })}
+            </span>
           </div>
-          {!closed && (
-            <Link
-              to={`/coordinator/import-reviews?classId=${classDetail.id}`}
-              className={buttonClassName({ variant: "secondary", size: "sm" })}
-            >
-              <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              Enroll from import batch
-            </Link>
-          )}
+
+          <div className="flex items-center gap-2 min-w-[120px] sm:w-36">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  occupancyPercent >= 100
+                    ? "bg-destructive"
+                    : occupancyPercent >= 80
+                      ? "bg-amber-500"
+                      : "bg-brand-700"
+                }`}
+                style={{ width: `${occupancyPercent}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-semibold text-ink-muted shrink-0">
+              {occupancyPercent}%
+            </span>
+          </div>
         </div>
 
-        {/* Progress bar */}
-        <div className="mt-4">
-          <div className="mb-1 flex justify-between text-xs font-semibold text-ink-muted">
-            <span>Occupancy</span>
-            <span>{occupancyPercent}%</span>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${
-                occupancyPercent >= 100
-                  ? "bg-destructive"
-                  : occupancyPercent >= 80
-                    ? "bg-amber-500"
-                    : "bg-brand-700"
-              }`}
-              style={{ width: `${occupancyPercent}%` }}
-            />
-          </div>
-        </div>
+        {!closed && (
+          <Link
+            to={`/coordinator/import-reviews?classId=${classDetail.id}`}
+            className={buttonClassName({ variant: "secondary", size: "sm" })}
+          >
+            <UserPlus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            {t("academic:classStudents.enrollImport")}
+          </Link>
+        )}
       </div>
 
       {/* ─── Filter Tabs & Search Bar ─── */}
       {classTransferBlock && (
-        <p
+        <div
           role="status"
-          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-900"
         >
-          {classTransferBlock}
-        </p>
+          <Info
+            className="h-4 w-4 shrink-0 text-amber-600"
+            aria-hidden="true"
+          />
+          <span>{classTransferBlock}</span>
+        </div>
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs
-          label="Filter students by status"
+          label={t("academic:classStudents.filter")}
           items={[
             {
               key: "Active",
-              label: `Active (${classDetail.activeEnrollmentsCount})`,
+              label: t("academic:classStudents.activeTab", {
+                count: classDetail.activeEnrollmentsCount,
+              }),
             },
-            { key: "All", label: "All enrolled" },
-            { key: "Transferred", label: "Transferred" },
+            { key: "All", label: t("academic:classStudents.all") },
+            {
+              key: "Transferred",
+              label: t("academic:classStudents.transferred"),
+            },
           ]}
           active={statusFilter}
           onChange={(next) => {
@@ -165,7 +188,7 @@ export default function ClassStudentsTab({
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
           <input
             type="text"
-            placeholder="Search by name, email, phone…"
+            placeholder={t("academic:classStudents.search")}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -178,18 +201,20 @@ export default function ClassStudentsTab({
 
       {/* ─── Enrolled Students Table ─── */}
       {resource.loading ? (
-        <LoadingState label="Loading enrolled students…" />
+        <LoadingState label={t("academic:classStudents.loading")} />
       ) : resource.error ? (
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : items.length === 0 ? (
         <EmptyState
           title={
-            search ? "No matching students found" : "No students enrolled yet"
+            search
+              ? t("academic:classStudents.noMatch")
+              : t("academic:classStudents.none")
           }
           description={
             search
-              ? "Try adjusting your search criteria."
-              : "Students can be enrolled into this class from approved Hope School representative import batches."
+              ? t("academic:classStudents.noMatchHint")
+              : t("academic:classStudents.noneHint")
           }
         />
       ) : (
@@ -200,7 +225,7 @@ export default function ClassStudentsTab({
             columns={[
               {
                 key: "studentName",
-                label: "Student",
+                label: t("academic:classStudents.student"),
                 render: (row: ClassEnrollment) => (
                   <div className="flex items-center gap-3">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700">
@@ -226,7 +251,7 @@ export default function ClassStudentsTab({
               },
               {
                 key: "attendance",
-                label: "Attendance",
+                label: t("academic:classStudents.attendance"),
                 render: (row: ClassEnrollment) => {
                   const total = row.totalRecordedSessionsCount ?? 0;
                   const attended = row.attendedSessionsCount ?? 0;
@@ -237,21 +262,30 @@ export default function ClassStudentsTab({
                       {total > 0 ? (
                         <>
                           <span className="text-xs font-semibold text-ink-dark">
-                            {Math.round((attended / total) * 100)}%
+                            {formatPercent(attended / total)}
                           </span>
                           <span className="text-[11px] text-ink-muted">
-                            {attended}/{total} recorded sessions
+                            {t("academic:classStudents.attendanceRatio", {
+                              attended,
+                              total,
+                            })}
                           </span>
                         </>
                       ) : (
                         <span className="text-xs text-ink-muted">
-                          No recorded attendance
+                          {t("academic:classStudents.noAttendance")}
                         </span>
                       )}
                       {unrecorded > 0 && (
                         <span className="text-[11px] text-ink-muted">
-                          {unrecorded} unrecorded
-                          {legacy > 0 ? ` (${legacy} legacy)` : ""}
+                          {t("academic:classStudents.unrecorded", {
+                            count: unrecorded,
+                          })}
+                          {legacy > 0
+                            ? t("academic:classStudents.legacy", {
+                                count: legacy,
+                              })
+                            : ""}
                         </span>
                       )}
                     </div>
@@ -260,14 +294,14 @@ export default function ClassStudentsTab({
               },
               {
                 key: "assignments",
-                label: "Assignments",
+                label: t("academic:classStudents.assignments"),
                 render: (row: ClassEnrollment) => {
                   const total = row.totalClassAssignmentsCount ?? 0;
                   const submitted = row.submittedAssignmentsCount ?? 0;
                   if (total === 0) {
                     return (
                       <span className="text-xs text-ink-muted">
-                        No eligible assignments
+                        {t("academic:classStudents.noAssignments")}
                       </span>
                     );
                   }
@@ -275,28 +309,37 @@ export default function ClassStudentsTab({
                     <div className="flex flex-col items-start gap-1">
                       <span
                         className="text-xs font-medium text-ink-dark"
-                        title="Assignments eligible during this student's enrollment, including work not yet due."
+                        title={t("academic:classStudents.assignmentHint")}
                       >
-                        {submitted}/{total} submitted
+                        {t("academic:classStudents.submittedRatio", {
+                          submitted,
+                          total,
+                        })}
                       </span>
                       {(row.missingAssignmentsCount ?? 0) > 0 && (
                         <span className="text-[11px] text-amber-800">
-                          {row.missingAssignmentsCount} missing
+                          {t("academic:classStudents.missing", {
+                            count: row.missingAssignmentsCount,
+                          })}
                         </span>
                       )}
                       {(row.upcomingAssignmentsCount ?? 0) > 0 && (
                         <span className="text-[11px] text-ink-muted">
-                          {row.upcomingAssignmentsCount} not due yet
+                          {t("academic:classStudents.notDue", {
+                            count: row.upcomingAssignmentsCount,
+                          })}
                         </span>
                       )}
                       {row.averageScore !== null &&
                         row.averageScore !== undefined && (
                           <span className="text-[11px] text-ink-muted">
-                            Returned grades:{" "}
+                            {t("academic:classStudents.returnedGrades")}{" "}
                             <strong className="text-brand-950 font-semibold">
-                              {row.averageScore}%
+                              {formatPercentageValue(row.averageScore)}
                             </strong>
-                            {` · ${row.returnedAssignmentsCount ?? 0} graded`}
+                            {t("academic:classStudents.gradedCount", {
+                              count: row.returnedAssignmentsCount ?? 0,
+                            })}
                           </span>
                         )}
                     </div>
@@ -305,7 +348,7 @@ export default function ClassStudentsTab({
               },
               {
                 key: "status",
-                label: "Enrollment",
+                label: t("academic:classStudents.enrollment"),
                 render: (row: ClassEnrollment) => (
                   <div className="flex flex-col items-start gap-0.5">
                     <Badge
@@ -317,11 +360,13 @@ export default function ClassStudentsTab({
                             : "neutral"
                       }
                     >
-                      {row.status}
+                      {enrollmentLabel(row.status)}
                     </Badge>
                     {row.transferredToClassName && (
                       <span className="text-[11px] text-ink-muted">
-                        to {row.transferredToClassName}
+                        {t("academic:classStudents.transferredTo", {
+                          name: row.transferredToClassName,
+                        })}
                       </span>
                     )}
                   </div>
@@ -329,20 +374,20 @@ export default function ClassStudentsTab({
               },
               {
                 key: "studentStatus",
-                label: "Account",
+                label: t("academic:classStudents.account"),
                 render: (row: ClassEnrollment) => (
                   <Badge
                     tone={
                       row.studentStatus === "Active" ? "success" : "neutral"
                     }
                   >
-                    {row.studentStatus}
+                    {studentAccountLabel(row.studentStatus)}
                   </Badge>
                 ),
               },
               {
                 key: "enrolledAt",
-                label: "Enrolled date",
+                label: t("academic:classStudents.enrolledDate"),
                 render: (row: ClassEnrollment) => (
                   <span className="text-xs text-ink-muted">
                     {formatDate(row.enrolledAt, "DD MMM YYYY")}
@@ -351,7 +396,7 @@ export default function ClassStudentsTab({
               },
               {
                 key: "actions",
-                label: "Actions",
+                label: t("academic:classStudents.actions"),
                 render: (row: ClassEnrollment) => {
                   const reason = transferUnavailableReason(classDetail, row);
                   return row.status === "Active" ? (
@@ -365,7 +410,7 @@ export default function ClassStudentsTab({
                         disabled={!!reason}
                         onClick={() => setTransferRow(row)}
                       >
-                        Transfer
+                        {t("academic:classStudents.transfer")}
                       </Button>
                       {reason && !classTransferBlock && (
                         <span className="max-w-44 text-[11px] text-ink-muted">

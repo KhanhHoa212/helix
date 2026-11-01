@@ -5,6 +5,8 @@ import BrandLogo from "@/components/common/BrandLogo";
 import WelcomeIntro from "@/components/common/WelcomeIntro";
 import { Modal } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
+import LanguageSelector from "@/components/common/LanguageSelector";
+import { useTranslation } from "@/shared/i18n";
 
 export default function LoginShell({
   children,
@@ -15,6 +17,7 @@ export default function LoginShell({
   busy: boolean;
   initialFocusRef: RefObject<HTMLInputElement | null>;
 }) {
+  const { t } = useTranslation("auth");
   const navigate = useNavigate();
   const [closing, setClosing] = useState(false);
 
@@ -42,23 +45,21 @@ export default function LoginShell({
       </div>
       <Modal
         open
-        title="Sign in to HELIX"
+        title={t("signInTitle")}
         hideHeader
         onClose={busy ? undefined : close}
         closeOnBackdrop={false}
         initialFocusRef={initialFocusRef}
-        overlayClassName={cn(
-          "login-modal grid-cols-[minmax(0,1fr)]",
-          closing && "login-modal-closing",
-        )}
-        dialogClassName="login-card min-w-0 w-full max-w-[560px] max-h-none overflow-visible rounded-[24px] border-0"
+        overlayClassName={cn("login-modal", closing && "login-modal-closing")}
+        dialogClassName="login-card min-w-0 w-full max-w-[560px] rounded-[24px] border-0"
         contentClassName="p-5 sm:p-8"
       >
         <div className="mb-5 flex items-center justify-between gap-4">
           <BrandLogo />
+          <LanguageSelector className="ml-auto" />
           <button
             type="button"
-            aria-label="Back to welcome"
+            aria-label={t("backWelcome")}
             className="grid size-10 shrink-0 place-items-center rounded-xl border-0 bg-transparent text-ink-muted transition-colors hover:bg-brand-50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait disabled:opacity-50"
             onClick={close}
             disabled={busy || closing}

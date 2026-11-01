@@ -86,7 +86,17 @@ public class ExceptionHandlingMiddleware
         {
             success = false,
             message,
-            errors
+            errors,
+            code = exception switch
+            {
+                UnauthorizedAccessException when exception.Message == "Invalid email or password." => "AUTH_INVALID_CREDENTIALS",
+                UnauthorizedAccessException when exception.Message == "Your account is currently inactive." => "AUTH_ACCOUNT_INACTIVE",
+                ConflictException conflict => conflict.Code,
+                NotFoundException missing => missing.Code,
+                ForbiddenAccessException forbidden => forbidden.Code,
+                _ => null
+            },
+            validationIssues = (exception as ValidationException)?.Issues
         };
 
         var json = JsonSerializer.Serialize(response, new JsonSerializerOptions

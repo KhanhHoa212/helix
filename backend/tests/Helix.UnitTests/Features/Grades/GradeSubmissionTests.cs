@@ -1,4 +1,5 @@
 using Helix.Application.Common.Exceptions;
+using Helix.Application.Common.Notifications;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Grades.Commands.GradeSubmission;
@@ -6,6 +7,7 @@ using Helix.Application.Features.Grades.Commands.ReturnGrade;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.UnitTests.TestSupport;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Microsoft.EntityFrameworkCore;
 
@@ -233,7 +235,7 @@ public class GradeSubmissionTests
         public GradeSubmissionCommandHandler CreateGradeHandler() =>
             new(Context.Object, CurrentUser.Object, Clock.Object);
 
-        public ReturnGradeCommandHandler CreateReturnHandler() =>
-            new(Context.Object, CurrentUser.Object, Clock.Object);
+        public ReturnGradeCommandHandler CreateReturnHandler(IAppNotificationPublisher? publisher = null) =>
+            new(Context.Object, CurrentUser.Object, Clock.Object, publisher ?? new AppNotificationPublisher(Context.Object, Clock.Object, NullLogger<AppNotificationPublisher>.Instance));
     }
 }

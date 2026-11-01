@@ -1,3 +1,5 @@
+import { useTranslation, getLocale } from "@/shared/i18n";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
@@ -51,9 +53,7 @@ import {
   palette,
   tableClass,
 } from "@/features/coordinator/components/monitoring/MonitoringUi";
-
 const axis = { fontSize: 11, fill: palette.axis };
-
 function RateCell({ rate, detail }: { rate: number | null; detail: string }) {
   // Neutral brand colour: no unconfirmed threshold is implied for the bar.
   return (
@@ -68,7 +68,6 @@ function RateCell({ rate, detail }: { rate: number | null; detail: string }) {
     </div>
   );
 }
-
 export function LiveLearning({
   resource,
   demo = false,
@@ -76,6 +75,8 @@ export function LiveLearning({
   resource: LiveResource<CoordinatorLearning>;
   demo?: boolean;
 }) {
+  const { t } = useTranslation();
+
   const [params, setParams] = useSearchParams();
   const value = resource.data;
   if (resource.loading || resource.error || !value)
@@ -99,7 +100,7 @@ export function LiveLearning({
       ...week.assignments,
       ...totals,
       unrecorded: week.attendance.unrecorded,
-      label: dateLabel(week.weekStart, true),
+      label: dateLabel(week.weekStart, true, getLocale()),
       attendanceRate: percentage(totals.attended, totals.recorded),
       coverage: percentage(totals.recorded, totals.expected),
       submissionRate: percentage(weekDue - week.assignments.missing, weekDue),
@@ -119,72 +120,82 @@ export function LiveLearning({
   const summaryButton =
     "flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-brand-600 [&::-webkit-details-marker]:hidden";
   return (
-    <div className="space-y-5" aria-label="Learning monitoring">
+    <div className="space-y-5" aria-label={t("monitoring:learningAria")}>
       <p className="flex items-start gap-2.5 rounded-2xl border border-brand-100 bg-brand-50/60 px-4 py-3 text-xs leading-relaxed text-brand-900">
         <Info size={15} className="mt-px shrink-0" aria-hidden="true" />
         <span>
           <strong>
-            {dateLabel(value.fromDate, true)} – {dateLabel(value.toDate, true)}
-          </strong>{" "}
-          · Includes historical classes with activity in the period. The current
-          week is partial. Outcomes are grouped by session date / assignment
-          deadline, not immutable snapshots.
+            {dateLabel(value.fromDate, true, getLocale())} –{" "}
+            {dateLabel(value.toDate, true, getLocale())}
+          </strong>
+          {t("monitoring:periodLimit")}
         </span>
       </p>
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile
           icon={CalendarCheck}
-          label="Attendance rate"
+          label={t("monitoring:attendanceRate")}
           value={<Percent value={attendanceRate} />}
-          caption={`${attendance.attended}/${attendance.recorded} present or late`}
+          caption={t("monitoring:attendedSummary", {
+            attended: formatNumber(attendance.attended),
+            recorded: formatNumber(attendance.recorded),
+          })}
           trend={data.map((week) => week.attendanceRate)}
         />
         <KpiTile
           icon={CheckCheck}
-          label="Recording coverage"
+          label={t("monitoring:coverage")}
           value={<Percent value={coverageRate} />}
-          caption={`${attendance.recorded}/${attendance.expected} ended-session records submitted`}
+          caption={t("monitoring:recordedSummary", {
+            recorded: formatNumber(attendance.recorded),
+            expected: formatNumber(attendance.expected),
+          })}
           progress={coverageRate}
           tone={coverageRate === 100 ? "success" : "warning"}
         />
         <KpiTile
           icon={ClipboardCheck}
-          label="Work submitted"
+          label={t("monitoring:submittedWork")}
           value={<Percent value={submissionRate} />}
-          caption={`${submitted}/${due} due · ${value.assignments.missing} missing`}
+          caption={t("monitoring:dueSummary", {
+            submitted: formatNumber(submitted),
+            due: formatNumber(due),
+            missing: formatNumber(value.assignments.missing),
+          })}
           trend={data.map((week) => week.submissionRate)}
           tone="success"
         />
         <KpiTile
           icon={ClipboardList}
-          label="Awaiting grade"
+          label={t("monitoring:awaitingGrade")}
           value={value.awaitingGrade}
-          caption={`${value.unreleased} graded, not yet released`}
+          caption={t("monitoring:unreleasedSummary", {
+            count: value.unreleased,
+          })}
           tone="warning"
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Panel
           icon={TrendingUp}
           demo={demo}
-          title="Attendance trend"
-          description="Present + Late / recorded. Unknown is not absence; recording coverage is shown separately."
+          title={t("monitoring:attendanceTrend")}
+          description={t("monitoring:attendanceTrendHelp")}
         >
           {attendance.expected > 0 && attendance.recorded === 0 && (
             <div className="mb-3 flex items-center gap-2 rounded-xl border border-[#fed7aa] bg-[#fffaf5] px-3.5 py-2.5 text-xs text-[#9a3412]">
-              <span className="font-semibold">Notice:</span>{" "}
-              {attendance.expected}{" "}
-              {attendance.expected === 1 ? "session has" : "sessions have"}{" "}
-              ended in this period, but attendance has not been submitted by
-              mentors yet.
+              <span className="font-semibold">{t("monitoring:notice")}</span>{" "}
+              {t("monitoring:attendanceNotRecorded", {
+                count: attendance.expected,
+              })}
             </div>
           )}
           {!attendance.expected ? (
-            <WidgetState empty="No ended-session attendance opportunities in this period." />
+            <WidgetState empty={t("monitoring:noAttendance")} />
           ) : (
-            <div className="h-64" aria-label="Attendance chart">
+            <div className="h-64" aria-label={t("monitoring:attendanceChart")}>
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={data}
@@ -218,6 +229,7 @@ export function LiveLearning({
                   />
                   <YAxis
                     domain={[0, 100]}
+                    tickFormatter={(value: number) => formatNumber(value)}
                     tick={axis}
                     axisLine={false}
                     tickLine={false}
@@ -234,20 +246,23 @@ export function LiveLearning({
                         | undefined;
                       return active && point ? (
                         <ChartTip
-                          title={`Week of ${point.label}`}
+                          title={t("monitoring:weekOf", { date: point.label })}
                           rows={[
                             {
-                              label: "Attendance",
+                              label: t("monitoring:attendance"),
                               value: <Percent value={point.attendanceRate} />,
                               color: palette.brand,
                             },
                             {
-                              label: "Attended",
-                              value: `${point.attended}/${point.recorded}`,
+                              label: t("monitoring:attended"),
+                              value: `${formatNumber(point.attended)}/${formatNumber(point.recorded)}`,
                             },
-                            { label: "Unrecorded", value: point.unrecorded },
                             {
-                              label: "Recording coverage",
+                              label: t("monitoring:unrecorded"),
+                              value: point.unrecorded,
+                            },
+                            {
+                              label: t("monitoring:coverage"),
                               value: <Percent value={point.coverage} />,
                               color: palette.warning,
                             },
@@ -288,8 +303,8 @@ export function LiveLearning({
                     wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
                     formatter={(name) =>
                       name === "attendanceRate"
-                        ? "Attendance rate"
-                        : "Recording coverage"
+                        ? t("monitoring:attendanceRate")
+                        : t("monitoring:coverage")
                     }
                   />
                 </ComposedChart>
@@ -302,48 +317,51 @@ export function LiveLearning({
                 size={13}
                 className="shrink-0 transition-transform group-open:rotate-90"
               />
-              <span>Weekly attendance evidence</span>
+              <span>{t("monitoring:weeklyAttendance")}</span>
             </summary>
-            <table className={`${tableClass} mt-2`}>
-              <caption className="sr-only">
-                Attendance counts and coverage
-              </caption>
-              <thead>
-                <tr>
-                  <th>Week</th>
-                  <th>Attended / recorded</th>
-                  <th>Unknown</th>
-                  <th>Coverage</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((week) => (
-                  <tr key={week.label}>
-                    <td>{week.label}</td>
-                    <td>
-                      {week.attended}/{week.recorded}
-                    </td>
-                    <td>{week.unrecorded}</td>
-                    <td>
-                      <Percent value={week.coverage} />
-                    </td>
+            <div className="max-w-full overflow-x-auto">
+              <table className={`${tableClass} mt-2 min-w-[480px]`}>
+                <caption className="sr-only">
+                  {t("monitoring:countsCoverage")}
+                </caption>
+                <thead>
+                  <tr>
+                    <th>{t("monitoring:week")}</th>
+                    <th>{t("monitoring:attendedRecorded")}</th>
+                    <th>{t("monitoring:unknown")}</th>
+                    <th>{t("monitoring:coverageShort")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.map((week) => (
+                    <tr key={week.label}>
+                      <td>{week.label}</td>
+                      <td>
+                        {formatNumber(week.attended)}/
+                        {formatNumber(week.recorded)}
+                      </td>
+                      <td>{formatNumber(week.unrecorded)}</td>
+                      <td>
+                        <Percent value={week.coverage} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </details>
         </Panel>
 
         <Panel
           icon={BarChart3}
           demo={demo}
-          title="Assignment engagement"
-          description="Due eligible student × assignment opportunities; latest valid submission only. Draft assignments are excluded."
+          title={t("monitoring:assignmentEngagement")}
+          description={t("monitoring:assignmentEngagementHelp")}
         >
           {!due ? (
-            <WidgetState empty="No due assignment opportunities in this period." />
+            <WidgetState empty={t("monitoring:noDueWork")} />
           ) : (
-            <div className="h-64" aria-label="Assignment chart">
+            <div className="h-64" aria-label={t("monitoring:assignmentChart")}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={data}
@@ -364,6 +382,7 @@ export function LiveLearning({
                   />
                   <YAxis
                     allowDecimals={false}
+                    tickFormatter={(value: number) => formatNumber(value)}
                     tick={axis}
                     axisLine={false}
                     tickLine={false}
@@ -376,25 +395,25 @@ export function LiveLearning({
                         | undefined;
                       return active && point ? (
                         <ChartTip
-                          title={`Week of ${point.label}`}
+                          title={t("monitoring:weekOf", { date: point.label })}
                           rows={[
                             {
-                              label: "Returned",
+                              label: t("monitoring:returned"),
                               value: point.returned,
                               color: palette.success,
                             },
                             {
-                              label: "Unreleased",
+                              label: t("monitoring:unreleased"),
                               value: point.unreleased,
                               color: palette.brandSoft,
                             },
                             {
-                              label: "Awaiting grade",
+                              label: t("monitoring:awaitingGrade"),
                               value: point.awaitingGrade,
                               color: palette.brand,
                             },
                             {
-                              label: "Missing",
+                              label: t("monitoring:missing"),
                               value: point.missing,
                               color: palette.danger,
                             },
@@ -410,28 +429,28 @@ export function LiveLearning({
                   />
                   <Bar
                     dataKey="returned"
-                    name="Returned"
+                    name={t("monitoring:returned")}
                     stackId="work"
                     fill={palette.success}
                     isAnimationActive={false}
                   />
                   <Bar
                     dataKey="unreleased"
-                    name="Unreleased"
+                    name={t("monitoring:unreleased")}
                     stackId="work"
                     fill={palette.brandSoft}
                     isAnimationActive={false}
                   />
                   <Bar
                     dataKey="awaitingGrade"
-                    name="Awaiting grade"
+                    name={t("monitoring:awaitingGrade")}
                     stackId="work"
                     fill={palette.brand}
                     isAnimationActive={false}
                   />
                   <Bar
                     dataKey="missing"
-                    name="Missing"
+                    name={t("monitoring:missing")}
                     stackId="work"
                     fill={palette.danger}
                     radius={[6, 6, 0, 0]}
@@ -447,113 +466,119 @@ export function LiveLearning({
                 size={13}
                 className="shrink-0 transition-transform group-open:rotate-90"
               />
-              <span>Assignment counts</span>
+              <span>{t("monitoring:assignmentCounts")}</span>
             </summary>
-            <table className={`${tableClass} mt-2`}>
-              <caption className="sr-only">
-                Assignment opportunity states
-              </caption>
-              <thead>
-                <tr>
-                  <th>Week</th>
-                  <th>Missing</th>
-                  <th>Awaiting</th>
-                  <th>Unreleased</th>
-                  <th>Returned</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((week) => (
-                  <tr key={week.label}>
-                    <td>{week.label}</td>
-                    <td>{week.missing}</td>
-                    <td>{week.awaitingGrade}</td>
-                    <td>{week.unreleased}</td>
-                    <td>{week.returned}</td>
+            <div className="max-w-full overflow-x-auto">
+              <table className={`${tableClass} mt-2 min-w-[480px]`}>
+                <caption className="sr-only">
+                  {t("monitoring:assignmentStates")}
+                </caption>
+                <thead>
+                  <tr>
+                    <th>{t("monitoring:week")}</th>
+                    <th>{t("monitoring:missing")}</th>
+                    <th>{t("monitoring:awaiting")}</th>
+                    <th>{t("monitoring:unreleased")}</th>
+                    <th>{t("monitoring:returned")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.map((week) => (
+                    <tr key={week.label}>
+                      <td>{week.label}</td>
+                      <td>{formatNumber(week.missing)}</td>
+                      <td>{formatNumber(week.awaitingGrade)}</td>
+                      <td>{formatNumber(week.unreleased)}</td>
+                      <td>{formatNumber(week.returned)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </details>
         </Panel>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,8fr)_minmax(0,4fr)] items-start gap-5">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)] items-start gap-5">
         <Panel
           icon={Table2}
           demo={demo}
-          title="Class learning evidence"
-          description="Compare rates with denominators. Alphabetical server pages include only classes with opportunities in the period."
+          title={t("monitoring:classLearning")}
+          description={t("monitoring:classLearningHelp")}
         >
           {!page.items.length ? (
-            <WidgetState empty="No class evidence in this scope." />
+            <WidgetState empty={t("monitoring:noClassEvidence")} />
           ) : (
-            <table className={tableClass}>
-              <caption className="sr-only">
-                Recorded class attendance and assignment completion
-              </caption>
-              <thead>
-                <tr>
-                  <th>Class</th>
-                  <th>Attendance</th>
-                  <th>Recorded</th>
-                  <th>Submitted</th>
-                  <th className="text-right">Missing</th>
-                </tr>
-              </thead>
-              <tbody>
-                {page.items.map((item) => {
-                  const a = attendanceTotals(item.attendance);
-                  const work = assignmentTotal(item.assignments);
-                  return (
-                    <tr key={item.classId}>
-                      <td className="pr-4">
-                        <AcademicEntityLink
-                          to={coordinatorRoutes.class(item.classId)}
-                          className="inline-flex items-center gap-1 text-sm font-bold text-brand-950 hover:text-brand-700 hover:underline"
-                        >
-                          <span>{item.name}</span>
-                          <ArrowRight size={13} className="text-ink-muted" />
-                        </AcademicEntityLink>
-                        <p className="mt-0.5 max-w-[220px] truncate text-[11px] text-ink-subtle">
-                          {item.courseName} · {item.programName}
-                        </p>
-                      </td>
-                      <td className="pr-4">
-                        <RateCell
-                          rate={percentage(a.attended, a.recorded)}
-                          detail={`${a.attended}/${a.recorded}`}
-                        />
-                      </td>
-                      <td className="pr-4">
-                        <RateCell
-                          rate={percentage(a.recorded, a.expected)}
-                          detail={`${item.attendance.unrecorded} unknown`}
-                        />
-                      </td>
-                      <td className="pr-4">
-                        <RateCell
-                          rate={percentage(
-                            work - item.assignments.missing,
-                            work,
+            <div className="max-w-full overflow-x-auto">
+              <table className={`${tableClass} min-w-[600px]`}>
+                <caption className="sr-only">
+                  {t("monitoring:classEvidenceCaption")}
+                </caption>
+                <thead>
+                  <tr>
+                    <th>{t("monitoring:class")}</th>
+                    <th>{t("monitoring:attendance")}</th>
+                    <th>{t("monitoring:recorded")}</th>
+                    <th>{t("monitoring:submitted")}</th>
+                    <th className="text-right">{t("monitoring:missing")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {page.items.map((item) => {
+                    const a = attendanceTotals(item.attendance);
+                    const work = assignmentTotal(item.assignments);
+                    return (
+                      <tr key={item.classId}>
+                        <td className="pr-4">
+                          <AcademicEntityLink
+                            to={coordinatorRoutes.class(item.classId)}
+                            className="inline-flex items-center gap-1 text-sm font-bold text-brand-950 hover:text-brand-700 hover:underline"
+                          >
+                            <span>{item.name}</span>
+                            <ArrowRight size={13} className="text-ink-muted" />
+                          </AcademicEntityLink>
+                          <p className="mt-0.5 max-w-[220px] truncate text-[11px] text-ink-subtle">
+                            {item.courseName} · {item.programName}
+                          </p>
+                        </td>
+                        <td className="pr-4">
+                          <RateCell
+                            rate={percentage(a.attended, a.recorded)}
+                            detail={`${formatNumber(a.attended)}/${formatNumber(a.recorded)}`}
+                          />
+                        </td>
+                        <td className="pr-4">
+                          <RateCell
+                            rate={percentage(a.recorded, a.expected)}
+                            detail={t("monitoring:unknownCount", {
+                              count: item.attendance.unrecorded,
+                            })}
+                          />
+                        </td>
+                        <td className="pr-4">
+                          <RateCell
+                            rate={percentage(
+                              work - item.assignments.missing,
+                              work,
+                            )}
+                            detail={`${work - item.assignments.missing}/${work}`}
+                          />
+                        </td>
+                        <td className="text-right">
+                          {item.assignments.missing > 0 ? (
+                            <span className="inline-grid h-7 min-w-7 place-items-center rounded-full bg-[#fde9e0] px-2 text-xs font-bold text-[#c2481c]">
+                              {item.assignments.missing}
+                            </span>
+                          ) : (
+                            <span className="text-ink-subtle">0</span>
                           )}
-                          detail={`${work - item.assignments.missing}/${work}`}
-                        />
-                      </td>
-                      <td className="text-right">
-                        {item.assignments.missing > 0 ? (
-                          <span className="inline-grid h-7 min-w-7 place-items-center rounded-full bg-[#fde9e0] px-2 text-xs font-bold text-[#c2481c]">
-                            {item.assignments.missing}
-                          </span>
-                        ) : (
-                          <span className="text-ink-subtle">0</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
           <Pagination
             page={page.pageNumber}
@@ -568,27 +593,29 @@ export function LiveLearning({
         <Panel
           icon={ClipboardList}
           demo={demo}
-          title="Current grading queue"
-          description="Latest actionable submissions after deadline, across all dates in this scope. No overdue SLA is assumed."
+          title={t("monitoring:gradingQueue")}
+          description={t("monitoring:gradingQueueHelp")}
         >
           <div className="mb-5 grid grid-cols-2 gap-3">
             <div className="rounded-2xl bg-brand-50 p-3.5">
               <strong className="text-2xl tabular-nums text-brand-950">
                 {value.awaitingGrade}
               </strong>
-              <p className="mt-0.5 text-xs text-ink-muted">Awaiting grade</p>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                {t("monitoring:awaitingGrade")}
+              </p>
             </div>
             <div className="rounded-2xl bg-surface-muted p-3.5">
               <strong className="text-2xl tabular-nums text-brand-950">
                 {value.unreleased}
               </strong>
               <p className="mt-0.5 text-xs text-ink-muted">
-                Graded, unreleased
+                {t("monitoring:gradedUnreleased")}
               </p>
             </div>
           </div>
           {!value.mentorQueue.length ? (
-            <WidgetState empty="No actionable grading queue." />
+            <WidgetState empty={t("monitoring:noQueue")} />
           ) : (
             <ul className="space-y-4">
               {value.mentorQueue.map((mentor) => {
@@ -605,15 +632,20 @@ export function LiveLearning({
                           {mentor.name}
                         </strong>
                         <span className="shrink-0 text-ink-muted">
-                          {mentor.awaitingGrade} awaiting · {mentor.unreleased}{" "}
-                          unreleased
+                          {t("monitoring:queueCounts", {
+                            awaiting: mentor.awaitingGrade,
+                            unreleased: mentor.unreleased,
+                          })}
                         </span>
                       </div>
                       <div
                         className="mt-2 flex h-2 overflow-hidden rounded-full bg-brand-50"
                         style={{ width: `${(size / maxQueue) * 100}%` }}
                         role="img"
-                        aria-label={`${mentor.awaitingGrade} awaiting, ${mentor.unreleased} unreleased`}
+                        aria-label={t("monitoring:queueAria", {
+                          awaiting: mentor.awaitingGrade,
+                          unreleased: mentor.unreleased,
+                        })}
                       >
                         <span
                           className="bg-brand-600"
@@ -631,21 +663,24 @@ export function LiveLearning({
             </ul>
           )}
           <p className="mt-4 text-[11px] leading-relaxed text-ink-subtle">
-            Top 5 current class mentors by queue size. Coordinator has read-only
-            oversight; grading remains the Mentor workflow.
+            {t("monitoring:queueLimit")}
           </p>
         </Panel>
       </div>
 
       <details className="group rounded-2xl border border-line/70 bg-white px-4 py-2 text-xs leading-relaxed text-ink-muted">
         <summary className="flex cursor-pointer list-none items-center justify-between py-1.5 font-semibold text-brand-700 hover:text-brand-900 focus-visible:outline-brand-600 [&::-webkit-details-marker]:hidden">
-          <span>Data eligibility &amp; limitations</span>
+          <span>{t("monitoring:eligibility")}</span>
           <ChevronDown
             size={14}
             className="shrink-0 text-ink-muted transition-transform group-open:rotate-180"
           />
         </summary>
-        <p className="pb-2 text-ink-subtle">{value.eligibilityNote}</p>
+        <p className="pb-2 text-ink-subtle">
+          {demo
+            ? t("monitoring:demoLearningEligibility")
+            : value.eligibilityNote}
+        </p>
       </details>
     </div>
   );

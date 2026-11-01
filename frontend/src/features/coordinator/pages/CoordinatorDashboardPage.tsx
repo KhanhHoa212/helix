@@ -1,3 +1,7 @@
+import { UiNotice } from "@/shared/i18n/message";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "@/shared/utils/toast";
@@ -19,6 +23,7 @@ import {
 import { parseSetupFilter } from "@/features/coordinator/types/dashboard";
 
 export default function CoordinatorDashboardPage() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [createOpen, setCreateOpen] = useState(false);
   const navigate = useNavigate();
@@ -86,7 +91,11 @@ export default function CoordinatorDashboardPage() {
             overview={overview.data}
             overviewLoading={overview.loading}
             overviewRefreshing={overview.refreshing}
-            overviewError={overview.error?.message}
+            overviewError={
+              overview.error
+                ? getErrorMessage(normalizeApiError(overview.error))
+                : undefined
+            }
             onRetryOverview={overview.reload}
             issueFilter={setupIssue}
             onIssueFilter={(filter) =>
@@ -105,9 +114,7 @@ export default function CoordinatorDashboardPage() {
             intakeLoading={imports.isPending}
             intakeRefreshing={imports.isFetching && !imports.isPending}
             intakeError={
-              imports.isError
-                ? "Import reviews could not be updated."
-                : undefined
+              imports.isError ? t("overview:importUpdateFailed") : undefined
             }
             onRetryIntake={() => void imports.refetch()}
           />
@@ -139,7 +146,9 @@ export default function CoordinatorDashboardPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onSaved={(program) => {
-          toast.success("Program created successfully.");
+          toast.success(
+            <UiNotice message={{ key: "overview:programCreated" }} />,
+          );
           navigate(coordinatorRoutes.program(program.id), {
             state: { backTo: coordinatorRoutes.overview },
           });

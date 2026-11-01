@@ -143,10 +143,12 @@ export const usersApi = {
     config: ApiRequestConfig = {},
   ): Promise<UserDto> => usersApi.setRole(id, input.role, config),
   downloadImportTemplate: async (
+    language?: string,
     config: ApiRequestConfig = {},
   ): Promise<Blob> =>
     (
       await client.get<Blob>("/users/import/template", {
+        params: { language, ...config.params },
         ...config,
         responseType: "blob",
       })

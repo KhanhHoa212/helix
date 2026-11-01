@@ -1,3 +1,10 @@
+import { AcademicNotice } from "@/features/coordinator/utils/academicMessage";
+import {
+  formatAcademicMessage,
+  type AcademicError,
+} from "@/features/coordinator/utils/academicMessage";
+import { translate } from "@/shared/i18n/config";
+import { useTranslation } from "@/shared/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/shared/utils/toast";
@@ -27,11 +34,11 @@ export function classTransferUnavailableReason(
     classDetail.programStatus === "Archived" ||
     classDetail.courseStatus === "Archived"
   )
-    return "Transfers are unavailable because this program or course is closed.";
+    return translate("academic:classTransfer.parentClosed");
   if (classDetail.status === "Completed" || classDetail.status === "Archived")
-    return "Transfers are unavailable for completed or archived classes.";
+    return translate("academic:classTransfer.classClosed");
   if (classDetail.hasDeliveryStarted || classDetail.status === "InProgress")
-    return "Class delivery has already started. Transfers are only available before teaching begins.";
+    return translate("academic:classTransfer.started");
   return null;
 }
 
@@ -42,9 +49,9 @@ export function transferUnavailableReason(
   const classReason = classTransferUnavailableReason(classDetail);
   if (classReason) return classReason;
   if (student.studentStatus !== "Active")
-    return "The student account is not active.";
+    return translate("academic:classTransfer.accountInactive");
   if (student.status !== "Active")
-    return "The student is not actively enrolled in this class.";
+    return translate("academic:classTransfer.notEnrolled");
   return null;
 }
 
@@ -57,13 +64,14 @@ export default function TransferStudentDialog({
   student: ClassEnrollment;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const client = useQueryClient();
   const [search, setSearch] = useState("");
   const term = useDebounce(search.trim());
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<AcademicError>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const pending = useRef(false);
   useEffect(() => {
@@ -121,7 +129,7 @@ export default function TransferStudentDialog({
       return;
     pending.current = true;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await enrollmentsApi.transfer(
         student.studentId,
@@ -129,7 +137,7 @@ export default function TransferStudentDialog({
         selected.id,
       );
     } catch (cause) {
-      setError(normalizeApiError(cause).message);
+      setError(normalizeApiError(cause));
       setSelectedId(null);
       targets.reload();
       pending.current = false;
@@ -137,7 +145,14 @@ export default function TransferStudentDialog({
       return;
     }
     // The write has succeeded. Cache refresh must never turn it into a failed transfer.
-    toast.success(`${student.studentName} transferred to ${selected.name}.`);
+    toast.success(
+      <AcademicNotice
+        message={{
+          key: "classTransfer.success",
+          values: { student: student.studentName, className: selected.name },
+        }}
+      />,
+    );
     onClose();
     void Promise.all([
       invalidateAcademicOperations(client),
@@ -150,15 +165,15 @@ export default function TransferStudentDialog({
   return (
     <Modal
       open
-      title="Transfer student"
-      description="Choose another class in the same course. Both classes must not have started teaching."
+      title={t("academic:classTransfer.title")}
+      description={t("academic:classTransfer.intro")}
       onClose={() => {
         if (!pending.current) onClose();
       }}
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={onClose}>
-            Cancel
+            {t("academic:actions.cancel")}
           </Button>
           <Button
             disabled={
@@ -172,7 +187,9 @@ export default function TransferStudentDialog({
             }
             onClick={() => void transfer()}
           >
-            {busy ? "Transferring…" : "Transfer student"}
+            {busy
+              ? t("academic:classTransfer.transferring")
+              : t("academic:classTransfer.title")}
           </Button>
         </>
       }
@@ -185,7 +202,7 @@ export default function TransferStudentDialog({
             role="alert"
             className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 outline-none"
           >
-            {error}
+            {formatAcademicMessage(error)}
           </p>
         )}
         <div className="rounded-lg border border-line bg-surface-muted/50 p-3 text-sm">
@@ -196,11 +213,11 @@ export default function TransferStudentDialog({
             {student.studentEmail}
           </p>
           <p className="mt-2 text-ink-muted">
-            From:{" "}
+            {t("academic:classTransfer.from")}{" "}
             <span className="font-medium text-ink">{classDetail.name}</span>
           </p>
           <p className="text-xs text-ink-muted">
-            Course: {classDetail.courseName}
+            {t("academic:classTransfer.course")} {classDetail.courseName}
           </p>
         </div>
         {blocked ? (
@@ -211,7 +228,7 @@ export default function TransferStudentDialog({
           <>
             <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
               <SearchField
-                placeholder="Search by class or mentor…"
+                placeholder={t("academic:classTransfer.search")}
                 value={search}
                 onChange={(value) => {
                   setSearch(value);
@@ -221,20 +238,20 @@ export default function TransferStudentDialog({
               />
             </fieldset>
             {targets.loading ? (
-              <LoadingState label="Loading eligible classes…" />
+              <LoadingState label={t("academic:classTransfer.loading")} />
             ) : targets.error ? (
               <ErrorState error={targets.error} onRetry={targets.reload} />
             ) : !targets.data?.items.length ? (
               <EmptyState
                 title={
                   term
-                    ? "No matching eligible classes"
-                    : "No eligible target classes"
+                    ? t("academic:classTransfer.noMatch")
+                    : t("academic:classTransfer.none")
                 }
                 description={
                   term
-                    ? "Try a different class or mentor name."
-                    : "No other class in this course is currently available. Target classes must be open, have space, and not have started teaching."
+                    ? t("academic:classTransfer.noMatchHint")
+                    : t("academic:classTransfer.noneHint")
                 }
               />
             ) : (
@@ -243,7 +260,7 @@ export default function TransferStudentDialog({
                 className="m-0 min-w-0 space-y-2 border-0 p-0"
               >
                 <legend className="mb-2 text-sm font-semibold text-ink">
-                  Target class
+                  {t("academic:classTransfer.target")}
                 </legend>
                 {targets.data.items.map((item) => (
                   <label
@@ -269,17 +286,20 @@ export default function TransferStudentDialog({
                           {item.name}
                         </strong>
                         <span className="text-xs font-semibold text-emerald-700">
-                          {item.capacity - item.activeEnrollmentsCount} seats
-                          left
+                          {t("academic:classTransfer.seatsLeft", {
+                            count: item.capacity - item.activeEnrollmentsCount,
+                          })}
                         </span>
                       </span>
                       <span className="mt-1 block text-xs text-ink-muted">
-                        Mentor: {item.mentorName || "Not assigned"}
+                        {t("academic:classTransfer.mentor")}{" "}
+                        {item.mentorName ||
+                          t("academic:classSettings.state.NotAssigned")}
                       </span>
                       <span className="mt-1 block text-xs text-ink-muted">
                         {item.startDate && item.endDate
                           ? `${formatDate(item.startDate, "DD MMM YYYY")} – ${formatDate(item.endDate, "DD MMM YYYY")}`
-                          : "Delivery period not set"}
+                          : t("academic:classWorkspace.periodMissing")}
                       </span>
                       <div className="mt-1">
                         <ScheduleSummary

@@ -1,6 +1,18 @@
+import { readHopeProgramFilters, updateHopeFilters } from "../filterState";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { formatDate } from "@/shared/utils/date";
+import {
+  hopeAccountStatus,
+  hopeProgramStatus,
+  hopeCourseLevel,
+  hopeCoursePlacements,
+} from "../display";
+import { useTranslation } from "@/shared/i18n";
+import { translate as tr } from "@/shared/i18n/config";
+import { formatNumber } from "@/shared/i18n/formatting";
 import { useState, useId } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
   Calendar,
@@ -28,7 +40,7 @@ import {
 import Pagination from "@/components/common/Pagination";
 import type { HopeSchoolProgram, HopeSchoolProgramCourse } from "../types";
 
-function CourseStudentsModal({
+export function CourseStudentsModal({
   course,
   onClose,
   userId,
@@ -37,10 +49,12 @@ function CourseStudentsModal({
   onClose: () => void;
   userId?: number;
 }) {
+  useTranslation("hopeRep");
   const {
     data: studentsData,
     isLoading,
     error,
+    refetch,
   } = useQuery({
     queryKey: ["hope-school", userId, "students", "course", course?.id],
     queryFn: ({ signal }) =>
@@ -63,20 +77,20 @@ function CourseStudentsModal({
       open={Boolean(course)}
       onClose={onClose}
       size="lg"
-      title={`Enrolled Students — ${course.name}`}
-      description="Students imported through Hope School who are actively enrolled in classes for this course."
+      title={tr("hopeRep:courseStudentsTitle", { name: course.name })}
+      description={tr("hopeRep:courseModalIntro")}
       footer={
-        <div className="flex w-full items-center justify-between">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <Link
             to={`/hope-school-rep/students?courseId=${course.id}`}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline"
             onClick={onClose}
           >
-            <span>Open in full student tracking</span>
+            <span>{tr("hopeRep:openTracking")}</span>
             <ExternalLink size={13} />
           </Link>
           <Button variant="outline" size="sm" onClick={onClose}>
-            Close
+            {tr("hopeRep:close")}
           </Button>
         </div>
       }
@@ -84,32 +98,38 @@ function CourseStudentsModal({
       <div className="space-y-4">
         {/* Course quick metadata */}
         <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-line bg-slate-50/70 p-3 text-xs">
-          <span className="font-semibold text-ink">Course Level:</span>
-          <Badge tone="info">{course.level}</Badge>
+          <span className="font-semibold text-ink">
+            {tr("hopeRep:courseLevel")}
+          </span>
+          <Badge tone="info">{hopeCourseLevel(course.level)}</Badge>
           <span className="text-ink-subtle">·</span>
-          <span className="font-semibold text-ink">Classes:</span>
-          <span className="text-ink-muted">{course.classCount}</span>
+          <span className="font-semibold text-ink">
+            {tr("hopeRep:classesLabel")}
+          </span>
+          <span className="text-ink-muted">
+            {formatNumber(course.classCount ?? 0)}
+          </span>
           <span className="text-ink-subtle">·</span>
-          <span className="font-semibold text-ink">Enrolled Students:</span>
+          <span className="font-semibold text-ink">
+            {tr("hopeRep:enrolledLabel")}
+          </span>
           <span className="font-bold text-emerald-700">
-            {course.enrolledStudents}
+            {formatNumber(course.enrolledStudents ?? 0)}
           </span>
         </div>
 
         {/* Content State */}
         {isLoading && (
           <div className="py-8">
-            <LoadingState label="Loading course students..." />
+            <LoadingState label={tr("hopeRep:loadingCourseStudents")} />
           </div>
         )}
 
         {error && !isLoading && (
           <div className="py-8">
             <ErrorState
-              error={{
-                message:
-                  "Could not load students for this course. Please try again.",
-              }}
+              error={normalizeApiError(error)}
+              onRetry={() => void refetch()}
             />
           </div>
         )}
@@ -117,36 +137,50 @@ function CourseStudentsModal({
         {!isLoading && !error && students.length === 0 && (
           <div className="py-8">
             <EmptyState
-              title="No students enrolled yet"
-              description="No Hope School students have been placed into classes for this course."
+              title={tr("hopeRep:noEnrolled")}
+              description={tr("hopeRep:noEnrolledHelp")}
             />
           </div>
         )}
 
+        {!isLoading &&
+          !error &&
+          (studentsData?.totalCount ?? 0) > students.length && (
+            <p
+              role="status"
+              className="rounded-lg border border-brand-100 bg-brand-50 p-3 text-xs leading-relaxed text-ink-muted"
+            >
+              {tr("hopeRep:modalLimit", {
+                shown: students.length,
+                total: studentsData?.totalCount ?? 0,
+              })}
+            </p>
+          )}
+        <p className="text-xs text-ink-muted">
+          {tr("hopeRep:vietnamTimeNote")}
+        </p>
         {!isLoading && !error && students.length > 0 && (
-          <div className="max-h-96 overflow-y-auto rounded-lg border border-line">
-            <table className="w-full text-left text-xs">
+          <div className="max-h-96 overflow-auto rounded-lg border border-line">
+            <table className="w-full min-w-[560px] text-left text-xs">
               <thead className="sticky top-0 border-b border-line bg-slate-50 font-semibold uppercase tracking-wider text-ink-subtle">
                 <tr>
                   <th scope="col" className="px-4 py-2.5">
-                    Student
+                    {tr("hopeRep:student")}
                   </th>
                   <th scope="col" className="px-4 py-2.5">
-                    Class
+                    {tr("hopeRep:classesInCourse")}
                   </th>
                   <th scope="col" className="px-4 py-2.5">
-                    Status
-                  </th>
-                  <th scope="col" className="px-4 py-2.5">
-                    Enrolled Date
+                    {tr("hopeRep:accountStatus")}
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {students.map((student) => {
-                  const placement =
-                    student.placements?.find((p) => p.courseId === course.id) ??
-                    student.placements?.[0];
+                  const placements = hopeCoursePlacements(
+                    student.placements,
+                    course.id,
+                  );
 
                   return (
                     <tr
@@ -175,29 +209,34 @@ function CourseStudentsModal({
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 max-w-[160px]">
-                        <span
-                          className="inline-flex max-w-full items-center gap-1 font-semibold text-ink truncate"
-                          title={placement?.className ?? "—"}
-                        >
-                          <CheckCircle2
-                            size={13}
-                            className="text-emerald-600 shrink-0"
-                          />
-                          <span className="truncate">
-                            {placement?.className ?? "—"}
-                          </span>
-                        </span>
+                      <td className="px-4 py-3 min-w-[180px]">
+                        <div className="space-y-2">
+                          {placements.length
+                            ? placements.map((placement) => (
+                                <div key={placement.classId}>
+                                  <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                                    <CheckCircle2
+                                      size={13}
+                                      className="shrink-0 text-emerald-600"
+                                    />
+                                    <span className="break-words">
+                                      {placement.className}
+                                    </span>
+                                  </span>
+                                  <div className="text-xs text-ink-muted">
+                                    {tr("hopeRep:enrolledOn", {
+                                      date: formatDate(placement.enrolledAt),
+                                    })}
+                                  </div>
+                                </div>
+                              ))
+                            : "—"}
+                        </div>
                       </td>
                       <td className="px-4 py-3 shrink-0">
                         <Badge tone={statusTone(student.accountStatus)}>
-                          {student.accountStatus}
+                          {hopeAccountStatus(student.accountStatus)}
                         </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-ink-muted whitespace-nowrap">
-                        {placement?.enrolledAt
-                          ? new Date(placement.enrolledAt).toLocaleDateString()
-                          : "—"}
                       </td>
                     </tr>
                   );
@@ -218,6 +257,7 @@ function ProgramCard({
   program: HopeSchoolProgram;
   onSelectCourse: (course: HopeSchoolProgramCourse) => void;
 }) {
+  useTranslation("hopeRep");
   // Collapsed by default when user enters the page
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -234,7 +274,7 @@ function ProgramCard({
               {program.name}
             </h2>
             <Badge tone={statusTone(program.status)} className="shrink-0">
-              {program.status}
+              {hopeProgramStatus(program.status)}
             </Badge>
           </div>
 
@@ -243,12 +283,12 @@ function ProgramCard({
               <Calendar size={13} className="text-ink-subtle shrink-0" />
               <span>
                 {program.startDate
-                  ? new Date(program.startDate).toLocaleDateString()
-                  : "TBD"}{" "}
+                  ? formatDate(program.startDate)
+                  : tr("hopeRep:tbd")}{" "}
                 –{" "}
                 {program.endDate
-                  ? new Date(program.endDate).toLocaleDateString()
-                  : "TBD"}
+                  ? formatDate(program.endDate)
+                  : tr("hopeRep:tbd")}
               </span>
             </div>
           )}
@@ -264,7 +304,7 @@ function ProgramCard({
           </p>
         ) : (
           <p className="mt-1.5 text-sm italic text-ink-subtle">
-            No description provided.
+            {tr("hopeRep:noDescription")}
           </p>
         )}
 
@@ -272,23 +312,27 @@ function ProgramCard({
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-2 rounded-lg border border-line-light bg-slate-50 px-3 py-1.5 text-xs">
             <BookOpen size={14} className="text-brand-600" />
-            <span className="text-ink-muted">Courses:</span>
+            <span className="text-ink-muted">{tr("hopeRep:coursesLabel")}</span>
             <strong className="font-bold text-ink">
-              {program.courseCount}
+              {formatNumber(program.courseCount ?? 0)}
             </strong>
           </div>
 
           <div className="inline-flex items-center gap-2 rounded-lg border border-line-light bg-slate-50 px-3 py-1.5 text-xs">
             <Layers size={14} className="text-indigo-600" />
-            <span className="text-ink-muted">Classes:</span>
-            <strong className="font-bold text-ink">{program.classCount}</strong>
+            <span className="text-ink-muted">{tr("hopeRep:classesLabel")}</span>
+            <strong className="font-bold text-ink">
+              {formatNumber(program.classCount ?? 0)}
+            </strong>
           </div>
 
           <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-200/70 bg-emerald-50/80 px-3 py-1.5 text-xs">
             <Users size={14} className="text-emerald-700" />
-            <span className="text-emerald-800">Hope Students:</span>
+            <span className="text-emerald-800">
+              {tr("hopeRep:hopeStudentsLabel")}
+            </span>
             <strong className="font-bold text-emerald-800">
-              {program.hopeSchoolStudentsEnrolled}
+              {formatNumber(program.hopeSchoolStudentsEnrolled ?? 0)}
             </strong>
           </div>
         </div>
@@ -307,12 +351,20 @@ function ProgramCard({
               <GraduationCap size={15} className="text-brand-700" />
               <span>
                 {isExpanded
-                  ? `Courses in this program (${program.courses.length})`
-                  : `Show courses (${program.courses.length})`}
+                  ? tr("hopeRep:coursesExpanded", {
+                      count: program.courses.length,
+                    })
+                  : tr("hopeRep:coursesCollapsed", {
+                      count: program.courses.length,
+                    })}
               </span>
             </span>
             <span className="inline-flex items-center gap-1.5 font-semibold text-brand-700 group-hover:text-brand-800">
-              <span>{isExpanded ? "Hide courses" : "Show courses"}</span>
+              <span>
+                {isExpanded
+                  ? tr("hopeRep:hideCourses")
+                  : tr("hopeRep:showCourses")}
+              </span>
               {isExpanded ? (
                 <ChevronDown size={14} />
               ) : (
@@ -339,19 +391,26 @@ function ProgramCard({
                       {course.name}
                     </span>
                     <Badge tone="info" className="shrink-0">
-                      {course.level}
+                      {hopeCourseLevel(course.level)}
                     </Badge>
                   </div>
                   <div className="flex shrink-0 items-center gap-4 text-xs text-ink-muted sm:gap-5">
                     <span className="shrink-0">
                       <strong className="font-semibold text-ink">
-                        {course.classCount}
+                        {formatNumber(course.classCount ?? 0)}
                       </strong>{" "}
-                      {course.classCount === 1 ? "class" : "classes"}
+                      {tr("hopeRep:classesUnit", { count: course.classCount })}
                     </span>
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-200/60 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 transition-colors group-hover:bg-emerald-100/70">
+                    <span
+                      title={tr("hopeRep:enrolledCountHelp")}
+                      className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-emerald-200/60 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 transition-colors group-hover:bg-emerald-100/70"
+                    >
                       <Users size={12} className="shrink-0" />
-                      <span>{course.enrolledStudents} enrolled</span>
+                      <span>
+                        {tr("hopeRep:enrolledCount", {
+                          count: course.enrolledStudents,
+                        })}
+                      </span>
                       <ExternalLink
                         size={11}
                         className="shrink-0 opacity-70 group-hover:opacity-100"
@@ -365,7 +424,7 @@ function ProgramCard({
         </div>
       ) : (
         <div className="border-t border-line bg-slate-50/40 px-5 py-2.5 text-xs italic text-ink-subtle">
-          No courses assigned to this program yet.
+          {tr("hopeRep:noCourses")}
         </div>
       )}
     </div>
@@ -373,14 +432,29 @@ function ProgramCard({
 }
 
 export default function HopeSchoolProgramsPage() {
+  useTranslation("hopeRep");
   const { user } = useAuth();
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = readHopeProgramFilters(searchParams);
+  const searchTerm = filters.search;
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
-  const [statusFilter, setStatusFilter] = useState<string>("All");
-  const [enrollmentFilter, setEnrollmentFilter] = useState<string>("all");
-  const [sortBy, setSortBy] = useState<string>("start-date");
-  const [pageNumber, setPageNumber] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const statusFilter = filters.status;
+  const enrollmentFilter = filters.enrollment;
+  const sortBy = filters.sort;
+  const pageNumber = filters.page;
+  const pageSize = filters.pageSize;
+  const changeFilters = (
+    patch: Record<string, string | null>,
+    resetPage = true,
+  ) =>
+    setSearchParams((current) => updateHopeFilters(current, patch, resetPage), {
+      replace: true,
+      preventScrollReset: true,
+    });
+  const setPageNumber = (page: number) =>
+    changeFilters({ page: String(page) }, false);
+  const setPageSize = (size: number) =>
+    changeFilters({ pageSize: String(size) });
   const [selectedCourse, setSelectedCourse] =
     useState<HopeSchoolProgramCourse | null>(null);
 
@@ -442,33 +516,16 @@ export default function HopeSchoolProgramsPage() {
       ),
   });
 
-  const handleSearchChange = (value: string) => {
-    setSearchTerm(value);
-    setPageNumber(1);
-  };
-
-  const handleStatusChange = (value: string) => {
-    setStatusFilter(value);
-    setPageNumber(1);
-  };
-
-  const handleEnrollmentFilterChange = (value: string) => {
-    setEnrollmentFilter(value);
-    setPageNumber(1);
-  };
-
-  const handleSortChange = (value: string) => {
-    setSortBy(value);
-    setPageNumber(1);
-  };
-
-  const handleClearFilters = () => {
-    setSearchTerm("");
-    setStatusFilter("All");
-    setEnrollmentFilter("all");
-    setSortBy("start-date");
-    setPageNumber(1);
-  };
+  const handleSearchChange = (value: string) =>
+    changeFilters({ search: value });
+  const handleStatusChange = (value: string) =>
+    changeFilters({ status: value === "All" ? null : value });
+  const handleEnrollmentFilterChange = (value: string) =>
+    changeFilters({ enrollment: value === "all" ? null : value });
+  const handleSortChange = (value: string) =>
+    changeFilters({ sort: value === "start-date" ? null : value });
+  const handleClearFilters = () =>
+    changeFilters({ search: null, status: null, enrollment: null, sort: null });
 
   const hasActiveFilters =
     Boolean(searchTerm.trim()) ||
@@ -489,19 +546,18 @@ export default function HopeSchoolProgramsPage() {
             to="/hope-school-rep"
             className="hover:text-brand-700 transition-colors"
           >
-            Overview
+            {tr("hopeRep:overview")}
           </Link>
           <span>/</span>
-          <span className="text-brand-700">Programs</span>
+          <span className="text-brand-700">{tr("hopeRep:programs")}</span>
         </div>
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              Programs & Course Catalog
+              {tr("hopeRep:catalogTitle")}
             </h1>
             <p className="mt-1 text-sm text-ink-muted">
-              Browse academic programs, explore courses, and inspect student
-              placement across educational tracks.
+              {tr("hopeRep:catalogIntro")}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -510,7 +566,7 @@ export default function HopeSchoolProgramsPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3.5 py-2 text-sm font-semibold text-ink shadow-xs transition-colors hover:bg-slate-50 hover:text-brand-700"
             >
               <Users size={16} className="text-emerald-600" />
-              <span>Track Placements</span>
+              <span>{tr("hopeRep:trackPlacements")}</span>
             </Link>
           </div>
         </div>
@@ -522,7 +578,7 @@ export default function HopeSchoolProgramsPage() {
         <div className="rounded-xl border border-line bg-white p-5 shadow-xs transition-all hover:border-slate-300 hover:shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-              Enrolled Hope Students
+              {tr("hopeRep:enrolledHope")}
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
               <Users size={18} />
@@ -532,10 +588,10 @@ export default function HopeSchoolProgramsPage() {
             <p className="text-3xl font-black tracking-tight text-ink">
               {isSummaryLoading || !summary
                 ? "—"
-                : summary.assignedStudentsCount}
+                : formatNumber(summary.assignedStudentsCount)}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
-              Actively placed & studying in program classes
+              {tr("hopeRep:enrolledHopeHelp")}
             </p>
           </div>
         </div>
@@ -544,7 +600,7 @@ export default function HopeSchoolProgramsPage() {
         <div className="rounded-xl border border-line bg-white p-5 shadow-xs transition-all hover:border-slate-300 hover:shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-              Academic Programs
+              {tr("hopeRep:academicPrograms")}
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
               <GraduationCap size={18} />
@@ -552,10 +608,10 @@ export default function HopeSchoolProgramsPage() {
           </div>
           <div className="mt-3">
             <p className="text-3xl font-black tracking-tight text-ink">
-              {isLoading ? "—" : totalCount}
+              {isLoading ? "—" : formatNumber(totalCount)}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
-              Educational tracks configured in catalog
+              {tr("hopeRep:programCountHelp")}
             </p>
           </div>
         </div>
@@ -564,7 +620,7 @@ export default function HopeSchoolProgramsPage() {
         <div className="rounded-xl border border-line bg-white p-5 shadow-xs transition-all hover:border-slate-300 hover:shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-              Total Classes
+              {tr("hopeRep:totalClasses")}
             </span>
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
               <Layers size={18} />
@@ -572,10 +628,12 @@ export default function HopeSchoolProgramsPage() {
           </div>
           <div className="mt-3">
             <p className="text-3xl font-black tracking-tight text-ink">
-              {isSummaryLoading || !summary ? "—" : summary.totalClassesCount}
+              {isSummaryLoading || !summary
+                ? "—"
+                : formatNumber(summary.totalClassesCount ?? 0)}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
-              Active class cohorts across course curricula
+              {tr("hopeRep:classCountHelp")}
             </p>
           </div>
         </div>
@@ -587,7 +645,7 @@ export default function HopeSchoolProgramsPage() {
           {/* Search input with clear button */}
           <div className="relative flex-1 max-w-md">
             <label htmlFor={searchInputId} className="sr-only">
-              Search programs
+              {tr("hopeRep:searchPrograms")}
             </label>
             <Search
               size={15}
@@ -596,7 +654,7 @@ export default function HopeSchoolProgramsPage() {
             <input
               id={searchInputId}
               type="text"
-              placeholder="Search programs by name or description..."
+              placeholder={tr("hopeRep:searchProgramsPlaceholder")}
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
               className="h-10 w-full rounded-xl border border-line bg-slate-50/70 pl-9 pr-8 text-xs font-medium text-ink placeholder:text-ink-subtle shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
@@ -606,7 +664,7 @@ export default function HopeSchoolProgramsPage() {
                 type="button"
                 onClick={() => handleSearchChange("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-subtle hover:bg-slate-200 hover:text-ink transition-colors"
-                aria-label="Clear search text"
+                aria-label={tr("hopeRep:clearSearch")}
               >
                 <X size={13} />
               </button>
@@ -617,18 +675,18 @@ export default function HopeSchoolProgramsPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
               <label htmlFor={statusFilterId} className="sr-only">
-                Filter by status
+                {tr("hopeRep:filterStatus")}
               </label>
               <select
                 id={statusFilterId}
                 value={statusFilter}
                 onChange={(e) => handleStatusChange(e.target.value)}
-                aria-label="Filter by program status"
-                className="h-10 appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
+                aria-label={tr("hopeRep:filterProgramStatus")}
+                className="h-10 max-w-full appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
               >
-                <option value="All">All Programs</option>
-                <option value="Active">Active Programs</option>
-                <option value="Draft">Draft Programs</option>
+                <option value="All">{tr("hopeRep:activeDraftPrograms")}</option>
+                <option value="Active">{tr("hopeRep:activePrograms")}</option>
+                <option value="Draft">{tr("hopeRep:draftPrograms")}</option>
               </select>
               <ChevronDown
                 size={14}
@@ -638,18 +696,22 @@ export default function HopeSchoolProgramsPage() {
 
             <div className="relative">
               <label htmlFor={enrollmentFilterId} className="sr-only">
-                Filter by student placement
+                {tr("hopeRep:filterEnrollment")}
               </label>
               <select
                 id={enrollmentFilterId}
                 value={enrollmentFilter}
                 onChange={(e) => handleEnrollmentFilterChange(e.target.value)}
-                aria-label="Filter by student placement"
-                className="h-10 appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
+                aria-label={tr("hopeRep:filterEnrollment")}
+                className="h-10 max-w-full appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
               >
-                <option value="all">All Student Placements</option>
-                <option value="with-students">With Enrolled Students</option>
-                <option value="without-students">No Enrolled Students</option>
+                <option value="all">{tr("hopeRep:allEnrollment")}</option>
+                <option value="with-students">
+                  {tr("hopeRep:withStudents")}
+                </option>
+                <option value="without-students">
+                  {tr("hopeRep:withoutStudents")}
+                </option>
               </select>
               <ChevronDown
                 size={14}
@@ -660,20 +722,24 @@ export default function HopeSchoolProgramsPage() {
             {/* Sort by Dropdown */}
             <div className="relative">
               <label htmlFor={sortByFilterId} className="sr-only">
-                Sort programs
+                {tr("hopeRep:sortPrograms")}
               </label>
               <select
                 id={sortByFilterId}
                 value={sortBy}
                 onChange={(e) => handleSortChange(e.target.value)}
-                aria-label="Sort programs by"
-                className="h-10 appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
+                aria-label={tr("hopeRep:sortProgramsBy")}
+                className="h-10 max-w-full appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-100/70 hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 cursor-pointer"
               >
-                <option value="most-students">Sort: Most Hope Students</option>
-                <option value="most-classes">Sort: Most Classes</option>
-                <option value="start-date">Sort: Start Date (Newest)</option>
-                <option value="name-asc">Sort: Name (A – Z)</option>
-                <option value="name-desc">Sort: Name (Z – A)</option>
+                <option value="most-students">
+                  {tr("hopeRep:sortStudents")}
+                </option>
+                <option value="most-classes">
+                  {tr("hopeRep:sortClasses")}
+                </option>
+                <option value="start-date">{tr("hopeRep:sortDate")}</option>
+                <option value="name-asc">{tr("hopeRep:sortAZ")}</option>
+                <option value="name-desc">{tr("hopeRep:sortZA")}</option>
               </select>
               <ChevronDown
                 size={14}
@@ -686,10 +752,10 @@ export default function HopeSchoolProgramsPage() {
                 type="button"
                 onClick={handleClearFilters}
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 text-xs font-semibold text-rose-700 shadow-2xs transition-all hover:border-rose-300 hover:bg-rose-100 hover:text-rose-800 active:scale-95 shrink-0"
-                title="Reset all filters"
+                title={tr("hopeRep:resetFilters")}
               >
                 <RotateCcw size={13} className="shrink-0" />
-                <span>Reset</span>
+                <span>{tr("hopeRep:reset")}</span>
               </button>
             )}
           </div>
@@ -700,32 +766,35 @@ export default function HopeSchoolProgramsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-ink">
               {isLoading
-                ? "Loading programs..."
-                : `${totalCount} ${totalCount === 1 ? "program" : "programs"} found`}
+                ? tr("hopeRep:loadingPrograms")
+                : tr("hopeRep:programsFound", { count: totalCount })}
             </span>
             <span className="text-ink-subtle">·</span>
             <span className="inline-flex items-center gap-1 text-ink-subtle">
               <ArrowUpDown size={12} />
               <span>
                 {sortBy === "most-students"
-                  ? "Most students first"
+                  ? tr("hopeRep:sortStudentsSummary")
                   : sortBy === "most-classes"
-                    ? "Most classes first"
+                    ? tr("hopeRep:sortClassesSummary")
                     : sortBy === "start-date"
-                      ? "Newest start date"
+                      ? tr("hopeRep:sortDateSummary")
                       : sortBy === "name-desc"
-                        ? "Name (Z-A)"
-                        : "Name (A-Z)"}
+                        ? tr("hopeRep:sortZASummary")
+                        : tr("hopeRep:sortAZSummary")}
               </span>
             </span>
             {hasActiveFilters && (
               <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">
-                Filtered
+                {tr("hopeRep:filtered")}
               </span>
             )}
           </div>
           <span className="text-ink-subtle">
-            Page {pageNumber} of {Math.max(1, totalPages)}
+            {tr("hopeRep:page", {
+              page: pageNumber,
+              total: Math.max(1, totalPages),
+            })}
           </span>
         </div>
       </div>
@@ -733,16 +802,14 @@ export default function HopeSchoolProgramsPage() {
       {/* Content Area */}
       {isLoading && (
         <div className="py-12">
-          <LoadingState label="Loading program catalog..." />
+          <LoadingState label={tr("hopeRep:loadingCatalog")} />
         </div>
       )}
 
       {error && !isLoading && (
         <div className="py-12">
           <ErrorState
-            error={{
-              message: "Could not load programs catalog. Please try again.",
-            }}
+            error={normalizeApiError(error)}
             onRetry={() => refetch()}
           />
         </div>
@@ -753,13 +820,13 @@ export default function HopeSchoolProgramsPage() {
           <EmptyState
             title={
               hasActiveFilters
-                ? "No matching programs"
-                : "No programs available"
+                ? tr("hopeRep:noMatchingPrograms")
+                : tr("hopeRep:noPrograms")
             }
             description={
               hasActiveFilters
-                ? "Try adjusting your search criteria or resetting filters."
-                : "Active programs will appear here once configured by the coordinators."
+                ? tr("hopeRep:adjustFilters")
+                : tr("hopeRep:noProgramsHelp")
             }
             action={
               hasActiveFilters ? (
@@ -769,7 +836,7 @@ export default function HopeSchoolProgramsPage() {
                   className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 text-xs font-semibold text-ink shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300 active:scale-95"
                 >
                   <RotateCcw size={13} className="text-ink-muted" />
-                  <span>Reset all filters</span>
+                  <span>{tr("hopeRep:resetFilters")}</span>
                 </button>
               ) : undefined
             }
@@ -798,10 +865,7 @@ export default function HopeSchoolProgramsPage() {
             totalCount={totalCount}
             pageSize={pageSize}
             onChange={setPageNumber}
-            onPageSizeChange={(newSize) => {
-              setPageSize(newSize);
-              setPageNumber(1);
-            }}
+            onPageSizeChange={setPageSize}
           />
         </div>
       )}

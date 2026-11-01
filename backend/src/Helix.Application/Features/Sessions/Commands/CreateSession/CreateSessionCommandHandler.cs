@@ -63,6 +63,8 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
         }
 
         SessionAccess.RequireCoordinator(actor);
+        await Timetable.TimetableSlotPolicy.RequireAsync(_context,
+            [(request.StartTime, request.EndTime)], cancellationToken);
 
         AcademicDeliveryPolicy.RequireFutureSession(request.SessionDate, request.StartTime, _clock.UtcNow);
 

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { normalizeApiError } from '@/shared/api/apiError'
+import { getErrorMessage } from '@/shared/i18n/errorMessages'
 import { usersApi } from '../api/usersApi'
 import type { CreateUserRequest, GetUsersParams, UpdateUserRequest, UserRole, UserStatus } from '../types'
 
@@ -9,9 +10,11 @@ export const ADMIN_USERS_QUERY_KEY = 'admin-users' as const
 /** Extract server error message or validation errors without leaking account-enumeration details (BR-04). */
 export function getAdminApiErrorMessage(error: unknown, fallback: string): string {
   const normalized = normalizeApiError(error, fallback)
+  const localized = getErrorMessage(normalized)
+  if (localized && localized !== normalized.message) return localized
   const fieldErrors = Object.values(normalized.fieldErrors ?? {}).flat().filter(Boolean)
   if (fieldErrors.length > 0) return fieldErrors.join(' · ')
-  return normalized.message
+  return localized || normalized.message
 }
 
 interface UseUsersOptions extends GetUsersParams {

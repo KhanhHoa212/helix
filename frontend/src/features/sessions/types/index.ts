@@ -18,6 +18,7 @@ export interface Session {
   notes?: string | null;
   materialsCount?: number;
   assignmentsCount?: number;
+  classSessionNumber?: number | null;
   createdAt: string;
   updatedAt: string;
 }

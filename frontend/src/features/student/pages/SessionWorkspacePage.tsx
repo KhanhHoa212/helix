@@ -10,7 +10,6 @@ import {
   Eye,
   FileText,
   Paperclip,
-  Sparkles,
 } from "lucide-react";
 import { Button, StatusBadge } from "@/components/ui";
 import {

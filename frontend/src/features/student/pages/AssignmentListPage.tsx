@@ -146,7 +146,7 @@ export default function AssignmentListPage() {
         map.set(a.classId, {
           id: a.classId,
           name: a.className || `Class #${a.classId}`,
-          mentorName: "Lê Hoàng Nam",
+          mentorName: "Assigned Mentor",
           totalCount: 0,
           pendingCount: 0,
           submittedCount: 0,

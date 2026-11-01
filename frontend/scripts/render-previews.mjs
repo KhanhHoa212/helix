@@ -12,6 +12,9 @@ const vite = await createServer({
   appType: "custom",
 });
 const { default: App } = await vite.ssrLoadModule("/src/app/App.tsx");
+const { i18n } = await vite.ssrLoadModule("/src/shared/i18n/config.ts");
+const auditLanguage = process.env.HELIX_UI_LANGUAGE === "vi" ? "vi" : "en";
+await i18n.changeLanguage(auditLanguage);
 const routeSource = await fs.readFile(
   new URL("../src/app/App.tsx", import.meta.url),
   "utf8",
@@ -43,7 +46,8 @@ const css = await fs.readFile(
 );
 const vietnameseText =
   /[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/;
-const mojibakeText = /Ã|Â|á»|Ä|Æ/;
+const mojibakeText =
+  /Ã[\u0080-\u00bf]|Â[\u0080-\u00bf]|á»[\u0080-\u00bf]|â€|ï¿½|\uFFFD/;
 
 const routes = [
   "/welcome",
@@ -164,7 +168,7 @@ for (const route of routes) {
     const markup = await render(destination);
     if (!markup || markup.length < 100)
       throw new Error(`Empty SSR output for ${route}`);
-    if (vietnameseText.test(markup))
+    if (auditLanguage === "en" && vietnameseText.test(markup))
       throw new Error(`Vietnamese UI text found in ${route}`);
     if (mojibakeText.test(markup))
       throw new Error(`Mojibake found in ${route}`);

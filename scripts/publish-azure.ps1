@@ -2,6 +2,8 @@
 [CmdletBinding()]
 param(
     [string]$GoogleClientId = $env:VITE_GOOGLE_CLIENT_ID,
+    [ValidateSet('true', 'false')]
+    [string]$EnableVietnameseUi = 'false',
     [ValidateSet('linux-x64', 'win-x64')]
     [string]$RuntimeIdentifier = 'linux-x64',
     [string]$OutputDirectory,
@@ -27,6 +29,7 @@ $originalLocation = Get-Location
 $publicEnvironment = @{}
 $environmentCaptured = $false
 $originalDeployFlag = $env:HELIX_DEPLOY_BUILD
+. (Join-Path $PSScriptRoot 'public-frontend-environment.ps1')
 
 function Invoke-CheckedCommand {
     param([string]$Command, [string[]]$Arguments)
@@ -42,14 +45,12 @@ try {
         throw 'GoogleClientId must be a Google OAuth client ID, not a client secret.'
     }
 
-    # Disable local .env files and inherited VITE_* variables; permit only the public OAuth ID.
+    # Capture public build variables for restoration; the helper sets an explicit allowlist.
     foreach ($item in Get-ChildItem Env: | Where-Object { $_.Name -like 'VITE_*' }) {
         $publicEnvironment[$item.Name] = $item.Value
     }
     $environmentCaptured = $true
-    foreach ($key in $publicEnvironment.Keys) { [Environment]::SetEnvironmentVariable($key, $null, 'Process') }
-    $env:HELIX_DEPLOY_BUILD = '1'
-    $env:VITE_GOOGLE_CLIENT_ID = $GoogleClientId
+    Set-HelixPublicFrontendEnvironment -GoogleClientId $GoogleClientId -EnableVietnameseUi $EnableVietnameseUi
     if (-not $GoogleClientId) { Write-Warning 'Google sign-in will be disabled in this build. Email/password sign-in remains available.' }
 
     # A running Windows Vite process locks native modules. Never npm ci the user's
@@ -65,6 +66,7 @@ try {
     if (-not $SkipChecks) {
         Invoke-CheckedCommand -Command 'npm' -Arguments @('run', 'typecheck')
         Invoke-CheckedCommand -Command 'npm' -Arguments @('run', 'lint')
+        Invoke-CheckedCommand -Command 'npm' -Arguments @('run', 'test:i18n')
         Invoke-CheckedCommand -Command 'npm' -Arguments @('run', 'test:security')
         Invoke-CheckedCommand -Command 'npm' -Arguments @('audit', '--omit=dev')
     }
@@ -104,6 +106,7 @@ try {
         runtimeIdentifier = $RuntimeIdentifier
         checksSkipped = [bool]$SkipChecks
         googleSignInEnabled = [bool]$GoogleClientId
+        vietnameseUiEnabled = $EnableVietnameseUi -eq 'true'
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $publishPath 'deployment-manifest.json') -Encoding UTF8
 
     Compress-Archive -Path (Join-Path $publishPath '*') -DestinationPath $zipPath

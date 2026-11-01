@@ -6,20 +6,37 @@ export type ClassSettingsSection =
   | "schedule"
   | "sessions";
 
+export type ClassClosedReason =
+  | "classArchived"
+  | "classCompleted"
+  | "courseArchived"
+  | "programArchived"
+  | "programCompleted";
+const closedReasons: Record<ClassClosedReason, string> = {
+  classArchived: "This class is archived.",
+  classCompleted: "This class is completed.",
+  courseArchived: "The parent course is archived.",
+  programArchived: "The parent program is archived.",
+  programCompleted: "The parent program is completed.",
+};
+
 /** Presentation state only. Server capabilities remain authoritative for mutations. */
 export function getClassWorkspaceState(detail: ClassDetail) {
-  const closedReason =
+  const closedReasonCode: ClassClosedReason | null =
     detail.status === "Archived"
-      ? "This class is archived."
+      ? "classArchived"
       : detail.status === "Completed"
-        ? "This class is completed."
+        ? "classCompleted"
         : detail.courseStatus === "Archived"
-          ? "The parent course is archived."
+          ? "courseArchived"
           : detail.programStatus === "Archived"
-            ? "The parent program is archived."
+            ? "programArchived"
             : detail.programStatus === "Completed"
-              ? "The parent program is completed."
+              ? "programCompleted"
               : null;
+  const closedReason = closedReasonCode
+    ? closedReasons[closedReasonCode]
+    : null;
   const closed = closedReason !== null;
   const started = detail.hasDeliveryStarted || detail.status === "InProgress";
   const hasPeriod =
@@ -41,6 +58,7 @@ export function getClassWorkspaceState(detail: ClassDetail) {
   return {
     closed,
     closedReason,
+    closedReasonCode,
     started,
     hasPeriod,
     hasMentor,

@@ -9,6 +9,7 @@ import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import type { UserRole, UserStatus } from "@/features/auth/types";
 import { RoleSelectDropdown } from "@/features/admin/components/RoleSelectDropdown";
 import { StatusSelectDropdown } from "@/features/admin/components/StatusSelectDropdown";
+import { useTranslation } from "@/shared/i18n";
 
 interface UserForm {
   fullName: string;
@@ -28,6 +29,7 @@ const blank: UserForm = {
 };
 
 export default function CreateEditUserPage() {
+  const { t } = useTranslation("admin");
   const { userId } = useParams();
   const userIdNumber = Number(userId);
   const editing = Boolean(userId);
@@ -66,10 +68,10 @@ export default function CreateEditUserPage() {
     if (form.phone && !isValidPhoneNumber(form.phone)) {
       setError(
         new ApiError({
-          message: "Invalid phone number format.",
+          message: t("userModal.validation.phoneInvalidTitle"),
           fieldErrors: {
             Phone: [
-              "Please enter a valid 10-digit Vietnamese phone number (e.g. 0901234567) or international format.",
+              t("userModal.validation.phoneFormat"),
             ],
           },
         }),
@@ -82,7 +84,7 @@ export default function CreateEditUserPage() {
     try {
       if (editing) await usersApi.update(userIdNumber, form);
       else await usersApi.create(form);
-      setNotice(editing ? "User updated." : "User created.");
+      setNotice(editing ? t("users.noticeUpdated") : t("users.noticeCreatedActive"));
     } catch (value) {
       setError(normalizeApiError(value));
     } finally {
@@ -97,12 +99,12 @@ export default function CreateEditUserPage() {
   return (
     <>
       <PageHeader
-        eyebrow="ADMIN · USER"
-        title={editing ? "Edit user" : "Create user"}
+        eyebrow={t("users.eyebrowUser")}
+        title={editing ? t("users.editUser") : t("users.createUser")}
         description={
           editing
-            ? "Update the account profile, role, and status."
-            : "Create an account using the server-defined access policy."
+            ? t("userModal.editPageDesc")
+            : t("userModal.createPageDesc")
         }
         actions={
           <Button
@@ -110,7 +112,7 @@ export default function CreateEditUserPage() {
             icon={ArrowLeft}
             onClick={() => navigate("/admin/users")}
           >
-            Back to users
+            {t("userModal.backToUsers")}
           </Button>
         }
       />
@@ -120,7 +122,7 @@ export default function CreateEditUserPage() {
           onSubmit={submit}
         >
           <Field
-            label="Full name"
+            label={t("userModal.fullName")}
             required
             error={error?.fieldErrors?.FullName?.[0]}
           >
@@ -133,7 +135,7 @@ export default function CreateEditUserPage() {
           {!editing ? (
             <>
               <Field
-                label="Email"
+                label={t("userModal.email")}
                 required
                 error={error?.fieldErrors?.Email?.[0]}
               >
@@ -145,7 +147,7 @@ export default function CreateEditUserPage() {
                 />
               </Field>
               <Field
-                label="Initial password"
+                label={t("userModal.initialPassword")}
                 required
                 error={error?.fieldErrors?.Password?.[0]}
               >
@@ -159,24 +161,24 @@ export default function CreateEditUserPage() {
               </Field>
             </>
           ) : null}
-          <Field label="Role" required>
+          <Field label={t("userModal.role")} required>
             <RoleSelectDropdown
               value={form.role}
               onChange={(role) => set("role", role)}
             />
           </Field>
           <Field
-            label="Phone"
+            label={t("userModal.phone")}
             error={error?.fieldErrors?.Phone?.[0]}
           >
             <input
-              placeholder="+84 90xxxxxxx (optional)"
+              placeholder={`+84 90xxxxxxx (${t("userModal.optional").toLowerCase()})`}
               value={form.phone || ""}
               onChange={(event) => set("phone", event.target.value)}
             />
           </Field>
           {editing ? (
-            <Field label="Status" required>
+            <Field label={t("userModal.status")} required>
               <StatusSelectDropdown
                 value={form.status}
                 onChange={(status) => set("status", status)}
@@ -188,7 +190,7 @@ export default function CreateEditUserPage() {
               variant="secondary"
               onClick={() => navigate("/admin/users")}
             >
-              Cancel
+              {t("userModal.cancel")}
             </Button>
             <Button
               type="submit"
@@ -199,7 +201,7 @@ export default function CreateEditUserPage() {
                 (!editing && (!form.email.trim() || !form.password))
               }
             >
-              {busy ? "Saving…" : "Save user"}
+              {busy ? t("userModal.saving") : t("userModal.saveUser")}
             </Button>
           </div>
         </form>

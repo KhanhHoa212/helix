@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { getLanguage } from "@/shared/i18n";
 import { usersApi } from "../api/usersApi";
 import { ADMIN_USERS_QUERY_KEY } from "./useUsers";
 import type { BulkImportRowInput } from "../types";
@@ -27,7 +28,7 @@ export function useConfirmBulkImport() {
 }
 
 export async function downloadStudentImportTemplate() {
-  const blob = await usersApi.downloadImportTemplate();
+  const blob = await usersApi.downloadImportTemplate(getLanguage());
   const url = window.URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

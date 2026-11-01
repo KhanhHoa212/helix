@@ -7,6 +7,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/shared/utils";
+import { useTranslation } from "@/shared/i18n";
 import { useAuditActionStats } from "@/features/admin/hooks/useAuditLogs";
 
 interface AuditMetricCardsProps {
@@ -35,15 +36,16 @@ export const AuditMetricCards = memo(function AuditMetricCards({
   onSelectAction,
   isLoading = false,
 }: AuditMetricCardsProps) {
+  const { t } = useTranslation("admin");
   const [roleStats, statusStats, createdStats] = useAuditActionStats();
 
   const cards: CardItem[] = [
     {
       id: "total",
-      label: "Total audit events",
+      label: t("audit.cardTotal"),
       actionKey: "",
       value: totalCount,
-      note: "Full immutable trail",
+      note: t("audit.cardTotalNote"),
       icon: Activity,
       iconBg: "bg-blue-50",
       iconColor: "text-blue-700",
@@ -52,10 +54,10 @@ export const AuditMetricCards = memo(function AuditMetricCards({
     },
     {
       id: "role-changed",
-      label: "Role & permissions",
+      label: t("audit.cardRole"),
       actionKey: "User.RoleChanged",
       value: roleStats.data?.totalCount,
-      note: "Privilege modifications",
+      note: t("audit.cardRoleNote"),
       icon: ShieldAlert,
       iconBg: "bg-purple-50",
       iconColor: "text-purple-700",
@@ -64,10 +66,10 @@ export const AuditMetricCards = memo(function AuditMetricCards({
     },
     {
       id: "status-changed",
-      label: "Status & access changes",
+      label: t("audit.cardStatus"),
       actionKey: "User.StatusChanged",
       value: statusStats.data?.totalCount,
-      note: "Active, locked & pending",
+      note: t("audit.cardStatusNote"),
       icon: ToggleRight,
       iconBg: "bg-amber-50",
       iconColor: "text-amber-700",
@@ -76,10 +78,10 @@ export const AuditMetricCards = memo(function AuditMetricCards({
     },
     {
       id: "user-created",
-      label: "Accounts created",
+      label: t("audit.cardCreated"),
       actionKey: "User.Created",
       value: createdStats.data?.totalCount,
-      note: "New accounts provisioned",
+      note: t("audit.cardCreatedNote"),
       icon: UserPlus,
       iconBg: "bg-emerald-50",
       iconColor: "text-emerald-700",
@@ -144,7 +146,7 @@ export const AuditMetricCards = memo(function AuditMetricCards({
 
             {isSelected && (
               <span className="absolute -top-2 right-3 rounded-full bg-slate-900 text-white px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide shadow-xs">
-                Filtered
+                {t("audit.activeFilteredBadge", { defaultValue: "Filtered" })}
               </span>
             )}
           </button>

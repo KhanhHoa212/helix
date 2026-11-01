@@ -35,6 +35,11 @@ const errorKeys = {
   RESET_TOKEN_MISSING: "auth:resetTokenMissing",
   GOOGLE_CREDENTIAL_MISSING: "auth:googleCredentialMissing",
   GOOGLE_SIGN_IN_CANCELLED: "auth:googleCancelled",
+  AUTH_INVALID_CREDENTIALS: "auth:invalidCredentials",
+  AUTH_ACCOUNT_INACTIVE: "auth:accountInactive",
+  AUTH_ACCOUNT_LOCKED: "auth:accountLocked",
+  AUTH_GOOGLE_ACCOUNT_NOT_FOUND: "auth:googleNotProvisioned",
+  AUTH_GOOGLE_TOKEN_INVALID: "auth:googleTokenInvalid",
   MATERIAL_POPUP_BLOCKED: "academic:classContent.popupBlocked",
   MATERIAL_LINK_UNAVAILABLE: "academic:classContent.linkUnavailable",
   MATERIAL_DOWNLOAD_ONLY: "materials:downloadOnly",
@@ -155,6 +160,32 @@ export function getErrorMessage(
     return translate("imports:validation.listEmailExists");
   if (error.code === "IMPORT_EMAIL_PENDING")
     return translate("imports:validation.listEmailPending");
+  if (
+    error.code === "AUTH_INVALID_CREDENTIALS" ||
+    error.message === "Invalid email or password."
+  )
+    return translate("auth:invalidCredentials");
+  if (
+    error.code === "AUTH_ACCOUNT_INACTIVE" ||
+    error.message === "Your account is currently inactive."
+  )
+    return translate("auth:accountInactive");
+  if (
+    error.code === "IMPORT_FILE_SHEET" ||
+    error.message?.includes("sheet named 'Students'")
+  )
+    return translate("imports:validation.IMPORT_FILE_SHEET");
+  if (
+    error.code === "IMPORT_FILE_EMPTY" ||
+    error.message?.includes("The uploaded file contains no data rows")
+  )
+    return translate("imports:validation.IMPORT_FILE_EMPTY");
+  if (
+    error.code === "IMPORT_FILE_FORMAT" ||
+    error.code === "IMPORT_FILE_INVALID" ||
+    error.message?.includes("not a valid Excel")
+  )
+    return translate("imports:validation.IMPORT_FILE_INVALID");
   const firstIssue = error.validationIssues?.[0];
   if (firstIssue?.code === "IMPORT_FILE_HEADERS")
     return formatImportIssue(firstIssue);

@@ -160,10 +160,16 @@ export default function LearningProfilePage() {
   );
 
   const lookups = useApiResource(async (signal) => {
-    const [levels, skills] = await Promise.all([
+    const [levelsRaw, skillsRaw] = await Promise.all([
       lookupsApi.learningLevels({ signal }),
       lookupsApi.skillAreas({ signal }),
     ]);
+    const levels = Array.isArray(levelsRaw)
+      ? levelsRaw
+      : (levelsRaw as { items?: typeof levelsRaw })?.items || [];
+    const skills = Array.isArray(skillsRaw)
+      ? skillsRaw
+      : (skillsRaw as { items?: typeof skillsRaw })?.items || [];
     return { levels, skills };
   }, []);
 

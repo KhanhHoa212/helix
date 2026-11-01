@@ -288,6 +288,13 @@ function buildNavigation(
             description: t("teachingScheduleDescription"),
             accent: "blue",
           },
+          {
+            to: "/student/attendance",
+            label: t("attendanceReport"),
+            icon: ClipboardCheck,
+            description: t("attendanceReportDescription"),
+            accent: "emerald",
+          },
         ],
       },
       {

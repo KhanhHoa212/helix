@@ -136,6 +136,8 @@
     "assignments": "Bài tập",
     "gradingFeedback": "Chấm điểm và nhận xét",
     "classSchedule": "Lịch học",
+    "attendanceReport": "Báo cáo điểm danh",
+    "attendanceReportDescription": "Xem tình trạng điểm danh, tỷ lệ vắng và ghi chú từng buổi học",
     "gradesFeedback": "Điểm và nhận xét",
     "learningProfile": "Hồ sơ học tập",
     "students": "Học viên",

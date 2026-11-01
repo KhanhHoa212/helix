@@ -6,6 +6,7 @@ import {
   Calendar,
   CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   Clock3,
   GraduationCap,
   Headphones,
@@ -245,6 +246,14 @@ export default function StudentDashboardPage() {
             <Button
               variant="secondary"
               size="sm"
+              icon={ClipboardCheck}
+              onClick={() => navigate("/student/attendance")}
+            >
+              Attendance report
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               icon={Target}
               onClick={() => navigate("/student/learning-profile")}
             >
@@ -327,7 +336,7 @@ export default function StudentDashboardPage() {
         {/* 2. Attendance */}
         <button
           type="button"
-          onClick={() => navigate("/student/timetable")}
+          onClick={() => navigate("/student/attendance")}
           className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border border-line bg-white p-5 shadow-xs text-left transition-colors hover:border-amber-300 cursor-pointer"
         >
           <div className="flex items-center justify-between gap-2.5">

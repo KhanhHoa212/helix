@@ -136,6 +136,8 @@
     "assignments": "Assignments",
     "gradingFeedback": "Grading & Feedback",
     "classSchedule": "Class Schedule",
+    "attendanceReport": "Attendance Report",
+    "attendanceReportDescription": "View class attendance status, absent rate, and session notes",
     "gradesFeedback": "Grades & Feedback",
     "learningProfile": "Learning profile",
     "students": "Students",

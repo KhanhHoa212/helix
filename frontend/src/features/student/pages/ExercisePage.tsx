@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   CheckCircle2,
   ChevronDown,
   Save,
@@ -327,15 +328,12 @@ function ExerciseForm({
         onCancel={() => navigation.state === "blocked" && navigation.reset()}
         onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
       />
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={ArrowLeft}
-        onClick={() => navigate(slotPath || "/student/assignments")}
-        className="text-ink-muted hover:text-ink -ml-2 self-start"
+      <Link
+        to={slotPath || "/student/assignments"}
+        className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 hover:bg-surface-muted hover:text-brand-900 -ml-2 self-start transition-colors"
       >
-        {slotPath ? "Back to slot" : "My assignments"}
-      </Button>
+        <ArrowLeft size={16} /> {slotPath ? "Back to slot" : "My assignments"}
+      </Link>
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
           <PageHeader
@@ -395,17 +393,30 @@ function ExerciseForm({
               </p>
             </div>
           </div>
-          {data.canWithdraw && now + serverOffset < Date.parse(data.deadline) && (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => setConfirmWithdraw(true)}
-              className="shrink-0 text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
-            >
-              Withdraw to edit
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {data.submissionStatus === "Returned" && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={Award}
+                onClick={() => navigate(`/student/grades/${data.assignmentId}`)}
+                className="font-bold text-emerald-800 border-emerald-300 bg-emerald-50 hover:bg-emerald-100"
+              >
+                View mentor grade & feedback
+              </Button>
+            )}
+            {data.canWithdraw && now + serverOffset < Date.parse(data.deadline) && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmWithdraw(true)}
+                className="text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
+              >
+                Withdraw to edit
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {closed && !data.submissionId && !submissionConfirmed && (

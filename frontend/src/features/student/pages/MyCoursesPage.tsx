@@ -1,7 +1,9 @@
 import { useState } from "react";
 import {
+  ArrowRight,
   BookOpen,
   Calendar,
+  CheckCircle2,
   Clock,
   FileText,
   GraduationCap,
@@ -19,9 +21,11 @@ import {
 import { EmptyState, ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
+import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import type { Session } from "@/features/sessions/types";
 import type { Course } from "@/features/coordinator/types";
+import type { Assignment } from "@/features/assignments/types";
 
 interface EnrolledClassSummary {
   classId: number;
@@ -31,6 +35,9 @@ interface EnrolledClassSummary {
   completedSessions: number;
   upcomingSessions: number;
   nextSession: Session | null;
+  sessions: Session[];
+  assignmentsCount: number;
+  pendingAssignmentsCount: number;
 }
 
 export default function MyCoursesPage() {
@@ -39,13 +46,17 @@ export default function MyCoursesPage() {
   const [activeTab, setActiveTab] = useState<"enrolled" | "curriculum">("enrolled");
 
   const resource = useApiResource(async (signal) => {
-    const [sessionsPage, coursesPage] = await Promise.all([
+    const [sessionsPage, coursesPage, assignmentsPage] = await Promise.all([
       sessionsApi.list({ pageSize: 100 }, { signal }).catch(() => null),
       coursesApi.list({ pageSize: 50 }, { signal }).catch(() => null),
+      assignmentsApi.list({ pageSize: 100 }, { signal }).catch(() => null),
     ]);
 
-    const sessions = pageItems<Session>(sessionsPage);
+    const sessions = pageItems<Session>(sessionsPage).filter(
+      (s) => s.status !== "Cancelled",
+    );
     const courses = pageItems<Course>(coursesPage);
+    const assignments = pageItems<Assignment>(assignmentsPage);
 
     // Group sessions by classId to build enrolled class summaries
     const classMap = new Map<number, EnrolledClassSummary>();
@@ -64,9 +75,13 @@ export default function MyCoursesPage() {
           completedSessions: isCompleted ? 1 : 0,
           upcomingSessions: isUpcoming ? 1 : 0,
           nextSession: isUpcoming ? session : null,
+          sessions: [session],
+          assignmentsCount: 0,
+          pendingAssignmentsCount: 0,
         });
       } else {
         existing.totalSessions += 1;
+        existing.sessions.push(session);
         if (isCompleted) existing.completedSessions += 1;
         if (isUpcoming) {
           existing.upcomingSessions += 1;
@@ -77,6 +92,25 @@ export default function MyCoursesPage() {
           ) {
             existing.nextSession = session;
           }
+        }
+      }
+    }
+
+    for (const summary of classMap.values()) {
+      summary.sessions.sort(
+        (a, b) =>
+          a.sessionDate.localeCompare(b.sessionDate) ||
+          a.startTime.localeCompare(b.startTime) ||
+          a.id - b.id,
+      );
+    }
+
+    for (const a of assignments) {
+      const summary = classMap.get(a.classId);
+      if (summary) {
+        summary.assignmentsCount += 1;
+        if (!a.currentSubmission || a.currentSubmission.status === "NotSubmitted") {
+          summary.pendingAssignmentsCount += 1;
         }
       }
     }
@@ -323,33 +357,137 @@ export default function MyCoursesPage() {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-1">
                     <span>
-                      Completed: <strong className="text-slate-800">{item.completedSessions}</strong> / {item.totalSessions} sessions
+                      Slots completed:{" "}
+                      <strong className="text-slate-800">
+                        {item.completedSessions}
+                      </strong>{" "}
+                      / {item.totalSessions}
                     </span>
                     <span>
-                      Upcoming: <strong className="text-slate-800">{item.upcomingSessions}</strong>
+                      Coursework:{" "}
+                      <strong className="text-slate-800">
+                        {item.assignmentsCount}
+                      </strong>{" "}
+                      {item.assignmentsCount === 1 ? "task" : "tasks"}
+                      {item.pendingAssignmentsCount > 0 && (
+                        <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                          {item.pendingAssignmentsCount} to do
+                        </span>
+                      )}
                     </span>
                   </div>
+
+                  {/* Edunext-style Class Slots Strip */}
+                  {item.sessions.length > 0 && (
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Class Slots · Materials, Attendance & Tasks
+                        </span>
+                        <span className="text-[11px] text-brand-700 font-semibold">
+                          Click a slot to open
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.sessions.slice(0, 6).map((slot, idx) => {
+                          const slotNum = slot.classSessionNumber ?? idx + 1;
+                          const isDone = slot.status === "Done";
+                          return (
+                            <button
+                              key={slot.id}
+                              type="button"
+                              onClick={() =>
+                                navigate(
+                                  `/student/classes/${item.classId}/sessions/${slot.id}`,
+                                )
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                                isDone
+                                  ? "border-emerald-200 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100"
+                                  : "border-brand-200 bg-brand-50/60 text-brand-900 hover:bg-brand-100"
+                              }`}
+                              title={`${slot.title || `Slot ${slotNum}`} (${slot.sessionDate})`}
+                            >
+                              {isDone ? (
+                                <CheckCircle2
+                                  size={12}
+                                  className="text-emerald-600 shrink-0"
+                                />
+                              ) : (
+                                <Clock
+                                  size={12}
+                                  className="text-brand-600 shrink-0"
+                                />
+                              )}
+                              <span>Slot {slotNum}</span>
+                              <span className="text-[10px] opacity-75">
+                                ·{" "}
+                                {new Date(slot.sessionDate).toLocaleDateString(
+                                  undefined,
+                                  { month: "short", day: "numeric" },
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {item.sessions.length > 6 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target =
+                                item.nextSession || item.sessions[0];
+                              if (target) {
+                                navigate(
+                                  `/student/classes/${item.classId}/sessions/${target.id}`,
+                                );
+                              }
+                            }}
+                            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                          >
+                            +{item.sessions.length - 6} more slots
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-slate-100">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon={FileText}
-                    onClick={() => navigate(`/student/assignments?classId=${item.classId}`)}
-                  >
-                    Assignments
-                  </Button>
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-4 mt-4 border-t border-slate-100">
                   <Button
                     size="sm"
                     variant="secondary"
                     icon={Calendar}
                     onClick={() => navigate("/student/timetable")}
                   >
-                    View timetable
+                    Timetable
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={FileText}
+                    onClick={() =>
+                      navigate(`/student/assignments?classId=${item.classId}`)
+                    }
+                  >
+                    Assignments ({item.assignmentsCount})
+                  </Button>
+                  {(item.nextSession || item.sessions[0]) && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      icon={ArrowRight}
+                      onClick={() => {
+                        const target = item.nextSession || item.sessions[0];
+                        navigate(
+                          `/student/classes/${item.classId}/sessions/${target.id}`,
+                        );
+                      }}
+                    >
+                      Open class & slots
+                    </Button>
+                  )}
                 </div>
 
                 <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-brand-100 transition-colors group-hover:bg-brand-500" />

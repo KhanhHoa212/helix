@@ -8,6 +8,7 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import { submissionsApi } from "@/features/submissions/api/submissionsApi";
 import { gradesApi } from "@/features/grades/api/gradesApi";
+import { exercisesApi } from "@/features/exercises/api/exercisesApi";
 import type { Submission, SubmissionFile } from "@/features/submissions/types";
 import type { Assignment } from "@/features/assignments/types";
 import { normalizeApiError } from "@/shared/api/apiError";
@@ -120,6 +121,12 @@ function ReviewForm({
   onReload: () => void;
 }) {
   const formId = useId();
+  const exerciseReview = useQuery({
+    queryKey: ["submission-exercise-review", assignment.id],
+    queryFn: ({ signal }) => exercisesApi.review(assignment.id, signal),
+    enabled: Boolean(assignment.hasInteractiveExercise),
+    retry: false,
+  });
   const [score, setScore] = useState(
     submission.currentGrade ? String(submission.currentGrade.score) : "",
   );
@@ -284,15 +291,53 @@ function ReviewForm({
                 </p>
               )}
               {assignment.hasInteractiveExercise && (
-                <Link
-                  className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-brand-700 hover:underline"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  to={`/mentor/assignments/${assignment.id}/exercise`}
-                >
-                  Exercise and answer keys{" "}
-                  <ExternalLink size={16} aria-hidden="true" />
-                </Link>
+                <div className="space-y-3 pt-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50/80 px-3 py-1.5 text-xs font-bold text-brand-800 hover:bg-brand-100 transition shadow-2xs"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      to={`/mentor/assignments/${assignment.id}/exercise`}
+                    >
+                      <span>View question answer keys & explanations</span>
+                      <ExternalLink size={13} aria-hidden="true" />
+                    </Link>
+                  </div>
+                  {exerciseReview.data?.draft?.questions?.length ? (
+                    <details className="rounded-xl border border-line bg-white p-3 text-xs">
+                      <summary className="cursor-pointer font-bold text-ink select-none">
+                        Answer key & explanations ({exerciseReview.data.draft.questions.length} questions)
+                      </summary>
+                      <div className="mt-3 max-h-64 space-y-2.5 overflow-y-auto pr-1">
+                        {exerciseReview.data.draft.questions.map((q, idx) => (
+                          <div
+                            key={q.id}
+                            className="rounded-lg border border-line/70 bg-surface-muted p-2.5 space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <strong className="text-ink">
+                                Q{idx + 1}. {q.prompt}
+                              </strong>
+                              <span className="shrink-0 text-[11px] font-semibold text-ink-muted">
+                                {q.points} pts
+                              </span>
+                            </div>
+                            {q.acceptedAnswers.length > 0 && (
+                              <p className="text-emerald-800 font-semibold">
+                                Answer key: {q.acceptedAnswers.join(", ")}
+                              </p>
+                            )}
+                            {q.explanation && (
+                              <p className="text-ink-muted italic">
+                                Explanation: {q.explanation}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  ) : null}
+                </div>
               )}
             </section>
             <section aria-label="Submitted files" className="min-w-0 space-y-3">

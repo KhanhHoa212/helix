@@ -357,19 +357,15 @@ export function ClassMaterialsView({
               <>
                 {m.fileType !== "Docx" && m.fileType !== "Link" && (
                   <Button
-                    variant="outline"
+                    variant="light"
                     size="sm"
-                    className="size-9 min-h-9 shrink-0 p-0"
+                    className="min-h-9 text-xs text-brand-700"
                     title={`Preview ${m.title}`}
-                    aria-label={`Preview file ${m.title}`}
+                    icon={previewingId === m.id ? Loader2 : Eye}
                     onClick={() => void handlePreview(m)}
                     disabled={previewingId !== null}
                   >
-                    {previewingId === m.id ? (
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
-                    ) : (
-                      <Eye className="size-4" aria-hidden />
-                    )}
+                    View file
                   </Button>
                 )}
                 <Button

@@ -22,6 +22,7 @@ public class ImportBatchConfiguration : IEntityTypeConfiguration<ImportBatch>
         builder.HasKey(batch => batch.Id);
         builder.Property(batch => batch.Id).HasColumnName("import_batch_id").UseIdentityAlwaysColumn();
         builder.Property(batch => batch.SubmittedById).HasColumnName("submitted_by_id");
+        builder.Property(batch => batch.ClassId).HasColumnName("class_id");
         builder.Property(batch => batch.ClientRequestId).HasColumnName("client_request_id");
         builder.Property(batch => batch.PayloadHash).HasColumnName("payload_hash").HasMaxLength(64).IsRequired();
         builder.Property(batch => batch.FileName).HasColumnName("file_name").HasMaxLength(255);
@@ -37,7 +38,9 @@ public class ImportBatchConfiguration : IEntityTypeConfiguration<ImportBatch>
         builder.HasIndex(batch => new { batch.SubmittedById, batch.ClientRequestId }).IsUnique().HasDatabaseName("uq_import_batches_submitter_request");
         builder.HasIndex(batch => new { batch.SubmittedById, batch.CreatedAt, batch.Id }).HasDatabaseName("idx_import_batches_submitter_created");
         builder.HasIndex(batch => new { batch.Status, batch.CreatedAt, batch.Id }).HasDatabaseName("idx_import_batches_status_created");
+        builder.HasIndex(batch => batch.ClassId).HasDatabaseName("idx_import_batches_class_id");
         builder.HasOne(batch => batch.SubmittedBy).WithMany().HasForeignKey(batch => batch.SubmittedById).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(batch => batch.ReviewedBy).WithMany().HasForeignKey(batch => batch.ReviewedById).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(batch => batch.Class).WithMany().HasForeignKey(batch => batch.ClassId).OnDelete(DeleteBehavior.Restrict);
     }
 }

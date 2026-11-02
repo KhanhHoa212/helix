@@ -5,6 +5,7 @@ import type {
   ImportBatchListParams,
   ImportBatchSummary,
   ImportValidationResult,
+  ReviewImportBatchInput,
   SubmitImportBatchInput,
 } from "@/features/student-imports/types";
 
@@ -20,10 +21,14 @@ export const studentImportsApi = {
     ).data,
   validate: async (
     file: File,
+    classId?: number | null,
     config: ApiRequestConfig = {},
   ): Promise<ImportValidationResult> => {
     const data = new FormData();
     data.append("file", file);
+    if (classId) {
+      data.append("classId", String(classId));
+    }
     return (
       await client.post<ImportValidationResult>(
         `${root}/validate`,
@@ -49,28 +54,11 @@ export const studentImportsApi = {
     config: ApiRequestConfig = {},
   ): Promise<ImportBatchDetail> =>
     (await client.get<ImportBatchDetail>(`${root}/${id}`, config)).data,
-  approve: async (
+  review: async (
     id: number,
-    expectedUpdatedAt: string,
-    updateExistingProfiles: boolean = false,
+    input: ReviewImportBatchInput,
   ): Promise<ImportBatchDetail> =>
-    (
-      await client.post<ImportBatchDetail>(`${root}/${id}/approve`, {
-        expectedUpdatedAt,
-        updateExistingProfiles,
-      })
-    ).data,
-  reject: async (
-    id: number,
-    expectedUpdatedAt: string,
-    rejectionReason: string,
-  ): Promise<ImportBatchDetail> =>
-    (
-      await client.post<ImportBatchDetail>(`${root}/${id}/reject`, {
-        expectedUpdatedAt,
-        rejectionReason,
-      })
-    ).data,
+    (await client.post<ImportBatchDetail>(`${root}/${id}/review`, input)).data,
   cancel: async (
     id: number,
     expectedUpdatedAt: string,

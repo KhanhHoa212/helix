@@ -5,8 +5,10 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.StudentImports.DTOs;
 using Helix.Domain.Entities;
+using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,19 +18,61 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
     private readonly IAuditScope _auditScope;
 
-    public SubmitImportBatchCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IAuditScope auditScope)
+    public SubmitImportBatchCommandHandler(
+        IApplicationDbContext context,
+        ICurrentUserService currentUser,
+        IDateTimeService clock,
+        IAuditScope auditScope)
     {
         _context = context;
         _currentUser = currentUser;
+        _clock = clock;
         _auditScope = auditScope;
+    }
+
+    public SubmitImportBatchCommandHandler(
+        IApplicationDbContext context,
+        ICurrentUserService currentUser,
+        IAuditScope auditScope)
+        : this(context, currentUser, new SystemDateTimeService(), auditScope)
+    {
+    }
+
+    private class SystemDateTimeService : IDateTimeService
+    {
+        public DateTime UtcNow => DateTime.UtcNow;
     }
 
     public async Task<ImportBatchSummaryDto> Handle(SubmitImportBatchCommand request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
         StudentImportAccess.RequireRepresentative(actor);
+
+        if (request.ClassId <= 0)
+        {
+            throw new ConflictException("A target class must be selected for student import.", "IMPORT_CLASS_REQUIRED");
+        }
+
+        var targetClass = await _context.Classes.AsNoTracking()
+            .Include(c => c.Course).ThenInclude(c => c.Program)
+            .Include(c => c.Enrollments)
+            .FirstOrDefaultAsync(c => c.Id == request.ClassId, cancellationToken)
+            ?? throw new NotFoundException(nameof(Class), request.ClassId, "IMPORT_CLASS_NOT_FOUND");
+
+        if (targetClass.Status is ClassStatus.Completed or ClassStatus.Archived)
+            throw new ConflictException("Cannot import students into an archived or completed class.", "IMPORT_CLASS_CLOSED");
+
+        AcademicDeliveryPolicy.RequireOpenCourse(targetClass.Course.Status, targetClass.Course.Program.Status);
+
+        var alreadyEnrolledUserIds = new HashSet<long>();
+        foreach (var enrollment in targetClass.Enrollments.Where(e => e.Status == EnrollmentStatus.Active))
+        {
+            alreadyEnrolledUserIds.Add(enrollment.StudentId);
+        }
+
         var fileName = string.IsNullOrWhiteSpace(request.FileName) ? null : request.FileName.Trim();
         var rows = request.Rows.OrderBy(row => row.SourceRowNumber).Select(row => row with
         {
@@ -36,70 +80,179 @@ public class SubmitImportBatchCommandHandler : IRequestHandler<SubmitImportBatch
             Email = row.Email.Trim().ToLowerInvariant(),
             Phone = string.IsNullOrWhiteSpace(row.Phone) ? null : row.Phone.Trim()
         }).ToList();
+
         var payloadHash = Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { FileName = fileName, Rows = rows }))));
+            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { ClassId = request.ClassId, FileName = fileName, Rows = rows }))));
+
         var replay = await FindReplayAsync(actor.Id, request.ClientRequestId, payloadHash, cancellationToken);
         if (replay is not null)
             return replay;
 
+        var emails = rows.Select(row => row.Email).Distinct().ToList();
+
+        var existingUsers = await _context.Users
+            .Where(user => emails.Contains(user.Email.ToLower()))
+            .ToListAsync(cancellationToken);
+        var existingUserMap = existingUsers.ToDictionary(u => u.Email.ToLower(), StringComparer.OrdinalIgnoreCase);
+
+        // Only reserve emails that do NOT yet exist in users table
+        var newEmails = emails.Where(e => !existingUserMap.ContainsKey(e)).ToList();
+        if (newEmails.Count > 0)
+        {
+            var pendingEmails = await _context.ImportBatchRows.AsNoTracking()
+                .Where(row => row.PendingEmail != null && newEmails.Contains(row.PendingEmail))
+                .Select(row => row.PendingEmail!)
+                .ToListAsync(cancellationToken);
+
+            if (pendingEmails.Count > 0)
+            {
+                throw new ConflictException("A student email is already being created in another pending import. Refresh and try again.", "IMPORT_EMAIL_PENDING");
+            }
+        }
+
+        var now = new DateTimeOffset(_clock.UtcNow);
+        var usersToCreate = new List<User>();
+        var batchRows = new List<ImportBatchRow>(rows.Count);
+
+        foreach (var row in rows)
+        {
+            if (!existingUserMap.TryGetValue(row.Email, out var existingUser))
+            {
+                // New student account in Pending status without password or activation token (generated upon acceptance - Q2)
+                var newUser = new User
+                {
+                    FullName = row.FullName,
+                    Email = row.Email,
+                    Phone = row.Phone,
+                    Role = UserRole.Student,
+                    Status = UserStatus.Pending,
+                    PasswordHash = null,
+                    ActivationToken = null,
+                    ActivationTokenExpiresAt = null,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+
+                usersToCreate.Add(newUser);
+
+                batchRows.Add(new ImportBatchRow
+                {
+                    SourceRowNumber = row.SourceRowNumber,
+                    FullName = row.FullName,
+                    Email = row.Email,
+                    Phone = row.Phone,
+                    PendingEmail = row.Email,
+                    CreatedUser = newUser,
+                    ReviewStatus = ImportRowReviewStatus.Pending,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+            }
+            else
+            {
+                // Reuse existing account (BR-05 / BR-08)
+                if (existingUser.Status == UserStatus.Inactive)
+                {
+                    // Inactive accounts cannot be reactivated by Coordinator (Admin only)
+                    batchRows.Add(new ImportBatchRow
+                    {
+                        SourceRowNumber = row.SourceRowNumber,
+                        FullName = row.FullName,
+                        Email = row.Email,
+                        Phone = row.Phone,
+                        PendingEmail = null,
+                        MatchedUserId = existingUser.Id,
+                        ReviewStatus = ImportRowReviewStatus.Skipped,
+                        RejectionReason = "Tài khoản đang ở trạng thái Vô hiệu hóa (Inactive). Cần Quản trị viên kích hoạt lại.",
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    });
+                }
+                else if (alreadyEnrolledUserIds.Contains(existingUser.Id))
+                {
+                    // Already enrolled in the target class
+                    batchRows.Add(new ImportBatchRow
+                    {
+                        SourceRowNumber = row.SourceRowNumber,
+                        FullName = row.FullName,
+                        Email = row.Email,
+                        Phone = row.Phone,
+                        PendingEmail = null,
+                        MatchedUserId = existingUser.Id,
+                        ReviewStatus = ImportRowReviewStatus.Skipped,
+                        RejectionReason = "Học viên đã tham gia lớp học này.",
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    });
+                }
+                else
+                {
+                    // Existing Active or Pending account
+                    batchRows.Add(new ImportBatchRow
+                    {
+                        SourceRowNumber = row.SourceRowNumber,
+                        FullName = row.FullName,
+                        Email = row.Email,
+                        Phone = row.Phone,
+                        PendingEmail = null,
+                        MatchedUserId = existingUser.Id,
+                        ReviewStatus = ImportRowReviewStatus.Pending,
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    });
+                }
+            }
+        }
+
+        if (usersToCreate.Count > 0)
+        {
+            _context.Users.AddRange(usersToCreate);
+        }
+
         var batch = new ImportBatch
         {
             SubmittedById = actor.Id,
+            ClassId = request.ClassId,
+            FileName = fileName,
+            Status = ImportBatchStatus.Pending,
+            TotalRecords = batchRows.Count,
             ClientRequestId = request.ClientRequestId,
             PayloadHash = payloadHash,
-            FileName = fileName,
-            TotalRecords = rows.Count,
-            Rows = rows.Select(row => new ImportBatchRow
-            {
-                SourceRowNumber = row.SourceRowNumber, FullName = row.FullName,
-                Email = row.Email, Phone = row.Phone, PendingEmail = row.Email
-            }).ToList()
+            CreatedAt = now,
+            UpdatedAt = now,
+            Rows = batchRows
         };
 
-        try
-        {
-            var emails = rows.Select(row => row.Email).ToList();
-            if (await _context.Users.AsNoTracking().AnyAsync(user => emails.Contains(user.Email.ToLower()), cancellationToken))
-                throw new ConflictException("A student email already has an account. Validate the file again before submitting.", "IMPORT_EMAIL_EXISTS");
-            if (await _context.ImportBatchRows.AsNoTracking()
-                    .AnyAsync(row => row.PendingEmail != null && emails.Contains(row.PendingEmail), cancellationToken))
-                throw new ConflictException("A student email is already in a pending import. Validate the file again before submitting.", "IMPORT_EMAIL_PENDING");
+        _context.ImportBatches.Add(batch);
+        await _context.SaveChangesAsync(cancellationToken);
 
-            await _context.ExecuteInTransactionAsync(async transactionToken =>
-            {
-                _context.ImportBatches.Add(batch);
-                await _context.SaveChangesAsync(transactionToken);
-                // The generated batch ID and audit metadata commit in this same transaction.
-                _auditScope.Enrich(batch.Id.ToString(), $"Student rows: {batch.TotalRecords}; status: Pending.");
-                await _context.SaveChangesAsync(transactionToken);
-            }, cancellationToken);
-        }
-        catch (ConflictException)
-        {
-            // A simultaneous retry can hit either the request-key or email-reservation constraint.
-            // The failed transaction is rolled back before this read of the winning request.
-            replay = await FindReplayAsync(actor.Id, request.ClientRequestId, payloadHash, cancellationToken);
-            if (replay is not null)
-                return replay;
-            throw;
-        }
+        _auditScope.Enrich(batch.Id.ToString(), $"Submitted student import batch with {batchRows.Count} rows for class #{request.ClassId}.");
 
-        // Read persisted precision (PostgreSQL timestamps are microseconds) for the review token.
         return await _context.ImportBatches.AsNoTracking().Where(item => item.Id == batch.Id)
             .Select(ImportBatchProjection.Summary).SingleAsync(cancellationToken);
     }
 
     private async Task<ImportBatchSummaryDto?> FindReplayAsync(
-        long submitterId, Guid requestId, string payloadHash, CancellationToken cancellationToken)
+        long actorId, Guid clientRequestId, string payloadHash, CancellationToken cancellationToken)
     {
         var existing = await _context.ImportBatches.AsNoTracking()
-            .Where(batch => batch.SubmittedById == submitterId && batch.ClientRequestId == requestId)
-            .Select(batch => new { batch.Id, batch.PayloadHash }).SingleOrDefaultAsync(cancellationToken);
+            .Where(b => b.SubmittedById == actorId && b.ClientRequestId == clientRequestId)
+            .Select(b => new { b.Id, b.PayloadHash })
+            .FirstOrDefaultAsync(cancellationToken);
+
         if (existing is null)
             return null;
+
         if (!string.Equals(existing.PayloadHash, payloadHash, StringComparison.Ordinal))
-            throw new ConflictException("This request ID was already used for different data. Start a new submission.", "IMPORT_REQUEST_ID");
-        return await _context.ImportBatches.AsNoTracking().Where(batch => batch.Id == existing.Id)
-            .Select(ImportBatchProjection.Summary).SingleAsync(cancellationToken);
+        {
+            throw new ConflictException(
+                "A student import request with the same client request id already exists with different content.",
+                "IMPORT_IDEMPOTENCY_CONFLICT");
+        }
+
+        return await _context.ImportBatches.AsNoTracking()
+            .Where(b => b.Id == existing.Id)
+            .Select(ImportBatchProjection.Summary)
+            .SingleAsync(cancellationToken);
     }
 }

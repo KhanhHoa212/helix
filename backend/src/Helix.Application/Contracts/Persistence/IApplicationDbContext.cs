@@ -73,6 +73,11 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
     Task ExecuteClassEnrollmentAsync(long actorId, long sourceClassId, long targetClassId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Locks the specified user rows in stable ascending order (FOR UPDATE) within the current transaction
+    /// to serialize concurrent user state transitions (such as Pending -> Active activation across different classes).
+    /// </summary>
+    Task LockUsersAsync(long[] userIds, CancellationToken cancellationToken = default);
     Task ExecuteSubmissionAsync(long assignmentId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);

@@ -40,11 +40,11 @@ public class StudentImportAuthorizationTests : IDisposable
             var roles = new[] { Roles.Admin, Roles.Coordinator, Roles.HopeSchoolRepresentative, Roles.Mentor, Roles.Student };
             foreach (var role in roles)
             {
-                foreach (var endpoint in new[] { nameof(StudentImportsController.DownloadTemplate), nameof(StudentImportsController.ValidateFile), nameof(StudentImportsController.Submit) })
+                foreach (var endpoint in new[] { nameof(StudentImportsController.DownloadTemplate), nameof(StudentImportsController.ValidateFile), nameof(StudentImportsController.Submit), nameof(StudentImportsController.Cancel) })
                     cases.Add(endpoint, role, role == Roles.HopeSchoolRepresentative);
                 foreach (var endpoint in new[] { nameof(StudentImportsController.GetBatches), nameof(StudentImportsController.GetDetail) })
                     cases.Add(endpoint, role, role is Roles.Admin or Roles.Coordinator or Roles.HopeSchoolRepresentative);
-                foreach (var endpoint in new[] { nameof(StudentImportsController.Approve), nameof(StudentImportsController.Reject) })
+                foreach (var endpoint in new[] { nameof(StudentImportsController.Review) })
                     cases.Add(endpoint, role, role is Roles.Admin or Roles.Coordinator);
             }
             return cases;
@@ -70,8 +70,8 @@ public class StudentImportAuthorizationTests : IDisposable
     [InlineData(nameof(StudentImportsController.Submit))]
     [InlineData(nameof(StudentImportsController.GetBatches))]
     [InlineData(nameof(StudentImportsController.GetDetail))]
-    [InlineData(nameof(StudentImportsController.Approve))]
-    [InlineData(nameof(StudentImportsController.Reject))]
+    [InlineData(nameof(StudentImportsController.Review))]
+    [InlineData(nameof(StudentImportsController.Cancel))]
     public async Task Authorize_AnonymousCaller_IsDenied(string action)
     {
         var result = await _services.GetRequiredService<IAuthorizationService>().AuthorizeAsync(

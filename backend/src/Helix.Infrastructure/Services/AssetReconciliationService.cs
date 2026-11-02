@@ -198,21 +198,7 @@ public class AssetReconciliationService : IAssetReconciliationService
     {
         if (string.IsNullOrWhiteSpace(key)) return false;
 
-        var inAssignmentExercise = await _context.AssignmentExercises
-            .AsNoTracking()
-            .AnyAsync(e => e.SourceKey == key
-                || (e.PagesJson != null && e.PagesJson.Contains(key))
-                || (e.QuestionImagesJson != null && e.QuestionImagesJson.Contains(key)), cancellationToken);
-
-        if (inAssignmentExercise) return true;
-
-        var inExerciseTemplate = await _context.ExerciseTemplates
-            .AsNoTracking()
-            .AnyAsync(t => t.SourceKey == key
-                || (t.PagesJson != null && t.PagesJson.Contains(key))
-                || (t.QuestionImagesJson != null && t.QuestionImagesJson.Contains(key)), cancellationToken);
-
-        if (inExerciseTemplate) return true;
+        if (await _context.IsExerciseAssetInUseAsync(key, cancellationToken)) return true;
 
         var inAttachment = await _context.AssignmentAttachments
             .AsNoTracking()

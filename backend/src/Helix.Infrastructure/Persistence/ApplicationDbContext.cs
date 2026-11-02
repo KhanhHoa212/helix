@@ -16,6 +16,24 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     {
     }
 
+    public void DiscardTrackedChanges() => ChangeTracker.Clear();
+
+    public Task<bool> IsExerciseAssetInUseAsync(string key, CancellationToken cancellationToken = default) =>
+        // Assignment JSON is jsonb, while template JSON is text. Search decoded
+        // JSON values so escaped Vietnamese filenames also retain their files.
+        Database.SqlQuery<bool>($"""
+            SELECT (
+                EXISTS (SELECT 1 FROM assignment_exercises
+                    WHERE source_key = {key}
+                       OR jsonb_path_exists(jsonb_build_array(pages_json, question_images_json, draft_json),
+                           '$.** ? (@ == $asset)', jsonb_build_object('asset', {key})))
+                OR EXISTS (SELECT 1 FROM exercise_templates
+                    WHERE source_key = {key}
+                       OR jsonb_path_exists(jsonb_build_array(pages_json::jsonb, question_images_json::jsonb, draft_json::jsonb),
+                           '$.** ? (@ == $asset)', jsonb_build_object('asset', {key})))
+            ) AS "Value"
+            """).SingleAsync(cancellationToken);
+
     // Module 1: Users & Auth
     public DbSet<User> Users => Set<User>();
     public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();

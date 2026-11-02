@@ -58,6 +58,10 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    /// <summary>Detach uncommitted tracked state after a failed transaction, before persisting cleanup metadata.</summary>
+    void DiscardTrackedChanges();
+    /// <summary>Check source, page, image and question references using the database's JSON storage types.</summary>
+    Task<bool> IsExerciseAssetInUseAsync(string key, CancellationToken cancellationToken = default);
     Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,

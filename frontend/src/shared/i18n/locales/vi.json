@@ -1,5 +1,18 @@
 {
   "common": {
+    "exerciseAudio": {
+      "title": "Âm thanh bài nghe",
+      "listen": "Tải âm thanh để nghe",
+      "loading": "Đang tải âm thanh…",
+      "failed": "Không tải hoặc phát được âm thanh. Thử tải lại; nếu vẫn lỗi, hãy báo giảng viên.",
+      "upload": "Thêm âm thanh bài nghe",
+      "replace": "Thay file âm thanh",
+      "remove": "Gỡ âm thanh khỏi câu hỏi này",
+      "hint": "MP3, WAV, M4A hoặc OGG · Tối đa 10 MB. Lưu nháp để giữ âm thanh cho câu hỏi.",
+      "invalid": "Chọn file MP3, WAV, M4A hoặc OGG có nội dung, tối đa 10 MB.",
+      "uploading": "Đang tải âm thanh lên: {{percent}}%",
+      "uploadFailed": "Tải âm thanh lên thất bại. Nội dung câu hỏi và âm thanh cũ vẫn được giữ. Chọn lại file để thử lại."
+    },
     "language": {
       "choose": "Chọn ngôn ngữ"
     },

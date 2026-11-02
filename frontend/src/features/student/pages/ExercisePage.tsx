@@ -15,6 +15,7 @@ import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import { ExerciseAudioPlayer } from "@/features/exercises/components/ExerciseAudioPlayer";
 import { submissionsApi } from "@/features/submissions/api/submissionsApi";
 import {
   answerPayload,
@@ -408,21 +409,24 @@ function ExerciseForm({
                 </span>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
-                You are viewing your submitted quiz attempt. Below you can review each question with correct answer indicators and mentor-provided explanations.
+                You are viewing your submitted quiz attempt. Below you can
+                review each question with correct answer indicators and
+                mentor-provided explanations.
               </p>
             </div>
           </div>
-          {data.canWithdraw && now + serverOffset < Date.parse(data.deadline) && (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => setConfirmWithdraw(true)}
-              className="shrink-0 text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
-            >
-              Withdraw to edit
-            </Button>
-          )}
+          {data.canWithdraw &&
+            now + serverOffset < Date.parse(data.deadline) && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmWithdraw(true)}
+                className="shrink-0 text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
+              >
+                Withdraw to edit
+              </Button>
+            )}
         </div>
       )}
       {closed && !data.submissionId && !submissionConfirmed && (
@@ -732,6 +736,13 @@ function ExerciseForm({
               </button>
             </div>
           )}
+          {question?.hasAudio && (
+            <ExerciseAudioPlayer
+              key={question.id}
+              assignmentId={data.assignmentId}
+              questionId={question.id}
+            />
+          )}
           {question && (
             <AnswerQuestion
               key={question.id}
@@ -754,8 +765,12 @@ function ExerciseForm({
               value={values[question.id] ?? ""}
               onChange={(value) => change(question.id, value)}
               disabled={closed || busy}
-              practiceMode={Boolean(data.submissionId || submissionConfirmed || closed)}
-              showAnswerKey={Boolean(data.submissionId || submissionConfirmed || closed)}
+              practiceMode={Boolean(
+                data.submissionId || submissionConfirmed || closed,
+              )}
+              showAnswerKey={Boolean(
+                data.submissionId || submissionConfirmed || closed,
+              )}
               acceptedAnswers={question.acceptedAnswers}
               explanation={question.explanation}
             />

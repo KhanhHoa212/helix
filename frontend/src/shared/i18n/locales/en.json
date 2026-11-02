@@ -1,5 +1,18 @@
 {
   "common": {
+    "exerciseAudio": {
+      "title": "Listening audio",
+      "listen": "Load audio",
+      "loading": "Loading audio…",
+      "failed": "Audio could not be loaded or played. Try reloading it; if it still fails, contact your teacher.",
+      "upload": "Add listening audio",
+      "replace": "Replace audio",
+      "remove": "Remove audio from this question",
+      "hint": "MP3, WAV, M4A or OGG · Up to 10 MB. Save the draft to keep this question's audio.",
+      "invalid": "Choose a nonempty MP3, WAV, M4A or OGG file up to 10 MB.",
+      "uploading": "Uploading audio: {{percent}}%",
+      "uploadFailed": "Audio upload failed. Your question and previous audio are kept. Select the file again to retry."
+    },
     "language": {
       "choose": "Choose language"
     },

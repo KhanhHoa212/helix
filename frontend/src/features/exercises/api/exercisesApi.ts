@@ -1,6 +1,7 @@
 import client from "@/shared/api/client";
 import type {
   ExerciseAnswer,
+  ExerciseAudio,
   ExerciseDraft,
   ExerciseReview,
   StudentExercise,
@@ -8,6 +9,33 @@ import type {
 
 const path = (id: number) => `/assignments/${id}/exercise`;
 export const exercisesApi = {
+  uploadAudio: async (
+    id: number,
+    file: File,
+    onProgress: (percent: number) => void,
+  ): Promise<ExerciseAudio> => {
+    const form = new FormData();
+    form.append("file", file);
+    return (
+      await client.post<ExerciseAudio>(`${path(id)}/audio`, form, {
+        onUploadProgress: (event) =>
+          onProgress(
+            event.total ? Math.round((event.loaded / event.total) * 100) : 0,
+          ),
+      })
+    ).data;
+  },
+  audioUrl: async (
+    id: number,
+    reference: { questionId: string } | { storageKey: string },
+    signal?: AbortSignal,
+  ): Promise<string> =>
+    (
+      await client.get<string>(`${path(id)}/audio/access-url`, {
+        params: reference,
+        signal,
+      })
+    ).data,
   review: async (id: number, signal?: AbortSignal) =>
     (await client.get<ExerciseReview>(`${path(id)}/review`, { signal })).data,
   import: async (

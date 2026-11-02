@@ -29,6 +29,7 @@
     "test:quality": "node scripts/quality-audit.mjs",
     "test:unit:exercises": "node --experimental-strip-types --test scripts/exercises.unit.test.mjs",
     "test:review:exercises": "node scripts/exercise-review.browser.mjs",
+    "test:exercise-audio": "node scripts/exercise-audio.browser.mjs",
     "test:exercise-autogrow": "node scripts/exercise-autogrow.browser.mjs",
     "test:e2e": "node scripts/browser-audit.mjs",
     "test:imports": "node scripts/student-import-audit.mjs",

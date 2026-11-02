@@ -48,6 +48,7 @@ public class AssetReconciliationServiceTests
         context.SetupGet(c => c.Materials).Returns(MockDbSetFactory.Create(materials).Object);
         context.SetupGet(c => c.SubmissionFiles).Returns(MockDbSetFactory.Create(submissionFiles).Object);
         context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        context.Setup(c => c.IsExerciseAssetInUseAsync(activeKey, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var storage = new Mock<IFileStorageService>();
 

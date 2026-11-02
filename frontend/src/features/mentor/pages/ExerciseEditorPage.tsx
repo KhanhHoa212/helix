@@ -47,6 +47,8 @@ import { matchesExerciseAnswer } from "@/components/common/exerciseAnswerFeedbac
 import SourceCropPreview from "@/components/common/SourceCropPreview";
 import ExerciseText from "@/components/common/ExerciseText";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import { ExerciseAudioPlayer } from "@/features/exercises/components/ExerciseAudioPlayer";
+import { ExerciseAudioControl } from "@/features/mentor/components/ExerciseAudioControl";
 import {
   cropRegion,
   editQuestion,
@@ -1131,7 +1133,7 @@ function Editor({
                 size="sm"
                 variant="secondary"
                 icon={ArrowLeft}
-                disabled={selected === 0}
+                disabled={busy || selected === 0}
                 onClick={() => {
                   setSelected(selected - 1);
                   setPageNumber(draft.questions[selected - 1].sourcePage);
@@ -1144,7 +1146,7 @@ function Editor({
                 size="sm"
                 variant="secondary"
                 icon={ArrowRight}
-                disabled={selected >= draft.questions.length - 1}
+                disabled={busy || selected >= draft.questions.length - 1}
                 onClick={() => {
                   setSelected(selected + 1);
                   setPageNumber(draft.questions[selected + 1].sourcePage);
@@ -1267,6 +1269,13 @@ function Editor({
           >
             {question ? (
               <div key={question.id}>
+                {question.audio && (
+                  <ExerciseAudioPlayer
+                    key={question.audio.storageKey}
+                    assignmentId={data.assignmentId}
+                    storageKey={question.audio.storageKey}
+                  />
+                )}
                 {question.image && (
                   <SourceCropPreview
                     src={
@@ -1326,7 +1335,7 @@ function Editor({
                 size="sm"
                 variant="secondary"
                 icon={ArrowLeft}
-                disabled={selected === 0}
+                disabled={busy || selected === 0}
                 onClick={() => {
                   setSelected(selected - 1);
                   setPageNumber(draft.questions[selected - 1].sourcePage);
@@ -1339,7 +1348,7 @@ function Editor({
                 aria-label={mentorText("nextQuestion")}
                 variant="secondary"
                 icon={ArrowRight}
-                disabled={selected >= draft.questions.length - 1}
+                disabled={busy || selected >= draft.questions.length - 1}
                 onClick={() => {
                   setSelected(selected + 1);
                   setPageNumber(draft.questions[selected + 1].sourcePage);
@@ -1361,6 +1370,7 @@ function Editor({
                   key={q.id}
                   aria-label={mentorText("questionNumber", { number: i + 1 })}
                   aria-current={i === selected ? "step" : undefined}
+                  disabled={busy}
                   onClick={() => {
                     setSelected(i);
                     setPageNumber(q.sourcePage);
@@ -1737,6 +1747,17 @@ function Editor({
                   </div>
                 )}
               </fieldset>
+            )}
+            {question && (
+              <ExerciseAudioControl
+                key={question.id}
+                assignmentId={data.assignmentId}
+                audio={question.audio}
+                disabled={busy || writeBlocked}
+                readOnly={readOnly}
+                onChange={(audio) => update({ audio })}
+                onBusyChange={setBusy}
+              />
             )}
           </section>
           <section

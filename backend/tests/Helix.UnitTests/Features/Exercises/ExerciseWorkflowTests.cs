@@ -840,6 +840,7 @@ public class ExerciseWorkflowTests
         f.Context.Setup(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns(async (long _, Func<CancellationToken, Task> operation, CancellationToken token) =>
             {
+                if (inTransaction) { await operation(token); return; }
                 inTransaction = true;
                 try { await operation(token); committed = true; }
                 finally { inTransaction = false; }
@@ -888,13 +889,19 @@ public class ExerciseWorkflowTests
         });
         f.Context.SetupGet(c => c.Notifications).Returns(MockDbSetFactory.Create(new List<Notification>()).Object);
         var saves = 0;
+        var revisionDepth = 0;
         f.Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
             ++saves == failedSave ? throw new DbUpdateException("Injected write failure.") : 1);
         f.Context.Setup(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns(async (long _, Func<CancellationToken, Task> operation, CancellationToken token) =>
             {
-                await operation(token);
-                if (failedSave == 0) throw new InvalidOperationException("Injected uncommitted transaction failure.");
+                var outermost = revisionDepth++ == 0;
+                try
+                {
+                    await operation(token);
+                    if (outermost && failedSave == 0) throw new InvalidOperationException("Injected uncommitted transaction failure.");
+                }
+                finally { revisionDepth--; }
             });
         var mediator = new Mock<IMediator>();
         mediator.Setup(m => m.Send(It.IsAny<SaveExerciseCommand>(), It.IsAny<CancellationToken>()))
@@ -907,7 +914,7 @@ public class ExerciseWorkflowTests
         Assert.NotNull(error);
         if (failedSave == 0) Assert.IsType<InvalidOperationException>(error);
         else Assert.IsType<DbUpdateException>(error);
-        f.Context.Verify(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Once);
+        f.Context.Verify(c => c.ExecuteAssignmentRevisionAsync(10, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         f.Storage.Verify(s => s.DeleteFileAsync("private/crop.png", CancellationToken.None), Times.Once);
         f.Storage.Verify(s => s.DeleteFileAsync("private/old-crop.png", It.IsAny<CancellationToken>()), Times.Never);
         realtime.Verify(r => r.PushNotificationsAsync(It.IsAny<IEnumerable<long>>(),

@@ -98,6 +98,14 @@ public class ScheduledPublicationTests
         f.Publisher.Verify(p => p.DispatchQueuedRealtimeAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task ScheduleCancelledSession_RejectsBeforeSaving()
+    {
+        var f = new Fixture(); f.Assignment.SessionId = 20; f.Sessions[0].Status = SessionStatus.Cancelled;
+        await Assert.ThrowsAsync<ConflictException>(() => f.Schedule().Handle(new(10, f.Now.AddMinutes(5), f.Version), default));
+        f.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private sealed class Fixture
     {
         public DateTimeOffset Now = new(2026, 11, 2, 5, 0, 0, TimeSpan.Zero);

@@ -4216,5 +4216,28 @@
       "scheduleUnavailableTitle": "Thời khóa biểu hệ thống chưa khả dụng",
       "scheduleUnavailableDesc": "Hệ thống chưa cung cấp endpoint truy vấn buổi học cho quản trị viên."
     }
+  },
+  "attendanceSheet": {
+    "title": "Danh sách lớp và điểm danh",
+    "hint": "Chọn Có mặt hoặc Vắng cho từng học sinh, rồi bấm Lưu điểm danh một lần cho cả lớp. Bấm trực tiếp để chỉnh lại.",
+    "back": "Buổi học này",
+    "overview": "Tổng quan học sinh",
+    "empty": "Chưa có học sinh trong danh sách.",
+    "present": "Có mặt",
+    "absent": "Vắng",
+    "unmarked": "Chưa chọn",
+    "note": "Ghi chú (không bắt buộc)",
+    "marked": "Đã chọn {{count}} / {{total}} học sinh",
+    "cancel": "Hủy thay đổi",
+    "save": "Lưu điểm danh",
+    "saving": "Đang lưu…",
+    "locked": "Chỉ giảng viên được phân công mới có thể lưu điểm danh, từ giờ bắt đầu buổi học đến 00:00 hôm sau theo giờ Việt Nam.",
+    "discardTitle": "Bỏ bản điểm danh chưa lưu?",
+    "discardHint": "Các lựa chọn và ghi chú chưa lưu sẽ bị bỏ. Tải lại để kiểm tra danh sách đã lưu mới nhất.",
+    "discard": "Bỏ bản nháp",
+    "refresh": "Kiểm tra danh sách đã lưu mới nhất",
+    "completedToday": "Đã điểm danh hôm nay",
+    "completedOn": "Đã điểm danh ngày {{date}}",
+    "unsaved": "Có thay đổi chưa lưu. Bấm Lưu điểm danh để cập nhật cả lớp."
   }
 }

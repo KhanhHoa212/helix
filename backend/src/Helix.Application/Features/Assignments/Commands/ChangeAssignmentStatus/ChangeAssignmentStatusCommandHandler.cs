@@ -108,6 +108,8 @@ public class ChangeAssignmentStatusCommandHandler : IRequestHandler<ChangeAssign
             throw new ConflictException($"Assignment cannot transition from {assignment.Status} to {request.Status}.");
         }
 
+        if (request.Status == AssignmentStatus.Published && assignment.SessionId.HasValue && await _context.Sessions.AnyAsync(s => s.Id == assignment.SessionId && s.Status == SessionStatus.Cancelled, cancellationToken))
+            throw new ConflictException("Assignments cannot be published in a cancelled session.");
         var now = UtcNow(_clock);
         if (request.Status == AssignmentStatus.Published
             && (string.IsNullOrWhiteSpace(assignment.Title)

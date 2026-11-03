@@ -95,7 +95,7 @@ export default function StudentAttendanceReport({
           );
           const record =
             pageItems<Attendance>(paged).find(
-              (a) => a.studentId === user?.id,
+              (a) => a.studentId === user?.id && a.isRecorded,
             ) ?? null;
           return [session.id, record] as const;
         }),

@@ -105,7 +105,7 @@ if (!app.Configuration.GetValue("BackgroundJobs:Enabled", true))
 app.UseForwardedHeaders();
 
 // Local startup is convenient during development; deployment applies migrations explicitly.
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:InitializeOnStartup", true))
 {
     try
     {

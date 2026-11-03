@@ -813,6 +813,17 @@ public class ExerciseWorkflowTests
     }
 
     [Fact]
+    public async Task StudentGet_ReplacementStillAvailable_DoesNotRevealAnswers()
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Assignment.AllowResubmission = true; f.Assignment.MaxResubmissionCount = 1;
+        f.Submissions.Add(new() { AssignmentId = 10, StudentId = 2, AttemptNumber = 1, Status = SubmissionStatus.Submitted });
+        var result = await new GetStudentExerciseQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Clock.Object).Handle(new(10), default);
+        Assert.True(result.CanWithdraw);
+        Assert.All(result.Questions, question => { Assert.Null(question.AcceptedAnswers); Assert.Null(question.Explanation); });
+    }
+
+    [Fact]
     public async Task Response_ConcurrentSubmissionAtSave_ReturnsConflict()
     {
         var f = new Fixture(UserRole.Student); f.Publish();

@@ -1,3 +1,7 @@
+import {
+  AssignmentScheduleDialog,
+  ScheduleNotice,
+} from "@/features/assignments/components/AssignmentScheduleDialog";
 import { normalizeUiError } from "@/shared/i18n/message";
 import { formatDateTime } from "@/shared/utils/date";
 import {
@@ -54,6 +58,7 @@ export function ClassAssignmentsView({
   currentClass,
 }: ClassAssignmentsViewProps) {
   useTranslation("mentor");
+  const [scheduling, setScheduling] = useState<Assignment | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -514,6 +519,7 @@ export function ClassAssignmentsView({
                         {assignment.skillAreaName || mentorText("general")}
                       </span>
                       <StatusBadge status={assignment.status} />
+                      <ScheduleNotice assignment={assignment} />
                       {assignment.sessionId && (
                         <span className="flex items-center gap-1 text-[11px] font-semibold text-ink-muted bg-surface-2 px-2 py-0.5 rounded border border-line">
                           <Calendar className="h-3 w-3 text-ink-muted" />
@@ -659,6 +665,11 @@ export function ClassAssignmentsView({
                       items={[
                         ...(assignment.status === "Draft"
                           ? [
+                              {
+                                label: mentorText("schedulePublication"),
+                                icon: Calendar,
+                                onSelect: () => setScheduling(assignment),
+                              },
                               {
                                 label: mentorText("publishNow"),
                                 icon: BookOpen,
@@ -841,6 +852,16 @@ export function ClassAssignmentsView({
         onConfirm={handleDelete}
         onCancel={() => setDeletingAssignment(null)}
       />
+      {scheduling && (
+        <AssignmentScheduleDialog
+          key={scheduling.id}
+          assignment={scheduling}
+          onClose={() => setScheduling(null)}
+          onChanged={() => {
+            void refetch();
+          }}
+        />
+      )}
     </div>
   );
 }

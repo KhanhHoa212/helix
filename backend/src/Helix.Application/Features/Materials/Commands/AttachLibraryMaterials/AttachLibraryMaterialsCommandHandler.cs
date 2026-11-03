@@ -43,9 +43,9 @@ public class AttachLibraryMaterialsCommandHandler(
                     throw new ConflictException("Select fewer folders in one operation (maximum 1,000 folders).");
             }
             var explicitIds = request.MaterialIds.Distinct().ToArray();
-            if (await context.Materials.CountAsync(x => explicitIds.Contains(x.Id) && x.LibraryOwnerId == owner, token) != explicitIds.Length)
+            if (await context.Materials.CountAsync(x => explicitIds.Contains(x.Id) && x.LibraryOwnerId == owner && x.ArchivedAt == null, token) != explicitIds.Length)
                 throw new ForbiddenAccessException("One or more files are not available in this library.");
-            var ids = await context.Materials.AsNoTracking().Where(x => x.LibraryOwnerId == owner &&
+            var ids = await context.Materials.AsNoTracking().Where(x => x.LibraryOwnerId == owner && x.ArchivedAt == null &&
                     (explicitIds.Contains(x.Id) || x.FolderId.HasValue && folderIds.Contains(x.FolderId.Value)))
                 .Select(x => x.Id).Take(1001).ToListAsync(token);
             if (ids.Count > 1000)
@@ -57,7 +57,7 @@ public class AttachLibraryMaterialsCommandHandler(
                 foreach (var id in ids.Except(existing))
                 {
                     context.SessionMaterials.Add(new SessionMaterial
-                        { SessionId = request.SessionId.Value, MaterialId = id, AttachedBy = actor.Id });
+                    { SessionId = request.SessionId.Value, MaterialId = id, AttachedBy = actor.Id });
                     added++;
                 }
             }

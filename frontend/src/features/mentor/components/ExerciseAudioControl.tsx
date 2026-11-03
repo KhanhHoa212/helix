@@ -108,7 +108,7 @@ export function ExerciseAudioControl({
             </p>
           )}
           {(error || invalid) && (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-sm text-[var(--red-700)]">
               {t(
                 invalid
                   ? "common:exerciseAudio.invalid"

@@ -54,6 +54,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     // Module 3: Enrollment & Attendance
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<AttendanceExport> AttendanceExports => Set<AttendanceExport>();
+    public async Task ExecuteAttendanceExportAsync(long ownerId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        var key = FormattableString.Invariant($"attendance-export:{ownerId}");
+        await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+        await operation(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
 
     // Module 4: Materials
     public DbSet<SkillArea> SkillAreas => Set<SkillArea>();
@@ -183,6 +192,16 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             // Read the submission count only after obtaining the parent lock.
             await Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM assignments WHERE assignment_id = {assignmentId} FOR UPDATE", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public Task ExecuteScheduledPublicationAsync(long assignmentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) => ExecuteAssignmentRevisionAsync(assignmentId, async token =>
+        {
+            // Keep the authorization and cancellation facts stable until publication commits.
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM classes WHERE class_id = (SELECT class_id FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = (SELECT scheduled_publish_by FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = (SELECT session_id FROM assignments WHERE assignment_id = {assignmentId}) FOR SHARE", token);
             await operation(token);
         }, cancellationToken);
 

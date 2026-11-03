@@ -36,6 +36,7 @@ import {
   materialDownloadName,
 } from "@/features/materials/utils/downloadMaterial";
 import { MaterialLibraryPicker } from "@/features/materials/components/MaterialLibraryPicker";
+import ActionMenu from "@/components/common/ActionMenu";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Material } from "@/features/materials/types";
@@ -52,7 +53,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
   classId,
   isSessionMentor,
 }) => {
-  useTranslation("mentor");
+  const { t } = useTranslation();
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const [showAttachModal, setShowAttachModal] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -172,7 +173,7 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
   const attachedIds = new Set(attachedItems.map((m) => m.material.id));
 
   const availableToAttach = (classMaterials.data?.items || []).filter(
-    (m) => !attachedIds.has(m.id),
+    (m) => !attachedIds.has(m.id) && !m.isArchived,
   );
 
   return (
@@ -238,6 +239,14 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
           materials={attachedItems.map((item) => item.material)}
           actions={(m) => (
             <>
+              <span className="rounded-full bg-surface-muted px-2 py-1 text-xs text-ink-muted">
+                {t(
+                  attachedItems.find((item) => item.material.id === m.id)
+                    ?.isPostSession
+                    ? "materials:postSession"
+                    : "materials:preSession",
+                )}
+              </span>
               {m.fileType !== "Docx" && m.fileType !== "Link" && (
                 <Button
                   variant="outline"
@@ -270,18 +279,49 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                   : mentorText("download")}
               </Button>
               {isSessionMentor && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="size-9 min-h-9 shrink-0 border-transparent bg-rose-500/10 p-0 text-rose-700 hover:bg-rose-500/15 hover:text-rose-700"
-                  title={mentorText("removeFromSession")}
-                  aria-label={mentorText("removeMaterialFromSession", {
-                    title: m.title,
-                  })}
-                  onClick={() => setUnlinkingMaterial(m)}
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </Button>
+                <ActionMenu
+                  label={t("materials:actionsFor", { name: m.title })}
+                  items={[
+                    {
+                      label: t(
+                        attachedItems.find((item) => item.material.id === m.id)
+                          ?.isPostSession
+                          ? "materials:movePreSession"
+                          : "materials:movePostSession",
+                      ),
+                      disabled: busy,
+                      onSelect: () => {
+                        const previous = !!attachedItems.find(
+                          (item) => item.material.id === m.id,
+                        )?.isPostSession;
+                        setBusy(true);
+                        setFeedback(null);
+                        void sessionsApi
+                          .setMaterialPlacement(
+                            sessionId,
+                            m.id,
+                            !previous,
+                            previous,
+                          )
+                          .then(() => attached.reload())
+                          .catch((err) =>
+                            setFeedback({
+                              tone: "danger",
+                              text: normalizeApiError(err),
+                            }),
+                          )
+                          .finally(() => setBusy(false));
+                      },
+                    },
+                    {
+                      label: mentorText("removeFromSession"),
+                      icon: Trash2,
+                      tone: "danger",
+                      disabled: busy,
+                      onSelect: () => setUnlinkingMaterial(m),
+                    },
+                  ]}
+                />
               )}
             </>
           )}

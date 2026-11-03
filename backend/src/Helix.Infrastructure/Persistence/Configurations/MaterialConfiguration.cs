@@ -58,6 +58,9 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
             .HasDatabaseName("uq_materials_library_hash");
         builder.Property(m => m.UploadedBy).HasColumnName("uploaded_by").IsRequired();
         builder.Property(m => m.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("CURRENT_TIMESTAMP");
+        builder.Property(m => m.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("CURRENT_TIMESTAMP").IsConcurrencyToken();
+        builder.Property(m => m.ArchivedAt).HasColumnName("archived_at");
+        builder.Property(m => m.ArchivedBy).HasColumnName("archived_by");
 
         builder.HasIndex(m => new { m.SkillAreaId, m.Level }).HasDatabaseName("idx_materials_skill_level");
         builder.HasIndex(m => m.ClassId).HasDatabaseName("idx_materials_class");

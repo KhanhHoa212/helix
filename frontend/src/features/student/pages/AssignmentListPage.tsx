@@ -1,4 +1,7 @@
-import { useMemo, useState } from "react";
+import { VIETNAM_TIME_ZONE } from "@/shared/utils/vietnamTime";
+import { studentSkillName, type StudentCopyKey } from "@/features/student/i18n";
+import { getLocale, useTranslation } from "@/shared/i18n";
+import { useCallback, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -40,11 +43,11 @@ import {
 } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
+import { useApiResource } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import type { Assignment } from "@/features/assignments/types";
 import { studentAssignmentEntry } from "@/features/student/assignmentNavigation";
-import type { Session } from "@/features/sessions/types";
 import { cn } from "@/shared/utils/cn";
 
 type StatusTab = "all" | "pending" | "submitted" | "graded" | "overdue";
@@ -94,6 +97,12 @@ function getSkillBadgeStyle(skillName?: string) {
 }
 
 export default function AssignmentListPage() {
+  const { t } = useTranslation("studentAssignments");
+  const studentText = useCallback(
+    (key: StudentCopyKey, values?: Record<string, string | number>) =>
+      t(key, values),
+    [t],
+  );
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -116,13 +125,20 @@ export default function AssignmentListPage() {
   // Load assignments and sessions (to capture all enrolled classes and mentors)
   const resource = useApiResource(async (signal) => {
     const [assignmentsData, sessionsData] = await Promise.all([
-      assignmentsApi.list({ pageSize: 100 }, { signal }).catch(() => null),
-      sessionsApi.list({ pageSize: 100 }, { signal }).catch(() => null),
+      collectPagedItems((pageNumber) =>
+        assignmentsApi.list({ pageNumber, pageSize: 100 }, { signal }),
+      ),
+      collectPagedItems((pageNumber) =>
+        sessionsApi.list(
+          { pageNumber, pageSize: 100, excludeCancelled: true },
+          { signal },
+        ),
+      ),
     ]);
 
     return {
-      assignments: pageItems<Assignment>(assignmentsData),
-      sessions: pageItems<Session>(sessionsData),
+      assignments: assignmentsData,
+      sessions: sessionsData,
     };
   }, []);
 
@@ -145,8 +161,8 @@ export default function AssignmentListPage() {
       if (!map.has(a.classId)) {
         map.set(a.classId, {
           id: a.classId,
-          name: a.className || `Class #${a.classId}`,
-          mentorName: "Lê Hoàng Nam",
+          name: a.className || studentText("class", { classNumber: a.classId }),
+          mentorName: "",
           totalCount: 0,
           pendingCount: 0,
           submittedCount: 0,
@@ -169,7 +185,7 @@ export default function AssignmentListPage() {
       if (!map.has(s.classId)) {
         map.set(s.classId, {
           id: s.classId,
-          name: s.className || `Class #${s.classId}`,
+          name: s.className || studentText("class", { classNumber: s.classId }),
           mentorName: s.mentorName || "Teacher",
           totalCount: 0,
           pendingCount: 0,
@@ -186,7 +202,7 @@ export default function AssignmentListPage() {
     return Array.from(map.values()).sort((a, b) =>
       a.name.localeCompare(b.name),
     );
-  }, [rawAssignments, rawSessions]);
+  }, [rawAssignments, rawSessions, studentText]);
 
   // The currently active class if a class is selected
   const currentClass = useMemo(() => {
@@ -194,7 +210,7 @@ export default function AssignmentListPage() {
     return (
       classSummaries.find((c) => c.id.toString() === selectedClassId) || {
         id: Number(selectedClassId),
-        name: `Class #${selectedClassId}`,
+        name: studentText("class", { classNumber: selectedClassId }),
         mentorName: "Teacher",
         totalCount: 0,
         pendingCount: 0,
@@ -203,7 +219,7 @@ export default function AssignmentListPage() {
         overdueCount: 0,
       }
     );
-  }, [selectedClassId, classSummaries]);
+  }, [selectedClassId, classSummaries, studentText]);
 
   // Filter assignments for the selected class (or all if selectedClassId === "all")
   const classAssignments = useMemo(() => {
@@ -246,7 +262,7 @@ export default function AssignmentListPage() {
     for (const s of relevantSessions) {
       sessionMap.set(s.id, {
         id: s.id,
-        title: s.title || `Session #${s.id}`,
+        title: s.title || studentText("session", { sessionNumber: s.id }),
         date: s.sessionDate,
         className: s.className,
       });
@@ -255,7 +271,9 @@ export default function AssignmentListPage() {
       if (a.sessionId && !sessionMap.has(a.sessionId)) {
         sessionMap.set(a.sessionId, {
           id: a.sessionId,
-          title: a.sessionTitle || `Session #${a.sessionId}`,
+          title:
+            a.sessionTitle ||
+            studentText("session", { sessionNumber: a.sessionId }),
           className: a.className,
         });
       }
@@ -264,7 +282,7 @@ export default function AssignmentListPage() {
       if (a.date && b.date) return a.date.localeCompare(b.date);
       return a.id - b.id;
     });
-  }, [rawSessions, classAssignments, selectedClassId]);
+  }, [rawSessions, classAssignments, selectedClassId, studentText]);
 
   // Filtered assignments within the active view
   const filteredAssignments = useMemo(() => {
@@ -355,8 +373,10 @@ export default function AssignmentListPage() {
         map.set(key, {
           sessionId: a.sessionId || null,
           title: a.sessionId
-            ? a.sessionTitle || foundSession?.title || `Session #${a.sessionId}`
-            : "General Coursework & Extra Practice",
+            ? a.sessionTitle ||
+              foundSession?.title ||
+              studentText("session", { sessionNumber: a.sessionId })
+            : studentText("generalCourseworkExtraPractice"),
           sessionDate: foundSession?.sessionDate,
           startTime: foundSession?.startTime,
           endTime: foundSession?.endTime,
@@ -375,7 +395,7 @@ export default function AssignmentListPage() {
         return a.sessionDate.localeCompare(b.sessionDate);
       return (a.sessionId || 0) - (b.sessionId || 0);
     });
-  }, [filteredAssignments, rawSessions]);
+  }, [filteredAssignments, rawSessions, studentText]);
 
   const totalFiltered = filteredAssignments.length;
   const totalPages = Math.ceil(totalFiltered / pageSize) || 1;
@@ -421,7 +441,7 @@ export default function AssignmentListPage() {
   const columns: DataTableColumn<Assignment>[] = [
     {
       key: "title",
-      label: "Assignment & Type",
+      label: studentText("assignmentType"),
       render: (row) => {
         const isInteractive = Boolean(row.hasInteractiveExercise);
         return (
@@ -438,13 +458,13 @@ export default function AssignmentListPage() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {isInteractive ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">
-                  <Sparkles size={11} className="text-sky-600" /> Daily Quiz &
-                  Practice
+                  <Sparkles size={11} className="text-sky-600" />{" "}
+                  {studentText("dailyQuizPractice")}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                  <FileText size={11} className="text-amber-600" /> Written
-                  Homework / Essay
+                  <FileText size={11} className="text-amber-600" />{" "}
+                  {studentText("writtenHomeworkEssay")}
                 </span>
               )}
 
@@ -463,7 +483,7 @@ export default function AssignmentListPage() {
     },
     {
       key: "session",
-      label: "Class & Slot",
+      label: studentText("classSlot"),
       render: (row) => (
         <div className="grid gap-1 py-1">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
@@ -477,7 +497,7 @@ export default function AssignmentListPage() {
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-              General Coursework
+              {studentText("generalCoursework")}
             </span>
           )}
         </div>
@@ -485,20 +505,20 @@ export default function AssignmentListPage() {
     },
     {
       key: "skillAreaName",
-      label: "Skill",
+      label: studentText("skill"),
       render: (row) => (
         <span
           className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold ${getSkillBadgeStyle(
             row.skillAreaName,
           )}`}
         >
-          {row.skillAreaName || "General English"}
+          {studentSkillName(row.skillAreaName)}
         </span>
       ),
     },
     {
       key: "deadline",
-      label: "Deadline & Timing",
+      label: studentText("deadlineTiming"),
       render: (row) => {
         const d = new Date(row.deadline);
         const sub = row.currentSubmission;
@@ -511,7 +531,8 @@ export default function AssignmentListPage() {
           <div className="grid gap-1 py-1">
             <span className="text-xs font-bold text-ink flex items-center gap-1">
               <Calendar size={12} className="text-ink-subtle" />
-              {d.toLocaleDateString(undefined, {
+              {d.toLocaleDateString(getLocale(), {
+                timeZone: VIETNAM_TIME_ZONE,
                 month: "short",
                 day: "numeric",
                 year: "numeric",
@@ -520,19 +541,20 @@ export default function AssignmentListPage() {
 
             {hasSub ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                <CheckCircle2 size={12} /> Submitted on-time
+                <CheckCircle2 size={12} /> {studentText("submittedOnTime")}
               </span>
             ) : isPastDue ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600">
-                <AlertTriangle size={12} /> Overdue
+                <AlertTriangle size={12} /> {studentText("overdue")}
               </span>
             ) : diffDays <= 1 ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
-                <Clock size={12} /> Due today / Urgent
+                <Clock size={12} /> {studentText("dueTodayUrgent")}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
-                <Clock size={12} /> Due in {diffDays} days
+                <Clock size={12} /> {studentText("dueIn")} {diffDays}{" "}
+                {studentText("days")}
               </span>
             )}
           </div>
@@ -541,7 +563,7 @@ export default function AssignmentListPage() {
     },
     {
       key: "status",
-      label: "Status & Score",
+      label: studentText("statusScore"),
       render: (row) => {
         const sub = row.currentSubmission;
         const grade = sub?.currentGrade;
@@ -554,7 +576,7 @@ export default function AssignmentListPage() {
                 <span className="text-sm font-extrabold text-emerald-700">
                   {grade.score}{" "}
                   <span className="text-xs font-normal text-ink-subtle">
-                    / {row.maxScore} pts
+                    / {row.maxScore} {studentText("pts")}
                   </span>
                 </span>
               </div>
@@ -568,7 +590,7 @@ export default function AssignmentListPage() {
             <div className="grid gap-0.5">
               <StatusBadge status={sub.status} />
               <span className="text-[11px] text-ink-muted">
-                Awaiting grading
+                {studentText("awaitingGrading")}
               </span>
             </div>
           );
@@ -577,7 +599,7 @@ export default function AssignmentListPage() {
         if (isPastDue) {
           return (
             <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700">
-              <AlertTriangle size={12} /> Past due
+              <AlertTriangle size={12} /> {studentText("pastDue")}
             </span>
           );
         }
@@ -585,10 +607,10 @@ export default function AssignmentListPage() {
         return (
           <div className="grid gap-0.5">
             <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
-              Not submitted
+              {studentText("notSubmitted")}
             </span>
             <span className="text-[11px] text-ink-subtle">
-              {row.maxScore} pts max
+              {row.maxScore} {studentText("ptsMax")}
             </span>
           </div>
         );
@@ -611,7 +633,7 @@ export default function AssignmentListPage() {
               icon={Award}
               onClick={() => navigate(studentAssignmentEntry(row))}
             >
-              Review feedback
+              {studentText("reviewFeedback")}
             </Button>
           );
         }
@@ -624,7 +646,7 @@ export default function AssignmentListPage() {
               icon={FileCheck}
               onClick={() => navigate(studentAssignmentEntry(row))}
             >
-              View submission
+              {studentText("viewSubmission")}
             </Button>
           );
         }
@@ -636,7 +658,9 @@ export default function AssignmentListPage() {
             icon={ArrowRight}
             onClick={() => navigate(studentAssignmentEntry(row))}
           >
-            {isInteractive ? "Start quiz" : "Submit work"}
+            {isInteractive
+              ? studentText("startQuiz")
+              : studentText("submitWork")}
           </Button>
         );
       },
@@ -656,8 +680,10 @@ export default function AssignmentListPage() {
       {/* Standardized Page Header */}
       <PageHeader
         eyebrow="STUDENT · COURSEWORK & ASSIGNMENTS"
-        title="Assignments & interactive exercises"
-        description="Select your class to track coursework, submit homework essays, take daily interactive quizzes, and receive mentor grading feedback."
+        title={studentText("assignmentsInteractiveExercises")}
+        description={studentText(
+          "selectYourClassToTrackCourseworkSubmitHomework",
+        )}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -666,7 +692,7 @@ export default function AssignmentListPage() {
               icon={GraduationCap}
               onClick={() => navigate("/student/courses")}
             >
-              My courses
+              {studentText("myCourses")}
             </Button>
             <Button
               variant="primary"
@@ -674,7 +700,7 @@ export default function AssignmentListPage() {
               icon={Award}
               onClick={() => navigate("/student/grades")}
             >
-              Grades & feedback
+              {studentText("gradesFeedback")}
             </Button>
           </div>
         }
@@ -685,7 +711,7 @@ export default function AssignmentListPage() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5 px-1">
             <GraduationCap size={16} className="text-brand-700" />
-            Class:
+            {studentText("class2")}
           </span>
 
           <button
@@ -699,7 +725,7 @@ export default function AssignmentListPage() {
             )}
           >
             <Layers size={13} />
-            <span>All Classes</span>
+            <span>{studentText("allClasses")}</span>
             <span
               className={cn(
                 "rounded-full px-1.5 py-0.2 text-[10px] font-extrabold",
@@ -754,10 +780,10 @@ export default function AssignmentListPage() {
 
         {currentClass && (
           <div className="text-xs text-slate-500 flex items-center gap-1.5 px-1 self-end sm:self-auto">
-            <span>Class:</span>
+            <span>{studentText("class2")}</span>
             <strong className="text-slate-900">{currentClass.name}</strong>
             <span className="text-slate-400">
-              · Mentor {currentClass.mentorName}
+              {studentText("mentor")} {currentClass.mentorName}
             </span>
           </div>
         )}
@@ -766,21 +792,21 @@ export default function AssignmentListPage() {
       {/* 4 Bento Filter Cards matching StudentGradesPage */}
       <div
         className="grid grid-cols-2 gap-4 lg:grid-cols-4"
-        aria-label="Assignment summary"
+        aria-label={studentText("assignmentSummary")}
         aria-live="polite"
       >
         {[
           {
-            label: "All assignments",
+            label: studentText("allAssignments"),
             value: counts.all,
             icon: GraduationCap,
             key: "all" as StatusTab,
-            badge: "All items",
+            badge: studentText("allItems"),
             badgeColor: "bg-slate-100 text-slate-700 border-slate-200",
             iconColor: "bg-slate-100 text-slate-700",
           },
           {
-            label: "Grade returned",
+            label: studentText("gradeReturned"),
             value: counts.graded,
             icon: Award,
             key: "graded" as StatusTab,
@@ -789,20 +815,20 @@ export default function AssignmentListPage() {
             iconColor: "bg-emerald-50 text-emerald-700",
           },
           {
-            label: "Awaiting grade",
+            label: studentText("awaitingGrade"),
             value: counts.submitted,
             icon: Clock3,
             key: "submitted" as StatusTab,
-            badge: "In review",
+            badge: studentText("inReview"),
             badgeColor: "bg-amber-50 text-amber-700 border-amber-200",
             iconColor: "bg-amber-50 text-amber-700",
           },
           {
-            label: "Not submitted",
+            label: studentText("notSubmitted"),
             value: counts.pending,
             icon: FileCheck,
             key: "pending" as StatusTab,
-            badge: "To do",
+            badge: studentText("toDo"),
             badgeColor: "bg-rose-50 text-rose-700 border-rose-200",
             iconColor: "bg-rose-50 text-rose-700",
           },
@@ -850,10 +876,13 @@ export default function AssignmentListPage() {
                 <div className="mt-2 space-y-0.5 text-xs text-slate-500">
                   <p className="font-medium text-slate-600">
                     {key === "pending" && counts.overdue > 0
-                      ? `${counts.pending - counts.overdue} due soon · ${counts.overdue} overdue`
+                      ? studentText("dueSoonOverdue", {
+                          dueSoon: counts.pending - counts.overdue,
+                          overdue: counts.overdue,
+                        })
                       : isActive
-                        ? "Filtered view active"
-                        : "Click to filter"}
+                        ? studentText("filteredViewActive")
+                        : studentText("clickToFilter")}
                   </p>
                 </div>
 
@@ -878,7 +907,7 @@ export default function AssignmentListPage() {
             {/* Assignment Type */}
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-bold text-slate-700 mr-0.5">
-                Type:
+                {studentText("type")}
               </span>
               <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50/70 p-0.5">
                 <button
@@ -893,7 +922,7 @@ export default function AssignmentListPage() {
                       : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
-                  All
+                  {studentText("all")}
                 </button>
                 <button
                   type="button"
@@ -908,7 +937,7 @@ export default function AssignmentListPage() {
                   }`}
                 >
                   <Sparkles size={11} className="text-sky-600" />
-                  Quiz
+                  {studentText("quiz")}
                 </button>
                 <button
                   type="button"
@@ -923,7 +952,7 @@ export default function AssignmentListPage() {
                   }`}
                 >
                   <FileText size={11} className="text-amber-600" />
-                  Written / Essay
+                  {studentText("writtenEssay")}
                 </button>
               </div>
             </div>
@@ -936,7 +965,7 @@ export default function AssignmentListPage() {
                   className="text-xs font-bold text-slate-700 flex items-center gap-1"
                 >
                   <BookOpen size={14} className="text-brand-700" />
-                  <span>Skill:</span>
+                  <span>{studentText("skill2")}</span>
                 </label>
                 <select
                   id="skill-select-inner"
@@ -947,10 +976,10 @@ export default function AssignmentListPage() {
                     setPageNumber(1);
                   }}
                 >
-                  <option value="all">All Skills</option>
+                  <option value="all">{studentText("allSkills")}</option>
                   {availableSkills.map((skill) => (
                     <option key={skill} value={skill}>
-                      {skill}
+                      {studentSkillName(skill)}
                     </option>
                   ))}
                 </select>
@@ -965,7 +994,7 @@ export default function AssignmentListPage() {
                   className="text-xs font-bold text-slate-700 flex items-center gap-1"
                 >
                   <CalendarDays size={14} className="text-purple-600" />
-                  <span>Slot:</span>
+                  <span>{studentText("slot")}</span>
                 </label>
                 <select
                   id="session-select-inner"
@@ -976,8 +1005,10 @@ export default function AssignmentListPage() {
                     setPageNumber(1);
                   }}
                 >
-                  <option value="all">All Slots & Sessions</option>
-                  <option value="none">General Coursework (No slot)</option>
+                  <option value="all">{studentText("allSlotsSessions")}</option>
+                  <option value="none">
+                    {studentText("generalCourseworkNoSlot")}
+                  </option>
                   {availableSessions.map((s) => (
                     <option key={s.id} value={s.id.toString()}>
                       {s.title}
@@ -1013,7 +1044,10 @@ export default function AssignmentListPage() {
                         : "text-slate-400"
                     }
                   />
-                  <span>Overdue only ({counts.overdue})</span>
+                  <span>
+                    {studentText("overdueOnly")}
+                    {counts.overdue})
+                  </span>
                 </button>
               </div>
             )}
@@ -1026,7 +1060,7 @@ export default function AssignmentListPage() {
                 onClick={handleResetSubFilters}
                 className="text-xs text-brand-700"
               >
-                Reset filters
+                {studentText("resetFilters")}
               </Button>
             )}
           </div>
@@ -1037,7 +1071,7 @@ export default function AssignmentListPage() {
               <button
                 type="button"
                 onClick={() => setViewMode("session")}
-                title="Group by session slots"
+                title={studentText("groupBySessionSlots")}
                 className={cn(
                   "px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5",
                   viewMode === "session"
@@ -1051,12 +1085,12 @@ export default function AssignmentListPage() {
                     viewMode === "session" ? "text-brand-700" : "text-slate-400"
                   }
                 />
-                <span>Edunext Slots</span>
+                <span>{studentText("sessionSlots")}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("table")}
-                title="View tabular list"
+                title={studentText("viewTabularList")}
                 className={cn(
                   "px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5",
                   viewMode === "table"
@@ -1070,7 +1104,7 @@ export default function AssignmentListPage() {
                     viewMode === "table" ? "text-brand-700" : "text-slate-400"
                   }
                 />
-                <span>Table View</span>
+                <span>{studentText("tableView")}</span>
               </button>
             </div>
 
@@ -1087,7 +1121,7 @@ export default function AssignmentListPage() {
                   paddingLeft: "32px",
                   paddingRight: searchTerm ? "28px" : "12px",
                 }}
-                placeholder="Search assignments..."
+                placeholder={studentText("searchAssignments")}
                 maxLength={200}
                 value={searchTerm}
                 onChange={(e) => {
@@ -1156,7 +1190,9 @@ export default function AssignmentListPage() {
                                 : "bg-brand-700 text-white",
                           )}
                         >
-                          {group.sessionId ? `S${groupIdx + 1}` : "GEN"}
+                          {group.sessionId
+                            ? `S${groupIdx + 1}`
+                            : studentText("generalShort")}
                         </div>
 
                         <div className="min-w-0">
@@ -1166,7 +1202,8 @@ export default function AssignmentListPage() {
                             </h3>
                             {group.sessionId && (
                               <span className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-extrabold text-purple-800 uppercase tracking-wider">
-                                Slot #{groupIdx + 1}
+                                {studentText("slot2")}
+                                {groupIdx + 1}
                               </span>
                             )}
                             {group.className &&
@@ -1186,7 +1223,7 @@ export default function AssignmentListPage() {
                                   className="text-slate-400"
                                 />
                                 {new Date(group.sessionDate).toLocaleDateString(
-                                  undefined,
+                                  getLocale(),
                                   {
                                     weekday: "short",
                                     month: "short",
@@ -1200,7 +1237,7 @@ export default function AssignmentListPage() {
                             )}
                             {group.mentorName && (
                               <span className="inline-flex items-center gap-1 text-slate-400">
-                                · Mentor:{" "}
+                                {studentText("mentor2")}{" "}
                                 <strong className="text-slate-700 font-semibold">
                                   {group.mentorName}
                                 </strong>
@@ -1221,15 +1258,20 @@ export default function AssignmentListPage() {
                                 : "bg-amber-50 text-amber-700 border-amber-200",
                           )}
                         >
-                          {groupCompleted}/{groupTotal} Hoàn thành
-                          {groupOverdue > 0 ? ` · ${groupOverdue} Quá hạn` : ""}
+                          {groupCompleted}/{groupTotal}{" "}
+                          {studentText("completed")}
+                          {groupOverdue > 0
+                            ? studentText("overdue2", { count: groupOverdue })
+                            : ""}
                         </span>
 
                         <button
                           type="button"
                           className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                           aria-label={
-                            isExpanded ? "Collapse session" : "Expand session"
+                            isExpanded
+                              ? studentText("collapseSession")
+                              : studentText("expandSession")
                           }
                         >
                           {isExpanded ? (
@@ -1274,7 +1316,7 @@ export default function AssignmentListPage() {
                                           size={11}
                                           className="text-sky-600"
                                         />{" "}
-                                        Daily Quiz
+                                        {studentText("dailyQuiz")}
                                       </span>
                                     ) : (
                                       <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
@@ -1282,7 +1324,7 @@ export default function AssignmentListPage() {
                                           size={11}
                                           className="text-amber-600"
                                         />{" "}
-                                        Written Essay
+                                        {studentText("writtenEssay2")}
                                       </span>
                                     )}
                                     <span
@@ -1290,7 +1332,7 @@ export default function AssignmentListPage() {
                                         a.skillAreaName,
                                       )}`}
                                     >
-                                      {a.skillAreaName || "General English"}
+                                      {studentSkillName(a.skillAreaName)}
                                     </span>
                                   </div>
 
@@ -1298,19 +1340,22 @@ export default function AssignmentListPage() {
                                   {isGraded && grade ? (
                                     <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                                       <Award size={12} /> {grade.score} /{" "}
-                                      {a.maxScore} pts
+                                      {a.maxScore} {studentText("pts")}
                                     </span>
                                   ) : hasSubmitted ? (
                                     <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                                      <Clock3 size={12} /> In review
+                                      <Clock3 size={12} />{" "}
+                                      {studentText("inReview")}
                                     </span>
                                   ) : a.isPastDue ? (
                                     <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                                      <AlertTriangle size={12} /> Overdue
+                                      <AlertTriangle size={12} />{" "}
+                                      {studentText("overdue")}
                                     </span>
                                   ) : (
                                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
-                                      To do · {a.maxScore} pts
+                                      {studentText("toDo2")} {a.maxScore}{" "}
+                                      {studentText("pts")}
                                     </span>
                                   )}
                                 </div>
@@ -1339,8 +1384,9 @@ export default function AssignmentListPage() {
                                     className="text-slate-400"
                                   />
                                   <span>
-                                    Due{" "}
-                                    {d.toLocaleDateString(undefined, {
+                                    {studentText("due")}{" "}
+                                    {d.toLocaleDateString(getLocale(), {
+                                      timeZone: VIETNAM_TIME_ZONE,
                                       month: "short",
                                       day: "numeric",
                                     })}
@@ -1349,7 +1395,7 @@ export default function AssignmentListPage() {
                                     !a.isPastDue &&
                                     diffDays <= 1 && (
                                       <span className="text-[10px] font-extrabold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
-                                        Due soon
+                                        {studentText("dueSoon")}
                                       </span>
                                     )}
                                 </div>
@@ -1365,7 +1411,7 @@ export default function AssignmentListPage() {
                                       }
                                       className="h-8 text-xs font-bold"
                                     >
-                                      Review feedback
+                                      {studentText("reviewFeedback")}
                                     </Button>
                                   ) : hasSubmitted ? (
                                     <Button
@@ -1377,7 +1423,7 @@ export default function AssignmentListPage() {
                                       }
                                       className="h-8 text-xs font-bold"
                                     >
-                                      View submission
+                                      {studentText("viewSubmission")}
                                     </Button>
                                   ) : (
                                     <Button
@@ -1390,8 +1436,8 @@ export default function AssignmentListPage() {
                                       className="h-8 text-xs font-bold shadow-xs"
                                     >
                                       {isInteractive
-                                        ? "Start quiz"
-                                        : "Submit work"}
+                                        ? studentText("startQuiz")
+                                        : studentText("submitWork")}
                                     </Button>
                                   )}
                                 </div>
@@ -1412,7 +1458,7 @@ export default function AssignmentListPage() {
                 <DataTable
                   rows={paginatedItems}
                   columns={columns}
-                  emptyTitle="No assignments found"
+                  emptyTitle={studentText("noAssignmentsFound")}
                 />
               </div>
               <Pagination
@@ -1428,13 +1474,13 @@ export default function AssignmentListPage() {
           <EmptyState
             title={
               isSubFiltered
-                ? "No matching assignments"
-                : "No assignments in this class yet"
+                ? studentText("noMatchingAssignments")
+                : studentText("noAssignmentsInThisClassYet")
             }
             description={
               isSubFiltered
-                ? "Try selecting a different status tab or clearing your search filters."
-                : "The instructor has not assigned any homework for this class yet."
+                ? studentText("trySelectingADifferentStatusTabOrClearing")
+                : studentText("theInstructorHasNotAssignedAnyHomeworkFor")
             }
             action={
               isSubFiltered ? (
@@ -1443,7 +1489,7 @@ export default function AssignmentListPage() {
                   icon={RotateCcw}
                   onClick={handleResetSubFilters}
                 >
-                  Clear filters
+                  {studentText("clearFilters")}
                 </Button>
               ) : (
                 <Button
@@ -1451,7 +1497,7 @@ export default function AssignmentListPage() {
                   icon={ArrowLeft}
                   onClick={() => handleSelectClass("all")}
                 >
-                  View all assignments
+                  {studentText("viewAllAssignments")}
                 </Button>
               )
             }

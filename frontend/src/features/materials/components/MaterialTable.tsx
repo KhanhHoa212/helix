@@ -90,6 +90,11 @@ export function MaterialTable({
                     <p className="break-words font-semibold [overflow-wrap:anywhere]">
                       {material.title}
                     </p>
+                    {material.isArchived && (
+                      <span className="mt-1 inline-block rounded-full bg-surface-muted px-2 py-0.5 text-xs text-ink-muted">
+                        {t("materials:archived")}
+                      </span>
+                    )}
                     {material.description && (
                       <p className="mt-1 break-words text-pretty text-xs leading-5 text-ink-muted [overflow-wrap:anywhere]">
                         {material.description}
@@ -125,7 +130,7 @@ export function MaterialTable({
                 {material.createdAt ? formatDate(material.createdAt) : "—"}
               </td>
               <td className="col-span-2 xl:px-4 xl:py-4">
-                <div className="flex items-center gap-2 xl:justify-end">
+                <div className="flex flex-wrap items-center gap-2 xl:justify-end">
                   {actions(material)}
                 </div>
               </td>

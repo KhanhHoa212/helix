@@ -90,7 +90,7 @@ export function ExerciseAudioPlayer({
         />
       )}
       {failed && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-[var(--red-700)]">
           {t("common:exerciseAudio.failed")}
         </p>
       )}

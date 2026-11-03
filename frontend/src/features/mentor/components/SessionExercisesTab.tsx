@@ -1,3 +1,7 @@
+import {
+  AssignmentScheduleDialog,
+  ScheduleNotice,
+} from "@/features/assignments/components/AssignmentScheduleDialog";
 import { normalizeUiError } from "@/shared/i18n/message";
 import { getLocale, useTranslation } from "@/shared/i18n";
 
@@ -57,6 +61,7 @@ export function SessionExercisesTab({
   sessionTitle,
 }: SessionExercisesTabProps) {
   useTranslation("mentor");
+  const [scheduling, setScheduling] = useState<Assignment | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -352,6 +357,12 @@ export function SessionExercisesTab({
     }
     if (assignment.status === "Draft") {
       items.push({
+        label: mentorText("schedulePublication"),
+        icon: Calendar,
+        disabled: locked,
+        onSelect: () => setScheduling(assignment),
+      });
+      items.push({
         label: mentorText("deleteDraft"),
         icon: Trash2,
         tone: "danger",
@@ -481,6 +492,7 @@ export function SessionExercisesTab({
                         </h3>
                         {getStatusBadge(assignment.status)}
                       </div>
+                      <ScheduleNotice assignment={assignment} />
                       <p className="mt-1.5 text-sm text-ink-muted">
                         {assignment.hasInteractiveExercise
                           ? mentorText("onlineQuiz")
@@ -739,6 +751,14 @@ export function SessionExercisesTab({
         onCancel={() => setDeletingAssignment(null)}
         onConfirm={handleConfirmDeleteDraft}
       />
+      {scheduling && (
+        <AssignmentScheduleDialog
+          key={scheduling.id}
+          assignment={scheduling}
+          onClose={() => setScheduling(null)}
+          onChanged={handleRefresh}
+        />
+      )}
     </div>
   );
 }

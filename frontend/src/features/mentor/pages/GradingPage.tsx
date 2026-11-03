@@ -1,7 +1,9 @@
+import { AssignmentAnalyticsPanel } from "@/features/assignments/components/AssignmentAnalyticsPanel";
 import {
   MentorNotice,
   mentorText,
   mentorMessage,
+  mentorStatus,
 } from "@/features/mentor/i18n";
 
 import { useTranslation } from "@/shared/i18n";
@@ -24,6 +26,8 @@ import {
   DataTable,
   Modal,
   StatusBadge,
+  Field,
+  fieldControlClassName,
   Toast,
   type DataTableColumn,
 } from "@/components/ui";
@@ -49,7 +53,10 @@ import {
 import { normalizeApiError } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { formatDateTime } from "@/shared/utils/date";
-import type { Submission } from "@/features/submissions/types";
+import type {
+  Submission,
+  SubmissionStatus,
+} from "@/features/submissions/types";
 import type { MentorFeedback as FeedbackMessage } from "@/features/mentor/i18n";
 
 export default function GradingPage() {
@@ -79,6 +86,9 @@ function GradingWorkspace() {
   const [assignmentSearch, setAssignmentSearch] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [queueSearch, setQueueSearch] = useState("");
+  const [analyticsRevision, setAnalyticsRevision] = useState(0);
+  const [queueStatus, setQueueStatus] = useState<SubmissionStatus | "">("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [returning, setReturning] = useState<Submission | null>(null);
   const [historyFor, setHistoryFor] = useState<Submission | null>(null);
@@ -192,11 +202,46 @@ function GradingWorkspace() {
   const submissions = useApiResource(
     (signal) =>
       submissionsApi.list(
-        { assignmentId: Number(assignmentId), pageNumber, pageSize },
+        {
+          assignmentId: Number(assignmentId),
+          pageNumber,
+          pageSize,
+          search: queueSearch.trim() || undefined,
+          status: queueStatus || undefined,
+          latestOnly: true,
+        },
         { signal },
       ),
-    [assignmentId, queueEnabled, pageNumber, pageSize],
-    { enabled: queueEnabled },
+    [
+      assignmentId,
+      queueEnabled,
+      pageNumber,
+      pageSize,
+      queueSearch,
+      queueStatus,
+    ],
+    { enabled: queueEnabled && queueStatus !== "NotSubmitted" },
+  );
+  const missing = useApiResource(
+    (signal) =>
+      submissionsApi.missing(
+        {
+          assignmentId: Number(assignmentId),
+          pageNumber,
+          pageSize,
+          search: queueSearch.trim() || undefined,
+        },
+        { signal },
+      ),
+    [
+      assignmentId,
+      queueEnabled,
+      pageNumber,
+      pageSize,
+      queueSearch,
+      queueStatus,
+    ],
+    { enabled: queueEnabled && queueStatus === "NotSubmitted" },
   );
   const history = useQuery({
     queryKey: ["grading-history", historyFor?.id],
@@ -243,6 +288,7 @@ function GradingWorkspace() {
       });
       submissions.reload();
       single.reload();
+      setAnalyticsRevision((value) => value + 1);
     } catch (failure) {
       setNotice({ tone: "danger", text: normalizeApiError(failure) });
     } finally {
@@ -665,11 +711,71 @@ function GradingWorkspace() {
                 </p>
               </div>
               <span className="text-sm text-ink-muted">
-                {submissions.data?.totalCount ?? "—"}{" "}
-                {submissions.data?.totalCount === 1
-                  ? mentorText("submission")
-                  : mentorText("submissions2")}
+                {queueStatus === "NotSubmitted" ? (
+                  mentorText("missingStudentsCount", {
+                    count: missing.data?.totalCount ?? 0,
+                  })
+                ) : (
+                  <>
+                    {submissions.data?.totalCount ?? "—"}{" "}
+                    {submissions.data?.totalCount === 1
+                      ? mentorText("submission")
+                      : mentorText("submissions2")}
+                  </>
+                )}
               </span>
+            </div>
+          )}
+          {queueEnabled && (
+            <AssignmentAnalyticsPanel
+              key={assignmentId}
+              assignmentId={Number(assignmentId)}
+              revision={analyticsRevision}
+            />
+          )}
+          {queueEnabled && (
+            <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_220px] sm:p-5">
+              <Field label={mentorText("searchStudents")}>
+                <input
+                  className={fieldControlClassName}
+                  type="search"
+                  maxLength={100}
+                  value={queueSearch}
+                  onChange={(e) => {
+                    setQueueSearch(e.target.value);
+                    setPageNumber(1);
+                  }}
+                />
+              </Field>
+              <Field label={mentorText("status")}>
+                <select
+                  className={fieldControlClassName}
+                  value={queueStatus}
+                  onChange={(e) => {
+                    setQueueStatus(e.target.value as SubmissionStatus | "");
+                    setPageNumber(1);
+                  }}
+                >
+                  {(
+                    [
+                      "",
+                      "NotSubmitted",
+                      "Submitted",
+                      "Late",
+                      "Graded",
+                      "Returned",
+                    ] as const
+                  ).map((s) => (
+                    <option key={s} value={s}>
+                      {s === "NotSubmitted"
+                        ? mentorText("notSubmitted")
+                        : s
+                          ? mentorStatus(s)
+                          : mentorText("all")}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             </div>
           )}
           {invalidSelection || classMismatch ? (
@@ -690,6 +796,32 @@ function GradingWorkspace() {
                 "thisAssignmentIsUnavailableReturnToClassesToChooseAnotherAssignment",
               )}
             />
+          ) : queueStatus === "NotSubmitted" ? (
+            missing.loading ? (
+              <SkeletonState />
+            ) : missing.error ? (
+              <ErrorState error={missing.error} onRetry={missing.reload} />
+            ) : (
+              <>
+                <DataTable
+                  rows={pageItems(missing.data).map((row) => ({
+                    ...row,
+                    id: row.studentId,
+                  }))}
+                  columns={[
+                    { key: "studentName", label: mentorText("student") },
+                  ]}
+                  emptyTitle={mentorText("noMatchingStudents")}
+                />
+                <Pagination
+                  page={pageNumber}
+                  pageSize={pageSize}
+                  totalPages={pageCount(missing.data)}
+                  totalCount={missing.data?.totalCount}
+                  onChange={setPageNumber}
+                />
+              </>
+            )
           ) : submissions.loading ? (
             <SkeletonState />
           ) : submissions.error ? (
@@ -775,6 +907,7 @@ function GradingWorkspace() {
             });
             submissions.reload();
             single.reload();
+            setAnalyticsRevision((value) => value + 1);
           }}
         />
       )}

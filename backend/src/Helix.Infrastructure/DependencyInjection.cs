@@ -146,6 +146,8 @@ public static class DependencyInjection
             services.AddHostedService<ExerciseTemplateImportWorker>();
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
+            services.AddHostedService<ScheduledAssignmentWorker>();
+            services.AddHostedService<AttendanceExportWorker>();
         }
 
         // SMTP email. Bound but NOT validated on startup:

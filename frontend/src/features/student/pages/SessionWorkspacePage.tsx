@@ -17,6 +17,8 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { formatDate, formatDateTime } from "@/shared/utils/date";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
+import { SessionResources } from "@/features/materials/components/SessionResources";
+import { useTranslation } from "@/shared/i18n";
 
 export default function SessionWorkspacePage() {
   const params = useParams();
@@ -37,6 +39,7 @@ function SessionWorkspace({
   rawSessionId?: string;
 }) {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const classId = Number(rawClassId),
     sessionId = Number(rawSessionId);
   const valid = [rawClassId, rawSessionId].every(
@@ -77,12 +80,12 @@ function SessionWorkspace({
         className="inline-flex min-h-9 items-center gap-2 self-start text-sm font-medium text-brand-800 hover:underline"
       >
         <ArrowLeft aria-hidden="true" size={16} />
-        Back to timetable
+        {t("studentSession:back")}
       </Link>
       {!valid ? (
         <EmptyState
-          title="Invalid session"
-          description="Choose a slot from your timetable."
+          title={t("studentSession:invalid")}
+          description={t("studentSession:chooseSlot")}
         />
       ) : session.error ? (
         <ErrorState error={session.error} onRetry={session.reload} />
@@ -90,8 +93,8 @@ function SessionWorkspace({
         <SkeletonState />
       ) : !correctClass ? (
         <EmptyState
-          title="Session not found in this class"
-          description="Choose the correct class and slot from your timetable."
+          title={t("studentSession:notFound")}
+          description={t("studentSession:correctSlot")}
         />
       ) : (
         session.data && (
@@ -103,7 +106,7 @@ function SessionWorkspace({
                     {session.data.className}
                   </p>
                   <h1 className="mt-1 break-words text-xl font-bold text-ink [overflow-wrap:anywhere]">
-                    {session.data.title || "Learning session"}
+                    {session.data.title || t("studentSession:lesson")}
                   </h1>
                 </div>
                 <StatusBadge status={session.data.status} />
@@ -118,12 +121,20 @@ function SessionWorkspace({
                   {session.data.startTime.slice(0, 5)}–
                   {session.data.endTime.slice(0, 5)}
                 </span>
-                <span>Mentor: {session.data.mentorName}</span>
+                <span>
+                  {t("studentSession:mentor", {
+                    name: session.data.mentorName,
+                  })}
+                </span>
               </div>
             </header>
-            <section aria-label="Slot assignments" className="flex-1 space-y-4">
+            <SessionResources key={sessionId} sessionId={sessionId} />
+            <section
+              aria-label={t("studentSession:assignments")}
+              className="flex-1 space-y-4"
+            >
               <h2 className="text-base font-semibold text-ink">
-                Assignments & tests
+                {t("studentSession:assignments")}
               </h2>
               {assignments.loading ? (
                 <SkeletonState />
@@ -134,8 +145,8 @@ function SessionWorkspace({
                 />
               ) : !pageItems(assignments.data).length ? (
                 <EmptyState
-                  title="No assignments in this slot"
-                  description="Published work for this session will appear here."
+                  title={t("studentSession:empty")}
+                  description={t("studentSession:publishedHere")}
                 />
               ) : (
                 <ul className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -147,8 +158,8 @@ function SessionWorkspace({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-medium text-ink-muted">
                           {item.hasInteractiveExercise
-                            ? "Online test"
-                            : "File submission"}
+                            ? t("studentSession:online")
+                            : t("studentSession:file")}
                         </span>
                         <StatusBadge
                           status={item.currentSubmission?.status || item.status}
@@ -158,8 +169,10 @@ function SessionWorkspace({
                         {item.title}
                       </h3>
                       <p className="text-sm text-ink-muted">
-                        Due {formatDateTime(item.deadline)} · {item.maxScore}{" "}
-                        points
+                        {t("studentSession:due", {
+                          deadline: formatDateTime(item.deadline),
+                          score: item.maxScore,
+                        })}
                       </p>
                       <div className="mt-auto flex justify-end border-t border-line pt-3">
                         <Button
@@ -174,10 +187,10 @@ function SessionWorkspace({
                         >
                           {item.currentSubmission &&
                           item.currentSubmission.status !== "NotSubmitted"
-                            ? "View submission"
+                            ? t("studentSession:viewSubmission")
                             : item.hasInteractiveExercise
-                              ? "Open test"
-                              : "Open assignment"}
+                              ? t("studentSession:openTest")
+                              : t("studentSession:openAssignment")}
                         </Button>
                       </div>
                     </li>

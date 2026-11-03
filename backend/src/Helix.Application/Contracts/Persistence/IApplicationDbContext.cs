@@ -22,6 +22,8 @@ public interface IApplicationDbContext
     DbSet<SessionMaterial> SessionMaterials { get; }
     DbSet<Enrollment> Enrollments { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<AttendanceExport> AttendanceExports { get; }
+    Task ExecuteAttendanceExportAsync(long ownerId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     DbSet<SkillArea> SkillAreas { get; }
     DbSet<Material> Materials { get; }
     DbSet<MaterialFolder> MaterialFolders { get; }
@@ -78,6 +80,8 @@ public interface IApplicationDbContext
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentDeletionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAssignmentRevisionAsync(long assignmentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    Task ExecuteScheduledPublicationAsync(long assignmentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
 
     /// <summary>

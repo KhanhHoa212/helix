@@ -18,12 +18,15 @@ export interface Material {
   isAttachedToClass?: boolean;
   uploadedBy: number;
   createdAt: string;
+  updatedAt?: string;
+  isArchived?: boolean;
 }
 
 export interface SessionMaterial {
   material: Material;
   displayOrder: number;
   attachedAt: string;
+  isPostSession?: boolean;
 }
 
 export interface MaterialListParams extends PaginationParams {
@@ -57,4 +60,8 @@ export interface MaterialLibraryParams {
   folderPage?: number;
   filePage?: number;
   pageSize?: number;
+  search?: string;
+  level?: MaterialLevel;
+  fileType?: FileType;
+  archived?: boolean;
 }

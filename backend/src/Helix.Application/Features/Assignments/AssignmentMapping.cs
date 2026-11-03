@@ -36,6 +36,7 @@ internal static class AssignmentMapping
             assignment.UpdatedAt,
             HasInteractiveExercise: assignment.Exercise is not null,
             SessionId: assignment.SessionId,
-            SessionTitle: sessionTitle ?? assignment.Session?.Title);
+            SessionTitle: sessionTitle ?? assignment.Session?.Title)
+            { ScheduledPublishAt = assignment.ScheduledPublishAt, ScheduleFailure = assignment.ScheduleFailure };
     }
 }

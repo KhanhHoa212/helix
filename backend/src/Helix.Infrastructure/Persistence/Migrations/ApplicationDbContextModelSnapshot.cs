@@ -527,6 +527,24 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValue((short)1)
                         .HasColumnName("max_submission_files");
 
+                    b.Property<string>("ScheduleFailure")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("schedule_failure");
+
+                    b.Property<string>("ScheduledContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("scheduled_content_hash");
+
+                    b.Property<DateTimeOffset?>("ScheduledPublishAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_publish_at");
+
+                    b.Property<long?>("ScheduledPublishBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("scheduled_publish_by");
+
                     b.Property<long?>("SessionId")
                         .HasColumnType("bigint")
                         .HasColumnName("session_id");
@@ -563,6 +581,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("Deadline")
                         .HasDatabaseName("idx_assignments_deadline");
 
+                    b.HasIndex("ScheduledPublishAt")
+                        .HasFilter("scheduled_publish_at IS NOT NULL");
+
+                    b.HasIndex("ScheduledPublishBy");
+
                     b.HasIndex("SessionId");
 
                     b.HasIndex("SkillAreaId");
@@ -587,6 +610,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_assignments_max_score", "max_score >= 0");
 
                             t.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_assignments_publication_schedule", "(scheduled_publish_at IS NULL AND scheduled_publish_by IS NULL AND scheduled_content_hash IS NULL) OR (status = 'draft' AND scheduled_publish_at IS NOT NULL AND scheduled_publish_by IS NOT NULL AND scheduled_content_hash IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_assignments_resubmission_policy", "allow_resubmission = TRUE OR max_resubmission_count = 0");
 
@@ -808,6 +833,112 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("uq_attempt_answers_attempt_question");
 
                     b.ToTable("attempt_answers", (string)null);
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AttendanceExport", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("attendance_export_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ClassId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("class_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date")
+                        .HasColumnName("from_date");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("language");
+
+                    b.Property<DateTimeOffset?>("ProcessingStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processing_started_at");
+
+                    b.Property<string>("RequestKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_key");
+
+                    b.Property<long>("RequestedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("requested_by");
+
+                    b.Property<int?>("RowCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("row_count");
+
+                    b.Property<string>("Search")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("search");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StorageKey")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("storage_key");
+
+                    b.Property<long?>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("date")
+                        .HasColumnName("to_date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("RequestedBy", "RequestKey")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("attendance_exports", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_attendance_exports_dates", "from_date <= to_date");
+
+                            t.HasCheckConstraint("ck_attendance_exports_status", "status IN ('Queued', 'Processing', 'Ready', 'Failed')");
+                        });
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.AttendanceRecord", b =>
@@ -1733,6 +1864,14 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<long?>("ArchivedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("archived_by");
+
                     b.Property<long?>("ClassId")
                         .HasColumnType("bigint")
                         .HasColumnName("class_id");
@@ -1798,6 +1937,13 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
                     b.Property<long>("UploadedBy")
                         .HasColumnType("bigint")
@@ -2526,6 +2672,13 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValue((short)0)
                         .HasColumnName("display_order");
 
+                    b.Property<bool>("IsPostSession")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_post_session");
+
                     b.HasKey("SessionId", "MaterialId");
 
                     b.HasIndex("AttachedBy");
@@ -2963,6 +3116,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ScheduledPublishBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Helix.Domain.Entities.Session", "Session")
                         .WithMany("Assignments")
                         .HasForeignKey("SessionId")
@@ -3027,6 +3185,26 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Attempt");
 
                     b.Navigation("Question");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AttendanceExport", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.Class", null)
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.AttendanceRecord", b =>

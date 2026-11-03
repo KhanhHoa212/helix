@@ -17,6 +17,7 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
             table.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count BETWEEN 0 AND 2");
             table.HasCheckConstraint("ck_assignments_resubmission_policy", "allow_resubmission = TRUE OR max_resubmission_count = 0");
             table.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files BETWEEN 1 AND 5");
+            table.HasCheckConstraint("ck_assignments_publication_schedule", "(scheduled_publish_at IS NULL AND scheduled_publish_by IS NULL AND scheduled_content_hash IS NULL) OR (status = 'draft' AND scheduled_publish_at IS NOT NULL AND scheduled_publish_by IS NOT NULL AND scheduled_content_hash IS NOT NULL)");
         });
 
         builder.HasKey(a => a.Id);
@@ -54,6 +55,12 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
         builder.Property(a => a.MaxResubmissionCount).HasColumnName("max_resubmission_count").HasDefaultValue((short)0);
         builder.Property(a => a.MaxSubmissionFiles).HasColumnName("max_submission_files").HasDefaultValue((short)1);
         builder.Property(a => a.CreatedBy).HasColumnName("created_by").IsRequired();
+        builder.Property(a => a.ScheduledPublishAt).HasColumnName("scheduled_publish_at");
+        builder.Property(a => a.ScheduledPublishBy).HasColumnName("scheduled_publish_by");
+        builder.Property(a => a.ScheduledContentHash).HasColumnName("scheduled_content_hash").HasMaxLength(64);
+        builder.Property(a => a.ScheduleFailure).HasColumnName("schedule_failure").HasMaxLength(40);
+        builder.HasIndex(a => a.ScheduledPublishAt).HasFilter("scheduled_publish_at IS NOT NULL");
+        builder.HasOne<User>().WithMany().HasForeignKey(a => a.ScheduledPublishBy).OnDelete(DeleteBehavior.Restrict);
         builder.Property(a => a.IdempotencyKey)
             .HasColumnName("idempotency_key")
             .HasMaxLength(128);

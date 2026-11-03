@@ -73,6 +73,7 @@ public static class MaterialLibraryUpload
                 .FirstOrDefaultAsync(x => x.LibraryOwnerId == owner && x.ContentHash == hash, token);
             if (existing is not null)
             {
+                if (existing.ArchivedAt != null) throw new ConflictException("This material is archived. Restore it before using it in another class.");
                 var existingSkill = await context.SkillAreas.AsNoTracking().Where(x => x.Id == existing.SkillAreaId)
                     .Select(x => x.Name).SingleAsync(token);
                 var wasAttached = await AttachToClassAsync(context, existing, request.ClassId, actor.Id, token);
@@ -102,11 +103,18 @@ public static class MaterialLibraryUpload
                     request.ContentType ?? "application/octet-stream", upload!.TargetKey, token);
             var material = new Material
             {
-                Title = request.Title.Trim(), NormalizedName = normalized, Description = request.Description?.Trim(),
-                FolderId = request.FolderId, LibraryOwnerId = owner, ContentHash = hash,
-                FileType = request.FileType, FileUrl = storageKey,
+                Title = request.Title.Trim(),
+                NormalizedName = normalized,
+                Description = request.Description?.Trim(),
+                FolderId = request.FolderId,
+                LibraryOwnerId = owner,
+                ContentHash = hash,
+                FileType = request.FileType,
+                FileUrl = storageKey,
                 FileSize = request.FileType == FileType.Link ? null : content.Length,
-                SkillAreaId = skill.Id, Level = request.Level, UploadedBy = actor.Id
+                SkillAreaId = skill.Id,
+                Level = request.Level,
+                UploadedBy = actor.Id
             };
             context.Materials.Add(material);
             var attached = await AttachToClassAsync(context, material, request.ClassId, actor.Id, token);
@@ -165,5 +173,5 @@ public static class MaterialLibraryUpload
     private static MaterialDto ToDto(Material material, string skillName) => new(
         material.Id, material.Title, material.Description, material.FileType, material.FileSize,
         material.SkillAreaId, skillName, material.Level, material.ClassId, material.UploadedBy, material.CreatedAt)
-        { FolderId = material.FolderId, IsShared = material.LibraryOwnerId == 0 };
+    { FolderId = material.FolderId, IsShared = material.LibraryOwnerId == 0, UpdatedAt = material.UpdatedAt, IsArchived = material.ArchivedAt != null };
 }

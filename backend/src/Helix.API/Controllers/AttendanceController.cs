@@ -8,6 +8,8 @@ using Helix.Application.Features.Attendance.Commands.SetCourseAttendancePolicy;
 using Helix.Application.Features.Attendance.Queries.GetCourseAttendancePolicy;
 using Helix.Application.Features.Attendance.Queries.GetClassAttendanceSummary;
 using System.Text.Json.Serialization;
+using Helix.Application.Features.Attendance.Queries.GetAttendanceHistory;
+using Helix.Application.Features.Attendance.Exports;
 
 namespace Helix.API.Controllers;
 
@@ -20,6 +22,32 @@ public class AttendanceController : BaseApiController
     {
         _mediator = mediator;
     }
+
+    [HttpGet("classes/{classId:long}/history")]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor)]
+    public async Task<IActionResult> History(long classId, [FromQuery] DateOnly? fromDate, [FromQuery] DateOnly? toDate,
+        [FromQuery] long? studentId, [FromQuery] string? search, [FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default) =>
+        Ok(await _mediator.Send(new GetAttendanceHistoryQuery(classId, fromDate, toDate, studentId, search, pageNumber, pageSize), cancellationToken));
+
+    [HttpPost("classes/{classId:long}/exports")]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor)]
+    public async Task<IActionResult> Export(long classId, [FromBody] AttendanceExportRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(new RequestAttendanceExportCommand(classId, request.FromDate, request.ToDate,
+            request.RequestKey, request.StudentId, request.Search, request.Language), cancellationToken);
+        return Accepted($"/api/attendance/exports/{result.Id}", result);
+    }
+
+    [HttpGet("exports/{exportId:long}")]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor)]
+    public async Task<IActionResult> ExportStatus(long exportId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetAttendanceExportQuery(exportId), cancellationToken));
+
+    [HttpGet("exports/{exportId:long}/download")]
+    [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor)]
+    public async Task<IActionResult> ExportDownload(long exportId, CancellationToken cancellationToken) =>
+        Ok(new { url = await _mediator.Send(new DownloadAttendanceExportQuery(exportId), cancellationToken) });
 
     [HttpGet("courses/{courseId:long}/policy")]
     [Authorize(Roles = Roles.Admin + "," + Roles.Coordinator + "," + Roles.Mentor)]
@@ -70,3 +98,5 @@ public record RecordAttendanceRequest(
 public sealed record SetCourseAttendancePolicyRequest(
     [property: JsonRequired] int? MaxAbsences,
     DateTimeOffset? ExpectedUpdatedAt);
+
+public record AttendanceExportRequest(DateOnly FromDate, DateOnly ToDate, string RequestKey, long? StudentId = null, string? Search = null, string Language = "en");

@@ -1,9 +1,10 @@
+import { useNavigate } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 
 import { mentorText } from "@/features/mentor/i18n";
 
 import { useState } from "react";
-import { EmptyState } from "@/components/ui";
+import { EmptyState, Button } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
@@ -21,6 +22,7 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
   };
 
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const resource = useApiResource(
@@ -41,6 +43,14 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
       className="space-y-4"
       aria-label={mentorText("studentAttendanceOverview")}
     >
+      <Button
+        variant="secondary"
+        onClick={() =>
+          navigate(`/mentor/classes/${classId}/attendance-history`)
+        }
+      >
+        {mentorText("attendanceHistoryExport")}
+      </Button>
       <div className="rounded-lg border border-line bg-white p-4">
         <h3 className="text-sm font-semibold text-ink">
           {mentorText("attendanceInThisClass")}{" "}
@@ -101,7 +111,17 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
                     scope="row"
                     className="block px-4 py-2 font-medium text-ink break-words sm:table-cell sm:max-w-60 sm:py-3"
                   >
-                    {student.studentName}
+                    <button
+                      type="button"
+                      className="text-left font-medium text-brand-800 hover:underline"
+                      onClick={() =>
+                        navigate(
+                          `/mentor/classes/${classId}/attendance-history?studentId=${student.studentId}`,
+                        )
+                      }
+                    >
+                      {student.studentName}
+                    </button>
                   </th>
                   <td className="flex justify-between gap-3 px-4 py-1 tabular-nums sm:table-cell sm:py-3">
                     <span

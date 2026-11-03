@@ -15,15 +15,18 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly IAppNotificationPublisher _publisher;
 
     public GradeSubmissionCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        IAppNotificationPublisher publisher)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
+        _publisher = publisher;
     }
 
     public async Task<GradeDto> Handle(GradeSubmissionCommand request, CancellationToken cancellationToken)
@@ -72,6 +75,8 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
         }
 
         var currentGrade = submission.Grades.SingleOrDefault(grade => grade.IsCurrent);
+        var notifyCorrection = submission.Status == SubmissionStatus.Returned && currentGrade is not null
+            && (currentGrade.Score != request.Score || currentGrade.Feedback != request.Feedback.Trim());
         if (currentGrade is not null && string.IsNullOrWhiteSpace(request.ChangeReason))
         {
             throw new ConflictException("A change reason is required when revising a grade.");
@@ -101,6 +106,10 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
         // Regrading an already graded/returned submission must also advance the
         // version checked by the next mentor edit.
         submission.UpdatedAt = now;
+        if (notifyCorrection)
+            _publisher.Enqueue(submission.StudentId, NotificationType.GradeReturned,
+                "Kết quả bài tập đã được cập nhật", submission.Assignment.Title,
+                $"/student/assignments/{submission.AssignmentId}");
 
         try
         {
@@ -111,6 +120,7 @@ public class GradeSubmissionCommandHandler : IRequestHandler<GradeSubmissionComm
             throw new ConflictException("The submission was graded by another request. Refresh and try again.", exception);
         }
 
+        if (notifyCorrection) await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
         return new GradeDto(
             grade.Id, grade.SubmissionId, grade.Score, grade.Feedback,
             grade.IsCurrent, grade.ChangeReason, grade.GradedBy, grade.GradedAt);

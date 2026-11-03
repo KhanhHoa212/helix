@@ -10,5 +10,8 @@ public class GetMaterialLibraryQueryValidator : AbstractValidator<GetMaterialLib
         RuleFor(x => x.FolderPage).GreaterThan(0);
         RuleFor(x => x.FilePage).GreaterThan(0);
         RuleFor(x => x.PageSize).InclusiveBetween(1, 100);
+        RuleFor(x => x.Search).MaximumLength(100);
+        RuleFor(x => x.Level).IsInEnum().When(x => x.Level.HasValue);
+        RuleFor(x => x.FileType).IsInEnum().When(x => x.FileType.HasValue);
     }
 }

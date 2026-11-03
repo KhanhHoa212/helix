@@ -1,4 +1,13 @@
+import {
+  studentText,
+  studentMessage,
+  StudentNotice,
+} from "@/features/student/i18n";
+import { useTranslation } from "@/shared/i18n";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import type { UiError } from "@/shared/i18n/message";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SubmissionComments } from "@/features/grades/components/SubmissionComments";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -30,6 +39,7 @@ import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { studentSlotPath } from "@/features/student/assignmentNavigation";
 
 export default function ExercisePage() {
+  useTranslation("studentAssignments");
   const { assignmentId } = useParams();
   const id = Number(assignmentId);
   const context = useQuery({
@@ -45,7 +55,8 @@ export default function ExercisePage() {
     queryKey: ["student-exercise", id],
     queryFn: ({ signal }) => exercisesApi.student(id, signal),
   });
-  if (query.isPending) return <LoadingState label="Loading exercise…" />;
+  if (query.isPending)
+    return <LoadingState label={studentText("loadingExercise")} />;
   if (!query.data)
     return (
       <ErrorState
@@ -87,6 +98,8 @@ function ExerciseForm({
     () => Date.parse(data.serverNow) - Date.now(),
   );
   const [dirty, setDirty] = useState(false);
+  const [commentDirty, setCommentDirty] = useState(false);
+  const [commentPosting, setCommentPosting] = useState(false);
   const [selected, setSelected] = useState(0);
   const [showQuestionList, setShowQuestionList] = useState(false);
   const [starred, setStarred] = useState<Record<string, boolean>>(() => {
@@ -134,8 +147,10 @@ function ExerciseForm({
     data.questions[Math.min(selected, data.questions.length - 1)];
   const [busy, setBusy] = useState(false);
   const [submissionConfirmed, setSubmissionConfirmed] = useState(false);
-  const [saveStatus, setSaveStatus] = useState("Draft loaded");
-  const [error, setError] = useState("");
+  const [saveStatus, setSaveStatus] = useState<UiError | string>(
+    studentMessage("draftLoaded"),
+  );
+  const [error, setError] = useState<UiError | string>("");
   const [loadedImages, setLoadedImages] = useState<Record<string, string>>({});
   const [refreshingImages, setRefreshingImages] = useState(false);
   const pendingImages = pendingQuestionImages(
@@ -159,7 +174,7 @@ function ExerciseForm({
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  const navigation = useUnsavedChanges(dirty || busy);
+  const navigation = useUnsavedChanges(dirty || commentDirty || busy);
   const save = useCallback(async () => {
     if (
       saving.current ||
@@ -170,7 +185,7 @@ function ExerciseForm({
     )
       return;
     saving.current = true;
-    setSaveStatus("Saving…");
+    setSaveStatus(studentMessage("saving"));
     const snapshot = currentValues.current;
     try {
       const result = await exercisesApi.saveResponse(
@@ -181,14 +196,16 @@ function ExerciseForm({
       draftVersion.current = result.updatedAt;
       if (currentValues.current === snapshot) {
         setDirty(false);
-        setSaveStatus("Draft saved");
-      } else setSaveStatus("New unsaved changes");
+        setSaveStatus(studentMessage("draftSaved"));
+      } else setSaveStatus(studentMessage("newUnsavedChanges"));
       setError("");
     } catch (failure) {
       autoSavePaused.current = true;
-      setSaveStatus("Not saved");
+      setSaveStatus(studentMessage("notSaved"));
       setError(
-        `${normalizeApiError(failure).message} Your answers are still on screen; try saving again.`,
+        studentMessage("yourAnswersAreStillOnScreenTrySaving", {
+          error: getErrorMessage(normalizeApiError(failure)),
+        }),
       );
     } finally {
       saving.current = false;
@@ -213,19 +230,17 @@ function ExerciseForm({
     currentValues.current = next;
     setValues(next);
     setDirty(true);
-    setSaveStatus("Unsaved changes");
+    setSaveStatus(studentMessage("unsavedChanges"));
   }
   async function submit() {
     if (submitting.current || closed) return;
     if (pendingImages.length) {
-      setError(
-        "Some question images have not loaded. Reload images before submitting.",
-      );
+      setError(studentMessage("someQuestionImagesHaveNotLoadedReloadImages"));
       setConfirm(false);
       return;
     }
     if (saving.current) {
-      setError("Your draft is being saved. Please wait before submitting.");
+      setError(studentMessage("yourDraftIsBeingSavedPleaseWaitBefore"));
       return;
     }
     submitting.current = true;
@@ -250,8 +265,10 @@ function ExerciseForm({
     } catch (failure) {
       setError(
         accepted
-          ? "Your submission was received, but its status could not be refreshed. Reload status; do not submit again."
-          : `${normalizeApiError(failure).message} Submission has not been confirmed; your answers are preserved.`,
+          ? studentMessage("yourSubmissionWasReceivedButItsStatusCould")
+          : studentMessage("submissionHasNotBeenConfirmedYourAnswersAre", {
+              error: getErrorMessage(normalizeApiError(failure)),
+            }),
       );
     } finally {
       submitting.current = false;
@@ -278,7 +295,9 @@ function ExerciseForm({
       await onSubmitted();
     } catch (failure) {
       setError(
-        `${normalizeApiError(failure).message} Reload status before trying again.`,
+        studentMessage("reloadStatusBeforeTryingAgain", {
+          error: getErrorMessage(normalizeApiError(failure)),
+        }),
       );
     } finally {
       submitting.current = false;
@@ -287,7 +306,7 @@ function ExerciseForm({
   }
   async function reloadState() {
     if (saving.current || submitting.current) {
-      setError("Saving or submitting. Please wait before reloading.");
+      setError(studentMessage("savingOrSubmittingPleaseWaitBeforeReloading"));
       return;
     }
     submitting.current = true;
@@ -302,12 +321,12 @@ function ExerciseForm({
       draftVersion.current = fresh.draftUpdatedAt;
       setDirty(false);
       autoSavePaused.current = false;
-      setSaveStatus("Saved draft loaded");
+      setSaveStatus(studentMessage("savedDraftLoaded"));
       setConfirmReload(false);
       setSubmissionConfirmed(Boolean(fresh.submissionId));
       setError("");
     } catch (failure) {
-      setError(normalizeApiError(failure).message);
+      setError(normalizeApiError(failure));
       setConfirmReload(false);
     } finally {
       submitting.current = false;
@@ -319,7 +338,7 @@ function ExerciseForm({
     try {
       await onSubmitted();
     } catch (failure) {
-      setError(normalizeApiError(failure).message);
+      setError(normalizeApiError(failure));
     } finally {
       setRefreshingImages(false);
     }
@@ -328,10 +347,10 @@ function ExerciseForm({
     <div className="space-y-6">
       <ConfirmDialog
         open={confirmReload}
-        title="Reload saved answers?"
-        description="Unsaved answers in this window will be replaced by the saved version."
-        confirmLabel="Discard answers and reload"
-        cancelLabel="Keep working"
+        title={studentText("reloadSavedAnswers")}
+        description={studentText("unsavedAnswersInThisWindowWillBeReplaced")}
+        confirmLabel={studentText("discardAnswersAndReload")}
+        cancelLabel={studentText("keepWorking")}
         helpText=""
         busy={busy}
         onCancel={() => setConfirmReload(false)}
@@ -339,12 +358,12 @@ function ExerciseForm({
       />
       <ConfirmDialog
         open={navigation.state === "blocked"}
-        title="Leave the exercise?"
-        description="Unsaved answers will be lost. If submitting, wait for confirmation."
-        confirmLabel="Leave page"
-        cancelLabel="Stay"
+        title={studentText("leaveTheExercise")}
+        description={studentText("unsavedAnswersAndUnsentCommentsWillBeLost")}
+        confirmLabel={studentText("leavePage")}
+        cancelLabel={studentText("stay")}
         helpText=""
-        busy={busy}
+        busy={busy || commentPosting}
         onCancel={() => navigation.state === "blocked" && navigation.reset()}
         onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
       />
@@ -352,22 +371,25 @@ function ExerciseForm({
         to={slotPath || "/student/assignments"}
         className="inline-flex items-center gap-2 text-sm text-brand-700"
       >
-        <ArrowLeft size={16} /> {slotPath ? "Back to slot" : "My assignments"}
+        <ArrowLeft size={16} />{" "}
+        {slotPath ? studentText("backToSlot") : studentText("myAssignments")}
       </Link>
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
           <PageHeader
             title={data.title}
-            description={`Due ${formatDateTime(data.deadline)}`}
+            description={studentText("due2", {
+              time: formatDateTime(data.deadline),
+            })}
           />
         </div>
         {!data.submissionId && (
           <div
-            aria-label="Exercise actions"
+            aria-label={studentText("exerciseActions")}
             className="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-sm lg:justify-end"
           >
             <p className="text-xs leading-5 text-ink-muted" role="status">
-              {saveStatus}
+              <StudentNotice message={saveStatus} />
             </p>
             <Button
               variant="secondary"
@@ -376,7 +398,7 @@ function ExerciseForm({
               disabled={closed || busy}
               onClick={() => void save()}
             >
-              Save draft
+              {studentText("saveDraft")}
             </Button>
             <Button
               icon={Send}
@@ -384,7 +406,9 @@ function ExerciseForm({
               disabled={closed || busy || pendingImages.length > 0}
               onClick={() => setConfirm(true)}
             >
-              {busy ? "Submitting…" : "Submit exercise"}
+              {busy
+                ? studentText("submitting2")
+                : studentText("submitExercise")}
             </Button>
           </div>
         )}
@@ -398,20 +422,18 @@ function ExerciseForm({
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <strong className="text-sm font-extrabold text-slate-900">
-                  Submission Received · Review & Explanations Active
+                  {studentText("submissionReceivedReviewExplanationsActive")}
                 </strong>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
                   {data.submissionStatus === "Returned"
-                    ? "Grade Returned"
+                    ? studentText("gradeReturned2")
                     : data.submissionStatus === "Graded"
-                      ? "Graded (Awaiting Release)"
-                      : "Submitted"}
+                      ? studentText("gradedAwaitingRelease")
+                      : studentText("submittedStatus")}
                 </span>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
-                You are viewing your submitted quiz attempt. Below you can
-                review each question with correct answer indicators and
-                mentor-provided explanations.
+                {studentText("youAreViewingYourSubmittedQuizAttemptBelow")}
               </p>
             </div>
           </div>
@@ -424,14 +446,14 @@ function ExerciseForm({
                 onClick={() => setConfirmWithdraw(true)}
                 className="shrink-0 text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
               >
-                Withdraw to edit
+                {studentText("withdrawToEdit")}
               </Button>
             )}
         </div>
       )}
       {closed && !data.submissionId && !submissionConfirmed && (
         <p role="alert" className="rounded-xl bg-amber-50 p-4">
-          This assignment is closed. Only the teacher can reopen the deadline.
+          {studentText("thisAssignmentIsClosedOnlyTheTeacherCan")}
         </p>
       )}
       {error && (
@@ -439,7 +461,7 @@ function ExerciseForm({
           role="alert"
           className="rounded-xl bg-red-50 p-4 text-sm text-red-800"
         >
-          {error}
+          <StudentNotice message={error} />
           <button
             type="button"
             className="ml-2 underline"
@@ -448,7 +470,7 @@ function ExerciseForm({
               dirty ? setConfirmReload(true) : void reloadState()
             }
           >
-            Reload status
+            {studentText("reloadStatus")}
           </button>
         </p>
       )}
@@ -462,7 +484,7 @@ function ExerciseForm({
               role="alert"
               className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm"
             >
-              <p>Open each question to view its images before submitting.</p>
+              <p>{studentText("openEachQuestionToViewItsImagesBefore")}</p>
               <Button
                 variant="secondary"
                 onClick={() =>
@@ -471,78 +493,52 @@ function ExerciseForm({
                   )
                 }
               >
-                View next image
+                {studentText("viewNextImage")}
               </Button>
               <Button
                 variant="secondary"
                 disabled={refreshingImages}
                 onClick={() => void refreshImages()}
               >
-                {refreshingImages ? "Reloading…" : "Reload images"}
+                {refreshingImages
+                  ? studentText("reloading")
+                  : studentText("reloadImages")}
               </Button>
             </div>
           )}
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-lg font-bold">
-                Question {selected + 1} / {data.questions.length}
+                {studentText("question")} {selected + 1} /{" "}
+                {data.questions.length}
               </h2>
               <p className="text-sm text-ink-muted">
                 {question?.options.length
                   ? question.kind === "MultipleChoice"
-                    ? "Choose all answers that apply"
-                    : "Choose one answer"
-                  : "Write your answer"}
+                    ? studentText("chooseAllAnswersThatApply")
+                    : studentText("chooseOneAnswer")
+                  : studentText("writeYourAnswer")}
               </p>
             </div>
-            {question && (
-              <button
-                type="button"
-                onClick={() => toggleStar(question.id)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
-                  starred[question.id]
-                    ? "border-amber-400 bg-amber-50 text-amber-900 shadow-xs"
-                    : "border-line bg-surface text-ink-muted hover:border-amber-300 hover:text-amber-800",
-                )}
-                title={
-                  starred[question.id]
-                    ? "Remove review bookmark"
-                    : "Mark question for review"
-                }
-                aria-pressed={Boolean(starred[question.id])}
-              >
-                <Star
-                  size={15}
-                  className={cn(
-                    "transition-colors",
-                    starred[question.id]
-                      ? "fill-amber-400 text-amber-500"
-                      : "text-ink-subtle",
-                  )}
-                />
-                <span>{starred[question.id] ? "Review" : "Mark"}</span>
-              </button>
-            )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
               variant="secondary"
               icon={ArrowLeft}
-              aria-label="Previous question"
+              aria-label={studentText("previousQuestion")}
               disabled={selected === 0}
               onClick={() => selectQuestion(selected - 1)}
             >
-              Previous
+              {studentText("previous")}
             </Button>
             <Button
               variant="secondary"
               icon={ArrowRight}
-              aria-label="Next question"
+              aria-label={studentText("nextQuestion")}
               disabled={selected >= data.questions.length - 1}
               onClick={() => selectQuestion(selected + 1)}
             >
-              Next
+              {studentText("next")}
             </Button>
           </div>
           <button
@@ -553,7 +549,8 @@ function ExerciseForm({
             className="flex w-full items-center justify-between border-t border-line pt-3 text-sm font-semibold lg:hidden"
           >
             <span>
-              Question list · {answered}/{data.questions.length} answered
+              {studentText("questionList")} {answered}/{data.questions.length}{" "}
+              {studentText("answered")}
             </span>
             <ChevronDown
               size={18}
@@ -572,35 +569,36 @@ function ExerciseForm({
             )}
           >
             <p className="hidden border-t border-line pt-4 text-sm font-semibold lg:block">
-              Question list
+              {studentText("questionList2")}
             </p>
             {data.instructions && (
               <details className="whitespace-pre-wrap rounded-xl border border-line bg-surface p-4 leading-7">
                 <summary className="cursor-pointer font-semibold">
-                  Instructions
+                  {studentText("instructions")}
                 </summary>
                 {data.instructions}
               </details>
             )}
             <div className="flex items-center justify-between text-sm">
               <span>
-                Answered {answered}/{data.questions.length} questions
+                {studentText("answered2")} {answered}/{data.questions.length}{" "}
+                {studentText("questions")}
               </span>
               {starredCount > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
                   <Star size={12} className="fill-amber-400 text-amber-500" />{" "}
-                  {starredCount} review
+                  {starredCount} {studentText("review2")}
                 </span>
               )}
             </div>
             <progress
-              aria-label="Answer progress"
+              aria-label={studentText("answerProgress")}
               max={data.questions.length}
               value={answered}
               className="h-2 w-full accent-brand-700"
             />
             <nav
-              aria-label="Question navigation"
+              aria-label={studentText("questionNavigation")}
               className="grid max-h-60 grid-cols-5 gap-1.5 overflow-y-auto p-1 sm:grid-cols-6 lg:max-h-[380px] lg:grid-cols-5"
             >
               {data.questions.map((q, index) => {
@@ -611,7 +609,13 @@ function ExerciseForm({
                   <button
                     type="button"
                     key={q.id}
-                    aria-label={`Go to question ${index + 1}${isStarred ? ", marked for review" : ""}${isAnswered ? ", answered" : ", unanswered"}`}
+                    aria-label={studentText("goToQuestion", {
+                      question: index + 1,
+                      review: isStarred ? studentText("markedForReview") : "",
+                      answered: isAnswered
+                        ? studentText("answered3")
+                        : studentText("unanswered"),
+                    })}
                     aria-current={isCurrent ? "step" : undefined}
                     onClick={() => selectQuestion(index)}
                     className={cn(
@@ -634,7 +638,7 @@ function ExerciseForm({
                             ? "fill-amber-300 text-amber-300"
                             : "fill-amber-400 text-amber-500",
                         )}
-                        aria-label="Marked for review"
+                        aria-label={studentText("markedForReview2")}
                       />
                     )}
                     <span>{index + 1}</span>
@@ -661,7 +665,7 @@ function ExerciseForm({
                   className="inline-block h-3 w-3 rounded bg-brand-700"
                   aria-hidden="true"
                 />{" "}
-                Current
+                {studentText("current")}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
@@ -670,7 +674,7 @@ function ExerciseForm({
                 >
                   ✓
                 </span>{" "}
-                Answered
+                {studentText("answered2")}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Star
@@ -678,34 +682,36 @@ function ExerciseForm({
                   className="fill-amber-400 text-amber-500"
                   aria-hidden="true"
                 />{" "}
-                Review
+                {studentText("review")}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className="inline-block h-3 w-3 rounded border border-line bg-surface"
                   aria-hidden="true"
                 />{" "}
-                Unanswered
+                {studentText("unanswered2")}
               </span>
             </div>
             <p className="text-xs leading-5 text-ink-muted">
-              Submit before the deadline. Saving is not submitting.
+              {studentText("submitBeforeTheDeadlineSavingIsNotSubmitting")}
             </p>
           </div>
         </aside>
         <section
           ref={questionPanel}
-          aria-label="Current question"
+          aria-label={studentText("currentQuestion")}
           className="order-2 min-w-0 scroll-mt-24 space-y-4"
         >
           {question && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-xs">
               <div className="flex items-center gap-2.5">
                 <span className="inline-flex items-center justify-center rounded-lg bg-brand-50 px-3 py-1 text-xs font-extrabold text-brand-900 border border-brand-200/60">
-                  Question {selected + 1} of {data.questions.length}
+                  {studentText("question")} {selected + 1} {studentText("of")}{" "}
+                  {data.questions.length}
                 </span>
                 <span className="text-xs font-semibold text-ink-muted">
-                  {question.points} {question.points === 1 ? "point" : "points"}
+                  {question.points}{" "}
+                  {studentText("pointUnit", { count: question.points })}
                 </span>
               </div>
               <button
@@ -730,8 +736,8 @@ function ExerciseForm({
                 />
                 <span>
                   {starred[question.id]
-                    ? "Marked for review"
-                    : "Mark for review"}
+                    ? studentText("markedForReview2")
+                    : studentText("markForReview")}
                 </span>
               </button>
             </div>
@@ -777,24 +783,39 @@ function ExerciseForm({
           )}
         </section>
       </div>
+      {data.submissionStatus === "Returned" && data.submissionId && (
+        <SubmissionComments
+          key={data.submissionId}
+          submissionId={data.submissionId}
+          onDirtyChange={setCommentDirty}
+          onBusyChange={setCommentPosting}
+        />
+      )}
       <ConfirmDialog
         open={confirmWithdraw}
-        cancelLabel="Cancel"
+        cancelLabel={studentText("cancel")}
         helpText=""
-        title="Withdraw to edit and resubmit?"
-        description="Your answers will be restored to a draft. This attempt will no longer count as submitted and its suggested score will be cleared. Submit again before the deadline; the new submission counts toward your allowed attempts."
-        confirmLabel="Withdraw to edit"
+        title={studentText("withdrawToEditAndResubmit")}
+        description={studentText("yourAnswersWillBeRestoredToADraft")}
+        confirmLabel={studentText("withdrawToEdit")}
         onConfirm={() => void withdraw()}
         onCancel={() => setConfirmWithdraw(false)}
       />
       <ConfirmDialog
         open={confirm}
-        cancelLabel="Continue working"
+        cancelLabel={studentText("continueWorking")}
         helpText=""
         tone="primary"
-        title="Confirm submission?"
-        description={`You have answered ${answered}/${data.questions.length} questions. ${data.questions.length - answered} remain unanswered. You cannot edit this attempt directly after submitting.`}
-        confirmLabel="Confirm submission"
+        title={studentText("confirmSubmission")}
+        description={studentText(
+          "youHaveAnsweredQuestionsRemainUnansweredYouCannot",
+          {
+            answered: answered,
+            total: data.questions.length,
+            remaining: data.questions.length - answered,
+          },
+        )}
+        confirmLabel={studentText("confirmSubmission2")}
         onConfirm={() => void submit()}
         onCancel={() => setConfirm(false)}
       />

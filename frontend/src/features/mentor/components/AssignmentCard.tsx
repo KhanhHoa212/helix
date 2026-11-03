@@ -1,3 +1,4 @@
+import { ScheduleNotice } from "@/features/assignments/components/AssignmentScheduleDialog";
 import { useTranslation } from "@/shared/i18n";
 
 import { mentorText } from "@/features/mentor/i18n";
@@ -28,6 +29,7 @@ export interface AssignmentCardProps {
   onFiles?: (item: Assignment) => void;
   onReuse?: (item: Assignment) => void;
   onPublish: (item: Assignment) => void;
+  onSchedule?: (item: Assignment) => void;
   onClose: (item: Assignment) => void;
   onReopen: (item: Assignment) => void;
   onDelete: (item: Assignment) => void;
@@ -42,6 +44,7 @@ export function AssignmentCard({
   onFiles,
   onReuse,
   onPublish,
+  onSchedule,
   onClose,
   onReopen,
   onDelete,
@@ -87,6 +90,7 @@ export function AssignmentCard({
           </span>
         )}
       </div>
+      <ScheduleNotice assignment={assignment} />
       <dl className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-sm">
         <div className="min-w-0">
           <dt className="mb-1 text-xs text-ink-muted">
@@ -173,6 +177,16 @@ export function AssignmentCard({
           size="sm"
           triggerClassName="h-9 w-9 rounded-xl"
           items={[
+            ...(assignment.status === "Draft" && onSchedule
+              ? [
+                  {
+                    label: mentorText("schedulePublication"),
+                    icon: Calendar,
+                    disabled: busy,
+                    onSelect: () => onSchedule(assignment),
+                  },
+                ]
+              : []),
             ...(assignment.status !== "Closed" &&
             !(
               assignment.status === "Draft" &&

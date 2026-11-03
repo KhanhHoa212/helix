@@ -1,4 +1,5 @@
 import { formatMentorMessage, mentorText } from "@/features/mentor/i18n";
+import { SubmissionComments } from "@/features/grades/components/SubmissionComments";
 
 import type { UiError } from "@/shared/i18n/message";
 import { useTranslation } from "@/shared/i18n";
@@ -139,6 +140,8 @@ function ReviewForm({
     submission.currentGrade?.feedback ?? "",
   );
   const [reason, setReason] = useState("");
+  const [commentDirty, setCommentDirty] = useState(false);
+  const [commentPosting, setCommentPosting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<UiError | string>("");
   const [fileError, setFileError] = useState<UiError | string>("");
@@ -157,7 +160,8 @@ function ReviewForm({
     score !==
       (submission.currentGrade ? String(submission.currentGrade.score) : "") ||
     feedback !== (submission.currentGrade?.feedback ?? "") ||
-    reason !== "";
+    reason !== "" ||
+    commentDirty;
   const gradable = ["Submitted", "Late", "Graded", "Returned"].includes(
     submission.status,
   );
@@ -229,7 +233,7 @@ function ReviewForm({
           number: submission.attemptNumber,
         })}
         closeOnBackdrop={false}
-        onClose={busy || discard ? undefined : close}
+        onClose={busy || commentPosting || discard ? undefined : close}
         footer={
           <div className="flex w-full items-center justify-between gap-3">
             <p className="hidden text-xs text-ink-muted sm:block">
@@ -242,7 +246,7 @@ function ReviewForm({
             <div className="ml-auto flex gap-2">
               <Button
                 variant="secondary"
-                disabled={busy || Boolean(discard)}
+                disabled={busy || commentPosting || Boolean(discard)}
                 onClick={close}
               >
                 {mentorText("close")}{" "}
@@ -436,7 +440,7 @@ function ReviewForm({
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={busy}
+                  disabled={busy || commentPosting}
                   onClick={() => (dirty ? setDiscard("reload") : onReload())}
                 >
                   {mentorText("reloadLatestSubmission")}{" "}
@@ -492,6 +496,16 @@ function ReviewForm({
               )}
             </fieldset>
           </form>
+          {submission.status === "Returned" && (
+            <div className="lg:col-span-2">
+              <SubmissionComments
+                key={submission.id}
+                submissionId={submission.id}
+                onDirtyChange={setCommentDirty}
+                onBusyChange={setCommentPosting}
+              />
+            </div>
+          )}
         </div>
       </Modal>
       <ConfirmDialog
@@ -499,10 +513,14 @@ function ReviewForm({
         title={
           discard === "reload"
             ? mentorText("reloadLatestSubmission2")
-            : mentorText("discardUnsavedGrade")
+            : mentorText(
+                commentDirty ? "discardReviewChanges" : "discardUnsavedGrade",
+              )
         }
         description={mentorText(
-          "yourUnsavedScoreFeedbackAndCorrectionReasonWillBeDiscarded",
+          commentDirty
+            ? "discardReviewHelp"
+            : "yourUnsavedScoreFeedbackAndCorrectionReasonWillBeDiscarded",
         )}
         confirmLabel={
           discard === "reload"

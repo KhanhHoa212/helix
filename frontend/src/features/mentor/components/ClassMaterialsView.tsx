@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { materialsApi } from "@/features/materials/api/materialsApi";
 import { MaterialTable } from "@/features/materials/components/MaterialTable";
+import { MaterialEditDialog } from "@/features/materials/components/MaterialEditDialog";
+import { useAuth } from "@/features/auth/AuthContext";
 import { openMaterialPreview } from "@/features/materials/utils/openMaterialPreview";
 import {
   downloadMaterial,
@@ -40,8 +42,10 @@ import { Button, Modal } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import ActionMenu from "@/components/common/ActionMenu";
 import { toast } from "@/shared/utils/toast";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 
 interface ClassMaterialsViewProps {
@@ -53,7 +57,14 @@ export function ClassMaterialsView({
   currentClass,
   isMentor = true,
 }: ClassMaterialsViewProps) {
-  useTranslation("mentor");
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
+  const [archivingMaterial, setArchivingMaterial] = useState<Material | null>(
+    null,
+  );
+  const [archivingBusy, setArchivingBusy] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
   const queryClient = useQueryClient();
   const titleInputId = useId();
   const fileTypeSelectId = useId();
@@ -99,6 +110,7 @@ export function ClassMaterialsView({
   const {
     data: materialsPage,
     isLoading,
+    isFetching,
     isError,
     error,
     refetch,
@@ -414,6 +426,34 @@ export function ClassMaterialsView({
             materials={materials}
             actions={(m) => (
               <>
+                {isMentor &&
+                  !m.isShared &&
+                  m.updatedAt &&
+                  (m.uploadedBy === user?.id ||
+                    m.classId === currentClass.id) && (
+                    <ActionMenu
+                      label={t("materials:actionsFor", { name: m.title })}
+                      items={[
+                        {
+                          label: t("materials:editMaterial"),
+                          disabled: isFetching || !!m.isArchived,
+                          onSelect: () => setEditingMaterial(m),
+                        },
+                        {
+                          label: t(
+                            m.isArchived
+                              ? "materials:restore"
+                              : "materials:archive",
+                          ),
+                          disabled: isFetching,
+                          onSelect: () => {
+                            setArchiveError("");
+                            setArchivingMaterial(m);
+                          },
+                        },
+                      ]}
+                    />
+                  )}
                 {m.fileType !== "Docx" && m.fileType !== "Link" && (
                   <Button
                     variant="outline"
@@ -481,6 +521,24 @@ export function ClassMaterialsView({
           />
         )}
 
+        {editingMaterial && (
+          <MaterialEditDialog
+            key={editingMaterial.id}
+            material={editingMaterial}
+            onClose={() => setEditingMaterial(null)}
+            onRefresh={() => {
+              void queryClient.invalidateQueries({
+                queryKey: ["class-materials"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["material-library"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["session-materials"],
+              });
+            }}
+          />
+        )}
         {/* Pagination */}
         {materialsPage && (
           <div className="pt-2">
@@ -708,6 +766,51 @@ export function ClassMaterialsView({
         </Modal>
       )}
 
+      <ConfirmDialog
+        open={!!archivingMaterial}
+        title={t(
+          archivingMaterial?.isArchived
+            ? "materials:restore"
+            : "materials:archive",
+        )}
+        description={archivingMaterial?.title}
+        helpText={t("materials:archiveHelp")}
+        confirmLabel={t(
+          archivingMaterial?.isArchived
+            ? "materials:restore"
+            : "materials:archive",
+        )}
+        busy={archivingBusy}
+        error={archiveError}
+        onCancel={() => setArchivingMaterial(null)}
+        onConfirm={() => {
+          if (!archivingMaterial?.updatedAt || archivingBusy) return;
+          setArchivingBusy(true);
+          setArchiveError("");
+          void materialsApi
+            .archive(
+              archivingMaterial.id,
+              !archivingMaterial.isArchived,
+              archivingMaterial.updatedAt,
+            )
+            .then(() => {
+              setArchivingMaterial(null);
+              void queryClient.invalidateQueries({
+                queryKey: ["class-materials"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["material-library"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["session-materials"],
+              });
+            })
+            .catch((err) =>
+              setArchiveError(getErrorMessage(normalizeApiError(err))),
+            )
+            .finally(() => setArchivingBusy(false));
+        }}
+      />
       {/* Delete Confirmation */}
       <ConfirmDialog
         open={!!deletingMaterial}

@@ -1,3 +1,4 @@
+import { AssignmentScheduleDialog } from "@/features/assignments/components/AssignmentScheduleDialog";
 import {
   MentorNotice,
   mentorText,
@@ -43,6 +44,7 @@ import { getDefaultDeadline } from "@/features/assignments/utils/defaultDeadline
 
 export default function AssignmentsPage() {
   useTranslation("mentor");
+  const [scheduling, setScheduling] = useState<Assignment | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -298,6 +300,7 @@ export default function AssignmentsPage() {
               <AssignmentCard
                 key={assignment.id}
                 assignment={assignment}
+                onSchedule={setScheduling}
                 busy={busy}
                 onEdit={openForm}
                 onFiles={setAttachmentFor}
@@ -502,6 +505,14 @@ export default function AssignmentsPage() {
           <MentorNotice message={feedback.text} />
         </Toast>
       ) : null}
+      {scheduling && (
+        <AssignmentScheduleDialog
+          key={scheduling.id}
+          assignment={scheduling}
+          onClose={() => setScheduling(null)}
+          onChanged={resource.reload}
+        />
+      )}
     </div>
   );
 }

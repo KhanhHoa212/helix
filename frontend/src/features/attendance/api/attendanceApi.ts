@@ -9,9 +9,48 @@ import type {
   AttendanceInput,
   CourseAttendancePolicy,
   ClassAttendanceSummary,
+  AttendanceHistoryRow,
+  AttendanceHistoryFilters,
+  AttendanceExport,
 } from "@/features/attendance/types";
 
 export const attendanceApi = {
+  history: async (
+    classId: number,
+    params: AttendanceHistoryFilters & PaginationParams = {},
+    config: ApiRequestConfig = {},
+  ): Promise<PagedResponse<AttendanceHistoryRow>> =>
+    (
+      await client.get<PagedResponse<AttendanceHistoryRow>>(
+        `/attendance/classes/${classId}/history`,
+        { ...config, params },
+      )
+    ).data,
+  requestExport: async (
+    classId: number,
+    filters: AttendanceHistoryFilters & {
+      fromDate: string;
+      toDate: string;
+      requestKey: string;
+      language: string;
+    },
+  ): Promise<AttendanceExport> =>
+    (
+      await client.post<AttendanceExport>(
+        `/attendance/classes/${classId}/exports`,
+        filters,
+      )
+    ).data,
+  exportStatus: async (
+    id: number,
+    config: ApiRequestConfig = {},
+  ): Promise<AttendanceExport> =>
+    (await client.get<AttendanceExport>(`/attendance/exports/${id}`, config))
+      .data,
+  exportDownload: async (id: number): Promise<{ url: string }> =>
+    (await client.get<{ url: string }>(`/attendance/exports/${id}/download`))
+      .data,
+
   getCoursePolicy: async (
     courseId: number,
     config: ApiRequestConfig = {},

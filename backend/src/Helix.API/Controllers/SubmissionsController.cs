@@ -56,6 +56,12 @@ public class SubmissionsController : BaseApiController
         Ok(await _mediator.Send(
             new WithdrawSubmissionCommand(submissionId, request.ExpectedUpdatedAt), cancellationToken));
 
+    [HttpGet("missing")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> GetMissing(
+        [FromQuery] Helix.Application.Features.Submissions.Queries.GetMissingSubmissions.GetMissingSubmissionsQuery query,
+        CancellationToken cancellationToken) => Ok(await _mediator.Send(query, cancellationToken));
+
     [HttpGet("{submissionId:long}")]
     [Authorize(Roles = Roles.Student + "," + Roles.Mentor)]
     public async Task<IActionResult> GetById(long submissionId, CancellationToken cancellationToken) =>

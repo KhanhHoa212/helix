@@ -106,8 +106,9 @@ function SessionWorkspace({
         { signal },
       );
       return (
-        pageItems<Attendance>(paged).find((a) => a.studentId === user?.id) ??
-        null
+        pageItems<Attendance>(paged).find(
+          (a) => a.studentId === user?.id && a.isRecorded,
+        ) ?? null
       );
     },
     [sessionId, user?.id],

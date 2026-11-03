@@ -42,6 +42,8 @@ public class ScheduleAssignmentCommandHandler(IApplicationDbContext context, ICu
             {
                 if (request.PublishAt <= now || request.PublishAt >= a.Deadline)
                     throw new ConflictException("Schedule publication in the future and before the submission deadline.");
+                if (a.SessionId.HasValue && await context.Sessions.AnyAsync(s => s.Id == a.SessionId && s.Status == SessionStatus.Cancelled, locked))
+                    throw new ConflictException("Assignments cannot be published in a cancelled session.");
                 AssignmentPublicationReadiness.Require(a, now);
                 a.ScheduledPublishAt = request.PublishAt.Value.ToUniversalTime();
                 a.ScheduledPublishBy = actor.Id;

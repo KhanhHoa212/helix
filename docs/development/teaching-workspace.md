@@ -58,3 +58,23 @@ The ten score bands are percentages of the assignment's own maximum score.
 Student assignment pages support EN/VI, including persisted save/error messages.
 Authored questions, options, class names, instructions and feedback stay intact;
 translation never changes answer IDs, status/filter values or stored responses.
+
+## Local review sessions
+
+Set `BackgroundJobs__Enabled=false` and `Database__InitializeOnStartup=false`
+when running a Development API against existing data for manual review. The latter
+only controls Development migration/seeding at startup; it defaults to true.
+Attendance changes still use the real API and normal authorization/time rules.
+
+## Attendance sheet saving
+
+The session roster uses one shared list. Present/Absent and note edits stay local
+across roster pages until the mentor saves the complete sheet. Selecting a status
+never writes an individual record. Saved rows can be edited directly while the
+existing attendance window permits it; there is no separate bulk-edit mode.
+
+`PUT /api/attendance/sessions/{id}/sheet` validates the entire roster and row
+versions, then commits all marks in one transaction. A stale, locked or missing
+row rejects the whole sheet. Failed saves preserve the UI draft. The completed
+label is reconstructed from the shared mentor-recorded timestamp, uses Vietnam
+time, and is not shown for automatic absence records.

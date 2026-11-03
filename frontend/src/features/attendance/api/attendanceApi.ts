@@ -15,6 +15,22 @@ import type {
 } from "@/features/attendance/types";
 
 export const attendanceApi = {
+  saveSheet: async (
+    sessionId: number,
+    marks: Array<{
+      studentId: number;
+      status: "Present" | "Absent";
+      note: string | null;
+      expectedUpdatedAt?: string | null;
+    }>,
+  ) =>
+    (
+      await client.put<{ saved: number }>(
+        `/attendance/sessions/${sessionId}/sheet`,
+        { marks },
+      )
+    ).data,
+
   history: async (
     classId: number,
     params: AttendanceHistoryFilters & PaginationParams = {},

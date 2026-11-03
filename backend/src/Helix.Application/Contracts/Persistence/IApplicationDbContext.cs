@@ -73,6 +73,7 @@ public interface IApplicationDbContext
         CancellationToken cancellationToken = default);
     Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
+    Task ExecuteAttendanceSheetAsync(long actorId, long sessionId, Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task ExecuteAttendanceFinalizationAsync(long sessionId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
     Task<int> InsertMissingAttendanceAsync(long sessionId, long[] studentIds, DateTimeOffset recordedAt,

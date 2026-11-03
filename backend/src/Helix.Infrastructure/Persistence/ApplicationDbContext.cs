@@ -233,6 +233,17 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await operation(token);
         }, cancellationToken);
 
+    public Task ExecuteAttendanceSheetAsync(long actorId, long sessionId,
+        Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
+        ExecuteLockedAsync(async token =>
+        {
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE user_id = {actorId} FOR SHARE", token);
+            // Serialize whole-sheet edits against row saves, finalization and session changes.
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sessions WHERE session_id = {sessionId} FOR UPDATE", token);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM enrollments WHERE class_id = (SELECT class_id FROM sessions WHERE session_id = {sessionId}) ORDER BY enrollment_id FOR SHARE", token);
+            await operation(token);
+        }, cancellationToken);
+
     public Task ExecuteAttendanceFinalizationAsync(long sessionId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
         ExecuteLockedAsync(async token =>
@@ -495,7 +506,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await transaction.CommitAsync(cancellationToken);
         }
         catch (Exception exception) when (exception.GetBaseException() is PostgresException
-               { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
+        { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure })
         {
             throw new ConflictException("The academic data changed concurrently. Refresh and try again.", exception);
         }

@@ -4216,5 +4216,28 @@
       "scheduleUnavailableTitle": "System schedule is unavailable",
       "scheduleUnavailableDesc": "No administrator session-query endpoint is currently provided."
     }
+  },
+  "attendanceSheet": {
+    "title": "Class roster & attendance",
+    "hint": "Mark each student present or absent, then save attendance once for the whole class. Click a status to change it.",
+    "back": "This session",
+    "overview": "Student overview",
+    "empty": "No students on this roster.",
+    "present": "Present",
+    "absent": "Absent",
+    "unmarked": "Unmarked",
+    "note": "Note (optional)",
+    "marked": "Marked {{count}} / {{total}} students",
+    "cancel": "Discard changes",
+    "save": "Save attendance",
+    "saving": "Saving…",
+    "locked": "Attendance can only be saved from session start until midnight Vietnam time by the assigned mentor.",
+    "discardTitle": "Discard unsaved attendance?",
+    "discardHint": "Your unsaved selections and notes will be discarded. Reload to review the latest saved roster.",
+    "discard": "Discard draft",
+    "refresh": "Review latest saved roster",
+    "completedToday": "Attendance completed today",
+    "completedOn": "Attendance completed on {{date}}",
+    "unsaved": "Unsaved changes. Save attendance to update the whole class."
   }
 }

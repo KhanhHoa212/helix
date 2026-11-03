@@ -9,10 +9,11 @@ import type { UiError } from "@/shared/i18n/message";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SubmissionComments } from "@/features/grades/components/SubmissionComments";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   CheckCircle2,
   ChevronDown,
   Save,
@@ -86,6 +87,7 @@ function ExerciseForm({
   onSubmitted: () => Promise<StudentExercise>;
   slotPath?: string;
 }) {
+  const navigate = useNavigate();
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(data.answers.map((a) => [a.questionId, a.value])),
   );
@@ -102,32 +104,11 @@ function ExerciseForm({
   const [commentPosting, setCommentPosting] = useState(false);
   const [selected, setSelected] = useState(0);
   const [showQuestionList, setShowQuestionList] = useState(false);
-  const [starred, setStarred] = useState<Record<string, boolean>>(() => {
-    try {
-      const raw = localStorage.getItem(`exercise-starred-${data.assignmentId}`);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [starred, setStarred] = useState<Record<string, boolean>>({});
 
-  const toggleStar = useCallback(
-    (questionId: string) => {
-      setStarred((prev) => {
-        const next = { ...prev, [questionId]: !prev[questionId] };
-        try {
-          localStorage.setItem(
-            `exercise-starred-${data.assignmentId}`,
-            JSON.stringify(next),
-          );
-        } catch {
-          // ignore
-        }
-        return next;
-      });
-    },
-    [data.assignmentId],
-  );
+  const toggleStar = useCallback((questionId: string) => {
+    setStarred((prev) => ({ ...prev, [questionId]: !prev[questionId] }));
+  }, []);
 
   const starredCount = useMemo(
     () => Object.values(starred).filter(Boolean).length,
@@ -369,7 +350,7 @@ function ExerciseForm({
       />
       <Link
         to={slotPath || "/student/assignments"}
-        className="inline-flex items-center gap-2 text-sm text-brand-700"
+        className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 hover:bg-surface-muted hover:text-brand-900 -ml-2 self-start transition-colors"
       >
         <ArrowLeft size={16} />{" "}
         {slotPath ? studentText("backToSlot") : studentText("myAssignments")}
@@ -437,18 +418,31 @@ function ExerciseForm({
               </p>
             </div>
           </div>
-          {data.canWithdraw &&
-            now + serverOffset < Date.parse(data.deadline) && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {data.submissionStatus === "Returned" && (
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={busy}
-                onClick={() => setConfirmWithdraw(true)}
-                className="shrink-0 text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
+                icon={Award}
+                onClick={() => navigate(`/student/grades/${data.assignmentId}`)}
+                className="font-bold text-emerald-800 border-emerald-300 bg-emerald-50 hover:bg-emerald-100"
               >
-                {studentText("withdrawToEdit")}
+                {studentText("viewMentorFeedback")}
               </Button>
             )}
+            {data.canWithdraw &&
+              now + serverOffset < Date.parse(data.deadline) && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setConfirmWithdraw(true)}
+                  className="text-amber-800 border-amber-300 hover:bg-amber-100 font-bold"
+                >
+                  {studentText("withdrawToEdit")}
+                </Button>
+              )}
+          </div>
         </div>
       )}
       {closed && !data.submissionId && !submissionConfirmed && (

@@ -1,25 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Check, ChevronDown, X } from 'lucide-react'
+import { useTranslation } from '@/shared/i18n'
 import { USER_STATUSES, type UserStatus } from '../types'
 
 interface StatusDetail {
   label: string
   dotClass: string
-}
-
-const STATUS_CONFIG: Record<UserStatus, StatusDetail> = {
-  Active: {
-    label: 'Active',
-    dotClass: 'bg-emerald-500',
-  },
-  Pending: {
-    label: 'Pending',
-    dotClass: 'bg-amber-500',
-  },
-  Inactive: {
-    label: 'Inactive',
-    dotClass: 'bg-slate-400',
-  },
 }
 
 interface StatusFilterDropdownProps {
@@ -28,10 +14,26 @@ interface StatusFilterDropdownProps {
 }
 
 export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownProps) {
+  const { t } = useTranslation(['admin', 'common'])
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const selectedStatus = value ? STATUS_CONFIG[value] : null
+  const statusConfig: Record<UserStatus, StatusDetail> = {
+    Active: {
+      label: t('common:status.active', { defaultValue: 'Active' }),
+      dotClass: 'bg-emerald-500',
+    },
+    Pending: {
+      label: t('common:status.pending', { defaultValue: 'Pending' }),
+      dotClass: 'bg-amber-500',
+    },
+    Inactive: {
+      label: t('common:status.inactive', { defaultValue: 'Inactive' }),
+      dotClass: 'bg-slate-400',
+    },
+  }
+
+  const selectedStatus = value ? statusConfig[value] : null
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -79,7 +81,7 @@ export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownPr
         onClick={() => setIsOpen((prev) => !prev)}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        aria-label="Filter by status"
+        aria-label={t('admin:dropdowns.filterByStatus')}
         className={`group flex items-center gap-2 h-[38px] pl-2.5 ${
           value ? 'pr-7' : 'pr-2.5'
         } rounded-md border text-xs transition-colors shadow-2xs ${
@@ -98,7 +100,7 @@ export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownPr
           )}
 
           <span className="truncate max-w-[130px]">
-            {selectedStatus ? selectedStatus.label : 'All statuses'}
+            {selectedStatus ? selectedStatus.label : t('admin:dropdowns.allStatus')}
           </span>
         </div>
 
@@ -115,8 +117,8 @@ export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownPr
         <button
           type="button"
           onClick={handleClear}
-          aria-label="Clear status filter"
-          title="Clear status filter"
+          aria-label={t('admin:dropdowns.clearStatusFilter')}
+          title={t('admin:dropdowns.clearStatusFilter')}
           className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-slate-200/80 text-slate-500 hover:text-slate-700 transition-colors"
         >
           <X className="w-3 h-3 stroke-[2.5]" />
@@ -127,7 +129,7 @@ export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownPr
       {isOpen && (
         <div className="absolute left-0 top-[calc(100%+4px)] z-50 w-52 rounded-xl border border-slate-200 bg-white shadow-lg p-1 space-y-0.5 animate-in fade-in zoom-in-95 duration-100">
           <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Filter by Status
+            {t('admin:dropdowns.filterByStatus')}
           </div>
 
           {/* Option: All Statuses */}
@@ -142,7 +144,7 @@ export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownPr
           >
             <div className="flex items-center gap-2 min-w-0">
               <Activity className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <div className="text-xs text-slate-900">All Statuses</div>
+              <div className="text-xs text-slate-900">{t('admin:dropdowns.allStatus')}</div>
             </div>
 
             {value === '' && <Check className="w-3.5 h-3.5 text-brand-600 shrink-0 ml-2" />}
@@ -150,7 +152,7 @@ export function StatusFilterDropdown({ value, onChange }: StatusFilterDropdownPr
 
           {/* Status Options */}
           {USER_STATUSES.map((statusKey) => {
-            const status = STATUS_CONFIG[statusKey]
+            const status = statusConfig[statusKey]
             const isSelected = statusKey === value
 
             return (

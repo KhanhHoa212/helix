@@ -35,6 +35,7 @@ export const namespaces = [
   "studentSession",
   "attendanceHistory",
   "studentAssignments",
+  "admin",
 ] as const;
 
 /** Bundled resources keep a language switch synchronous: no form suspension. */

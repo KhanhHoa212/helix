@@ -84,6 +84,7 @@ try {
       },
       failEdit = true,
       failComment = true,
+      failAttendance = true,
       commentWrites = 0;
     const errors = [],
       assignmentRequests = [],
@@ -109,6 +110,12 @@ try {
             },
           },
         });
+      if (/^\/api\/attendance\/sessions\/\d+$/.test(p))
+        return route.fulfill(
+          failAttendance
+            ? { status: 503, json: { message: "Synthetic attendance outage" } }
+            : { json: paged([]) },
+        );
       if (p === "/api/learningprofiles/me")
         return route.fulfill({ json: { isCompleted: true } });
       if (p === "/api/assessments/active") return route.fulfill({ json: [] });
@@ -486,6 +493,30 @@ try {
     await page
       .getByRole("button", { name: "Tải xuống tệp After Word", exact: true })
       .waitFor();
+    await page
+      .getByText("Synthetic attendance outage", { exact: true })
+      .waitFor();
+    assert.equal(
+      await page.getByText("Chưa điểm danh", { exact: true }).count(),
+      0,
+    );
+    failAttendance = false;
+    await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+    await page.getByText("Chưa điểm danh", { exact: true }).waitFor();
+    failAttendance = true;
+    await page
+      .getByRole("button", { name: "Báo cáo điểm danh", exact: true })
+      .click();
+    await page
+      .getByText("Synthetic attendance outage", { exact: true })
+      .waitFor();
+    assert.equal(await page.getByText(/sessions\)?,.*not taken/).count(), 0);
+    failAttendance = false;
+    await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+    await page.getByText("Lecturer:", { exact: false }).waitFor();
+    await page
+      .getByRole("button", { name: "Về buổi học", exact: true })
+      .click();
     await page.screenshot({
       path: join(output, `student-session-${width}.png`),
       fullPage: true,

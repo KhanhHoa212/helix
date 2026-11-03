@@ -349,6 +349,7 @@ export default function AssignmentListPage() {
 
   interface SessionGroup {
     sessionId: number | null;
+    classId: number | null;
     title: string;
     sessionDate?: string;
     startTime?: string;
@@ -367,16 +368,21 @@ export default function AssignmentListPage() {
     );
 
     for (const a of sorted) {
-      const key = a.sessionId ? `session-${a.sessionId}` : "general";
+      const key = a.sessionId
+        ? `session-${a.sessionId}`
+        : `general-${a.classId}`;
       if (!map.has(key)) {
         const foundSession = rawSessions.find((s) => s.id === a.sessionId);
         map.set(key, {
           sessionId: a.sessionId || null,
+          classId: a.classId || foundSession?.classId || null,
           title: a.sessionId
             ? a.sessionTitle ||
               foundSession?.title ||
               studentText("session", { sessionNumber: a.sessionId })
-            : studentText("generalCourseworkExtraPractice"),
+            : a.className
+              ? studentText("classCoursework", { name: a.className })
+              : studentText("generalCourseworkExtraPractice"),
           sessionDate: foundSession?.sessionDate,
           startTime: foundSession?.startTime,
           endTime: foundSession?.endTime,
@@ -389,6 +395,11 @@ export default function AssignmentListPage() {
     }
 
     return Array.from(map.values()).sort((a, b) => {
+      if (a.sessionId === null && b.sessionId === null)
+        return (
+          (a.className ?? "").localeCompare(b.className ?? "") ||
+          (a.classId ?? 0) - (b.classId ?? 0)
+        );
       if (a.sessionId === null) return 1;
       if (b.sessionId === null) return -1;
       if (a.sessionDate && b.sessionDate)
@@ -1162,8 +1173,10 @@ export default function AssignmentListPage() {
                   }));
                 };
 
-                const groupCompleted =
-                  group.items.filter(isSubmissionGraded).length;
+                const groupCompleted = group.items.filter(
+                  (item) =>
+                    isSubmissionGraded(item) || isSubmissionAwaiting(item),
+                ).length;
                 const groupOverdue =
                   group.items.filter(isAssignmentOverdue).length;
                 const groupTotal = group.items.length;
@@ -1247,7 +1260,22 @@ export default function AssignmentListPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2.5 self-end sm:self-auto shrink-0">
+                      <div className="flex flex-wrap items-center gap-2.5 self-end sm:self-auto shrink-0">
+                        {group.sessionId && group.classId && (
+                          <Button
+                            size="sm"
+                            variant="light"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate(
+                                `/student/classes/${group.classId}/sessions/${group.sessionId}`,
+                              );
+                            }}
+                            className="h-7 px-2.5 text-xs text-brand-700 font-bold"
+                          >
+                            {studentText("slotResources")}
+                          </Button>
+                        )}
                         <span
                           className={cn(
                             "px-2.5 py-1 rounded-full text-xs font-extrabold border",
@@ -1369,6 +1397,27 @@ export default function AssignmentListPage() {
                                 >
                                   {a.title}
                                 </h4>
+
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                                  {a.className && (
+                                    <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                                      <GraduationCap
+                                        size={11}
+                                        className="text-brand-700"
+                                      />
+                                      {a.className}
+                                    </span>
+                                  )}
+                                  {a.sessionTitle && (
+                                    <span className="inline-flex items-center gap-1 rounded bg-purple-50 border border-purple-200/70 px-2 py-0.5 font-semibold text-purple-800">
+                                      <CalendarDays
+                                        size={11}
+                                        className="text-purple-600"
+                                      />
+                                      {a.sessionTitle}
+                                    </span>
+                                  )}
+                                </div>
 
                                 {a.instructions && (
                                   <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">

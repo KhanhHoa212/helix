@@ -10,6 +10,7 @@ import {
   UnavailableState,
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
+import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage";
 import ScrollToHash from "@/components/common/ScrollToHash";
 import { useTranslation } from "@/shared/i18n";
 
@@ -353,8 +354,13 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.admin} view="admin-timetable">
             <UnavailableState
-              title="System schedule is unavailable"
-              description="No administrator session-query endpoint is currently provided."
+              title={t("admin:systemConfig.scheduleUnavailableTitle", {
+                defaultValue: "System schedule is unavailable",
+              })}
+              description={t("admin:systemConfig.scheduleUnavailableDesc", {
+                defaultValue:
+                  "No administrator session-query endpoint is currently provided.",
+              })}
             />
           </Guarded>
         }
@@ -718,7 +724,19 @@ function AppRoutes() {
       />
       <Route
         path="/student/sessions"
-        element={<Navigate to="/student/timetable" replace />}
+        element={
+          <Guarded allow={roles.student} view="student-timetable">
+            <Navigate to="/student/timetable" replace />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/attendance"
+        element={
+          <Guarded allow={roles.student} view="student-courses">
+            <MyCoursesPage />
+          </Guarded>
+        }
       />
       <Route
         path="/student/classes/:classId/sessions/:sessionId"
@@ -769,11 +787,19 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/assignments/:assignmentId/grade-feedback"
+        element={
+          <Guarded allow={roles.student} view="student-grade-feedback">
+            <GradeFeedbackPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/student/ai/*"
         element={
-          <Guarded allow={roles.student} view="student-ai">
-            <UnavailableState title="AI Practice is unavailable" />
-          </Guarded>
+          <AppShell containedContent>
+            <AiPracticePage />
+          </AppShell>
         }
       />
       <Route

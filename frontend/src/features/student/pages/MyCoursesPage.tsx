@@ -1,7 +1,10 @@
 import { useState } from "react";
 import {
+  ArrowRight,
   BookOpen,
   Calendar,
+  CheckCircle2,
+  ClipboardCheck,
   Clock,
   FileText,
   GraduationCap,
@@ -9,7 +12,7 @@ import {
   Search,
   UserCheck,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   PageHeader,
@@ -19,9 +22,12 @@ import {
 import { EmptyState, ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
+import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
+import StudentAttendanceReport from "@/features/student/components/StudentAttendanceReport";
 import type { Session } from "@/features/sessions/types";
 import type { Course } from "@/features/coordinator/types";
+import type { Assignment } from "@/features/assignments/types";
 
 interface EnrolledClassSummary {
   classId: number;
@@ -31,21 +37,57 @@ interface EnrolledClassSummary {
   completedSessions: number;
   upcomingSessions: number;
   nextSession: Session | null;
+  sessions: Session[];
+  assignmentsCount: number;
+  pendingAssignmentsCount: number;
 }
 
 export default function MyCoursesPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeTab, setActiveTab] = useState<"enrolled" | "curriculum">("enrolled");
+  const tabParam = searchParams.get("tab");
+  const classIdParam = Number(searchParams.get("classId")) || null;
+  const activeTab: "enrolled" | "attendance" | "curriculum" =
+    location.pathname === "/student/attendance" || tabParam === "attendance"
+      ? "attendance"
+      : tabParam === "curriculum"
+        ? "curriculum"
+        : "enrolled";
+  const selectedAttendanceClassId = classIdParam;
+
+  const switchTab = (
+    nextTab: "enrolled" | "attendance" | "curriculum",
+    classId?: number,
+  ) => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTab === "enrolled") {
+      nextParams.delete("tab");
+      nextParams.delete("classId");
+    } else {
+      nextParams.set("tab", nextTab);
+      if (classId) nextParams.set("classId", String(classId));
+    }
+    if (location.pathname === "/student/attendance" && nextTab !== "attendance") {
+      navigate(`/student/courses?${nextParams.toString()}`, { replace: true });
+      return;
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const resource = useApiResource(async (signal) => {
-    const [sessionsPage, coursesPage] = await Promise.all([
+    const [sessionsPage, coursesPage, assignmentsPage] = await Promise.all([
       sessionsApi.list({ pageSize: 100 }, { signal }).catch(() => null),
       coursesApi.list({ pageSize: 50 }, { signal }).catch(() => null),
+      assignmentsApi.list({ pageSize: 100 }, { signal }).catch(() => null),
     ]);
 
-    const sessions = pageItems<Session>(sessionsPage);
+    const sessions = pageItems<Session>(sessionsPage).filter(
+      (s) => s.status !== "Cancelled",
+    );
     const courses = pageItems<Course>(coursesPage);
+    const assignments = pageItems<Assignment>(assignmentsPage);
 
     // Group sessions by classId to build enrolled class summaries
     const classMap = new Map<number, EnrolledClassSummary>();
@@ -64,9 +106,13 @@ export default function MyCoursesPage() {
           completedSessions: isCompleted ? 1 : 0,
           upcomingSessions: isUpcoming ? 1 : 0,
           nextSession: isUpcoming ? session : null,
+          sessions: [session],
+          assignmentsCount: 0,
+          pendingAssignmentsCount: 0,
         });
       } else {
         existing.totalSessions += 1;
+        existing.sessions.push(session);
         if (isCompleted) existing.completedSessions += 1;
         if (isUpcoming) {
           existing.upcomingSessions += 1;
@@ -77,6 +123,25 @@ export default function MyCoursesPage() {
           ) {
             existing.nextSession = session;
           }
+        }
+      }
+    }
+
+    for (const summary of classMap.values()) {
+      summary.sessions.sort(
+        (a, b) =>
+          a.sessionDate.localeCompare(b.sessionDate) ||
+          a.startTime.localeCompare(b.startTime) ||
+          a.id - b.id,
+      );
+    }
+
+    for (const a of assignments) {
+      const summary = classMap.get(a.classId);
+      if (summary) {
+        summary.assignmentsCount += 1;
+        if (!a.currentSubmission || a.currentSubmission.status === "NotSubmitted") {
+          summary.pendingAssignmentsCount += 1;
         }
       }
     }
@@ -124,6 +189,14 @@ export default function MyCoursesPage() {
         description="Review your active enrolled classes, scheduled live sessions, assigned mentors, and the Hope School English curriculum."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={activeTab === "attendance" ? "primary" : "secondary"}
+              size="sm"
+              icon={ClipboardCheck}
+              onClick={() => switchTab("attendance")}
+            >
+              Attendance report
+            </Button>
             <Button
               variant="secondary"
               size="sm"
@@ -232,10 +305,10 @@ export default function MyCoursesPage() {
 
       {/* Search and Tab Navigation */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
-        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/80 rounded-xl border border-slate-200/60">
+        <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100/80 rounded-xl border border-slate-200/60">
           <button
             type="button"
-            onClick={() => setActiveTab("enrolled")}
+            onClick={() => switchTab("enrolled")}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === "enrolled"
                 ? "bg-white text-slate-900 shadow-xs"
@@ -246,7 +319,19 @@ export default function MyCoursesPage() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("curriculum")}
+            onClick={() => switchTab("attendance")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeTab === "attendance"
+                ? "bg-brand-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <ClipboardCheck size={13} />
+            Attendance report ({totalSessionsCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => switchTab("curriculum")}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === "curriculum"
                 ? "bg-white text-slate-900 shadow-xs"
@@ -257,25 +342,33 @@ export default function MyCoursesPage() {
           </button>
         </div>
 
-        <div className="relative sm:w-72">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            className={`${filterControlClassName} rounded-xl border-slate-200 bg-white/90 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
-            style={{ paddingLeft: "34px" }}
-            placeholder={
-              activeTab === "enrolled"
-                ? "Filter classes or mentors..."
-                : "Search course catalog..."
-            }
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+        {activeTab !== "attendance" && (
+          <div className="relative sm:w-72">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              className={`${filterControlClassName} rounded-xl border-slate-200 bg-white/90 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
+              style={{ paddingLeft: "34px" }}
+              placeholder={
+                activeTab === "enrolled"
+                  ? "Filter classes or mentors..."
+                  : "Search course catalog..."
+              }
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        )}
       </div>
 
       {/* Content Rendering by Tab */}
-      {activeTab === "enrolled" ? (
+      {activeTab === "attendance" ? (
+        <StudentAttendanceReport
+          classes={enrolledClasses}
+          initialClassId={selectedAttendanceClassId}
+          showClassFilter
+        />
+      ) : activeTab === "enrolled" ? (
         filteredEnrolled.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {filteredEnrolled.map((item) => (
@@ -323,33 +416,137 @@ export default function MyCoursesPage() {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-1">
                     <span>
-                      Completed: <strong className="text-slate-800">{item.completedSessions}</strong> / {item.totalSessions} sessions
+                      Slots completed:{" "}
+                      <strong className="text-slate-800">
+                        {item.completedSessions}
+                      </strong>{" "}
+                      / {item.totalSessions}
                     </span>
                     <span>
-                      Upcoming: <strong className="text-slate-800">{item.upcomingSessions}</strong>
+                      Coursework:{" "}
+                      <strong className="text-slate-800">
+                        {item.assignmentsCount}
+                      </strong>{" "}
+                      {item.assignmentsCount === 1 ? "task" : "tasks"}
+                      {item.pendingAssignmentsCount > 0 && (
+                        <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                          {item.pendingAssignmentsCount} to do
+                        </span>
+                      )}
                     </span>
                   </div>
+
+                  {/* Edunext-style Class Slots Strip */}
+                  {item.sessions.length > 0 && (
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Class Slots · Materials, Attendance & Tasks
+                        </span>
+                        <span className="text-[11px] text-brand-700 font-semibold">
+                          Click a slot to open
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.sessions.slice(0, 6).map((slot, idx) => {
+                          const slotNum = slot.classSessionNumber ?? idx + 1;
+                          const isDone = slot.status === "Done";
+                          return (
+                            <button
+                              key={slot.id}
+                              type="button"
+                              onClick={() =>
+                                navigate(
+                                  `/student/classes/${item.classId}/sessions/${slot.id}`,
+                                )
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                                isDone
+                                  ? "border-emerald-200 bg-emerald-50/70 text-emerald-900 hover:bg-emerald-100"
+                                  : "border-brand-200 bg-brand-50/60 text-brand-900 hover:bg-brand-100"
+                              }`}
+                              title={`${slot.title || `Slot ${slotNum}`} (${slot.sessionDate})`}
+                            >
+                              {isDone ? (
+                                <CheckCircle2
+                                  size={12}
+                                  className="text-emerald-600 shrink-0"
+                                />
+                              ) : (
+                                <Clock
+                                  size={12}
+                                  className="text-brand-600 shrink-0"
+                                />
+                              )}
+                              <span>Slot {slotNum}</span>
+                              <span className="text-[10px] opacity-75">
+                                ·{" "}
+                                {new Date(slot.sessionDate).toLocaleDateString(
+                                  undefined,
+                                  { month: "short", day: "numeric" },
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {item.sessions.length > 6 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target =
+                                item.nextSession || item.sessions[0];
+                              if (target) {
+                                navigate(
+                                  `/student/classes/${item.classId}/sessions/${target.id}`,
+                                );
+                              }
+                            }}
+                            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                          >
+                            +{item.sessions.length - 6} more slots
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-4 mt-4 border-t border-slate-100">
                   <Button
                     size="sm"
-                    variant="primary"
-                    icon={FileText}
-                    onClick={() => navigate(`/student/assignments?classId=${item.classId}`)}
+                    variant="secondary"
+                    icon={ClipboardCheck}
+                    onClick={() => switchTab("attendance", item.classId)}
                   >
-                    Assignments
+                    Attendance report
                   </Button>
                   <Button
                     size="sm"
                     variant="secondary"
-                    icon={Calendar}
-                    onClick={() => navigate("/student/timetable")}
+                    icon={FileText}
+                    onClick={() =>
+                      navigate(`/student/assignments?classId=${item.classId}`)
+                    }
                   >
-                    View timetable
+                    Assignments ({item.assignmentsCount})
                   </Button>
+                  {(item.nextSession || item.sessions[0]) && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      icon={ArrowRight}
+                      onClick={() => {
+                        const target = item.nextSession || item.sessions[0];
+                        navigate(
+                          `/student/classes/${item.classId}/sessions/${target.id}`,
+                        );
+                      }}
+                    >
+                      Open class & slots
+                    </Button>
+                  )}
                 </div>
 
                 <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-b-2xl bg-brand-100 transition-colors group-hover:bg-brand-500" />
@@ -385,7 +582,7 @@ export default function MyCoursesPage() {
                   {curriculumCourses.length > 0 && (
                     <Button
                       variant="light"
-                      onClick={() => setActiveTab("curriculum")}
+                      onClick={() => switchTab("curriculum")}
                     >
                       Explore curriculum ({curriculumCourses.length} courses)
                     </Button>

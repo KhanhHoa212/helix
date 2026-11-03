@@ -372,6 +372,22 @@ const roleKeys: Record<UserRole, PortalKey> = {
   HopeSchoolRepresentative: "hope-school",
 };
 
+function isChildItemActive(
+  pathname: string,
+  childTo: string,
+  siblingChildren?: Array<{ to: string }>,
+): boolean {
+  if (pathname === childTo) return true;
+  if (!pathname.startsWith(`${childTo}/`)) return false;
+  const hasMoreSpecificSibling = siblingChildren?.some(
+    (sibling) =>
+      sibling.to !== childTo &&
+      (pathname === sibling.to || pathname.startsWith(`${sibling.to}/`)) &&
+      sibling.to.length > childTo.length,
+  );
+  return !hasMoreSpecificSibling;
+}
+
 // Keep pointer-driven navigation updates local; they must not rerender the page shell.
 function DesktopNavigation({ nav }: { nav: NavItem[] }) {
   const { t } = useTranslation("navigation");
@@ -551,19 +567,17 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
                 <div className="relative w-[300px] rounded-xl border border-slate-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl ring-1 ring-slate-900/5">
                   <div className="space-y-0.5">
                     {item.children?.map((child) => {
-                      const isChildActive =
-                        location.pathname === child.to ||
-                        location.pathname.startsWith(`${child.to}/`);
+                      const isChildActive = isChildItemActive(
+                        location.pathname,
+                        child.to,
+                        item.children,
+                      );
                       const ChildIcon = child.icon || item.icon;
 
                       return (
                         <NavLink
                           key={child.to}
                           to={child.to}
-                          end={
-                            child.to === "/hope-school-rep/import" ||
-                            child.to === "/coordinator/assessments"
-                          }
                           onClick={closeDropdown}
                           className={cn(
                             "group/item flex items-start gap-2.5 rounded-lg p-2 text-xs no-underline transition-colors",
@@ -1168,20 +1182,15 @@ export default function AppShell({
                         <NavLink
                           key={child.to}
                           to={child.to}
-                          end={
-                            child.to === "/hope-school-rep/import" ||
-                            child.to === "/coordinator/assessments"
-                          }
                           onClick={() => setMobileOpen(false)}
-                          className={({ isActive }) =>
-                            cn(
-                              "flex items-center gap-2.5 py-2 pl-9 pr-3 text-xs font-semibold text-ink-muted no-underline hover:text-brand-800",
-                              (isActive ||
-                                location.pathname === child.to ||
-                                location.pathname.startsWith(`${child.to}/`)) &&
-                                "bg-brand-100/50 font-bold text-brand-900",
-                            )
-                          }
+                          className={cn(
+                            "flex items-center gap-2.5 py-2 pl-9 pr-3 text-xs font-semibold text-ink-muted no-underline hover:text-brand-800",
+                            isChildItemActive(
+                              location.pathname,
+                              child.to,
+                              children,
+                            ) && "bg-brand-100/50 font-bold text-brand-900",
+                          )}
                         >
                           {child.icon ? <child.icon size={15} /> : null}
                           <span>{child.label}</span>

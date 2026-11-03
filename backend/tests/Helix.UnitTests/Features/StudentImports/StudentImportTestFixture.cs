@@ -1,6 +1,7 @@
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Notifications;
 using Helix.Application.Features.StudentImports.Commands.SubmitImportBatch;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -22,11 +23,17 @@ internal sealed class StudentImportTestFixture
     public List<ImportBatch> Batches { get; } = [];
     public List<ImportBatchRow> Rows { get; } = [];
     public List<OutboxEmailJob> OutboxJobs { get; } = [];
+    public List<Class> Classes { get; } = [];
+    public List<Enrollment> Enrollments { get; } = [];
     public Mock<DbSet<User>> UserSet { get; }
     public Mock<DbSet<ImportBatch>> BatchSet { get; }
+    public Mock<DbSet<ImportBatchRow>> RowSet { get; }
     public Mock<DbSet<OutboxEmailJob>> OutboxSet { get; }
+    public Mock<DbSet<Class>> ClassSet { get; }
+    public Mock<DbSet<Enrollment>> EnrollmentSet { get; }
     public Mock<IAppUrlService> UrlService { get; } = new();
     public Mock<IOutboxEmailProcessor> OutboxProcessor { get; } = new();
+    public Mock<IAppNotificationPublisher> Publisher { get; } = new();
     public User Actor { get; }
 
     public StudentImportTestFixture(UserRole role = UserRole.HopeSchoolRepresentative)
@@ -55,18 +62,35 @@ internal sealed class StudentImportTestFixture
                     Rows.Add(row);
                 }
             });
+        RowSet = MockDbSetFactory.Create(Rows);
         OutboxSet = MockDbSetFactory.Create(OutboxJobs);
         OutboxSet.Setup(set => set.AddRange(It.IsAny<IEnumerable<OutboxEmailJob>>()))
             .Callback<IEnumerable<OutboxEmailJob>>(jobs => OutboxJobs.AddRange(jobs));
+        AddClass(1);
+        ClassSet = MockDbSetFactory.Create(Classes);
+        EnrollmentSet = MockDbSetFactory.Create(Enrollments);
+        EnrollmentSet.Setup(set => set.Add(It.IsAny<Enrollment>()))
+            .Callback<Enrollment>(enrollment => Enrollments.Add(enrollment));
+
         Context.SetupGet(context => context.Users).Returns(UserSet.Object);
         Context.SetupGet(context => context.ImportBatches).Returns(BatchSet.Object);
-        Context.SetupGet(context => context.ImportBatchRows).Returns(MockDbSetFactory.Create(Rows).Object);
+        Context.SetupGet(context => context.ImportBatchRows).Returns(RowSet.Object);
         Context.SetupGet(context => context.OutboxEmailJobs).Returns(OutboxSet.Object);
+        Context.SetupGet(context => context.Classes).Returns(ClassSet.Object);
+        Context.SetupGet(context => context.Enrollments).Returns(EnrollmentSet.Object);
+
         UrlService.Setup(service => service.GetActivationUrl(It.IsAny<string>()))
             .Returns<string>(token => $"https://app.helix.edu.vn/auth/setup-password?token={token}");
         Context.Setup(context => context.ExecuteInTransactionAsync(
                 It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns<Func<CancellationToken, Task>, CancellationToken>((action, token) => action(token));
+        Context.Setup(context => context.ExecuteClassEnrollmentAsync(
+                It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(),
+                It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
+            .Returns<long, long, long, Func<CancellationToken, Task>, CancellationToken>((_, _, _, action, token) => action(token));
+        Context.Setup(context => context.LockUsersAsync(
+                It.IsAny<long[]>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
         Context.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() =>
             {
@@ -76,11 +100,16 @@ internal sealed class StudentImportTestFixture
                 var nextBatchId = Batches.Count == 0 ? 1 : Batches.Max(batch => batch.Id) + 1;
                 foreach (var batch in Batches.Where(batch => batch.Id == 0))
                     batch.Id = nextBatchId++;
+                var nextEnrollmentId = Enrollments.Count == 0 ? 1 : Enrollments.Max(e => e.Id) + 1;
+                foreach (var enrollment in Enrollments.Where(e => e.Id == 0))
+                    enrollment.Id = nextEnrollmentId++;
                 foreach (var row in Batches.SelectMany(batch => batch.Rows))
                 {
-                    row.ImportBatchId = row.ImportBatch.Id;
+                    row.ImportBatchId = row.ImportBatch?.Id ?? row.ImportBatchId;
                     if (row.CreatedUser is not null)
                         row.CreatedUserId = row.CreatedUser.Id;
+                    if (row.Enrollment is not null)
+                        row.EnrollmentId = row.Enrollment.Id;
                 }
                 return 1;
             });
@@ -89,7 +118,37 @@ internal sealed class StudentImportTestFixture
         Clock.SetupGet(clock => clock.UtcNow).Returns(Now.UtcDateTime);
     }
 
-    public ImportBatch AddBatch(long id = 10, long? ownerId = null, ImportBatchStatus status = ImportBatchStatus.Pending)
+    public Class AddClass(long id = 1, string name = "ENG101-01", short capacity = 30, ClassStatus status = ClassStatus.Upcoming)
+    {
+        var program = new Helix.Domain.Entities.Program
+        {
+            Id = id,
+            Name = "English Program",
+            Status = ProgramStatus.Active
+        };
+        var course = new Course
+        {
+            Id = id,
+            ProgramId = program.Id,
+            Program = program,
+            Name = "English 101",
+            Status = CourseStatus.Active
+        };
+        var targetClass = new Class
+        {
+            Id = id,
+            CourseId = course.Id,
+            Course = course,
+            Name = name,
+            Capacity = capacity,
+            Status = status,
+            Enrollments = []
+        };
+        Classes.Add(targetClass);
+        return targetClass;
+    }
+
+    public ImportBatch AddBatch(long id = 10, long? ownerId = null, ImportBatchStatus status = ImportBatchStatus.Pending, long? classId = null)
     {
         var owner = ownerId is null || ownerId == Actor.Id
             ? Actor
@@ -99,6 +158,7 @@ internal sealed class StudentImportTestFixture
             Id = id,
             SubmittedById = owner.Id,
             SubmittedBy = owner,
+            ClassId = classId,
             FileName = "students.xlsx",
             Status = status,
             TotalRecords = 1,
@@ -116,7 +176,8 @@ internal sealed class StudentImportTestFixture
             FullName = "Nguyễn Văn An",
             Email = $"student{id}@example.com",
             PendingEmail = status == ImportBatchStatus.Pending ? $"student{id}@example.com" : null,
-            Phone = "0901234567"
+            Phone = "0901234567",
+            ReviewStatus = ImportRowReviewStatus.Pending
         };
         batch.Rows.Add(row);
         Rows.Add(row);
@@ -124,8 +185,9 @@ internal sealed class StudentImportTestFixture
         return batch;
     }
 
-    public static SubmitImportBatchCommand ValidSubmit() => new(
+    public static SubmitImportBatchCommand ValidSubmit(long classId = 1) => new(
         Guid.NewGuid(),
+        classId,
         "students.xlsx",
         [new SubmitImportBatchRow(2, "Nguyễn Văn An", "an@example.com", "0901234567")]);
 

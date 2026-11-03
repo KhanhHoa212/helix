@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { useTranslation } from '@/shared/i18n'
 import { cn } from '@/shared/utils'
 import { USER_ROLE_LABELS, USER_STATUS_LABELS, type UserRole, type UserStatus } from '../types'
 
@@ -30,6 +31,8 @@ export const UserRoleBadge = memo(function UserRoleBadge({
   role,
   className,
 }: BadgeProps & { role: UserRole }) {
+  const { t } = useTranslation('common')
+
   return (
     <span
       className={cn(
@@ -38,7 +41,7 @@ export const UserRoleBadge = memo(function UserRoleBadge({
         className,
       )}
     >
-      {USER_ROLE_LABELS[role]}
+      {t(`roles.${role}`, { defaultValue: USER_ROLE_LABELS[role] })}
     </span>
   )
 })
@@ -47,6 +50,9 @@ export const UserStatusBadge = memo(function UserStatusBadge({
   status,
   className,
 }: BadgeProps & { status: UserStatus }) {
+  const { t } = useTranslation('common')
+  const statusKey = status === 'Active' ? 'active' : status === 'Inactive' ? 'inactive' : 'pending'
+
   return (
     <span
       className={cn(
@@ -56,7 +62,7 @@ export const UserStatusBadge = memo(function UserStatusBadge({
       )}
     >
       <span className={cn('w-1.5 h-1.5 rounded-full', STATUS_DOT[status])} aria-hidden="true" />
-      {USER_STATUS_LABELS[status]}
+      {t(`status.${statusKey}`, { defaultValue: USER_STATUS_LABELS[status] })}
     </span>
   )
 })

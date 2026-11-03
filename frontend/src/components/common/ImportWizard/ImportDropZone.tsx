@@ -7,11 +7,13 @@ import {
   UploadCloud,
   Download,
   FileCheck,
+  FileX,
   CheckCircle2,
   Info,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
-import { Button, InlineNotice } from "@/components/ui";
+import { Button } from "@/components/ui";
 
 interface ImportDropZoneProps {
   onFileSelected: (file: File) => void;
@@ -20,6 +22,8 @@ interface ImportDropZoneProps {
   templateButtonLabel?: string;
   maxSizeLabel?: string;
   maxRowsLabel?: string;
+  serverError?: React.ReactNode;
+  onClearServerError?: () => void;
 }
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -31,6 +35,8 @@ export function ImportDropZone({
   templateButtonLabel,
   maxSizeLabel = "5 MB",
   maxRowsLabel,
+  serverError,
+  onClearServerError,
 }: ImportDropZoneProps) {
   useTranslation("hopeRep");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -41,6 +47,7 @@ export function ImportDropZone({
 
   const validateAndSetFile = (file: File) => {
     setClientError(null);
+    onClearServerError?.();
 
     const isXlsx = file.name.toLowerCase().endsWith(".xlsx");
 
@@ -135,7 +142,7 @@ export function ImportDropZone({
             icon={Download}
             onClick={handleDownloadTemplate}
             disabled={isDownloading}
-            className="shrink-0"
+            className="shrink-0 border-brand-200 bg-brand-50/80 text-brand-700 hover:bg-brand-100 hover:text-brand-900 transition-colors shadow-xs font-medium"
           >
             {isDownloading
               ? tr("hopeRep:downloading")
@@ -143,34 +150,37 @@ export function ImportDropZone({
           </Button>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 border-t border-line/50 pt-4 text-xs text-ink-muted">
-          <div className="flex items-start gap-2">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 border-t border-line/60 pt-4 text-xs">
+          <div className="flex items-center gap-2 rounded-lg border border-line/60 bg-slate-50/70 px-3 py-2">
             <CheckCircle2
-              size={16}
-              className="mt-0.5 text-accent-600 shrink-0"
+              size={14}
+              className="text-brand-600 shrink-0 -translate-y-px"
+              aria-hidden="true"
             />
-            <span>
-              <strong>{tr("hopeRep:nameColumn")}</strong>{" "}
+            <span className="text-ink-muted leading-tight">
+              <strong className="text-ink font-semibold">{tr("hopeRep:nameColumn")}</strong>{" "}
               {tr("hopeRep:nameRule")}
             </span>
           </div>
-          <div className="flex items-start gap-2">
+          <div className="flex items-center gap-2 rounded-lg border border-line/60 bg-slate-50/70 px-3 py-2">
             <CheckCircle2
-              size={16}
-              className="mt-0.5 text-accent-600 shrink-0"
+              size={14}
+              className="text-brand-600 shrink-0 -translate-y-px"
+              aria-hidden="true"
             />
-            <span>
-              <strong>{tr("hopeRep:emailColumn")}</strong>{" "}
+            <span className="text-ink-muted leading-tight">
+              <strong className="text-ink font-semibold">{tr("hopeRep:emailColumn")}</strong>{" "}
               {tr("hopeRep:emailRule")}
             </span>
           </div>
-          <div className="flex items-start gap-2">
+          <div className="flex items-center gap-2 rounded-lg border border-line/60 bg-slate-50/70 px-3 py-2">
             <CheckCircle2
-              size={16}
-              className="mt-0.5 text-accent-600 shrink-0"
+              size={14}
+              className="text-brand-600 shrink-0 -translate-y-px"
+              aria-hidden="true"
             />
-            <span>
-              <strong>{tr("hopeRep:phoneColumn")}</strong>{" "}
+            <span className="text-ink-muted leading-tight">
+              <strong className="text-ink font-semibold">{tr("hopeRep:phoneColumn")}</strong>{" "}
               {tr("hopeRep:phoneRule")}
             </span>
           </div>
@@ -211,10 +221,12 @@ export function ImportDropZone({
             isValidating
               ? "border-brand-300 bg-brand-50/40 cursor-wait"
               : dragOver
-                ? "border-accent-600 bg-accent-50/50 cursor-pointer"
-                : selectedFile
-                  ? "border-emerald-500 bg-emerald-50/30 cursor-pointer"
-                  : "border-line hover:border-accent-500 hover:bg-slate-50/50 cursor-pointer"
+                ? "border-brand-500 bg-brand-50/50 cursor-pointer"
+                : serverError
+                  ? "border-rose-400 bg-rose-50/20 cursor-pointer"
+                  : selectedFile
+                    ? "border-emerald-500 bg-emerald-50/30 cursor-pointer"
+                    : "border-line hover:border-brand-400 hover:bg-brand-50/20 cursor-pointer"
           }`}
         >
           <input
@@ -243,8 +255,14 @@ export function ImportDropZone({
             </div>
           ) : selectedFile ? (
             <div className="space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <FileCheck size={28} />
+              <div
+                className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full transition-colors ${
+                  serverError
+                    ? "bg-rose-100 text-rose-600"
+                    : "bg-emerald-100 text-emerald-700"
+                }`}
+              >
+                {serverError ? <FileX size={28} /> : <FileCheck size={28} />}
               </div>
               <div>
                 <p className="text-base font-bold text-ink break-all">
@@ -255,19 +273,27 @@ export function ImportDropZone({
                   {formatFileSize(selectedFile.size)}
                 </p>
               </div>
-              <p className="text-xs text-accent-700 underline font-medium">
+              <p
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClearServerError?.();
+                  setSelectedFile(null);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                }}
+                className="text-xs text-brand-700 hover:text-brand-900 underline font-medium cursor-pointer"
+              >
                 {tr("hopeRep:anotherFile")}
               </p>
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-ink-muted">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-600">
                 <UploadCloud size={28} />
               </div>
               <div>
                 <p className="text-sm font-semibold text-ink">
                   {tr("hopeRep:dropHere")}{" "}
-                  <span className="text-accent-600 underline">
+                  <span className="text-brand-600 font-semibold underline hover:text-brand-700">
                     {tr("hopeRep:browseDevice")}
                   </span>
                 </p>
@@ -283,9 +309,30 @@ export function ImportDropZone({
         </div>
 
         {clientError && (
-          <InlineNotice tone="danger" title={tr("hopeRep:fileSelectionError")}>
-            {formatUiMessage(clientError)}
-          </InlineNotice>
+          <div
+            className="flex items-start gap-2.5 rounded-xl border border-rose-200/90 bg-rose-50/80 p-3.5 text-xs text-rose-800 transition-all duration-200 shadow-xs"
+            role="alert"
+          >
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-rose-600 -translate-y-px" aria-hidden="true" />
+            <div className="flex-1 space-y-0.5">
+              <h4 className="text-xs font-bold text-rose-950 leading-snug">{tr("hopeRep:fileSelectionError")}</h4>
+              <p className="mb-0 text-rose-800/90 leading-relaxed font-normal">
+                {formatUiMessage(clientError)}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {serverError && (
+          <div
+            className="flex items-start gap-2.5 rounded-xl border border-rose-200/90 bg-rose-50/80 p-3.5 text-xs text-rose-800 transition-all duration-200 shadow-xs"
+            role="alert"
+          >
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-rose-600 -translate-y-px" aria-hidden="true" />
+            <div className="flex-1 leading-relaxed font-medium">
+              {serverError}
+            </div>
+          </div>
         )}
 
         <div className="flex flex-col gap-4 pt-2 sm:flex-row sm:items-center sm:justify-between">

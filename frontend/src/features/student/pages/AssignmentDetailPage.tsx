@@ -12,6 +12,7 @@ import { useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  Award,
   Calendar,
   CheckCircle2,
   Clock,
@@ -655,6 +656,29 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
           meta={
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={assignment.status || "Unknown"} />
+              {assignment.sessionId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      studentSlotPath(
+                        assignment.classId,
+                        assignment.sessionId!,
+                      ),
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-bold text-purple-800 hover:bg-purple-100 cursor-pointer transition"
+                  title={studentText("openSlotResources")}
+                >
+                  <Calendar size={13} />
+                  <span>
+                    {assignment.sessionTitle ||
+                      studentText("slotNumber", {
+                        number: assignment.sessionId,
+                      })}
+                  </span>
+                </button>
+              )}
               {isPastDue ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">
                   <Clock size={13} /> {studentText("pastDue2")}
@@ -805,10 +829,20 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         {/* Right Column: Submission Status / Submission Action Card (1 Col) */}
         <div className="space-y-6">
           <section className="rounded-xl border border-line bg-white p-6 shadow-xs space-y-5">
-            <div className="border-b border-line pb-3 flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-ink">
-                {studentText("yourSubmission")}
-              </h2>
+            <div className="border-b border-line pb-3 flex items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="text-base font-extrabold text-ink">
+                  {studentText("yourSubmission")}
+                </h2>
+                {current && (
+                  <span className="inline-block text-[11px] font-bold text-brand-800 bg-brand-50 border border-brand-200/70 px-2 py-0.5 rounded-md">
+                    {studentText("attemptOf", {
+                      number: current.attemptNumber || 1,
+                      total: maxAttempts,
+                    })}
+                  </span>
+                )}
+              </div>
               {current && <StatusBadge status={current.status || "Unknown"} />}
             </div>
 
@@ -927,6 +961,19 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         {current.currentGrade.changeReason}
                       </p>
                     )}
+                    <div className="pt-2 border-t border-emerald-200/60 flex justify-end">
+                      <Button
+                        size="sm"
+                        variant="light"
+                        icon={Award}
+                        onClick={() =>
+                          navigate(`/student/grades/${assignment.id}`)
+                        }
+                        className="text-xs text-emerald-800 hover:text-emerald-950"
+                      >
+                        {studentText("detailedEvaluation")}
+                      </Button>
+                    </div>
                   </div>
                 )}
 
@@ -978,7 +1025,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
             ) : canSubmit ? (
               /* State 2: Form to Upload & Submit */
               <div className="space-y-4">
-                {/* Demo Presentation Bar / Khung bài làm mẫu */}
+                {/* Demo Presentation Bar */}
                 <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/90 via-sky-50/50 to-white p-4 shadow-2xs space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-0.5">

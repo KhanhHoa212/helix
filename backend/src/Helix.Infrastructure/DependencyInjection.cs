@@ -107,6 +107,13 @@ public static class DependencyInjection
         services.AddSingleton<IDateTimeService, DateTimeService>();
         services.AddSingleton<IAppUrlService, AppUrlService>();
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
+        services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
+        services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>(
+            (sp, client) =>
+            {
+                var opts = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
+                client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
+            });
 
         // Cloudflare R2 Storage (S3-compatible). Fail-fast on misconfiguration
         // instead of silently running with dummy credentials.

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { useTranslation } from '@/shared/i18n'
 import { USER_ROLES, type UserRole } from '../types'
 import { phoneSchema } from '../utils/phoneValidation'
 import { RoleSelectDropdown } from './RoleSelectDropdown'
@@ -32,26 +33,13 @@ export interface CreateUserFormData {
   phone?: string | null
 }
 
-const createUserSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(1, 'Please enter full name.')
-    .max(150, 'Full name cannot exceed 150 characters.'),
-  email: z
-    .string()
-    .trim()
-    .min(1, 'Please enter email address.')
-    .email('Invalid email address format.')
-    .max(150, 'Email cannot exceed 150 characters.'),
-  password: z.string().optional(),
-  role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
-    message: 'Invalid role selected.',
-  }),
-  phone: phoneSchema,
-})
-
-type FormValues = z.infer<typeof createUserSchema>
+interface FormValues {
+  fullName: string
+  email: string
+  password?: string
+  role: UserRole
+  phone?: string | null
+}
 
 interface UserFormModalProps {
   isOpen: boolean
@@ -61,10 +49,34 @@ interface UserFormModalProps {
 }
 
 export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserFormModalProps) {
+  const { t } = useTranslation('admin')
   const [provisionMethod, setProvisionMethod] = useState<'invite' | 'manual'>('invite')
   const [showPassword, setShowPassword] = useState(false)
   const [copied, setCopied] = useState(false)
   const [hasGeneratedPassword, setHasGeneratedPassword] = useState(false)
+
+  const createUserSchema = useMemo(
+    () =>
+      z.object({
+        fullName: z
+          .string()
+          .trim()
+          .min(1, t('userModal.validation.fullNameRequired'))
+          .max(150, t('userModal.validation.fullNameMax')),
+        email: z
+          .string()
+          .trim()
+          .min(1, t('userModal.validation.emailRequired'))
+          .email(t('userModal.validation.emailFormat'))
+          .max(150, t('userModal.validation.emailMax')),
+        password: z.string().optional(),
+        role: z.enum(USER_ROLES as [UserRole, ...UserRole[]], {
+          message: t('userModal.validation.roleInvalid'),
+        }),
+        phone: phoneSchema,
+      }),
+    [t],
+  )
 
   const {
     register,
@@ -111,15 +123,15 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
     if (provisionMethod === 'manual') {
       const pwd = data.password?.trim()
       if (!pwd) {
-        setError('password', { message: 'Please enter initial password.' })
+        setError('password', { message: t('userModal.validation.passwordRequired') })
         return
       }
       if (pwd.length < 8) {
-        setError('password', { message: 'Password must be at least 8 characters.' })
+        setError('password', { message: t('userModal.validation.passwordMin') })
         return
       }
       if (pwd.length > 100) {
-        setError('password', { message: 'Password cannot exceed 100 characters.' })
+        setError('password', { message: t('userModal.validation.passwordMax') })
         return
       }
     }
@@ -180,10 +192,10 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
-                Create New User
+                {t('userModal.createTitle')}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Configure user account details and credentials.
+                {t('userModal.createDesc')}
               </p>
             </div>
           </div>
@@ -192,7 +204,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
             type="button"
             onClick={handleClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
-            aria-label="Close"
+            aria-label={t('userModal.cancel')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -208,7 +220,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
           {/* Activation Method (Horizontal 2-choice toggle) */}
           <div className="space-y-1.5">
             <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-              Activation Method <span className="text-red-500">*</span>
+              {t('userModal.activationMethod')} <span className="text-red-500">*</span>
             </label>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -222,7 +234,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
                 }`}
               >
                 <Mail className={`w-4 h-4 ${provisionMethod === 'invite' ? 'text-brand-600' : 'text-slate-400'}`} />
-                <span>Email Invitation</span>
+                <span>{t('userModal.emailInvite')}</span>
               </button>
 
               <button
@@ -235,7 +247,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
                 }`}
               >
                 <KeyRound className={`w-4 h-4 ${provisionMethod === 'manual' ? 'text-brand-600' : 'text-slate-400'}`} />
-                <span>Manual Password</span>
+                <span>{t('userModal.manualPassword')}</span>
               </button>
             </div>
           </div>
@@ -243,13 +255,13 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
           {/* Full Name (Vertical, Full-Width) */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-700">
-              Full Name <span className="text-red-500">*</span>
+              {t('userModal.fullName')} <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
               <input
                 className="w-full pl-10 pr-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
-                placeholder="e.g. John Doe"
+                placeholder={t('userModal.fullNamePlaceholder')}
                 autoFocus
                 {...register('fullName')}
               />
@@ -262,14 +274,14 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
           {/* Email Address (Vertical, Full-Width) */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-700">
-              Email Address <span className="text-red-500">*</span>
+              {t('userModal.email')} <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
               <input
                 className="w-full pl-10 pr-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
                 type="email"
-                placeholder="user@example.com"
+                placeholder={t('userModal.emailPlaceholder')}
                 autoComplete="off"
                 {...register('email')}
               />
@@ -282,7 +294,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
           {/* Role (Vertical, Full-Width) */}
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-slate-700">
-              Role <span className="text-red-500">*</span>
+              {t('userModal.role')} <span className="text-red-500">*</span>
             </label>
             <RoleSelectDropdown
               value={currentRole}
@@ -297,14 +309,14 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
           {/* Phone Number (Vertical, Full-Width) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-700">Phone Number</label>
-              <span className="text-[11px] text-slate-400">Optional</span>
+              <label className="text-xs font-semibold text-slate-700">{t('userModal.phone')}</label>
+              <span className="text-[11px] text-slate-400">{t('userModal.optional')}</span>
             </div>
             <div className="relative">
               <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
               <input
                 className="w-full pl-10 pr-3.5 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition shadow-2xs"
-                placeholder="+84 90xxxxxxx"
+                placeholder={t('userModal.phonePlaceholder')}
                 autoComplete="off"
                 {...register('phone')}
               />
@@ -320,7 +332,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between flex-wrap gap-1">
                   <label className="text-xs font-bold text-slate-800">
-                    Initial Password <span className="text-red-500">*</span>
+                    {t('userModal.initialPassword')} <span className="text-red-500">*</span>
                   </label>
                   <div className="flex items-center gap-1.5">
                     {hasGeneratedPassword && (
@@ -328,10 +340,10 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
                         type="button"
                         onClick={handleCopyPassword}
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 hover:border-slate-300 px-2 py-1 rounded-lg shadow-2xs transition"
-                        title="Copy password to clipboard"
+                        title={t('userModal.copy')}
                       >
                         {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-                        <span>{copied ? 'Copied!' : 'Copy'}</span>
+                        <span>{copied ? t('userModal.copied') : t('userModal.copy')}</span>
                       </button>
                     )}
                     <button
@@ -340,7 +352,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-800 bg-brand-50 hover:bg-brand-100 border border-brand-200/80 px-2.5 py-1 rounded-lg shadow-2xs transition"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-brand-600" />
-                      <span>Auto Generate</span>
+                      <span>{t('userModal.autoGenerate')}</span>
                     </button>
                   </div>
                 </div>
@@ -350,7 +362,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
                   <input
                     className="w-full pl-10 pr-10 h-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/15 transition font-mono shadow-2xs"
                     type={showPassword ? 'text' : 'password'}
-                    placeholder="Minimum 8 characters"
+                    placeholder={t('userModal.passwordPlaceholder')}
                     autoComplete="new-password"
                     {...register('password')}
                   />
@@ -358,8 +370,8 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
-                    title={showPassword ? 'Hide password' : 'Show password'}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    title={showPassword ? t('userModal.hidePassword') : t('userModal.showPassword')}
+                    aria-label={showPassword ? t('userModal.hidePassword') : t('userModal.showPassword')}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -372,7 +384,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
               <div className="flex items-start gap-2 text-slate-600 bg-white border border-slate-200 p-2.5 rounded-xl text-[11px] leading-relaxed">
                 <ShieldAlert className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
                 <span>
-                  Provide this password securely to the user directly.
+                  {t('userModal.passwordSecurityHint')}
                 </span>
               </div>
             </div>
@@ -385,8 +397,8 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
             <span className={`w-2 h-2 rounded-full ${provisionMethod === 'invite' ? 'bg-sky-500' : 'bg-emerald-500'}`} />
             <span>
               {provisionMethod === 'invite'
-                ? 'Activation email will be queued after creation'
-                : 'Account active immediately'}
+                ? t('userModal.inviteFooterHint')
+                : t('userModal.manualFooterHint')}
             </span>
           </div>
 
@@ -396,7 +408,7 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
               onClick={handleClose}
               className="h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs"
             >
-              Cancel
+              {t('userModal.cancel')}
             </button>
             <Button
               type="button"
@@ -406,10 +418,10 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
               className="h-10 min-h-10 rounded-xl px-4 text-xs font-bold shadow-sm"
             >
               {isSubmitting
-                ? 'Creating…'
+                ? t('userModal.creating')
                 : provisionMethod === 'invite'
-                  ? 'Create & Queue Invitation'
-                  : 'Create Account'}
+                  ? t('userModal.createAndQueue')
+                  : t('userModal.createAccount')}
             </Button>
           </div>
         </div>
@@ -419,3 +431,4 @@ export function UserFormModal({ isOpen, isSubmitting, onClose, onSubmit }: UserF
     document.body,
   )
 }
+export default UserFormModal

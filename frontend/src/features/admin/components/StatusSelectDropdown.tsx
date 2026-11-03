@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
+import { useTranslation } from '@/shared/i18n'
 import { type UserStatus } from '../types'
-
-const STATUSES: { value: UserStatus; label: string; dotClass: string }[] = [
-  { value: 'Active', label: 'Active', dotClass: 'bg-emerald-500' },
-  { value: 'Pending', label: 'Pending', dotClass: 'bg-amber-500' },
-  { value: 'Inactive', label: 'Inactive', dotClass: 'bg-slate-400' },
-]
 
 interface StatusSelectDropdownProps {
   value: UserStatus
@@ -21,10 +16,17 @@ export function StatusSelectDropdown({
   disabled = false,
   error,
 }: StatusSelectDropdownProps) {
+  const { t } = useTranslation('common')
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const currentStatus = STATUSES.find((s) => s.value === value) || STATUSES[0]
+  const statuses: { value: UserStatus; label: string; dotClass: string }[] = [
+    { value: 'Active', label: t('status.active', { defaultValue: 'Active' }), dotClass: 'bg-emerald-500' },
+    { value: 'Pending', label: t('status.pending', { defaultValue: 'Pending' }), dotClass: 'bg-amber-500' },
+    { value: 'Inactive', label: t('status.inactive', { defaultValue: 'Inactive' }), dotClass: 'bg-slate-400' },
+  ]
+
+  const currentStatus = statuses.find((s) => s.value === value) || statuses[0]
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -94,7 +96,7 @@ export function StatusSelectDropdown({
       {/* Clean Single-Line Dropdown Menu */}
       {isOpen && (
         <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 rounded-xl border border-slate-200 bg-white shadow-lg p-1 animate-in fade-in zoom-in-95 duration-100">
-          {STATUSES.map(({ value: statusKey, label, dotClass }) => {
+          {statuses.map(({ value: statusKey, label, dotClass }) => {
             const isSelected = statusKey === value
 
             return (

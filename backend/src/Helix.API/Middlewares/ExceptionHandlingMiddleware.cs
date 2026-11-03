@@ -89,6 +89,8 @@ public class ExceptionHandlingMiddleware
             errors,
             code = exception switch
             {
+                UnauthorizedAccessException when exception.Message == "Invalid email or password." => "AUTH_INVALID_CREDENTIALS",
+                UnauthorizedAccessException when exception.Message == "Your account is currently inactive." => "AUTH_ACCOUNT_INACTIVE",
                 ConflictException conflict => conflict.Code,
                 NotFoundException missing => missing.Code,
                 ForbiddenAccessException forbidden => forbidden.Code,

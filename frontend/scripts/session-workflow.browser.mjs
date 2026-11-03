@@ -104,7 +104,7 @@ export async function installFixtures(context, role = "Student") {
   await context.route("**/*microsoft_signalr*.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
-      body: "export const HubConnectionState={Disconnected:0,Connected:1}; export const LogLevel={Warning:3}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: 'export const LogLevel={Warning:3}; export const HubConnectionState={Disconnected:"Disconnected",Connecting:"Connecting",Connected:"Connected",Disconnecting:"Disconnecting",Reconnecting:"Reconnecting"}; export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {state:"Disconnected",on(){},onclose(){},onreconnecting(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}',
     }),
   );
   await context.route("**/api/**", async (route) => {

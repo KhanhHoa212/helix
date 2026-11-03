@@ -10,6 +10,11 @@ public class SubmitImportBatchCommandValidator : AbstractValidator<SubmitImportB
     {
         RuleFor(request => request.ClientRequestId).NotEmpty().WithErrorCode("IMPORT_REQUEST_ID");
         RuleFor(request => request.FileName).MaximumLength(255).WithErrorCode("IMPORT_FILENAME_LONG");
+        RuleFor(request => request.ClassId)
+            .GreaterThan(0)
+            .WithMessage("A target class must be selected for student import.")
+            .WithErrorCode("IMPORT_CLASS_REQUIRED");
+
         RuleFor(request => request.Rows).Cascade(CascadeMode.Stop)
             .NotNull().WithErrorCode("IMPORT_LIST_SIZE").NotEmpty().WithErrorCode("IMPORT_LIST_SIZE").Must(rows => rows.Count <= 500)
             .WithMessage("A batch must contain between 1 and 500 student rows.").WithErrorCode("IMPORT_LIST_SIZE");

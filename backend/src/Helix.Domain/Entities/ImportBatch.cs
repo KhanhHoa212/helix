@@ -6,6 +6,7 @@ namespace Helix.Domain.Entities;
 public class ImportBatch : BaseEntity
 {
     public long SubmittedById { get; set; }
+    public long? ClassId { get; set; }
     public Guid ClientRequestId { get; set; }
     public string PayloadHash { get; set; } = string.Empty;
     public string? FileName { get; set; }
@@ -17,5 +18,6 @@ public class ImportBatch : BaseEntity
 
     public virtual User SubmittedBy { get; set; } = null!;
     public virtual User? ReviewedBy { get; set; }
+    public virtual Class? Class { get; set; }
     public virtual ICollection<ImportBatchRow> Rows { get; set; } = new List<ImportBatchRow>();
 }

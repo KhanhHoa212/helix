@@ -42,7 +42,14 @@ public class CancelImportBatchCommandHandler : IRequestHandler<CancelImportBatch
 
         batch.Status = ImportBatchStatus.Cancelled;
         foreach (var row in batch.Rows)
+        {
             row.PendingEmail = null;
+            if (row.ReviewStatus == ImportRowReviewStatus.Pending)
+            {
+                row.ReviewStatus = ImportRowReviewStatus.Skipped;
+                row.RejectionReason = "Cancelled by Hope School representative";
+            }
+        }
 
         _auditScope.Enrich(batch.Id.ToString(), $"Student rows: {batch.TotalRecords}; status: Cancelled by Hope School representative.");
 

@@ -3,6 +3,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { studentImportsApi } from "@/features/student-imports/api/studentImportsApi";
 import type {
   ImportBatchListParams,
+  ReviewImportBatchInput,
   SubmitImportBatchInput,
 } from "@/features/student-imports/types";
 
@@ -46,40 +47,24 @@ export function useSubmitImportBatch() {
   });
 }
 
-export function useReviewImportBatch(id: number) {
+export function useReviewBatchDecisions(id: number) {
   const { user } = useAuth();
   const actorScope = user ? `${user.id}:${user.role}` : null;
   const client = useQueryClient();
   return useMutation({
     onMutate: () => ({ actorScope }),
-    mutationFn: (input: {
-      expectedUpdatedAt: string;
-      action: "approve" | "reject";
-      rejectionReason?: string;
-      updateExistingProfiles?: boolean;
-    }) =>
-      input.action === "approve"
-        ? studentImportsApi.approve(
-            id,
-            input.expectedUpdatedAt,
-            input.updateExistingProfiles ?? false,
-          )
-        : studentImportsApi.reject(
-            id,
-            input.expectedUpdatedAt,
-            input.rejectionReason ?? "",
-          ),
-    onSuccess: (batch, input, context) => {
+    mutationFn: (input: ReviewImportBatchInput) =>
+      studentImportsApi.review(id, input),
+    onSuccess: (batch, _input, context) => {
       client.setQueryData(
         studentImportKeys.detail(context?.actorScope ?? null, batch.id),
         batch,
       );
       void client.invalidateQueries({ queryKey: studentImportKeys.all });
       void client.invalidateQueries({ queryKey: ["hope-school"] });
-      if (input.action === "approve") {
-        // This is the existing Admin account query family, including its summary.
-        void client.invalidateQueries({ queryKey: ["admin-users"] });
-      }
+      void client.invalidateQueries({ queryKey: ["admin-users"] });
+      void client.invalidateQueries({ queryKey: ["classes"] });
+      void client.invalidateQueries({ queryKey: ["enrollments"] });
     },
   });
 }

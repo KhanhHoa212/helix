@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Common.Security;
 
-public sealed record AuthenticatedActor(long Id, UserRole Role, UserStatus Status);
+public sealed record AuthenticatedActor(long Id, UserRole Role, UserStatus Status, string FullName = "");
 
 public static class CurrentActorResolver
 {
@@ -23,7 +23,7 @@ public static class CurrentActorResolver
         var actor = await context.Users
             .AsNoTracking()
             .Where(user => user.Id == actorId)
-            .Select(user => new AuthenticatedActor(user.Id, user.Role, user.Status))
+            .Select(user => new AuthenticatedActor(user.Id, user.Role, user.Status, user.FullName))
             .SingleOrDefaultAsync(cancellationToken);
 
         if (actor is null)

@@ -244,6 +244,16 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             await operation(token);
         }, cancellationToken);
 
+    public Task LockUsersAsync(long[] userIds, CancellationToken cancellationToken = default)
+    {
+        var sortedUserIds = userIds.Distinct().OrderBy(id => id).ToArray();
+        if (sortedUserIds.Length == 0) return Task.CompletedTask;
+
+        return Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM users WHERE user_id = ANY({sortedUserIds}) ORDER BY user_id FOR UPDATE",
+            cancellationToken);
+    }
+
     public Task ExecuteAttendanceFinalizationAsync(long sessionId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default) =>
         ExecuteLockedAsync(async token =>
@@ -346,7 +356,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 activation_token_expires_at = NULL,
                 updated_at = {timestamp}
             WHERE activation_token = {token}
-              AND status = 'pending'
+              AND (status = 'pending' OR status = 'active')
               AND activation_token_expires_at IS NOT NULL
               AND activation_token_expires_at >= {timestamp}
             """, cancellationToken);

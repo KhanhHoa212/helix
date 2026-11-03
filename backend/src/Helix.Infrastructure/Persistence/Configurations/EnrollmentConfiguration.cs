@@ -36,6 +36,10 @@ public class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollment>
 
         builder.HasIndex(e => e.StudentId).HasDatabaseName("idx_enroll_student");
         builder.HasIndex(e => new { e.ClassId, e.Status }).HasDatabaseName("idx_enroll_class_status");
+        builder.HasIndex(e => new { e.StudentId, e.ClassId })
+            .IsUnique()
+            .HasFilter("status = 'active'")
+            .HasDatabaseName("uq_enrollments_student_class_active");
 
         builder.HasOne(e => e.Student)
             .WithMany(u => u.Enrollments)

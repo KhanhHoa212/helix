@@ -163,6 +163,8 @@ function AttendanceSheet({
         </h3>
         <Button
           variant="secondary"
+          size="sm"
+          className="rounded-lg font-medium"
           disabled={busy || dirty}
           onClick={() => setOverview(!overview)}
         >
@@ -194,6 +196,8 @@ function AttendanceSheet({
               <ErrorState error={error} />
               <Button
                 variant="secondary"
+                size="sm"
+                className="rounded-lg font-medium"
                 disabled={busy}
                 onClick={() => setDiscard(true)}
               >
@@ -213,7 +217,7 @@ function AttendanceSheet({
                   {marks.slice((page - 1) * 10, page * 10).map((row, index) => (
                     <li
                       key={row.studentId}
-                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-2.5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(10rem,16rem)]"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <span
@@ -227,7 +231,7 @@ function AttendanceSheet({
                         </strong>
                       </div>
                       <div
-                        className="flex flex-wrap items-center gap-2"
+                        className="inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5"
                         role="group"
                         aria-label={row.studentName}
                       >
@@ -235,9 +239,12 @@ function AttendanceSheet({
                           <Button
                             key={status}
                             size="sm"
-                            variant={
-                              row.status === status ? "primary" : "secondary"
-                            }
+                            variant="ghost"
+                            className={`min-h-8 rounded-md px-2.5 py-1 text-xs font-medium md:min-h-8 [@media(pointer:coarse)]:min-h-11 ${
+                              row.status === status
+                                ? "bg-brand-100 text-brand-900 hover:bg-brand-100"
+                                : "text-ink-muted hover:bg-white hover:text-ink"
+                            }`}
                             aria-pressed={row.status === status}
                             disabled={busy || locked}
                             onClick={() => change(row.studentId, { status })}
@@ -255,13 +262,13 @@ function AttendanceSheet({
                           </span>
                         )}
                       </div>
-                      <div className="col-span-2 lg:col-span-1">
+                      <div className="col-span-2 min-w-0 pl-9 lg:col-span-1 lg:pl-0">
                         <Field
                           label={t("attendanceSheet:note")}
                           className="gap-0 [&>div:first-child]:sr-only"
                         >
                           <input
-                            className={fieldControlClassName}
+                            className={`${fieldControlClassName} h-8 min-h-8 rounded-md border-line bg-surface-2 px-2.5 py-1 text-xs leading-5 placeholder:text-ink-muted focus:border-brand-500 focus:bg-white [@media(pointer:coarse)]:h-11`}
                             maxLength={255}
                             placeholder={t("attendanceSheet:note")}
                             value={row.note ?? ""}
@@ -295,6 +302,8 @@ function AttendanceSheet({
                   {dirty && (
                     <Button
                       variant="secondary"
+                      size="sm"
+                      className="rounded-lg font-medium"
                       disabled={busy}
                       onClick={() => setDiscard(true)}
                     >
@@ -302,6 +311,8 @@ function AttendanceSheet({
                     </Button>
                   )}
                   <Button
+                    size="sm"
+                    className="rounded-lg font-medium"
                     disabled={
                       busy || locked || !complete || (!dirty && !!completedAt)
                     }

@@ -5,6 +5,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.Classes.Common;
 using Helix.Application.Features.Notifications;
 using Helix.Application.Features.Users.DTOs;
 using Helix.Domain.Entities;
@@ -62,12 +63,12 @@ public class BulkImportUsersCommandHandler
             Email = row.Email.Trim().ToLowerInvariant(),
             Phone = string.IsNullOrWhiteSpace(row.Phone) ? null : row.Phone.Trim()
         }).ToList();
-        var payloadHash = Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { FileName = fileName, Rows = normalizedRows }))));
+        var payloadHash = ComputePayloadHash(fileName, request.ClassId, normalizedRows);
 
         // Idempotency fast path: a retried confirm with the same key + payload
         // returns the stored result instead of creating duplicate accounts.
-        var replay = await FindReplayAsync(actor.Id, request.ClientRequestId, payloadHash, cancellationToken);
+        var replay = await FindReplayAsync(
+            actor.Id, request.ClientRequestId, payloadHash, request.ClassId, cancellationToken);
         if (replay is not null)
         {
             _outboxProcessor.Trigger();
@@ -90,27 +91,18 @@ public class BulkImportUsersCommandHandler
         }
 
         // ── Create user entities ──────────────────────────────────────
-        var users = new List<User>(normalizedRows.Count);
         var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-
-        foreach (var row in normalizedRows)
+        var users = normalizedRows.Select(row => new User
         {
-            var token = GenerateActivationToken();
-
-            var user = new User
-            {
-                FullName = row.FullName,
-                Email = row.Email,
-                Phone = row.Phone,
-                PasswordHash = null, // set by student via activation link
-                Role = UserRole.Student,
-                Status = UserStatus.Pending,
-                ActivationToken = token,
-                ActivationTokenExpiresAt = now.AddHours(ActivationTokenExpiryHours)
-            };
-
-            users.Add(user);
-        }
+            FullName = row.FullName,
+            Email = row.Email,
+            Phone = row.Phone,
+            PasswordHash = null, // set by student via activation link
+            Role = UserRole.Student,
+            Status = UserStatus.Pending,
+            ActivationToken = GenerateActivationToken(),
+            ActivationTokenExpiresAt = now.AddHours(ActivationTokenExpiryHours)
+        }).ToList();
 
         var outboxJobs = users.Select(u =>
         {
@@ -140,58 +132,74 @@ public class BulkImportUsersCommandHandler
             UpdatedAt = now
         };
 
-        _context.Users.AddRange(users);
-        _context.OutboxEmailJobs.AddRange(outboxJobs);
-        _context.BulkImportRequests.Add(importRequest);
-
-        // ── Enrich audit log BEFORE SaveChanges ─────────────────────────
-        // AuditBehavior creates the audit row pre-handler; enrichment must happen
-        // before the single atomic SaveChanges so details are persisted.
-        var auditEntityId = !string.IsNullOrWhiteSpace(fileName)
-            ? fileName
-            : (users.Count > 0 ? $"Batch ({users.Count} students)" : "Import");
-        if (auditEntityId.Length > 50)
-        {
-            auditEntityId = auditEntityId[..47] + "...";
-        }
-
-        var fileLine = !string.IsNullOrWhiteSpace(fileName)
-            ? $"File: {fileName}\n"
-            : "";
-
-        var details =
-            $"Accounts: {users.Count} student accounts added\n" +
-            fileLine +
-            "Status: Pending (Activation emails queued)\n" +
-            $"Emails: {string.Join(", ", users.Select(u => u.Email))}";
-        if (details.Length > 1000)
-        {
-            details = details[..997] + "...";
-        }
-
-        _auditScope.Enrich(auditEntityId, details);
-
         BulkImportResultDto? result = null;
         try
         {
-            await _context.ExecuteInTransactionAsync(async transactionToken =>
+            if (request.ClassId is not long classId)
             {
-                await _context.SaveChangesAsync(transactionToken);
-                // Identity keys exist only after the insert: snapshot the result
-                // for idempotent replays within the same transaction.
-                result = new BulkImportResultDto(
-                    CreatedCount: users.Count,
-                    SkippedCount: 0,
-                    CreatedUsers: users.Select(u => new BulkImportCreatedUserDto(u.Id, u.FullName, u.Email)).ToList());
-                importRequest.CreatedUsersJson = JsonSerializer.Serialize(result.CreatedUsers);
-                await _context.SaveChangesAsync(transactionToken);
-            }, cancellationToken);
+                await _context.ExecuteInTransactionAsync(async transactionToken =>
+                {
+                    _context.Users.AddRange(users);
+                    _context.OutboxEmailJobs.AddRange(outboxJobs);
+                    _context.BulkImportRequests.Add(importRequest);
+
+                    EnrichAudit(fileName, users, targetClass: null);
+                    await _context.SaveChangesAsync(transactionToken);
+
+                    // Identity keys exist only after the insert: snapshot the result
+                    // for idempotent replays within the same transaction.
+                    result = BuildResult(users, targetClass: null);
+                    importRequest.CreatedUsersJson = JsonSerializer.Serialize(result.CreatedUsers);
+                    await _context.SaveChangesAsync(transactionToken);
+                }, cancellationToken);
+            }
+            else
+            {
+                await _context.ExecuteClassEnrollmentAsync(
+                    actor.Id,
+                    classId,
+                    classId,
+                    async transactionToken =>
+                    {
+                        var targetClass = await LoadClassForAdmissionAsync(classId, transactionToken);
+                        if (targetClass is null)
+                        {
+                            throw new NotFoundException(nameof(Class), classId, "CLASS_NOT_FOUND");
+                        }
+
+                        ValidateAdmissionClass(targetClass, users.Count);
+
+                        _context.Users.AddRange(users);
+                        _context.OutboxEmailJobs.AddRange(outboxJobs);
+                        _context.BulkImportRequests.Add(importRequest);
+
+                        EnrichAudit(fileName, users, targetClass);
+                        await _context.SaveChangesAsync(transactionToken);
+
+                        var enrolledAt = new DateTimeOffset(
+                            DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+                        var enrollments = users.Select(user => new Enrollment
+                        {
+                            StudentId = user.Id,
+                            ClassId = targetClass.Id,
+                            Status = EnrollmentStatus.Active,
+                            EnrolledAt = enrolledAt
+                        }).ToList();
+                        _context.Enrollments.AddRange(enrollments);
+
+                        result = BuildResult(users, targetClass);
+                        importRequest.CreatedUsersJson = JsonSerializer.Serialize(result.CreatedUsers);
+                        await _context.SaveChangesAsync(transactionToken);
+                    },
+                    cancellationToken);
+            }
         }
         catch (StudentImportConflictException)
         {
             // A simultaneous retry won the same request key: the failed transaction
             // is rolled back before this read of the winning request.
-            replay = await FindReplayAsync(actor.Id, request.ClientRequestId, payloadHash, cancellationToken);
+            replay = await FindReplayAsync(
+                actor.Id, request.ClientRequestId, payloadHash, request.ClassId, cancellationToken);
             if (replay is not null)
             {
                 _outboxProcessor.Trigger();
@@ -210,8 +218,25 @@ public class BulkImportUsersCommandHandler
         return result ?? throw new InvalidOperationException("Bulk import completed without a result.");
     }
 
+    private static string ComputePayloadHash(
+        string? fileName,
+        long? classId,
+        IEnumerable<object> normalizedRows)
+    {
+        // Preserve the original hash shape when ClassId is omitted so requests
+        // created before class admission was introduced still replay correctly.
+        var payload = classId is null
+            ? JsonSerializer.Serialize(new { FileName = fileName, Rows = normalizedRows })
+            : JsonSerializer.Serialize(new { FileName = fileName, ClassId = classId, Rows = normalizedRows });
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+    }
+
     private async Task<BulkImportResultDto?> FindReplayAsync(
-        long submitterId, Guid requestId, string payloadHash, CancellationToken cancellationToken)
+        long submitterId,
+        Guid requestId,
+        string payloadHash,
+        long? classId,
+        CancellationToken cancellationToken)
     {
         var existing = await _context.BulkImportRequests.AsNoTracking()
             .Where(request => request.SubmittedById == submitterId && request.ClientRequestId == requestId)
@@ -221,9 +246,138 @@ public class BulkImportUsersCommandHandler
             return null;
         if (!string.Equals(existing.PayloadHash, payloadHash, StringComparison.Ordinal))
             throw new ConflictException("This request ID was already used for different data. Start a new import.");
+
         var createdUsers = JsonSerializer.Deserialize<List<BulkImportCreatedUserDto>>(existing.CreatedUsersJson)
             ?? new List<BulkImportCreatedUserDto>();
-        return new BulkImportResultDto(existing.CreatedCount, 0, createdUsers);
+
+        string? className = null;
+        short? classCapacity = null;
+        int? enrolledCount = null;
+        if (classId.HasValue)
+        {
+            var classInfo = await _context.Classes.AsNoTracking()
+                .Where(item => item.Id == classId.Value)
+                .Select(item => new
+                {
+                    item.Name,
+                    item.Capacity,
+                    EnrolledCount = item.Enrollments.Count(enrollment =>
+                        enrollment.Status == EnrollmentStatus.Active)
+                })
+                .SingleOrDefaultAsync(cancellationToken);
+            className = classInfo?.Name;
+            classCapacity = classInfo?.Capacity;
+            enrolledCount = classInfo?.EnrolledCount;
+        }
+
+        return new BulkImportResultDto(
+            existing.CreatedCount,
+            0,
+            createdUsers,
+            classId,
+            className,
+            enrolledCount,
+            classCapacity);
+    }
+
+    private async Task<ClassAdmissionSnapshot?> LoadClassForAdmissionAsync(
+        long classId,
+        CancellationToken cancellationToken)
+    {
+        return await _context.Classes
+            .AsNoTracking()
+            .Where(classEntity => classEntity.Id == classId)
+            .Select(classEntity => new ClassAdmissionSnapshot(
+                classEntity.Id,
+                classEntity.Name,
+                classEntity.Capacity,
+                classEntity.Status,
+                classEntity.EndDate,
+                classEntity.Enrollments.Count(enrollment =>
+                    enrollment.Status == EnrollmentStatus.Active)))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    private void ValidateAdmissionClass(ClassAdmissionSnapshot targetClass, int incomingCount)
+    {
+        if (targetClass.Status is ClassStatus.Completed or ClassStatus.Archived)
+        {
+            throw new ConflictException(
+                $"Class '{targetClass.Name}' is not open for admission.",
+                "CLASS_NOT_OPEN");
+        }
+
+        var (today, _) = AcademicDeliveryPolicy.LocalTime(_clock.UtcNow);
+        if (targetClass.EndDate.HasValue && targetClass.EndDate.Value < today)
+        {
+            throw new ValidationException(
+                "classId",
+                $"Class '{targetClass.Name}' has already ended and cannot receive new students.",
+                "CLASS_ENDED");
+        }
+
+        if (targetClass.ActiveEnrollmentsCount + incomingCount > targetClass.Capacity)
+        {
+            throw new ValidationException(
+                "classId",
+                $"Class '{targetClass.Name}' does not have enough seats. " +
+                $"Capacity is {targetClass.Capacity}, currently enrolled {targetClass.ActiveEnrollmentsCount}, " +
+                $"and this import adds {incomingCount} students.",
+                "CLASS_CAPACITY_EXCEEDED");
+        }
+    }
+
+    private BulkImportResultDto BuildResult(
+        IReadOnlyCollection<User> users,
+        ClassAdmissionSnapshot? targetClass)
+    {
+        return new BulkImportResultDto(
+            users.Count,
+            0,
+            users.Select(u => new BulkImportCreatedUserDto(u.Id, u.FullName, u.Email)).ToList(),
+            targetClass?.Id,
+            targetClass?.Name,
+            targetClass is null ? null : targetClass.ActiveEnrollmentsCount + users.Count,
+            targetClass?.Capacity);
+    }
+
+    private void EnrichAudit(
+        string? fileName,
+        IReadOnlyCollection<User> users,
+        ClassAdmissionSnapshot? targetClass)
+    {
+        var auditEntityId = !string.IsNullOrWhiteSpace(fileName)
+            ? fileName
+            : targetClass is not null
+                ? targetClass.Name
+                : (users.Count > 0 ? $"Batch ({users.Count} students)" : "Import");
+        if (auditEntityId.Length > 50)
+        {
+            auditEntityId = auditEntityId[..47] + "...";
+        }
+
+        var fileLine = !string.IsNullOrWhiteSpace(fileName)
+            ? $"File: {fileName}\n"
+            : "";
+
+        var classLine = targetClass is not null
+            ? $"Class: {targetClass.Name} (ID: {targetClass.Id})\n" +
+              $"Enrollments: {users.Count} students added; class now has " +
+              $"{targetClass.ActiveEnrollmentsCount + users.Count} active enrollments\n"
+            : "";
+
+        var details =
+            $"Accounts: {users.Count} student accounts added\n" +
+            fileLine +
+            classLine +
+            "Status: Pending (Activation emails queued)\n" +
+            $"Emails: {string.Join(", ", users.Select(u => u.Email))}";
+        if (details.Length > 1000)
+        {
+            details = details[..997] + "...";
+        }
+
+        _auditScope.Enrich(auditEntityId, details);
     }
 
     /// <summary>
@@ -237,4 +391,12 @@ public class BulkImportUsersCommandHandler
             .Replace('/', '_')
             .TrimEnd('=');
     }
+
+    private sealed record ClassAdmissionSnapshot(
+        long Id,
+        string Name,
+        short Capacity,
+        ClassStatus Status,
+        DateOnly? EndDate,
+        int ActiveEnrollmentsCount);
 }

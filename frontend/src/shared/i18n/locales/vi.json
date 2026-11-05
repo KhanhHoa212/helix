@@ -3224,7 +3224,6 @@
     "shortAnswer": "Trả lời ngắn",
     "essay": "Tự luận",
     "fillInTheBlanks": "Điền chỗ trống",
-    "chooseANonemptyPdfOrWordFileUpTo50Mib": "Chọn tệp PDF hoặc Word có nội dung, tối đa 50 MiB.",
     "pdfConversionIsUnavailableYouCanStillImportWordFiles": "Chưa hỗ trợ chuyển đổi PDF. Bạn vẫn có thể nhập tệp Word.",
     "fileReceivedConversionIsRunningInTheBackground": "Đã nhận tệp. Quá trình chuyển đổi đang chạy nền.",
     "loadingExerciseEditor": "Đang tải trình soạn thảo…",

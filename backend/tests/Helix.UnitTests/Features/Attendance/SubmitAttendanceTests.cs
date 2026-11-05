@@ -62,6 +62,48 @@ public class SubmitAttendanceTests
         f.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
     [Fact]
+    public async Task CancelledSession_ReportsCancellationRatherThanTimeWindow()
+    {
+        var f = new Fixture();
+        f.Session.Status = SessionStatus.Cancelled;
+        var error = await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(f.Command(), default));
+        Assert.Equal("Attendance cannot be recorded for a cancelled session.", error.Message);
+        Assert.Empty(f.Records);
+        f.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LockedLastRecord_RejectsWholeSheetBeforeStagingAnyChange()
+    {
+        var f = new Fixture();
+        f.Records.Add(new() { SessionId = 10, StudentId = 3, IsLocked = true, UpdatedAt = DateTimeOffset.UnixEpoch });
+        var command = f.Command() with
+        {
+            Marks = [f.Command().Marks[0], f.Command().Marks[1] with { ExpectedUpdatedAt = DateTimeOffset.UnixEpoch }]
+        };
+
+        await Assert.ThrowsAsync<ConflictException>(() => f.Handler.Handle(command, default));
+        Assert.Equal(3, Assert.Single(f.Records).StudentId);
+        Assert.Null(f.Records[0].RecordedBy);
+        f.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CancelledSave_PropagatesOriginalCancellationAndDiscardsStagedChanges()
+    {
+        var f = new Fixture();
+        using var cancellation = new CancellationTokenSource();
+        var error = new OperationCanceledException(cancellation.Token);
+        f.Db.Setup(d => d.SaveChangesAsync(cancellation.Token)).ThrowsAsync(error);
+
+        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() => f.Handler.Handle(f.Command(), cancellation.Token));
+
+        Assert.Same(error, actual);
+        Assert.Equal(cancellation.Token, actual.CancellationToken);
+        f.Db.Verify(d => d.DiscardTrackedChanges(), Times.Once);
+    }
+
+    [Fact]
     public void Validator_RejectsDuplicateStudentsAndLegacyStatus()
     {
         var validator = new SubmitAttendanceCommandValidator(); var f = new Fixture();

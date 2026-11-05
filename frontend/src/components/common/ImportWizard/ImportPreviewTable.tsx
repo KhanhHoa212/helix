@@ -28,6 +28,8 @@ interface ImportPreviewTableProps {
   errorNotice?: (errorCount: number, validCount: number) => ImportPreviewNotice;
   confirmDisabled?: boolean;
   validRowNote?: string;
+  /** Optional banner rendered above the file summary (e.g. capacity checks). */
+  topNotice?: React.ReactNode;
 }
 
 type FilterTab = "all" | "valid" | "invalid";
@@ -45,6 +47,7 @@ export function ImportPreviewTable({
   errorNotice,
   confirmDisabled = false,
   validRowNote = tr("hopeRep:readyCreate"),
+  topNotice,
 }: ImportPreviewTableProps) {
   useTranslation("hopeRep");
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
@@ -97,6 +100,8 @@ export function ImportPreviewTable({
 
   return (
     <div className="space-y-6">
+      {topNotice}
+
       {/* File & Status Summary Card */}
       <div className="rounded-xl border border-line bg-surface p-5 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

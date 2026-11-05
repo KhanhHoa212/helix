@@ -15,7 +15,7 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
     // handler after the winner committed the rotation. Treating that immediate replay as a
     // theft would revoke the winner's fresh token and log every tab out. A replay outside
     // this short window is still handled as a compromise.
-    private static readonly TimeSpan RotationReplayGracePeriod = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan RotationReplayGracePeriod = TimeSpan.FromSeconds(30);
 
     private readonly IApplicationDbContext _context;
     private readonly ITokenService _tokenService;

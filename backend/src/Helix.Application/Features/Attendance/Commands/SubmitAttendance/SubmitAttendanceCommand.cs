@@ -50,14 +50,20 @@ public class SubmitAttendanceCommandHandler(IApplicationDbContext context, ICurr
                 if (request.Marks.Count != roster.Count || !roster.ToHashSet().SetEquals(request.Marks.Select(m => m.StudentId)))
                     throw new ConflictException("The roster changed or has unmarked students. Review every student before saving.");
                 var now = DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc);
-                if (session.Status == SessionStatus.Cancelled || actor.Role != UserRole.Admin && !AttendanceWindow.IsOpen(session.SessionDate, session.StartTime, now))
+                if (session.Status == SessionStatus.Cancelled)
+                    throw new ConflictException("Attendance cannot be recorded for a cancelled session.");
+                if (actor.Role != UserRole.Admin && !AttendanceWindow.IsOpen(session.SessionDate, session.StartTime, now))
                     throw new ConflictException("Attendance opens at session start and closes at midnight Vietnam time.");
                 var records = await context.AttendanceRecords.Where(r => r.SessionId == session.Id).ToDictionaryAsync(r => r.StudentId, locked);
                 // Validate the entire sheet before staging any change.
                 foreach (var mark in request.Marks)
                 {
                     records.TryGetValue(mark.StudentId, out var record);
-                    if (record is null ? mark.ExpectedUpdatedAt.HasValue : record.UpdatedAt != mark.ExpectedUpdatedAt || actor.Role != UserRole.Admin && record.IsLocked)
+                    var versionChanged = record is null
+                        ? mark.ExpectedUpdatedAt.HasValue
+                        : record.UpdatedAt != mark.ExpectedUpdatedAt;
+                    var recordLocked = actor.Role != UserRole.Admin && record?.IsLocked == true;
+                    if (versionChanged || recordLocked)
                         throw new ConflictException("Attendance was changed or locked. Refresh the roster before retrying.");
                 }
                 foreach (var mark in request.Marks)
@@ -81,6 +87,11 @@ public class SubmitAttendanceCommandHandler(IApplicationDbContext context, ICurr
             context.DiscardTrackedChanges();
             throw new ConflictException("Attendance changed or could not be saved. Refresh the sheet before retrying.", exception);
         }
-        catch { context.DiscardTrackedChanges(); throw; }
+        catch
+        {
+            // Cancellation must also discard staged edits before propagating unchanged.
+            context.DiscardTrackedChanges();
+            throw;
+        }
     }
 }

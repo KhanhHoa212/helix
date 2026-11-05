@@ -78,3 +78,10 @@ versions, then commits all marks in one transaction. A stale, locked or missing
 row rejects the whole sheet. Failed saves preserve the UI draft. The completed
 label is reconstructed from the shared mentor-recorded timestamp, uses Vietnam
 time, and is not shown for automatic absence records.
+
+Attendance editing closes through `AttendanceWindow` at Vietnam-local midnight;
+finalization fills missing absences without locking records early. The persisted
+`attendance_records.is_locked` is a separate override honored when present; no
+current workflow sets it. The DTO `isLocked` combines that flag with the session
+window/cancellation rules for the requesting role. Removing the column or adding
+a manual locking workflow would be a separate business-rule/schema change.

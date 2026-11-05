@@ -47,6 +47,7 @@ import { matchesExerciseAnswer } from "@/components/common/exerciseAnswerFeedbac
 import SourceCropPreview from "@/components/common/SourceCropPreview";
 import ExerciseText from "@/components/common/ExerciseText";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import { isValidExerciseImportFile } from "@/features/exercises/importFile";
 import { ExerciseAudioPlayer } from "@/features/exercises/components/ExerciseAudioPlayer";
 import { ExerciseAudioControl } from "@/features/mentor/components/ExerciseAudioControl";
 import {
@@ -106,14 +107,10 @@ export default function ExerciseEditorPage() {
   const [replacement, setReplacement] = useState<File | null>(null);
   async function upload(file?: File, expectedUpdatedAt?: string) {
     if (!file || busy) return;
-    if (
-      !/\.(pdf|docx|doc)$/i.test(file.name) ||
-      file.size > 50 * 1024 * 1024 ||
-      file.size === 0
-    ) {
+    if (!isValidExerciseImportFile(file)) {
       toast.error(
         <MentorNotice
-          message={mentorMessage("chooseANonemptyPdfOrWordFileUpTo50Mib")}
+          message={mentorMessage("chooseANonemptyWordDocxDocOrPdfFileUpTo50")}
         />,
       );
       return;

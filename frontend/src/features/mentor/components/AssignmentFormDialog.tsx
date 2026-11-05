@@ -34,6 +34,7 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import { isValidExerciseImportFile } from "@/features/exercises/importFile";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { toDateTimeInput } from "@/shared/utils/dateTimeInput";
@@ -488,11 +489,7 @@ export default function AssignmentFormDialog({
       return;
     }
 
-    if (
-      !/\.(docx|doc|pdf)$/i.test(file.name) ||
-      file.size > 50 * 1024 * 1024 ||
-      file.size === 0
-    ) {
+    if (!isValidExerciseImportFile(file)) {
       setFormError(mentorMessage("chooseANonemptyWordDocxDocOrPdfFileUpTo50"));
       return;
     }

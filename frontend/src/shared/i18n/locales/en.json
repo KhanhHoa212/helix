@@ -3224,7 +3224,6 @@
     "shortAnswer": "Short answer",
     "essay": "Essay",
     "fillInTheBlanks": "Fill in the blanks",
-    "chooseANonemptyPdfOrWordFileUpTo50Mib": "Choose a nonempty PDF or Word file, up to 50 MiB.",
     "pdfConversionIsUnavailableYouCanStillImportWordFiles": "PDF conversion is unavailable. You can still import Word files.",
     "fileReceivedConversionIsRunningInTheBackground": "File received. Conversion is running in the background.",
     "loadingExerciseEditor": "Loading exercise editor…",

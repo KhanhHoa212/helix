@@ -24,6 +24,9 @@ interface ImportDropZoneProps {
   maxRowsLabel?: string;
   serverError?: React.ReactNode;
   onClearServerError?: () => void;
+  /** Blocks the validate action until a prerequisite (e.g. class selection) is met. */
+  proceedDisabled?: boolean;
+  proceedHint?: string;
 }
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -37,6 +40,8 @@ export function ImportDropZone({
   maxRowsLabel,
   serverError,
   onClearServerError,
+  proceedDisabled = false,
+  proceedHint,
 }: ImportDropZoneProps) {
   useTranslation("hopeRep");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -338,12 +343,16 @@ export function ImportDropZone({
         <div className="flex flex-col gap-4 pt-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 text-xs text-ink-muted">
             <Info size={15} />
-            <span>{tr("hopeRep:activationNote")}</span>
+            <span>
+              {proceedDisabled && proceedHint
+                ? proceedHint
+                : tr("hopeRep:activationNote")}
+            </span>
           </div>
           <Button
             variant="primary"
             icon={isValidating ? Loader2 : undefined}
-            disabled={!selectedFile || isValidating}
+            disabled={!selectedFile || isValidating || proceedDisabled}
             onClick={handleProceed}
             className="min-w-[170px]"
           >

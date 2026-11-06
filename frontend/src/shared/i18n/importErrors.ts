@@ -25,6 +25,10 @@ export const importErrorKeys = {
   IMPORT_FILENAME_LONG: "imports:validation.IMPORT_FILENAME_LONG",
   IMPORT_REQUEST_ID: "imports:validation.IMPORT_REQUEST_ID",
   IMPORT_CHANGED: "imports:validation.IMPORT_CHANGED",
+  CLASS_CAPACITY_EXCEEDED: "admin:bulkImport.classCapacityExceeded",
+  CLASS_ENDED: "admin:bulkImport.classEnded",
+  CLASS_NOT_OPEN: "admin:bulkImport.classNotOpen",
+  CLASS_NOT_FOUND: "admin:bulkImport.classNotFound",
 } as const;
 export function formatImportIssue(issue: {
   message: string;

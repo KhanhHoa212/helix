@@ -11,6 +11,10 @@ public class BulkImportUsersCommandValidator : AbstractValidator<BulkImportUsers
         RuleFor(x => x.ClientRequestId)
             .NotEmpty().WithMessage("Client request ID is required.");
 
+        RuleFor(x => x.ClassId)
+            .Must(classId => !classId.HasValue || classId.Value > 0)
+            .WithMessage("Class ID must be greater than zero.");
+
         RuleFor(x => x.Rows)
             .NotNull().WithMessage("Rows list is required.")
             .Must(rows => rows.Count > 0).WithMessage("At least one row is required.")

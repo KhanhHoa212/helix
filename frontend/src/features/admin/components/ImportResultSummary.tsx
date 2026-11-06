@@ -1,4 +1,11 @@
-import { CheckCircle2, Users, Mail, ArrowRight, RotateCcw } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Mail,
+  RotateCcw,
+  School,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import type { BulkImportResult } from "../types";
@@ -7,15 +14,18 @@ interface ImportResultSummaryProps {
   result: BulkImportResult;
   onReset: () => void;
   onNavigateToUsers: () => void;
+  onNavigateToClass?: () => void;
 }
 
 export function ImportResultSummary({
   result,
   onReset,
   onNavigateToUsers,
+  onNavigateToClass,
 }: ImportResultSummaryProps) {
   const { t } = useTranslation("admin");
   const { createdCount, createdUsers } = result;
+  const hasClass = Boolean(result.classId && result.className);
 
   return (
     <div className="space-y-6">
@@ -35,7 +45,9 @@ export function ImportResultSummary({
         <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-ink-muted">
           <div className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 shadow-xs border border-emerald-100">
             <Users size={16} className="text-emerald-600" />
-            <span>{t("bulkImport.summaryCreatedCount", { count: createdCount })}</span>
+            <span>
+              {t("bulkImport.summaryCreatedCount", { count: createdCount })}
+            </span>
           </div>
           <div className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 shadow-xs border border-emerald-100">
             <Mail size={16} className="text-emerald-600" />
@@ -44,12 +56,50 @@ export function ImportResultSummary({
         </div>
       </div>
 
+      {/* Class Assignment Summary */}
+      {hasClass && (
+        <div className="flex flex-col gap-4 rounded-xl border border-brand-200 bg-brand-50/50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-brand-700 shadow-xs">
+              <School size={20} aria-hidden="true" />
+            </div>
+            <div className="space-y-0.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-brand-700">
+                {t("bulkImport.summaryClassTitle")}
+              </h4>
+              <p className="text-base font-extrabold text-ink">
+                {result.className}
+              </p>
+              <p className="text-xs font-semibold text-ink-muted">
+                {t("bulkImport.summaryClassEnrolled", {
+                  enrolled: result.enrolledCount ?? createdCount,
+                  capacity: result.classCapacity ?? 0,
+                })}
+              </p>
+            </div>
+          </div>
+
+          {onNavigateToClass && (
+            <Button
+              variant="primary"
+              icon={ArrowRight}
+              onClick={onNavigateToClass}
+              className="shrink-0"
+            >
+              {t("bulkImport.summaryGoToClass")}
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Created Users List */}
       {createdUsers && createdUsers.length > 0 && (
         <div className="rounded-xl border border-line bg-surface shadow-sm overflow-hidden">
           <div className="border-b border-line bg-slate-50/50 p-4">
             <h4 className="text-sm font-bold text-ink">
-              {t("bulkImport.summaryTableTitle", { count: createdUsers.length })}
+              {t("bulkImport.summaryTableTitle", {
+                count: createdUsers.length,
+              })}
             </h4>
           </div>
 
@@ -57,10 +107,18 @@ export function ImportResultSummary({
             <table className="w-full border-collapse text-left text-xs">
               <thead className="sticky top-0 bg-slate-100 text-ink-muted uppercase tracking-wider font-semibold border-b border-line">
                 <tr>
-                  <th className="px-4 py-2.5 w-16">{t("bulkImport.summaryColId")}</th>
-                  <th className="px-4 py-2.5">{t("bulkImport.summaryColName")}</th>
-                  <th className="px-4 py-2.5">{t("bulkImport.summaryColEmail")}</th>
-                  <th className="px-4 py-2.5 w-32 text-center">{t("bulkImport.summaryColRole")}</th>
+                  <th className="px-4 py-2.5 w-16">
+                    {t("bulkImport.summaryColId")}
+                  </th>
+                  <th className="px-4 py-2.5">
+                    {t("bulkImport.summaryColName")}
+                  </th>
+                  <th className="px-4 py-2.5">
+                    {t("bulkImport.summaryColEmail")}
+                  </th>
+                  <th className="px-4 py-2.5 w-32 text-center">
+                    {t("bulkImport.summaryColRole")}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/60">
@@ -89,23 +147,31 @@ export function ImportResultSummary({
       )}
 
       {/* Action Buttons */}
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between pt-2">
-        <Button
-          variant="secondary"
-          icon={RotateCcw}
-          onClick={onReset}
-        >
+      <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+        <Button variant="secondary" icon={RotateCcw} onClick={onReset}>
           {t("bulkImport.summaryImportAnother")}
         </Button>
 
-        <Button
-          variant="primary"
-          icon={ArrowRight}
-          onClick={onNavigateToUsers}
-          className="min-w-[220px]"
-        >
-          {t("bulkImport.summaryGoToUsers")}
-        </Button>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Button
+            variant={hasClass ? "secondary" : "primary"}
+            icon={Users}
+            onClick={onNavigateToUsers}
+            className="min-w-[220px]"
+          >
+            {t("bulkImport.summaryGoToUsers")}
+          </Button>
+          {hasClass && onNavigateToClass && (
+            <Button
+              variant="primary"
+              icon={ArrowRight}
+              onClick={onNavigateToClass}
+              className="min-w-[220px]"
+            >
+              {t("bulkImport.summaryGoToClass")}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

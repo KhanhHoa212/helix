@@ -3,9 +3,9 @@ using ClosedXML.Excel;
 namespace Helix.Application.Features.Users.Queries.GenerateImportTemplate;
 
 /// <summary>
-/// Builds a styled .xlsx template for bulk student import.
+/// Builds a styled, well-proportioned .xlsx template for bulk student import.
 /// Two sheets: "Students" (data entry) and "Instructions" (format guide).
-/// Follows HELIX design tokens (#0D79C7 brand blue, Segoe UI typography, generous row padding).
+/// Follows HELIX design tokens (Deep sapphire navy #0C4A7A, Segoe UI typography, balanced column widths).
 /// </summary>
 internal static class ImportTemplateXlsxBuilder
 {
@@ -13,11 +13,12 @@ internal static class ImportTemplateXlsxBuilder
     public const string FileName = "helix_student_import_template.xlsx";
 
     private const int MaxRows = 500;
-    private const string BrandBlue = "#0D79C7";
+    private const string HeaderNavy = "#0C4A7A";
+    private const string HeaderNavyBorder = "#083355";
     private const string BrandBlueLight = "#EFF8FE";
     private const string BrandBlueBorder = "#BFDBFE";
-    private const string BrandNavyText = "#0C4A7A";
     private const string DarkInk = "#0F172A";
+    private const string SlateDark = "#1E293B";
     private const string SlateText = "#334155";
     private const string MutedSlate = "#64748B";
     private const string SampleZebraFill = "#F8FAFC";
@@ -30,6 +31,9 @@ internal static class ImportTemplateXlsxBuilder
         BuildStudentsSheet(workbook);
         BuildInstructionsSheet(workbook, requiresApproval, string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase));
 
+        // Ensure "Students" sheet is active when the user opens the file.
+        workbook.Worksheet("Students").SetTabActive();
+
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();
@@ -38,24 +42,25 @@ internal static class ImportTemplateXlsxBuilder
     private static void BuildStudentsSheet(XLWorkbook workbook)
     {
         var sheet = workbook.Worksheets.Add("Students");
+        sheet.ShowGridLines = true;
 
         // ── Header row ────────────────────────────────────────────────
         string[] headers = ["Full Name *", "Email *", "Phone"];
-        sheet.Row(1).Height = 28;
+        sheet.Row(1).Height = 26;
 
         for (var col = 0; col < headers.Length; col++)
         {
             var cell = sheet.Cell(1, col + 1);
             cell.Value = headers[col];
-            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(11).Font.SetFontColor(XLColor.White);
-            cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml(BrandBlue));
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(10.5).Font.SetFontColor(XLColor.White);
+            cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml(HeaderNavy));
             cell.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
-            cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(BrandBlueBorder));
-            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(HeaderNavyBorder));
             cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            cell.Style.Alignment.Horizontal = col == 2 ? XLAlignmentHorizontalValues.Center : XLAlignmentHorizontalValues.Left;
         }
 
-        // ── Sample data rows (2 examples to guide the admin) ──────────
+        // ── Sample data rows (2 examples to guide user) ──────────────
         var samples = new[]
         {
             ("Nguyen Van A", "nguyenvana@example.com", "0901234567"),
@@ -68,43 +73,68 @@ internal static class ImportTemplateXlsxBuilder
             sheet.Row(row).Height = 22;
 
             var c1 = sheet.Cell(row, 1);
-            c1.Value = samples[i].Item1;
+            c1.SetValue(samples[i].Item1);
             c1.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
 
             var c2 = sheet.Cell(row, 2);
-            c2.Value = samples[i].Item2;
+            c2.SetValue(samples[i].Item2);
             c2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
 
             var c3 = sheet.Cell(row, 3);
-            c3.Value = samples[i].Item3;
+            c3.SetValue(samples[i].Item3);
             c3.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
-            // Soft zebra background and readable muted styling
+            // Clean styling with subtle zebra contrast for row 2 and 3
+            var rowBg = i == 0 ? XLColor.White : XLColor.FromHtml(SampleZebraFill);
             for (var col = 1; col <= headers.Length; col++)
             {
                 var cell = sheet.Cell(row, col);
-                cell.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(10.5);
-                cell.Style.Font.SetFontColor(XLColor.FromHtml(MutedSlate));
-                cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml(SampleZebraFill));
+                cell.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(10);
+                cell.Style.Font.SetFontColor(XLColor.FromHtml(SlateDark));
+                cell.Style.Fill.SetBackgroundColor(rowBg);
                 cell.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
                 cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(BorderGray));
                 cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                cell.Style.NumberFormat.Format = "@";
             }
         }
 
-        // ── Column widths ─────────────────────────────────────────────
-        sheet.Column(1).Width = 32; // Full Name
-        sheet.Column(2).Width = 42; // Email
-        sheet.Column(3).Width = 22; // Phone
+        // ── Pre-styled input grid for rows 4 to 20 ─────────────────────
+        // Ensures user-entered data maintains proper font, vertical centering,
+        // clean borders, and text format (preserving leading zeros in phone).
+        for (var row = 4; row <= 20; row++)
+        {
+            sheet.Row(row).Height = 22;
+            for (var col = 1; col <= headers.Length; col++)
+            {
+                var cell = sheet.Cell(row, col);
+                cell.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(10);
+                cell.Style.Font.SetFontColor(XLColor.FromHtml(SlateDark));
+                cell.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+                cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(BorderGray));
+                cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                cell.Style.Alignment.Horizontal = col == 3 ? XLAlignmentHorizontalValues.Center : XLAlignmentHorizontalValues.Left;
+                cell.Style.NumberFormat.Format = "@";
+            }
+        }
 
-        // ── Freeze header ─────────────────────────────────────────────
+        // ── Fitted, well-proportioned column widths ───────────────────
+        // Neither too narrow nor excessively wide:
+        // - Full Name: 26 (comfortably fits Vietnamese names up to ~25 chars)
+        // - Email: 30 (fits standard education/corporate email addresses)
+        // - Phone: 16 (fits 10-12 digit Vietnamese or international phone numbers)
+        sheet.Column(1).Width = 26;
+        sheet.Column(2).Width = 30;
+        sheet.Column(3).Width = 16;
+
+        // ── Freeze header row ─────────────────────────────────────────
         sheet.SheetView.FreezeRows(1);
-        sheet.Range(1, 1, 1, headers.Length).SetAutoFilter();
     }
 
     private static void BuildInstructionsSheet(XLWorkbook workbook, bool requiresApproval, bool vietnamese)
     {
         var sheet = workbook.Worksheets.Add("Instructions");
+        sheet.ShowGridLines = true;
 
         string T(string text) => vietnamese ? ImportTemplateVietnamese.Translate(text) : text;
         var row = 1;
@@ -113,7 +143,7 @@ internal static class ImportTemplateXlsxBuilder
         {
             var cell = sheet.Cell(row, 1);
             cell.Value = T(text);
-            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(14).Font.SetFontColor(XLColor.FromHtml(DarkInk));
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(13).Font.SetFontColor(XLColor.FromHtml(DarkInk));
             sheet.Row(row).Height = 26;
             cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
             row++;
@@ -123,7 +153,7 @@ internal static class ImportTemplateXlsxBuilder
         {
             var cell = sheet.Cell(row, 1);
             cell.Value = T(text);
-            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(11).Font.SetFontColor(XLColor.FromHtml(BrandBlue));
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(10.5).Font.SetFontColor(XLColor.FromHtml(HeaderNavy));
             sheet.Row(row).Height = 22;
             cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
             row++;
@@ -133,7 +163,7 @@ internal static class ImportTemplateXlsxBuilder
         {
             var cell = sheet.Cell(row, 1);
             cell.Value = T(text);
-            cell.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(10).Font.SetFontColor(XLColor.FromHtml(SlateText));
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(SlateText));
             sheet.Row(row).Height = 20;
             cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
             row++;
@@ -165,7 +195,7 @@ internal static class ImportTemplateXlsxBuilder
         {
             var cell = sheet.Cell(row, col + 1);
             cell.Value = T(tableHeaders[col]);
-            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(10.5).Font.SetFontColor(XLColor.FromHtml(BrandNavyText));
+            cell.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(10).Font.SetFontColor(XLColor.FromHtml(HeaderNavy));
             cell.Style.Fill.SetBackgroundColor(XLColor.FromHtml(BrandBlueLight));
             cell.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
             cell.Style.Border.SetOutsideBorderColor(XLColor.FromHtml(BrandBlueBorder));
@@ -188,22 +218,22 @@ internal static class ImportTemplateXlsxBuilder
 
             var c1 = sheet.Cell(row, 1);
             c1.Value = colName;
-            c1.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(10).Font.SetFontColor(XLColor.FromHtml(DarkInk));
+            c1.Style.Font.SetFontName("Segoe UI").Font.SetBold().Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(DarkInk));
 
             var c2 = sheet.Cell(row, 2);
             var isYes = req == "Yes";
             c2.Value = T(req);
-            c2.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(10).Font.SetFontColor(XLColor.FromHtml(isYes ? BrandBlue : MutedSlate));
+            c2.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(isYes ? HeaderNavy : MutedSlate));
             if (isYes) c2.Style.Font.SetBold();
             c2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
             var c3 = sheet.Cell(row, 3);
             c3.Value = T(rules);
-            c3.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(10).Font.SetFontColor(XLColor.FromHtml(SlateText));
+            c3.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(SlateText));
 
             var c4 = sheet.Cell(row, 4);
             c4.Value = eg;
-            c4.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(10).Font.SetFontColor(XLColor.FromHtml(MutedSlate));
+            c4.Style.Font.SetFontName("Segoe UI").Font.SetFontSize(9.5).Font.SetFontColor(XLColor.FromHtml(MutedSlate));
 
             for (var col = 1; col <= 4; col++)
             {
@@ -232,10 +262,10 @@ internal static class ImportTemplateXlsxBuilder
             : "5. Each student receives an activation email with a link to set their password.");
         AddBullet("6. Student clicks the link, sets a password, and the account becomes Active.");
 
-        // Column widths
-        sheet.Column(1).Width = 18;
-        sheet.Column(2).Width = 14;
-        sheet.Column(3).Width = 85;
-        sheet.Column(4).Width = 28;
+        // Clean, well-proportioned column widths for Instructions sheet
+        sheet.Column(1).Width = 16;
+        sheet.Column(2).Width = 12;
+        sheet.Column(3).Width = 72;
+        sheet.Column(4).Width = 24;
     }
 }

@@ -51,6 +51,9 @@ const CreateEditUserPage = lazy(
 const BulkImportUsersPage = lazy(
   () => import("@/features/admin/pages/BulkImportUsersPage"),
 );
+const AdminClassDetailPage = lazy(
+  () => import("@/features/admin/pages/AdminClassDetailPage"),
+);
 const SystemConfigurationPage = lazy(
   () => import("@/features/admin/pages/SystemConfigurationPage"),
 );
@@ -319,6 +322,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.admin} view="admin-user-import">
             <BulkImportUsersPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/classes/:classId"
+        element={
+          <Guarded allow={roles.admin} view="admin-class-detail">
+            <AdminClassDetailPage />
           </Guarded>
         }
       />

@@ -233,15 +233,20 @@ export function PlacementResultPage() {
         <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-4 text-xs text-sky-900 flex items-start gap-2.5">
           <Sparkles className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
           <p>
-            <strong>Mentor Guidance Note:</strong> This placement breakdown is designed to help your mentor understand your starting competence. It will be used in class to recommend appropriate practice exercises and personalized assistance.
+            <strong>Reference Proficiency &amp; Self-Study Note:</strong> This placement result provides a reference competency profile for you, your Mentor, Coordinator, and Hope School Representative (it does not automatically assign classes). AI Self-Study uses this profile to recommend targeted practice sets across Grammar, Vocabulary, Reading, and Listening.
           </p>
         </div>
       </Card>
 
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to={placementRoutes.intro}>
           <Button variant="outline" leadingIcon={<ArrowLeft className="w-4 h-4" />}>
             Back to Learning Profile
+          </Button>
+        </Link>
+        <Link to="/student/ai">
+          <Button leadingIcon={<Sparkles className="w-4 h-4" />}>
+            Open Personalized Self-Study
           </Button>
         </Link>
       </div>

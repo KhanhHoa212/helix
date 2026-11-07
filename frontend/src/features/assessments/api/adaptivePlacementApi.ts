@@ -1,0 +1,261 @@
+import client from "@/shared/api/client";
+import { normalizeApiError } from "@/shared/api/apiError";
+import type { PagedResponse } from "@/shared/types/api";
+
+export type PlacementSkill = "Grammar" | "Vocabulary" | "Reading" | "Listening";
+export interface PlacementPolicy {
+  startingLevel: string;
+  allowedLevels: string[];
+  minimumItems: number;
+  maximumItems: number;
+  minimumItemsPerSkill: number;
+  minutes: number;
+  audioGrants: number;
+  routingWindowItems: number;
+  upThresholdPercent: number;
+  downThresholdPercent: number;
+  minimumItemsPerBand: number;
+}
+export interface PlacementCapacity {
+  skillCode: PlacementSkill;
+  questionCount: number;
+  groupCount: number;
+  minimumGroupLoad: number | null;
+  startingLevelQuestionCount: number;
+}
+export interface PlacementConfiguration {
+  publishedId: number | null;
+  versionNumber: number | null;
+  publishedAt: string | null;
+  legacyRetired: boolean;
+  policy: PlacementPolicy | null;
+  capacity: PlacementCapacity[];
+}
+export interface PlacementPolicySummary {
+  minimumItems: number;
+  maximumItems: number;
+  minimumItemsPerSkill: number;
+  minutes: number;
+  audioGrants: number;
+  skills: PlacementSkill[];
+}
+export interface AdaptiveAvailability {
+  available: boolean;
+  isLive: boolean;
+  reason: string | null;
+  resumeAttemptId: number | null;
+  latestResultAttemptId: number | null;
+  policy: PlacementPolicySummary | null;
+}
+export interface PlacementAnswer {
+  itemId: number;
+  optionKeys: string[];
+}
+export interface AdaptiveBlock {
+  id: number;
+  sequenceNo: number;
+  skillCode: PlacementSkill;
+  passage: string | null;
+  hasAudio: boolean;
+  audioGrantsUsed: number;
+  audioGrantsAllowed: number;
+  lastAudioRequestKey: string | null;
+  questions: Array<{
+    itemId: number;
+    type: "SingleChoice" | "MultipleChoice";
+    prompt: string;
+    options: Array<{ optionKey: string; content: string }>;
+    selectedKeys: string[];
+  }>;
+}
+export interface AdaptiveState {
+  attemptId: number;
+  status: "Running" | "Completed" | "Expired";
+  revision: number;
+  serverTime: string;
+  expiresAt: string;
+  submittedItems: number;
+  deliveredItems: number;
+  policy: PlacementPolicySummary;
+  block: AdaptiveBlock | null;
+}
+export interface AdaptiveResult {
+  attemptId: number;
+  studentId: number;
+  completedAt: string;
+  status: string;
+  completionReason: string;
+  estimationStatus: "Provisional" | "InsufficientEvidence";
+  estimatedCefr: string | null;
+  earned: number | null;
+  maximum: number | null;
+  methodVersion: string;
+  skills: Array<{
+    skillAreaId: number;
+    skillCode: PlacementSkill;
+    count: number;
+    earned: number;
+    maximum: number;
+    supportedQuestionLevel: string | null;
+    bands: Array<{
+      level: string;
+      count: number;
+      earned: number;
+      maximum: number;
+    }>;
+  }>;
+}
+export interface PlacementHistoryRow {
+  attemptId: number;
+  assessmentId: number;
+  assessmentTitle: string;
+  totalScore: number;
+  maxScore: number;
+  percent: number;
+  suggestedLevel: string | null;
+  cefrLevel: string | null;
+  testedAt: string;
+  isAdaptive: boolean;
+  estimatedCefr: string | null;
+  estimationStatus: string | null;
+}
+export const adaptivePlacementKey = (id: number) =>
+  ["adaptive-placement", "state", id] as const;
+export const adaptiveErrorKey = (error: unknown) => {
+  const e = normalizeApiError(error);
+  return `assessments:adaptive.errors.${e.code || "DEFAULT"}`;
+};
+const base = "/AdaptivePlacement";
+export const adaptivePlacementApi = {
+  history: async (
+    studentId: number,
+    programId?: number,
+    pageNumber = 1,
+  ): Promise<PagedResponse<PlacementHistoryRow>> => {
+    try {
+      return (
+        await client.get<PagedResponse<PlacementHistoryRow>>(
+          `${base}/students/${studentId}/history`,
+          { params: { programId, pageNumber, pageSize: 10 } },
+        )
+      ).data;
+    } catch (error) {
+      if (normalizeApiError(error).status !== 404) throw error;
+      // Older deployments expose legacy history only. Derive paging from that real response;
+      // never substitute sample results or silently turn another server error into an empty list.
+      const { data } = await client.get<PlacementHistoryRow[]>(
+        `/Assessments/students/${studentId}/placement-history`,
+        { params: { programId } },
+      );
+      return {
+        items: data
+          .slice((pageNumber - 1) * 10, pageNumber * 10)
+          .map((row) => ({
+            ...row,
+            isAdaptive: false,
+            estimatedCefr: null,
+            estimationStatus: null,
+          })),
+        pageNumber,
+        pageSize: 10,
+        totalCount: data.length,
+        totalPages: Math.ceil(data.length / 10),
+        hasNextPage: pageNumber * 10 < data.length,
+        hasPreviousPage: pageNumber > 1,
+      };
+    }
+  },
+  availability: async (): Promise<AdaptiveAvailability> => {
+    try {
+      return (await client.get<AdaptiveAvailability>(`${base}/availability`))
+        .data;
+    } catch (error) {
+      if (normalizeApiError(error).status === 404)
+        return {
+          available: false,
+          isLive: false,
+          reason: "ADAPTIVE_NOT_DEPLOYED",
+          resumeAttemptId: null,
+          latestResultAttemptId: null,
+          policy: null,
+        };
+      throw error;
+    }
+  },
+  start: async () => (await client.post<AdaptiveState>(`${base}/start`)).data,
+  state: async (id: number) =>
+    (await client.get<AdaptiveState>(`${base}/attempts/${id}`)).data,
+  save: async (
+    id: number,
+    blockId: number,
+    expectedRevision: number,
+    answers: PlacementAnswer[],
+  ) =>
+    (
+      await client.post<AdaptiveState>(`${base}/attempts/${id}/answers`, {
+        blockId,
+        expectedRevision,
+        answers,
+      })
+    ).data,
+  next: async (
+    id: number,
+    blockId: number,
+    expectedRevision: number,
+    answers: PlacementAnswer[],
+  ) =>
+    (
+      await client.post<AdaptiveState>(`${base}/attempts/${id}/next`, {
+        blockId,
+        expectedRevision,
+        answers,
+      })
+    ).data,
+  finish: async (
+    id: number,
+    expectedRevision: number,
+    blockId: number | null,
+    answers: PlacementAnswer[],
+  ) =>
+    (
+      await client.post<AdaptiveState>(`${base}/attempts/${id}/finish`, {
+        expectedRevision,
+        blockId,
+        answers,
+      })
+    ).data,
+  audio: async (id: number, blockId: number, requestKey: string) =>
+    (
+      await client.post<{
+        url: string;
+        grantNumber: number;
+        allowedGrants: number;
+        expiresAt: string;
+      }>(`${base}/attempts/${id}/audio`, { blockId, requestKey })
+    ).data,
+  result: async (id: number) =>
+    (await client.get<AdaptiveResult>(`${base}/attempts/${id}/result`)).data,
+};
+const coordinator = "/QuestionCatalog/Placement/delivery";
+export const placementConfigurationApi = {
+  get: async () => (await client.get<PlacementConfiguration>(coordinator)).data,
+  preview: async (policy: PlacementPolicy) =>
+    (await client.post<PlacementCapacity[]>(`${coordinator}/preview`, policy))
+      .data,
+  publish: async (
+    policy: PlacementPolicy,
+    expectedPublishedId: number | null,
+  ) =>
+    (
+      await client.post<PlacementConfiguration>(`${coordinator}/publish`, {
+        policy,
+        expectedPublishedId,
+      })
+    ).data,
+  activate: async (publishedId: number) =>
+    (
+      await client.post<PlacementConfiguration>(`${coordinator}/activate`, {
+        publishedId,
+      })
+    ).data,
+};

@@ -1,0 +1,508 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright-core";
+
+// Contract fixtures exercise the actual components without connecting to the shared database.
+const root = fileURLToPath(new URL("..", import.meta.url));
+const output = path.join(root, "artifacts/adaptive-placement");
+await fs.mkdir(output, { recursive: true });
+const en = JSON.parse(
+  await fs.readFile(path.join(root, "src/shared/i18n/locales/en.json"), "utf8"),
+).assessments.adaptive;
+const vi = JSON.parse(
+  await fs.readFile(path.join(root, "src/shared/i18n/locales/vi.json"), "utf8"),
+).assessments.adaptive;
+const shell = `import React from'react';import{createRoot}from'react-dom/client';import{createMemoryRouter,RouterProvider}from'react-router-dom';
+import{QueryClient,QueryClientProvider}from'@tanstack/react-query';import AdaptivePlacementPage from'/src/features/student/placement/pages/AdaptivePlacementPage.tsx';
+import{PlacementDeliverySettings}from'/src/features/coordinator/assessments/components/PlacementDeliverySettings.tsx';import{changeLanguage}from'/src/shared/i18n/config.ts';import'/src/index.css';
+const cache=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
+const router=createMemoryRouter([{path:'/adaptive/:attemptId',element:React.createElement(AdaptivePlacementPage)},{path:'/configuration',element:React.createElement('div',{className:'p-4'},React.createElement(PlacementDeliverySettings))},{path:'/student/learning-profile',element:React.createElement('p',null,'Learning profile destination')}],{initialEntries:[new URLSearchParams(location.search).has('configuration')?'/configuration':'/adaptive/901']});
+window.adaptiveTest={router,changeLanguage,cache};createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:cache},React.createElement(RouterProvider,{router})));`;
+const html =
+  '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@adaptive-test.js"></script></body></html>';
+const vite = await createServer({
+  root,
+  cacheDir: "artifacts/adaptive-placement/.vite",
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+  plugins: [
+    {
+      name: "adaptive-placement-contract-test",
+      enforce: "pre",
+      resolveId(id) {
+        if (id === "/@adaptive-test.js") return "\0adaptive-test.js";
+      },
+      load(id) {
+        if (id === "\0adaptive-test.js") return shell;
+      },
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (!req.url?.startsWith("/__adaptive-test")) return next();
+          res.setHeader("Content-Type", "text/html");
+          res.end(await server.transformIndexHtml("/__adaptive-test", html));
+        });
+      },
+    },
+  ],
+});
+const skills = ["Grammar", "Vocabulary", "Reading", "Listening"];
+const policy = {
+  startingLevel: "A1",
+  allowedLevels: ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"],
+  minimumItems: 16,
+  maximumItems: 32,
+  minimumItemsPerSkill: 4,
+  minutes: 30,
+  audioGrants: 2,
+  routingWindowItems: 2,
+  upThresholdPercent: 75,
+  downThresholdPercent: 50,
+  minimumItemsPerBand: 2,
+};
+const summary = { ...policy, skills };
+const question = (id, n) => ({
+  itemId: id,
+  type: "SingleChoice",
+  prompt: `Question ${n}: when does the school library open?`,
+  options: [
+    {
+      optionKey: "A",
+      content: `At eight o'clock in the morning, before the first lesson starts.`,
+    },
+    { optionKey: "B", content: "At nine o'clock." },
+  ],
+  selectedKeys: [],
+});
+let state = {
+  attemptId: 901,
+  status: "Running",
+  revision: 0,
+  serverTime: new Date().toISOString(),
+  expiresAt: new Date(Date.now() + 1800000).toISOString(),
+  submittedItems: 0,
+  deliveredItems: 2,
+  policy: summary,
+  block: {
+    id: 601,
+    sequenceNo: 1,
+    skillCode: "Reading",
+    passage:
+      "The library opens at eight o'clock. Students may borrow books before their first lesson. This longer passage remains readable on a small screen.",
+    hasAudio: false,
+    audioGrantsUsed: 0,
+    audioGrantsAllowed: 2,
+    lastAudioRequestKey: null,
+    questions: [question(701, 1), question(702, 2)],
+  },
+};
+const result = {
+  attemptId: 901,
+  studentId: 801,
+  completedAt: "2026-11-06T03:00:00Z",
+  status: "Completed",
+  completionReason: "StudentFinished",
+  estimationStatus: "InsufficientEvidence",
+  estimatedCefr: null,
+  earned: 2,
+  maximum: 4,
+  methodVersion: "adaptive-placement-rule-v1",
+  skills: skills.map((s, i) => ({
+    skillAreaId: 100 + i,
+    skillCode: s,
+    count: i < 2 ? 0 : 2,
+    earned: i < 2 ? 0 : 1,
+    maximum: i < 2 ? 0 : 2,
+    supportedQuestionLevel: null,
+    bands: i < 2 ? [] : [{ level: "A1", count: 2, earned: 1, maximum: 2 }],
+  })),
+};
+let configuration = {
+  publishedId: null,
+  versionNumber: null,
+  publishedAt: null,
+  legacyRetired: false,
+  policy: null,
+  capacity: [],
+};
+let ready = false,
+  failNext = true,
+  loseAudioResponse = true,
+  slowSave = true;
+const calls = [],
+  errors = [],
+  checks = [];
+const note = (text) => {
+  checks.push(text);
+  console.log("PASS " + text);
+};
+const reply = (route, data, status = 200) =>
+  route.fulfill({
+    status,
+    contentType: "application/json",
+    body: JSON.stringify(data),
+  });
+let browser, page;
+try {
+  await vite.listen();
+  browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_PATH ??
+      "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  });
+  const context = await browser.newContext({
+    viewport: { width: 1366, height: 900 },
+    locale: "vi-VN",
+    timezoneId: "America/Los_Angeles",
+    reducedMotion: "reduce",
+  });
+  await context.addInitScript(() => {
+    if (!localStorage.getItem("helix.ui.language.v1"))
+      localStorage.setItem("helix.ui.language.v1", "en");
+  });
+  await context.route("**/api/**", async (route) => {
+    const request = route.request(),
+      url = new URL(request.url()),
+      p = url.pathname,
+      isApi = p.startsWith("/api/"),
+      body = request.method() === "POST" ? request.postDataJSON() : null;
+    if (!isApi) return route.continue();
+    calls.push({ path: p, method: request.method(), body });
+    if (p === "/api/AdaptivePlacement/attempts/901")
+      return reply(route, { ...state, serverTime: new Date().toISOString() });
+    if (p.endsWith("/901/answers")) {
+      if (slowSave) {
+        slowSave = false;
+        await new Promise((r) => setTimeout(r, 1100));
+      }
+      for (const a of body.answers)
+        state.block.questions.find((q) => q.itemId === a.itemId).selectedKeys =
+          a.optionKeys;
+      state.revision++;
+      return reply(route, state);
+    }
+    if (p.endsWith("/901/next")) {
+      if (failNext) {
+        failNext = false;
+        return reply(
+          route,
+          {
+            success: false,
+            message: "Temporary test outage",
+            code: "ADAPTIVE_REVISION_CONFLICT",
+          },
+          409,
+        );
+      }
+      state = {
+        ...state,
+        revision: state.revision + 1,
+        submittedItems: 2,
+        deliveredItems: 4,
+        block: {
+          id: 602,
+          sequenceNo: 2,
+          skillCode: "Listening",
+          passage: null,
+          hasAudio: true,
+          audioGrantsUsed: 0,
+          audioGrantsAllowed: 2,
+          lastAudioRequestKey: null,
+          questions: [question(703, 3), question(704, 4)],
+        },
+      };
+      return reply(route, state);
+    }
+    if (p.endsWith("/901/audio")) {
+      if (body.requestKey !== state.block.lastAudioRequestKey)
+        state.block.audioGrantsUsed++;
+      state.block.lastAudioRequestKey = body.requestKey;
+      if (loseAudioResponse) {
+        loseAudioResponse = false;
+        return reply(
+          route,
+          { success: false, message: "Synthetic lost grant response" },
+          503,
+        );
+      }
+      return reply(route, {
+        url: "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAESsAAABAAgAZGF0YQAAAAA=",
+        grantNumber: state.block.audioGrantsUsed,
+        allowedGrants: 2,
+        expiresAt: new Date(Date.now() + 90000).toISOString(),
+      });
+    }
+    if (p.endsWith("/901/finish")) {
+      state = {
+        ...state,
+        status: "Completed",
+        revision: state.revision + 1,
+        block: null,
+      };
+      return reply(route, state);
+    }
+    if (p.endsWith("/901/result")) return reply(route, result);
+    if (p.endsWith("/availability"))
+      return reply(route, {
+        available: false,
+        isLive: true,
+        reason: "ADAPTIVE_ALREADY_FINISHED",
+        resumeAttemptId: null,
+        latestResultAttemptId: 901,
+        policy: summary,
+      });
+    if (p === "/api/QuestionCatalog/Placement/delivery")
+      return reply(route, configuration);
+    const capacity = () =>
+      skills.map((s) => ({
+        skillCode: s,
+        questionCount: ready ? 12 : 0,
+        groupCount: ready ? 6 : 0,
+        minimumGroupLoad: ready ? 4 : null,
+        startingLevelQuestionCount: ready ? 4 : 0,
+      }));
+    if (p.endsWith("/delivery/preview")) return reply(route, capacity());
+    if (p.endsWith("/delivery/publish")) {
+      configuration = {
+        ...configuration,
+        publishedId: 77,
+        versionNumber: 1,
+        publishedAt: new Date().toISOString(),
+        policy: body.policy,
+        capacity: capacity(),
+      };
+      return reply(route, configuration);
+    }
+    if (p.endsWith("/delivery/activate")) {
+      configuration = { ...configuration, legacyRetired: true };
+      return reply(route, configuration);
+    }
+    throw new Error("Unexpected test request " + p);
+  });
+  page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  const base = `http://127.0.0.1:${vite.httpServer.address().port}/__adaptive-test`;
+  await page.goto(base);
+  await page.getByRole("heading", { name: en.title, exact: true }).waitFor();
+  const radios = page.getByRole("radio");
+  await radios.nth(0).check();
+  await page.waitForRequest((r) => r.url().endsWith("/901/answers"));
+  assert.equal(
+    await radios.nth(2).isEnabled(),
+    true,
+    "Autosave blocked answer editing",
+  );
+  await radios.nth(2).check();
+  await page.waitForResponse((r) => r.url().endsWith("/901/answers"));
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[role="status"]')?.textContent ===
+      "Answers saved",
+  );
+  await page.waitForFunction(() =>
+    window.adaptiveTest.cache
+      .getQueryData(["adaptive-placement", "state", 901])
+      ?.block.questions.every((q) => q.selectedKeys.length === 1),
+  );
+  assert.deepEqual(
+    state.block.questions.map((q) => q.selectedKeys),
+    [["A"], ["A"]],
+  );
+  await page.reload();
+  await page.getByRole("heading", { name: en.title, exact: true }).waitFor();
+  assert.equal(await page.getByRole("radio").nth(0).isChecked(), true);
+  assert.equal(await page.getByRole("radio").nth(2).isChecked(), true);
+  note(
+    "Editing during autosave retains both answers; reload restores server drafts.",
+  );
+  await page.getByRole("radio").nth(3).check();
+  await page.getByRole("button", { name: en.pause, exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: en.saveAndLeave, exact: true })
+    .click();
+  await page
+    .getByText("Learning profile destination", { exact: true })
+    .waitFor();
+  assert.deepEqual(state.block.questions[1].selectedKeys, ["B"]);
+  await page.evaluate(() =>
+    window.adaptiveTest.router.navigate("/adaptive/901"),
+  );
+  await page.getByRole("heading", { name: en.title, exact: true }).waitFor();
+  assert.equal(await page.getByRole("radio").nth(3).isChecked(), true);
+  await page.getByRole("radio").nth(2).check();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[role="status"]')?.textContent ===
+      "Answers saved",
+  );
+  note("Pause saves pending changes before navigation and resume keeps them.");
+  for (const language of ["en", "vi"]) {
+    await page.evaluate((l) => window.adaptiveTest.changeLanguage(l), language);
+    for (const width of [390, 768, 1366]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+        true,
+        `Page overflow at ${language}/${width}`,
+      );
+      await page.screenshot({
+        path: path.join(output, `student-${language}-${width}.png`),
+        fullPage: true,
+      });
+    }
+  }
+  await page.evaluate(() => window.adaptiveTest.changeLanguage("en"));
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.getByRole("button", { name: en.next, exact: true }).click();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.getByRole("radio").nth(0).isChecked(), true);
+  await page.getByRole("button", { name: en.retry, exact: true }).click();
+  await page.locator('[data-adaptive-block="602"]').waitFor();
+  assert.equal(calls.filter((c) => c.path.endsWith("/901/next")).length, 2);
+  note(
+    "Failed group submission preserves answers and retries the same action.",
+  );
+  await page.getByRole("button", { name: en.openAudio, exact: true }).click();
+  await page.getByRole("alert").waitFor();
+  await page.getByRole("button", { name: en.openAudio, exact: true }).click();
+  await page.locator("audio").waitFor();
+  const grants = calls.filter((c) => c.path.endsWith("/901/audio"));
+  assert.equal(grants[0].body.requestKey, grants[1].body.requestKey);
+  assert.equal(state.block.audioGrantsUsed, 1);
+  await page.reload();
+  await page
+    .getByRole("button", { name: en.restoreAudio, exact: true })
+    .click();
+  await page.locator("audio").waitFor();
+  assert.equal(state.block.audioGrantsUsed, 1);
+  note(
+    "Listening group shares its audio counter and restores the last access after reload.",
+  );
+  await page.getByRole("button", { name: en.finish, exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: en.finish, exact: true })
+    .click();
+  await page.locator('[data-adaptive-result="901"]').waitFor();
+  assert.match(
+    await page.locator('[data-adaptive-result="901"]').innerText(),
+    /10:00/,
+    "Result time did not use Vietnam time in a Los Angeles browser",
+  );
+  assert.equal(
+    await page.getByText(en.notEnoughEvidence, { exact: true }).count(),
+    1,
+  );
+  assert.equal(await page.getByText(en.noEvidence, { exact: true }).count(), 2);
+  assert.equal(await page.getByText(/official CEFR certificate/i).count(), 0);
+  await page.screenshot({
+    path: path.join(output, "insufficient-evidence-result.png"),
+    fullPage: true,
+  });
+  note(
+    "Early completion shows insufficient evidence and leaves unmeasured skills empty.",
+  );
+  await page.goto(base + "?configuration=1");
+  await page
+    .getByRole("button", { name: en.configuration, exact: true })
+    .click();
+  const settings = page.getByRole("dialog");
+  await settings.getByLabel(en.fields.maximumItems, { exact: true }).fill("8");
+  assert.equal(
+    await settings
+      .getByRole("button", { name: en.checkCoverage, exact: true })
+      .isDisabled(),
+    true,
+  );
+  assert.equal(
+    await settings
+      .getByRole("button", { name: en.publish, exact: true })
+      .isDisabled(),
+    true,
+  );
+  await settings.getByLabel(en.fields.maximumItems, { exact: true }).fill("32");
+  await settings
+    .getByRole("button", { name: en.checkCoverage, exact: true })
+    .click();
+  await settings
+    .getByText(en.coverageMissing, { exact: true })
+    .first()
+    .waitFor();
+  assert.equal(
+    await settings
+      .getByRole("button", { name: en.publish, exact: true })
+      .isDisabled(),
+    true,
+  );
+  ready = true;
+  await settings
+    .getByRole("button", { name: en.checkCoverage, exact: true })
+    .click();
+  await settings.getByRole("button", { name: en.publish, exact: true }).click();
+  await settings
+    .getByRole("button", { name: en.activate, exact: true })
+    .waitFor();
+  assert.equal(configuration.legacyRetired, false);
+  assert.equal(
+    await settings
+      .getByRole("button", { name: en.publish, exact: true })
+      .isDisabled(),
+    true,
+  );
+  note(
+    "Invalid limits/missing pool block publication; publishing alone does not activate or create repeat policies.",
+  );
+  await settings
+    .getByRole("button", { name: en.activate, exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .last()
+    .getByRole("button", { name: en.activate, exact: true })
+    .click();
+  await page.getByText(en.live, { exact: false }).waitFor();
+  assert.equal(configuration.legacyRetired, true);
+  for (const language of ["en", "vi"]) {
+    await page.evaluate((l) => window.adaptiveTest.changeLanguage(l), language);
+    await page.setViewportSize({ width: 390, height: 900 });
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+      true,
+    );
+    await page.screenshot({
+      path: path.join(output, `coordinator-settings-${language}-390.png`),
+      fullPage: true,
+    });
+  }
+  assert.equal(
+    await page
+      .getByRole("button", { name: vi.publish, exact: true })
+      .isDisabled(),
+    true,
+  );
+  note(
+    "Activation requires its own confirmation; settings and Student forms fit EN/VI mobile and desktop.",
+  );
+  assert.deepEqual(errors, []);
+  await fs.writeFile(
+    path.join(output, "results.json"),
+    JSON.stringify({ checks, errors, requests: calls }, null, 2),
+  );
+} catch (error) {
+  if (page)
+    await page
+      .screenshot({ path: path.join(output, "failure.png"), fullPage: true })
+      .catch(() => {});
+  await fs.writeFile(path.join(output, "failure.txt"), String(error.stack));
+  throw error;
+} finally {
+  await browser?.close();
+  await vite.close();
+}

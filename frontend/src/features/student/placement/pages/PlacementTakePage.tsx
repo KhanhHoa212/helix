@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import axios from 'axios'
+import { normalizeApiError } from '@/shared/api/apiError'
 import { toast } from '@/shared/utils/toast'
 import {
   AlertCircle,
@@ -118,7 +118,7 @@ export function PlacementTakePage() {
           // A request can cross the server-side deadline after the client
           // rendered its last tick. Let SubmitAttempt finalize the attempt
           // instead of leaving the student stuck on a save conflict.
-          if (!axios.isAxiosError(error) || error.response?.status !== 409) {
+          if (normalizeApiError(error).status !== 409) {
             throw error
           }
         }
@@ -199,7 +199,8 @@ export function PlacementTakePage() {
   const answeredCount = Object.values(answers).filter((selected) => selected.length > 0).length
   const isBusy = submitMutation.isPending || saveMutation.isPending
   const attemptAlreadyFinished =
-    axios.isAxiosError(questionsQuery.error) && questionsQuery.error.response?.status === 409
+    questionsQuery.error !== null &&
+    normalizeApiError(questionsQuery.error).status === 409
 
   if (!Number.isFinite(attemptNumericId)) {
     return (

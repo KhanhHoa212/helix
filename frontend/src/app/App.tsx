@@ -14,6 +14,15 @@ import AiPracticePage from "@/features/student/ai-practice/pages/AiPracticePage"
 import ScrollToHash from "@/components/common/ScrollToHash";
 import { useTranslation } from "@/shared/i18n";
 
+const AiQuestionWorkspacePage = lazy(
+  () =>
+    import("@/features/coordinator/assessments/pages/AiQuestionWorkspacePage"),
+);
+const QuestionSetEditorPage = lazy(
+  () =>
+    import("@/features/coordinator/assessments/pages/QuestionSetEditorPage"),
+);
+
 const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"));
 const SetupPasswordPage = lazy(
   () => import("@/features/auth/pages/SetupPasswordPage"),
@@ -161,6 +170,9 @@ const PlacementIntroPage = lazy(() =>
     ({ PlacementIntroPage: page }) => ({ default: page }),
   ),
 );
+const AdaptivePlacementPage = lazy(
+  () => import("@/features/student/placement/pages/AdaptivePlacementPage"),
+);
 const PlacementTakePage = lazy(() =>
   import("@/features/student/placement/pages/PlacementTakePage").then(
     ({ PlacementTakePage: page }) => ({ default: page }),
@@ -207,10 +219,14 @@ const queryClient = new QueryClient({
 });
 const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
   const isContained =
-    view === "coordinator-classes" || view === "mentor-teaching-workspace";
+    view === "coordinator-classes" ||
+    view === "mentor-teaching-workspace" ||
+    view === "coordinator-content-editor";
   // coordinator-classes is a full-viewport 2-column workspace — no max-width centering
   const isFullBleed =
-    view === "mentor-teaching-workspace" || view === "coordinator-classes";
+    view === "mentor-teaching-workspace" ||
+    view === "coordinator-classes" ||
+    view === "coordinator-content-editor";
 
   return (
     <AppShell containedContent={isContained}>
@@ -514,6 +530,38 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/coordinator/question-bank/ai/:runId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-content-editor">
+            <AiQuestionWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/question-bank/sets/new"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-content-editor">
+            <QuestionSetEditorPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/question-bank/sets/:entryId"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-content-editor">
+            <QuestionSetEditorPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/coordinator/question-bank"
+        element={
+          <Guarded allow={roles.coordinator} view="coordinator-assessments">
+            <AssessmentsManagementPage />
+          </Guarded>
+        }
+      />
+      <Route
         path="/coordinator/assessments/results"
         element={
           <Guarded
@@ -692,6 +740,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.student} view="student-placement">
             <PlacementIntroPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/student/placement/adaptive/:attemptId"
+        element={
+          <Guarded allow={roles.student} view="student-placement-adaptive">
+            <AdaptivePlacementPage />
           </Guarded>
         }
       />

@@ -1,4 +1,5 @@
 using Helix.Application.Features.Classes.Commands.RebuildSessions;
+using Helix.Application.Features.Classes.Common;
 
 namespace Helix.UnitTests.Features.Classes;
 
@@ -80,5 +81,6 @@ public class RebuildSessionsCommandValidatorTests
             classId,
             expectedClassUpdatedAt ?? new DateTimeOffset(2026, 9, 1, 8, 0, 0, TimeSpan.Zero),
             meetingLink,
-            null);
+            null,
+            ClassSessionPlan.SessionsVersion([]));
 }

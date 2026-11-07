@@ -40,6 +40,32 @@ public interface IApplicationDbContext
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
     DbSet<Notification> Notifications { get; }
+    DbSet<LearningObjective> LearningObjectives { get; }
+    DbSet<ContentTopic> ContentTopics { get; }
+    DbSet<CatalogBank> CatalogBanks { get; }
+    DbSet<SourceDocumentVersion> SourceDocumentVersions { get; }
+    DbSet<SourceSegment> SourceSegments { get; }
+    DbSet<ContentStimulus> ContentStimuli { get; }
+    DbSet<ContentStimulusVersion> ContentStimulusVersions { get; }
+    DbSet<QuestionFamily> QuestionFamilies { get; }
+    DbSet<ContentJob> ContentJobs { get; }
+    DbSet<ContentQualityCheck> ContentQualityChecks { get; }
+    DbSet<ContentJobSource> ContentJobSources { get; }
+    DbSet<ContentSourceReference> ContentSourceReferences { get; }
+    Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
+    Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    Task ReloadCatalogSealedContentAsync(long setVersionId, CancellationToken cancellationToken = default);
+    Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,
+        CancellationToken cancellationToken=default);
+    DbSet<QuestionContentVersion> QuestionContentVersions { get; }
+    DbSet<QuestionVersionOption> QuestionVersionOptions { get; }
+    DbSet<QuestionObjectiveLink> QuestionObjectiveLinks { get; }
+    DbSet<QuestionTopicLink> QuestionTopicLinks { get; }
+    DbSet<QuestionReviewDecision> QuestionReviewDecisions { get; }
+    DbSet<QuestionSetVersion> QuestionSetVersions { get; }
+    DbSet<QuestionSetItem> QuestionSetItems { get; }
+    DbSet<QuestionSetReviewDecision> QuestionSetReviewDecisions { get; }
     DbSet<QuestionBank> QuestionBanks { get; }
     DbSet<Question> Questions { get; }
     DbSet<QuestionOption> QuestionOptions { get; }
@@ -52,6 +78,28 @@ public interface IApplicationDbContext
     DbSet<StudentAiMemory> StudentAiMemories { get; }
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+
+    // Versioned learning delivery; legacy assessment records remain readable.
+    DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }
+    DbSet<StudySession> StudySessions { get; }
+    DbSet<DeliveryBlock> DeliveryBlocks { get; }
+    DbSet<DeliveryItem> DeliveryItems { get; }
+    DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }
+    DbSet<DeliveryResponse> DeliveryResponses { get; }
+    DbSet<ResponseSelectedOption> ResponseSelectedOptions { get; }
+    DbSet<ResponseEvaluation> ResponseEvaluations { get; }
+    DbSet<ContentAudioAccess> ContentAudioAccesses { get; }
+    DbSet<StudentContentExposure> StudentContentExposures { get; }
+
+    DbSet<AssessmentDeliveryConfig> AssessmentDeliveryConfigs { get; }
+    DbSet<AttemptDeliverySnapshot> AttemptDeliverySnapshots { get; }
+    DbSet<ResultEstimate> ResultEstimates { get; }
+
+    DbSet<LearningActivityVersion> LearningActivityVersions { get; }
+    DbSet<LearningActivityStep> LearningActivitySteps { get; }
+    DbSet<LearningActivityReviewDecision> LearningActivityReviewDecisions { get; }
+    DbSet<StudentLearningPlan> StudentLearningPlans { get; }
+    DbSet<StudentPlanStep> StudentPlanSteps { get; }
 
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }

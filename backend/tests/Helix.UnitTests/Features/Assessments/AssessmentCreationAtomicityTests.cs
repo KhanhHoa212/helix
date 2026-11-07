@@ -22,7 +22,7 @@ public class AssessmentCreationAtomicityTests
     {
         // Arrange
         var (context, user) = Context(UserRole.Student);
-        var banks = new List<QuestionBank>();
+        var banks = new List<QuestionBank> { new() { Id = 9, OwnerId = 2, Type = BankType.Practice } };
         if (existingBank) banks.Add(new() { Id = 5, OwnerId = 1, Type = BankType.Practice });
         var assessments = new List<Assessment>();
         context.SetupGet(c => c.QuestionBanks).Returns(MockDbSetFactory.Create(banks).Object);
@@ -37,7 +37,7 @@ public class AssessmentCreationAtomicityTests
             .Callback(() =>
             {
                 var assessment = Assert.Single(assessments);
-                Assert.Same(Assert.Single(banks), assessment.Bank);
+                Assert.Same(Assert.Single(banks, b => b.OwnerId == 1), assessment.Bank);
                 Assert.Same(assessment, Assert.Single(assessment.AssessmentQuestions).Assessment);
                 Assert.Equal(11, Assert.Single(assessment.AssessmentQuestions).QuestionId);
             }).ReturnsAsync(1);
@@ -58,6 +58,35 @@ public class AssessmentCreationAtomicityTests
             Assert.Equal(AssessmentStatus.Published, result.Status);
         }
         context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(BankType.Placement, UserRole.Coordinator, UserStatus.Active)]
+    [InlineData(BankType.Class, UserRole.Mentor, UserStatus.Active)]
+    [InlineData(BankType.Practice, UserRole.Student, UserStatus.Active)]
+    [InlineData(BankType.Practice, UserRole.Coordinator, UserStatus.Inactive)]
+    public async Task GeneratePractice_WithPublicContentOutsideCuratedPractice_RejectsWithoutSaving(BankType type, UserRole ownerRole, UserStatus ownerStatus)
+    {
+        // Arrange: Public must not make placement, class or student-owned content reusable.
+        var (context, user) = Context(UserRole.Student);
+        context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User>
+        {
+            new() { Id = 1, Role = UserRole.Student, Status = UserStatus.Active },
+            new() { Id = 2, Role = ownerRole, Status = ownerStatus }
+        }).Object);
+        context.SetupGet(c => c.QuestionBanks).Returns(MockDbSetFactory.Create(new List<QuestionBank>
+        { new() { Id = 9, OwnerId = 2, Type = type } }).Object);
+        context.SetupGet(c => c.Assessments).Returns(MockDbSetFactory.Create(new List<Assessment>()).Object);
+        context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment>()).Object);
+        context.SetupGet(c => c.Questions).Returns(MockDbSetFactory.Create(new List<Question>
+        { new() { Id = 11, BankId = 9, SkillAreaId = 1, Level = CourseLevel.Beginner, Visibility = QuestionVisibility.Public, IsActive = true } }).Object);
+        var handler = new GeneratePracticeCommandHandler(context.Object, user.Object);
+
+        // Act / Assert
+        var error = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(
+            new GeneratePracticeCommand(new[] { 1 }, CourseLevel.Beginner, 1, 30), CancellationToken.None));
+        Assert.Contains("self-study content", error.Message);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]
@@ -105,7 +134,8 @@ public class AssessmentCreationAtomicityTests
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User>
         {
-            new() { Id = 1, Role = role, Status = UserStatus.Active }
+            new() { Id = 1, Role = role, Status = UserStatus.Active },
+            new() { Id = 2, Role = UserRole.Coordinator, Status = UserStatus.Active }
         }).Object);
         context.SetupGet(c => c.AssessmentQuestions).Returns(MockDbSetFactory.Create(new List<AssessmentQuestion>()).Object);
         var user = new Mock<ICurrentUserService>();

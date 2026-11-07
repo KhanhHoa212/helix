@@ -108,6 +108,11 @@ public static class DependencyInjection
         services.AddSingleton<IAppUrlService, AppUrlService>();
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
+        services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
+        services.AddHttpClient<ICatalogQuestionGenerator, GeminiCatalogQuestionGenerator>((sp, client) =>
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds, 10, 180)));
+        services.AddHttpClient<ICatalogAiReviewer, GeminiCatalogReviewer>((sp, client) =>
+            client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));
         services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>(
             (sp, client) =>
             {
@@ -139,6 +144,7 @@ public static class DependencyInjection
 
         services.AddScoped<CloudflareR2StorageService>();
         services.AddScoped<IFileStorageService>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
+        services.AddScoped<ICatalogDocumentStorage>(provider=>provider.GetRequiredService<CloudflareR2StorageService>());
         services.AddScoped<IExerciseSourceStorage>(provider => provider.GetRequiredService<CloudflareR2StorageService>());
         services.Configure<LocalOcrOptions>(configuration.GetSection("LocalOcr"));
         services.AddScoped<IExercisePdfService, LocalExercisePdfService>();

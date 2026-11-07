@@ -190,13 +190,14 @@ public class AssessmentsController : BaseApiController
         [FromQuery] long? programId,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
+        [FromQuery] bool? hasResult = null,
         CancellationToken cancellationToken = default) =>
-        Ok(await _mediator.Send(new GetPlacementOverviewQuery(level, search, status, pageNumber, pageSize, programId), cancellationToken));
+        Ok(await _mediator.Send(new GetPlacementOverviewQuery(level, search, status, pageNumber, pageSize, programId, hasResult), cancellationToken));
 
     [HttpGet("students/{studentId:long}/placement-history")]
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
-    public async Task<IActionResult> GetStudentPlacementHistory(long studentId, CancellationToken cancellationToken) =>
-        Ok(await _mediator.Send(new GetStudentPlacementHistoryQuery(studentId), cancellationToken));
+    public async Task<IActionResult> GetStudentPlacementHistory(long studentId, [FromQuery] long? programId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetStudentPlacementHistoryQuery(studentId, programId), cancellationToken));
 }
 
 public record AssessmentStatusRequest(DateTimeOffset ExpectedUpdatedAt);

@@ -1,3 +1,4 @@
+using Helix.Application.Features.QuestionCatalog;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -27,8 +28,13 @@ public class GetActiveAssessmentsQueryHandler : IRequestHandler<GetActiveAssessm
         IQueryable<Domain.Entities.Assessment> query = _context.Assessments.AsNoTracking()
             .Where(a => a.Status == AssessmentStatus.Published);
 
+        if(await _context.HasCatalogAuthoringSchemaAsync(cancellationToken))
+            query=query.Where(a=>!_context.AssessmentDeliveryConfigs.Any(c=>c.AssessmentId==a.Id));
+
         if (actor.Role == UserRole.Student)
         {
+            if(await CatalogLegacySelectionPolicy.PlacementRetiredAsync(_context,cancellationToken))
+                query=query.Where(a=>a.Attempts.Any(t=>t.StudentId==actor.Id));
             var studentProgramIds = await _context.Enrollments.AsNoTracking()
                 .Where(e => e.StudentId == actor.Id && e.Status == EnrollmentStatus.Active)
                 .Select(e => e.Class.Course.ProgramId)

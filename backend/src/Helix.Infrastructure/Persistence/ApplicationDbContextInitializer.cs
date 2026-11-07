@@ -26,6 +26,16 @@ public class ApplicationDbContextInitializer
 
     public async Task InitializeAsync()
     {
+        // Read history before migrations or seeding; do not retry an unknown baseline.
+        var applied=await _context.Database.GetAppliedMigrationsAsync();
+        MigrationBaseline.RequireKnownHistory(_context.Database.GetMigrations(),applied);
+        await MigrationBaseline.RequireCompatibleSchemaAsync(_context);
+        if(MigrationBaseline.IsRetainedSharedHistory(applied))
+        {
+            if((await _context.Database.GetPendingMigrationsAsync()).Any())
+                throw new InvalidOperationException("DATABASE_SHARED_UPGRADE_REQUIRED: shared schema changes require an explicit reviewed deployment; startup migrations and seeding were stopped.");
+            return;
+        }
         var maxRetries = 3;
         for (int i = 1; i <= maxRetries; i++)
         {
@@ -49,6 +59,11 @@ public class ApplicationDbContextInitializer
 
     public async Task SeedAsync()
     {
+        if(MigrationBaseline.IsRetainedSharedHistory(await _context.Database.GetAppliedMigrationsAsync()))
+        {
+            _logger.LogInformation("Skipped development seeding for the retained shared database.");
+            return;
+        }
         try
         {
             await TrySeedAsync();

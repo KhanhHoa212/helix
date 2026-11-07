@@ -1,0 +1,105 @@
+using System.Text.Json;
+using FluentValidation;
+using Helix.Application.Common.Exceptions;
+
+namespace Helix.Application.Features.AdaptivePlacement;
+
+public static class AdaptivePlacementPolicy
+{
+    public const string Algorithm="adaptive-placement-rule-v1";
+    public static readonly string[] Skills=["Grammar","Vocabulary","Reading","Listening"];
+    public static readonly string[] Levels=["PreA1","A1","A2","B1","B2","C1","C2"];
+    internal static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
+    public static int Rank(string level)=>Array.IndexOf(Levels,level);
+    public static string Write<T>(T value)=>JsonSerializer.Serialize(value,Json);
+    public static T Read<T>(string value)=>JsonSerializer.Deserialize<T>(value,Json) ?? throw Error("ADAPTIVE_POLICY_INVALID");
+    internal static ConflictException Error(string code)=>new("The placement request cannot be completed. Review the current test state and try again.",code);
+    public static void Require(PlacementPolicyInput? p)
+    {
+        if(p is null || p.AllowedLevels is null || p.AllowedLevels.Length is <1 or >7 ||
+            p.AllowedLevels.Any(l=>Rank(l)<0) || p.AllowedLevels.Distinct().Count()!=p.AllowedLevels.Length ||
+            !p.AllowedLevels.Contains(p.StartingLevel) || p.MinimumItemsPerSkill is <2 or >12 ||
+            p.MinimumItems<p.MinimumItemsPerSkill*Skills.Length || p.MaximumItems<p.MinimumItems || p.MaximumItems>64 ||
+            p.Minutes is <5 or >120 || p.AudioGrants is <1 or >5 || p.RoutingWindowItems is <2 or >8 ||
+            p.MinimumItemsPerBand is <2 or >12 || p.MinimumItemsPerBand>p.MinimumItemsPerSkill ||
+            p.DownThresholdPercent<0 || p.UpThresholdPercent>100 || p.DownThresholdPercent>=p.UpThresholdPercent)
+            throw Error("ADAPTIVE_POLICY_INVALID");
+    }
+    public static PlacementPolicySummary Summary(PlacementPolicyInput p)=>new(p.MinimumItems,p.MaximumItems,p.MinimumItemsPerSkill,p.Minutes,p.AudioGrants,Skills);
+    public static bool Equivalent(PlacementPolicyInput a,PlacementPolicyInput b)=>
+        Write(a with{AllowedLevels=a.AllowedLevels.OrderBy(Rank).ToArray()})==
+        Write(b with{AllowedLevels=b.AllowedLevels.OrderBy(Rank).ToArray()});
+    public static string Snapshot(PlacementPolicyInput p,IReadOnlyDictionary<string,int> skills)=>Write(new
+    {
+        schemaVersion=1,
+        coverage=new{skillAreaIds=Skills.Select(s=>skills[s]).ToArray(),skillCodes=Skills},
+        routing=new{startingLevel=p.StartingLevel,allowedLevels=p.AllowedLevels,windowItems=p.RoutingWindowItems,
+            upThresholdPercent=p.UpThresholdPercent,downThresholdPercent=p.DownThresholdPercent,minimumItemsPerBand=p.MinimumItemsPerBand},
+        stopping=new{minItems=p.MinimumItems,maxItems=p.MaximumItems,minItemsPerSkill=p.MinimumItemsPerSkill},
+        time=new{minutes=p.Minutes,audio=new{allowedPlays=p.AudioGrants}},
+        release=new{showAnswers=false,showResultOnCompletion=true}
+    });
+    public static PlacementPolicyInput FromSnapshot(string json)
+    {
+        try
+        {
+            using var doc=JsonDocument.Parse(json);var root=doc.RootElement;
+            var r=root.GetProperty("routing");var s=root.GetProperty("stopping");var t=root.GetProperty("time");
+            var p=new PlacementPolicyInput(r.GetProperty("startingLevel").GetString()!,r.GetProperty("allowedLevels").Deserialize<string[]>()!,
+                s.GetProperty("minItems").GetInt32(),s.GetProperty("maxItems").GetInt32(),s.GetProperty("minItemsPerSkill").GetInt32(),
+                t.GetProperty("minutes").GetInt32(),t.GetProperty("audio").GetProperty("allowedPlays").GetInt32(),
+                r.GetProperty("windowItems").GetInt32(),r.GetProperty("upThresholdPercent").GetDecimal(),r.GetProperty("downThresholdPercent").GetDecimal(),r.GetProperty("minimumItemsPerBand").GetInt32());
+            Require(p);return p;
+        }
+        catch(Exception e) when(e is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
+        {throw Error("ADAPTIVE_POLICY_INVALID");}
+    }
+    public sealed record Observation(string Skill,string Level,decimal Earned,decimal Maximum,long Sequence);
+    public sealed record Route(string Level,bool Stable);
+    public static Route RouteFor(PlacementPolicyInput p,string skill,IReadOnlyList<Observation> history)
+    {
+        var levels=p.AllowedLevels.OrderBy(Rank).ToArray();var index=Array.IndexOf(levels,p.StartingLevel);
+        var window=new List<Observation>();var stable=false;
+        foreach(var item in history.Where(x=>x.Skill==skill).OrderBy(x=>x.Sequence))
+        {
+            if(item.Level!=levels[index]) continue;
+            window.Add(item);
+            if(window.Count<p.RoutingWindowItems) continue;
+            var percent=100m*window.Sum(x=>x.Earned)/window.Sum(x=>x.Maximum);
+            var next=percent>=p.UpThresholdPercent ? Math.Min(index+1,levels.Length-1)
+                : percent<p.DownThresholdPercent ? Math.Max(index-1,0) : index;
+            stable=next==index;
+            index=next;window.Clear();
+        }
+        return new(levels[index],stable);
+    }
+    public static bool CanStop(PlacementPolicyInput p,IReadOnlyList<Observation> history)=>history.Count>=p.MinimumItems &&
+        Skills.All(skill=>history.Count(x=>x.Skill==skill)>=p.MinimumItemsPerSkill && RouteFor(p,skill,history).Stable);
+    public static int? MinimumLoad(IEnumerable<int> groupSizes,int required,int maximum)
+    {
+        var reachable=new bool[maximum+1];reachable[0]=true;
+        foreach(var size in groupSizes.Where(n=>n>0 && n<=maximum))
+            for(var n=maximum-size;n>=0;n--) if(reachable[n]) reachable[n+size]=true;
+        for(var n=required;n<=maximum;n++) if(reachable[n]) return n;
+        return null;
+    }
+}
+
+public sealed class PublishPlacementPolicyValidator : AbstractValidator<PublishPlacementPolicyCommand>
+{
+    public PublishPlacementPolicyValidator()=>RuleFor(x=>x.Policy).Custom((policy,context)=>
+    {
+        try{AdaptivePlacementPolicy.Require(policy);}catch(ConflictException){context.AddFailure("Policy","Provide a complete, valid Placement policy.");}
+    });
+}
+
+internal static class PlacementAnswerValidation
+{
+    internal static void Require(long revision,PlacementAnswer[]? answers)
+    {
+        if(revision<0 || answers is null || answers.Length>64 || answers.Any(a=>a is null || a.ItemId<=0 || a.OptionKeys is null ||
+            a.OptionKeys.Length>8 || a.OptionKeys.Any(k=>string.IsNullOrWhiteSpace(k) || k.Length>64) || a.OptionKeys.Distinct().Count()!=a.OptionKeys.Length) ||
+            answers.Select(a=>a.ItemId).Distinct().Count()!=answers.Length)
+            throw AdaptivePlacementPolicy.Error("ADAPTIVE_ANSWERS_INVALID");
+    }
+}

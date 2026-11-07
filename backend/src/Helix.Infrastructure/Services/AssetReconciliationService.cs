@@ -198,6 +198,15 @@ public class AssetReconciliationService : IAssetReconciliationService
     {
         if (string.IsNullOrWhiteSpace(key)) return false;
 
+        // Include historical references: removing a question from selection does not
+        // make the recording or its source document disposable.
+        if (await _context.Questions.AsNoTracking().AnyAsync(q => q.AudioStorageKey == key, cancellationToken)) return true;
+        if (await _context.HasCatalogAuthoringSchemaAsync(cancellationToken))
+        {
+            if (await _context.SourceDocumentVersions.AsNoTracking().AnyAsync(s => s.StorageKey == key, cancellationToken)) return true;
+            if (await _context.ContentStimulusVersions.AsNoTracking().AnyAsync(s => s.AudioStorageKey == key, cancellationToken)) return true;
+        }
+
         var inAssignmentExercise = await _context.AssignmentExercises
             .AsNoTracking()
             .AnyAsync(e => e.SourceKey == key

@@ -669,7 +669,9 @@ export function QuestionBankWorkspacePage() {
       toast.success(
         <UiNotice
           message={{
-            key: "assessments:catalog.actions.batchDeletedToast",
+            key: preview
+              ? "assessments:catalog.actions.batchDeletedToast"
+              : "assessments:live.removedCount",
             values: {
               count: res.deletedCount,
             },
@@ -1167,7 +1169,9 @@ export function QuestionBankWorkspacePage() {
                           >
                             <Trash2 className="h-3.5 w-3.5 mr-1.5 text-rose-600" />
                             {t(
-                              "assessments:catalog.actions.deleteSelectedDrafts",
+                              preview
+                                ? "assessments:catalog.actions.deleteSelectedDrafts"
+                                : "assessments:live.removeSelected",
                               { count: selectedDraftIds.length },
                             )}
                           </Button>

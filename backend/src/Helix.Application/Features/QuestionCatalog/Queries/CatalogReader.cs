@@ -93,7 +93,7 @@ internal static class CatalogReader
                 ReviewStatus=q.ReviewStatus == "Approved" ? "Approved" : "Draft", EligibilityStatus=q.EligibilityStatus,
                 OriginKind=q.OriginKind, ContentJobId=q.ContentJobId,
                 SourceDocumentName=segment is not null ? documents.GetValueOrDefault(segment.DocumentVersionId)?.Citation : null,
-                SourceSegmentSnippet=segment?.ExtractedText, PrimaryObjectiveId=primaryId,
+                SourceSegmentSnippet=segment?.ExtractedText, SourceSegmentId=q.SourceSegmentId, PrimaryObjectiveId=primaryId,
                 PrimaryObjectiveCode=primary?.Code, PrimaryObjectiveName=primary?.LabelEn,
                 SecondaryObjectiveIds=q.Objectives.Where(o => !o.IsPrimary).Select(o => o.ObjectiveId).ToArray(),
                 TopicIds=qTopics.Select(t => t.Id).ToArray(), TopicNames=qTopics.Select(t => t.LabelEn).ToArray(),

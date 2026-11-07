@@ -88,7 +88,10 @@ internal static class CatalogDocumentJobs
     internal static async Task<CatalogEntryDto> EntryAsync(IApplicationDbContext db, QuestionBank bank, string id, CancellationToken ct)
     {
         var (kind, versionId) = CatalogReader.ParseId(id);
-        return (await CatalogReader.EntriesAsync(db, bank, [new(kind, versionId, versionId, DateTimeOffset.UtcNow)], ct)).Single();
+        return (await CatalogReader.EntriesAsync(db, bank, [new(kind, versionId, versionId, DateTimeOffset.UtcNow)], ct))
+            .SingleOrDefault() ?? throw new ConflictException(
+                "This saved content was removed from the bank. Start a new document run to create a new draft.",
+                "CATALOG_SAVED_ENTRY_REMOVED");
     }
 }
 
@@ -319,13 +322,13 @@ public sealed class SaveCatalogDocumentProposalHandler(IApplicationDbContext db,
             if (job.Status is not ("Review" or "Completed")) throw new ConflictException("Wait for the document results before saving.", "CATALOG_JOB_NOT_READY");
             var manifest = CatalogDocumentJobs.Read<CatalogDocumentManifest>(job.ResultManifestJson);
             var stored = manifest.Proposals.SingleOrDefault(p => p.Proposal.Id == r.ProposalId) ?? throw new NotFoundException("Proposal", r.ProposalId);
+            var existing = stored.SavedEntryId is null ? null : await CatalogDocumentJobs.EntryAsync(db, bank.Bank, stored.SavedEntryId, token);
             var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(CatalogDocumentJobs.Write(new { r.Question, r.Set }))));
             if (stored.SavedEntryId is not null && stored.SavedPayloadFingerprint == fingerprint) { savedId = stored.SavedEntryId; return; }
             var sourceIds = await db.ContentJobSources.Where(s => s.ContentJobId == job.Id).Select(s => s.DocumentVersionId).ToArrayAsync(token);
             var references = stored.Proposal.References;
             if (!await db.SourceSegments.AnyAsync(s => s.Id == references[0].SegmentId && sourceIds.Contains(s.DocumentVersionId), token))
                 throw new ForbiddenAccessException("The proposal source is not part of this job.");
-            var existing = stored.SavedEntryId is null ? null : await CatalogDocumentJobs.EntryAsync(db, bank.Bank, stored.SavedEntryId, token);
             if (existing is not null && (existing.Item?.ReviewStatus ?? existing.Set!.ReviewStatus) != "Draft")
                 throw new ConflictException("Edit approved content from the bank to create a new version.", "CATALOG_VERSION_SEALED");
             var origin = CatalogDocumentJobs.Read<CatalogDocumentSettings>(job.ParametersJson).Mode == "ExtractQuestions" ? "Import" : "AI";

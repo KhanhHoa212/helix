@@ -60,9 +60,13 @@ public sealed class SaveCatalogSetValidator : AbstractValidator<SaveCatalogSetCo
         RuleFor(x => x.Draft.Stimulus).NotNull();
         When(x=>x.Draft.Stimulus is not null,()=>
         {
+            RuleFor(x => x.Draft.Stimulus.Title).NotNull().MaximumLength(300);
             RuleFor(x => x.Draft.Stimulus.Text).MaximumLength(200000);
             RuleFor(x => x.Draft.Stimulus.Transcript).MaximumLength(100000);
             RuleFor(x => x.Draft.Stimulus.AllowedPlays).InclusiveBetween(0, 20);
+            RuleFor(x => x.Draft.Stimulus.DurationSeconds)
+                .GreaterThan(0).LessThanOrEqualTo(CatalogStimulusInput.MaximumDurationSeconds)
+                .When(x => x.Draft.Stimulus.DurationSeconds.HasValue);
         });
         RuleFor(x => x.Draft.Questions).Cascade(CascadeMode.Stop).NotNull().Must(x => x.Length is >= 1 and <= 100);
         RuleForEach(x => x.Draft.Questions).NotNull().SetValidator(new CatalogQuestionInputValidator());
@@ -170,6 +174,18 @@ internal static class CatalogDraftWriter
         if (input.Stimulus.Kind != input.SkillCode || input.Questions.Any(q => q.SkillCode != input.SkillCode || q.BankType != input.BankType))
             throw new Common.Exceptions.ValidationException("Questions", "The passage/audio and all questions must belong to this skill and bank.");
         var stimulus = await StimulusAsync(db, saved, input, bank.BankId, ct);
+        if (previous?.StimulusVersionId is long previousStimulusId)
+        {
+            var references = await db.ContentSourceReferences.AsNoTracking()
+                .Where(r => r.StimulusVersionId == previousStimulusId).ToArrayAsync(ct);
+            foreach (var reference in references)
+                db.ContentSourceReferences.Add(new ContentSourceReference
+                {
+                    StimulusVersionId = stimulus.Id,
+                    SourceSegmentId = reference.SourceSegmentId,
+                    Quote = reference.Quote
+                });
+        }
         saved.StimulusVersionId = stimulus.Id;
         saved.Title = input.Title.Trim();
         saved.UpdatedAt = DateTimeOffset.UtcNow;
@@ -225,6 +241,7 @@ internal static class CatalogDraftWriter
         if (input.OriginKind is "AI" or "Import" && (input.ContentJobId is null || !await db.ContentJobs.AnyAsync(j => j.Id == input.ContentJobId && j.BankId == bankId, ct)))
             throw new Common.Exceptions.ValidationException("ContentJobId", "Keep the source processing job for imported or generated content.");
         QuestionContentVersion version;
+        QuestionContentVersion? predecessor = null;
         if (input.Id is long id)
         {
             version = await db.QuestionContentVersions.Include(q => q.Options).Include(q => q.Objectives)
@@ -249,6 +266,7 @@ internal static class CatalogDraftWriter
             }
             long questionId;
             long familyId;
+            predecessor = previous;
             if (previous is not null) { questionId=previous.QuestionId; familyId=previous.FamilyId; }
             else
             {
@@ -268,11 +286,29 @@ internal static class CatalogDraftWriter
         }
         version.SkillAreaId=skill.Id; version.Type=input.Type.ToString(); version.Prompt=input.Prompt.Trim();
         version.MaxPoints=input.MaxPoints; version.TargetCefr=input.TargetCefr; version.OriginKind=input.OriginKind;
-        version.ContentJobId=input.ContentJobId; version.SourceSegmentId=input.SourceSegmentId;
+        version.ContentJobId=input.ContentJobId;
+        version.SourceSegmentId=input.SourceSegmentId ?? version.SourceSegmentId ?? predecessor?.SourceSegmentId;
+        if (version.SourceSegmentId is null && input.Id is long currentId && version.ContentJobId is not null)
+            version.SourceSegmentId = await db.ContentSourceReferences.AsNoTracking()
+                .Where(r => r.QuestionVersionId == currentId).OrderBy(r => r.Id)
+                .Select(r => (long?)r.SourceSegmentId).FirstOrDefaultAsync(ct);
         version.ExplanationJson=JsonSerializer.Serialize(input.Explanation, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         version.StimulusVersionId=stimulus?.Id; version.UpdatedAt=DateTimeOffset.UtcNow;
         version.DuplicateFingerprint=CatalogWorkflowPolicy.Fingerprint(version.Prompt,input.Options.Select(o => o.Content),stimulus?.Text ?? stimulus?.ContentHash);
         await db.SaveChangesAsync(ct);
+        if (predecessor is not null)
+        {
+            var references = await db.ContentSourceReferences.AsNoTracking()
+                .Where(r => r.QuestionVersionId == predecessor.Id).OrderBy(r => r.Id).ToArrayAsync(ct);
+            version.SourceSegmentId ??= references.FirstOrDefault()?.SourceSegmentId;
+            foreach (var reference in references)
+                db.ContentSourceReferences.Add(new ContentSourceReference
+                {
+                    QuestionVersionId = version.Id,
+                    SourceSegmentId = reference.SourceSegmentId,
+                    Quote = reference.Quote
+                });
+        }
         foreach (var (option,index) in input.Options.OrderBy(x => x.DisplayOrder).Select((value,index)=>(value,index)))
             version.Options.Add(new QuestionVersionOption { QuestionVersionId=version.Id, OptionKey=option.OptionKey, Content=option.Content.Trim(), DisplayOrder=index, IsCorrect=option.IsCorrect });
         foreach (var objective in objectiveIds)
@@ -297,6 +333,8 @@ internal static class CatalogDraftWriter
             db.ContentStimulusVersions.Add(version);
         }
         var value=input.Stimulus;
+        if (value.DurationSeconds is <= 0 or > CatalogStimulusInput.MaximumDurationSeconds)
+            throw new Common.Exceptions.ValidationException("Stimulus.DurationSeconds", "Choose audio with a valid duration.");
         string? audioHash=null;
         if (value.Kind == "Reading" && string.IsNullOrWhiteSpace(value.Text))
             throw new Common.Exceptions.ValidationException("Stimulus.Text", "Provide a reading passage before saving the set.");

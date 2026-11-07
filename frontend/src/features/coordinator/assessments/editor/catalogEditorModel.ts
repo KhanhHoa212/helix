@@ -294,6 +294,7 @@ export function questionPayload(
     contentJobId: q.contentJobId,
     sourceDocumentName: q.sourceDocumentName,
     sourceSegmentSnippet: q.sourceSegmentSnippet,
+    sourceSegmentId: q.sourceSegmentId,
   };
 }
 export function setPayload(
@@ -373,7 +374,8 @@ export function editorIssues(
   if (
     draft.audio?.durationSeconds != null &&
     (!Number.isFinite(draft.audio.durationSeconds) ||
-      draft.audio.durationSeconds <= 0)
+      draft.audio.durationSeconds <= 0 ||
+      draft.audio.durationSeconds > 2147483647 / 1000)
   )
     add("audio", "audioDuration");
   if (

@@ -226,8 +226,10 @@ try {
         updatedAt: entry.item.updatedAt,
       });
     }
-    if (p.includes("/entries/q-") && m === "GET")
-      return send(entries.find((e) => p.endsWith("/" + e.id)) ?? sourceEntry);
+    if (p.includes("/entries/q-") && m === "GET") {
+      const entry = entries.find((e) => p.endsWith("/" + e.id));
+      return entry ? send(entry) : send({ message: "Removed entry" }, 404);
+    }
     if (p.includes("/entries/q-") && m === "DELETE") {
       entries = entries.filter((e) => !p.endsWith("/" + e.id));
       return send(null, 204);
@@ -481,6 +483,77 @@ try {
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     ),
   );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  entries = entries.filter((entry) => entry.id !== "q-60001");
+  await page.goto(url + "?job=11");
+  await page.locator("[data-ai-proposal]").waitFor();
+  const savesBefore = calls.filter((call) =>
+    call.endsWith("/proposals/p1/draft"),
+  ).length;
+  await page.locator('[data-ai-proposal] input[type="checkbox"]').check();
+  await page
+    .getByRole("button", {
+      name: vi.assessments.aiWorkspace.saveDrafts,
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: vi.assessments.live.errors.CATALOG_SAVED_ENTRY_REMOVED })
+    .waitFor();
+  assert.equal(
+    calls.filter((call) => call.endsWith("/proposals/p1/draft")).length,
+    savesBefore,
+  );
+  note(
+    "a removed saved proposal has an actionable message and cannot be recreated by retrying Save",
+  );
+
+  job.status = "Failed";
+  job.errorCode = "CATALOG_AI_NOT_CONFIGURED";
+  job.manifest.proposals = [];
+  job.manifest.partial = true;
+  for (const [language, copy] of [
+    ["en", en],
+    ["vi", vi],
+  ]) {
+    await page.evaluate(
+      (language) => window.liveTest.changeLanguage(language),
+      language,
+    );
+    await page.goto(url + "?job=11");
+    await page
+      .getByRole("alert")
+      .filter({
+        hasText: copy.assessments.live.errors.CATALOG_AI_NOT_CONFIGURED,
+      })
+      .waitFor();
+    assert.equal(await page.getByText(/0\s*\/\s*10/).count(), 0);
+  }
+  note(
+    "AI configuration failures use EN/VI connection guidance and never display a misleading 0/10 filtered result",
+  );
+
+  await page.evaluate(() => window.liveTest.changeLanguage("en"));
+  entries[0].item.reviewStatus = "Approved";
+  await page.goto(url);
+  await page
+    .locator('[data-catalog-entry] input[type="checkbox"]')
+    .first()
+    .check();
+  await page
+    .getByRole("button", {
+      name: en.assessments.live.removeSelected.replace(
+        "{{count, number}}",
+        "1",
+      ),
+      exact: true,
+    })
+    .waitFor();
+  note(
+    "bulk deletion calls approved content selected items rather than drafts",
+  );
+  await page.evaluate(() => window.liveTest.changeLanguage("vi"));
   schemaUnavailable = true;
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page

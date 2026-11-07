@@ -69,14 +69,16 @@ test("draft validation permits incomplete content but blocks malformed numbers a
 });
 
 test("editing retains AI provenance and the source version without mutating the source", () => {
-  const source = sourceQuestion(),
-    snapshot = structuredClone(source);
+  const source = sourceQuestion();
+  source.item.sourceSegmentId = 333;
+  const snapshot = structuredClone(source);
   const draft = model.createEditorDraft("question", "Practice", source);
   draft.questions[0].prompt += " Revised.";
   const payload = model.questionPayload(draft.questions[0]);
   assert.equal(payload.contentJobId, source.item.contentJobId);
   assert.equal(payload.sourceDocumentName, source.item.sourceDocumentName);
   assert.equal(payload.sourceSegmentSnippet, source.item.sourceSegmentSnippet);
+  assert.equal(payload.sourceSegmentId, 333);
   assert.equal(payload.originKind, "AI");
   assert.deepEqual(source, snapshot);
 });
@@ -276,5 +278,29 @@ test("preview snapshots are isolated and review refuses incomplete content", asy
       { fastApprove: true },
     ),
     /blocking/,
+  );
+});
+
+test("audio duration fits the API millisecond range", () => {
+  const draft = model.createEditorDraft(
+    "questionSet",
+    "Placement",
+    null,
+    "Listening",
+  );
+  draft.audio = {
+    name: "clip.wav",
+    url: "blob:fixture",
+    durationSeconds: 2147483647 / 1000,
+    local: false,
+  };
+  assert.ok(
+    !model
+      .editorIssues(draft, "draft")
+      .some((issue) => issue.field === "audio"),
+  );
+  draft.audio.durationSeconds += 0.001;
+  assert.ok(
+    model.editorIssues(draft, "draft").some((issue) => issue.field === "audio"),
   );
 });

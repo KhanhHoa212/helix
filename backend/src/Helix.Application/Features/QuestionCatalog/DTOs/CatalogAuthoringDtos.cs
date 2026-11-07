@@ -27,7 +27,10 @@ public sealed record CatalogQuestionInput
 }
 
 public sealed record CatalogStimulusInput(string Kind, string Title, string? Text,
-    string? AudioStorageKey, string? Transcript, decimal? DurationSeconds, int AllowedPlays);
+    string? AudioStorageKey, string? Transcript, decimal? DurationSeconds, int AllowedPlays)
+{
+    public const decimal MaximumDurationSeconds = int.MaxValue / 1000m;
+}
 
 public sealed record CatalogSetInput
 {
@@ -79,6 +82,7 @@ public sealed class CatalogQuestionDto
     public long? ContentJobId { get; init; }
     public string? SourceDocumentName { get; init; }
     public string? SourceSegmentSnippet { get; init; }
+    public long? SourceSegmentId { get; init; }
     public long? PrimaryObjectiveId { get; init; }
     public string? PrimaryObjectiveCode { get; init; }
     public string? PrimaryObjectiveName { get; init; }

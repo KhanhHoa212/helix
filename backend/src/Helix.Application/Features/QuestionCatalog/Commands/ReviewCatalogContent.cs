@@ -25,7 +25,19 @@ internal sealed record ReviewTarget(QuestionSetVersion Set, QuestionContentVersi
     QuestionContentVersion? Standalone, ContentStimulusVersion? Stimulus, string TopicFingerprint)
 {
     internal string Fingerprint => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-        string.Join('\n', Questions.Select(QuestionContentPolicy.DraftFingerprint)) + "\n" + (Stimulus?.ContentHash ?? "") + "\n" + TopicFingerprint)));
+        JsonSerializer.Serialize(new
+        {
+            Version = "catalog-review-v2",
+            Questions = Questions.Select(QuestionContentPolicy.DraftFingerprint),
+            Source = Stimulus is null ? null : new
+            {
+                Stimulus.Id, Stimulus.Kind, Stimulus.Title, Stimulus.Text,
+                Stimulus.AudioStorageKey, Stimulus.Transcript, Stimulus.DurationMilliseconds,
+                Stimulus.ContentHash, Stimulus.SourceSegmentId
+            },
+            Set.Instructions,
+            TopicFingerprint
+        }))));
     internal DateTimeOffset UpdatedAt => Standalone?.UpdatedAt ?? Set.UpdatedAt;
     internal long Id => Standalone?.Id ?? Set.Id;
     internal string EntryId => Standalone is null ? $"set-{Set.Id}" : $"q-{Standalone.Id}";
@@ -173,7 +185,7 @@ public sealed class ApproveCatalogEntryHandler(IApplicationDbContext db,ICurrent
             var currentIssues=await CatalogReviewReader.FindingsAsync(db,target,bank.BankId,ct,request.BankType==BankType.Placement);
             if(findings.Concat(currentIssues).Any(f=>f.Severity=="blocker"))
                 throw new ConflictException("Resolve the blocking issues before approving this content.","CATALOG_REVIEW_BLOCKED");
-            if(findings.Any(f=>f.Severity=="warning") && string.IsNullOrWhiteSpace(request.ReviewComment))
+            if(findings.Concat(currentIssues).Any(f=>f.Severity=="warning") && string.IsNullOrWhiteSpace(request.ReviewComment))
                 throw new ConflictException("Review the warnings and record the reason for your decision.","CATALOG_REVIEW_NOTE_REQUIRED");
             target.Set.ReviewStatus="InReview";
             await db.SaveChangesAsync(ct);

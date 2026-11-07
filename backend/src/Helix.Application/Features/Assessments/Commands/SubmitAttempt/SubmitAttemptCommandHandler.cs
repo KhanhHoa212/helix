@@ -1,3 +1,4 @@
+using Helix.Application.Features.AdaptivePlacement;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -37,6 +38,8 @@ public class SubmitAttemptCommandHandler : IRequestHandler<SubmitAttemptCommand,
         {
             throw new ForbiddenAccessException("You may only submit your own attempt.");
         }
+
+        await VersionedAssessmentAccess.RequireLegacyAttemptAsync(_context,request.AttemptId,cancellationToken);
 
         if (attempt.Status is AttemptStatus.Graded or AttemptStatus.Submitted or AttemptStatus.Expired)
         {

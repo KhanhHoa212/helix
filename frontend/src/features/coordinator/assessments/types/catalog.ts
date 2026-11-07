@@ -196,6 +196,7 @@ export interface CatalogQuestionVersionDto {
   contentJobId: number | null;
   sourceDocumentName: string | null;
   sourceSegmentSnippet: string | null;
+  sourceSegmentId?: number | null;
   primaryObjectiveId: number | null;
   primaryObjectiveCode: string | null;
   primaryObjectiveName: string | null;
@@ -286,6 +287,7 @@ export interface CatalogQuestionDraftPayload {
   contentJobId?: number | null;
   sourceDocumentName?: string | null;
   sourceSegmentSnippet?: string | null;
+  sourceSegmentId?: number | null;
 }
 
 export interface CatalogQuestionSetDraftPayload {

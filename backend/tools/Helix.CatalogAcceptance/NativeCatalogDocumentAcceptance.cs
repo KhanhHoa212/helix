@@ -11,6 +11,11 @@ using Microsoft.EntityFrameworkCore;
 
 internal static class NativeCatalogDocumentAcceptance
 {
+    private sealed class Reviewer : ICatalogAiReviewer
+    {
+        public Task<CatalogAiCheckResult> ReviewAsync(IReadOnlyList<CatalogReviewQuestion> questions, CancellationToken ct)
+            => Task.FromResult(new CatalogAiCheckResult("Succeeded", "synthetic-reviewer", "regression-test", []));
+    }
     private sealed class Actor(long id) : ICurrentUserService
     {
         public string? UserId => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -118,6 +123,7 @@ internal static class NativeCatalogDocumentAcceptance
         }
         await using (var db = Open()) job = await new RunCatalogDocumentJobHandler(db, actor, new Generator()).Handle(new(BankType.Placement, job.Id), default);
         Require(job.Status == "Review" && job.Manifest.Proposals.Count == 1, "The persisted document run did not finish with real proposals.");
+        var sourceJobId = job.Id;
         CatalogEntryDto entry;
         var input = job.Manifest.Proposals[0].Proposal.Question!;
         await using (var db = Open()) entry = await new SaveCatalogDocumentProposalHandler(db, actor).Handle(new(BankType.Placement, job.Id, "p1", input, null), default);
@@ -204,6 +210,51 @@ internal static class NativeCatalogDocumentAcceptance
                 Require(retained.Manifest.Proposals.Count==1 && retained.Manifest.Proposals[0].SavedEntryId is null,"A Listening proposal was lost after requesting its missing audio.");
             }
         }
-        Console.WriteLine("PASS: document intake/jobs/drafts, malformed/foreign-taxonomy output, generated Reading groups and Listening proposals that retain their work while awaiting actual audio. External AI/storage were stubbed.");
+        await using (var db = Open())
+        {
+            var current = await new GetCatalogEntryHandler(db, actor).Handle(new(BankType.Placement, entry.Id), default);
+            Require(current.Item!.SourceSegmentId == source.Segments[0].Id, "The editor DTO omitted the source segment ID.");
+            var saved = await new SaveCatalogQuestionHandler(db, actor).Handle(new(input with
+            {
+                BankType = BankType.Placement, Id = current.Item.Id, ExpectedUpdatedAt = current.Item.UpdatedAt,
+                OriginKind = "AI", ContentJobId = sourceJobId, SourceSegmentId = null, Prompt = input.Prompt + " Revised."
+            }), default);
+            current = await new GetCatalogEntryHandler(db, actor).Handle(new(BankType.Placement, saved.EntryId), default);
+            Require(current.Item!.SourceSegmentId == source.Segments[0].Id && current.Item.SourceDocumentName == source.Name,
+                "A normal edit discarded source provenance.");
+        }
+        await using (var db = Open())
+        {
+            var current = await new GetCatalogEntryHandler(db, actor).Handle(new(BankType.Placement, entry.Id), default);
+            var check = await new CheckCatalogEntryHandler(db, actor, new Reviewer()).Handle(new(BankType.Placement, entry.Id), default);
+            await new ApproveCatalogEntryHandler(db, actor).Handle(new(BankType.Placement, entry.Id, current.Item!.UpdatedAt, check.Id, "Reviewed source"), default);
+        }
+        CatalogMutationResult successor;
+        await using (var db = Open())
+            successor = await new SaveCatalogQuestionHandler(db, actor).Handle(new(input with
+            {
+                BankType = BankType.Placement, SupersedesVersionId = entry.Item!.Id,
+                OriginKind = "AI", ContentJobId = sourceJobId, SourceSegmentId = null
+            }), default);
+        await using (var db = Open())
+        {
+            var current = await new GetCatalogEntryHandler(db, actor).Handle(new(BankType.Placement, successor.EntryId), default);
+            Require(current.Item!.SourceSegmentId == source.Segments[0].Id && await db.ContentSourceReferences.AnyAsync(r =>
+                r.QuestionVersionId == current.Item.Id && r.SourceSegmentId == source.Segments[0].Id), "A successor discarded source references.");
+            await new DeleteCatalogEntryHandler(db, actor).Handle(new(BankType.Placement, current.Id, current.Item.UpdatedAt), default);
+        }
+        foreach (var payload in new[] { input, input with { Prompt = "Changed proposal after removal" } })
+        {
+            await using var db = Open();
+            var count = await db.QuestionContentVersions.CountAsync();
+            try
+            {
+                await new SaveCatalogDocumentProposalHandler(db, actor).Handle(new(BankType.Placement, sourceJobId, "p1", payload, null), default);
+                throw new InvalidOperationException("A removed saved proposal was silently recreated.");
+            }
+            catch (ConflictException error) when (error.Code == "CATALOG_SAVED_ENTRY_REMOVED") { }
+            Require(await db.QuestionContentVersions.CountAsync() == count, "A removed-proposal retry added content.");
+        }
+        Console.WriteLine("PASS: document jobs, editor/source round trips, successor provenance, removed-proposal retries, and generated Reading/Listening drafts. External AI/storage were stubbed.");
     }
 }

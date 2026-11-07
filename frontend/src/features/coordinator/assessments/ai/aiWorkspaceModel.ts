@@ -62,6 +62,7 @@ export interface AiProposal {
   showIssues: boolean;
   savedRevision: number | null;
   savedEntry: CatalogEntryDto | null;
+  removedFromBank?: boolean;
   savedChildren?: Record<string, number>;
   warnings?: string[];
   originalSuggestion: { skill: CatalogSkillCode; cefr: CefrBand | null };
@@ -209,6 +210,13 @@ export function proposalIssues(
   lookups: CatalogEditorLookups = previewCatalogLookups,
 ): QuestionLinterIssueDto[] {
   const issues = editorIssues(proposal.draft, intent, lookups);
+  if (proposal.removedFromBank)
+    issues.push({
+      code: "CATALOG_SAVED_ENTRY_REMOVED",
+      field: "source",
+      severity: "blocker",
+      i18nKey: "assessments:live.errors.CATALOG_SAVED_ENTRY_REMOVED",
+    });
   const d = proposal.draft;
   if (
     (d.kind === "question" &&

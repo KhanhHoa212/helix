@@ -591,6 +591,8 @@ export const aiWorkspaceStore = {
         throw failure("sourceRequired");
       if (!chosen.length || initial.status === "processing")
         throw failure("nothingSelected");
+      if (chosen.some((proposal) => proposal.removedFromBank))
+        throw failure("CATALOG_SAVED_ENTRY_REMOVED");
       const changed = chosen.filter(
         (p) =>
           !isSaved(p) ||
@@ -750,7 +752,10 @@ async function hydrateLive(
       const saved = stored.savedEntryId
         ? await catalogApi
             .getEntry(job.bankType, stored.savedEntryId)
-            .catch(() => null)
+            .catch((error) => {
+              if (normalizeApiError(error).status === 404) return null;
+              throw error;
+            })
         : null;
       if (saved) {
         const savedDraft = createEditorDraft(
@@ -787,6 +792,7 @@ async function hydrateLive(
         showIssues: false,
         savedRevision: saved ? 1 : null,
         savedEntry: saved,
+        removedFromBank: Boolean(stored.savedEntryId && !saved),
         savedChildren:
           saved?.entryKind === "questionSet"
             ? Object.fromEntries(

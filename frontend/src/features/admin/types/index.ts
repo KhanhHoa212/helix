@@ -261,6 +261,63 @@ export interface BulkImportResult {
   createdCount: number;
   skippedCount: number;
   createdUsers: BulkImportCreatedUser[];
+  classId?: number | null;
+  className?: string | null;
+  enrolledCount?: number | null;
+  classCapacity?: number | null;
+}
+
+export type AdminClassStatus =
+  | "Upcoming"
+  | "InProgress"
+  | "Completed"
+  | "Archived";
+
+export interface ClassLookupClass {
+  id: number;
+  name: string;
+  code: string;
+  capacity: number;
+  enrolledCount: number;
+  status: AdminClassStatus;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+export interface ClassLookupCourse {
+  id: number;
+  name: string;
+  classes: ClassLookupClass[];
+}
+
+export interface ClassLookupProgram {
+  id: number;
+  name: string;
+  courses: ClassLookupCourse[];
+}
+
+export interface AdminClassDetail {
+  id: number;
+  courseId: number;
+  courseName: string;
+  programId: number;
+  programName: string;
+  name: string;
+  capacity: number;
+  status: AdminClassStatus;
+  mentor?: {
+    id: number;
+    fullName: string;
+    email: string;
+    phone?: string | null;
+    avatarUrl?: string | null;
+  } | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  schedulePattern?: string | null;
+  activeEnrollmentsCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ResendActivationResult {

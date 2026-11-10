@@ -326,7 +326,7 @@ export default function StudentImportPage() {
           <div className="mt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/60 p-3.5 text-xs text-rose-900">
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-              <span>{tr("hopeRep:lookupFailed")}</span>
+              <span>{tr("hopeRep:classLookupFailed")}</span>
             </div>
             <Button
               type="button"
@@ -352,7 +352,7 @@ export default function StudentImportPage() {
               <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
                 <div className="flex items-center gap-2">
                   <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                  <span>{tr("hopeRep:lookupFailed")}</span>
+                  <span>{tr("hopeRep:classLookupFailed")}</span>
                 </div>
                 <Button
                   type="button"
@@ -449,7 +449,7 @@ export default function StudentImportPage() {
                 >
                   <option value="">
                     {!selectedProgramId
-                      ? tr("hopeRep:selectProgramFirst")
+                      ? tr("hopeRep:selectProgramFirstOption")
                       : availableCourses.length === 0
                         ? tr("hopeRep:noCoursesAvailable")
                         : filteredCourses.length === 0

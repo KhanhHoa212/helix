@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { ArrowLeft, Check, FileUp, ListChecks, PartyPopper, Loader2, UserCheck, AlertCircle } from "lucide-react";
 import { toast } from "@/shared/utils/toast";
@@ -7,9 +7,40 @@ import { ImportDropZone } from "@/components/common/ImportWizard/ImportDropZone"
 import { ImportPreviewTable } from "@/components/common/ImportWizard/ImportPreviewTable";
 import { useTranslation } from "@/shared/i18n";
 import { ImportResultSummary } from "../components/ImportResultSummary";
-import { useValidateImport, useConfirmBulkImport, downloadStudentImportTemplate } from "../hooks/useBulkImport";
+import {
+  ClassAdmissionSelector,
+  EMPTY_CLASS_ADMISSION,
+  type ClassAdmissionValue,
+} from "../components/ClassAdmissionSelector";
+import { ClassCapacityBanner } from "../components/ClassCapacityBanner";
+import {
+  useValidateImport,
+  useConfirmBulkImport,
+  useClassLookup,
+  downloadStudentImportTemplate,
+} from "../hooks/useBulkImport";
 import { getAdminApiErrorMessage } from "../hooks/useUsers";
-import type { BulkImportValidationResult, BulkImportResult } from "../types";
+import type {
+  BulkImportValidationResult,
+  BulkImportResult,
+  ClassLookupProgram,
+} from "../types";
+
+function findSelectedClass(
+  programs: ClassLookupProgram[] | undefined,
+  classId: number | null,
+) {
+  if (!programs || classId === null) return null;
+  for (const program of programs) {
+    for (const course of program.courses) {
+      const match = course.classes.find(
+        (classItem) => classItem.id === classId,
+      );
+      if (match) return match;
+    }
+  }
+  return null;
+}
 
 export default function BulkImportUsersPage() {
   const navigate = useNavigate();
@@ -22,14 +53,44 @@ export default function BulkImportUsersPage() {
     null,
   );
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [classAdmission, setClassAdmission] = useState<ClassAdmissionValue>(
+    EMPTY_CLASS_ADMISSION,
+  );
   // Idempotency key: generated once per validated file, reused across
   // confirm retries so a lost response never creates duplicate accounts.
   const confirmRequestId = useRef<string | null>(null);
 
   const validateMutation = useValidateImport();
   const confirmMutation = useConfirmBulkImport();
+  const classLookup = useClassLookup();
+
+  const selectedClass = useMemo(
+    () => findSelectedClass(classLookup.data, classAdmission.classId),
+    [classLookup.data, classAdmission.classId],
+  );
+  const classSelectionReady =
+    classAdmission.skipClassAssignment || selectedClass !== null;
+  const capacityExceeded = Boolean(
+    selectedClass &&
+      validationResult &&
+      validationResult.validCount + selectedClass.enrolledCount >
+        selectedClass.capacity,
+  );
+  const confirmDisabled =
+    !validationResult ||
+    !classSelectionReady ||
+    validationResult.validCount === 0 ||
+    capacityExceeded ||
+    confirmMutation.isPending;
 
   const handleFileSelected = async (file: File) => {
+    if (!classSelectionReady) {
+      const errorMsg = t("bulkImport.classAdmission.selectionRequired");
+      setGeneralError(errorMsg);
+      toast.error(errorMsg);
+      return;
+    }
+
     setGeneralError(null);
     setUploadedFile(file);
     toast.loading(t("bulkImport.validatingToast"), { id: "validate-file" });
@@ -52,6 +113,20 @@ export default function BulkImportUsersPage() {
 
   const handleConfirmImport = async () => {
     if (!validationResult) return;
+
+    if (!classSelectionReady) {
+      const errorMsg = t("bulkImport.classAdmission.selectionRequired");
+      setGeneralError(errorMsg);
+      toast.error(errorMsg);
+      return;
+    }
+
+    if (capacityExceeded) {
+      const errorMsg = t("bulkImport.classCapacity.exceeded");
+      setGeneralError(errorMsg);
+      toast.error(errorMsg);
+      return;
+    }
 
     setGeneralError(null);
     const validRows = validationResult.rows
@@ -76,6 +151,9 @@ export default function BulkImportUsersPage() {
           confirmRequestId.current ?? (confirmRequestId.current = crypto.randomUUID()),
         rows: validRows,
         fileName: uploadedFile?.name,
+        classId: classAdmission.skipClassAssignment
+          ? null
+          : classAdmission.classId,
       });
       setImportResult(result);
       setCurrentStep(3);
@@ -104,6 +182,7 @@ export default function BulkImportUsersPage() {
     setValidationResult(null);
     setImportResult(null);
     setGeneralError(null);
+    setClassAdmission(EMPTY_CLASS_ADMISSION);
     confirmRequestId.current = null;
   };
 
@@ -196,13 +275,27 @@ export default function BulkImportUsersPage() {
 
       {/* Wizard Step Content */}
       {currentStep === 1 && (
-        <ImportDropZone
-          onFileSelected={handleFileSelected}
-          isValidating={validateMutation.isPending}
-          onDownloadTemplate={downloadStudentImportTemplate}
-          serverError={generalError}
-          onClearServerError={() => setGeneralError(null)}
-        />
+        <div className="space-y-6">
+          <ClassAdmissionSelector
+            programs={classLookup.data ?? []}
+            value={classAdmission}
+            onChange={setClassAdmission}
+            loading={classLookup.isPending}
+            fetching={classLookup.isFetching}
+            hasError={classLookup.isError}
+            onRetry={() => void classLookup.refetch()}
+            disabled={validateMutation.isPending}
+          />
+          <ImportDropZone
+            onFileSelected={handleFileSelected}
+            isValidating={validateMutation.isPending}
+            onDownloadTemplate={downloadStudentImportTemplate}
+            serverError={generalError}
+            onClearServerError={() => setGeneralError(null)}
+            proceedDisabled={!classSelectionReady}
+            proceedHint={t("bulkImport.classAdmission.selectionRequired")}
+          />
+        </div>
       )}
 
       {currentStep === 2 && validationResult && (
@@ -216,6 +309,16 @@ export default function BulkImportUsersPage() {
           rows={validationResult.rows}
           isConfirming={confirmMutation.isPending}
           onBack={handleBackToStep1}
+          topNotice={
+            selectedClass ? (
+              <ClassCapacityBanner
+                className={selectedClass.name}
+                enrolledCount={selectedClass.enrolledCount}
+                capacity={selectedClass.capacity}
+                incomingCount={validationResult.validCount}
+              />
+            ) : undefined
+          }
           validNotice={{
             title: t("bulkImport.allDataValidTitle"),
             body: (
@@ -245,7 +348,7 @@ export default function BulkImportUsersPage() {
               variant="primary"
               icon={confirmMutation.isPending ? Loader2 : UserCheck}
               onClick={handleConfirmImport}
-              disabled={validationResult.validCount === 0 || confirmMutation.isPending}
+              disabled={confirmDisabled}
               className="ml-auto min-w-[190px]"
             >
               {confirmMutation.isPending
@@ -260,7 +363,7 @@ export default function BulkImportUsersPage() {
               variant="primary"
               icon={confirmMutation.isPending ? Loader2 : UserCheck}
               onClick={handleConfirmImport}
-              disabled={validationResult.validCount === 0 || confirmMutation.isPending}
+              disabled={confirmDisabled}
               className="min-w-[210px]"
             >
               {confirmMutation.isPending
@@ -278,6 +381,11 @@ export default function BulkImportUsersPage() {
           result={importResult}
           onReset={handleReset}
           onNavigateToUsers={() => navigate("/admin/users")}
+          onNavigateToClass={
+            importResult.classId
+              ? () => navigate(`/admin/classes/${importResult.classId}`)
+              : undefined
+          }
         />
       )}
 

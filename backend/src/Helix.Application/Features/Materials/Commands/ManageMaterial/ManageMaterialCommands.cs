@@ -87,6 +87,8 @@ public class UpdateMaterialCommandHandler(IApplicationDbContext context, ICurren
                     await content.WriteAsync(buffer.AsMemory(0, read), token);
                 }
                 if (content.Length != request.FileSize) throw new ConflictException("The uploaded file size does not match the request.");
+                if (request.FileType == FileType.Audio)
+                    await Helix.Application.Features.Exercises.ExerciseAudio.ValidateContentAsync(content, request.FileName!, content.Length, token);
                 content.Position = 0;
                 hash = Convert.ToHexString(SHA256.HashData(content.GetBuffer().AsSpan(0, (int)content.Length))).ToLowerInvariant();
                 key = storage.GenerateStorageKey(request.FileName!);
@@ -108,7 +110,7 @@ public class UpdateMaterialCommandHandler(IApplicationDbContext context, ICurren
                 if (request.ReplaceSource)
                 {
                     if (logId.HasValue)
-                        await storage.UploadFileAtKeyAsync(content, request.FileName!, request.FileType switch { FileType.Pdf => "application/pdf", FileType.Docx => "application/vnd.openxmlformats-officedocument.wordprocessingml.document", _ => "video/mp4" }, key!, locked);
+                        await storage.UploadFileAtKeyAsync(content, request.FileName!, request.FileType switch { FileType.Pdf => "application/pdf", FileType.Docx => "application/vnd.openxmlformats-officedocument.wordprocessingml.document", FileType.Audio => Helix.Application.Features.Exercises.ExerciseAudio.ContentType(request.FileName)!, _ => "video/mp4" }, key!, locked);
                     if (material.FileType != FileType.Link && material.FileUrl != key && !await context.Materials.AsNoTracking().AnyAsync(m => m.Id != material.Id && m.FileUrl == material.FileUrl, locked))
                         FileStorageCleanup.EnqueueAssignmentFiles(context, [material.FileUrl]);
                     material.FileUrl = key!;

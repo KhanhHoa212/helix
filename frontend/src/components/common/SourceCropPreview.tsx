@@ -7,15 +7,18 @@ export default function SourceCropPreview({
   y,
   width,
   height,
+  naturalSize = false,
 }: {
   src: string;
   x: number;
   y: number;
   width: number;
   height: number;
+  naturalSize?: boolean;
 }) {
   const { t } = useTranslation();
   const [ratio, setRatio] = useState(1);
+  const [naturalWidth, setNaturalWidth] = useState(0);
   if (
     width <= 0 ||
     height <= 0 ||
@@ -28,17 +31,22 @@ export default function SourceCropPreview({
   return (
     <div
       className="relative mb-4 w-full overflow-hidden rounded-lg border border-line bg-white"
-      style={{ aspectRatio: (ratio * width) / height }}
+      style={{
+        aspectRatio: (ratio * width) / height,
+        maxWidth:
+          naturalSize && naturalWidth ? naturalWidth * width : undefined,
+      }}
     >
       <img
         src={src}
         alt={t("common:exerciseUi.studentImageRegion")}
-        onLoad={(event) =>
+        onLoad={(event) => {
+          setNaturalWidth(event.currentTarget.naturalWidth);
           setRatio(
             event.currentTarget.naturalWidth /
               event.currentTarget.naturalHeight,
-          )
-        }
+          );
+        }}
         className="absolute max-w-none"
         style={{
           width: `${100 / width}%`,

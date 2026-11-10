@@ -11,7 +11,7 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
     {
         builder.ToTable("materials", table =>
         {
-            table.HasCheckConstraint("ck_materials_file_type", "file_type IN ('pdf', 'docx', 'video', 'link')");
+            table.HasCheckConstraint("ck_materials_file_type", "file_type IN ('pdf', 'docx', 'video', 'link', 'audio')");
             table.HasCheckConstraint("ck_materials_file_size", "file_size IS NULL OR file_size >= 0");
             table.HasCheckConstraint("ck_materials_level", "level IN ('beginner', 'elementary', 'intermediate', 'all')");
         });

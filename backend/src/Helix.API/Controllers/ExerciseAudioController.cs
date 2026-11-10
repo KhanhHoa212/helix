@@ -1,3 +1,4 @@
+using Helix.Application.Features.Exercises.Commands.LibraryAudio;
 using Helix.Application.Features.Exercises.Commands.UploadExerciseAudio;
 using Helix.Application.Features.Exercises.Queries.GetExerciseAudio;
 using Helix.Shared.Constants;
@@ -22,6 +23,16 @@ public class ExerciseAudioController(IMediator mediator) : BaseApiController
         return Ok(await mediator.Send(new UploadExerciseAudioCommand(assignmentId, request.File.FileName, request.File.Length, stream), token));
     }
 
+    [HttpPost("from-library/{materialId:long}")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> FromLibrary(long assignmentId, long materialId, CancellationToken token) =>
+        Ok(await mediator.Send(new UseLibraryAudioCommand(assignmentId, materialId), token));
+
+    [HttpPost("save-to-library")]
+    [Authorize(Roles = Roles.Mentor)]
+    public async Task<IActionResult> SaveToLibrary(long assignmentId, [FromBody] SaveAudioLibraryRequest request, CancellationToken token) =>
+        Ok(await mediator.Send(new SaveAudioToLibraryCommand(assignmentId, request.StorageKey), token));
+
     [HttpGet("access-url")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [Authorize(Roles = Roles.Mentor + "," + Roles.Student)]
@@ -33,3 +44,5 @@ public class ExerciseAudioUploadRequest
     [System.ComponentModel.DataAnnotations.Required]
     public IFormFile File { get; set; } = null!;
 }
+
+public record SaveAudioLibraryRequest(string StorageKey);

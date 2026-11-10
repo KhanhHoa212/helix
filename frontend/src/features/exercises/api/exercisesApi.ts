@@ -9,6 +9,18 @@ import type {
 
 const path = (id: number) => `/assignments/${id}/exercise`;
 export const exercisesApi = {
+  useLibraryAudio: async (
+    id: number,
+    materialId: number,
+  ): Promise<ExerciseAudio> =>
+    (
+      await client.post<ExerciseAudio>(
+        `${path(id)}/audio/from-library/${materialId}`,
+      )
+    ).data,
+  saveAudioToLibrary: async (id: number, storageKey: string): Promise<void> => {
+    await client.post(`${path(id)}/audio/save-to-library`, { storageKey });
+  },
   uploadAudio: async (
     id: number,
     file: File,

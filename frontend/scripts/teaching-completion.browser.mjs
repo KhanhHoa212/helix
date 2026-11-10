@@ -513,6 +513,7 @@ try {
       .waitFor();
 
     role = "Student";
+    await page.reload(); // Refresh the synthetic account before crossing role routes.
     await page.goto(origin + "/student/assignments?classId=1");
     await page
       .getByRole("heading", {
@@ -581,10 +582,13 @@ try {
 } catch (error) {
   if (lastPage && !lastPage.isClosed()) {
     console.log((await lastPage.locator("body").innerText()).slice(-10000));
-    await lastPage.screenshot({
-      path: join(output, "failure.png"),
-      fullPage: true,
-    });
+    await lastPage
+      .screenshot({
+        path: join(output, "failure.png"),
+        fullPage: true,
+        timeout: 5000,
+      })
+      .catch(() => {});
   }
   throw error;
 } finally {

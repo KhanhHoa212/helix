@@ -1,3 +1,4 @@
+import { MaterialAudioButton } from "@/features/materials/components/MaterialAudioButton";
 import {
   MentorNotice,
   mentorMessage,
@@ -247,25 +248,28 @@ export const SessionMaterialsTab: React.FC<SessionMaterialsTabProps> = ({
                     : "materials:preSession",
                 )}
               </span>
-              {m.fileType !== "Docx" && m.fileType !== "Link" && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="size-9 min-h-9 shrink-0 p-0"
-                  title={mentorText("previewMaterial", { title: m.title })}
-                  aria-label={mentorText("previewMaterialFile", {
-                    title: m.title,
-                  })}
-                  onClick={() => void handlePreviewMaterial(m)}
-                  disabled={previewingId !== null}
-                >
-                  {previewingId === m.id ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : (
-                    <Eye className="size-4" aria-hidden />
-                  )}
-                </Button>
-              )}
+              {m.fileType === "Audio" && <MaterialAudioButton material={m} />}
+              {m.fileType !== "Audio" &&
+                m.fileType !== "Docx" &&
+                m.fileType !== "Link" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="size-9 min-h-9 shrink-0 p-0"
+                    title={mentorText("previewMaterial", { title: m.title })}
+                    aria-label={mentorText("previewMaterialFile", {
+                      title: m.title,
+                    })}
+                    onClick={() => void handlePreviewMaterial(m)}
+                    disabled={previewingId !== null}
+                  >
+                    {previewingId === m.id ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                    ) : (
+                      <Eye className="size-4" aria-hidden />
+                    )}
+                  </Button>
+                )}
               <Button
                 variant="outline"
                 size="sm"

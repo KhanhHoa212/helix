@@ -359,11 +359,19 @@ export default function AssignmentListPage() {
     items: Assignment[];
   }
 
-  // Group filtered assignments by session for Edunext view
+  const totalFiltered = filteredAssignments.length;
+  const totalPages = Math.ceil(totalFiltered / pageSize) || 1;
+  const currentPage = Math.min(pageNumber, totalPages);
+  const paginatedItems = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredAssignments.slice(start, start + pageSize);
+  }, [filteredAssignments, currentPage, pageSize]);
+
+  // Group only the current page so session cards and the table share the same limit.
   const sessionGroups = useMemo<SessionGroup[]>(() => {
     const map = new Map<string, SessionGroup>();
 
-    const sorted = [...filteredAssignments].sort(
+    const sorted = [...paginatedItems].sort(
       (a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime(),
     );
 
@@ -406,14 +414,7 @@ export default function AssignmentListPage() {
         return a.sessionDate.localeCompare(b.sessionDate);
       return (a.sessionId || 0) - (b.sessionId || 0);
     });
-  }, [filteredAssignments, rawSessions, studentText]);
-
-  const totalFiltered = filteredAssignments.length;
-  const totalPages = Math.ceil(totalFiltered / pageSize) || 1;
-  const paginatedItems = useMemo(() => {
-    const start = (pageNumber - 1) * pageSize;
-    return filteredAssignments.slice(start, start + pageSize);
-  }, [filteredAssignments, pageNumber, pageSize]);
+  }, [paginatedItems, rawSessions, studentText]);
 
   // Navigation handlers
   const handleSelectClass = (classIdStr: string) => {
@@ -854,14 +855,14 @@ export default function AssignmentListPage() {
                   setActiveTab(key);
                   setPageNumber(1);
                 }}
-                className={`group relative flex min-h-[140px] flex-col overflow-hidden rounded-2xl border p-5 shadow-xs text-left transition-colors cursor-pointer ${
+                className={`group relative flex min-w-0 min-h-[140px] flex-col overflow-hidden rounded-2xl border p-5 shadow-xs text-left transition-colors cursor-pointer ${
                   isActive
                     ? "border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20"
                     : "border-line bg-white hover:border-brand-300"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <span
                       className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ring-1 ring-slate-900/5 transition-colors ${
                         isActive ? "bg-brand-600 text-white" : iconColor
@@ -869,7 +870,7 @@ export default function AssignmentListPage() {
                     >
                       <Icon size={16} aria-hidden="true" />
                     </span>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <span className="min-w-0 break-words text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       {label}
                     </span>
                   </div>
@@ -1076,7 +1077,7 @@ export default function AssignmentListPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
             {/* View Mode Toggle: Edunext Slot view vs Table view */}
             <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50/70 p-0.5 shrink-0">
               <button
@@ -1120,14 +1121,14 @@ export default function AssignmentListPage() {
             </div>
 
             {/* Search */}
-            <div className="relative sm:w-60">
+            <div className="relative min-w-0 w-full sm:w-60">
               <Search
                 size={14}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
                 type="text"
-                className={`${filterControlClassName} rounded-xl border-slate-200 bg-slate-50/70 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
+                className={`${filterControlClassName} w-full min-w-0 rounded-xl border-slate-200 bg-slate-50/70 shadow-2xs focus:bg-white focus:ring-2 focus:ring-brand-100`}
                 style={{
                   paddingLeft: "32px",
                   paddingRight: searchTerm ? "28px" : "12px",
@@ -1164,7 +1165,7 @@ export default function AssignmentListPage() {
               {sessionGroups.map((group, groupIdx) => {
                 const groupKey = group.sessionId
                   ? `s-${group.sessionId}`
-                  : "general";
+                  : `general-${group.classId}`;
                 const isExpanded = expandedSessionKeys[groupKey] ?? true;
                 const toggleExpanded = () => {
                   setExpandedSessionKeys((prev) => ({
@@ -1510,13 +1511,6 @@ export default function AssignmentListPage() {
                   emptyTitle={studentText("noAssignmentsFound")}
                 />
               </div>
-              <Pagination
-                page={pageNumber}
-                totalPages={totalPages}
-                totalCount={totalFiltered}
-                pageSize={pageSize}
-                onChange={(newPage) => setPageNumber(newPage)}
-              />
             </div>
           )
         ) : (
@@ -1552,6 +1546,14 @@ export default function AssignmentListPage() {
             }
           />
         )}
+        <Pagination
+          page={currentPage}
+          totalPages={totalPages}
+          totalCount={totalFiltered}
+          pageSize={pageSize}
+          onChange={setPageNumber}
+          hideOnSinglePage
+        />
       </div>
     </main>
   );

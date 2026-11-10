@@ -10,6 +10,9 @@
       "send": "Post comment"
     },
     "exerciseAudio": {
+      "fromLibrary": "Choose from library",
+      "saveToLibrary": "Save to library",
+      "savedToLibrary": "Saved to library",
       "title": "Listening audio",
       "listen": "Load audio",
       "loading": "Loading audio…",
@@ -1444,6 +1447,8 @@
     "latestGrade": "latest grade"
   },
   "materials": {
+    "audio": "Audio",
+    "chooseAudio": "Use this audio",
     "discardChanges": "Discard material changes?",
     "discardHelp": "Your unsaved title, description and source selection will be lost.",
     "discard": "Discard changes",
@@ -1457,7 +1462,7 @@
     "description": "Description",
     "source": "Document source",
     "keepSource": "Keep the current file or link",
-    "replaceFile": "Replace file (PDF, Word or MP4 · up to 10 MB)",
+    "replaceFile": "Replace file (PDF, Word, MP4 or audio · up to 10 MB)",
     "replaceLink": "Replace with an HTTPS link",
     "levelAll": "All levels",
     "levelBeginner": "Beginner",
@@ -1507,12 +1512,12 @@
     "deleteFile": "Delete file?",
     "deleteHelp": "This cannot be undone. Files used by a class or session must be detached first.",
     "chooseFile": "Choose a file",
-    "formats": "PDF, Word or video",
+    "formats": "PDF, Word, MP4 or audio (MP3, WAV, M4A, OGG)",
     "fileName": "File name",
     "skill": "Skill area",
     "loadingSkills": "Loading skills…",
     "selectSkill": "Select a skill",
-    "invalidType": "Choose a PDF, Word (.docx), or MP4 file.",
+    "invalidType": "Choose a PDF, Word (.docx), MP4, MP3, WAV, M4A or OGG file.",
     "ready": "File ready in your library.",
     "reused": "Using existing file: {{name}}",
     "uploadProgress": "Uploading {{percent}}",
@@ -2816,6 +2821,8 @@
     "programId": "Program #{{id}}"
   },
   "mentor": {
+    "useWordImage": "Use this image in the question",
+    "embeddedWordImage": "Image {{number}} extracted from Word",
     "searchStudents": "Search by student name",
     "noMatchingStudents": "No matching students",
     "onlineInteractiveQuiz": "Online Interactive Quiz",

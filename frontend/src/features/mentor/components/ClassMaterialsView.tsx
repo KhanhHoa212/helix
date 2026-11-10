@@ -1,3 +1,8 @@
+import {
+  materialFileType,
+  MATERIAL_FILE_ACCEPT,
+} from "@/features/materials/utils/materialFileType";
+import { MaterialAudioButton } from "@/features/materials/components/MaterialAudioButton";
 import { normalizeUiError } from "@/shared/i18n/message";
 import {
   MentorNotice,
@@ -321,10 +326,9 @@ export function ClassMaterialsView({
             </span>
             <span className="text-ink-muted">•</span>
             <span className="text-xs tabular-nums text-ink-muted">
-              {materialsPage?.totalCount ?? materials.length}{" "}
-              {(materialsPage?.totalCount ?? materials.length) === 1
-                ? "material"
-                : "materials"}
+              {t("academic:classSessions.materialCount", {
+                count: materialsPage?.totalCount ?? materials.length,
+              })}
             </span>
           </div>
           <h2 className="mt-2 text-xl font-semibold text-ink">
@@ -454,22 +458,25 @@ export function ClassMaterialsView({
                       ]}
                     />
                   )}
-                {m.fileType !== "Docx" && m.fileType !== "Link" && (
-                  <Button
-                    variant="light"
-                    size="sm"
-                    className="min-h-9 text-xs text-brand-700"
-                    title={mentorText("previewMaterial", { title: m.title })}
-                    aria-label={mentorText("previewMaterialFile", {
-                      title: m.title,
-                    })}
-                    icon={previewingId === m.id ? Loader2 : Eye}
-                    onClick={() => void handlePreview(m)}
-                    disabled={previewingId !== null}
-                  >
-                    {mentorText("preview")}
-                  </Button>
-                )}
+                {m.fileType === "Audio" && <MaterialAudioButton material={m} />}
+                {m.fileType !== "Audio" &&
+                  m.fileType !== "Docx" &&
+                  m.fileType !== "Link" && (
+                    <Button
+                      variant="light"
+                      size="sm"
+                      className="min-h-9 text-xs text-brand-700"
+                      title={mentorText("previewMaterial", { title: m.title })}
+                      aria-label={mentorText("previewMaterialFile", {
+                        title: m.title,
+                      })}
+                      icon={previewingId === m.id ? Loader2 : Eye}
+                      onClick={() => void handlePreview(m)}
+                      disabled={previewingId !== null}
+                    >
+                      {mentorText("preview")}
+                    </Button>
+                  )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -625,6 +632,7 @@ export function ClassMaterialsView({
                   >
                     <option value="Pdf">{mentorText("pdfDocument")}</option>
                     <option value="Docx">{mentorText("wordDocument")}</option>
+                    <option value="Audio">{t("materials:audio")}</option>
                     <option value="Video">{mentorText("video")}</option>
                     <option value="Link">
                       {mentorText("externalWebLink")}
@@ -714,7 +722,13 @@ export function ClassMaterialsView({
                     id={fileUploadInputId}
                     type="file"
                     required
-                    onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                    accept={MATERIAL_FILE_ACCEPT}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setUploadFile(file);
+                      const detected = file && materialFileType(file.name);
+                      if (detected) setUploadFileType(detected);
+                    }}
                     className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
                   />
                 </div>

@@ -1,6 +1,6 @@
 import { formatDate } from "@/shared/utils/date";
 import type { ReactNode } from "react";
-import { ExternalLink, FileText, Video } from "lucide-react";
+import { ExternalLink, FileText, Video, Headphones } from "lucide-react";
 import type { FileType, Material } from "@/features/materials/types";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
@@ -9,6 +9,7 @@ const types = {
   Pdf: { label: "PDF", tone: "bg-blue-50 text-blue-700", icon: FileText },
   Docx: { label: "Word", tone: "bg-indigo-50 text-indigo-700", icon: FileText },
   Video: { label: "Video", tone: "bg-purple-50 text-purple-700", icon: Video },
+  Audio: { label: "Audio", tone: "bg-blue-50 text-blue-700", icon: Headphones },
   Link: { label: "Link", tone: "bg-teal-50 text-teal-700", icon: ExternalLink },
 } satisfies Record<
   FileType,
@@ -25,7 +26,11 @@ export function MaterialTypeBadge({ type }: { type: FileType }) {
         config.tone,
       )}
     >
-      {type === "Link" ? t("academic:classContent.fileLink") : config.label}
+      {type === "Audio"
+        ? t("materials:audio")
+        : type === "Link"
+          ? t("academic:classContent.fileLink")
+          : config.label}
     </span>
   );
 }

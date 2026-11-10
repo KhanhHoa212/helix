@@ -1,3 +1,7 @@
+import {
+  materialFileType,
+  MATERIAL_FILE_ACCEPT,
+} from "@/features/materials/utils/materialFileType";
 import { useId, useRef, useState } from "react";
 import { Button, Field, Modal, fieldControlClassName } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -56,19 +60,14 @@ export function MaterialEditDialog({
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (lock.current || !material.updatedAt) return;
-    const extension = file?.name.split(".").at(-1)?.toLowerCase();
     const fileType: FileType | null =
       source === "link"
         ? "Link"
         : source === "keep"
           ? material.fileType
-          : extension === "pdf"
-            ? "Pdf"
-            : extension === "docx"
-              ? "Docx"
-              : extension === "mp4"
-                ? "Video"
-                : null;
+          : file
+            ? materialFileType(file.name)
+            : null;
     if (
       !fileType ||
       (source === "file" &&
@@ -203,7 +202,7 @@ export function MaterialEditDialog({
                 <Field label={t("materials:replaceFile")} required>
                   <input
                     type="file"
-                    accept=".pdf,.docx,.mp4"
+                    accept={MATERIAL_FILE_ACCEPT}
                     required={!file}
                     className={fieldControlClassName}
                     onChange={(e) => setFile(e.target.files?.[0] ?? null)}

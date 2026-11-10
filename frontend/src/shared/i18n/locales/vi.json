@@ -10,6 +10,9 @@
       "send": "Gửi bình luận"
     },
     "exerciseAudio": {
+      "fromLibrary": "Chọn từ thư viện",
+      "saveToLibrary": "Lưu vào thư viện",
+      "savedToLibrary": "Đã lưu vào thư viện",
       "title": "Âm thanh bài nghe",
       "listen": "Tải âm thanh để nghe",
       "loading": "Đang tải âm thanh…",
@@ -1444,6 +1447,8 @@
     "latestGrade": "điểm gần nhất"
   },
   "materials": {
+    "audio": "Âm thanh",
+    "chooseAudio": "Dùng âm thanh này",
     "discardChanges": "Bỏ thay đổi tài liệu?",
     "discardHelp": "Tên, mô tả và nguồn tài liệu chưa lưu sẽ bị mất.",
     "discard": "Bỏ thay đổi",
@@ -1457,7 +1462,7 @@
     "description": "Mô tả",
     "source": "Nguồn tài liệu",
     "keepSource": "Giữ file hoặc đường dẫn hiện tại",
-    "replaceFile": "Thay file (PDF, Word hoặc MP4 · tối đa 10 MB)",
+    "replaceFile": "Thay tệp (PDF, Word, MP4 hoặc âm thanh · tối đa 10 MB)",
     "replaceLink": "Thay bằng đường dẫn HTTPS",
     "levelAll": "Mọi trình độ",
     "levelBeginner": "Mới bắt đầu",
@@ -1507,12 +1512,12 @@
     "deleteFile": "Xóa tệp?",
     "deleteHelp": "Không thể hoàn tác thao tác này. Nếu tệp đang được dùng trong lớp hoặc buổi học, cần gỡ khỏi lớp hoặc buổi học trước khi xóa.",
     "chooseFile": "Chọn tệp",
-    "formats": "PDF, Word hoặc video",
+    "formats": "PDF, Word, MP4 hoặc âm thanh (MP3, WAV, M4A, OGG)",
     "fileName": "Tên tệp",
     "skill": "Kỹ năng",
     "loadingSkills": "Đang tải danh sách kỹ năng…",
     "selectSkill": "Chọn kỹ năng",
-    "invalidType": "Chọn tệp PDF, Word (.docx) hoặc MP4.",
+    "invalidType": "Chọn file PDF, Word (.docx), MP4, MP3, WAV, M4A hoặc OGG.",
     "ready": "Tệp đã sẵn sàng trong thư viện.",
     "reused": "Sử dụng tệp đã có: {{name}}",
     "uploadProgress": "Đang tải lên {{percent}}",
@@ -2816,6 +2821,8 @@
     "programId": "Chương trình #{{id}}"
   },
   "mentor": {
+    "useWordImage": "Gắn hình này vào câu hỏi",
+    "embeddedWordImage": "Hình {{number}} trích từ Word",
     "searchStudents": "Tìm theo tên học sinh",
     "noMatchingStudents": "Không có học sinh phù hợp",
     "onlineInteractiveQuiz": "Bài trắc nghiệm tương tác",

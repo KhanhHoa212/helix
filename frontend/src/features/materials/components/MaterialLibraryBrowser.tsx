@@ -1,3 +1,4 @@
+import { MaterialAudioButton } from "./MaterialAudioButton";
 import type { ApiError } from "@/shared/api/apiError";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { UiNotice } from "@/shared/i18n/message";
@@ -55,6 +56,8 @@ interface MaterialLibraryBrowserProps {
   shared: boolean;
   ownerId: number;
   canManage?: boolean;
+  audioOnly?: boolean;
+  onChoose?: (material: Material) => void;
   selection?: LibrarySelection;
   onSelectionChange?: (selection: LibrarySelection) => void;
 }
@@ -63,6 +66,8 @@ export function MaterialLibraryBrowser({
   shared,
   ownerId,
   canManage = false,
+  audioOnly = false,
+  onChoose,
   selection,
   onSelectionChange,
 }: MaterialLibraryBrowserProps) {
@@ -99,7 +104,7 @@ export function MaterialLibraryBrowser({
           search: search.trim() || undefined,
           archived,
           level: level || undefined,
-          fileType: fileType || undefined,
+          fileType: audioOnly ? "Audio" : fileType || undefined,
         },
         { signal },
       ),
@@ -116,6 +121,7 @@ export function MaterialLibraryBrowser({
         archived,
         level,
         fileType,
+        audioOnly,
       ],
     },
   );
@@ -186,7 +192,7 @@ export function MaterialLibraryBrowser({
     fileActionLock.current = true;
     setFileActionId(file.id);
     try {
-      if (file.fileType === "Docx")
+      if (["Docx", "Audio"].includes(file.fileType))
         await downloadMaterial(
           (await materialsApi.download(file.id)).url,
           materialDownloadName(file.title, file.fileType),
@@ -305,16 +311,25 @@ export function MaterialLibraryBrowser({
         <Field label={t("materials:format")}>
           <select
             className={fieldControlClassName}
-            value={fileType}
+            value={audioOnly ? "Audio" : fileType}
+            disabled={audioOnly}
             onChange={(e) => {
               setFileType(e.target.value as FileType | "");
               setFilePage(1);
             }}
           >
             <option value="">{t("materials:allFormats")}</option>
-            {["Pdf", "Docx", "Video", "Link"].map((v) => (
+            {["Pdf", "Docx", "Video", "Audio", "Link"].map((v) => (
               <option key={v} value={v}>
-                {v}
+                {v === "Audio"
+                  ? t("materials:audio")
+                  : v === "Pdf"
+                    ? "PDF"
+                    : v === "Docx"
+                      ? "Word"
+                      : v === "Link"
+                        ? t("academic:classContent.fileLink")
+                        : v}
               </option>
             ))}
           </select>
@@ -454,7 +469,7 @@ export function MaterialLibraryBrowser({
                         )}
                         <MaterialTypeIcon type={file.fileType} />
                         <div className="min-w-0 flex-1">
-                          {file.fileType === "Docx" ? (
+                          {["Docx", "Audio"].includes(file.fileType) ? (
                             <p className="break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">
                               {file.title}
                             </p>
@@ -475,14 +490,26 @@ export function MaterialLibraryBrowser({
                             </span>
                           </div>
                         </div>
-                        <div className="ml-auto flex items-center gap-1.5">
+                        <div className="ml-auto flex max-w-full flex-wrap items-center gap-1.5">
+                          {onChoose && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => onChoose(file)}
+                            >
+                              {t("materials:chooseAudio")}
+                            </Button>
+                          )}
+                          {file.fileType === "Audio" && (
+                            <MaterialAudioButton material={file} />
+                          )}
                           <button
                             type="button"
                             onClick={() => void openFile(file)}
                             disabled={fileActionId !== null}
                             className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-dark bg-surface text-ink-muted hover:bg-brand-50 hover:text-brand-700 transition-colors"
                             title={t(
-                              file.fileType === "Docx"
+                              ["Docx", "Audio"].includes(file.fileType)
                                 ? "materials:downloadNamed"
                                 : file.fileType === "Link"
                                   ? "materials:openNamed"
@@ -490,7 +517,7 @@ export function MaterialLibraryBrowser({
                               { name: file.title },
                             )}
                             aria-label={t(
-                              file.fileType === "Docx"
+                              ["Docx", "Audio"].includes(file.fileType)
                                 ? "materials:downloadNamed"
                                 : file.fileType === "Link"
                                   ? "materials:openNamed"
@@ -498,7 +525,7 @@ export function MaterialLibraryBrowser({
                               { name: file.title },
                             )}
                           >
-                            {file.fileType === "Docx" ? (
+                            {["Docx", "Audio"].includes(file.fileType) ? (
                               <Download className="w-4 h-4" aria-hidden />
                             ) : file.fileType === "Link" ? (
                               <ExternalLink className="w-4 h-4" aria-hidden />

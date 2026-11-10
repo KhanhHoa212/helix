@@ -24,6 +24,20 @@ namespace Helix.UnitTests.Features.Exercises;
 public class ExerciseWorkflowTests
 {
     [Fact]
+    public async Task Approve_WholeWordImage_CopiesIndependentImageWithoutOcr()
+    {
+        var f = new Fixture();
+        f.Pdf.SetupGet(x => x.IsConfigured).Returns(false);
+        f.Exercise.PagesJson = ExerciseJson.Write(new[] { new ExtractedExercisePage(1, "Word image", "docx-image", [], "private/word-image.png") });
+        f.Storage.Setup(x => x.CopyFileAsync("private/word-image.png", "exercise-question.png", It.IsAny<CancellationToken>())).ReturnsAsync("private/copied.png");
+        var draft = f.Draft with { Questions = [f.Question with { Image = new SourceRegionDto(1, 0, 0, 1, 1) }] };
+        await f.Save().Handle(new(10, f.Version, draft, true), default);
+        Assert.Equal("approved", f.Exercise.Status);
+        Assert.Contains("private/copied.png", f.Exercise.QuestionImagesJson);
+        f.Pdf.Verify(x => x.CropAsync(It.IsAny<string>(), It.IsAny<SourceRegionDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Import_WordWithoutOcr_ValidatesAndQueuesPrivateDocx()
     {
         var f = new Fixture(); f.Assignment.Exercise = null;

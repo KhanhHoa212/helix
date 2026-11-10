@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { X, Eye, BookOpen, AlertCircle, Sparkles } from "lucide-react";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import { ExerciseAudioPlayer } from "@/features/exercises/components/ExerciseAudioPlayer";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
 import SourceCropPreview from "@/components/common/SourceCropPreview";
 import { Modal } from "@/components/ui";
@@ -146,6 +147,12 @@ export function ExercisePreviewModal({
                     key={q.id || idx}
                     className="p-5 rounded-xl border border-line bg-surface shadow-2xs hover:border-brand-200 transition-colors"
                   >
+                    {q.audio && (
+                      <ExerciseAudioPlayer
+                        assignmentId={assignmentId}
+                        storageKey={q.audio.storageKey}
+                      />
+                    )}
                     {q.image &&
                       review?.pages.find(
                         (page) => page.number === q.image?.page,
@@ -155,6 +162,11 @@ export function ExercisePreviewModal({
                             review.pages.find(
                               (page) => page.number === q.image?.page,
                             )!.imageUrl
+                          }
+                          naturalSize={
+                            review.pages.find(
+                              (page) => page.number === q.image?.page,
+                            )?.method === "docx-image"
                           }
                           {...q.image}
                         />

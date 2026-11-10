@@ -1279,6 +1279,10 @@ function Editor({
                       data.pages.find((p) => p.number === question.image!.page)
                         ?.imageUrl ?? ""
                     }
+                    naturalSize={
+                      data.pages.find((p) => p.number === question.image!.page)
+                        ?.method === "docx-image"
+                    }
                     {...question.image}
                   />
                 )}
@@ -1784,10 +1788,9 @@ function Editor({
               >
                 {data.pages.map((p) => (
                   <option key={p.number} value={p.number}>
-                    {p.method.startsWith("docx-")
-                      ? mentorText("wordSection")
-                      : mentorText("page")}{" "}
-                    {p.number}
+                    {p.method === "docx-image"
+                      ? mentorText("embeddedWordImage", { number: p.number })
+                      : `${p.method.startsWith("docx-") ? mentorText("wordSection") : mentorText("page")} ${p.number}`}
                   </option>
                 ))}
               </select>
@@ -1795,40 +1798,73 @@ function Editor({
             {page && (
               <>
                 {page.imageUrl ? (
-                  <div className="max-h-[70vh] overflow-auto rounded-lg border border-line">
-                    <div
-                      className="relative touch-none select-none"
-                      onPointerDown={(e) => {
-                        if (question && !readOnly && !busy) {
-                          drag.current = point(e);
-                          e.currentTarget.setPointerCapture(e.pointerId);
+                  <div className="space-y-2">
+                    {page.method === "docx-image" && question && !readOnly && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          update({
+                            sourcePage: page.number,
+                            image: {
+                              page: page.number,
+                              x: 0,
+                              y: 0,
+                              width: 1,
+                              height: 1,
+                            },
+                          })
                         }
-                      }}
-                      onPointerUp={endCrop}
-                      onPointerCancel={() => {
-                        drag.current = null;
-                      }}
-                    >
-                      <img
-                        src={page.imageUrl}
-                        alt={mentorText("originalPdfPage", {
-                          number: page.number,
-                        })}
-                        draggable={false}
-                        className="block w-full"
-                      />
-                      {imageRegion && (
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute border-2 border-brand-600 bg-blue-200/20"
-                          style={{
-                            left: `${imageRegion.x * 100}%`,
-                            top: `${imageRegion.y * 100}%`,
-                            width: `${imageRegion.width * 100}%`,
-                            height: `${imageRegion.height * 100}%`,
-                          }}
+                      >
+                        {mentorText("useWordImage")}
+                      </Button>
+                    )}
+                    <div className="max-h-[70vh] overflow-auto rounded-lg border border-line">
+                      <div
+                        className="relative touch-none select-none"
+                        onPointerDown={(e) => {
+                          if (
+                            question &&
+                            !readOnly &&
+                            !busy &&
+                            (page.method !== "docx-image" || data.configured)
+                          ) {
+                            drag.current = point(e);
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          }
+                        }}
+                        onPointerUp={endCrop}
+                        onPointerCancel={() => {
+                          drag.current = null;
+                        }}
+                      >
+                        <img
+                          src={page.imageUrl}
+                          alt={mentorText(
+                            page.method === "docx-image"
+                              ? "embeddedWordImage"
+                              : "originalPdfPage",
+                            {
+                              number: page.number,
+                            },
+                          )}
+                          draggable={false}
+                          className="block w-full"
                         />
-                      )}
+                        {imageRegion && (
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute border-2 border-brand-600 bg-blue-200/20"
+                            style={{
+                              left: `${imageRegion.x * 100}%`,
+                              top: `${imageRegion.y * 100}%`,
+                              width: `${imageRegion.width * 100}%`,
+                              height: `${imageRegion.height * 100}%`,
+                            }}
+                          />
+                        )}
+                      </div>
                     </div>
                   </div>
                 ) : (

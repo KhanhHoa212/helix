@@ -23,7 +23,7 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import type { Session } from "@/features/sessions/types";
 import type { MentorFeedback as FeedbackMessage } from "@/features/mentor/i18n";
 import { slotTime } from "@/features/sessions/timetableModel";
-import { formatDate } from "@/shared/utils/date";
+import { formatDate, formatTimeOnly } from "@/shared/utils/date";
 
 interface SessionOverviewTabProps {
   session: Session;
@@ -244,8 +244,12 @@ export const SessionOverviewTab: React.FC<SessionOverviewTabProps> = ({
                   <div className="text-[11px] font-medium text-slate-500">
                     {mentorText("time")}{" "}
                   </div>
-                  <div className="text-sm font-semibold text-slate-800">
-                    {slotTime(session.startTime)}–{slotTime(session.endTime)}
+                  <div
+                    className="text-sm font-semibold text-slate-800"
+                    title={`${slotTime(session.startTime)}–${slotTime(session.endTime)}`}
+                  >
+                    {formatTimeOnly(session.startTime)}–
+                    {formatTimeOnly(session.endTime)}
                   </div>
                 </div>
               </div>

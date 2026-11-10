@@ -320,8 +320,8 @@ export function ClassAssignmentsView({
             <span className="text-xs font-bold text-ink-muted">
               {assignmentsPage?.totalCount ?? assignments.length}{" "}
               {(assignmentsPage?.totalCount ?? assignments.length) === 1
-                ? "assignment"
-                : "assignments"}
+                ? mentorText("assignment")
+                : mentorText("assignments")}
             </span>
           </div>
           <h2 className="mt-2 text-xl font-semibold text-ink">

@@ -1,3 +1,4 @@
+import { MaterialAudioButton } from "@/features/materials/components/MaterialAudioButton";
 import { useId, useState } from "react";
 import { Download, ExternalLink, Eye } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -86,7 +87,11 @@ export function SessionResources({ sessionId }: { sessionId: number }) {
                 materials={materials}
                 actions={(material) => (
                   <>
-                    {material.fileType !== "Docx" &&
+                    {material.fileType === "Audio" && (
+                      <MaterialAudioButton material={material} />
+                    )}
+                    {material.fileType !== "Audio" &&
+                      material.fileType !== "Docx" &&
                       material.fileType !== "Link" && (
                         <Button
                           variant="outline"

@@ -1,5 +1,6 @@
 // Synthetic HTTP fixtures; browser decodes a real PCM WAV without cloud/database writes.
 import assert from "node:assert/strict";
+import { PNG } from "pngjs";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright-core";
 import { mkdir } from "node:fs/promises";
@@ -20,6 +21,9 @@ wav.writeUInt16LE(2, 32);
 wav.writeUInt16LE(16, 34);
 wav.write("data", 36);
 wav.writeUInt32LE(32000, 40);
+const picture = new PNG({ width: 200, height: 120 });
+picture.data.fill(255);
+const wordImage = PNG.sync.write(picture);
 const audio = { storageKey: "uploads/listen.wav", fileName: "listen.wav" };
 const question = (id) => ({
   id,
@@ -77,10 +81,23 @@ try {
     };
     let version = "2026-11-01T01:00:00Z";
     const audioQueries = [];
+    let published = false,
+      copyFails = true,
+      saveFails = true;
+    let libraryReads = [],
+      libraryCopies = 0,
+      librarySaves = 0;
+    const libraryAudio = {
+      storageKey: "uploads/library-copy.wav",
+      fileName: "library.wav",
+    };
     const page = await browser.newPage({ viewport: { width, height: 950 } });
     page.setDefaultTimeout(15000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("https://audio.invalid/word.png", (route) =>
+      route.fulfill({ body: wordImage, contentType: "image/png" }),
+    );
     await page.route("https://audio.invalid/clip.wav", (route) => {
       const range = /^bytes=(\d+)-(\d*)$/.exec(
         route.request().headers().range ?? "",
@@ -124,26 +141,79 @@ try {
             },
           },
         });
+      if (url.pathname === "/api/materials/5/access-url")
+        return route.fulfill({
+          json: { url: "https://audio.invalid/clip.wav" },
+        });
+      if (url.pathname === "/api/materiallibrary") {
+        libraryReads.push(Object.fromEntries(url.searchParams));
+        return route.fulfill({
+          json: {
+            breadcrumbs: [],
+            folders: { items: [], totalCount: 0, totalPages: 0 },
+            files: {
+              items: [
+                {
+                  id: 5,
+                  title: "library.wav",
+                  fileType: "Audio",
+                  skillAreaName: "Listening",
+                },
+              ],
+              totalCount: 1,
+              totalPages: 1,
+            },
+          },
+        });
+      }
+      if (
+        url.pathname === "/api/assignments/10/exercise/audio/from-library/5"
+      ) {
+        libraryCopies++;
+        return route.fulfill(
+          copyFails
+            ? { status: 503, json: { message: "Library copy unavailable" } }
+            : { json: libraryAudio },
+        );
+      }
+      if (
+        url.pathname === "/api/assignments/10/exercise/audio/save-to-library"
+      ) {
+        librarySaves++;
+        assert.equal(req.postDataJSON().storageKey, libraryAudio.storageKey);
+        return route.fulfill(
+          saveFails
+            ? { status: 503, json: { message: "Library save unavailable" } }
+            : { status: 200, json: { id: 5 } },
+        );
+      }
       if (url.pathname === "/api/assignments/10/exercise/review")
         return route.fulfill({
           json: {
             assignmentId: 10,
             title: "Listening lesson",
             maxScore: 10,
-            assignmentStatus: "Draft",
+            assignmentStatus: published ? "Published" : "Draft",
             configured: true,
             status: "review",
             failure: null,
-            sourceName: "manual",
+            sourceName: "review.docx",
             updatedAt: version,
             assignmentUpdatedAt: version,
             pages: [
               {
                 number: 1,
-                method: "manual",
+                method: "docx-manual",
                 text: "",
                 warnings: [],
                 imageUrl: "",
+              },
+              {
+                number: 2,
+                method: "docx-image",
+                text: "Embedded image",
+                warnings: [],
+                imageUrl: "https://audio.invalid/word.png",
               },
             ],
             draft,
@@ -324,7 +394,149 @@ try {
     );
     await page.reload();
     await page.getByText("listen.wav", { exact: true }).waitFor();
+    await page
+      .getByRole("button", { name: "Choose from library", exact: true })
+      .click();
+    const library = page.getByRole("dialog");
+    await library.getByText("library.wav", { exact: true }).waitFor();
+    assert.equal(libraryReads.at(-1).fileType, "Audio");
+    assert.ok(
+      await library
+        .locator("ul")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    );
+    await library
+      .getByRole("button", { name: "Load audio", exact: true })
+      .click();
+    const listeningDialog = page.getByRole("dialog").filter({
+      has: page.getByRole("heading", { name: "library.wav", exact: true }),
+    });
+    await listeningDialog
+      .getByRole("button", { name: "Load audio", exact: true })
+      .click();
+    await page.waitForFunction(
+      () => document.querySelector('[role="dialog"] audio')?.readyState >= 1,
+    );
+    await listeningDialog
+      .getByRole("button", { name: "Close dialog", exact: true })
+      .click();
+    await library
+      .getByRole("button", { name: "Use this audio", exact: true })
+      .waitFor();
+
+    await library
+      .getByRole("button", { name: "Shared library", exact: true })
+      .click();
+    await page.waitForFunction(
+      () => !document.querySelector('[role="dialog"] [aria-busy="true"]'),
+    );
+    await library
+      .getByRole("button", { name: "Use this audio", exact: true })
+      .click();
+    await library.getByRole("alert").waitFor();
+    assert.equal(
+      await page.getByText("listen.wav", { exact: true }).count(),
+      1,
+    );
+    copyFails = false;
+    await library
+      .getByRole("button", { name: "Use this audio", exact: true })
+      .click();
+    await page.getByText("library.wav", { exact: true }).waitFor();
+    assert.equal(libraryCopies, 2);
+    await page
+      .getByRole("button", { name: "Save to library", exact: true })
+      .click();
+    await page.getByRole("alert").waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Save to library", exact: true })
+        .isEnabled(),
+      true,
+    );
+    saveFails = false;
+    await page
+      .getByRole("button", { name: "Save to library", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Saved to library", exact: true })
+      .waitFor();
+    assert.equal(librarySaves, 2);
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page
+      .getByText("Draft saved successfully.", { exact: true })
+      .waitFor();
+    assert.equal(draft.questions[0].audio.storageKey, libraryAudio.storageKey);
+    await page.reload();
+    await page.getByText("library.wav", { exact: true }).waitFor();
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    await page
+      .getByRole("button", { name: "Compare with source", exact: true })
+      .click();
+    await page
+      .getByRole("combobox", { name: "Source page or section", exact: true })
+      .selectOption("2");
+    await page
+      .getByRole("button", {
+        name: "Use this image in the question",
+        exact: true,
+      })
+      .click();
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    const previewImage = page.getByAltText(
+      "Image/context region shown to students",
+      { exact: true },
+    );
+    await previewImage.waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(
+          'img[alt="Image/context region shown to students"]',
+        )?.naturalWidth === 200,
+    );
+    assert.ok(
+      await previewImage.evaluate(
+        (el) => el.getBoundingClientRect().width <= 200,
+      ),
+    );
+    await page
+      .getByRole("button", { name: "Back to editor", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page
+      .getByText("Draft saved successfully.", { exact: true })
+      .waitFor();
+    assert.deepEqual(draft.questions[0].image, {
+      page: 2,
+      x: 0,
+      y: 0,
+      width: 1,
+      height: 1,
+    });
+    published = true;
+    await page.reload();
+    await page.getByText("library.wav", { exact: true }).waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Choose from library", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(await page.locator('input[type="file"]').count(), 0);
+    await page
+      .getByRole("button", { name: "Save to library", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Saved to library", exact: true })
+      .waitFor();
+    assert.equal(librarySaves, 3);
     role = "Student";
+    await page.reload();
     await page.goto(`${origin}/student/assignments/10/exercise`);
     await page.getByRole("button", { name: "Load audio", exact: true }).click();
     await page.waitForFunction(
@@ -350,7 +562,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
-      `PASS ${width}px: audio upload validation/failure, frozen edits during upload, save/reload, safe question binding, playable WAV, expired-link retry, Student question-only access (mock API).`,
+      `PASS ${width}px: audio upload validation/failure, frozen edits during upload, save/reload, safe question binding, personal/shared library Audio filter, copy/save/reload, explicit Word image selection and bounded preview, playable WAV, expired-link retry, Student question-only access (mock API).`,
     );
   }
 } finally {

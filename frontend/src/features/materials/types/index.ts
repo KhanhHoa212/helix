@@ -1,6 +1,6 @@
 import type { PaginationParams } from "@/shared/types/api";
 
-export type FileType = "Pdf" | "Docx" | "Video" | "Link";
+export type FileType = "Pdf" | "Docx" | "Video" | "Link" | "Audio";
 export type MaterialLevel = "Beginner" | "Elementary" | "Intermediate" | "All";
 
 export interface Material {

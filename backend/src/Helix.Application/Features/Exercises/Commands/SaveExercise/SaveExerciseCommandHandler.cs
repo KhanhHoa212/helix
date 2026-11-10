@@ -58,7 +58,11 @@ public class SaveExerciseCommandHandler(IApplicationDbContext context, ICurrentU
                     var region = question.Image!;
                     if (string.IsNullOrEmpty(pages.Single(p => p.Number == region.Page).ImageKey))
                         throw new Common.Exceptions.ValidationException("Draft", "Cannot crop a Word text section. Import a PDF for visual questions.");
-                    newImages.Add(question.Id, await pdf.CropAsync(pages.Single(p => p.Number == region.Page).ImageKey, region, cancellationToken));
+                    var source = pages.Single(p => p.Number == region.Page);
+                    var wholeWordImage = source.Method == "docx-image" && region.X == 0 && region.Y == 0 && region.Width == 1 && region.Height == 1;
+                    newImages.Add(question.Id, wholeWordImage
+                        ? await storage.CopyFileAsync(source.ImageKey, "exercise-question" + Path.GetExtension(source.ImageKey), cancellationToken)
+                        : await pdf.CropAsync(source.ImageKey, region, cancellationToken));
                 }
             // Saving any edit revokes previous approval. Approval is never carried over implicitly.
             exercise.DraftJson = ExerciseJson.Write(draft);

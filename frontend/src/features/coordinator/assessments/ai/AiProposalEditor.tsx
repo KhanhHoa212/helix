@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Eye } from "lucide-react";
 import { Button } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -15,9 +15,11 @@ import {
   duplicateQuestion,
   type CatalogEditorDraft,
 } from "../editor/catalogEditorModel";
+import { catalogSourceLocation } from "../directory/catalogLabels";
 import { editorPreviewEntry } from "../editor/previewEntry";
 import {
   proposalIssues,
+  proposalApproval,
   type AiProposal,
   type AiRun,
 } from "./aiWorkspaceModel";
@@ -26,27 +28,50 @@ import { aiWorkspaceStore as store } from "./aiWorkspaceStore";
 export function AiProposalEditor({
   run,
   proposal,
+  focusField,
   onCitation,
 }: {
   run: AiRun;
   proposal: AiProposal;
+  focusField?: string;
   onCitation: (index: number) => void;
 }) {
   const { t } = useTranslation();
   const lookups = useCatalogLookups();
-  const [activeKey, setActiveKey] = useState(
-    proposal.draft.questions[0]?.clientId,
-  );
+  const [activeKey, setActiveKey] = useState(() => {
+    const questionIndex = /^questions\.(\d+)(?:\.|$)/.exec(
+      focusField ?? "",
+    )?.[1];
+    return (
+      proposal.draft.questions[Number(questionIndex ?? 0)]?.clientId ??
+      proposal.draft.questions[0]?.clientId
+    );
+  });
   const [tab, setTab] = useState<"question" | "stimulus">("question");
   const [preview, setPreview] = useState(false);
   const [skill, setSkill] = useState<"Reading" | "Listening" | null>(null);
   const [deleteChild, setDeleteChild] = useState(false);
   const [audioPending, setAudioPending] = useState(false);
   const d = proposal.draft;
+  const readOnly = Boolean(
+    run.live && proposalApproval(proposal) === "Approved",
+  );
   const active =
     d.questions.find((q) => q.clientId === activeKey) ?? d.questions[0];
   const index = d.questions.indexOf(active);
   const issues = proposalIssues(proposal, "review", lookups);
+  const [issueField, setIssueField] = useState(focusField);
+  useEffect(() => {
+    if (!issueField || preview) return;
+    const frame = requestAnimationFrame(() => {
+      const target = [
+        ...document.querySelectorAll<HTMLElement>("[data-field]"),
+      ].find((element) => element.dataset.field === issueField);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [issueField, activeKey, tab, preview]);
   const update = (next: CatalogEditorDraft) =>
     store.edit(run.id, proposal.id, next);
   const patch = (values: Partial<CatalogEditorDraft>) =>
@@ -91,7 +116,7 @@ export function AiProposalEditor({
                 {run.sourceSnapshot.find((s) => s.id === r.sourceId)?.name}{" "}
                 ·{" "}
               </span>
-              {r.location}
+              {catalogSourceLocation(t, r.location)}
             </button>
           ))}
         </div>
@@ -114,10 +139,30 @@ export function AiProposalEditor({
               .filter((i) => i.severity === "blocker")
               .map((issue, i) => (
                 <li key={`${issue.code}:${i}`}>
-                  {t(issue.i18nKey, {
-                    ...issue.params,
-                    defaultValue: issue.code,
-                  })}
+                  <button
+                    type="button"
+                    className="text-left underline underline-offset-4"
+                    onClick={() => {
+                      setPreview(false);
+                      const questionIndex = /^questions\.(\d+)(?:\.|$)/.exec(
+                        issue.field,
+                      )?.[1];
+                      const question =
+                        questionIndex === undefined
+                          ? undefined
+                          : d.questions[Number(questionIndex)];
+                      if (question) {
+                        setActiveKey(question.clientId);
+                        setTab("question");
+                      }
+                      setIssueField(issue.field);
+                    }}
+                  >
+                    {t(issue.i18nKey, {
+                      ...issue.params,
+                      defaultValue: issue.code,
+                    })}
+                  </button>
                 </li>
               ))}
           </ul>
@@ -134,7 +179,7 @@ export function AiProposalEditor({
         <AuthoringIssues.Provider value={proposal.showIssues ? issues : []}>
           <fieldset
             aria-busy={audioPending}
-            disabled={run.busy}
+            disabled={run.busy || readOnly}
             className="min-w-0 space-y-4"
           >
             {d.kind === "questionSet" && (
@@ -195,10 +240,9 @@ export function AiProposalEditor({
                     const q = blankQuestion(
                       run.bank,
                       d.skillCode,
-                      d.defaultObjectiveId,
                       d.defaultCefr,
-                      d.defaultTopicIds,
                       lookups,
+                      d.defaultDetailLabel,
                     );
                     patch({ questions: [...d.questions, q] });
                     setActiveKey(q.clientId);

@@ -69,7 +69,7 @@ test("search normalizes case, accents and whitespace and finds codes and sources
   );
 });
 
-test("set search returns the exact global question number and respects same-child group and level", () => {
+test("set search returns the exact global question number, searches detailLabel, and respects child skill and level", () => {
   const entry = set();
   const template = entry.set.questions[0];
   entry.set.questions = [
@@ -77,26 +77,30 @@ test("set search returns the exact global question number and respects same-chil
       ...structuredClone(template),
       id: 701,
       questionId: 701,
-      groupKey: "group-a",
       targetCefr: "A2",
+      detailLabel: "Clause connector",
       prompt: "find needle-one",
     },
     {
       ...structuredClone(template),
       id: 702,
       questionId: 702,
-      groupKey: "group-b",
       targetCefr: "B1",
+      detailLabel: "Writer attitude",
       prompt: "find needle-two",
     },
   ];
   const match = model.searchCatalogEntry(entry, "needle-two");
   assert.equal(match.questionId, 702);
   assert.equal(match.questionNumber, 2);
+  const labelMatch = model.searchCatalogEntry(entry, "attitude");
+  assert.equal(labelMatch.field, "detailLabel");
+  assert.equal(labelMatch.questionId, 702);
+  assert.equal(labelMatch.questionNumber, 2);
   assert.equal(
     model.searchCatalogEntry(entry, "needle-two", {
-      viewMode: "group",
-      groupKey: "group-a",
+      viewMode: "skill",
+      skillCode: "Reading",
       cefr: "A2",
     }).matched,
     false,
@@ -107,8 +111,8 @@ test("set search returns the exact global question number and respects same-chil
   );
   assert.equal(
     model.searchCatalogEntry(entry, "needle-two", {
-      viewMode: "group",
-      groupKey: "group-b",
+      viewMode: "skill",
+      skillCode: "Reading",
       cefr: "B1",
     }).matched,
     true,
@@ -120,7 +124,7 @@ test("set search returns the exact global question number and respects same-chil
   );
 });
 
-test("local result filtering searches beyond the first display batch and combines child scope", async () => {
+test("local result filtering searches beyond the first display batch and combines skill and level", async () => {
   const draft = editor.createEditorDraft(
     "questionSet",
     "Practice",
@@ -130,12 +134,12 @@ test("local result filtering searches beyond the first display batch and combine
   draft.title = "Scope regression fixture";
   draft.questions = [
     {
-      ...editor.blankQuestion("Practice", "Reading", 301),
+      ...editor.blankQuestion("Practice", "Reading"),
       targetCefr: "A2",
       prompt: "scope-alpha",
     },
     {
-      ...editor.blankQuestion("Practice", "Reading", 302),
+      ...editor.blankQuestion("Practice", "Reading"),
       targetCefr: "B1",
       prompt: "scope-beta",
     },
@@ -143,9 +147,8 @@ test("local result filtering searches beyond the first display batch and combine
   const saved = await store.saveQuestionSetDraft(editor.setPayload(draft));
   const base = {
     bankType: "Practice",
-    viewMode: "group",
+    viewMode: "skill",
     skillCode: "Reading",
-    groupKey: saved.set.questions[0].groupKey,
     cefr: "A2",
   };
   assert.ok(
@@ -159,9 +162,9 @@ test("local result filtering searches beyond the first display batch and combine
     ),
   );
   assert.ok(
-    !(await store.getEntries({ ...base, cefr: "B1" })).some(
-      (e) => e.id === saved.id,
-    ),
+    !(
+      await store.getEntries({ ...base, cefr: "B1", search: "scope-alpha" })
+    ).some((e) => e.id === saved.id),
   );
   assert.ok(
     !(
@@ -289,8 +292,8 @@ test("question navigation preserves global numbering and filters incomplete ques
   assert.deepEqual(rows, original);
 });
 
-test("changing content type preserves archive, draft and uncategorized views", () => {
-  for (const view of ["archived", "needsReview", "uncategorized"]) {
+test("changing content type preserves archive and draft views", () => {
+  for (const view of ["archived", "needsReview"]) {
     const params = new URLSearchParams(`bank=Practice&view=${view}&q=water`);
     const patch = model.catalogFormatFilterPatch({ viewMode: view }, "reading");
     for (const [key, value] of Object.entries(patch)) {
@@ -304,24 +307,24 @@ test("changing content type preserves archive, draft and uncategorized views", (
   }
   assert.deepEqual(
     model.catalogFormatFilterPatch(
-      { viewMode: "group", skillCode: "Reading", groupKey: "RDG-MAIN" },
+      { viewMode: "skill", skillCode: "Reading" },
       "reading",
     ),
     { format: "reading" },
   );
   assert.deepEqual(
     model.catalogFormatFilterPatch(
-      { viewMode: "group", skillCode: "Reading", groupKey: "RDG-MAIN" },
+      { viewMode: "skill", skillCode: "Reading" },
       "listening",
     ),
-    { format: "listening", skill: "Listening", group: null },
+    { format: "listening", skill: "Listening" },
   );
   assert.deepEqual(
     model.catalogFormatFilterPatch(
       { viewMode: "skill", skillCode: "Reading" },
       "question",
     ),
-    { format: "question", skill: null, group: null },
+    { format: "question", skill: null },
   );
 });
 
@@ -355,7 +358,7 @@ test("approval summary excludes blockers from both clean and warning approvals",
   });
 });
 
-test("taxonomy counts distinct sets across overlapping objectives and includes uncategorized bank totals", () => {
+test("taxonomy counts distinct sets across skills", () => {
   const first = structuredClone(
     all().find(
       (entry) =>
@@ -366,39 +369,35 @@ test("taxonomy counts distinct sets across overlapping objectives and includes u
   first.id = "set-count-1";
   first.set.reviewStatus = "Approved";
   first.set.questions = [
-    { ...first.set.questions[0], groupKey: "RDG-MAIN", targetCefr: "B1" },
+    { ...first.set.questions[0], targetCefr: "B1", detailLabel: "Main idea" },
   ];
   second.id = "set-count-2";
   second.set.reviewStatus = "Approved";
   second.set.questions = [
-    { ...second.set.questions[0], groupKey: "RDG-MAIN", targetCefr: "B1" },
+    { ...second.set.questions[0], targetCefr: "B1", detailLabel: "Main idea" },
     {
       ...second.set.questions[0],
       id: 99002,
-      groupKey: "RDG-DETAIL",
+      questionId: 99002,
       targetCefr: "B1",
+      detailLabel: "Specific detail",
     },
   ];
-  const uncategorized = question();
-  uncategorized.item.primaryObjectiveId = null;
-  uncategorized.item.topicIds = [];
-  uncategorized.item.groupKey = "";
-  uncategorized.item.targetCefr = "B1";
+  const unlabeled = question();
+  unlabeled.item.detailLabel = null;
+  unlabeled.item.targetCefr = "B1";
   const summary = seed.computeTaxonomySummaryFromEntries("Practice", [
     first,
     second,
-    uncategorized,
+    unlabeled,
   ]);
   const reading = summary.skills.find((skill) => skill.skillCode === "Reading");
   assert.equal(summary.stimulusSetCount, 2);
   assert.equal(reading.stimulusSetCount, 2);
-  assert.equal(
-    reading.groups.reduce((sum, group) => sum + group.stimulusSetCount, 0),
-    3,
-  );
+  assert.equal(reading.totalCount, 3);
+  assert.equal(reading.cefrCounts.B1, 3);
   assert.equal(summary.totalItems, 4);
   assert.equal(summary.cefrCounts.B1, 4);
-  assert.equal(summary.uncategorizedCount, 1);
 });
 
 test("older filter URL commits cannot overwrite a newer staged filter and the queue drains", () => {
@@ -451,4 +450,43 @@ test("browser Back and external directory navigation replace staged filters", ()
   );
   assert.equal(external.latest.get("view"), "archived");
   assert.deepEqual(external.pending, []);
+});
+
+test("approval separates unchecked and interrupted checks from content defects", () => {
+  const valid = {
+    id: 1,
+    executionStatus: "Succeeded",
+    findings: [],
+    errorCode: null,
+  };
+  const failed = {
+    ...valid,
+    executionStatus: "Failed",
+    errorCode: "CATALOG_AI_UNAVAILABLE",
+  };
+  const blocker = { severity: "blocker" };
+  assert.equal(approval.catalogReviewStatus([], undefined, true), "pending");
+  assert.equal(
+    approval.catalogReviewStatus(
+      [],
+      { ...valid, executionStatus: "Running" },
+      true,
+    ),
+    "pending",
+  );
+  assert.equal(approval.catalogReviewStatus([], failed, true), "failed");
+  assert.equal(
+    approval.catalogReviewStatus([blocker], failed, true),
+    "blocked",
+  );
+  assert.equal(approval.catalogReviewStatus([], valid, true), "ready");
+  assert.equal(approval.catalogReviewStatus([], undefined, false), "ready");
+  const states = [undefined, failed, valid];
+  const ready = states.filter(
+    (check) => approval.catalogReviewStatus([], check, true) === "ready",
+  );
+  assert.equal(
+    approval.summarizeCatalogApprovalIssues(ready.map(() => [])).clean,
+    1,
+  );
 });

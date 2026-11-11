@@ -15,8 +15,8 @@ import{catalogPreviewStore as store}from'/src/features/coordinator/assessments/p
 import{blankQuestion,createEditorDraft,questionPayload,setPayload}from'/src/features/coordinator/assessments/editor/catalogEditorModel.ts';
 import{changeLanguage,translate}from'/src/shared/i18n/config.ts';
 import'@fontsource/inter/400.css';import'@fontsource/inter/500.css';import'@fontsource/inter/600.css';import'@fontsource/inter/700.css';import'/src/index.css';
-function validQuestion(skill='Grammar',objective=1011){
- const q=blankQuestion('Practice',skill,objective,'B1',[1]);
+function validQuestion(skill='Grammar'){
+ const q=blankQuestion('Practice',skill,'B1');
  q.prompt='Which sentence describes this temporary arrangement correctly?';
  q.options.forEach((option,index)=>{option.content=['meet','are meeting','met','have met'][index];option.isCorrect=index===1});
  q.explanation.rationale='The arrangement is temporary, so the present continuous describes it.';
@@ -26,14 +26,14 @@ const blank=await store.saveQuestionDraft(questionPayload(blankQuestion('Practic
 const source=await store.saveQuestionDraft(questionPayload(validQuestion()),{fastApprove:true});
 const successorDraft=createEditorDraft('question','Practice',source);successorDraft.questions[0].prompt='Unfinished successor: which sentence describes this temporary arrangement correctly?';
 const successor=await store.saveQuestionDraft(questionPayload(successorDraft.questions[0]));
-function reading(title,objectives){
+function reading(title,questionCount=1){
  const d=createEditorDraft('questionSet','Practice',null,'Reading');d.title=title;
  d.text='The school library opens at eight in the morning. Students can borrow books after registering at the main desk. The weekly reading club meets on Friday afternoon in the quiet study room.';
- d.questions=objectives.map((objective)=>validQuestion('Reading',objective));return setPayload(d);
+ d.questions=Array.from({length:questionCount},()=>validQuestion('Reading'));return setPayload(d);
 }
-const archived=await store.saveQuestionSetDraft(reading('Archived reading fixture: library timetable',[301]),{fastApprove:true});
+const archived=await store.saveQuestionSetDraft(reading('Archived reading fixture: library timetable',1),{fastApprove:true});
 await store.archiveEntry('Practice',archived.id);
-const mixed=await store.saveQuestionSetDraft(reading('Mixed-objective reading fixture: library information',[301,302]));
+const mixed=await store.saveQuestionSetDraft(reading('Mixed-objective reading fixture: library information',2));
 const router=createMemoryRouter([{path:'*',element:React.createElement(App,{initialSession:{user:{id:999999,email:'catalog-ui@example.invalid',fullName:'Catalog UI Test',role:'Coordinator',status:'Active'}},restore:false})}],{initialEntries:['/coordinator/question-bank?preview=1&bank=Practice']});
 window.catalogTest={store,router,changeLanguage,translate,fixtures:{blank,source,successor,archived,mixed}};
 createRoot(document.getElementById('root')).render(React.createElement(RouterProvider,{router}));`;
@@ -315,17 +315,13 @@ try {
         exact: true,
       })
       .waitFor();
-    assert.equal(
-      await dialog
-        .getByRole("button", {
-          name: await tr("assessments:authoring.confirmReviewCount", {
-            count: 0,
-          }),
-          exact: true,
-        })
-        .isDisabled(),
-      true,
-    );
+    // With nothing approvable the confirm button explains itself instead of reading "Approve 0 items".
+    const notReady = dialog.getByRole("button", {
+      name: await tr("assessments:reviewCheck.notReadyButton"),
+      exact: true,
+    });
+    await notReady.waitFor();
+    assert.equal(await notReady.isDisabled(), true);
     if (language === "en")
       await page.screenshot({
         path: path.join(output, "blocked-approval.png"),
@@ -419,10 +415,8 @@ try {
       .getInitialTaxonomySnapshot("Practice")
       .skills.find((skill) => skill.skillCode === "Reading"),
   );
-  assert.ok(
-    reading.groups.reduce((sum, group) => sum + group.stimulusSetCount, 0) >
-      reading.stimulusSetCount,
-  );
+  assert.ok(reading.stimulusSetCount >= 1);
+  assert.ok(reading.totalCount >= reading.stimulusSetCount);
   await page
     .getByText(
       await tr("assessments:catalog.coverageBanner.stimulusSetsCount", {
@@ -434,9 +428,7 @@ try {
   await page.screenshot({
     path: path.join(output, "distinct-reading-sets.png"),
   });
-  note(
-    "Reading overview counts unique sets even when a set covers multiple objective groups",
-  );
+  note("Reading overview shows unique set counts and Skill + CEFR breakdown");
   assert.deepEqual(errors, []);
   assert.deepEqual(catalogRequests, []);
   await fs.writeFile(

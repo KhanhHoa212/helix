@@ -110,7 +110,6 @@ export default function QuestionSetEditorPage() {
         bank,
         entry ?? null,
         params.get("skill") as CatalogSkillCode | null,
-        params.get("group"),
         ALL_CEFR_BANDS.includes(cefr as CefrBand) ? (cefr as CefrBand) : null,
         lookups,
       ),

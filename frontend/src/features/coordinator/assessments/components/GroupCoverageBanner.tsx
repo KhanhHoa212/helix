@@ -5,221 +5,179 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Layers,
+  Sparkles,
 } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
-import { cn } from "@/shared/utils";
-import { catalogGroupLabel } from "../directory/catalogLabels";
+import { cn } from "@/shared/utils/cn";
 import {
   ALL_CEFR_BANDS,
+  type CatalogSkillCode,
   type CatalogTaxonomySummaryDto,
   type CefrBand,
-  type SkillGroupSummaryDto,
 } from "../types/catalog";
 import type { CatalogViewSelection } from "./CatalogTaxonomySidebar";
 
 export interface GroupCoverageBannerProps {
   taxonomy: CatalogTaxonomySummaryDto;
   selection: CatalogViewSelection;
-  activeCefrFilter: CefrBand | "All";
+  activeCefrFilter?: CefrBand | "All";
   onSelectGroupAndCefr: (
     nextSelection: CatalogViewSelection,
-    cefr?: CefrBand | "All",
+    cefr: CefrBand | "All",
   ) => void;
+}
+
+const CORE_CEFR_BANDS: CefrBand[] = ["A1", "A2", "B1", "B2"];
+const SKILL_ORDER: CatalogSkillCode[] = [
+  "Grammar",
+  "Vocabulary",
+  "Reading",
+  "Listening",
+];
+
+function computeReadiness(approvedCount: number, missingBands: string[]) {
+  if (approvedCount === 0) return "empty" as const;
+  if (missingBands.some((b) => CORE_CEFR_BANDS.includes(b as CefrBand))) {
+    return "lowCoverage" as const;
+  }
+  return "ready" as const;
 }
 
 export function GroupCoverageBanner({
   taxonomy,
   selection,
-  activeCefrFilter,
+  activeCefrFilter: activeCefr = "All",
   onSelectGroupAndCefr,
 }: GroupCoverageBannerProps) {
   const { t } = useTranslation();
-  const [showFullMatrix, setShowFullMatrix] = useState(false);
+  const [matrixOpen, setMatrixOpen] = useState(false);
 
-  const allGroups: SkillGroupSummaryDto[] = taxonomy.skills.flatMap(
-    (s) => s.groups,
-  );
-
-  const scopedGroups =
-    selection.mode === "group"
-      ? allGroups.filter(
-          (g) =>
-            g.skillCode === selection.skillCode &&
-            g.groupKey === selection.groupKey,
-        )
-      : selection.mode === "skill"
-        ? allGroups.filter((g) => g.skillCode === selection.skillCode)
-        : allGroups;
-
-  const aggregatedCefr: Record<CefrBand, number> = {
-    PreA1: 0,
-    A1: 0,
-    A2: 0,
-    B1: 0,
-    B2: 0,
-    C1: 0,
-    C2: 0,
-  };
-
-  const aggregatedApprovedCefr: Record<CefrBand, number> = {
-    PreA1: 0,
-    A1: 0,
-    A2: 0,
-    B1: 0,
-    B2: 0,
-    C1: 0,
-    C2: 0,
-  };
-
-  let totalInScope = 0;
-  let approvedInScope = 0;
-  let eligibleInScope = 0;
-  let pilotInScope = 0;
-  let setsInScope = 0;
-
-  for (const grp of scopedGroups) {
-    totalInScope += grp.totalCount;
-    approvedInScope += grp.approvedCount;
-    eligibleInScope += grp.eligibleCount ?? grp.approvedCount;
-    pilotInScope += grp.pilotCount ?? 0;
-    setsInScope += grp.stimulusSetCount;
-    for (const band of ALL_CEFR_BANDS) {
-      aggregatedCefr[band] += grp.cefrCounts[band] ?? 0;
-      aggregatedApprovedCefr[band] += grp.approvedCefrCounts?.[band] ?? 0;
-    }
-  }
-
-  // A set can cover several objective groups: group set totals are not additive.
-  const skillScope =
-    selection.mode === "skill" || selection.mode === "group"
-      ? taxonomy.skills.find((skill) => skill.skillCode === selection.skillCode)
-      : null;
-  if (selection.mode === "skill") {
-    setsInScope = skillScope?.stimulusSetCount ?? 0;
-    totalInScope = skillScope?.totalCount ?? 0;
-    approvedInScope = skillScope?.approvedCount ?? 0;
-  } else if (selection.mode !== "group") {
-    setsInScope = taxonomy.stimulusSetCount ?? 0;
-    totalInScope = taxonomy.totalItems;
-    approvedInScope = taxonomy.approvedCount;
-    eligibleInScope = taxonomy.eligibleCount ?? eligibleInScope;
-    pilotInScope = taxonomy.pilotCount ?? pilotInScope;
-    for (const band of ALL_CEFR_BANDS) {
-      aggregatedCefr[band] =
-        taxonomy.cefrCounts?.[band] ?? aggregatedCefr[band];
-      aggregatedApprovedCefr[band] =
-        taxonomy.approvedCefrCounts?.[band] ?? aggregatedApprovedCefr[band];
-    }
-  }
-  const operationalView = ["needsReview", "uncategorized", "archived"].includes(
-    selection.mode,
-  );
-
-  const coreBands: CefrBand[] = ["A1", "A2", "B1", "B2"];
-  const missingCoreBands = coreBands.filter(
-    (band) => aggregatedApprovedCefr[band] === 0,
-  );
-
-  const selectedGroupSingle =
-    selection.mode === "group" ? scopedGroups[0] : null;
   const selectedSkillBranch =
-    selection.mode === "skill" || selection.mode === "group"
-      ? taxonomy.skills.find((s) => s.skillCode === selection.skillCode)
+    selection.mode === "skill"
+      ? (taxonomy.skills.find((s) => s.skillCode === selection.skillCode) ??
+        null)
       : null;
 
-  const headingTitle = selectedGroupSingle
-    ? `${t(`assessments:catalog.skillName.${selectedGroupSingle.skillCode}`)} › ${catalogGroupLabel(t, selectedGroupSingle.groupKey, selectedGroupSingle.name)}`
-    : selectedSkillBranch
-      ? t(`assessments:catalog.skillName.${selectedSkillBranch.skillCode}`)
-      : operationalView
-        ? t("assessments:catalog.coverageBanner.bankOverview")
-        : t("assessments:catalog.viewAllContent");
+  const approvedCount = selectedSkillBranch
+    ? selectedSkillBranch.approvedCount
+    : taxonomy.approvedCount;
+  const totalCount = selectedSkillBranch
+    ? selectedSkillBranch.totalCount
+    : taxonomy.totalItems;
+  const draftCount = Math.max(0, totalCount - approvedCount);
+  const stimulusSetCount =
+    (selectedSkillBranch
+      ? selectedSkillBranch.stimulusSetCount
+      : taxonomy.stimulusSetCount) ?? 0;
+  const cefrCounts = selectedSkillBranch
+    ? selectedSkillBranch.cefrCounts
+    : taxonomy.cefrCounts;
+  const approvedCefrCounts = selectedSkillBranch
+    ? selectedSkillBranch.approvedCefrCounts
+    : taxonomy.approvedCefrCounts;
 
-  const headingSubtitle = operationalView
-    ? t("assessments:catalog.coverageBanner.bankOverviewHint")
-    : selectedGroupSingle
-      ? selectedGroupSingle.description
-      : selectedSkillBranch
-        ? `${t(`assessments:catalog.axisLabel.${selectedSkillBranch.axisKind}`)} · ${t(`assessments:catalog.formatBadge.${selectedSkillBranch.itemFormat}`)}`
-        : taxonomy.bankType === "Practice"
-          ? t("assessments:catalog.isolationNoticePractice")
-          : t("assessments:catalog.isolationNoticePlacement");
+  const missingCoreBands = CORE_CEFR_BANDS.filter(
+    (band) => (approvedCefrCounts?.[band] ?? 0) === 0,
+  );
+  const readiness = computeReadiness(approvedCount, missingCoreBands);
+
+  const orderedBranches = SKILL_ORDER.map((skillCode) =>
+    taxonomy.skills.find((s) => s.skillCode === skillCode),
+  ).filter((b): b is NonNullable<typeof b> => Boolean(b));
+
+  const title = selectedSkillBranch
+    ? t(`assessments:catalog.skillName.${selectedSkillBranch.skillCode}`)
+    : t("assessments:catalog.coverageBanner.bankOverview");
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs space-y-4">
-      {/* Top Row: Scope Title & Matrix Toggle */}
+    <section
+      aria-label={title}
+      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-              {headingTitle}
-            </h2>
-            {selectedSkillBranch && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
-                <Layers className="h-3 w-3" />
-                {t(
-                  `assessments:catalog.formatBadge.${selectedSkillBranch.itemFormat}`,
-                )}
-              </span>
-            )}
-            <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+            <h2 className="text-sm font-extrabold text-slate-900">{title}</h2>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                readiness === "ready"
+                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                  : readiness === "lowCoverage"
+                    ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                    : "bg-slate-100 text-slate-600",
+              )}
+            >
+              {readiness === "ready" ? (
+                <CheckCircle2 className="h-3 w-3" />
+              ) : (
+                <AlertTriangle className="h-3 w-3" />
+              )}
+              <span>{t(`assessments:catalog.readiness.${readiness}`)}</span>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+            <span className="font-semibold text-slate-800">
               {t("assessments:catalog.coverageBanner.approvedQuestions", {
-                approved: approvedInScope,
-                total: totalInScope,
+                approved: approvedCount,
+                total: totalCount,
               })}
             </span>
-            {setsInScope > 0 && (
-              <span className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+            {stimulusSetCount > 0 && (
+              <span className="text-indigo-700 font-semibold">
                 {t("assessments:catalog.coverageBanner.stimulusSetsCount", {
-                  count: setsInScope,
+                  count: stimulusSetCount,
                 })}
               </span>
             )}
-          </div>
-          {headingSubtitle && (
-            <p className="text-xs text-slate-600">{headingSubtitle}</p>
-          )}
-
-          {/* Placement Bank Operational Breakdown */}
-          {taxonomy.bankType === "Placement" && (
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-bold text-emerald-800">
-                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                {t("assessments:catalog.coverageBanner.eligibleLiveCount", {
-                  count: eligibleInScope,
+            {draftCount > 0 && (
+              <span>
+                {t("assessments:catalog.coverageBanner.draftPendingCount", {
+                  count: draftCount,
                 })}
               </span>
-              {pilotInScope > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 font-bold text-sky-800">
-                  {t("assessments:catalog.coverageBanner.pilotCount", {
-                    count: pilotInScope,
+            )}
+            {!selectedSkillBranch && taxonomy.bankType === "Placement" && (
+              <>
+                <span className="text-emerald-700 font-medium">
+                  {t("assessments:catalog.coverageBanner.eligibleLiveCount", {
+                    count: taxonomy.eligibleCount,
                   })}
                 </span>
-              )}
-              {totalInScope - approvedInScope > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 font-bold text-amber-800">
-                  {t("assessments:catalog.coverageBanner.draftPendingCount", {
-                    count: totalInScope - approvedInScope,
-                  })}
-                </span>
-              )}
-            </div>
+                {(taxonomy.pilotCount ?? 0) > 0 && (
+                  <span className="text-sky-700 font-medium">
+                    {t("assessments:catalog.coverageBanner.pilotCount", {
+                      count: taxonomy.pilotCount ?? 0,
+                    })}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+
+          {!selectedSkillBranch && (
+            <p className="text-[11px] text-slate-500">
+              {t("assessments:catalog.coverageBanner.bankOverviewHint")}
+            </p>
           )}
         </div>
 
         <button
           type="button"
-          onClick={() => setShowFullMatrix((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          onClick={() => setMatrixOpen((prev) => !prev)}
+          aria-expanded={matrixOpen}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors"
         >
           <BarChart3 className="h-3.5 w-3.5 text-indigo-600" />
           <span>
-            {showFullMatrix
-              ? t("assessments:catalog.coverageBanner.hideMatrix")
-              : t("assessments:catalog.coverageBanner.toggleMatrix")}
+            {t(
+              matrixOpen
+                ? "assessments:catalog.coverageBanner.hideMatrix"
+                : "assessments:catalog.coverageBanner.toggleMatrix",
+            )}
           </span>
-          {showFullMatrix ? (
+          {matrixOpen ? (
             <ChevronUp className="h-3.5 w-3.5" />
           ) : (
             <ChevronDown className="h-3.5 w-3.5" />
@@ -227,192 +185,173 @@ export function GroupCoverageBanner({
         </button>
       </div>
 
-      {/* CEFR Distribution Pills & Missing Band Alert */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-bold text-slate-500 mr-1">
-            {t("assessments:catalog.coverageBanner.cefrDistribution")}:
-          </span>
-          {ALL_CEFR_BANDS.map((band) => {
-            const approved = aggregatedApprovedCefr[band];
-            const total = aggregatedCefr[band];
-            const isSelectedBand = activeCefrFilter === band;
-            return (
-              <button
-                key={band}
-                type="button"
-                onClick={() =>
-                  onSelectGroupAndCefr(selection, isSelectedBand ? "All" : band)
-                }
-                title={`${band}: ${approved}/${total}`}
+      {/* Interactive CEFR Bar for current skill or whole bank */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[11px] font-semibold text-slate-500">
+          {t("assessments:catalog.coverageBanner.cefrDistribution")}:
+        </span>
+        {ALL_CEFR_BANDS.map((band) => {
+          const total = cefrCounts?.[band] ?? 0;
+          const approved = approvedCefrCounts?.[band] ?? 0;
+          const isActive = activeCefr === band;
+          const targetSelection: CatalogViewSelection = selectedSkillBranch
+            ? { mode: "skill", skillCode: selectedSkillBranch.skillCode }
+            : selection.mode === "needsReview"
+              ? { mode: "needsReview", skillCode: null }
+              : { mode: "all", skillCode: null };
+
+          return (
+            <button
+              key={band}
+              type="button"
+              onClick={() =>
+                onSelectGroupAndCefr(targetSelection, isActive ? "All" : band)
+              }
+              aria-pressed={isActive}
+              aria-label={t("assessments:catalog.cefrLevelSummary", {
+                level: band,
+                approved,
+                total,
+              })}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs transition-colors",
+                isActive
+                  ? "border-indigo-600 bg-indigo-600 text-white font-bold"
+                  : total > 0
+                    ? "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/40"
+                    : "border-slate-100 bg-slate-50/70 text-slate-400 hover:bg-slate-100",
+              )}
+            >
+              <span className="font-bold">{band}</span>
+              <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition-all",
-                  isSelectedBand
-                    ? "border-indigo-600 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-400/80 shadow-2xs font-extrabold"
+                  "tabular-nums text-[11px]",
+                  isActive
+                    ? "text-indigo-100"
                     : approved > 0
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-950 hover:border-emerald-300"
-                      : total > 0
-                        ? "border-amber-200 bg-amber-50 text-amber-950 hover:border-amber-300"
-                        : "border-dashed border-slate-200 bg-white text-slate-400 hover:border-slate-300",
+                      ? "text-emerald-700 font-semibold"
+                      : "text-slate-400",
                 )}
               >
-                <span>{band}</span>
-                <span
-                  className={cn(
-                    "rounded px-1.5 py-0.2 text-[10px]",
-                    isSelectedBand
-                      ? "bg-indigo-200/90 text-indigo-950 font-extrabold"
-                      : approved > 0
-                        ? "bg-emerald-200/70 text-emerald-900"
-                        : total > 0
-                          ? "bg-amber-200/70 text-amber-900"
-                          : "bg-slate-100 text-slate-400",
-                  )}
-                >
-                  {total > approved ? `${approved}/${total}` : approved}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="text-xs">
-          {missingCoreBands.length > 0 ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-900">
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-              {t("assessments:catalog.coverageBanner.missingBands", {
-                bands: missingCoreBands.join(", "),
-              })}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              {t("assessments:catalog.coverageBanner.allCoreBandsCovered")}
-            </span>
-          )}
-        </div>
+                {approved}/{total}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Collapsible Full Bank Coverage Matrix */}
-      {showFullMatrix && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+      {missingCoreBands.length > 0 ? (
+        <p className="text-xs font-medium text-amber-800">
+          {t("assessments:catalog.coverageBanner.missingBands", {
+            bands: missingCoreBands.join(", "),
+          })}
+        </p>
+      ) : (
+        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>
+            {t("assessments:catalog.coverageBanner.allCoreBandsCovered")}
+          </span>
+        </p>
+      )}
+
+      {/* Expandable Skill × CEFR Matrix */}
+      {matrixOpen && (
+        <div className="border-t border-slate-100 pt-3 space-y-2">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+            <h3 className="text-xs font-bold text-slate-800">
               {t("assessments:catalog.coverageBanner.matrixTitle")}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-[11px] text-slate-500">
               {t("assessments:catalog.coverageBanner.matrixSubtitle")}
             </p>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-500 font-bold">
-                  <th className="py-2 pr-3">
+                <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500">
+                  <th className="py-1.5 pr-3">
                     {t("assessments:catalog.coverageBanner.groupColumn")}
                   </th>
                   {ALL_CEFR_BANDS.map((band) => (
-                    <th key={band} className="py-2 px-2 text-center">
+                    <th key={band} className="px-2 py-1.5 text-center">
                       {band}
                     </th>
                   ))}
-                  <th className="py-2 pl-3 text-right">
+                  <th className="pl-3 py-1.5 text-right">
                     {t(
                       "assessments:catalog.coverageBanner.approvedRatioColumn",
-                      {
-                        defaultValue: "Approved / Total",
-                      },
                     )}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/70">
-                {allGroups.map((grp) => {
-                  const grpApproved = grp.approvedCount;
-                  const grpTotal = grp.totalCount;
+              <tbody className="divide-y divide-slate-100">
+                {orderedBranches.map((branch) => {
+                  const isRowActive =
+                    selection.mode === "skill" &&
+                    selection.skillCode === branch.skillCode;
                   return (
                     <tr
-                      key={grp.id}
-                      className="hover:bg-white/90 transition-colors"
+                      key={branch.skillCode}
+                      className={cn(
+                        isRowActive ? "bg-indigo-50/40" : "hover:bg-slate-50",
+                      )}
                     >
-                      <td className="py-2 pr-3 font-semibold text-slate-800">
+                      <td className="py-1.5 pr-3">
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={() =>
                             onSelectGroupAndCefr(
-                              {
-                                mode: "group",
-                                skillCode: grp.skillCode,
-                                groupKey: grp.groupKey,
-                              },
+                              { mode: "skill", skillCode: branch.skillCode },
                               "All",
-                            );
-                            setShowFullMatrix(false);
-                          }}
-                          className="hover:text-indigo-600 text-left"
+                            )
+                          }
+                          className="font-bold text-slate-800 hover:text-indigo-700 text-left"
                         >
-                          <span className="text-slate-400 font-normal mr-1.5">
-                            {t(
-                              `assessments:catalog.skillName.${grp.skillCode}`,
-                            )}{" "}
-                            ›
-                          </span>
-                          {catalogGroupLabel(t, grp.groupKey, grp.name)}
+                          {t(
+                            `assessments:catalog.skillName.${branch.skillCode}`,
+                          )}
                         </button>
                       </td>
                       {ALL_CEFR_BANDS.map((band) => {
-                        const app = grp.approvedCefrCounts?.[band] ?? 0;
-                        const tot = grp.cefrCounts[band] ?? 0;
+                        const cellTotal = branch.cefrCounts?.[band] ?? 0;
+                        const cellApproved =
+                          branch.approvedCefrCounts?.[band] ?? 0;
+                        const isCellSelected =
+                          isRowActive && activeCefr === band;
+
                         return (
-                          <td key={band} className="py-1.5 px-1.5 text-center">
+                          <td key={band} className="px-1 py-1 text-center">
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={() =>
                                 onSelectGroupAndCefr(
                                   {
-                                    mode: "group",
-                                    skillCode: grp.skillCode,
-                                    groupKey: grp.groupKey,
+                                    mode: "skill",
+                                    skillCode: branch.skillCode,
                                   },
                                   band,
-                                );
-                                setShowFullMatrix(false);
-                              }}
-                              title={`${band}: ${app}/${tot}`}
+                                )
+                              }
                               className={cn(
-                                "inline-flex h-6 min-w-[28px] items-center justify-center rounded font-bold text-[11px]",
-                                app > 0
-                                  ? "bg-emerald-100 text-emerald-900"
-                                  : tot > 0
-                                    ? "bg-amber-100 text-amber-900"
-                                    : "bg-slate-100 text-slate-400",
+                                "min-w-[2.75rem] rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums transition-colors",
+                                isCellSelected
+                                  ? "bg-indigo-600 text-white"
+                                  : cellApproved > 0
+                                    ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                    : cellTotal > 0
+                                      ? "bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                      : "text-slate-400 hover:bg-slate-100",
                               )}
                             >
-                              {tot > app && app > 0
-                                ? `${app}/${tot}`
-                                : app > 0
-                                  ? app
-                                  : tot > 0
-                                    ? `0/${tot}`
-                                    : 0}
+                              {cellApproved}/{cellTotal}
                             </button>
                           </td>
                         );
                       })}
-                      <td className="py-2 pl-3 text-right">
-                        <span
-                          className={cn(
-                            "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums",
-                            grpApproved === grpTotal && grpTotal > 0
-                              ? "bg-emerald-100 text-emerald-800"
-                              : grpApproved > 0
-                                ? "bg-amber-100 text-amber-900"
-                                : "bg-slate-100 text-slate-500",
-                          )}
-                        >
-                          {grpApproved} / {grpTotal}
-                        </span>
+                      <td className="pl-3 py-1.5 text-right font-bold tabular-nums text-slate-700">
+                        {branch.approvedCount}/{branch.totalCount}
                       </td>
                     </tr>
                   );
@@ -422,6 +361,6 @@ export function GroupCoverageBanner({
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -1,10 +1,14 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Sparkles, ChevronDown, Check, Loader2, FileText } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { controlClass } from "../editor/AuthoringFields";
 import { ALL_CEFR_BANDS, type CatalogSkillCode } from "../types/catalog";
-import type { AiRun } from "./aiWorkspaceModel";
+import {
+  inputsLocked,
+  looksLikeQuestionBank,
+  type AiRun,
+} from "./aiWorkspaceModel";
 import { aiWorkspaceStore as store } from "./aiWorkspaceStore";
 
 const skills: CatalogSkillCode[] = [
@@ -30,11 +34,9 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
     processing &&
     run.leaseUntil &&
     new Date(run.leaseUntil).getTime() <= now;
-  const locked =
-    run.busy ||
-    processing ||
-    Boolean(run.proposals.length) ||
-    Boolean(run.live && run.jobId);
+  // A cancelled or failed job without results is released, so the settings stay editable for the next attempt.
+  const locked = inputsLocked(run) || Boolean(run.proposals.length);
+  const auto = Boolean(run.live && run.settings.autoClassify);
   const chosen = run.sources.filter((s) => s.selected && !s.removed).length;
 
   const suggestions = [
@@ -74,11 +76,7 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
             <div className="hidden md:flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
               <span className="text-slate-300">·</span>
               <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 font-semibold tabular-nums">
-                {run.live
-                  ? t("assessments:live.documentRequestedCount", {
-                      count: run.settings.count,
-                    })
-                  : `${run.settings.count} ${t("assessments:questions").toLowerCase()}`}
+                {run.settings.count} {t("assessments:questions").toLowerCase()}
               </span>
               <span className="text-slate-300">·</span>
               <span className="truncate max-w-[200px] text-slate-600">
@@ -102,33 +100,133 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
         className="grid min-w-0 gap-5 border-t border-slate-100 p-4 sm:p-5 sm:grid-cols-2 bg-white"
       >
         {run.live && (
-          <label className="sm:col-span-2 space-y-2 text-sm font-semibold">
-            <span>{t("assessments:live.documentMode")}</span>
-            <select
-              className={controlClass}
-              value={run.settings.mode ?? "GenerateQuestions"}
-              onChange={(e) =>
-                store.settings(run.id, {
-                  mode: e.target.value as
-                    | "ExtractQuestions"
-                    | "GenerateQuestions",
-                })
-              }
+          <div className="sm:col-span-2 space-y-2.5">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              {t("assessments:live.documentMode")}
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={locked}
+                aria-pressed={run.settings.mode === "ExtractQuestions"}
+                onClick={() =>
+                  store.settings(run.id, { mode: "ExtractQuestions" })
+                }
+                className={`relative flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all ${
+                  run.settings.mode === "ExtractQuestions"
+                    ? "border-indigo-400 bg-indigo-50/70 shadow-2xs ring-2 ring-indigo-200"
+                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+                }`}
+              >
+                <div
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                    run.settings.mode === "ExtractQuestions"
+                      ? "bg-indigo-600 text-white"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  <FileText size={18} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <h4 className="text-xs font-bold text-slate-900">
+                      {t("assessments:live.extractMode")}
+                    </h4>
+                    {run.settings.mode === "ExtractQuestions" && (
+                      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-indigo-600 text-white">
+                        <Check size={10} />
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-4 text-slate-500">
+                    {t("assessments:live.extractModeDesc")}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={locked}
+                aria-pressed={run.settings.mode === "GenerateQuestions"}
+                onClick={() =>
+                  store.settings(run.id, { mode: "GenerateQuestions" })
+                }
+                className={`relative flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all ${
+                  run.settings.mode === "GenerateQuestions"
+                    ? "border-indigo-400 bg-indigo-50/70 shadow-2xs ring-2 ring-indigo-200"
+                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+                }`}
+              >
+                <div
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                    run.settings.mode === "GenerateQuestions"
+                      ? "bg-indigo-600 text-white"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  <Sparkles size={18} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <h4 className="text-xs font-bold text-slate-900">
+                      {t("assessments:live.generateMode")}
+                    </h4>
+                    {run.settings.mode === "GenerateQuestions" && (
+                      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-indigo-600 text-white">
+                        <Check size={10} />
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-4 text-slate-500">
+                    {t("assessments:live.generateModeDesc")}
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+        )}
+        {run.live &&
+          run.settings.mode === "GenerateQuestions" &&
+          run.sources.some(
+            (s) => s.selected && !s.removed && looksLikeQuestionBank(s.text),
+          ) && (
+            <div
+              role="note"
+              className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"
             >
-              <option value="ExtractQuestions">
-                {t("assessments:live.extractMode")}
-              </option>
-              <option value="GenerateQuestions">
-                {t("assessments:live.generateMode")}
-              </option>
-            </select>
-            <p className="text-xs font-normal leading-5 text-slate-500">
-              {t(
-                run.settings.mode === "ExtractQuestions"
-                  ? "assessments:live.extractHelp"
-                  : "assessments:live.generateHelp",
-              )}
-            </p>
+              <span>{t("assessments:live.modeHintExtract")}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={locked}
+                onClick={() =>
+                  store.settings(run.id, { mode: "ExtractQuestions" })
+                }
+              >
+                {t("assessments:live.modeHintAction")}
+              </Button>
+            </div>
+          )}
+        {run.live && (
+          <label className="sm:col-span-2 flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={auto}
+              disabled={locked}
+              onChange={(e) =>
+                store.settings(run.id, { autoClassify: e.target.checked })
+              }
+            />
+            <span>
+              <span className="block font-semibold text-slate-900">
+                {t("assessments:live.autoClassifyLabel")}
+              </span>
+              <span className="block text-xs leading-5 text-slate-500">
+                {t("assessments:live.autoClassifyHelp")}
+              </span>
+            </span>
           </label>
         )}
         {run.live &&
@@ -158,6 +256,7 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
                 <button
                   type="button"
                   key={s}
+                  disabled={auto}
                   aria-pressed={isSelected}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all disabled:opacity-60 ${
                     isSelected
@@ -192,6 +291,7 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
                 <button
                   type="button"
                   key={level}
+                  disabled={auto}
                   aria-pressed={isSelected}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-all disabled:opacity-60 ${
                     isSelected
@@ -217,11 +317,17 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
         {/* Requested Count */}
         <div className="space-y-2">
           <label className="block space-y-1.5 text-xs font-bold uppercase tracking-wider text-slate-700">
-            <span>{t("assessments:aiWorkspace.requestedCount")}</span>
+            <span>
+              {t(
+                run.live
+                  ? "assessments:live.requestedQuestions"
+                  : "assessments:aiWorkspace.requestedCount",
+              )}
+            </span>
             <input
               type="number"
               min={1}
-              max={run.live ? 20 : 100}
+              max={run.live ? 40 : 100}
               step={1}
               className={`${controlClass} normal-case font-normal`}
               value={
@@ -257,7 +363,7 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
           <span className="block text-[11px] font-normal leading-4 text-slate-500 normal-case">
             {t(
               run.live
-                ? "assessments:live.documentCountHelp"
+                ? "assessments:live.countHelpQuestions"
                 : "assessments:aiWorkspace.countHelp",
             )}
           </span>
@@ -294,11 +400,7 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
             ))}
           </div>
           <span className="block text-[11px] font-normal leading-4 text-slate-500 normal-case">
-            {t(
-              run.live
-                ? "assessments:live.documentInstructionHelp"
-                : "assessments:aiWorkspace.instructionHelp",
-            )}
+            {t("assessments:aiWorkspace.instructionHelp")}
           </span>
         </div>
       </fieldset>
@@ -306,25 +408,19 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
       {/* Action Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/40 p-4 sm:p-5">
         <div className="flex items-center gap-3">
-          {processing && !expired ? (
+          {processing ? (
             <>
               <div
                 role="status"
                 className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-700"
               >
                 <Loader2 size={16} className="animate-spin text-indigo-600" />
-                <span>
-                  {t(
-                    run.live
-                      ? "assessments:live.documentProcessing"
-                      : "assessments:aiWorkspace.processing",
-                  )}
-                </span>
+                <span>{t("assessments:aiWorkspace.processing")}</span>
               </div>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void store.cancel(run.id)}
+                onClick={() => store.cancel(run.id)}
               >
                 {t("common:actions.cancel")}
               </Button>
@@ -332,13 +428,14 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
           ) : (
             <Button
               size="sm"
-              disabled={
-                run.busy ||
-                Boolean(run.proposals.length) ||
-                run.status === "cancelled" ||
-                Boolean(run.live && run.jobId && run.status === "ready") ||
-                !chosen
-              }
+              disabled={run.busy || !chosen || Boolean(run.proposals.length)}
+              aria-label={t(
+                run.status === "failed" || expired
+                  ? "assessments:aiWorkspace.retry"
+                  : run.live
+                    ? "assessments:live.documentGenerate"
+                    : "assessments:aiWorkspace.generate",
+              )}
               className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs font-bold"
               onClick={() => {
                 void store.generate(run.id).catch(() => {
@@ -347,19 +444,19 @@ export function AiGenerationSettings({ run }: { run: AiRun }) {
               }}
             >
               <Sparkles size={14} className="mr-1.5 text-indigo-200" />
-              {t(
-                run.status === "failed" || expired
-                  ? "assessments:aiWorkspace.retry"
-                  : run.live
-                    ? "assessments:live.documentGenerate"
-                    : "assessments:aiWorkspace.generate",
-              )}
+              {run.status === "failed" || expired
+                ? t("assessments:aiWorkspace.retry")
+                : run.live
+                  ? run.settings.mode === "ExtractQuestions"
+                    ? t("assessments:live.extractQuestionsAction")
+                    : t("assessments:live.generateQuestionsAction")
+                  : t("assessments:aiWorkspace.generate")}
             </Button>
           )}
         </div>
         <p className="text-xs leading-5 text-slate-500 text-left sm:text-right max-w-md">
           {t(
-            run.proposals.length || (run.live && run.jobId)
+            run.proposals.length
               ? "assessments:aiWorkspace.newRunRequired"
               : run.live
                 ? "assessments:live.documentGenerationHelp"

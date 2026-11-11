@@ -33,8 +33,10 @@ export interface CatalogDocumentProposal {
     warnings: string[];
   };
   savedEntryId: string | null;
+  discarded?: boolean;
 }
 export interface CatalogDocumentSettings {
+  autoClassify?: boolean;
   mode: DocumentIntakeMode;
   documentIds: number[];
   skills: CatalogSkillCode[];
@@ -62,6 +64,14 @@ export interface CatalogDocumentJob {
     model: string;
     promptVersion: string;
     partial: boolean;
+    processedSegments?: number;
+    totalSegments?: number;
+    completedBatches?: number;
+    hasMoreSources?: boolean;
+    aiCalls?: number;
+    generatedProposals?: number;
+    rejectedProposals?: number;
+    rejectionReasons?: Record<string, number> | null;
     proposals: CatalogDocumentProposal[];
   };
 }
@@ -101,16 +111,26 @@ export const catalogDocumentApi = {
   get: async (bank: CatalogBankType, id: number) =>
     (await client.get<CatalogDocumentJob>(`${base(bank)}/document-jobs/${id}`))
       .data,
-  run: async (bank: CatalogBankType, id: number) =>
+  run: async (
+    bank: CatalogBankType,
+    id: number,
+    expectedCompletedBatches?: number,
+    signal?: AbortSignal,
+  ) =>
     (
       await client.post<CatalogDocumentJob>(
         `${base(bank)}/document-jobs/${id}/run`,
         undefined,
-        { timeout: 220000 },
+        { timeout: 220000, params: { expectedCompletedBatches }, signal },
       )
     ).data,
   cancel: async (bank: CatalogBankType, id: number) => {
     await client.post(`${base(bank)}/document-jobs/${id}/cancel`);
+  },
+  discard: async (bank: CatalogBankType, id: number, proposalId: string) => {
+    await client.delete(
+      `${base(bank)}/document-jobs/${id}/proposals/${encodeURIComponent(proposalId)}`,
+    );
   },
   save: async (
     bank: CatalogBankType,

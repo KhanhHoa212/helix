@@ -20,9 +20,9 @@ import {
   type CatalogSearchMatch,
 } from "../directory/catalogDirectoryModel";
 import { currentCatalogReviewIssues } from "../preview/catalogPreviewStore";
-import { catalogGroupLabel } from "../directory/catalogLabels";
 import type { CatalogEntryDto } from "../types/catalog";
 import { useCatalogLookups } from "../editor/CatalogLookupContext";
+import { InlineDetailLabelEditor } from "./InlineDetailLabelEditor";
 
 export function CatalogEntryRow({
   entry,
@@ -35,6 +35,7 @@ export function CatalogEntryRow({
   onApprove,
   onDelete,
   onArchive,
+  onUpdateDetailLabel,
 }: {
   entry: CatalogEntryDto;
   selected: boolean;
@@ -46,6 +47,10 @@ export function CatalogEntryRow({
   onApprove: () => void;
   onDelete: () => void;
   onArchive: () => void;
+  onUpdateDetailLabel?: (
+    questionId: number,
+    detailLabel: string | null,
+  ) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const lookups = useCatalogLookups();
@@ -60,6 +65,13 @@ export function CatalogEntryRow({
     ),
   ];
   const level = levels.length === 1 ? levels[0] : null;
+  const detailLabels = [
+    ...new Set(
+      (isSet ? entry.set.questions : [entry.item])
+        .map((q) => q.detailLabel?.trim())
+        .filter((label): label is string => Boolean(label)),
+    ),
+  ];
   const title = isSet ? entry.set.title : entry.item.prompt;
   const previewQuestion = isSet
     ? (entry.set.questions.find((q) => q.id === match?.questionId) ??
@@ -232,9 +244,20 @@ export function CatalogEntryRow({
             className="mt-1 text-xs leading-5 text-slate-500 [overflow-wrap:anywhere]"
           >
             {t(`assessments:catalog.skillName.${record.skillCode}`)}
-            {record.groupName &&
-              ` · ${catalogGroupLabel(t, record.groupKey, record.groupName)}`}
+            {detailLabels.length > 0 && ` · ${detailLabels.join(" · ")}`}
           </p>
+          {!isSet && onUpdateDetailLabel && (
+            <div className="mt-1">
+              <InlineDetailLabelEditor
+                questionId={entry.item.questionId}
+                skillCode={entry.item.skillCode}
+                value={entry.item.detailLabel}
+                disabled={record.reviewStatus === "Retired"}
+                showValueBadge={false}
+                onSave={onUpdateDetailLabel}
+              />
+            </div>
+          )}
           {blocker && (
             <p className="mt-1 text-xs leading-5 text-amber-800">
               {t("assessments:authoring.reviewBlockedItem", {

@@ -1,23 +1,14 @@
-import { AdaptivePlacementEntry } from "../placement/components/AdaptivePlacementEntry";
-import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
-import { useTranslation } from "@/shared/i18n";
+import { StudentPlacementSection } from "../placement/components/StudentPlacementSection";
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { toast } from "@/shared/utils/toast";
+import { useLocation } from "react-router-dom";
 import {
   Award,
   BookOpen,
   Check,
-  CheckCircle2,
-  Clock,
-  FileQuestion,
-  GraduationCap,
   Headphones,
   MessageSquare,
   PenTool,
   Pencil,
-  Play,
   Save,
   Sparkles,
   Target,
@@ -26,12 +17,9 @@ import { Button, PageHeader, Toast } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { learningProfilesApi } from "@/features/student/api/learningProfilesApi";
 import { lookupsApi } from "@/features/lookups/api/lookupsApi";
-import { placementApi } from "@/features/student/placement/api/placementApi";
-import { TakePlacementDialog } from "@/features/student/components/TakePlacementDialog";
 import { LEARNING_GOAL_PRESETS } from "@/features/student/constants";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
-import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { cn } from "@/shared/utils/cn";
 import type {
   LearningProfile,
@@ -91,60 +79,12 @@ const getSkillIcon = (skillName: string) => {
 };
 
 export default function LearningProfilePage() {
-  const { t } = useTranslation();
-  const adaptive = useQuery({
-    queryKey: ["adaptive-placement", "availability"],
-    queryFn: adaptivePlacementApi.availability,
-    retry: 1,
-    staleTime: 30000,
-  });
-  const navigate = useNavigate();
   const location = useLocation();
   const [form, setForm] = useState<LearningProfileForm>(blank);
   const [initialized, setInitialized] = useState(false);
   const [editing, setEditing] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<FeedbackMessage | null>(null);
-  const [showPlacementDialog, setShowPlacementDialog] = useState(false);
-
-  const { data: placementAssessments, isLoading: placementLoading } = useQuery({
-    queryKey: ["placement", "active"],
-    queryFn: placementApi.getActive,
-    staleTime: 60 * 1000,
-  });
-
-  const placementTest =
-    placementAssessments?.find((a) => a.purpose === "Placement") ??
-    placementAssessments?.[0] ??
-    null;
-
-  const isCompleted = placementTest?.studentAttemptStatus
-    ? ["Graded", "Submitted", "Expired"].includes(
-        placementTest.studentAttemptStatus,
-      )
-    : false;
-  const isInProgress = placementTest?.studentAttemptStatus === "InProgress";
-
-  const startPlacementMutation = useMutation({
-    mutationFn: () => {
-      if (!placementTest) throw new Error("No available placement test found.");
-      return placementApi.startAttempt(placementTest.id);
-    },
-    onSuccess: (result) => {
-      if (!placementTest) return;
-      sessionStorage.setItem(
-        `placement-expires-${result.attemptId}`,
-        result.expiresAt,
-      );
-      navigate(`/student/placement/take/${result.attemptId}`, {
-        state: { assessmentId: placementTest.id, expiresAt: result.expiresAt },
-      });
-    },
-    onError: (error: unknown) => {
-      toast.error(getApiErrorMessage(error, "Unable to start assessment."));
-    },
-  });
-
   useEffect(() => {
     if (location.hash === "#placement") {
       const el =
@@ -154,7 +94,7 @@ export default function LearningProfilePage() {
         el.scrollIntoView({ behavior: "smooth" });
       }
     }
-  }, [location.hash, placementAssessments, adaptive.data]);
+  }, [location.hash]);
 
   const profile = useApiResource(
     (signal) =>
@@ -249,9 +189,6 @@ export default function LearningProfilePage() {
       profile.reload();
       setInitialized(false);
       setEditing(false);
-      if (!adaptive.data?.isLive && placementTest && !isCompleted) {
-        setShowPlacementDialog(true);
-      }
     } catch (error) {
       setNotice({ tone: "danger", text: normalizeApiError(error).message });
     } finally {
@@ -308,123 +245,7 @@ export default function LearningProfilePage() {
         </div>
       </section>
 
-      {adaptive.data && <AdaptivePlacementEntry availability={adaptive.data} />}
-      {adaptive.isError && (
-        <div
-          role="alert"
-          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-        >
-          <p>{t("assessments:adaptive.availabilityError")}</p>
-          <Button variant="outline" onClick={() => void adaptive.refetch()}>
-            {t("assessments:adaptive.retry")}
-          </Button>
-        </div>
-      )}
-      {/* Keep older attempts accessible after the new entry is activated. */}
-      {(!adaptive.data?.isLive || isCompleted || isInProgress) && (
-        <section
-          id="placement-test-section"
-          className="rounded-xl border border-sky-200/90 bg-gradient-to-br from-sky-50/70 via-white to-sky-50/30 p-6 shadow-xs"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-sky-100">
-            <div className="flex items-center gap-3">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-700">
-                <GraduationCap size={22} />
-              </div>
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700 block">
-                  Initial Proficiency Assessment
-                </span>
-                <h2 className="text-base font-extrabold text-slate-900 m-0">
-                  Placement Test
-                </h2>
-              </div>
-            </div>
-            {placementTest && (
-              <div>
-                {isCompleted ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    <CheckCircle2 size={14} className="text-emerald-600" />{" "}
-                    Completed
-                  </span>
-                ) : isInProgress ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                    <Clock size={14} className="text-amber-600" /> In progress
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 border border-sky-200">
-                    Not started
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="pt-4">
-            {placementLoading ? (
-              <div className="h-24 bg-sky-100/50 rounded-xl animate-pulse" />
-            ) : !placementTest ? (
-              <div className="flex items-center gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-600">
-                <FileQuestion className="w-5 h-5 text-slate-400 shrink-0" />
-                <span>
-                  No placement test is currently published. Please check back
-                  after your coordinator assigns one.
-                </span>
-              </div>
-            ) : (
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div className="space-y-2">
-                  <h3 className="text-base font-bold text-slate-900 m-0">
-                    {placementTest.title}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-slate-600">
-                    <span className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-md border border-slate-200">
-                      <FileQuestion size={14} className="text-sky-600" />
-                      <strong>{placementTest.questionCount}</strong> questions
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-md border border-slate-200">
-                      <Clock size={14} className="text-sky-600" />
-                      <strong>{placementTest.timeLimitMinutes}</strong> mins
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-md border border-slate-200 text-slate-500">
-                      Single attempt only
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 m-0 max-w-xl leading-relaxed">
-                    {isCompleted
-                      ? "You have completed your placement test. Your mentor can view your skill breakdown to support your learning."
-                      : "Each student has one assigned assessment. Click the button to enter the test; your timer will begin immediately."}
-                  </p>
-                </div>
-
-                <div className="shrink-0 flex items-center gap-3">
-                  {isCompleted && placementTest.studentAttemptId ? (
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        navigate(
-                          `/student/placement/attempt/${placementTest.studentAttemptId}/result`,
-                        )
-                      }
-                    >
-                      View test results
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="primary"
-                      icon={Play}
-                      isLoading={startPlacementMutation.isPending}
-                      onClick={() => startPlacementMutation.mutate()}
-                    >
-                      {isInProgress ? "Continue test" : "Start test"}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
+      <StudentPlacementSection />
 
       {/* Main Settings Form */}
       <div className="rounded-2xl border border-line bg-white p-6 sm:p-8 shadow-xs space-y-8">
@@ -666,12 +487,6 @@ export default function LearningProfilePage() {
           {notice.text}
         </Toast>
       ) : null}
-
-      <TakePlacementDialog
-        open={showPlacementDialog}
-        onClose={() => setShowPlacementDialog(false)}
-        assessment={placementTest}
-      />
     </main>
   );
 }

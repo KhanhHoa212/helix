@@ -40,6 +40,13 @@ export function AdaptivePlacementResult({
             : t("assessments:adaptive.notEnoughEvidence")}
         </p>
         <p>{t("assessments:adaptive.resultLimit")}</p>
+        {!!result.repeatedItems && (
+          <p className="mt-2">
+            {t("assessments:adaptive.repeatedHelp", {
+              count: result.repeatedItems,
+            })}
+          </p>
+        )}
         <p className="mt-2 text-sky-800">
           {t(`assessments:adaptive.reasons.${result.completionReason}`, {
             defaultValue: t("assessments:adaptive.finished"),

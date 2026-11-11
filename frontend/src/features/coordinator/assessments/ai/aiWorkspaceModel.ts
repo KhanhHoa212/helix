@@ -8,7 +8,6 @@ import {
   blankQuestion,
   createEditorDraft,
   editorIssues,
-  objectiveGroup,
   questionPayload,
   setPayload,
   type CatalogEditorDraft,
@@ -23,6 +22,7 @@ import type {
   CefrBand,
   QuestionLinterIssueDto,
 } from "../types/catalog";
+import type { CatalogQualityCheck } from "../api/catalogApi";
 
 export interface AiSourceSegment {
   id: string;
@@ -53,6 +53,7 @@ export interface AiReference {
   quote: string;
 }
 export interface AiProposal {
+  approvalFailure?: string;
   id: string;
   jobId: number;
   draft: CatalogEditorDraft;
@@ -68,12 +69,19 @@ export interface AiProposal {
   originalSuggestion: { skill: CatalogSkillCode; cefr: CefrBand | null };
 }
 export interface AiSettings {
+  autoClassify?: boolean;
   mode?: "ExtractQuestions" | "GenerateQuestions";
   acknowledgePartialSources?: boolean;
   skills: CatalogSkillCode[];
   levels: CefrBand[];
   count: number;
   instruction: string;
+}
+export interface AiGenerationSummary {
+  calls: number;
+  generated: number;
+  rejected: number;
+  reasons: Record<string, number>;
 }
 export interface AiRun {
   live?: boolean;
@@ -82,6 +90,10 @@ export interface AiRun {
   id: string;
   bank: CatalogBankType;
   jobId: number | null;
+  /** Idempotency key of the next job start; renewed whenever a stuck job is replaced by a new one. */
+  startKey?: string;
+  /** What the last AI run returned and why some proposals were dropped. */
+  generation?: AiGenerationSummary;
   sources: AiSource[];
   sourceSnapshot: AiSource[];
   settings: AiSettings;
@@ -91,6 +103,13 @@ export interface AiRun {
   dirty: boolean;
   busy: boolean;
   partial: boolean;
+  discardedProposalCount?: number;
+  sourceProgress?: {
+    processedSegments: number;
+    totalSegments: number;
+    completedBatches: number;
+    hasMoreSources: boolean;
+  };
   view: {
     sourceOpen: boolean;
     sourceWide?: boolean;
@@ -98,14 +117,56 @@ export interface AiRun {
     segmentId: string | null;
     sourceReveal?: number;
     proposalId: string | null;
+    focusField?: string;
     query: string;
-    filter: "all" | "Draft" | "Approved";
     skill: string;
     level: string;
     sourceFilter: string;
     limit: number;
     listScroll: number;
   };
+}
+
+/**
+ * A cancelled or failed job that produced nothing can be reconfigured: the next start creates a fresh job,
+ * so the Coordinator is never stuck behind a job that can no longer run.
+ */
+export function canReconfigure(run: AiRun): boolean {
+  return (
+    Boolean(run.live) &&
+    run.jobId !== null &&
+    (run.status === "cancelled" || run.status === "failed") &&
+    run.proposals.length === 0 &&
+    (run.sourceProgress?.completedBatches ?? 0) === 0
+  );
+}
+
+/** Settings and sources are frozen while a job is running or already holds results. */
+export function inputsLocked(run: AiRun): boolean {
+  return (
+    run.busy ||
+    run.status === "processing" ||
+    Boolean(run.live && run.jobId !== null && !canReconfigure(run))
+  );
+}
+
+/**
+ * True when the text already looks like an exam bank (numbered questions with lettered options), where
+ * extracting keeps the original wording while generating would rewrite it.
+ */
+export function looksLikeQuestionBank(text: string): boolean {
+  // The second label is the Vietnamese word for "question". Its accented letter is built from a code point
+  // because this is a matching pattern, not UI copy.
+  const vietnameseQuestion = `c${String.fromCharCode(0xe2)}u`;
+  const labels =
+    text.match(
+      new RegExp(
+        `\\b(?:question|${vietnameseQuestion})\\s*\\d+\\s*[:.)]`,
+        "gi",
+      ),
+    )?.length ?? 0;
+  const options = text.match(/\b[A-D][.)]\s*\S/g)?.length ?? 0;
+  return labels >= 3 && options >= 8;
 }
 
 export function sampleSources(bank: CatalogBankType): AiSource[] {
@@ -157,7 +218,6 @@ export function draftFromProposal(
     null,
     skill,
     null,
-    null,
     lookups,
   );
   const payloads =
@@ -165,24 +225,21 @@ export function draftFromProposal(
       ? [prop.questionDraft!]
       : prop.setDraft!.questions;
   draft.questions = payloads.map((q) => ({
-    ...blankQuestion(bank, q.skillCode, null, null, [], lookups),
+    ...blankQuestion(bank, q.skillCode, null, lookups, q.detailLabel ?? null),
     ...structuredClone(q),
     id: null,
     supersedesVersionId: null,
     bankType: bank,
     skillAreaId: areaId(q.skillCode, lookups),
-    groupKey: objectiveGroup(
-      q.skillCode,
-      q.primaryObjectiveId,
-      q.topicIds,
-      lookups,
-    ),
+    detailLabel: q.detailLabel ?? null,
     originKind: "AI",
   }));
   draft.skillCode = skill;
   draft.defaultCefr = raw.targetCefr;
-  draft.defaultObjectiveId = raw.primaryObjectiveId;
-  draft.defaultTopicIds = [...raw.topicIds];
+  draft.defaultDetailLabel =
+    prop.entryKind === "questionSet"
+      ? (prop.setDraft!.questions[0]?.detailLabel ?? null)
+      : (prop.questionDraft!.detailLabel ?? null);
   if (prop.setDraft) {
     const s = prop.setDraft.stimulus;
     draft.title = prop.setDraft.title;
@@ -240,6 +297,48 @@ export function proposalIssues(
   return issues;
 }
 export const isSaved = (p: AiProposal) => p.savedRevision === p.revision;
+export function proposalReviewIssues(
+  p: AiProposal,
+  lookups: CatalogEditorLookups = previewCatalogLookups,
+  check?: CatalogQualityCheck,
+): QuestionLinterIssueDto[] {
+  const issues = proposalIssues(p, "review", lookups);
+  if (!check) return issues;
+  if (check.executionStatus !== "Succeeded")
+    return [
+      ...issues,
+      {
+        code: check.errorCode ?? "CATALOG_CHECK_FAILED",
+        field: "",
+        severity: "blocker",
+        i18nKey: `assessments:live.errors.${check.errorCode ?? "CATALOG_CHECK_FAILED"}`,
+      },
+    ];
+  return [
+    ...issues,
+    ...check.findings.map((finding) => ({
+      code: finding.code,
+      field: (() => {
+        const questions =
+          p.savedEntry?.entryKind === "question"
+            ? [p.savedEntry.item]
+            : (p.savedEntry?.set.questions ?? []);
+        return (finding.field ?? "").replace(
+          /^questions\.(\d+)(?=\.|$)/,
+          (match, id) => {
+            const index = questions.findIndex(
+              (question) => question.id === Number(id),
+            );
+            return index < 0 ? match : `questions.${index}`;
+          },
+        );
+      })(),
+      severity: finding.severity,
+      i18nKey: `assessments:live.findings.${finding.code}`,
+      params: { detail: finding.message, evidence: finding.evidence ?? "" },
+    })),
+  ];
+}
 export function proposalApproval(p: AiProposal): "Draft" | "Approved" {
   return isSaved(p) &&
     (p.savedEntry?.entryKind === "question"
@@ -259,7 +358,7 @@ export function proposalTitle(p: AiProposal) {
     ? p.draft.title
     : (p.draft.questions[0]?.prompt ?? "");
 }
-export function filterProposals(run: AiRun) {
+export function filterProposals(run: AiRun, heldIds: readonly string[] = []) {
   const normalize = (s: string) =>
     s
       .normalize("NFD")
@@ -268,7 +367,7 @@ export function filterProposals(run: AiRun) {
       .toLowerCase();
   const terms = normalize(run.view.query).trim().split(/\s+/).filter(Boolean);
   return run.proposals.filter((p) => {
-    if (run.view.filter !== "all" && proposalApproval(p) !== run.view.filter)
+    if (proposalApproval(p) === "Approved" && !heldIds.includes(p.id))
       return false;
     if (run.view.skill !== "all" && p.draft.skillCode !== run.view.skill)
       return false;
@@ -288,8 +387,12 @@ export function filterProposals(run: AiRun) {
           run.sourceSnapshot.find((s) => s.id === ref.sourceId)?.name ?? "",
       )
       .join(" ");
+    const labels = p.draft.questions
+      .map((q) => q.detailLabel ?? "")
+      .filter(Boolean)
+      .join(" ");
     const haystack = normalize(
-      `${p.id} ${proposalTitle(p)} ${p.draft.questions.map((q) => q.prompt).join(" ")} ${sourceNames}`,
+      `${p.id} ${proposalTitle(p)} ${labels} ${p.draft.questions.map((q) => q.prompt).join(" ")} ${sourceNames}`,
     );
     return terms.every((t) => haystack.includes(t));
   });

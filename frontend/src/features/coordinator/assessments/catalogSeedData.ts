@@ -6,15 +6,11 @@ import {
   type CatalogEntryDto,
   type CatalogQuestionSetVersionDto,
   type CatalogQuestionVersionDto,
-  type CatalogSkillAxisKind,
   type CatalogSkillCode,
   type CatalogTaxonomySummaryDto,
   type CefrBand,
   type ContentJobDto,
-  type ContentTopicNode,
-  type LearningObjectiveNode,
   type PlacementBlueprintConfigDto,
-  type SkillGroupSummaryDto,
   type SkillTreeBranchDto,
 } from "./types/catalog";
 
@@ -22,288 +18,33 @@ export const CATALOG_SKILL_META: ReadonlyArray<{
   skillAreaId: number;
   skillCode: CatalogSkillCode;
   skillName: string;
-  axisKind: CatalogSkillAxisKind;
   itemFormat: "standalone" | "stimulusSet";
 }> = [
   {
     skillAreaId: CATALOG_SKILL_IDS.Grammar,
     skillCode: "Grammar",
     skillName: "Grammar",
-    axisKind: "objectiveCluster",
     itemFormat: "standalone",
   },
   {
     skillAreaId: CATALOG_SKILL_IDS.Vocabulary,
     skillCode: "Vocabulary",
     skillName: "Vocabulary",
-    axisKind: "topic",
     itemFormat: "standalone",
   },
   {
     skillAreaId: CATALOG_SKILL_IDS.Reading,
     skillCode: "Reading",
     skillName: "Reading",
-    axisKind: "subskill",
     itemFormat: "stimulusSet",
   },
   {
     skillAreaId: CATALOG_SKILL_IDS.Listening,
     skillCode: "Listening",
     skillName: "Listening",
-    axisKind: "subskill",
     itemFormat: "stimulusSet",
   },
 ] as const;
-
-export const SEED_LEARNING_OBJECTIVES: LearningObjectiveNode[] = [
-  // Grammar clusters & specific objectives
-  {
-    id: 101,
-    skillAreaId: 6,
-    skillCode: "Grammar",
-    code: "GRM-TENSE",
-    name: "Tenses & Aspect",
-    description: "Present, past, future and aspectual distinctions in context.",
-    parentId: null,
-    targetCefr: "A2",
-    isActive: true,
-    children: [
-      {
-        id: 1011,
-        skillAreaId: 6,
-        skillCode: "Grammar",
-        code: "GRM-TENSE-PRES",
-        name: "Present Simple vs. Present Continuous in context",
-        description: "Distinguish habitual actions from ongoing events.",
-        parentId: 101,
-        targetCefr: "A2",
-        isActive: true,
-      },
-      {
-        id: 1012,
-        skillAreaId: 6,
-        skillCode: "Grammar",
-        code: "GRM-TENSE-PERF",
-        name: "Present Perfect vs. Past Simple for life experience",
-        description: "Connect past events to present relevance.",
-        parentId: 101,
-        targetCefr: "B1",
-        isActive: true,
-      },
-    ],
-  },
-  {
-    id: 102,
-    skillAreaId: 6,
-    skillCode: "Grammar",
-    code: "GRM-COND",
-    name: "Conditionals & Wishes",
-    description:
-      "Real, hypothetical and counterfactual conditional structures.",
-    parentId: null,
-    targetCefr: "B1",
-    isActive: true,
-    children: [
-      {
-        id: 1021,
-        skillAreaId: 6,
-        skillCode: "Grammar",
-        code: "GRM-COND-FIRST",
-        name: "First Conditional for realistic future outcomes",
-        description:
-          "Express likely outcomes using if/unless + present simple.",
-        parentId: 102,
-        targetCefr: "B1",
-        isActive: true,
-      },
-      {
-        id: 1022,
-        skillAreaId: 6,
-        skillCode: "Grammar",
-        code: "GRM-COND-SECOND",
-        name: "Second & Third Conditionals in academic discussion",
-        description: "Evaluate hypothetical and past counterfactual scenarios.",
-        parentId: 102,
-        targetCefr: "B2",
-        isActive: true,
-      },
-    ],
-  },
-  {
-    id: 103,
-    skillAreaId: 6,
-    skillCode: "Grammar",
-    code: "GRM-MODAL",
-    name: "Modals & Obligation",
-    description: "Ability, permission, obligation and degrees of certainty.",
-    parentId: null,
-    targetCefr: "A2",
-    isActive: true,
-  },
-  {
-    id: 104,
-    skillAreaId: 6,
-    skillCode: "Grammar",
-    code: "GRM-CLAUSE",
-    name: "Relative & Subordinate Clauses",
-    description: "Defining/non-defining relative clauses and connectors.",
-    parentId: null,
-    targetCefr: "B2",
-    isActive: true,
-  },
-
-  // Vocabulary objectives (orthogonal to Topic axis)
-  {
-    id: 201,
-    skillAreaId: 7,
-    skillCode: "Vocabulary",
-    code: "VOC-MEANING",
-    name: "Contextual Word Meaning & Usage",
-    description:
-      "Select accurate lexical items for everyday and academic contexts.",
-    parentId: null,
-    targetCefr: "A2",
-    isActive: true,
-  },
-  {
-    id: 202,
-    skillAreaId: 7,
-    skillCode: "Vocabulary",
-    code: "VOC-COLLOC",
-    name: "Collocations & Phrasal Verbs",
-    description: "Use natural verb-noun collocations and multi-word verbs.",
-    parentId: null,
-    targetCefr: "B1",
-    isActive: true,
-  },
-  {
-    id: 203,
-    skillAreaId: 7,
-    skillCode: "Vocabulary",
-    code: "VOC-REGISTER",
-    name: "Academic & Professional Register",
-    description: "Distinguish formal, neutral and informal lexical choices.",
-    parentId: null,
-    targetCefr: "B2",
-    isActive: true,
-  },
-
-  // Reading subskills
-  {
-    id: 301,
-    skillAreaId: 3,
-    skillCode: "Reading",
-    code: "RDG-MAIN",
-    name: "Main Idea & Global Purpose",
-    description:
-      "Identify primary purpose, thesis and overall message of a passage.",
-    parentId: null,
-    targetCefr: "A2",
-    isActive: true,
-  },
-  {
-    id: 302,
-    skillAreaId: 3,
-    skillCode: "Reading",
-    code: "RDG-DETAIL",
-    name: "Specific Detail & Scanning",
-    description:
-      "Locate dates, schedules, requirements and factual details in notices.",
-    parentId: null,
-    targetCefr: "B1",
-    isActive: true,
-  },
-  {
-    id: 303,
-    skillAreaId: 3,
-    skillCode: "Reading",
-    code: "RDG-INFER",
-    name: "Inference & Writer Attitude",
-    description: "Deduce implied meaning, tone and logical conclusions.",
-    parentId: null,
-    targetCefr: "B2",
-    isActive: true,
-  },
-
-  // Listening subskills
-  {
-    id: 401,
-    skillAreaId: 1,
-    skillCode: "Listening",
-    code: "LIS-MAIN",
-    name: "Main Idea & Gist",
-    description:
-      "Understand the general topic of an announcement or conversation.",
-    parentId: null,
-    targetCefr: "A2",
-    isActive: true,
-  },
-  {
-    id: 402,
-    skillAreaId: 1,
-    skillCode: "Listening",
-    code: "LIS-DETAIL",
-    name: "Specific Information & Appointments",
-    description:
-      "Identify times, locations, changes and key numbers in spoken dialogues.",
-    parentId: null,
-    targetCefr: "B1",
-    isActive: true,
-  },
-  {
-    id: 403,
-    skillAreaId: 1,
-    skillCode: "Listening",
-    code: "LIS-INTENT",
-    name: "Speaker Intent & Next Action",
-    description:
-      "Recognize speaker agreement, hesitation and planned follow-up.",
-    parentId: null,
-    targetCefr: "B2",
-    isActive: true,
-  },
-];
-
-export const SEED_CONTENT_TOPICS: ContentTopicNode[] = [
-  {
-    id: 1,
-    code: "TOP-SCHOOL",
-    name: "School & Campus Life",
-    description:
-      "Classroom routines, study schedules, clubs and academic announcements.",
-    isActive: true,
-  },
-  {
-    id: 2,
-    code: "TOP-DAILY",
-    name: "Daily Routines & Family",
-    description: "Everyday habits, home life, shopping and personal schedules.",
-    isActive: true,
-  },
-  {
-    id: 3,
-    code: "TOP-TRAVEL",
-    name: "Travel & Cultural Exchange",
-    description: "Transport, directions, accommodation and community events.",
-    isActive: true,
-  },
-  {
-    id: 4,
-    code: "TOP-TECH",
-    name: "Digital Life & Technology",
-    description:
-      "Online learning tools, digital safety and modern communication.",
-    isActive: true,
-  },
-  {
-    id: 5,
-    code: "TOP-WORK",
-    name: "Work & Career Readiness",
-    description:
-      "Part-time internships, workplace emails, teamwork and interviews.",
-    isActive: true,
-  },
-];
 
 function createInitialQuestions(
   bankType: CatalogBankType,
@@ -322,8 +63,7 @@ function createInitialQuestions(
       supersedesVersionId: null,
       skillAreaId: 6,
       skillCode: "Grammar",
-      groupKey: "GRM-TENSE",
-      groupName: "Tenses & Aspect",
+      detailLabel: "Present continuous",
       type: "SingleChoice",
       prompt:
         "Listen! The school choir ___ in the auditorium for Friday's welcome ceremony.",
@@ -335,12 +75,6 @@ function createInitialQuestions(
       contentJobId: null,
       sourceDocumentName: null,
       sourceSegmentSnippet: null,
-      primaryObjectiveId: 101,
-      primaryObjectiveCode: "GRM-TENSE",
-      primaryObjectiveName: "Tenses & Aspect",
-      secondaryObjectiveIds: [1011],
-      topicIds: [1],
-      topicNames: ["School & Campus Life"],
       options: [
         {
           id: 1,
@@ -397,8 +131,7 @@ function createInitialQuestions(
       supersedesVersionId: bankId * 100 + 90,
       skillAreaId: 6,
       skillCode: "Grammar",
-      groupKey: "GRM-TENSE",
-      groupName: "Tenses & Aspect",
+      detailLabel: "Present perfect",
       type: "SingleChoice",
       prompt:
         "Since joining the Hope English club in September, Minh ___ three short stories in English.",
@@ -411,12 +144,6 @@ function createInitialQuestions(
       sourceDocumentName: "Hope_Grammar_Module_Unit3.pdf",
       sourceSegmentSnippet:
         "Unit 3 Section B: Use Present Perfect with 'since' + starting point to describe cumulative achievements up to now.",
-      primaryObjectiveId: 101,
-      primaryObjectiveCode: "GRM-TENSE",
-      primaryObjectiveName: "Tenses & Aspect",
-      secondaryObjectiveIds: [1012],
-      topicIds: [1],
-      topicNames: ["School & Campus Life"],
       options: [
         {
           id: 5,
@@ -473,8 +200,7 @@ function createInitialQuestions(
       supersedesVersionId: null,
       skillAreaId: 6,
       skillCode: "Grammar",
-      groupKey: "GRM-COND",
-      groupName: "Conditionals & Wishes",
+      detailLabel: "Second conditional",
       type: "SingleChoice",
       prompt:
         "If the library ___ open until 8:00 PM on weekdays, more students would finish their group projects on campus.",
@@ -487,12 +213,6 @@ function createInitialQuestions(
       sourceDocumentName: "Hope_Grammar_Module_Unit3.pdf",
       sourceSegmentSnippet:
         "Second conditional sentences describe unreal or hypothetical present situations: If + past simple, would + base verb.",
-      primaryObjectiveId: 102,
-      primaryObjectiveCode: "GRM-COND",
-      primaryObjectiveName: "Conditionals & Wishes",
-      secondaryObjectiveIds: [1022],
-      topicIds: [1],
-      topicNames: ["School & Campus Life"],
       options: [
         {
           id: 9,
@@ -549,8 +269,7 @@ function createInitialQuestions(
       supersedesVersionId: null,
       skillAreaId: 7,
       skillCode: "Vocabulary",
-      groupKey: "TOP-TRAVEL",
-      groupName: "Travel & Cultural Exchange",
+      detailLabel: "Travel & airport nouns",
       type: "SingleChoice",
       prompt:
         "Passengers taking the early morning shuttle bus to Da Nang Airport should confirm their ___ at least 24 hours in advance.",
@@ -563,12 +282,6 @@ function createInitialQuestions(
       sourceDocumentName: "B1_Vocabulary_Core_Bank.xlsx",
       sourceSegmentSnippet:
         "Row 14 · Topic: Travel & Cultural Exchange · Target: reservation",
-      primaryObjectiveId: 201,
-      primaryObjectiveCode: "VOC-MEANING",
-      primaryObjectiveName: "Contextual Word Meaning & Usage",
-      secondaryObjectiveIds: [],
-      topicIds: [3],
-      topicNames: ["Travel & Cultural Exchange"],
       options: [
         {
           id: 13,
@@ -625,8 +338,7 @@ function createInitialQuestions(
       supersedesVersionId: null,
       skillAreaId: 7,
       skillCode: "Vocabulary",
-      groupKey: "TOP-TECH",
-      groupName: "Digital Life & Technology",
+      detailLabel: "Adjective collocations",
       type: "SingleChoice",
       prompt:
         "Before submitting your slides to the shared folder, please make sure the file format is ___ with the classroom projector system.",
@@ -639,12 +351,6 @@ function createInitialQuestions(
       sourceDocumentName: "Digital_Skills_Reader.pdf",
       sourceSegmentSnippet:
         "Always check whether your presentation format is compatible with the room's display software.",
-      primaryObjectiveId: 202,
-      primaryObjectiveCode: "VOC-COLLOC",
-      primaryObjectiveName: "Collocations & Phrasal Verbs",
-      secondaryObjectiveIds: [],
-      topicIds: [4, 1],
-      topicNames: ["Digital Life & Technology", "School & Campus Life"],
       options: [
         {
           id: 17,
@@ -713,8 +419,6 @@ function createInitialQuestionSets(
       title: "Hope Campus Community Garden Notice (2 Questions)",
       skillAreaId: 3,
       skillCode: "Reading",
-      groupKey: "RDG-DETAIL",
-      groupName: "Specific Detail & Scanning",
       targetCefr: "B1",
       reviewStatus: "Approved",
       eligibilityStatus: defaultEligibility,
@@ -723,11 +427,6 @@ function createInitialQuestionSets(
       sourceDocumentName: "Hope_Reading_Notices_Pack.pdf",
       sourceSegmentSnippet:
         "Page 4 · Notice from the Student Sustainability Club",
-      primaryObjectiveId: 302,
-      primaryObjectiveCode: "RDG-DETAIL",
-      primaryObjectiveName: "Specific Detail & Scanning",
-      topicIds: [1, 2],
-      topicNames: ["School & Campus Life", "Daily Routines & Family"],
       stimulus: {
         id: bankId * 100 + 301,
         stimulusId: 301,
@@ -755,8 +454,7 @@ function createInitialQuestionSets(
           supersedesVersionId: null,
           skillAreaId: 3,
           skillCode: "Reading",
-          groupKey: "RDG-DETAIL",
-          groupName: "Specific Detail & Scanning",
+          detailLabel: "Specific detail",
           type: "SingleChoice",
           prompt:
             "What are participants asked to bring to the Saturday workshop?",
@@ -769,12 +467,6 @@ function createInitialQuestionSets(
           sourceDocumentName: "Hope_Reading_Notices_Pack.pdf",
           sourceSegmentSnippet:
             "Tools and gloves are provided at the greenhouse desk, but students should bring a reusable water bottle...",
-          primaryObjectiveId: 302,
-          primaryObjectiveCode: "RDG-DETAIL",
-          primaryObjectiveName: "Specific Detail & Scanning",
-          secondaryObjectiveIds: [],
-          topicIds: [1],
-          topicNames: ["School & Campus Life"],
           options: [
             {
               id: 5111,
@@ -832,8 +524,7 @@ function createInitialQuestionSets(
           supersedesVersionId: null,
           skillAreaId: 3,
           skillCode: "Reading",
-          groupKey: "RDG-DETAIL",
-          groupName: "Specific Detail & Scanning",
+          detailLabel: "Specific detail",
           type: "SingleChoice",
           prompt: "When is the deadline to request a class vegetable plot?",
           maxPoints: 1,
@@ -845,12 +536,6 @@ function createInitialQuestionSets(
           sourceDocumentName: "Hope_Reading_Notices_Pack.pdf",
           sourceSegmentSnippet:
             "submit the short registration form to Ms. Lan by Thursday at 4:00 PM.",
-          primaryObjectiveId: 302,
-          primaryObjectiveCode: "RDG-DETAIL",
-          primaryObjectiveName: "Specific Detail & Scanning",
-          secondaryObjectiveIds: [],
-          topicIds: [1],
-          topicNames: ["School & Campus Life"],
           options: [
             {
               id: 5121,
@@ -920,8 +605,6 @@ function createInitialQuestionSets(
       title: "Study Center Audio Announcement: Room Change (2 Questions)",
       skillAreaId: 1,
       skillCode: "Listening",
-      groupKey: "LIS-DETAIL",
-      groupName: "Specific Information & Appointments",
       targetCefr: "A2",
       reviewStatus: "InReview",
       eligibilityStatus: bankType === "Placement" ? "Pilot" : "Unvalidated",
@@ -929,11 +612,6 @@ function createInitialQuestionSets(
       contentJobId: null,
       sourceDocumentName: null,
       sourceSegmentSnippet: null,
-      primaryObjectiveId: 402,
-      primaryObjectiveCode: "LIS-DETAIL",
-      primaryObjectiveName: "Specific Information & Appointments",
-      topicIds: [1],
-      topicNames: ["School & Campus Life"],
       stimulus: {
         id: bankId * 100 + 401,
         stimulusId: 401,
@@ -962,8 +640,7 @@ function createInitialQuestionSets(
           supersedesVersionId: null,
           skillAreaId: 1,
           skillCode: "Listening",
-          groupKey: "LIS-DETAIL",
-          groupName: "Specific Information & Appointments",
+          detailLabel: "Specific detail",
           type: "SingleChoice",
           prompt: "Where will the Speaking Club meet this evening?",
           maxPoints: 1,
@@ -974,12 +651,6 @@ function createInitialQuestionSets(
           contentJobId: null,
           sourceDocumentName: null,
           sourceSegmentSnippet: null,
-          primaryObjectiveId: 402,
-          primaryObjectiveCode: "LIS-DETAIL",
-          primaryObjectiveName: "Specific Information & Appointments",
-          secondaryObjectiveIds: [],
-          topicIds: [1],
-          topicNames: ["School & Campus Life"],
           options: [
             {
               id: 5211,
@@ -1030,8 +701,7 @@ function createInitialQuestionSets(
           supersedesVersionId: null,
           skillAreaId: 1,
           skillCode: "Listening",
-          groupKey: "LIS-DETAIL",
-          groupName: "Specific Information & Appointments",
+          detailLabel: "Specific detail",
           type: "SingleChoice",
           prompt: "What should students bring to the session?",
           maxPoints: 1,
@@ -1042,12 +712,6 @@ function createInitialQuestionSets(
           contentJobId: null,
           sourceDocumentName: null,
           sourceSegmentSnippet: null,
-          primaryObjectiveId: 402,
-          primaryObjectiveCode: "LIS-DETAIL",
-          primaryObjectiveName: "Specific Information & Appointments",
-          secondaryObjectiveIds: [],
-          topicIds: [1],
-          topicNames: ["School & Campus Life"],
           options: [
             {
               id: 5221,
@@ -1166,270 +830,53 @@ export function computeTaxonomySummaryFromEntries(
       ? "HELIX Self-Study & Adaptive Practice Bank"
       : "HELIX Protected Placement Reference Bank";
 
-  const groupDefinitions: Array<{
-    skillCode: CatalogSkillCode;
-    skillAreaId: number;
-    axisKind: CatalogSkillAxisKind;
-    groupKey: string;
-    code: string;
-    name: string;
-    description: string;
-    objectiveId: number | null;
-    topicId: number | null;
-  }> = [
-    // Grammar -> by grammar objective cluster
-    {
-      skillCode: "Grammar",
-      skillAreaId: 6,
-      axisKind: "objectiveCluster",
-      groupKey: "GRM-TENSE",
-      code: "GRM-TENSE",
-      name: "Tenses & Aspect",
-      description:
-        "Present, past, future and aspectual distinctions in context.",
-      objectiveId: 101,
-      topicId: null,
-    },
-    {
-      skillCode: "Grammar",
-      skillAreaId: 6,
-      axisKind: "objectiveCluster",
-      groupKey: "GRM-COND",
-      code: "GRM-COND",
-      name: "Conditionals & Wishes",
-      description:
-        "Real, hypothetical and counterfactual conditional structures.",
-      objectiveId: 102,
-      topicId: null,
-    },
-    {
-      skillCode: "Grammar",
-      skillAreaId: 6,
-      axisKind: "objectiveCluster",
-      groupKey: "GRM-MODAL",
-      code: "GRM-MODAL",
-      name: "Modals & Obligation",
-      description: "Ability, permission, obligation and degrees of certainty.",
-      objectiveId: 103,
-      topicId: null,
-    },
-    {
-      skillCode: "Grammar",
-      skillAreaId: 6,
-      axisKind: "objectiveCluster",
-      groupKey: "GRM-CLAUSE",
-      code: "GRM-CLAUSE",
-      name: "Relative & Subordinate Clauses",
-      description: "Defining/non-defining relative clauses and connectors.",
-      objectiveId: 104,
-      topicId: null,
-    },
-    // Vocabulary -> by topic
-    ...SEED_CONTENT_TOPICS.map((topic) => ({
-      skillCode: "Vocabulary" as const,
-      skillAreaId: 7,
-      axisKind: "topic" as const,
-      groupKey: topic.code,
-      code: topic.code,
-      name: topic.name,
-      description: topic.description ?? "",
-      objectiveId: 201,
-      topicId: topic.id,
-    })),
-    // Reading -> by subskill
-    {
-      skillCode: "Reading",
-      skillAreaId: 3,
-      axisKind: "subskill",
-      groupKey: "RDG-MAIN",
-      code: "RDG-MAIN",
-      name: "Main Idea & Global Purpose",
-      description:
-        "Identify primary purpose, thesis and overall message of a passage.",
-      objectiveId: 301,
-      topicId: null,
-    },
-    {
-      skillCode: "Reading",
-      skillAreaId: 3,
-      axisKind: "subskill",
-      groupKey: "RDG-DETAIL",
-      code: "RDG-DETAIL",
-      name: "Specific Detail & Scanning",
-      description:
-        "Locate dates, schedules, requirements and factual details in notices.",
-      objectiveId: 302,
-      topicId: null,
-    },
-    {
-      skillCode: "Reading",
-      skillAreaId: 3,
-      axisKind: "subskill",
-      groupKey: "RDG-INFER",
-      code: "RDG-INFER",
-      name: "Inference & Writer Attitude",
-      description: "Deduce implied meaning, tone and logical conclusions.",
-      objectiveId: 303,
-      topicId: null,
-    },
-    // Listening -> by subskill
-    {
-      skillCode: "Listening",
-      skillAreaId: 1,
-      axisKind: "subskill",
-      groupKey: "LIS-MAIN",
-      code: "LIS-MAIN",
-      name: "Main Idea & Gist",
-      description:
-        "Understand the general topic of an announcement or conversation.",
-      objectiveId: 401,
-      topicId: null,
-    },
-    {
-      skillCode: "Listening",
-      skillAreaId: 1,
-      axisKind: "subskill",
-      groupKey: "LIS-DETAIL",
-      code: "LIS-DETAIL",
-      name: "Specific Information & Appointments",
-      description:
-        "Identify times, locations, changes and key numbers in spoken dialogues.",
-      objectiveId: 402,
-      topicId: null,
-    },
-    {
-      skillCode: "Listening",
-      skillAreaId: 1,
-      axisKind: "subskill",
-      groupKey: "LIS-INTENT",
-      code: "LIS-INTENT",
-      name: "Speaker Intent & Next Action",
-      description:
-        "Recognize speaker agreement, hesitation and planned follow-up.",
-      objectiveId: 403,
-      topicId: null,
-    },
-  ];
-
   const coreBands: CefrBand[] = ["A1", "A2", "B1", "B2"];
 
   const skills: SkillTreeBranchDto[] = CATALOG_SKILL_META.map((meta) => {
-    const groupsForSkill = groupDefinitions
-      .filter((def) => def.skillCode === meta.skillCode)
-      .map((def): SkillGroupSummaryDto => {
-        const matching = entries.filter((entry) => {
-          const code =
-            entry.entryKind === "question"
-              ? entry.item.skillCode
-              : entry.set.skillCode;
-          const gKey =
-            entry.entryKind === "question"
-              ? entry.item.groupKey
-              : entry.set.groupKey;
-          return (
-            code === meta.skillCode &&
-            (entry.entryKind === "questionSet"
-              ? entry.set.questions.some((q) => q.groupKey === def.groupKey)
-              : gKey === def.groupKey)
-          );
-        });
-
-        const cefrCounts = emptyCefrRecord();
-        const approvedCefrCounts = emptyCefrRecord();
-        let totalCount = 0;
-        let approvedCount = 0;
-        let eligibleCount = 0;
-        let pilotCount = 0;
-        const inReviewCount = 0;
-        let draftCount = 0;
-        const needsChangesCount = 0;
-        let stimulusSetCount = 0;
-
-        for (const entry of matching) {
-          if (entry.entryKind === "question") {
-            totalCount += 1;
-            if (entry.item.targetCefr) cefrCounts[entry.item.targetCefr] += 1;
-            if (catalogApprovalStatus(entry.item.reviewStatus) === "Approved") {
-              approvedCount += 1;
-              if (entry.item.targetCefr)
-                approvedCefrCounts[entry.item.targetCefr] += 1;
-              if (entry.item.eligibilityStatus === "Eligible")
-                eligibleCount += 1;
-              else if (entry.item.eligibilityStatus === "Pilot")
-                pilotCount += 1;
-            } else draftCount += 1;
-          } else {
-            stimulusSetCount += 1;
-            const groupQuestions = entry.set.questions.filter(
-              (q) => q.groupKey === def.groupKey,
-            );
-            const qCount = groupQuestions.length;
-            totalCount += qCount;
-            for (const q of groupQuestions)
-              if (q.targetCefr) cefrCounts[q.targetCefr] += 1;
-            if (catalogApprovalStatus(entry.set.reviewStatus) === "Approved") {
-              approvedCount += qCount;
-              for (const q of groupQuestions)
-                if (q.targetCefr) approvedCefrCounts[q.targetCefr] += 1;
-              if (entry.set.eligibilityStatus === "Eligible")
-                eligibleCount += qCount;
-              else if (entry.set.eligibilityStatus === "Pilot")
-                pilotCount += qCount;
-            } else draftCount += qCount;
-          }
-        }
-
-        const missingCefrBands = coreBands.filter(
-          (band) => approvedCefrCounts[band] === 0,
-        );
-        const readinessStatus =
-          approvedCount >= 5
-            ? "ready"
-            : approvedCount > 0
-              ? "lowCoverage"
-              : "empty";
-
-        return {
-          id: `${meta.skillCode}:${def.groupKey}`,
-          groupKey: def.groupKey,
-          skillAreaId: meta.skillAreaId,
-          skillCode: meta.skillCode,
-          axisKind: def.axisKind,
-          code: def.code,
-          name: def.name,
-          description: def.description,
-          objectiveId: def.objectiveId,
-          topicId: def.topicId,
-          totalCount,
-          approvedCount,
-          eligibleCount,
-          pilotCount,
-          inReviewCount,
-          draftCount,
-          needsChangesCount,
-          stimulusSetCount,
-          cefrCounts,
-          approvedCefrCounts,
-          readinessStatus,
-          missingCefrBands,
-        };
-      });
-
-    const totalCount = groupsForSkill.reduce((sum, g) => sum + g.totalCount, 0);
-    const approvedCount = groupsForSkill.reduce(
-      (sum, g) => sum + g.approvedCount,
-      0,
+    const skillQuestions = entries.flatMap((entry) =>
+      entry.entryKind === "question"
+        ? entry.item.skillCode === meta.skillCode
+          ? [entry.item]
+          : []
+        : entry.set.skillCode === meta.skillCode
+          ? entry.set.questions
+          : [],
     );
-    const needsReviewCount = groupsForSkill.reduce(
-      (sum, g) => sum + g.inReviewCount + g.draftCount + g.needsChangesCount,
-      0,
+    const skillCefrCounts = emptyCefrRecord();
+    const skillApprovedCefrCounts = emptyCefrRecord();
+    let approvedCount = 0;
+    const labelCounts = new Map<string, number>();
+
+    for (const q of skillQuestions) {
+      if (q.targetCefr) skillCefrCounts[q.targetCefr] += 1;
+      if (catalogApprovalStatus(q.reviewStatus) === "Approved") {
+        approvedCount += 1;
+        if (q.targetCefr) skillApprovedCefrCounts[q.targetCefr] += 1;
+      }
+      const trimmedLabel = q.detailLabel?.trim();
+      if (trimmedLabel) {
+        labelCounts.set(trimmedLabel, (labelCounts.get(trimmedLabel) ?? 0) + 1);
+      }
+    }
+
+    const totalCount = skillQuestions.length;
+    const needsReviewCount = totalCount - approvedCount;
+    const missingCefrBands = coreBands.filter(
+      (band) => skillApprovedCefrCounts[band] === 0,
     );
+    const detailLabels = [...labelCounts.entries()]
+      .map(([label, count]) => ({ label, count }))
+      .sort(
+        (a, b) =>
+          b.count - a.count ||
+          a.label.localeCompare(b.label, "en", { sensitivity: "base" }),
+      )
+      .slice(0, 50);
 
     return {
       skillAreaId: meta.skillAreaId,
       skillCode: meta.skillCode,
       skillName: meta.skillName,
-      axisKind: meta.axisKind,
       itemFormat: meta.itemFormat,
       stimulusSetCount: new Set(
         entries
@@ -1443,7 +890,10 @@ export function computeTaxonomySummaryFromEntries(
       totalCount,
       approvedCount,
       needsReviewCount,
-      groups: groupsForSkill,
+      cefrCounts: skillCefrCounts,
+      approvedCefrCounts: skillApprovedCefrCounts,
+      missingCefrBands,
+      detailLabels,
     };
   });
 
@@ -1456,7 +906,6 @@ export function computeTaxonomySummaryFromEntries(
   const inReviewCount = 0;
   let draftCount = 0;
   const needsChangesCount = 0;
-  let uncategorizedCount = 0;
 
   for (const entry of entries) {
     const status =
@@ -1467,15 +916,6 @@ export function computeTaxonomySummaryFromEntries(
       entry.entryKind === "question"
         ? 1
         : Math.max(1, entry.set.questions.length);
-    const hasTaxonomy =
-      entry.entryKind === "question"
-        ? Boolean(
-            entry.item.primaryObjectiveId && entry.item.topicIds.length > 0,
-          )
-        : Boolean(
-            entry.set.primaryObjectiveId && entry.set.topicIds.length > 0,
-          );
-
     const questions =
       entry.entryKind === "question" ? [entry.item] : entry.set.questions;
     const record = entry.entryKind === "question" ? entry.item : entry.set;
@@ -1488,12 +928,6 @@ export function computeTaxonomySummaryFromEntries(
       }
     }
     totalItems += weight;
-    if (entry.entryKind === "questionSet")
-      uncategorizedCount += entry.set.questions.filter(
-        (q) => !q.primaryObjectiveId || !q.topicIds.length || !q.targetCefr,
-      ).length;
-    else if (!hasTaxonomy || !entry.item.targetCefr)
-      uncategorizedCount += weight;
     if (catalogApprovalStatus(status) === "Approved") approvedCount += weight;
     else draftCount += weight;
   }
@@ -1518,11 +952,8 @@ export function computeTaxonomySummaryFromEntries(
     inReviewCount,
     draftCount,
     needsChangesCount,
-    uncategorizedCount,
     studentVisibilityReady: approvedCount >= 4,
     skills,
-    objectives: SEED_LEARNING_OBJECTIVES,
-    topics: SEED_CONTENT_TOPICS,
   };
 }
 
@@ -1556,13 +987,6 @@ export function buildSampleAiIngestionJob(
         disposition: "pending",
         suggestedSkillCode: "Grammar",
         suggestedSkillAreaId: 6,
-        suggestedGroupKey: "GRM-TENSE",
-        suggestedGroupName: "Tenses & Aspect",
-        suggestedObjectiveId: 101,
-        suggestedObjectiveCode: "GRM-TENSE",
-        suggestedObjectiveName: "Tenses & Aspect",
-        suggestedTopicIds: [1],
-        suggestedTopicNames: ["School & Campus Life"],
         suggestedCefr: "A2",
         confidencePercent: 94,
         sourcePageOrSection: "Page 2 · Section 1.2 (Present & Past Habits)",
@@ -1572,15 +996,11 @@ export function buildSampleAiIngestionJob(
           bankType,
           skillAreaId: 6,
           skillCode: "Grammar",
-          groupKey: "GRM-TENSE",
           type: "SingleChoice",
           prompt:
             "Normally our class meets in Room 102, but this week we ___ in the Science Lab for our poster presentations.",
           maxPoints: 1,
           targetCefr: "A2",
-          primaryObjectiveId: 101,
-          secondaryObjectiveIds: [1011],
-          topicIds: [1],
           options: [
             {
               optionKey: "A",
@@ -1629,13 +1049,6 @@ export function buildSampleAiIngestionJob(
         disposition: "pending",
         suggestedSkillCode: "Vocabulary",
         suggestedSkillAreaId: 7,
-        suggestedGroupKey: "TOP-TRAVEL",
-        suggestedGroupName: "Travel & Cultural Exchange",
-        suggestedObjectiveId: 201,
-        suggestedObjectiveCode: "VOC-MEANING",
-        suggestedObjectiveName: "Contextual Word Meaning & Usage",
-        suggestedTopicIds: [3],
-        suggestedTopicNames: ["Travel & Cultural Exchange"],
         suggestedCefr: "B1",
         confidencePercent: 89,
         sourcePageOrSection: "Page 5 · Section 2.4 (Field Trip Vocabulary)",
@@ -1645,15 +1058,11 @@ export function buildSampleAiIngestionJob(
           bankType,
           skillAreaId: 7,
           skillCode: "Vocabulary",
-          groupKey: "TOP-TRAVEL",
           type: "SingleChoice",
           prompt:
             "The coordinator emailed the full ___ for Sunday's museum visit so students know when the bus departs from each stop.",
           maxPoints: 1,
           targetCefr: "B1",
-          primaryObjectiveId: 201,
-          secondaryObjectiveIds: [],
-          topicIds: [3, 1],
           options: [
             {
               optionKey: "A",
@@ -1702,13 +1111,6 @@ export function buildSampleAiIngestionJob(
         disposition: "pending",
         suggestedSkillCode: "Vocabulary",
         suggestedSkillAreaId: 7,
-        suggestedGroupKey: "TOP-TECH",
-        suggestedGroupName: "Digital Life & Technology",
-        suggestedObjectiveId: 202,
-        suggestedObjectiveCode: "VOC-COLLOC",
-        suggestedObjectiveName: "Collocations & Phrasal Verbs",
-        suggestedTopicIds: [4],
-        suggestedTopicNames: ["Digital Life & Technology"],
         suggestedCefr: "B1",
         confidencePercent: 76,
         sourcePageOrSection: "Page 7 · Section 3.1 (Account Security)",
@@ -1718,15 +1120,11 @@ export function buildSampleAiIngestionJob(
           bankType,
           skillAreaId: 7,
           skillCode: "Vocabulary",
-          groupKey: "TOP-TECH",
           type: "SingleChoice",
           prompt:
             "Remember to ___ your essay draft to the cloud folder before restarting the computer.",
           maxPoints: 1,
           targetCefr: "B1",
-          primaryObjectiveId: 202,
-          secondaryObjectiveIds: [],
-          topicIds: [4],
           options: [
             {
               optionKey: "A",
@@ -1782,16 +1180,6 @@ export function buildSampleAiIngestionJob(
         disposition: "pending",
         suggestedSkillCode: "Reading",
         suggestedSkillAreaId: 3,
-        suggestedGroupKey: "RDG-DETAIL",
-        suggestedGroupName: "Specific Detail & Scanning",
-        suggestedObjectiveId: 302,
-        suggestedObjectiveCode: "RDG-DETAIL",
-        suggestedObjectiveName: "Specific Detail & Scanning",
-        suggestedTopicIds: [1, 5],
-        suggestedTopicNames: [
-          "School & Campus Life",
-          "Work & Career Readiness",
-        ],
         suggestedCefr: "B1",
         confidencePercent: 92,
         sourcePageOrSection: "Page 10 · Section 4 (Career Fair Announcement)",
@@ -1802,10 +1190,7 @@ export function buildSampleAiIngestionJob(
           title: "FPT–Hope Career Orientation Day Notice (2 Questions)",
           skillAreaId: 3,
           skillCode: "Reading",
-          groupKey: "RDG-DETAIL",
           targetCefr: "B1",
-          primaryObjectiveId: 302,
-          topicIds: [1, 5],
           stimulus: {
             kind: "Reading",
             title: "Announcement: Annual Career Orientation Day",
@@ -1820,15 +1205,12 @@ export function buildSampleAiIngestionJob(
               bankType,
               skillAreaId: 3,
               skillCode: "Reading",
-              groupKey: "RDG-DETAIL",
+              detailLabel: "Specific detail",
               type: "SingleChoice",
               prompt:
                 "How long is each mock interview session with a guest mentor?",
               maxPoints: 1,
               targetCefr: "B1",
-              primaryObjectiveId: 302,
-              secondaryObjectiveIds: [],
-              topicIds: [5],
               options: [
                 {
                   optionKey: "A",
@@ -1859,15 +1241,11 @@ export function buildSampleAiIngestionJob(
               bankType,
               skillAreaId: 3,
               skillCode: "Reading",
-              groupKey: "RDG-DETAIL",
               type: "SingleChoice",
               prompt:
                 "What must students do before Tuesday at 12:00 PM to reserve an interview slot?",
               maxPoints: 1,
               targetCefr: "B1",
-              primaryObjectiveId: 302,
-              secondaryObjectiveIds: [],
-              topicIds: [5],
               options: [
                 {
                   optionKey: "A",

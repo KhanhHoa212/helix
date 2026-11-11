@@ -11,11 +11,11 @@ import {
   ShieldCheck,
   Sparkles,
   Tag,
-  Target,
 } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { CatalogAudioPlayer } from "../editor/StimulusFields";
 import { cn } from "@/shared/utils";
+import { InlineDetailLabelEditor } from "./InlineDetailLabelEditor";
 import type {
   CatalogBankType,
   CatalogEntryDto,
@@ -28,6 +28,10 @@ export interface StimulusAndQuestionViewerProps {
   initialPerspective?: "coordinator" | "student";
   compact?: boolean;
   focusedQuestionId?: number;
+  onUpdateDetailLabel?: (
+    questionId: number,
+    detailLabel: string | null,
+  ) => Promise<void>;
 }
 
 export function StimulusAndQuestionViewer({
@@ -36,6 +40,7 @@ export function StimulusAndQuestionViewer({
   initialPerspective = "coordinator",
   compact = false,
   focusedQuestionId,
+  onUpdateDetailLabel,
 }: StimulusAndQuestionViewerProps) {
   const { t } = useTranslation();
   const [perspective, setPerspective] = useState<"coordinator" | "student">(
@@ -145,10 +150,10 @@ export function StimulusAndQuestionViewer({
             </span>
           </div>
 
-          {perspective === "coordinator" && q.primaryObjectiveCode && (
+          {perspective === "coordinator" && q.detailLabel && (
             <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-              <Target className="h-3 w-3 text-slate-500" />
-              {q.primaryObjectiveCode}
+              <Tag className="h-3 w-3 text-slate-500" />
+              {q.detailLabel}
             </span>
           )}
         </div>
@@ -271,35 +276,39 @@ export function StimulusAndQuestionViewer({
         )}
 
         {/* Coordinator Metadata Footer */}
-        {perspective === "coordinator" && !compact && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-            <div className="flex flex-wrap items-center gap-2">
-              {q.primaryObjectiveName && (
-                <span className="inline-flex items-center gap-1">
-                  <Target className="h-3 w-3 text-slate-400" />
-                  {t("assessments:catalog.viewer.objectiveTag", {
-                    code: q.primaryObjectiveCode ?? "",
-                    name: q.primaryObjectiveName,
-                  })}
-                </span>
-              )}
-              {q.topicNames.length > 0 && (
-                <span className="inline-flex items-center gap-1">
-                  <Tag className="h-3 w-3 text-slate-400" />
-                  {t("assessments:catalog.viewer.topicTag", {
-                    topics: q.topicNames.join(", "),
-                  })}
+        {perspective === "coordinator" &&
+          !compact &&
+          (q.detailLabel || q.sourceDocumentName) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+              <div className="flex flex-wrap items-center gap-2">
+                {onUpdateDetailLabel ? (
+                  <InlineDetailLabelEditor
+                    questionId={q.questionId}
+                    skillCode={q.skillCode}
+                    value={q.detailLabel}
+                    disabled={q.reviewStatus === "Retired"}
+                    emptyText={t("assessments:authoring.detailLabelEmpty")}
+                    onSave={onUpdateDetailLabel}
+                  />
+                ) : (
+                  q.detailLabel && (
+                    <span className="inline-flex items-center gap-1">
+                      <Tag className="h-3 w-3 text-slate-400" />
+                      {t("assessments:catalog.viewer.detailLabelTag", {
+                        label: q.detailLabel,
+                      })}
+                    </span>
+                  )
+                )}
+              </div>
+              {q.sourceDocumentName && (
+                <span className="inline-flex items-center gap-1 text-indigo-700 font-medium">
+                  <FileText className="h-3 w-3" />
+                  {q.sourceDocumentName}
                 </span>
               )}
             </div>
-            {q.sourceDocumentName && (
-              <span className="inline-flex items-center gap-1 text-indigo-700 font-medium">
-                <FileText className="h-3 w-3" />
-                {q.sourceDocumentName}
-              </span>
-            )}
-          </div>
-        )}
+          )}
       </div>
     );
   };

@@ -21,7 +21,6 @@ export interface ItemAndSetEditorDrawerProps {
   mode: "question" | "questionSet";
   bankType: CatalogBankType;
   defaultSkillCode?: CatalogSkillCode | null;
-  defaultGroupKey?: string | null;
   defaultCefr?: CefrBand | null;
   editingEntry?: CatalogEntryDto | null;
   isSaving?: boolean;
@@ -73,15 +72,14 @@ export function ItemAndSetEditorDrawer(props: ItemAndSetEditorDrawerProps) {
             props.bankType,
             props.editingEntry ?? null,
             props.defaultSkillCode,
-            props.defaultGroupKey,
             props.defaultCefr ?? null,
             lookups,
           )}
           presentation="panel"
+          uploadAudio={props.uploadAudio}
           onClose={props.onClose}
           onSaveQuestion={props.onSaveQuestion}
           onSaveQuestionSet={props.onSaveQuestionSet}
-          uploadAudio={props.uploadAudio}
         />
       </div>
     </Modal>

@@ -32,12 +32,12 @@ export function catalogFormatFilterPatch(
   const patch: Record<string, string | null> = { format };
   if (format === "reading" || format === "listening") {
     const skill = format === "reading" ? "Reading" : "Listening";
-    if (scope.skillCode !== skill) Object.assign(patch, { skill, group: null });
+    if (scope.skillCode !== skill) Object.assign(patch, { skill });
   } else if (
     format === "question" &&
     (scope.skillCode === "Reading" || scope.skillCode === "Listening")
   )
-    Object.assign(patch, { skill: null, group: null });
+    Object.assign(patch, { skill: null });
   return patch;
 }
 /** An older router commit must not erase a newer filter already staged by the user. */
@@ -66,17 +66,10 @@ export function reconcileCatalogDirectoryParams(
 export interface CatalogSearchScope {
   viewMode?: string;
   skillCode?: CatalogSkillCode | null;
-  groupKey?: string | null;
   cefr?: CefrBand | "All";
 }
 export interface CatalogDirectoryFilters extends CatalogSearchScope {
-  viewMode?:
-    | "all"
-    | "needsReview"
-    | "uncategorized"
-    | "skill"
-    | "group"
-    | "archived";
+  viewMode?: "all" | "needsReview" | "skill" | "archived";
   bankType: CatalogBankType;
   search: string;
   cefr: CefrBand | "All";
@@ -89,12 +82,11 @@ export type CatalogMatchField =
   | "code"
   | "title"
   | "question"
+  | "detailLabel"
   | "source"
   | "passage"
   | "transcript"
   | "option"
-  | "objective"
-  | "topic"
   | "explanation";
 export interface CatalogSearchMatch {
   matched: boolean;
@@ -138,11 +130,8 @@ export function catalogQuestionMatchesScope(
 ) {
   return (
     (!scope.cefr || scope.cefr === "All" || q.targetCefr === scope.cefr) &&
-    (scope.viewMode !== "group" ||
-      !scope.groupKey ||
-      q.groupKey === scope.groupKey) &&
     (!scope.skillCode ||
-      !["skill", "group"].includes(scope.viewMode ?? "") ||
+      scope.viewMode !== "skill" ||
       q.skillCode === scope.skillCode)
   );
 }
@@ -155,12 +144,7 @@ const questionFields = (q: CatalogQuestionVersionDto): SearchField[] => [
   },
   { field: "question", text: q.prompt, weight: 2 },
   { field: "source", text: q.sourceDocumentName ?? "", weight: 3 },
-  {
-    field: "objective",
-    text: `${q.primaryObjectiveCode ?? ""} ${q.primaryObjectiveName ?? ""} ${q.groupName}`,
-    weight: 5,
-  },
-  { field: "topic", text: q.topicNames.join(" "), weight: 5 },
+  { field: "detailLabel", text: q.detailLabel ?? "", weight: 4 },
   ...q.options.map((o) => ({
     field: "option" as const,
     text: o.content,
@@ -234,7 +218,6 @@ export function searchCatalogEntry(
     { field: "source", text: set.sourceDocumentName ?? "", weight: 3 },
     { field: "passage", text: set.stimulus.text ?? "", weight: 6 },
     { field: "transcript", text: set.stimulus.transcript ?? "", weight: 6 },
-    { field: "topic", text: set.topicNames.join(" "), weight: 5 },
   ];
   const sharedMatch = matchFields(shared, tokens);
   const childMatches = set.questions.flatMap((q, i) => {
@@ -297,7 +280,6 @@ export function catalogScopeKey(filters: CatalogDirectoryFilters) {
     filters.bankType,
     filters.viewMode ?? "all",
     filters.skillCode ?? "",
-    filters.groupKey ?? "",
     normalizeCatalogSearch(filters.search),
     filters.cefr ?? "All",
     filters.reviewStatus,

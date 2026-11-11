@@ -84,8 +84,21 @@ try {
     if (await footerAction.count()) return footerAction.click();
     return page.getByRole("button", { name, exact: true }).click();
   };
-  const label = (name) => page.getByLabel(name, { exact: true });
+  // Required fields append a decorative "*" (aria-hidden) to the label text; match it as an optional suffix.
+  const label = (name) =>
+    page.getByLabel(
+      new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s*\\*)?$`),
+    );
   const field = (name) => page.locator(`[data-field="${name}"]`);
+  // Questions inside a set keep their CEFR/objective/topic fields collapsed until expanded.
+  const openProperties = async () => {
+    const expand = page.getByRole("button", {
+      name: "Expand properties",
+      exact: true,
+    });
+    for (let i = 0; i < 10 && (await expand.count()); i++)
+      await expand.first().click();
+  };
   const note = (text) => {
     checks.push(text);
     console.log(`PASS ${text}`);
@@ -220,14 +233,14 @@ try {
     ),
   );
   assert.equal(await field("questions.0.targetCefr").inputValue(), "");
-  assert.equal(await field("questions.0.primaryObjectiveId").inputValue(), "");
+  assert.equal(await field("questions.0.detailLabel").inputValue(), "");
   assert.equal(
     await page.locator('input[aria-label^="Mark option"]:checked').count(),
     0,
   );
   assert.equal(await page.locator('[aria-invalid="true"]').count(), 0);
   note(
-    "fresh question has no invented CEFR, objective, answer or premature error",
+    "fresh question has no invented CEFR, detail label, answer or premature error",
   );
   for (const [width, height] of [
     [1440, 900],
@@ -276,8 +289,7 @@ try {
     () => document.activeElement?.id === "authoring-questions-0-targetCefr",
   );
   await label("Target CEFR level").selectOption("B1");
-  await label("Assessment objective").selectOption("1011");
-  await label("School & Campus Life").check();
+  await field("questions.0.detailLabel").fill("Present perfect");
   for (const [i, key] of ["A", "B", "C", "D", "E"].entries())
     await label(`Option ${key} text`).fill(
       [
@@ -354,7 +366,7 @@ try {
       .map((o) => o.optionKey),
     ["A", "B"],
   );
-  assert.equal(savedQuestion.item.primaryObjectiveId, 1011);
+  assert.equal(savedQuestion.item.detailLabel, "Present perfect");
   assert.equal(savedQuestion.item.contentHash, null);
   note(
     "failed save retains content; rapid duplicate saves perform one operation and preserve five options",
@@ -367,11 +379,13 @@ try {
   await label("Reading passage").fill(
     "Every Saturday, students meet at the garden behind the library. The workshop starts at half past seven. Volunteers bring water bottles. Tools are provided by the school. Students must register by Thursday.",
   );
+  await openProperties();
   await field("questions.0.targetCefr").selectOption("A2");
-  await field("questions.0.primaryObjectiveId").selectOption("302");
+  await field("questions.0.detailLabel").fill("Specific detail");
   await label("Question").fill("When does the workshop start?");
   assert.equal(await field("questions.0.targetCefr").inputValue(), "A2");
   await click("Add question");
+  await openProperties();
   assert.equal(await field("questions.1.targetCefr").inputValue(), "A2");
   await field("questions.1.targetCefr").selectOption("C1");
   await label("Question").fill("What is the purpose of this notice?");
@@ -385,6 +399,7 @@ try {
     await label("Question").inputValue(),
     "When does the workshop start?",
   );
+  await openProperties();
   assert.equal(await field("questions.1.targetCefr").inputValue(), "A2");
   await click("Duplicate");
   await click("Remove question");
@@ -399,10 +414,18 @@ try {
   note(
     "set defaults only affect new questions; reorder, duplication and deletion retain each question's values",
   );
-  await label("Shared content type").selectOption("Listening");
+  // The shared content type is a segmented radio group (it was a <select>).
+  await page
+    .getByRole("radiogroup", { name: "Shared content type", exact: true })
+    .getByRole("radio", { name: "Listening", exact: true })
+    .click();
   await click("Change content type");
   assert.equal(await page.locator("audio[src]").count(), 0);
-  assert.equal(await field("questions.1.primaryObjectiveId").inputValue(), "");
+  await openProperties();
+  assert.equal(
+    await field("questions.1.detailLabel").inputValue(),
+    "Specific detail",
+  );
   const n = 16000,
     wav = Buffer.alloc(44 + n * 2);
   wav.write("RIFF", 0);
@@ -461,7 +484,7 @@ try {
     "Garden browser regression fixture",
   );
   note(
-    "shared-skill change clears incompatible objectives; invalid audio errors and real one-second playback work in preview",
+    "shared-skill change updates child questions; invalid audio errors and real one-second playback work in preview",
   );
   for (const language of ["en", "vi"]) {
     await page.evaluate(

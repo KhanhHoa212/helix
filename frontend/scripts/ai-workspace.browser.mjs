@@ -21,7 +21,7 @@ const shell = `import React from'react';import{createRoot}from'react-dom/client'
 import App from'/src/app/App.tsx';import AppToaster from'/src/components/ui/AppToaster.tsx';import{aiWorkspaceStore as store}from'/src/features/coordinator/assessments/ai/aiWorkspaceStore.ts';import{catalogPreviewStore as bank}from'/src/features/coordinator/assessments/preview/catalogPreviewStore.ts';import{blankQuestion}from'/src/features/coordinator/assessments/editor/catalogEditorModel.ts';import{changeLanguage}from'/src/shared/i18n/config.ts';
 import'@fontsource/inter/400.css';import'@fontsource/inter/500.css';import'@fontsource/inter/600.css';import'@fontsource/inter/700.css';import'/src/index.css';
 const router=createMemoryRouter([{path:'*',element:React.createElement(App,{initialSession:{user:{id:999999,email:'ai-ui@example.invalid',fullName:'AI Workspace Test',role:'Coordinator',status:'Active'}},restore:false})}],{initialEntries:['/coordinator/question-bank?preview=1&bank=Placement']});
-window.aiTest={store,bank,router,changeLanguage,fixture(){const run=store.latest('Placement'),base=run.proposals[0];for(let i=1;i<=120;i++)run.proposals.push({...structuredClone(base),id:'fixture-'+i,draft:{...structuredClone(base.draft),questions:[{...structuredClone(base.draft.questions[0]),clientId:'fixture-q-'+i,prompt:'Long list proposal '+i}]}});store.view(run.id,{limit:20});},largeSet(){const run=store.latest('Placement'),p=run.proposals.find(p=>p.draft.kind==='questionSet');const d=structuredClone(p.draft);d.questions=Array.from({length:80},(_,i)=>({...blankQuestion('Placement','Reading',301,'B1',[1]),prompt:'Reading question '+(i+1),options:structuredClone(p.draft.questions[0].options)}));store.edit(run.id,p.id,d);store.view(run.id,{proposalId:p.id});}};
+window.aiTest={store,bank,router,changeLanguage,fixture(){const run=store.latest('Placement'),base=run.proposals[0];for(let i=1;i<=120;i++)run.proposals.push({...structuredClone(base),id:'fixture-'+i,revision:1,savedRevision:null,savedEntry:null,selected:false,draft:{...structuredClone(base.draft),questions:[{...structuredClone(base.draft.questions[0]),clientId:'fixture-q-'+i,prompt:'Long list proposal '+i}]}});store.view(run.id,{limit:20});},largeSet(){const run=store.latest('Placement'),p=run.proposals.find(p=>p.draft.kind==='questionSet');const d=structuredClone(p.draft);d.questions=Array.from({length:80},(_,i)=>({...blankQuestion('Placement','Reading','B1'),prompt:'Reading question '+(i+1),options:structuredClone(p.draft.questions[0].options)}));store.edit(run.id,p.id,d);store.view(run.id,{proposalId:p.id});}};
 createRoot(document.getElementById('root')).render(React.createElement(React.Fragment,null,React.createElement(RouterProvider,{router}),React.createElement(AppToaster)));`;
 const html =
   '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@ai-test.js"></script></body></html>';
@@ -171,15 +171,87 @@ try {
     "sample generation uses matching content and does not auto-select results",
   );
   await page.screenshot({ path: path.join(output, "desktop-en.png") });
-  const row = page.locator("[data-ai-proposal]").first();
+  await page.evaluate(() => {
+    const run = window.aiTest.store.latest("Placement");
+    const proposal = run.proposals[0];
+    const draft = structuredClone(proposal.draft);
+    draft.questions[0].detailLabel = null;
+    window.aiTest.store.edit(run.id, proposal.id, draft);
+  });
+  const firstProposal = page.locator("[data-ai-proposal]").first();
+  // Detail label is optional: a proposal without one has nothing to fix.
+  assert.equal(
+    await firstProposal
+      .getByRole("button", {
+        name: /Choose (an assessment objective|at least one context topic)/,
+      })
+      .count(),
+    0,
+  );
+  await firstProposal
+    .getByRole("button", {
+      name: en.assessments.documentFlow.editProposal,
+      exact: true,
+    })
+    .click();
+  const detailLabelInput = page.locator(
+    '[data-field="questions.0.detailLabel"]',
+  );
+  await detailLabelInput.waitFor();
+  assert.ok(
+    await page
+      .getByRole("button", { name: ai.saveDrafts, exact: true })
+      .isEnabled(),
+  );
+  await detailLabelInput.fill("Present continuous");
+  assert.equal(await detailLabelInput.inputValue(), "Present continuous");
+  const controlPositions = await page.evaluate(() => {
+    const skill = document
+      .querySelector('[data-field="questions.0.skillCode"]')
+      .getBoundingClientRect();
+    const level = document
+      .querySelector('[data-field="questions.0.targetCefr"]')
+      .getBoundingClientRect();
+    return { skillTop: skill.top, levelTop: level.top };
+  });
+  assert.ok(
+    Math.abs(controlPositions.skillTop - controlPositions.levelTop) < 3,
+    "Skill and CEFR controls should align",
+  );
+  await page.screenshot({
+    path: path.join(output, "classification-editor-en.png"),
+  });
+  await page
+    .getByRole("button", { name: ai.backToResults, exact: true })
+    .click();
+  note(
+    "detailLabel is optional; the open item can be saved without a label; controls align",
+  );
+  const rowId = await page
+    .locator("[data-ai-proposal]")
+    .first()
+    .getAttribute("data-ai-proposal");
+  const row = page.locator(`[data-ai-proposal="${rowId}"]`);
   await row.getByRole("checkbox").check();
-  await row.getByRole("button").first().click();
+  await row
+    .getByRole("button", {
+      name: en.assessments.documentFlow.editProposal,
+      exact: true,
+    })
+    .click();
   await page.locator('[data-field="questions.0.prompt"]').fill("");
   await page
-    .getByRole("button", { name: ai.approveSelected, exact: true })
+    .getByRole("button", {
+      name: en.assessments.documentFlow.checkAndApprove,
+      exact: true,
+    })
     .click();
   assert.ok((await page.locator('[aria-invalid="true"]').count()) > 0);
   note("an empty question cannot be approved; its invalid fields are shown");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: en.common.actions.cancel, exact: true })
+    .click();
   await page
     .locator('[data-field="questions.0.prompt"]')
     .fill("Normally our class meets here, but today we ___ in the lab.");
@@ -276,7 +348,10 @@ try {
   );
   note("repeated save updates one preview record without duplicates");
   await page
-    .getByRole("button", { name: ai.approveSelected, exact: true })
+    .getByRole("button", {
+      name: en.assessments.documentFlow.checkAndApprove,
+      exact: true,
+    })
     .click();
   const dialog = page.getByRole("dialog");
   await dialog.waitFor();
@@ -284,7 +359,10 @@ try {
   await dialog.waitFor({ state: "hidden" });
   note("approval dialog is keyboard dismissible and restores workspace");
   await page
-    .getByRole("button", { name: ai.approveSelected, exact: true })
+    .getByRole("button", {
+      name: en.assessments.documentFlow.checkAndApprove,
+      exact: true,
+    })
     .click();
   await page.getByRole("dialog").getByRole("checkbox").check();
   await page
@@ -299,6 +377,7 @@ try {
     })
     .click();
   await row.getByText("Approved", { exact: true }).waitFor();
+  await row.waitFor({ state: "detached" });
   await page
     .getByText(interpolate(ai.approvedCount_one, { count: 1 }), { exact: true })
     .waitFor();
@@ -320,7 +399,10 @@ try {
   );
   assert.ok(
     await page
-      .getByRole("button", { name: ai.approveSelected, exact: true })
+      .getByRole("button", {
+        name: en.assessments.documentFlow.checkAndApprove,
+        exact: true,
+      })
       .isDisabled(),
   );
   note(
@@ -328,7 +410,7 @@ try {
   );
 
   await page
-    .getByRole("button", { name: `${ai.sources} (2)`, exact: true })
+    .getByRole("button", { name: `${ai.expandSources} (2)`, exact: true })
     .click();
   await page.getByRole("button", { name: ai.sourceList, exact: true }).click();
   await page.getByRole("button", { name: ai.addSource, exact: true }).click();
@@ -449,8 +531,10 @@ try {
     .click();
   await page.getByRole("button", { name: ai.resume, exact: true }).click();
   await page.locator("[data-ai-proposal]").first().waitFor();
-  assert.equal(await page.locator("[data-ai-proposal]").count(), 4);
-  note("leave/resume retains work and returns to the correct bank");
+  assert.equal(await page.locator("[data-ai-proposal]").count(), 3);
+  note(
+    "leave/resume retains pending work and keeps confirmed approvals out of the queue",
+  );
   await page.evaluate(() => window.aiTest.fixture());
   await page.locator("[data-ai-proposal]").nth(19).waitFor();
   const main = page.getByRole("main", { name: ai.results });
@@ -465,7 +549,7 @@ try {
   );
   await page.evaluate(() => {
     const r = window.aiTest.store.latest("Placement");
-    window.aiTest.store.view(r.id, { query: "", filter: "all" });
+    window.aiTest.store.view(r.id, { query: "" });
     window.aiTest.largeSet();
   });
   await page
@@ -532,6 +616,8 @@ try {
     ),
   );
   await page.getByRole("spinbutton", { name: ai.requestedCount }).fill("4");
+  await page.locator('aside input[type="checkbox"]').first().check();
+  await page.locator('aside input[type="checkbox"]').nth(1).check();
   await page.getByRole("button", { name: ai.generate, exact: true }).click();
   await page.locator("[data-ai-proposal]").first().waitFor();
   assert.equal(await page.locator("[data-ai-proposal]").count(), 4);
@@ -550,8 +636,10 @@ try {
   await page
     .locator("[data-ai-proposal]")
     .first()
-    .getByRole("button")
-    .first()
+    .getByRole("button", {
+      name: vi.assessments.documentFlow.editProposal,
+      exact: true,
+    })
     .click();
   await page.screenshot({
     path: path.join(output, "workspace-final-mobile-vi.png"),
@@ -715,6 +803,169 @@ try {
   );
   assert.deepEqual(errors, []);
   assert.deepEqual(requests, []);
+  await page.evaluate(async () => {
+    const store = window.aiTest.store;
+    const run = store.create("Placement");
+    for (const source of run.sources)
+      store.selectSource(run.id, source.id, true);
+    await store.generate(run.id, 0);
+    const ready = store.get(run.id);
+    const base = structuredClone(
+      ready.proposals.find((p) => p.draft.skillCode === "Grammar"),
+    );
+    ready.proposals = Array.from({ length: 6 }, (_, index) => ({
+      ...structuredClone(base),
+      id: "queue-" + (index + 1),
+      revision: 1,
+      savedRevision: null,
+      savedEntry: null,
+      selected: false,
+      draft: {
+        ...structuredClone(base.draft),
+        questions: [
+          {
+            ...structuredClone(base.draft.questions[0]),
+            clientId: "queue-question-" + index,
+            prompt:
+              "Queue question " +
+              (index + 1) +
+              ". Normally she walks, but today she ___ the bus.",
+          },
+        ],
+      },
+    }));
+    store.view(run.id, { sourceOpen: false });
+    await window.aiTest.router.navigate(
+      "/coordinator/question-bank/ai/" + run.id + "?bank=Placement&preview=1",
+    );
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.aiTest.changeLanguage("en"));
+  const firstQueue = page.locator('[data-ai-proposal="queue-1"]');
+  await firstQueue.waitFor();
+  assert.equal(
+    await page
+      .getByRole("combobox", { name: ai.reviewFilter, exact: true })
+      .count(),
+    0,
+  );
+  await firstQueue.locator("[data-ai-approve]").evaluate((button) => {
+    button.click();
+    button.click();
+  });
+  await firstQueue
+    .getByText(
+      interpolate(en.assessments.reviewQueue.approvedQuestion, { number: 1 }),
+      { exact: true },
+    )
+    .waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  await firstQueue.waitFor({ state: "detached" });
+  assert.equal(await page.locator("[data-ai-proposal]").count(), 5);
+  assert.ok(
+    await page
+      .getByText(
+        interpolate(en.assessments.reviewQueue.progress, {
+          reviewed: 1,
+          total: 6,
+          pending: 5,
+        }),
+        { exact: true },
+      )
+      .count(),
+  );
+  const secondQueue = page.locator('[data-ai-proposal="queue-2"]');
+  await secondQueue.locator("[data-ai-approve]").click();
+  await secondQueue
+    .getByText(
+      interpolate(en.assessments.reviewQueue.approvedQuestion, { number: 2 }),
+      { exact: true },
+    )
+    .waitFor();
+  const expectedTop = await page.evaluate(() => {
+    const main = document.querySelector("main[aria-label]");
+    const row = document.querySelector('[data-ai-proposal="queue-2"]');
+    return Math.max(
+      main.getBoundingClientRect().top + 12,
+      row.getBoundingClientRect().top,
+    );
+  });
+  await secondQueue.waitFor({ state: "detached" });
+  const thirdQueue = page.locator('[data-ai-proposal="queue-3"]');
+  const thirdTop = await thirdQueue.evaluate(
+    (row) => row.getBoundingClientRect().top,
+  );
+  assert.ok(
+    Math.abs(thirdTop - expectedTop) < 3,
+    "Next question should stay at the reading anchor",
+  );
+  await page.waitForFunction(
+    () =>
+      document.activeElement
+        ?.closest("[data-ai-proposal]")
+        ?.getAttribute("data-ai-proposal") === "queue-3",
+  );
+  await page.screenshot({ path: path.join(output, "approval-queue-en.png") });
+  note(
+    "individual clean approval is deduplicated, shows success, removes only the approved item, preserves numbering/scroll and focuses the next heading",
+  );
+  await page.evaluate(() => {
+    const run = window.aiTest.store.latest("Placement");
+    const proposal = run.proposals.find((p) => p.id === "queue-3");
+    const draft = structuredClone(proposal.draft);
+    draft.questions[0].detailLabel = null;
+    window.aiTest.store.edit(run.id, proposal.id, draft);
+  });
+  assert.equal(await page.locator("[data-ai-proposal]").count(), 4);
+  // No detail label is needed to approve: skill and level are enough.
+  await thirdQueue.locator("[data-ai-approve]").click();
+  await thirdQueue
+    .getByText(
+      interpolate(en.assessments.reviewQueue.approvedQuestion, { number: 3 }),
+      { exact: true },
+    )
+    .waitFor();
+  const readingCard = page.locator('[data-ai-proposal="queue-5"]');
+  await readingCard.evaluate((card) =>
+    card.scrollIntoView({ block: "start", behavior: "instant" }),
+  );
+  const readingTop = await readingCard.evaluate(
+    (card) => card.getBoundingClientRect().top,
+  );
+  await thirdQueue.waitFor({ state: "detached" });
+  const readingAfter = await readingCard.evaluate(
+    (card) => card.getBoundingClientRect().top,
+  );
+  assert.ok(
+    Math.abs(readingAfter - readingTop) < 3,
+    "Reading position must stay stable when approval finishes above it",
+  );
+  note(
+    "scrolling to a different question while approval completes keeps that reading position",
+  );
+  for (const id of ["queue-4", "queue-5", "queue-6"]) {
+    const card = page.locator(`[data-ai-proposal="${id}"]`);
+    await card.locator("[data-ai-approve]").click();
+    await card.waitFor({ state: "detached" });
+  }
+  await page.locator("[data-ai-review-complete]").waitFor();
+  assert.equal(await page.locator("[data-ai-proposal]").count(), 0);
+  await page.evaluate(() => window.aiTest.changeLanguage("vi"));
+  await page
+    .getByText(vi.assessments.reviewQueue.complete, { exact: true })
+    .waitFor();
+  await page.setViewportSize({ width: 390, height: 900 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  );
+  await page.screenshot({
+    path: path.join(output, "approval-queue-complete-vi.png"),
+  });
+  note(
+    "invalid questions remain actionable in the queue; the final approval shows a localized completion state and bank link",
+  );
   await fs.writeFile(
     path.join(output, "results.json"),
     JSON.stringify({ checks, errors, requests }, null, 2),

@@ -90,6 +90,7 @@ export interface AdaptiveResult {
   earned: number | null;
   maximum: number | null;
   methodVersion: string;
+  repeatedItems?: number;
   skills: Array<{
     skillAreaId: number;
     skillCode: PlacementSkill;
@@ -105,13 +106,50 @@ export interface AdaptiveResult {
     }>;
   }>;
 }
+export interface PlacementReviewItem {
+  itemId: number;
+  blockId: number;
+  skillCode: PlacementSkill;
+  prompt: string;
+  type: string;
+  targetCefr: string;
+  options: Array<{ optionKey: string; content: string }>;
+  selectedKeys: string[];
+  correctKeys: string[];
+  explanation: { rationale?: string; evidenceQuote?: string };
+  earned: number | null;
+  maximum: number;
+  passage: string | null;
+  hasAudio: boolean;
+  transcript: string | null;
+}
+export interface PlacementFeedback {
+  status: "Pending" | "Generating" | "Completed" | "Failed";
+  language: string;
+  model: string | null;
+  errorCode: string | null;
+  content: {
+    summary: string;
+    strengths: string[];
+    practiceSuggestions: string[];
+    evidence: Array<{ itemId: number; observation: string }>;
+  } | null;
+}
+export interface HistoricalPlacementResult {
+  attemptId: number;
+  totalScore: number;
+  maxScore: number;
+  percent: number;
+  cefrLevel: string;
+  skillScores: Record<string, { earned: number; max: number; percent: number }>;
+}
 export interface PlacementHistoryRow {
   attemptId: number;
   assessmentId: number;
   assessmentTitle: string;
-  totalScore: number;
-  maxScore: number;
-  percent: number;
+  totalScore: number | null;
+  maxScore: number | null;
+  percent: number | null;
   suggestedLevel: string | null;
   cefrLevel: string | null;
   testedAt: string;
@@ -232,6 +270,32 @@ export const adaptivePlacementApi = {
         allowedGrants: number;
         expiresAt: string;
       }>(`${base}/attempts/${id}/audio`, { blockId, requestKey })
+    ).data,
+  review: async (id: number) =>
+    (await client.get<PlacementReviewItem[]>(`${base}/attempts/${id}/review`))
+      .data,
+  reviewAudio: async (id: number, blockId: number) =>
+    (await client.get<string>(`${base}/attempts/${id}/review/audio/${blockId}`))
+      .data,
+  feedback: async (id: number, language: string) =>
+    (
+      await client.post<PlacementFeedback>(
+        `${base}/attempts/${id}/feedback`,
+        null,
+        { params: { language }, timeout: 190000 },
+      )
+    ).data,
+  feedbackStatus: async (id: number, language: string) =>
+    (
+      await client.get<PlacementFeedback>(`${base}/attempts/${id}/feedback`, {
+        params: { language },
+      })
+    ).data,
+  historicalResult: async (id: number) =>
+    (
+      await client.get<HistoricalPlacementResult>(
+        `/Assessments/attempts/${id}/result`,
+      )
     ).data,
   result: async (id: number) =>
     (await client.get<AdaptiveResult>(`${base}/attempts/${id}/result`)).data,

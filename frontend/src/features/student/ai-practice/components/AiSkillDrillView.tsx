@@ -12,7 +12,7 @@ import { Button, Card } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
-import type { SkillArea } from "@/features/student/placement/types";
+import type { SkillArea } from "@/features/lookups/types";
 import type {
   AiWorkoutQuestion,
   SkillFocus,

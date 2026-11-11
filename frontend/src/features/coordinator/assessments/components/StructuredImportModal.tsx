@@ -27,15 +27,12 @@ function createSampleStructuredRows(
       bankType,
       skillAreaId: 1,
       skillCode: "Grammar",
-      groupKey: "GRM-MODAL",
       type: "SingleChoice",
       prompt:
         "Students ___ wear their Hope School ID badge when borrowing laptops from the IT Helpdesk.",
       maxPoints: 1,
       targetCefr: "A2",
-      primaryObjectiveId: 103,
-      secondaryObjectiveIds: [],
-      topicIds: [1],
+      detailLabel: "Modals of obligation",
       options: [
         { optionKey: "A", content: "must", displayOrder: 1, isCorrect: true },
         { optionKey: "B", content: "might", displayOrder: 2, isCorrect: false },
@@ -53,15 +50,12 @@ function createSampleStructuredRows(
       bankType,
       skillAreaId: 2,
       skillCode: "Vocabulary",
-      groupKey: "TOP-WORK",
       type: "SingleChoice",
       prompt:
         "All summer internship ___ should attach a short cover letter explaining their career goals.",
       maxPoints: 1,
       targetCefr: "B2",
-      primaryObjectiveId: 203,
-      secondaryObjectiveIds: [],
-      topicIds: [5],
+      detailLabel: "Workplace vocabulary",
       options: [
         {
           optionKey: "A",

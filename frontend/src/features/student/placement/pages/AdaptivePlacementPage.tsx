@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { formatNumber } from "@/shared/i18n/formatting";
+import { PlacementResultDetails } from "@/features/assessments/components/PlacementResultDetails";
 import { AdaptivePlacementResult } from "@/features/assessments/components/AdaptivePlacementResult";
 import {
   adaptiveErrorKey,
@@ -88,13 +89,19 @@ export default function AdaptivePlacementPage() {
       </div>
     );
   if (state.data.status === "Running" && state.data.block)
-    return <RunningPlacement key={state.data.block.id} state={state.data} />;
+    return (
+      <RunningPlacement
+        key={`${state.data.block.id}-${state.data.block.questions.map((q) => q.itemId).join("-")}`}
+        state={state.data}
+      />
+    );
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       {back}
       {result.data ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
           <AdaptivePlacementResult result={result.data} />
+          <PlacementResultDetails attemptId={id} />
         </div>
       ) : (
         <div
@@ -194,10 +201,12 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
       );
       setSaved(saved);
       setAutoFailed(false);
-      if (next.status !== "Running")
+      if (next.status !== "Running") {
         void cache.invalidateQueries({
           queryKey: ["adaptive-placement", "availability"],
         });
+        void cache.invalidateQueries({ queryKey: ["placement-history"] });
+      }
       if (intent === "leave") {
         if (blocker.state === "blocked") blocker.proceed();
         else navigate("/student/learning-profile#placement");

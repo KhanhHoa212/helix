@@ -1,14 +1,18 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useCatalogLookups } from "./CatalogLookupContext";
-import { flattenCatalogObjectives } from "./catalogLookups";
-import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { Button, ConfirmDialog } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
-import {
-  CATALOG_SKILL_META,
-  SEED_LEARNING_OBJECTIVES,
-} from "../catalogSeedData";
+import { CATALOG_SKILL_META } from "../catalogSeedData";
 import {
   ALL_CEFR_BANDS,
   type CatalogSkillCode,
@@ -16,41 +20,50 @@ import {
 } from "../types/catalog";
 import {
   addOption,
-  objectiveGroup,
   selectCorrectOption,
   setQuestionSkill,
   type EditorQuestion,
 } from "./catalogEditorModel";
 import {
   AuthoringField,
+  AuthoringIssues,
   controlClass,
   GrowingTextArea,
 } from "./AuthoringFields";
-
-export const OBJECTIVE_OPTIONS = SEED_LEARNING_OBJECTIVES.flatMap((o) => [
-  o,
-  ...(o.children ?? []),
-]);
 
 export function QuestionFields({
   question: q,
   index,
   grouped,
+  defaultCefr,
+  defaultDetailLabel,
   onChange,
 }: {
   question: EditorQuestion;
   index: number;
   grouped: boolean;
+  defaultCefr?: CefrBand | null;
+  defaultDetailLabel?: string | null;
   onChange: (q: EditorQuestion) => void;
 }) {
   const { t } = useTranslation();
   const lookups = useCatalogLookups();
+  const issues = useContext(AuthoringIssues);
   const [nextType, setNextType] = useState<EditorQuestion["type"] | null>(null);
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
+
   const prefix = `questions.${index}`;
   const field = (key: string) => `${prefix}.${key}`;
-  const objectiveOptions = flattenCatalogObjectives(lookups.objectives).filter(
-    (o) => o.isActive && o.skillCode === q.skillCode,
+
+  const hasPropertyError = issues.some(
+    (i) =>
+      i.field.startsWith(prefix) &&
+      (i.field.includes("targetCefr") ||
+        i.field.includes("detailLabel") ||
+        i.field.includes("skillCode")),
   );
+  const isPropertiesVisible = !grouped || propertiesOpen || hasPropertyError;
+
   function moveOption(from: number, to: number) {
     const options = [...q.options];
     const [moved] = options.splice(from, 1);
@@ -65,217 +78,208 @@ export function QuestionFields({
     .filter((o) => o.isCorrect)
     .map((o) => o.optionKey);
 
+  const isInherited =
+    Boolean(defaultCefr) &&
+    q.targetCefr === defaultCefr &&
+    (q.detailLabel ?? null) === (defaultDetailLabel ?? null);
+
   const propertiesCard = (
     <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-3.5">
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
           {grouped && (
             <span className="inline-flex items-center rounded-md bg-sky-50 px-2 py-0.5 text-xs font-bold text-sky-700 ring-1 ring-inset ring-sky-600/20 shrink-0">
               {t("assessments:authoring.questionNumber", { number: index + 1 })}
             </span>
           )}
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 truncate">
             {t("assessments:authoring.questionProperties")}
           </h4>
+          {grouped && isInherited && (
+            <span className="inline-flex items-center rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-600/20">
+              {t("assessments:authoring.inheritedFromSet")}
+            </span>
+          )}
         </div>
-        {correctKeys.length > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20 shrink-0">
-            <Check size={11} />
-            {t("assessments:authoring.correct")}: {correctKeys.join(", ")}
-          </span>
-        )}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {correctKeys.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20 shrink-0">
+              <Check size={11} />
+              {t("assessments:authoring.correct")}: {correctKeys.join(", ")}
+            </span>
+          )}
+          {grouped && (
+            <button
+              type="button"
+              onClick={() => setPropertiesOpen(!isPropertiesVisible)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+              aria-expanded={isPropertiesVisible}
+            >
+              <span>
+                {isPropertiesVisible
+                  ? t("assessments:authoring.collapseProperties")
+                  : t("assessments:authoring.expandProperties")}
+              </span>
+              {isPropertiesVisible ? (
+                <ChevronUp size={14} />
+              ) : (
+                <ChevronDown size={14} />
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className={grouped ? "flex flex-wrap items-end gap-3" : "space-y-3"}>
-        <AuthoringField
-          name={field("type")}
-          label={t("assessments:authoring.answerType")}
-          className={grouped ? "flex-1 basis-[210px]" : undefined}
-        >
-          {(a) => (
-            <select
-              {...a}
-              className={controlClass}
-              value={q.type}
-              onChange={(e) => {
-                const type = e.target.value as EditorQuestion["type"];
-                if (q.options.some((o) => o.isCorrect)) setNextType(type);
-                else onChange({ ...q, type });
-              }}
-            >
-              <option value="SingleChoice">
-                {t("assessments:authoring.singleChoice")}
-              </option>
-              <option value="MultipleChoice">
-                {t("assessments:authoring.multipleChoice")}
-              </option>
-            </select>
-          )}
-        </AuthoringField>
-
-        <div
-          className={grouped ? "contents" : "grid grid-cols-2 gap-3 items-end"}
-        >
-          {!grouped && (
+      {isPropertiesVisible && (
+        <div className="space-y-3.5 pt-1">
+          <div
+            className={
+              grouped ? "flex flex-wrap items-start gap-3" : "space-y-3"
+            }
+          >
             <AuthoringField
-              name={field("skillCode")}
-              label={t("assessments:authoring.skill")}
+              name={field("type")}
+              label={t("assessments:authoring.answerType")}
+              className={grouped ? "flex-1 basis-[210px]" : undefined}
             >
               {(a) => (
                 <select
                   {...a}
                   className={controlClass}
-                  value={q.skillCode}
-                  onChange={(e) =>
-                    onChange(
-                      setQuestionSkill(
-                        q,
-                        e.target.value as CatalogSkillCode,
-                        lookups,
-                      ),
-                    )
-                  }
+                  value={q.type}
+                  onChange={(e) => {
+                    const type = e.target.value as EditorQuestion["type"];
+                    if (q.options.some((o) => o.isCorrect)) setNextType(type);
+                    else onChange({ ...q, type });
+                  }}
                 >
-                  {CATALOG_SKILL_META.filter(
-                    (s) => s.itemFormat === "standalone",
-                  ).map((s) => (
-                    <option key={s.skillCode} value={s.skillCode}>
-                      {t(`assessments:catalog.skillName.${s.skillCode}`)}
-                    </option>
-                  ))}
+                  <option value="SingleChoice">
+                    {t("assessments:authoring.singleChoice")}
+                  </option>
+                  <option value="MultipleChoice">
+                    {t("assessments:authoring.multipleChoice")}
+                  </option>
                 </select>
               )}
             </AuthoringField>
-          )}
 
-          <AuthoringField
-            name={field("targetCefr")}
-            label={t("assessments:authoring.cefr")}
-            hint={t("assessments:authoring.cefrHint")}
-            className={grouped ? "flex-1 basis-[210px]" : undefined}
-          >
-            {(a) => (
-              <select
-                {...a}
-                className={controlClass}
-                value={q.targetCefr ?? ""}
-                onChange={(e) =>
-                  onChange({
-                    ...q,
-                    targetCefr: (e.target.value || null) as CefrBand | null,
-                  })
-                }
-              >
-                <option value="">
-                  {t("assessments:authoring.notSelected")}
-                </option>
-                {ALL_CEFR_BANDS.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            )}
-          </AuthoringField>
-        </div>
-
-        <AuthoringField
-          name={field("primaryObjectiveId")}
-          label={t("assessments:authoring.objective")}
-          hint={t("assessments:authoring.objectiveHint")}
-          className={grouped ? "basis-full" : undefined}
-        >
-          {(a) => (
-            <select
-              {...a}
-              className={controlClass}
-              value={q.primaryObjectiveId ?? ""}
-              onChange={(e) => {
-                const id = e.target.value ? Number(e.target.value) : null;
-                onChange({
-                  ...q,
-                  primaryObjectiveId: id,
-                  groupKey: objectiveGroup(
-                    q.skillCode,
-                    id,
-                    q.topicIds,
-                    lookups,
-                  ),
-                });
-              }}
+            <div
+              className={
+                grouped ? "contents" : "grid grid-cols-2 gap-3 items-start"
+              }
             >
-              <option value="">{t("assessments:authoring.notSelected")}</option>
-              {objectiveOptions.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {lookups.live
-                    ? o.name
-                    : t(`assessments:authoring.objectives.${o.code}`, {
-                        defaultValue: o.name,
-                      })}
-                </option>
-              ))}
-            </select>
-          )}
-        </AuthoringField>
-      </div>
-
-      <AuthoringField
-        name={field("topicIds")}
-        label={t("assessments:authoring.topics")}
-      >
-        {(a) => (
-          <div
-            {...a}
-            tabIndex={-1}
-            role="group"
-            className="flex flex-wrap gap-1.5"
-            aria-label={t("assessments:authoring.topics")}
-          >
-            {lookups.topics
-              .filter((topic) => topic.isActive)
-              .map((topic) => {
-                const isChecked = q.topicIds.includes(topic.id);
-                return (
-                  <label
-                    key={topic.id}
-                    className={cn(
-                      "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs select-none transition-all",
-                      isChecked
-                        ? "border-sky-300 bg-sky-50 text-sky-800 font-medium shadow-2xs"
-                        : "border-slate-200/90 bg-slate-50/70 text-slate-600 hover:border-slate-300 hover:bg-slate-100",
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                      onChange={(e) => {
-                        const topicIds = e.target.checked
-                          ? [...q.topicIds, topic.id]
-                          : q.topicIds.filter((id) => id !== topic.id);
-                        onChange({
-                          ...q,
-                          topicIds,
-                          groupKey: objectiveGroup(
-                            q.skillCode,
-                            q.primaryObjectiveId,
-                            topicIds,
+              {!grouped && (
+                <AuthoringField
+                  name={field("skillCode")}
+                  label={t("assessments:authoring.skill")}
+                >
+                  {(a) => (
+                    <select
+                      {...a}
+                      className={controlClass}
+                      value={q.skillCode}
+                      onChange={(e) =>
+                        onChange(
+                          setQuestionSkill(
+                            q,
+                            e.target.value as CatalogSkillCode,
                             lookups,
                           ),
-                        });
-                      }}
+                        )
+                      }
+                    >
+                      {CATALOG_SKILL_META.filter(
+                        (s) => s.itemFormat === "standalone",
+                      ).map((s) => (
+                        <option key={s.skillCode} value={s.skillCode}>
+                          {t(`assessments:catalog.skillName.${s.skillCode}`)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </AuthoringField>
+              )}
+
+              <AuthoringField
+                name={field("targetCefr")}
+                label={t("assessments:authoring.cefr")}
+                hint={t("assessments:authoring.cefrHint")}
+                required
+                className={grouped ? "flex-1 basis-[210px]" : undefined}
+              >
+                {(a) => (
+                  <select
+                    {...a}
+                    className={controlClass}
+                    value={q.targetCefr ?? ""}
+                    onChange={(e) =>
+                      onChange({
+                        ...q,
+                        targetCefr: (e.target.value || null) as CefrBand | null,
+                      })
+                    }
+                  >
+                    <option value="">
+                      {t("assessments:authoring.notSelected")}
+                    </option>
+                    {ALL_CEFR_BANDS.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                )}
+              </AuthoringField>
+            </div>
+
+            <AuthoringField
+              name={field("detailLabel")}
+              label={t("assessments:authoring.detailLabel")}
+              hint={t("assessments:authoring.detailLabelHint")}
+              labelTrailing={
+                <span className="text-[11px] tabular-nums text-slate-400">
+                  {(q.detailLabel?.trim() ?? "").length}/60
+                </span>
+              }
+              className={grouped ? "basis-full" : undefined}
+            >
+              {(a) => {
+                const suggestions =
+                  lookups.detailLabelsBySkill?.[q.skillCode] ?? [];
+                const datalistId = suggestions.length
+                  ? `catalog-detail-labels-${index}-${q.skillCode}`
+                  : undefined;
+                return (
+                  <>
+                    <input
+                      {...a}
+                      type="text"
+                      maxLength={60}
+                      list={datalistId}
+                      placeholder={t(
+                        "assessments:authoring.detailLabelPlaceholder",
+                      )}
+                      className={controlClass}
+                      value={q.detailLabel ?? ""}
+                      onChange={(e) =>
+                        onChange({
+                          ...q,
+                          detailLabel: e.target.value || null,
+                        })
+                      }
                     />
-                    <span>
-                      {lookups.live
-                        ? topic.name
-                        : t(`assessments:authoring.topicsList.${topic.code}`, {
-                            defaultValue: topic.name,
-                          })}
-                    </span>
-                  </label>
+                    {datalistId && (
+                      <datalist id={datalistId}>
+                        {suggestions.map((item) => (
+                          <option key={item.label} value={item.label} />
+                        ))}
+                      </datalist>
+                    )}
+                  </>
                 );
-              })}
+              }}
+            </AuthoringField>
           </div>
-        )}
-      </AuthoringField>
+        </div>
+      )}
     </div>
   );
 
@@ -284,6 +288,7 @@ export function QuestionFields({
       <AuthoringField
         name={field("prompt")}
         label={t("assessments:authoring.prompt")}
+        required
         hint={t("assessments:authoring.contentLanguage")}
       >
         {(a) => (
@@ -307,6 +312,7 @@ export function QuestionFields({
       <AuthoringField
         name={field("options")}
         label={t("assessments:authoring.options")}
+        required
         labelTrailing={
           <span className="text-xs text-slate-500">
             {t(
@@ -361,7 +367,7 @@ export function QuestionFields({
                   </span>
                 </label>
 
-                {/* Option Content Input (single-line centered, expands on multi-line) */}
+                {/* Option Content Input */}
                 <div className="min-w-0 flex-1">
                   <GrowingTextArea
                     aria-label={t("assessments:authoring.optionText", {
@@ -548,10 +554,10 @@ export function QuestionFields({
   // grouped === true (inside set editor)
   return (
     <div className="min-w-0 space-y-4">
-      {propertiesCard}
       {promptCard}
       {optionsCard}
       {explanationCard}
+      {propertiesCard}
       {sourceDetails}
 
       <ConfirmDialog

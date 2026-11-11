@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { LEARNING_GOAL_PRESETS } from "@/features/student/constants";
-import { placementApi } from "@/features/student/placement/api/placementApi";
+import { lookupsApi } from "@/features/lookups/api/lookupsApi";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiPracticeHubView } from "../components/AiPracticeHubView";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
@@ -74,7 +74,7 @@ export default function AiPracticePage() {
   // 2. Fetch Skill Areas list for Skill-by-Skill mode
   const skillAreasQuery = useQuery({
     queryKey: ["skill-areas"],
-    queryFn: placementApi.getSkillAreas,
+    queryFn: lookupsApi.skillAreas,
     staleTime: 10 * 60 * 1000,
   });
 

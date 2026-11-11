@@ -11,9 +11,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.Assessments.Commands.GeneratePractice;
 
 /// <summary>
-/// Student self-practice: random Public questions with quarantine —
-/// excludes Public questions used in the student's active ClassTests
-/// and never touches PlacementOnly bank.
+/// Legacy self-practice uses only Coordinator-owned Practice banks.
+/// Placement and Mentor class banks stay isolated even when legacy visibility is Public.
 /// </summary>
 public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCommand, AssessmentDto>
 {
@@ -50,6 +49,9 @@ public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCo
         var pool = await _context.Questions.AsNoTracking()
             .Where(q => q.IsActive
                 && q.Visibility == QuestionVisibility.Public
+                // Public is visibility, not permission to reuse placement or class-test content.
+                && _context.QuestionBanks.Any(b => b.Id == q.BankId && b.Type == BankType.Practice
+                    && _context.Users.Any(u => u.Id == b.OwnerId && u.Role == UserRole.Coordinator && u.Status == UserStatus.Active))
                 && request.SkillAreaIds.Contains(q.SkillAreaId)
                 && q.Level == request.Level)
             .Select(q => q.Id)
@@ -59,7 +61,7 @@ public class GeneratePracticeCommandHandler : IRequestHandler<GeneratePracticeCo
 
         if (eligible.Count < request.QuestionCount)
         {
-            throw new ConflictException("Not enough practice questions available for the selected criteria.");
+            throw new ConflictException("Not enough eligible self-study content is available for the selected criteria. Placement questions will not be substituted.", "PRACTICE_CONTENT_UNAVAILABLE");
         }
 
         var picked = eligible.OrderBy(_ => Guid.NewGuid()).Take(request.QuestionCount).ToList();

@@ -43,6 +43,15 @@ public class LocalExerciseWordService(IFileStorageService storage) : IExerciseWo
         return ReadPages(buffer);
     }
 
+    // Reuse the existing safe DOCX package loader for catalog text extraction.
+    // This does not use the mentor worksheet parser or fabricate page layout.
+    internal static string ReadCatalogText(Stream source)
+    {
+        var package = LoadPackage(source);
+        var body = package.Document.Root?.Element(W + "body") ?? throw new InvalidDataException("Missing Word body.");
+        return string.Join("\n", body.Descendants(W + "p").Select(Text));
+    }
+
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private static string? Val(XElement? element) => (string?)element?.Attribute(W + "val");
 

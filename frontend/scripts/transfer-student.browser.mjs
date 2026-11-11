@@ -1,27 +1,20 @@
 // Routed Coordinator UI with synthetic HTTP responses; never uses a real account/database.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
 import { chromium } from "playwright-core";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 const origin = "http://127.0.0.1:4234";
-const server = spawn(
-  process.execPath,
-  [
-    "node_modules/vite/bin/vite.js",
-    "--host",
-    "127.0.0.1",
-    "--port",
-    "4234",
-    "--strictPort",
-  ],
-  {
-    cwd: new URL("..", import.meta.url),
-    env: { ...process.env, VITE_GOOGLE_CLIENT_ID: "" },
-    stdio: "ignore",
-  },
-);
+const server = await createServer({
+  root: fileURLToPath(new URL("..", import.meta.url)),
+  configLoader: "runner",
+  cacheDir: "artifacts/transfer-student/.vite",
+  define: { "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify("") },
+  server: { host: "127.0.0.1", port: 4234, strictPort: true, hmr: false },
+});
+await server.listen();
 const stamp = "2026-10-17T03:00:00Z";
 const baseClass = {
   id: 1,
@@ -111,7 +104,7 @@ async function open(mode = "normal") {
   await page.route("**/*microsoft_signalr*.js*", (r) =>
     r.fulfill({
       contentType: "text/javascript",
-      body: "export const LogLevel={Warning:3};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {on(){},onreconnected(){},start(){return Promise.resolve()},stop(){return Promise.resolve()}}}}",
+      body: 'export const LogLevel={Warning:3,Error:4,Critical:5};export const HubConnectionState={Disconnected:"Disconnected",Connected:"Connected"};export class HubConnectionBuilder{withUrl(){return this}withAutomaticReconnect(){return this}configureLogging(){return this}build(){return {state:HubConnectionState.Disconnected,on(){},onreconnected(){},start(){this.state=HubConnectionState.Connected;return Promise.resolve()},stop(){this.state=HubConnectionState.Disconnected;return Promise.resolve()}}}}',
     }),
   );
   await page.route("**/api/**", async (route) => {
@@ -236,7 +229,7 @@ async function open(mode = "normal") {
   });
   await page.goto(origin + "/coordinator/classes/1/students");
   await page
-    .getByRole("heading", { name: "Class roster" })
+    .getByText("Class roster", { exact: true })
     .waitFor({ timeout: 15000 })
     .catch(async (error) => {
       console.error({
@@ -334,7 +327,7 @@ try {
         button.click();
       });
     await d.waitFor({ state: "hidden" });
-    await page.getByText(/0 students enrolled out of/).waitFor();
+    await page.getByText("0/20 students", { exact: true }).waitFor();
     await page.getByRole("tab", { name: "Transferred", exact: true }).click();
     await page
       .getByRole("table")
@@ -454,5 +447,5 @@ try {
   console.log(JSON.stringify({ checks, pageErrors: errors }, null, 2));
 } finally {
   await browser?.close();
-  server.kill();
+  await server.close();
 }

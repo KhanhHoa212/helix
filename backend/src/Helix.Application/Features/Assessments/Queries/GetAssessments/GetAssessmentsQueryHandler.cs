@@ -22,6 +22,8 @@ public class GetAssessmentsQueryHandler : IRequestHandler<GetAssessmentsQuery, P
         var size = Math.Clamp(request.PageSize, 1, 100);
 
         var query = _context.Assessments.AsNoTracking().AsQueryable();
+        if(await _context.HasCatalogAuthoringSchemaAsync(cancellationToken))
+            query=query.Where(a=>!_context.AssessmentDeliveryConfigs.Any(c=>c.AssessmentId==a.Id));
         if (request.Purpose.HasValue)
         {
             query = query.Where(a => a.Purpose == request.Purpose.Value);

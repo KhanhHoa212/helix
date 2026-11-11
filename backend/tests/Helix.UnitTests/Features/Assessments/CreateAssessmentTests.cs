@@ -13,9 +13,9 @@ namespace Helix.UnitTests.Features.Assessments;
 public class CreateAssessmentTests
 {
     private static CreateAssessmentCommand ValidCommand(int? questionCount = null) => new(
-        Title: "Placement Test",
+        Title: "Practice Test",
         Description: "Description",
-        Purpose: AssessmentPurpose.Placement,
+        Purpose: AssessmentPurpose.Practice,
         BankId: 5,
         ClassId: null,
         ProgramId: null,
@@ -69,12 +69,13 @@ public class CreateAssessmentTests
         // Arrange
         const long bankId = 5;
         const long actorId = 1;
-        var actor = new User { Id = actorId, Role = UserRole.Coordinator, Status = UserStatus.Active };
+        var actor = new User { Id = actorId, Role = UserRole.Student, Status = UserStatus.Active };
         var bank = new QuestionBank
         {
             Id = bankId,
             Name = "Bank 1",
-            Type = BankType.Placement,
+            Type = BankType.Practice,
+            OwnerId = actorId,
             IsLocked = false
         };
 
@@ -107,7 +108,7 @@ public class CreateAssessmentTests
 
         // Assert
         Assert.NotNull(result);
-        Assert.Equal("Placement Test", result.Title);
+        Assert.Equal("Practice Test", result.Title);
         Assert.Single(assessments);
         var saved = Assert.Single(assessments);
         Assert.Equal(2, saved.AssessmentQuestions.Count);
@@ -158,16 +159,29 @@ public class CreateAssessmentTests
         context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task Handle_ForTheRetiredPlacementTest_IsRejectedWithoutWriting()
+    {
+        var (context, handler, assessments) = CreateHandler(10);
+        var command = ValidCommand(5) with { Purpose = AssessmentPurpose.Placement };
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
+
+        Assert.Equal("CATALOG_LEGACY_PLACEMENT_RETIRED", error.Code);
+        Assert.Empty(assessments);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private static (Mock<IApplicationDbContext> Context, CreateAssessmentCommandHandler Handler, List<Assessment> Assessments)
         CreateHandler(int activeCount)
     {
-        var actor = new User { Id = 1, Role = UserRole.Coordinator, Status = UserStatus.Active };
+        var actor = new User { Id = 1, Role = UserRole.Student, Status = UserStatus.Active };
         var assessments = new List<Assessment>();
         var context = new Mock<IApplicationDbContext>();
         context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create(new List<User> { actor }).Object);
         context.SetupGet(c => c.QuestionBanks).Returns(MockDbSetFactory.Create(new List<QuestionBank>
         {
-            new() { Id = 5, Name = "Placement", Type = BankType.Placement }
+            new() { Id = 5, Name = "Practice", Type = BankType.Practice, OwnerId = 1 }
         }).Object);
         context.SetupGet(c => c.Questions).Returns(MockDbSetFactory.Create(
             Enumerable.Range(1, activeCount).Select(i => new Question { Id = i, BankId = 5, IsActive = true }).ToList()).Object);

@@ -1,22 +1,18 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { createServer } from "vite";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
 const root = path.resolve(import.meta.dirname, "..");
 const origin = "http://127.0.0.1:4197";
-const server = spawn(
-  process.execPath,
-  [
-    "node_modules/vite/bin/vite.js",
-    "--host",
-    "127.0.0.1",
-    "--port",
-    "4197",
-    "--strictPort",
-  ],
-  { cwd: root, stdio: "ignore", windowsHide: true },
-);
+const server = await createServer({
+  root: root,
+  configLoader: "runner",
+  cacheDir: "artifacts/course-workspace/.vite",
+  define: { "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify("") },
+  server: { host: "127.0.0.1", port: 4197, strictPort: true, hmr: false },
+});
+await server.listen();
 const checks = [],
   errors = [],
   requests = [];
@@ -672,5 +668,5 @@ try {
   console.log(JSON.stringify({ checks, requests: requests.length }, null, 2));
 } finally {
   await browser?.close();
-  server.kill();
+  await server.close();
 }

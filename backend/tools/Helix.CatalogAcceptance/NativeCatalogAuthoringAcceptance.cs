@@ -44,13 +44,11 @@ internal static class NativeCatalogAuthoringAcceptance
             lookups=await new GetCatalogLookupsHandler(db,owner).Handle(new(),default);
         }
         var grammar=lookups.Skills.Single(s=>s.SkillCode=="Grammar");
-        var objective=lookups.Objectives.SelectMany(o=>new[]{o}.Concat(o.Children??[])).Single(o=>o.Code=="GRM-TENSE-PRES");
-        var topic=lookups.Topics.Single(t=>t.Code=="TOP-SCHOOL");
         var input=new CatalogQuestionInput
         {
             BankType=BankType.Placement,SkillAreaId=grammar.SkillAreaId,SkillCode="Grammar",Type=QuestionType.SingleChoice,
-            Prompt="Native authoring: Normally she walks, but today she ____ the bus.",TargetCefr="A2",PrimaryObjectiveId=objective.Id,
-            TopicIds=[topic.Id],Options=[new("A","is taking",0,true),new("B","take",1,false)],
+            Prompt="Native authoring: Normally she walks, but today she ____ the bus.",TargetCefr="A2",
+            DetailLabel="Present continuous",Options=[new("A","is taking",0,true),new("B","take",1,false)],
             Explanation=new("Today describes a temporary situation, so use the present continuous.")
         };
         CatalogMutationResult saved;
@@ -68,6 +66,9 @@ internal static class NativeCatalogAuthoringAcceptance
             entry=await new GetCatalogEntryHandler(db,owner).Handle(new(BankType.Placement,saved.EntryId),default);
             Require(entry.Item!.ReviewStatus=="Approved" && entry.Item.EligibilityStatus=="Eligible","One approval did not release content.");
             Require(entry.Item.ReviewedByUserId==secondId,"The actual reviewing Coordinator was not recorded.");
+            var grammarSet = await db.QuestionSetItems.Where(i => i.QuestionVersionId == entry.Item.Id).Select(i => i.SetVersionId).SingleAsync();
+            Require(await db.Database.SqlQuery<bool>($"SELECT catalog_set_is_eligible({grammarSet}) AS \"Value\"").SingleAsync(),
+                "Approved Grammar without a topic was not selectable.");
             var result=await new GetCatalogDirectoryHandler(db,owner).Handle(new(){BankType=BankType.Placement,Search="Native authoring",PageSize=20},default);
             Require(result.TotalCount==1 && result.Items.Single().Id==entry.Id,"Server directory did not return the saved question.");
             var summary=await new GetCatalogSummaryHandler(db,owner).Handle(new(BankType.Placement),default);
@@ -107,6 +108,19 @@ internal static class NativeCatalogAuthoringAcceptance
             var regular=await db.Database.SqlQuery<bool>($"SELECT catalog_set_is_eligible({setId}) AS \"Value\"").SingleAsync();
             var pinned=await db.Database.SqlQuery<bool>($"SELECT catalog_set_is_eligible({setId},false,true) AS \"Value\"").SingleAsync();
             Require(!regular && pinned,"Deletion either leaked into new selection or broke a pinned historical set.");
+        }
+        var vocabulary = lookups.Skills.Single(s => s.SkillCode == "Vocabulary");
+        CatalogMutationResult labelLessVocab;
+        await using (var db = Open())
+        {
+            labelLessVocab = await new SaveCatalogQuestionHandler(db, owner).Handle(new(input with
+            { BankType = BankType.Practice, SkillCode = "Vocabulary", SkillAreaId = vocabulary.SkillAreaId,
+              DetailLabel = null, Prompt = "Native vocabulary: Choose the meaning of reliable." }), default);
+        }
+        await using (var db = Open())
+        {
+            var checkResult = await new CheckCatalogEntryHandler(db, owner, new Reviewer()).Handle(new(BankType.Practice, labelLessVocab.EntryId), default);
+            Require(checkResult.Findings.Count == 0, "Label-less vocabulary failed publication checks.");
         }
         Console.WriteLine("PASS: real catalog handlers; shared Coordinator review; dynamic skill IDs; durable drafts; server directory/summary; approve-to-use; cross-bank duplicates; stale check rejection; soft deletion and pinned history.");
     }

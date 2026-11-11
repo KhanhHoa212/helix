@@ -27,13 +27,11 @@ public sealed record GetCatalogDirectoryQuery : IRequest<PagedResponse<CatalogEn
     public BankType BankType { get; init; } = BankType.Placement;
     public string? Search { get; init; }
     public string? SkillCode { get; init; }
-    public string? GroupKey { get; init; }
     public string? Cefr { get; init; }
     public string? ReviewStatus { get; init; }
     public string? OriginKind { get; init; }
     public string? Format { get; init; }
     public string? Sort { get; init; }
-    public bool Uncategorized { get; init; }
     public int PageNumber { get; init; } = 1;
     public int PageSize { get; init; } = 20;
 }
@@ -64,29 +62,22 @@ public sealed class GetCatalogDirectoryHandler(IApplicationDbContext db, ICurren
         await CatalogAuthoringAccess.RequireAsync(db, user, ct);
         var bank = await CatalogAuthoringAccess.BankAsync(db, r.BankType, ct);
         var questions = db.QuestionContentVersions.AsNoTracking().Where(q => q.BankId == bank.BankId && q.DeletedAt == null);
-        if (r.Uncategorized)
-            questions = questions.Where(q => !q.Objectives.Any(o => o.IsPrimary) || !db.QuestionTopicLinks.Any(t => t.QuestionVersionId == q.Id));
         if (!string.IsNullOrWhiteSpace(r.SkillCode))
         {
             var skillId = await db.SkillAreas.Where(x => x.Name == r.SkillCode).Select(x => x.Id).SingleOrDefaultAsync(ct);
             questions = questions.Where(q => q.SkillAreaId == skillId);
         }
         if (!string.IsNullOrWhiteSpace(r.Cefr) && r.Cefr != "All") questions = questions.Where(q => q.TargetCefr == r.Cefr);
-        if (!string.IsNullOrWhiteSpace(r.GroupKey))
-        {
-            var group = await db.LearningObjectives.AsNoTracking().Where(x => x.Code == r.GroupKey).Select(x => (long?)x.Id).SingleOrDefaultAsync(ct);
-            var objectiveIds = db.LearningObjectives.Where(x => x.Id == group || x.ParentId == group).Select(x => x.Id);
-            var topicIds = db.ContentTopics.Where(x => x.Code == r.GroupKey).Select(x => x.Id);
-            questions = questions.Where(q => q.Objectives.Any(o => o.IsPrimary && objectiveIds.Contains(o.ObjectiveId)) ||
-                db.QuestionTopicLinks.Any(t => t.QuestionVersionId == q.Id && topicIds.Contains(t.TopicId)));
-        }
         if (!string.IsNullOrWhiteSpace(r.OriginKind) && r.OriginKind != "All") questions = questions.Where(q => q.OriginKind == r.OriginKind);
         var term = r.Search?.Trim().ToLowerInvariant() ?? "";
+        var termKey = CatalogDetailLabel.ToKey(r.Search);
         var questionCode = term.StartsWith("q-",StringComparison.Ordinal) && long.TryParse(term.AsSpan(2),out var qCode) ? (long?)qCode : null;
         var setCode = term.StartsWith("set-",StringComparison.Ordinal) && long.TryParse(term.AsSpan(4),out var sCode) ? (long?)sCode : null;
         if(questionCode is long code) questions=questions.Where(q=>q.QuestionId==code);
         else if (term.Length > 0 && setCode is null)
             questions = questions.Where(q => q.Prompt.ToLower().Contains(term) || q.Options.Any(o => o.Content.ToLower().Contains(term)) ||
+                db.QuestionDetailLabels.Any(l => l.BankId == bank.BankId && l.QuestionId == q.QuestionId &&
+                    (l.Label.ToLower().Contains(term) || (termKey.Length > 0 && l.LabelKey.Contains(termKey)))) ||
                 db.SourceSegments.Any(s => s.Id == q.SourceSegmentId && (s.ExtractedText.ToLower().Contains(term) ||
                     db.SourceDocumentVersions.Any(d=>d.Id==s.DocumentVersionId && d.Citation.ToLower().Contains(term)))) ||
                 db.QuestionSetItems.Any(i => i.QuestionVersionId == q.Id &&

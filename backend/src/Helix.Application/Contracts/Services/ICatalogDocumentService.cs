@@ -20,8 +20,12 @@ public sealed record CatalogGenerationSource(long SegmentId, long DocumentId, st
 public sealed record CatalogGeneratedReference(long SegmentId, string Quote);
 public sealed record CatalogGeneratedProposal(string Id, string EntryKind, CatalogQuestionInput? Question,
     CatalogSetInput? Set, IReadOnlyList<CatalogGeneratedReference> References, IReadOnlyList<string> Warnings, string? AnswerEvidenceQuote = null);
+// Count is the target number of QUESTIONS (a reading/listening set counts as the questions it contains).
+// AlreadyProposed carries short stems of questions accepted earlier in the same run, so follow-up calls do not repeat them.
 public sealed record CatalogGenerationRequest(string Mode, string[] Skills, string[] Levels, int Count,
-    string Instruction, CatalogLookupDto Lookups, IReadOnlyList<CatalogGenerationSource> Sources);
+    string Instruction, CatalogLookupDto Lookups, IReadOnlyList<CatalogGenerationSource> Sources, bool AutoClassify = false,
+    IReadOnlyList<string>? AlreadyProposed = null,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? ExistingLabels = null);
 public sealed record CatalogGenerationResult(string Model, string PromptVersion,
     IReadOnlyList<CatalogGeneratedProposal> Proposals, bool Partial, string? ErrorCode = null);
 public interface ICatalogQuestionGenerator

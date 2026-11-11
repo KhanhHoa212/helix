@@ -46,10 +46,8 @@ internal static class NativeCatalogDocumentAcceptance
         public Task<CatalogGenerationResult> GenerateAsync(CatalogGenerationRequest r, CancellationToken ct)
         {
             var skill = r.Lookups.Skills.Single(s => s.SkillCode == "Grammar");
-            var objective = r.Lookups.Objectives.SelectMany(o => new[] { o }.Concat(o.Children ?? [])).Single(o => o.Code == "GRM-TENSE-PRES");
-            var topic = r.Lookups.Topics.First();
             var question = new CatalogQuestionInput { SkillAreaId = skill.SkillAreaId, SkillCode = "Grammar", TargetCefr = "A2",
-                Prompt = "Document intake: Today she ____ at home.", PrimaryObjectiveId = objective.Id, TopicIds = [topic.Id],
+                Prompt = "Document intake: Today she ____ at home.", DetailLabel = "Present continuous",
                 Options = [new("A", "is studying", 0, true), new("B", "study", 1, false)], Explanation = new("Today describes a temporary action.") };
             return Task.FromResult(new CatalogGenerationResult("synthetic", "native-test", [new("p1", "question", question, null,
                 [new(r.Sources[0].SegmentId, "The present continuous describes temporary actions.")], [])], false));
@@ -66,7 +64,6 @@ internal static class NativeCatalogDocumentAcceptance
                 "reference"=>proposal with{References=[null!]},
                 "option"=>proposal with{Question=proposal.Question! with{Options=[null!,new("B","study",1,false)]}},
                 "skill"=>proposal with{Question=proposal.Question! with{SkillAreaId=999999}},
-                "objective"=>proposal with{Question=proposal.Question! with{PrimaryObjectiveId=999999}},
                 _=>throw new ArgumentOutOfRangeException(nameof(kind))
             };
             return result with{Proposals=[proposal]};
@@ -77,9 +74,8 @@ internal static class NativeCatalogDocumentAcceptance
         public Task<CatalogGenerationResult> GenerateAsync(CatalogGenerationRequest r,CancellationToken ct)
         {
             var skill=r.Lookups.Skills.Single(s=>s.SkillCode==skillCode);
-            var objective=r.Lookups.Objectives.First(o=>o.SkillCode==skillCode && o.IsActive);
             var question=new CatalogQuestionInput { BankType=BankType.Placement,SkillCode=skillCode,SkillAreaId=skill.SkillAreaId,
-                PrimaryObjectiveId=objective.Id,TargetCefr="A2",Prompt="When does the study room open?",
+                TargetCefr="A2",Prompt="When does the study room open?",
                 Options=[new("A","At eight.",0,true),new("B","At nine.",1,false)],Explanation=new("The source states that the room opens at eight.") };
             const string passage="The study room opens at eight. It closes at five.";
             var set=new CatalogSetInput { BankType=BankType.Placement,SkillCode=skillCode,SkillAreaId=skill.SkillAreaId,Title="Study room opening hours",
@@ -142,9 +138,7 @@ internal static class NativeCatalogDocumentAcceptance
         await using (var db = Open())
         {
             var reading = await db.SkillAreas.SingleAsync(s => s.Name == "Reading");
-            var objective = await db.LearningObjectives.FirstAsync(o => o.SkillAreaId == reading.Id && o.IsActive);
-            var topic = await db.ContentTopics.FirstAsync();
-            var child = input with { BankType = BankType.Placement, SkillAreaId = reading.Id, SkillCode = "Reading", PrimaryObjectiveId = objective.Id, TopicIds = [topic.Id], OriginKind = "Manual", ContentJobId = null };
+            var child = input with { BankType = BankType.Placement, SkillAreaId = reading.Id, SkillCode = "Reading", OriginKind = "Manual", ContentJobId = null };
             var set = new CatalogSetInput { BankType = BankType.Placement, SkillAreaId = reading.Id, SkillCode = "Reading", Title = "Real grouped draft",
                 Stimulus = new("Reading", "School study room", "Students can use the study room every weekday. The room opens at eight in the morning.", null, null, null, 0), Questions = [child, child with { Prompt = "When does the room open?" }] };
             var saved = await new SaveCatalogSetHandler(db, actor).Handle(new(set), default);
@@ -168,7 +162,7 @@ internal static class NativeCatalogDocumentAcceptance
             job = await new RunCatalogDocumentJobHandler(db, actor, new Generator()).Handle(new(BankType.Placement, job.Id), default);
             Require(job.Status == "Cancelled" && job.Manifest.Proposals.Count == 0, "A cancelled job published a late result.");
         }
-        foreach(var invalid in new[]{"reference","option","skill","objective"})
+        foreach(var invalid in new[]{"reference","option","skill"})
         {
             await using var db=Open();
             var malformedJob=await new StartCatalogDocumentJobHandler(db,actor).Handle(new(BankType.Placement,settings with{IdempotencyKey=Guid.NewGuid().ToString("N")}),default);
@@ -255,6 +249,14 @@ internal static class NativeCatalogDocumentAcceptance
             catch (ConflictException error) when (error.Code == "CATALOG_SAVED_ENTRY_REMOVED") { }
             Require(await db.QuestionContentVersions.CountAsync() == count, "A removed-proposal retry added content.");
         }
-        Console.WriteLine("PASS: document jobs, editor/source round trips, successor provenance, removed-proposal retries, and generated Reading/Listening drafts. External AI/storage were stubbed.");
+        await using (var discardDb = Open())
+        {
+            await new DiscardCatalogDocumentProposalHandler(discardDb, actor).Handle(new(BankType.Placement, sourceJobId, "p1"), default);
+            discardDb.ChangeTracker.Clear();
+            var discarded = await new GetCatalogDocumentJobHandler(discardDb, actor).Handle(new(BankType.Placement, sourceJobId), default);
+            Require(discarded.Manifest.Proposals.Single(p => p.Proposal.Id == "p1").Discarded, "Discarded proposal was not retained after reload.");
+            await new DiscardCatalogDocumentProposalHandler(discardDb, actor).Handle(new(BankType.Placement, sourceJobId, "p1"), default);
+        }
+        Console.WriteLine("PASS: document jobs, editor/source round trips, successor provenance, removed-proposal retries, durable proposal discards, and generated Reading/Listening drafts. External AI/storage were stubbed.");
     }
 }

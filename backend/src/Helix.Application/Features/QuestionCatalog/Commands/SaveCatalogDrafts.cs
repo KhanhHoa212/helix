@@ -32,8 +32,7 @@ public sealed class CatalogQuestionInputValidator : AbstractValidator<CatalogQue
         RuleFor(x => x.MaxPoints).GreaterThan(0).LessThanOrEqualTo(1000);
         RuleFor(x => x.Type).IsInEnum();
         RuleFor(x => x.OriginKind).Must(x => x is "Manual" or "AI" or "Import");
-        RuleFor(x => x.SecondaryObjectiveIds).Cascade(CascadeMode.Stop).NotNull().Must(x => x.Length <= 20);
-        RuleFor(x => x.TopicIds).Cascade(CascadeMode.Stop).NotNull().Must(x => x.Length <= 20);
+        RuleFor(x => x.DetailLabel).Custom(CatalogDetailLabelValidation.Validate);
         RuleFor(x => x.Explanation).NotNull();
         RuleFor(x => x.Explanation.Rationale).MaximumLength(20000).When(x=>x.Explanation is not null);
     }
@@ -229,12 +228,7 @@ internal static class CatalogDraftWriter
         var skill = await db.SkillAreas.AsNoTracking().SingleOrDefaultAsync(s => s.Name == input.SkillCode, ct);
         if (skill is null || skill.Id != input.SkillAreaId)
             throw new Common.Exceptions.ValidationException("SkillAreaId", "The skill ID does not match the selected skill. Reload the lookup data.");
-        var objectiveIds = input.SecondaryObjectiveIds.Append(input.PrimaryObjectiveId ?? 0).Where(x => x > 0).Distinct().ToArray();
-        if (await db.LearningObjectives.CountAsync(o => objectiveIds.Contains(o.Id) && o.SkillAreaId == skill.Id && o.IsActive, ct) != objectiveIds.Length)
-            throw new Common.Exceptions.ValidationException("PrimaryObjectiveId", "Choose active learning objectives for this skill.");
-        var topicIds = input.TopicIds.Distinct().ToArray();
-        if (await db.ContentTopics.CountAsync(t => topicIds.Contains(t.Id) && t.IsActive, ct) != topicIds.Length)
-            throw new Common.Exceptions.ValidationException("TopicIds", "Choose active topics.");
+        _ = CatalogDetailLabel.NormalizeManualOrThrow(input.DetailLabel);
         if (input.SourceSegmentId is long segment && !await (from s in db.SourceSegments join d in db.SourceDocumentVersions on s.DocumentVersionId equals d.Id
             where s.Id == segment && d.BankId == bankId select s.Id).AnyAsync(ct))
             throw new Common.Exceptions.ValidationException("SourceSegmentId", "The source does not belong to this bank.");
@@ -244,15 +238,13 @@ internal static class CatalogDraftWriter
         QuestionContentVersion? predecessor = null;
         if (input.Id is long id)
         {
-            version = await db.QuestionContentVersions.Include(q => q.Options).Include(q => q.Objectives)
+            version = await db.QuestionContentVersions.Include(q => q.Options)
                 .SingleOrDefaultAsync(q => q.Id == id && q.BankId == bankId, ct) ?? throw new NotFoundException("Question version", id);
             CatalogWorkflowPolicy.RequireEditable(version);
             CheckRevision(version.UpdatedAt, input.ExpectedUpdatedAt);
             db.QuestionVersionOptions.RemoveRange(version.Options);
-            db.QuestionObjectiveLinks.RemoveRange(version.Objectives);
-            db.QuestionTopicLinks.RemoveRange(await db.QuestionTopicLinks.Where(t => t.QuestionVersionId == id).ToArrayAsync(ct));
             await db.SaveChangesAsync(ct);
-            version.Options.Clear(); version.Objectives.Clear();
+            version.Options.Clear();
         }
         else
         {
@@ -311,10 +303,75 @@ internal static class CatalogDraftWriter
         }
         foreach (var (option,index) in input.Options.OrderBy(x => x.DisplayOrder).Select((value,index)=>(value,index)))
             version.Options.Add(new QuestionVersionOption { QuestionVersionId=version.Id, OptionKey=option.OptionKey, Content=option.Content.Trim(), DisplayOrder=index, IsCorrect=option.IsCorrect });
-        foreach (var objective in objectiveIds)
-            version.Objectives.Add(new QuestionObjectiveLink { QuestionVersionId=version.Id,ObjectiveId=objective,IsPrimary=objective == input.PrimaryObjectiveId });
-        foreach (var topic in topicIds) db.QuestionTopicLinks.Add(new QuestionTopicLink { QuestionVersionId=version.Id,TopicId=topic });
+        var preserveExistingSkillArea = version.SupersedesVersionId.HasValue && !version.IsCurrentForSelection;
+        await UpsertDetailLabelAsync(db, bankId, skill.Id, version.QuestionId, input.DetailLabel, actorId, preserveExistingSkillArea, version.UpdatedAt, ct);
         return version;
+    }
+
+    internal static async Task<string?> UpsertDetailLabelAsync(
+        IApplicationDbContext db,
+        long bankId,
+        int skillAreaId,
+        long questionId,
+        string? rawDetailLabel,
+        long actorId,
+        bool preserveExistingSkillArea,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var normalized = CatalogDetailLabel.NormalizeManualOrThrow(rawDetailLabel);
+        var existing = await db.QuestionDetailLabels.SingleOrDefaultAsync(x => x.QuestionId == questionId, ct);
+        if (normalized is null)
+        {
+            if (existing is not null)
+            {
+                db.QuestionDetailLabels.Remove(existing);
+                await db.SaveChangesAsync(ct);
+            }
+            return null;
+        }
+
+        var targetSkillAreaId = skillAreaId;
+        if (preserveExistingSkillArea)
+        {
+            targetSkillAreaId = existing?.SkillAreaId
+                ?? await db.QuestionContentVersions.AsNoTracking()
+                    .Where(q => q.QuestionId == questionId && q.DeletedAt == null && q.IsCurrentForSelection)
+                    .Select(q => (int?)q.SkillAreaId)
+                    .FirstOrDefaultAsync(ct)
+                ?? skillAreaId;
+        }
+
+        var matchingInSkill = await db.QuestionDetailLabels.AsNoTracking()
+            .Where(x => x.BankId == bankId && x.SkillAreaId == targetSkillAreaId && x.LabelKey == normalized.Key && x.QuestionId != questionId)
+            .ToArrayAsync(ct);
+        var canonicalLabel = CatalogDetailLabel.ResolveCanonicalSpelling(matchingInSkill, normalized.Label, normalized.Key);
+
+        if (existing is null)
+        {
+            db.QuestionDetailLabels.Add(new QuestionDetailLabel
+            {
+                QuestionId = questionId,
+                BankId = bankId,
+                SkillAreaId = targetSkillAreaId,
+                Label = canonicalLabel,
+                LabelKey = normalized.Key,
+                CreatedAt = now,
+                UpdatedAt = now,
+                UpdatedBy = actorId
+            });
+        }
+        else
+        {
+            existing.SkillAreaId = targetSkillAreaId;
+            existing.Label = canonicalLabel;
+            existing.LabelKey = normalized.Key;
+            existing.UpdatedAt = now;
+            existing.UpdatedBy = actorId;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return canonicalLabel;
     }
 
     internal static async Task<ContentStimulusVersion> StimulusAsync(IApplicationDbContext db,

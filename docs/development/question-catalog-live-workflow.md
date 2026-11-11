@@ -7,8 +7,13 @@ an explicit development-only `?preview=1`; request failures never substitute sam
 Placement and Self-study use separate, shared Coordinator catalogs. Existing Student
 Practice and Mentor Class banks are not converted into shared catalogs.
 
-Skills and taxonomy come from the API. Fixture IDs match the audited database:
+Skills and per-skill label suggestions come from the API. Fixture IDs match the audited database:
 Listening 1, Reading 3, Grammar 6, Vocabulary 7. Live forms must not assume these IDs.
+Catalog navigation and selection use Skill + CEFR (`PreA1`–`C2`) only. Each question may
+carry at most one optional free-text `detailLabel` (up to 60 characters manually, 40 via AI);
+editing `detailLabel` on an approved question updates it in place without creating a new
+version and records an audit entry. Legacy `learning_objectives` and `content_topics` tables
+remain dormant without driving UI filters or selection.
 
 Content has two business states: Draft and Approved. Every active Coordinator can
 review content, including their own. Approval derives internal Eligible status and
@@ -17,15 +22,20 @@ successor draft. The preceding approved version remains available until replaced
 Delete removes a family from future selection without removing pinned content,
 answer options, submitted responses or results.
 
-Initializing the shared Placement catalog only prepares the authoring banks. Existing
-Student Placement tests keep accepting new attempts. Retirement requires a separate
-`LegacyPlacementRetiredAt/By` rollout record on the shared Placement catalog; that
-record cannot be silently cleared or moved to another bank. Coordinator test settings
-publish the shared delivery policy first and expose a separate activation confirmation.
-Neither legacy `Question.IsActive` nor historical assessment links are mass-updated.
-The Student learning profile exposes the adaptive entry only after explicit activation.
-Approved/Eligible means selectable content; it does not activate a test. Existing
-legacy attempts/results remain readable after cutover.
+Initializing the shared Placement catalog only prepares the authoring banks. The older
+fixed-paper Placement test is retired outright: it cannot be created, edited,
+published, deleted or started (`CATALOG_LEGACY_PLACEMENT_RETIRED`), no legacy
+Placement bank can be created or edited, and no Placement test is offered to Students
+until the adaptive policy is explicitly activated. Its assessments, attempts, answers
+and results are never deleted and stay readable in the history screens. The API still
+returns an attempt that was already in progress, but no screen opens it.
+Activation writes the `LegacyPlacementRetiredAt/By` record on the shared Placement
+catalog; that record cannot be silently cleared or moved to another bank. Coordinator
+test settings publish the shared delivery policy first and expose a separate activation
+confirmation. Neither legacy `Question.IsActive` nor historical assessment links are
+mass-updated. The Student learning profile exposes the adaptive entry only after
+explicit activation. Approved/Eligible means selectable content; it does not activate
+a test.
 
 ## Adaptive Placement delivery
 
@@ -83,8 +93,10 @@ effective global level, Speaking data and Mentor judgments are not overwritten.
 One workspace supports Extract existing questions and Propose new questions. It
 reads text PDFs, DOCX, UTF-8 TXT and Markdown. Limits: 20 MB/file, 100 PDF pages,
 120,000 extracted characters/file, five selected sources and 80,000 characters/run.
-Generation requests at most 20 entries/40 questions. These limits are explicit;
-partial or unreadable pages are reported and require acknowledgement.
+The requested count is a target number of **questions** (1-40 per run). A
+reading/listening set is kept whole and counted by the questions inside it, so the
+total may pass the target by at most one set. These limits are explicit; partial or
+unreadable pages are reported and require acknowledgement.
 
 PDF reading uses PdfPig 0.1.13 without OCR. DOCX reuses the safe package loader from
 the existing Word service, independently of Mentor worksheet parsing. Image-only
@@ -99,6 +111,25 @@ jobs return their existing result. Cancellation prevents late results from repla
 the cancelled state. Proposal saving and its idempotency mapping commit together.
 Intermediate editor changes still require Save draft; unsaved edits are not autosaved.
 
+Skill and CEFR choices are honoured. Only the Coordinator's explicit "let AI classify"
+choice replaces them; then AI infers skill, CEFR level and an optional short English
+`detailLabel` (up to 40 characters, reusing existing in-skill label spelling or `null`)
+per question.
+
+One run makes small AI requests (up to 10 questions each) and tops a short result up
+with at most two follow-up requests, while the shared 200-second budget allows and each
+request adds something new. A failed follow-up keeps what was already gathered; a failed
+first request fails the job. The job manifest records how many requests ran, how many
+proposals came back and why proposals were dropped (`QUOTE_NOT_IN_SOURCE`,
+`SKILL_NOT_SELECTED`, `LEVEL_NOT_SELECTED`, `OPTIONS_INVALID`,
+`NOT_VERBATIM`, `DUPLICATE`, `COUNT_LIMIT`); the workspace shows this summary.
+
+A cancelled or failed job that produced nothing is released: the Coordinator can edit
+the settings and sources, and the next start creates a new job with a new request key.
+
+Source quotations and copied passages are matched ignoring case, spacing, quotation and
+dash styles, numbered blanks and punctuation, but never the words themselves.
+
 Extract mode checks copied question/option text against the source. Without verified
 explicit answer-key evidence, options remain unmarked. Explanations require review.
 Listening proposals need an actual recording before saving. Neither mode approves
@@ -112,11 +143,27 @@ produce warnings. Warnings and evidence are shown, with a review note required t
 approve them. Listening audio/transcript agreement still requires human listening.
 AI review does not certify accuracy or statistically calibrate CEFR difficulty.
 
-Configure the existing `Gemini__ApiKey`, `Gemini__Model` and `Gemini__TimeoutSeconds`.
+Configure the existing `Gemini__ApiKey`, `Gemini__Model` and `Gemini__TimeoutSeconds`
+(quality checks). Question generation uses `Gemini__GenerationTimeoutSeconds` (default
+120, capped at 180); the larger of the two values applies to generation. Generation
+timeouts report `CATALOG_AI_GENERATION_TIMEOUT`, separate from the quality-check timeout.
+
+Measured on gemini-2.5-flash, unbounded "thinking" dominated request time (about 6-10k thinking tokens against
+about 4-7k answer tokens for 10 questions), and one run spent 15,986 of its 16,000 output tokens and came back
+incomplete. The output limit counts thinking tokens, so it is now 32,000. `Gemini__ExtractThinkingBudget` defaults to
+0 (extraction measured about 2x faster with the same extracted passages and questions) and
+`Gemini__GenerateThinkingBudget` defaults to -1 (provider default) until generation quality under a cap has been
+checked; set it to a positive number to cap it. Both apply to gemini-2.5-flash models only.
+
+Provider failures keep distinct codes: `CATALOG_AI_QUOTA_EXHAUSTED` (a daily quota, for example the Free Tier limit of
+20 generate requests per day per model), `CATALOG_AI_RATE_LIMITED` (a per-minute limit), `CATALOG_AI_UNAVAILABLE`
+(5xx), `CATALOG_AI_ACCESS_DENIED` and `CATALOG_AI_MODEL_UNAVAILABLE`. One document run makes 1-3 requests and one
+quality check makes 2 requests per batch of up to 8 questions, so a small daily quota is used up quickly.
 Unavailable/invalid AI output leaves content in Draft. Private R2 reads require current
 Coordinator authorization; files are protected while historical catalog rows reference them.
-Provider arrays containing null members, duplicate solution keys, incomplete review
-responses and foreign taxonomy IDs cannot become valid content/reviews. A document
+Provider arrays containing null members, duplicate solution keys and incomplete review
+responses cannot become valid content/reviews; overlong or non-alphanumeric AI `detailLabel`
+suggestions are normalized or cleared to `null`. A document
 run that discards malformed proposals reports a partial result for human review.
 
 ## Database deployment gate
@@ -159,6 +206,55 @@ UI. Both Placement and Self-study load successfully; they start empty, while old
 questions/results remain in their original scope. No Student policy was published
 or activated by this deployment, and general development seeding was not run.
 The API returns `CATALOG_SCHEMA_REQUIRED` until the complete authoring schema exists.
+
+### Migrations added after that deployment
+
+Four later forward migrations (November 2026) are **not** covered by the record above.
+Their status on the retained shared database is recorded after the list; any other database
+must apply them deliberately:
+
+1. `20261107152315_CompleteStudentPlacementFlow` creates `placement_item_presentations`
+   (immutable per-item exposure records) and `placement_result_feedback` (AI feedback with
+   lease and evidence fingerprint), plus the `guard_placement_item_presentation` trigger.
+   The trigger rejects updates and deletes, and only accepts an insert for a delivered block
+   of an open `adaptive-placement-rule-v2` attempt once every earlier item in that block has
+   a response.
+2. `20261107180000_ClarifyCatalogClassification` replaces `catalog_validate_question` and
+   `catalog_set_is_eligible`: a context topic is required for every skill except Grammar.
+   It also adds the learning objective `GRM-TENSE-PAST-PERF` (`ON CONFLICT DO NOTHING`).
+3. `20261110190000_RelaxCatalogClassification` relaxes question classification:
+   primary learning objective and topics become optional management labels. Selection for
+   adaptive placement testing and practice pools is based strictly on Skill + CEFR level.
+   Replaces `catalog_validate_question` and `catalog_set_is_eligible` functions.
+4. `20261111032441_AddQuestionDetailLabels` creates the `question_detail_labels` table
+   (primary key `question_id`, indexed `(bank_id, skill_area_id, label_key)` for
+   case- and diacritic-insensitive search and Top 50 per-skill suggestions) and backfills
+   labels from existing `question_objectives` rows (`is_primary = true`) using
+   `learning_objectives.label_en`. Legacy `learning_objectives` and `content_topics` tables
+   remain intact in a dormant state.
+
+None of these migrations changes existing approved questions, and all have no `Down` by design
+(`NotSupportedException`: use a forward repair migration). Startup still refuses pending
+migrations, so the shared upgrade follows the same rule as above: a reviewed backup, a
+rehearsal on a restored copy and the owner's explicit approval.
+
+**Shared database record (2026-11-11).** Migrations 1 and 2 were already in the shared
+history when it was inspected that day. Migrations 3 and 4 were applied after the owner's
+explicit approval, in one transaction, following a `pg_dump` backup and a rehearsal on a
+restored copy (PostgreSQL 17, `public` schema only). The transaction verified that the data
+digest (row count and md5) of the 95 existing application tables was unchanged, that history
+grew by exactly two entries and that the backfill produced the expected 12 labels, and it
+would have rolled back otherwise. The `CATALOG_SCHEMA_REQUIRED` guard now passes. A
+transactional rollback script that restores both SQL functions, drops the new table and removes
+the two history rows was proven on the restored copy, but it does not undo labels or
+questions added after the deployment; for those, use a fresh backup.
+
+Open item: the shared history also contains `20261109131833_AddAssignmentAiFeedbackTables`
+and `20261110094508_AddAudioMaterialType`, which belong to other branches. Until those
+migrations are present in this branch's code, local startup reports `DATABASE_BASELINE_MISMATCH`.
+Startup initialization only runs in Development, where the error is logged and ignored; other
+environments apply migrations explicitly and run no such check. Merge the owning branches
+before the next shared deployment so the migration chain is complete.
 
 ## Verification
 

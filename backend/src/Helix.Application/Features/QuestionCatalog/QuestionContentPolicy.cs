@@ -14,15 +14,13 @@ public static class QuestionContentPolicy
     public static bool CanUseForPlacement(BankType bank, string familyPurpose, string review, string eligibility, bool pilot = false) =>
         bank == BankType.Placement && familyPurpose == "Placement" && review == "Approved" && (eligibility == "Eligible" || pilot && eligibility == "Pilot");
 
-    public static IReadOnlyList<string> PublicationErrors(QuestionContentVersion version, int primaryObjectives, int topics)
+    public static IReadOnlyList<string> PublicationErrors(QuestionContentVersion version)
     {
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(version.Prompt)) errors.Add("Provide a question prompt.");
         if (version.SkillAreaId <= 0) errors.Add("Choose a skill area.");
         if (version.MaxPoints <= 0) errors.Add("Points must be positive.");
         if (version.TargetCefr is not ("PreA1" or "A1" or "A2" or "B1" or "B2" or "C1" or "C2")) errors.Add("Review the target CEFR level.");
-        if (primaryObjectives != 1) errors.Add("Choose exactly one primary learning objective.");
-        if (topics < 1) errors.Add("Choose a content topic.");
         if (version.Type is not ("SingleChoice" or "MultipleChoice")) errors.Add("This catalog release supports objective choice questions only.");
         var options = version.Options.ToList();
         if (options.Count is < 2 or > 8 || options.Any(o => string.IsNullOrWhiteSpace(o.OptionKey) || string.IsNullOrWhiteSpace(o.Content))) errors.Add("Provide two to eight nonempty answer options.");
@@ -61,7 +59,6 @@ public static class QuestionContentPolicy
         version.ExplanationJson,
         version.StimulusVersionId,
         version.SourceSegmentId,
-        Options = version.Options.OrderBy(o => o.DisplayOrder).Select(o => new { o.OptionKey, o.Content, o.IsCorrect, o.DisplayOrder }),
-        Objectives = version.Objectives.OrderBy(o => o.ObjectiveId).Select(o => new { o.ObjectiveId, o.IsPrimary })
+        Options = version.Options.OrderBy(o => o.DisplayOrder).Select(o => new { o.OptionKey, o.Content, o.IsCorrect, o.DisplayOrder })
     }))));
 }

@@ -49,6 +49,11 @@ public sealed class QuestionCatalogController(IMediator mediator) : BaseApiContr
     public Task<CatalogMutationResult> SaveQuestion(BankType bankType,CatalogQuestionInput body,CancellationToken ct)
         =>mediator.Send(new SaveCatalogQuestionCommand(body with{BankType=bankType}),ct);
 
+    public sealed record UpdateDetailLabelBody(string? DetailLabel);
+    [HttpPut("{bankType}/questions/{questionId:long}/detail-label")]
+    public Task<CatalogQuestionDetailLabelResult> UpdateDetailLabel(BankType bankType,long questionId,UpdateDetailLabelBody body,CancellationToken ct)
+        =>mediator.Send(new UpdateQuestionDetailLabelCommand(bankType,questionId,body.DetailLabel),ct);
+
     [HttpPost("{bankType}/sets")]
     public Task<CatalogMutationResult> SaveSet(BankType bankType,CatalogSetInput body,CancellationToken ct)
         =>mediator.Send(new SaveCatalogSetCommand(body with{BankType=bankType}),ct);
@@ -56,6 +61,11 @@ public sealed class QuestionCatalogController(IMediator mediator) : BaseApiContr
     [HttpPost("{bankType}/entries/{entryId}/checks")]
     public Task<CatalogCheckDto> Check(BankType bankType,string entryId,CancellationToken ct)
         =>mediator.Send(new CheckCatalogEntryCommand(bankType,entryId),ct);
+
+    public sealed record CheckBatchBody(IReadOnlyList<string>? EntryIds);
+    [HttpPost("{bankType}/entries/checks-batch")]
+    public Task<IReadOnlyDictionary<string,CatalogCheckDto>> CheckBatch(BankType bankType,CheckBatchBody body,CancellationToken ct)
+        =>mediator.Send(new CheckCatalogEntriesBatchCommand(bankType,body.EntryIds ?? []),ct);
 
     public sealed record ApproveBody(DateTimeOffset ExpectedUpdatedAt,long QualityCheckId,string? ReviewComment);
     [HttpPost("{bankType}/entries/{entryId}/approve")]
@@ -101,14 +111,17 @@ public sealed class QuestionCatalogController(IMediator mediator) : BaseApiContr
         =>mediator.Send(new GetCatalogDocumentJobQuery(bankType,id),ct);
 
     [HttpPost("{bankType}/document-jobs/{id:long}/run")]
-    public Task<CatalogDocumentJobDto> RunDocumentJob(BankType bankType,long id,CancellationToken ct)
-        =>mediator.Send(new RunCatalogDocumentJobCommand(bankType,id),ct);
+    public Task<CatalogDocumentJobDto> RunDocumentJob(BankType bankType,long id,CancellationToken ct,[FromQuery] int? expectedCompletedBatches=null)
+        =>mediator.Send(new RunCatalogDocumentJobCommand(bankType,id,expectedCompletedBatches),ct);
 
     [HttpPost("{bankType}/document-jobs/{id:long}/cancel")]
     public async Task<IActionResult> CancelDocumentJob(BankType bankType,long id,CancellationToken ct)
     { await mediator.Send(new CancelCatalogDocumentJobCommand(bankType,id),ct); return NoContent(); }
 
     public sealed record SaveProposalBody(CatalogQuestionInput? Question,CatalogSetInput? Set);
+    [HttpDelete("{bankType}/document-jobs/{id:long}/proposals/{proposalId}")]
+    public async Task<IActionResult> DiscardDocumentProposal(BankType bankType,long id,string proposalId,CancellationToken ct)
+    { await mediator.Send(new DiscardCatalogDocumentProposalCommand(bankType,id,proposalId),ct); return NoContent(); }
     [HttpPost("{bankType}/document-jobs/{id:long}/proposals/{proposalId}/draft")]
     public Task<CatalogEntryDto> SaveDocumentProposal(BankType bankType,long id,string proposalId,SaveProposalBody body,CancellationToken ct)
         =>mediator.Send(new SaveCatalogDocumentProposalCommand(bankType,id,proposalId,body.Question,body.Set),ct);

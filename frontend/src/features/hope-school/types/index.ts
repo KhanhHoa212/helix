@@ -32,9 +32,20 @@ export interface HopeSchoolStudentTracking {
   placements: HopeSchoolStudentPlacement[];
 }
 
+export interface HopeSchoolProgramLookupClass {
+  id: number;
+  name: string;
+  capacity: number;
+  activeEnrollmentsCount: number;
+  status: "Upcoming" | "InProgress" | "Completed" | "Archived";
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
 export interface HopeSchoolProgramLookupCourse {
   id: number;
   name: string;
+  classes?: HopeSchoolProgramLookupClass[];
 }
 
 export interface HopeSchoolProgramLookup {

@@ -5,6 +5,7 @@ import type {
   BulkImportRowInput,
   BulkImportValidationResult,
   ChangeUserRoleRequest,
+  ClassLookupProgram,
   CreateUserInput,
   CreateUserRequest,
   GetUsersParams,
@@ -177,15 +178,20 @@ export const usersApi = {
     clientRequestId: string,
     rows: BulkImportRowInput[],
     fileName?: string,
+    classId?: number | null,
     config: ApiRequestConfig = {},
   ): Promise<BulkImportResult> =>
     (
       await client.post<BulkImportResult>(
         "/users/import/confirm",
-        { clientRequestId, rows, fileName },
+        { clientRequestId, rows, fileName, classId: classId ?? null },
         config,
       )
     ).data,
+  getClassLookup: async (
+    config: ApiRequestConfig = {},
+  ): Promise<ClassLookupProgram[]> =>
+    (await client.get<ClassLookupProgram[]>("/classes/lookup", config)).data,
   resendActivationEmail: async (
     id: number,
     config: ApiRequestConfig = {},

@@ -2376,6 +2376,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClassId", "Status")
                         .HasDatabaseName("idx_enroll_class_status");
 
+                    b.HasIndex("StudentId", "ClassId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_enrollments_student_class_active")
+                        .HasFilter("status = 'active'");
+
                     b.ToTable("enrollments", null, t =>
                         {
                             t.HasCheckConstraint("ck_enrollments_status", "status IN ('active', 'transferred', 'dropped')");
@@ -2621,6 +2626,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("ClassId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("class_id");
+
                     b.Property<Guid>("ClientRequestId")
                         .HasColumnType("uuid")
                         .HasColumnName("client_request_id");
@@ -2680,6 +2689,9 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClassId")
+                        .HasDatabaseName("idx_import_batches_class_id");
+
                     b.HasIndex("ReviewedById");
 
                     b.HasIndex("SubmittedById", "ClientRequestId")
@@ -2727,6 +2739,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(150)")
                         .HasColumnName("email");
 
+                    b.Property<long?>("EnrollmentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("enrollment_id");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -2736,6 +2752,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Property<long>("ImportBatchId")
                         .HasColumnType("bigint")
                         .HasColumnName("import_batch_id");
+
+                    b.Property<long?>("MatchedUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("matched_user_id");
 
                     b.Property<string>("PendingEmail")
                         .HasMaxLength(150)
@@ -2747,11 +2767,33 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("phone");
 
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("rejection_reason");
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("review_status");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<long?>("ReviewedById")
+                        .HasColumnType("bigint")
+                        .HasColumnName("reviewed_by_id");
+
                     b.Property<int>("SourceRowNumber")
                         .HasColumnType("integer")
                         .HasColumnName("source_row_number");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at")
@@ -2764,14 +2806,25 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("uq_import_batch_rows_created_user")
                         .HasFilter("created_user_id IS NOT NULL");
 
+                    b.HasIndex("EnrollmentId")
+                        .HasDatabaseName("idx_import_batch_rows_enrollment_id");
+
+                    b.HasIndex("MatchedUserId")
+                        .HasDatabaseName("idx_import_batch_rows_matched_user");
+
                     b.HasIndex("PendingEmail")
                         .IsUnique()
                         .HasDatabaseName("uq_import_batch_rows_pending_email")
                         .HasFilter("pending_email IS NOT NULL");
 
+                    b.HasIndex("ReviewedById");
+
                     b.HasIndex("ImportBatchId", "Email")
                         .IsUnique()
                         .HasDatabaseName("uq_import_batch_rows_batch_email");
+
+                    b.HasIndex("ImportBatchId", "ReviewStatus")
+                        .HasDatabaseName("idx_import_batch_rows_batch_status");
 
                     b.HasIndex("ImportBatchId", "SourceRowNumber")
                         .IsUnique()
@@ -2782,6 +2835,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_import_batch_rows_normalized_email", "email = lower(btrim(email)) AND length(email) > 0");
 
                             t.HasCheckConstraint("ck_import_batch_rows_pending_email", "pending_email IS NULL OR pending_email = email");
+
+                            t.HasCheckConstraint("ck_import_batch_rows_review_status", "review_status IN ('pending', 'accepted', 'rejected', 'skipped')");
 
                             t.HasCheckConstraint("ck_import_batch_rows_source_row", "source_row_number BETWEEN 2 AND 1048576");
                         });
@@ -6544,6 +6599,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Helix.Domain.Entities.ImportBatch", b =>
                 {
+                    b.HasOne("Helix.Domain.Entities.Class", "Class")
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Helix.Domain.Entities.User", "ReviewedBy")
                         .WithMany()
                         .HasForeignKey("ReviewedById")
@@ -6554,6 +6614,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SubmittedById")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Class");
 
                     b.Navigation("ReviewedBy");
 
@@ -6567,15 +6629,36 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CreatedUserId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Helix.Domain.Entities.Enrollment", "Enrollment")
+                        .WithMany()
+                        .HasForeignKey("EnrollmentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Helix.Domain.Entities.ImportBatch", "ImportBatch")
                         .WithMany("Rows")
                         .HasForeignKey("ImportBatchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Helix.Domain.Entities.User", "MatchedUser")
+                        .WithMany()
+                        .HasForeignKey("MatchedUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Helix.Domain.Entities.User", "ReviewedBy")
+                        .WithMany()
+                        .HasForeignKey("ReviewedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("CreatedUser");
 
+                    b.Navigation("Enrollment");
+
                     b.Navigation("ImportBatch");
+
+                    b.Navigation("MatchedUser");
+
+                    b.Navigation("ReviewedBy");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.LearningActivityReviewDecision", b =>

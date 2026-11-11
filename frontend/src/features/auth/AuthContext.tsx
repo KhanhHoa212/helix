@@ -24,7 +24,10 @@ import {
 import type { AuthSession, AuthUser, UserRole } from "@/features/auth/types";
 import {
   beginAuthSessionTransition,
+  getAccessToken,
   getAuthSessionVersion,
+  getJwtExpirationMs,
+  isTransientError,
   setActiveSessionIdentity,
   setAuthenticationFailureHandler,
   setSessionIdentityChangedHandler,
@@ -167,8 +170,13 @@ export function AuthProvider({
         toast.info(
           `This browser signed in as ${nextUser.fullName || nextUser.email}. Switched accounts.`,
         );
-      } catch {
+      } catch (error) {
         if (version !== getAuthSessionVersion()) return;
+        if (isTransientError(error) && previousUser) {
+          applyUser(previousUser);
+          setIsRestoring(false);
+          return;
+        }
         applyUser(null);
         setIsRestoring(false);
         navigate("/login", { replace: true });
@@ -272,6 +280,35 @@ export function AuthProvider({
       });
     return () => controller.abort();
   }, [applyUser, initialSession, restore]);
+
+  // Proactive token refresh: schedule refresh before access token expires
+  useEffect(() => {
+    if (!user) return undefined;
+    const token = getAccessToken();
+    const expMs = getJwtExpirationMs(token);
+    if (!expMs) return undefined;
+
+    // Refresh 5 minutes before expiration, but at least 15 seconds from now
+    const timeUntilRefresh = Math.max(
+      15_000,
+      expMs - Date.now() - 5 * 60 * 1000,
+    );
+    const timer = setTimeout(() => {
+      authApi
+        .refresh()
+        .then((data) => {
+          if (data.isAuthenticated && data.user) {
+            applyUser(data.user);
+          }
+        })
+        .catch((err) => {
+          // Silent catch on proactive refresh: reactive 401 handler remains fallback
+          console.warn("[Auth] Proactive token refresh skipped:", err);
+        });
+    }, timeUntilRefresh);
+
+    return () => clearTimeout(timer);
+  }, [user, applyUser]);
 
   const establish = useCallback(
     async (operation: () => Promise<AuthSession>) => {

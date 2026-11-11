@@ -52,6 +52,7 @@ public interface IApplicationDbContext
     DbSet<ContentQualityCheck> ContentQualityChecks { get; }
     DbSet<ContentJobSource> ContentJobSources { get; }
     DbSet<ContentSourceReference> ContentSourceReferences { get; }
+    Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
@@ -59,6 +60,7 @@ public interface IApplicationDbContext
     Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,
         CancellationToken cancellationToken=default);
     DbSet<QuestionContentVersion> QuestionContentVersions { get; }
+    DbSet<QuestionDetailLabel> QuestionDetailLabels { get; }
     DbSet<QuestionVersionOption> QuestionVersionOptions { get; }
     DbSet<QuestionObjectiveLink> QuestionObjectiveLinks { get; }
     DbSet<QuestionTopicLink> QuestionTopicLinks { get; }
@@ -82,6 +84,8 @@ public interface IApplicationDbContext
     // Versioned learning delivery; legacy assessment records remain readable.
     DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions { get; }
     DbSet<StudySession> StudySessions { get; }
+    DbSet<PlacementItemPresentation> PlacementItemPresentations { get; }
+    DbSet<PlacementResultFeedback> PlacementResultFeedback { get; }
     DbSet<DeliveryBlock> DeliveryBlocks { get; }
     DbSet<DeliveryItem> DeliveryItems { get; }
     DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }

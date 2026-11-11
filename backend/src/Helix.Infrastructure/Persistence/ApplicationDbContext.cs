@@ -76,6 +76,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     // Versioned learning delivery; legacy assessment records remain readable.
     public DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions => Set<PlacementBlueprintVersion>();
     public DbSet<StudySession> StudySessions => Set<StudySession>();
+    public DbSet<PlacementItemPresentation> PlacementItemPresentations => Set<PlacementItemPresentation>();
+    public DbSet<PlacementResultFeedback> PlacementResultFeedback => Set<PlacementResultFeedback>();
     public DbSet<DeliveryBlock> DeliveryBlocks => Set<DeliveryBlock>();
     public DbSet<DeliveryItem> DeliveryItems => Set<DeliveryItem>();
     public DbSet<DeliveryResponseDraft> DeliveryResponseDrafts => Set<DeliveryResponseDraft>();
@@ -111,13 +113,20 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<ContentJobSource> ContentJobSources => Set<ContentJobSource>();
     public DbSet<ContentSourceReference> ContentSourceReferences => Set<ContentSourceReference>();
 
+    public Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default) =>
+        Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('public.placement_item_presentations') IS NOT NULL
+               AND to_regclass('public.placement_result_feedback') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+
     public Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default) =>
         Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (SELECT 1 FROM information_schema.columns
               WHERE table_schema='public' AND table_name='question_content_versions' AND column_name='deleted_at')
               AND to_regclass('public.content_quality_checks') IS NOT NULL
             AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'source_document_versions' AND column_name = 'byte_size')
-            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'catalog_banks' AND column_name = 'legacy_placement_retired_at') AS "Value"
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'catalog_banks' AND column_name = 'legacy_placement_retired_at')
+            AND to_regclass('public.question_detail_labels') IS NOT NULL AS "Value"
             """).SingleAsync(cancellationToken);
 
     public Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
@@ -157,6 +166,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         {throw new ConflictException("The test or question bank changed. Refresh the current test state and retry.","ADAPTIVE_CONTENT_CHANGED");}
     }
     public DbSet<QuestionContentVersion> QuestionContentVersions => Set<QuestionContentVersion>();
+    public DbSet<QuestionDetailLabel> QuestionDetailLabels => Set<QuestionDetailLabel>();
     public DbSet<QuestionVersionOption> QuestionVersionOptions => Set<QuestionVersionOption>();
     public DbSet<QuestionObjectiveLink> QuestionObjectiveLinks => Set<QuestionObjectiveLink>();
     public DbSet<QuestionTopicLink> QuestionTopicLinks => Set<QuestionTopicLink>();

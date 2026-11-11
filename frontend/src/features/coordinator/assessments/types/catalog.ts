@@ -7,7 +7,6 @@ export type CatalogSkillCode =
   | "Vocabulary"
   | "Reading"
   | "Listening";
-export type CatalogSkillAxisKind = "objectiveCluster" | "topic" | "subskill";
 export type CatalogItemFormat = "standalone" | "stimulusSet";
 
 export type CefrBand = "PreA1" | "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
@@ -44,70 +43,25 @@ export type CatalogOriginKind =
 
 export type StimulusKind = "Reading" | "Listening";
 
-export interface LearningObjectiveNode {
-  id: number;
-  skillAreaId: number;
-  skillCode: CatalogSkillCode;
-  code: string;
-  name: string;
-  labelEn?: string;
-  labelVi?: string;
-  description: string | null;
-  parentId: number | null;
-  targetCefr: CefrBand | null;
-  isActive: boolean;
-  children?: LearningObjectiveNode[];
-}
-
-export interface ContentTopicNode {
-  id: number;
-  code: string;
-  name: string;
-  labelEn?: string;
-  labelVi?: string;
-  description: string | null;
-  isActive: boolean;
-}
-
-export type GroupReadinessStatus = "ready" | "lowCoverage" | "empty";
-
-export interface SkillGroupSummaryDto {
-  id: string;
-  groupKey: string;
-  skillAreaId: number;
-  skillCode: CatalogSkillCode;
-  axisKind: CatalogSkillAxisKind;
-  code: string;
-  name: string;
-  description: string | null;
-  objectiveId: number | null;
-  topicId: number | null;
-  totalCount: number;
-  approvedCount: number;
-  inReviewCount: number;
-  draftCount: number;
-  needsChangesCount: number;
-  stimulusSetCount: number;
-  cefrCounts: Record<CefrBand, number>;
-  approvedCefrCounts?: Record<CefrBand, number>;
-  eligibleCount?: number;
-  pilotCount?: number;
-  readinessStatus: GroupReadinessStatus;
-  missingCefrBands: CefrBand[];
+export interface CatalogDetailLabelCountDto {
+  label: string;
+  count: number;
 }
 
 export interface SkillTreeBranchDto {
   skillAreaId: number;
   skillCode: CatalogSkillCode;
   skillName: string;
-  axisKind: CatalogSkillAxisKind;
   itemFormat: CatalogItemFormat;
   /** Unique active sets; totalCount continues to count questions. */
   stimulusSetCount?: number;
   totalCount: number;
   approvedCount: number;
   needsReviewCount: number;
-  groups: SkillGroupSummaryDto[];
+  cefrCounts?: Record<CefrBand, number>;
+  approvedCefrCounts?: Record<CefrBand, number>;
+  missingCefrBands?: CefrBand[];
+  detailLabels?: CatalogDetailLabelCountDto[];
 }
 
 export interface CatalogTaxonomySummaryDto {
@@ -124,13 +78,10 @@ export interface CatalogTaxonomySummaryDto {
   inReviewCount: number;
   draftCount: number;
   needsChangesCount: number;
-  uncategorizedCount: number;
   eligibleCount?: number;
   pilotCount?: number;
   studentVisibilityReady: boolean;
   skills: SkillTreeBranchDto[];
-  objectives: LearningObjectiveNode[];
-  topics: ContentTopicNode[];
 }
 
 export interface ContentStimulusVersionDto {
@@ -184,8 +135,6 @@ export interface CatalogQuestionVersionDto {
   supersedesVersionId: number | null;
   skillAreaId: number;
   skillCode: CatalogSkillCode;
-  groupKey: string;
-  groupName: string;
   type: QuestionType;
   prompt: string;
   maxPoints: number;
@@ -197,12 +146,7 @@ export interface CatalogQuestionVersionDto {
   sourceDocumentName: string | null;
   sourceSegmentSnippet: string | null;
   sourceSegmentId?: number | null;
-  primaryObjectiveId: number | null;
-  primaryObjectiveCode: string | null;
-  primaryObjectiveName: string | null;
-  secondaryObjectiveIds: number[];
-  topicIds: number[];
-  topicNames: string[];
+  detailLabel?: string | null;
   options: QuestionVersionOptionDto[];
   explanation: QuestionExplanationDto;
   contentHash: string | null;
@@ -226,8 +170,6 @@ export interface CatalogQuestionSetVersionDto {
   title: string;
   skillAreaId: number;
   skillCode: "Reading" | "Listening";
-  groupKey: string;
-  groupName: string;
   targetCefr: CefrBand | null;
   reviewStatus: CatalogReviewStatus;
   eligibilityStatus: CatalogEligibilityStatus;
@@ -235,11 +177,6 @@ export interface CatalogQuestionSetVersionDto {
   contentJobId: number | null;
   sourceDocumentName: string | null;
   sourceSegmentSnippet: string | null;
-  primaryObjectiveId: number | null;
-  primaryObjectiveCode: string | null;
-  primaryObjectiveName: string | null;
-  topicIds: number[];
-  topicNames: string[];
   stimulus: ContentStimulusVersionDto;
   questions: CatalogQuestionVersionDto[];
   contentHash: string | null;
@@ -268,14 +205,11 @@ export interface CatalogQuestionDraftPayload {
   bankType: CatalogBankType;
   skillAreaId: number;
   skillCode: CatalogSkillCode;
-  groupKey: string;
   type: QuestionType;
   prompt: string;
   maxPoints: number;
   targetCefr: CefrBand | null;
-  primaryObjectiveId: number | null;
-  secondaryObjectiveIds: number[];
-  topicIds: number[];
+  detailLabel?: string | null;
   options: Array<{
     optionKey: string;
     content: string;
@@ -298,10 +232,7 @@ export interface CatalogQuestionSetDraftPayload {
   title: string;
   skillAreaId: number;
   skillCode: "Reading" | "Listening";
-  groupKey: string;
   targetCefr: CefrBand | null;
-  primaryObjectiveId: number | null;
-  topicIds: number[];
   stimulus: {
     kind: StimulusKind;
     title: string;
@@ -335,13 +266,6 @@ export interface AiProposedItemDto {
   disposition: ProposalDisposition;
   suggestedSkillCode: CatalogSkillCode;
   suggestedSkillAreaId: number;
-  suggestedGroupKey: string;
-  suggestedGroupName: string;
-  suggestedObjectiveId: number | null;
-  suggestedObjectiveCode: string | null;
-  suggestedObjectiveName: string | null;
-  suggestedTopicIds: number[];
-  suggestedTopicNames: string[];
   suggestedCefr: CefrBand;
   confidencePercent: number;
   sourcePageOrSection: string;

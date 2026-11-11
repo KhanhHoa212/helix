@@ -262,7 +262,7 @@ export function CatalogQuestionNavigator({
               className="h-7 px-2 text-xs text-slate-600 hover:text-slate-900"
             >
               <Copy size={13} className="mr-1" />
-              <span className="hidden xl:inline">
+              <span className="hidden lg:inline">
                 {t("assessments:authoring.duplicate")}
               </span>
             </Button>
@@ -275,7 +275,7 @@ export function CatalogQuestionNavigator({
               onClick={onDelete}
               aria-label={t("assessments:authoring.removeQuestion")}
               title={t("assessments:authoring.removeQuestion")}
-              className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-20 transition-colors"
+              className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-20 transition-colors ml-0.5"
             >
               <Trash2 size={14} />
             </button>

@@ -22,8 +22,6 @@ import {
   buildSampleAiIngestionJob,
   computeTaxonomySummaryFromEntries,
   INITIAL_PLACEMENT_BLUEPRINT,
-  SEED_CONTENT_TOPICS,
-  SEED_LEARNING_OBJECTIVES,
 } from "../catalogSeedData";
 import {
   validateCatalogQuestionDraft,
@@ -124,41 +122,6 @@ function computeSimpleContentHash(_input: string): null {
   return null;
 }
 
-function resolveObjectiveMeta(objectiveId: number | null) {
-  if (!objectiveId) return { code: null, name: null };
-  for (const node of SEED_LEARNING_OBJECTIVES) {
-    if (node.id === objectiveId) return { code: node.code, name: node.name };
-    for (const child of node.children ?? []) {
-      if (child.id === objectiveId)
-        return { code: child.code, name: child.name };
-    }
-  }
-  return { code: `OBJ-${objectiveId}`, name: `Objective #${objectiveId}` };
-}
-
-function resolveTopicNames(topicIds: number[]): string[] {
-  return topicIds.map(
-    (id) =>
-      SEED_CONTENT_TOPICS.find((t) => t.id === id)?.name ?? `Topic #${id}`,
-  );
-}
-
-function resolveGroupName(
-  skillCode: CatalogSkillCode,
-  groupKey: string,
-  primaryObjectiveId: number | null,
-  topicIds: number[],
-): string {
-  const topicMatch = SEED_CONTENT_TOPICS.find((t) => t.code === groupKey);
-  if (topicMatch) return topicMatch.name;
-  const objMatch = SEED_LEARNING_OBJECTIVES.find((o) => o.code === groupKey);
-  if (objMatch) return objMatch.name;
-  if (skillCode === "Vocabulary" && topicIds.length > 0) {
-    return resolveTopicNames(topicIds)[0];
-  }
-  return resolveObjectiveMeta(primaryObjectiveId).name ?? groupKey;
-}
-
 function draftToQuestionVersion(
   draft: CatalogQuestionDraftPayload,
   options?: {
@@ -183,14 +146,7 @@ function draftToQuestionVersion(
     : 1;
   const id = options?.existingId ?? ++memoryState.nextId;
   const bankId = draft.bankType === "Practice" ? 10 : 20;
-  const objMeta = resolveObjectiveMeta(draft.primaryObjectiveId);
-  const topicNames = resolveTopicNames(draft.topicIds);
-  const groupName = resolveGroupName(
-    draft.skillCode,
-    draft.groupKey,
-    draft.primaryObjectiveId,
-    draft.topicIds,
-  );
+  const detailLabel = draft.detailLabel?.trim() || null;
   const linterIssues = validateCatalogQuestionDraft(draft);
   const reviewStatus = options?.reviewStatus ?? "Draft";
   const nowIso = new Date().toISOString();
@@ -207,8 +163,7 @@ function draftToQuestionVersion(
     supersedesVersionId: draft.supersedesVersionId ?? null,
     skillAreaId: draft.skillAreaId,
     skillCode: draft.skillCode,
-    groupKey: draft.groupKey,
-    groupName,
+    detailLabel,
     type: draft.type,
     prompt: draft.prompt,
     maxPoints: draft.maxPoints,
@@ -221,12 +176,6 @@ function draftToQuestionVersion(
     contentJobId: draft.contentJobId ?? null,
     sourceDocumentName: draft.sourceDocumentName ?? null,
     sourceSegmentSnippet: draft.sourceSegmentSnippet ?? null,
-    primaryObjectiveId: draft.primaryObjectiveId,
-    primaryObjectiveCode: objMeta.code,
-    primaryObjectiveName: objMeta.name,
-    secondaryObjectiveIds: draft.secondaryObjectiveIds,
-    topicIds: draft.topicIds,
-    topicNames,
     options: draft.options.map((opt) => ({
       id:
         (draft.id
@@ -291,14 +240,6 @@ function draftToQuestionSetVersion(
     : 1;
   const id = options?.existingId ?? ++memoryState.nextId;
   const bankId = setDraft.bankType === "Practice" ? 10 : 20;
-  const objMeta = resolveObjectiveMeta(setDraft.primaryObjectiveId);
-  const topicNames = resolveTopicNames(setDraft.topicIds);
-  const groupName = resolveGroupName(
-    setDraft.skillCode,
-    setDraft.groupKey,
-    setDraft.primaryObjectiveId,
-    setDraft.topicIds,
-  );
   const linterIssues = validateCatalogQuestionSetDraft(setDraft);
   const reviewStatus = options?.reviewStatus ?? "Draft";
   const eligibilityStatus =
@@ -318,9 +259,6 @@ function draftToQuestionSetVersion(
         bankType: setDraft.bankType,
         skillAreaId: setDraft.skillAreaId,
         skillCode: setDraft.skillCode,
-        groupKey: qDraft.groupKey,
-        primaryObjectiveId: qDraft.primaryObjectiveId,
-        topicIds: qDraft.topicIds,
         originKind: qDraft.originKind ?? setDraft.originKind ?? "Manual",
         contentJobId: qDraft.contentJobId ?? setDraft.contentJobId ?? null,
         sourceDocumentName:
@@ -342,8 +280,6 @@ function draftToQuestionSetVersion(
     title: setDraft.title,
     skillAreaId: setDraft.skillAreaId,
     skillCode: setDraft.skillCode,
-    groupKey: setDraft.groupKey,
-    groupName,
     targetCefr: setDraft.targetCefr,
     reviewStatus,
     eligibilityStatus,
@@ -351,11 +287,6 @@ function draftToQuestionSetVersion(
     contentJobId: setDraft.contentJobId ?? null,
     sourceDocumentName: setDraft.sourceDocumentName ?? null,
     sourceSegmentSnippet: setDraft.sourceSegmentSnippet ?? null,
-    primaryObjectiveId: setDraft.primaryObjectiveId,
-    primaryObjectiveCode: objMeta.code,
-    primaryObjectiveName: objMeta.name,
-    topicIds: setDraft.topicIds,
-    topicNames,
     stimulus: {
       id: setDraft.id
         ? (previous?.stimulus.id ?? ++memoryState.nextId)
@@ -408,7 +339,6 @@ export function currentCatalogReviewIssues(
       entry.entryKind,
       catalogRecord(entry).bankType,
       entry,
-      null,
       null,
       null,
       lookups,
@@ -479,15 +409,8 @@ function retireOlderVersions(list: CatalogEntryDto[], next: CatalogEntryDto) {
 }
 export interface CatalogEntriesFilterParams {
   bankType: CatalogBankType;
-  viewMode?:
-    | "all"
-    | "needsReview"
-    | "uncategorized"
-    | "skill"
-    | "group"
-    | "archived";
+  viewMode?: "all" | "needsReview" | "skill" | "archived";
   skillCode?: CatalogSkillCode | null;
-  groupKey?: string | null;
   cefr?: CefrBand | "All";
   reviewStatus?: CatalogReviewStatus | "All";
   originKind?: CatalogOriginKind | "All";
@@ -527,10 +450,6 @@ export function filterCatalogEntriesLocally(
           entry.entryKind === "question"
             ? entry.item.skillCode
             : entry.set.skillCode;
-        const groupKey =
-          entry.entryKind === "question"
-            ? entry.item.groupKey
-            : entry.set.groupKey;
         const cefr =
           entry.entryKind === "question"
             ? entry.item.targetCefr
@@ -543,56 +462,22 @@ export function filterCatalogEntriesLocally(
           entry.entryKind === "question"
             ? entry.item.originKind
             : entry.set.originKind;
-        const hasTaxonomy =
-          entry.entryKind === "question"
-            ? Boolean(
-                entry.item.primaryObjectiveId &&
-                  entry.item.topicIds.length &&
-                  entry.item.targetCefr,
-              )
-            : entry.set.questions.length > 0 &&
-              entry.set.questions.every(
-                (q) =>
-                  q.primaryObjectiveId && q.topicIds.length && q.targetCefr,
-              );
 
-        // A set must contain one question matching the combined group/level scope.
-        // Matching the group on one question and CEFR on another would mislead coverage filters.
         if (
           entry.entryKind === "questionSet" &&
-          ((params.viewMode === "group" && params.groupKey) ||
-            (params.cefr && params.cefr !== "All"))
+          params.cefr &&
+          params.cefr !== "All"
         ) {
           const matchesChild = entry.set.questions.some(
-            (q) =>
-              (params.viewMode !== "group" ||
-                !params.groupKey ||
-                q.groupKey === params.groupKey) &&
-              (!params.cefr ||
-                params.cefr === "All" ||
-                q.targetCefr === params.cefr),
+            (q) => q.targetCefr === params.cefr,
           );
           if (!matchesChild) return false;
         }
 
         if (params.viewMode === "needsReview") {
           if (!isCatalogDraft(reviewStatus)) return false;
-        } else if (params.viewMode === "uncategorized") {
-          if (hasTaxonomy) return false;
         } else if (params.viewMode === "skill" && params.skillCode) {
           if (skillCode !== params.skillCode) return false;
-        } else if (
-          params.viewMode === "group" &&
-          params.skillCode &&
-          params.groupKey
-        ) {
-          if (
-            skillCode !== params.skillCode ||
-            (entry.entryKind === "questionSet"
-              ? !entry.set.questions.some((q) => q.groupKey === params.groupKey)
-              : groupKey !== params.groupKey)
-          )
-            return false;
         }
 
         if (
@@ -1079,10 +964,7 @@ export const catalogPreviewStore = {
             bankType: payload.bankType,
             skillCode: prop.suggestedSkillCode,
             skillAreaId: prop.suggestedSkillAreaId,
-            groupKey: prop.suggestedGroupKey,
             targetCefr: prop.suggestedCefr,
-            primaryObjectiveId: prop.suggestedObjectiveId,
-            topicIds: prop.suggestedTopicIds,
             originKind: "AI",
             contentJobId: payload.jobId,
           },
@@ -1109,10 +991,7 @@ export const catalogPreviewStore = {
             bankType: payload.bankType,
             skillCode: setSkill,
             skillAreaId: prop.suggestedSkillAreaId,
-            groupKey: prop.suggestedGroupKey,
             targetCefr: prop.suggestedCefr,
-            primaryObjectiveId: prop.suggestedObjectiveId,
-            topicIds: prop.suggestedTopicIds,
             originKind: "AI",
             contentJobId: payload.jobId,
           },
@@ -1240,6 +1119,60 @@ export const catalogPreviewStore = {
 
     return {
       deletedCount: initialLength - memoryState.entriesByBank[bankType].length,
+    };
+  },
+
+  updateQuestionDetailLabel: async (
+    bankType: CatalogBankType,
+    questionId: number,
+    detailLabel: string | null,
+  ): Promise<{
+    questionId: number;
+    detailLabel: string | null;
+    updatedAt: string;
+  }> => {
+    const trimmed = detailLabel?.trim() ?? "";
+    if (trimmed.length > 60) {
+      throw new Error("CATALOG_DETAIL_LABEL_TOO_LONG");
+    }
+    if (trimmed.length > 0 && !/[\p{L}\p{N}]/u.test(trimmed)) {
+      throw new Error("CATALOG_DETAIL_LABEL_INVALID");
+    }
+    const normalized = trimmed.length > 0 ? trimmed : null;
+    const now = new Date().toISOString();
+    const list = memoryState.entriesByBank[bankType] ?? [];
+    let matched = false;
+    for (const entry of list) {
+      if (entry.entryKind === "question") {
+        if (
+          entry.item.questionId === questionId &&
+          entry.item.reviewStatus !== "Retired"
+        ) {
+          entry.item.detailLabel = normalized;
+          entry.item.updatedAt = now;
+          matched = true;
+        }
+      } else {
+        for (const q of entry.set.questions) {
+          if (
+            q.questionId === questionId &&
+            q.reviewStatus !== "Retired" &&
+            entry.set.reviewStatus !== "Retired"
+          ) {
+            q.detailLabel = normalized;
+            q.updatedAt = now;
+            matched = true;
+          }
+        }
+      }
+    }
+    if (!matched) {
+      throw new Error("CATALOG_VERSION_NOT_FOUND");
+    }
+    return {
+      questionId,
+      detailLabel: normalized,
+      updatedAt: now,
     };
   },
 

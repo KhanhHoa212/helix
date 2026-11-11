@@ -5,8 +5,10 @@ import {
   isCatalogDraft,
   isMutableCatalogDraft,
 } from "../review/catalogReviewModel";
-import { catalogGroupLabel } from "../directory/catalogLabels";
-import { summarizeCatalogApprovalIssues } from "../review/catalogApprovalSummary";
+import {
+  catalogReviewStatus,
+  summarizeCatalogApprovalIssues,
+} from "../review/catalogApprovalSummary";
 import { currentCatalogReviewIssues } from "../preview/catalogPreviewStore";
 import {
   useDeferredValue,
@@ -109,27 +111,19 @@ const VALID_SKILLS: readonly CatalogSkillCode[] = [
 function parseViewSelection(params: URLSearchParams): CatalogViewSelection {
   const mode = params.get("view");
   const skillParam = params.get("skill") as CatalogSkillCode | null;
-  const groupParam = params.get("group");
 
   if (mode === "archived" || params.get("status") === "Retired")
     return {
       mode: catalogPreviewEnabled(params) ? "archived" : "all",
       skillCode: null,
-      groupKey: null,
     };
   if (mode === "needsReview") {
-    return { mode: "needsReview", skillCode: null, groupKey: null };
-  }
-  if (mode === "uncategorized") {
-    return { mode: "uncategorized", skillCode: null, groupKey: null };
+    return { mode: "needsReview", skillCode: null };
   }
   if (skillParam && VALID_SKILLS.includes(skillParam)) {
-    if (groupParam) {
-      return { mode: "group", skillCode: skillParam, groupKey: groupParam };
-    }
-    return { mode: "skill", skillCode: skillParam, groupKey: null };
+    return { mode: "skill", skillCode: skillParam };
   }
-  return { mode: "all", skillCode: null, groupKey: null };
+  return { mode: "all", skillCode: null };
 }
 
 export function QuestionBankWorkspacePage() {
@@ -140,6 +134,7 @@ export function QuestionBankWorkspacePage() {
   const [qualityChecks, setQualityChecks] = useState<
     Record<string, CatalogQualityCheck>
   >({});
+  const checkedUpdatedAt = useRef<Record<string, string>>({});
   const [checkingQuality, setCheckingQuality] = useState(false);
   const qualityController = useRef<AbortController | null>(null);
   const [reviewFailures, setReviewFailures] = useState<
@@ -177,7 +172,6 @@ export function QuestionBankWorkspacePage() {
       bankType: catalogBankFromParams(params),
       viewMode: currentSelection.mode,
       skillCode: currentSelection.skillCode,
-      groupKey: currentSelection.groupKey,
       ...readDirectoryFilters(params),
     });
   }
@@ -382,7 +376,6 @@ export function QuestionBankWorkspacePage() {
     bankType,
     viewMode: selection.mode,
     skillCode: selection.skillCode,
-    groupKey: selection.groupKey,
     cefr: cefrFilter,
     reviewStatus: statusFilter,
     originKind: originFilter,
@@ -443,32 +436,21 @@ export function QuestionBankWorkspacePage() {
       ? taxonomy.approvedCount
       : (otherTaxonomyQuery.data?.approvedCount ?? 0);
 
-  const activeScopeLabel = useMemo(() => {
+  const activeScopeLabel = (() => {
     if (selection.mode === "archived")
       return t("assessments:reviewFlow.archiveTitle");
     if (selection.mode === "all")
       return t("assessments:catalog.viewAllContent");
     if (selection.mode === "needsReview")
       return t("assessments:catalog.viewNeedsReview");
-    if (selection.mode === "uncategorized")
-      return t("assessments:catalog.viewUncategorized");
     if (selection.mode === "skill" && selection.skillCode) {
-      return t(`assessments:catalog.skillName.${selection.skillCode}`);
-    }
-    if (
-      selection.mode === "group" &&
-      selection.skillCode &&
-      selection.groupKey
-    ) {
-      const groupName =
-        taxonomy.skills
-          .find((s) => s.skillCode === selection.skillCode)
-          ?.groups.find((g) => g.groupKey === selection.groupKey)?.name ??
-        selection.groupKey;
-      return `${t(`assessments:catalog.skillName.${selection.skillCode}`)} › ${catalogGroupLabel(t, selection.groupKey, groupName)}`;
+      const skillName = t(
+        `assessments:catalog.skillName.${selection.skillCode}`,
+      );
+      return cefrFilter !== "All" ? `${skillName} · ${cefrFilter}` : skillName;
     }
     return t("assessments:catalog.viewAllContent");
-  }, [selection, taxonomy, t]);
+  })();
 
   const allEntries = useMemo(
     () =>
@@ -578,14 +560,11 @@ export function QuestionBankWorkspacePage() {
     next.delete("group");
     if (
       nextSelection.mode === "needsReview" ||
-      nextSelection.mode === "uncategorized" ||
       nextSelection.mode === "archived"
     )
       next.set("view", nextSelection.mode);
-    else if (nextSelection.skillCode) {
+    else if (nextSelection.skillCode)
       next.set("skill", nextSelection.skillCode);
-      if (nextSelection.groupKey) next.set("group", nextSelection.groupKey);
-    }
     if (nextCefr !== undefined) {
       if (nextCefr === "All") next.delete("cefr");
       else next.set("cefr", nextCefr);
@@ -600,6 +579,71 @@ export function QuestionBankWorkspacePage() {
     )
       next.delete("format");
     commitDirectoryParams(next);
+  };
+
+  const handleUpdateQuestionDetailLabel = async (
+    questionId: number,
+    detailLabel: string | null,
+  ) => {
+    const result = await catalog.updateQuestionDetailLabel(
+      bankType,
+      questionId,
+      detailLabel,
+    );
+    setPreviewState((current) => {
+      if (!current) return null;
+      if (
+        current.entry.entryKind === "question" &&
+        current.entry.item.id === questionId
+      ) {
+        return {
+          ...current,
+          entry: {
+            ...current.entry,
+            item: {
+              ...current.entry.item,
+              detailLabel: result.detailLabel,
+              updatedAt: result.updatedAt,
+            },
+          },
+        };
+      }
+      if (current.entry.entryKind === "questionSet") {
+        const hasQuestion = current.entry.set.questions.some(
+          (q) => q.id === questionId,
+        );
+        if (!hasQuestion) return current;
+        return {
+          ...current,
+          entry: {
+            ...current.entry,
+            set: {
+              ...current.entry.set,
+              questions: current.entry.set.questions.map((q) =>
+                q.id === questionId
+                  ? {
+                      ...q,
+                      detailLabel: result.detailLabel,
+                      updatedAt: result.updatedAt,
+                    }
+                  : q,
+              ),
+            },
+          },
+        };
+      }
+      return current;
+    });
+    await refreshCatalogQueries();
+    toast.success(
+      <UiNotice
+        message={{
+          key: result.detailLabel
+            ? "assessments:catalog.actions.detailLabelUpdated"
+            : "assessments:catalog.actions.detailLabelCleared",
+        }}
+      />,
+    );
   };
   const changeFormat = (format: CatalogFormat) => {
     updateDirectoryParams(
@@ -691,33 +735,96 @@ export function QuestionBankWorkspacePage() {
     }
   };
 
-  async function openApproval(entryIds: string[]) {
+  async function openApproval(entryIds: string[], _retry = false) {
+    if (checkingQuality) return;
     qualityController.current?.abort();
     const controller = new AbortController();
     qualityController.current = controller;
-    setQualityChecks({});
+    const retained = Object.fromEntries(
+      entryIds.flatMap((id) => {
+        const report = qualityChecks[id];
+        const entry = allEntries.find((item) => item.id === id);
+        const updatedAt = entry ? catalogRecord(entry).updatedAt : undefined;
+        return report?.executionStatus === "Succeeded" &&
+          updatedAt &&
+          checkedUpdatedAt.current[id] === updatedAt
+          ? [[id, report] as const]
+          : [];
+      }),
+    );
+    setQualityChecks(retained);
     setReviewFailures([]);
     setFastApproveModalState({ open: true, entryIds });
     if (preview) return;
+    const uncheckedIds = entryIds.filter((id) => !retained[id]);
+    if (uncheckedIds.length === 0) return;
     setCheckingQuality(true);
     try {
-      for (const id of entryIds) {
+      const chunkSize = 6;
+      for (let i = 0; i < uncheckedIds.length; i += chunkSize) {
         if (controller.signal.aborted) return;
-        let report: CatalogQualityCheck;
-        try {
-          report = await catalogApi.check(bankType, id, controller.signal);
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          report = {
-            id: 0,
-            contentFingerprint: "",
-            executionStatus: "Failed",
-            findings: [],
-            errorCode: normalizeApiError(error).code || "DEFAULT",
-          };
+        const chunk = uncheckedIds.slice(i, i + chunkSize);
+        if (chunk.length === 1) {
+          const id = chunk[0];
+          let report: CatalogQualityCheck;
+          try {
+            report = await catalogApi.check(bankType, id, controller.signal);
+            const entry = allEntries.find((item) => item.id === id);
+            if (report.executionStatus === "Succeeded" && entry) {
+              checkedUpdatedAt.current[id] = catalogRecord(entry).updatedAt;
+            }
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            report = {
+              id: 0,
+              contentFingerprint: "",
+              executionStatus: "Failed",
+              findings: [],
+              errorCode: normalizeApiError(error).code || "DEFAULT",
+            };
+          }
+          if (!controller.signal.aborted)
+            setQualityChecks((previous) => ({ ...previous, [id]: report }));
+        } else {
+          try {
+            const batchResult = await catalogApi.checkBatch(
+              bankType,
+              chunk,
+              controller.signal,
+            );
+            if (controller.signal.aborted) return;
+            const patch: Record<string, CatalogQualityCheck> = {};
+            for (const id of chunk) {
+              const report = batchResult[id] ?? {
+                id: 0,
+                contentFingerprint: "",
+                executionStatus: "Failed",
+                findings: [],
+                errorCode: "DEFAULT",
+              };
+              const entry = allEntries.find((item) => item.id === id);
+              if (report.executionStatus === "Succeeded" && entry) {
+                checkedUpdatedAt.current[id] = catalogRecord(entry).updatedAt;
+              }
+              patch[id] = report;
+            }
+            setQualityChecks((previous) => ({ ...previous, ...patch }));
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            const code = normalizeApiError(error).code || "DEFAULT";
+            const patch: Record<string, CatalogQualityCheck> = {};
+            for (const id of chunk) {
+              patch[id] = {
+                id: 0,
+                contentFingerprint: "",
+                executionStatus: "Failed",
+                findings: [],
+                errorCode: code,
+              };
+            }
+            setQualityChecks((previous) => ({ ...previous, ...patch }));
+          }
         }
-        if (!controller.signal.aborted)
-          setQualityChecks((previous) => ({ ...previous, [id]: report }));
       }
     } finally {
       if (qualityController.current === controller) setCheckingQuality(false);
@@ -729,15 +836,7 @@ export function QuestionBankWorkspacePage() {
     const serverIssues = (id: string): QuestionLinterIssueDto[] => {
       const report = qualityChecks[id];
       if (!report) return [];
-      if (report.executionStatus !== "Succeeded")
-        return [
-          {
-            code: report.errorCode ?? "CATALOG_CHECK_FAILED",
-            severity: "blocker" as const,
-            field: "",
-            i18nKey: `assessments:live.errors.${report.errorCode ?? "CATALOG_CHECK_FAILED"}`,
-          },
-        ];
+      if (report.executionStatus !== "Succeeded") return [];
       return report.findings.map((issue) => ({
         code: issue.code,
         severity: issue.severity,
@@ -748,28 +847,46 @@ export function QuestionBankWorkspacePage() {
     };
     const evaluations = allEntries
       .filter((entry) => fastApproveModalState.entryIds.includes(entry.id))
-      .map((entry) => ({
-        id: entry.id,
-        title:
-          entry.entryKind === "question" ? entry.item.prompt : entry.set.title,
-        issues: [
+      .map((entry) => {
+        const report = qualityChecks[entry.id];
+        const issues = [
           ...currentCatalogReviewIssues(entry, lookups),
           ...serverIssues(entry.id),
-        ],
-        canEdit: true,
-      }));
+        ];
+        return {
+          id: entry.id,
+          title:
+            entry.entryKind === "question"
+              ? entry.item.prompt
+              : entry.set.title,
+          issues,
+          canEdit: true,
+          status: catalogReviewStatus(issues, report, !preview),
+          errorCode: report?.errorCode,
+        };
+      });
     return {
       ...summarizeCatalogApprovalIssues(
-        evaluations.map((entry) => entry.issues),
+        evaluations
+          .filter(
+            (entry) => entry.status === "ready" || entry.status === "blocked",
+          )
+          .map((entry) => entry.issues),
       ),
-      warningItems: evaluations.filter((entry) =>
-        entry.issues.some((issue) => issue.severity === "warning"),
+      total: evaluations.length,
+      pending: evaluations.filter((entry) => entry.status === "pending").length,
+      failedItems: evaluations.filter((entry) => entry.status === "failed"),
+      readyItems: evaluations.filter((entry) => entry.status === "ready"),
+      warningItems: evaluations.filter(
+        (entry) =>
+          entry.status === "ready" &&
+          entry.issues.some((issue) => issue.severity === "warning"),
       ),
       blockedItems: evaluations.filter((entry) =>
         entry.issues.some((issue) => issue.severity === "blocker"),
       ),
     };
-  }, [fastApproveModalState, allEntries, lookups, qualityChecks]);
+  }, [fastApproveModalState, allEntries, lookups, qualityChecks, preview]);
 
   const singleItemSummary = useMemo(() => {
     if (fastApproveModalState.entryIds.length === 1) {
@@ -781,14 +898,12 @@ export function QuestionBankWorkspacePage() {
             title: target.item.prompt,
             targetCefr: target.item.targetCefr,
             skillCode: target.item.skillCode,
-            groupName: target.item.groupName,
           };
         } else {
           return {
             title: target.set.title || "",
             targetCefr: target.set.targetCefr,
             skillCode: target.set.skillCode,
-            groupName: target.set.groupName,
           };
         }
       }
@@ -801,9 +916,17 @@ export function QuestionBankWorkspacePage() {
     placementTargetEligibility: "Eligible";
     reviewComment: string;
   }) => {
+    qualityController.current?.abort();
+    setCheckingQuality(false);
     const res = await catalog.fastApproveBatch({
       bankType,
-      entryIds: fastApproveModalState.entryIds,
+      entryIds: fastApproveStats.readyItems
+        .filter(
+          (entry) =>
+            !options.onlyZeroWarningItems ||
+            !entry.issues.some((issue) => issue.severity === "warning"),
+        )
+        .map((entry) => entry.id),
       onlyZeroWarningItems: options.onlyZeroWarningItems,
       placementTargetEligibility: "Eligible",
       reviewComment: options.reviewComment,
@@ -835,21 +958,19 @@ export function QuestionBankWorkspacePage() {
   const isStimulusSkillSelected =
     selection.skillCode === "Reading" || selection.skillCode === "Listening";
 
-  if (!preview && (!taxonomyQuery.data || !otherTaxonomyQuery.data)) {
-    const error = taxonomyQuery.error ?? otherTaxonomyQuery.error;
-    return (
-      <div className="mx-auto max-w-4xl p-6">
-        <h1 className="text-2xl font-bold">{t("assessments:live.title")}</h1>
-        <div
-          role={error ? "alert" : "status"}
-          className="mt-4 rounded-xl border border-slate-200 bg-white p-5 text-sm leading-6"
-        >
-          {error
-            ? t(catalogErrorKey(error), {
-                defaultValue: t("assessments:live.errors.DEFAULT"),
-              })
-            : t("assessments:live.loading")}
-          {error && (
+  if (!preview && !taxonomyQuery.data) {
+    const error = taxonomyQuery.error;
+    if (error) {
+      return (
+        <div className="mx-auto max-w-4xl p-6">
+          <h1 className="text-2xl font-bold">{t("assessments:live.title")}</h1>
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-slate-200 bg-white p-5 text-sm leading-6"
+          >
+            {t(catalogErrorKey(error), {
+              defaultValue: t("assessments:live.errors.DEFAULT"),
+            })}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button
                 variant="outline"
@@ -873,351 +994,551 @@ export function QuestionBankWorkspacePage() {
                 </Button>
               )}
             </div>
-          )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-5" aria-busy="true">
+        {/* Workspace Header App-Shell */}
+        <header className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-4">
+              <div className="min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
+                  {t("assessments:catalog.eyebrow")}
+                </div>
+                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
+                  {t("assessments:catalog.title")}
+                </h1>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label={t("assessments:catalog.bankSwitchLabel")}
+                className="inline-flex max-w-full flex-col items-stretch rounded-xl border border-slate-200 bg-slate-100/90 p-1 sm:flex-row sm:items-center"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={bankType === "Practice"}
+                  onClick={() => handleSwitchBank("Practice")}
+                  className={cn(
+                    "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-bold transition-all",
+                    bankType === "Practice"
+                      ? "bg-white text-emerald-800 shadow-xs ring-1 ring-slate-200"
+                      : "text-slate-600 hover:text-slate-900",
+                  )}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{t("assessments:catalog.bankPracticeShort")}</span>
+                  <span className="h-4 w-14 rounded-full bg-slate-200/80 animate-pulse" />
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={bankType === "Placement"}
+                  onClick={() => handleSwitchBank("Placement")}
+                  className={cn(
+                    "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-bold transition-all",
+                    bankType === "Placement"
+                      ? "bg-white text-indigo-900 shadow-xs ring-1 ring-slate-200"
+                      : "text-slate-600 hover:text-slate-900",
+                  )}
+                >
+                  <Lock className="h-3.5 w-3.5 text-indigo-600" />
+                  <span>{t("assessments:catalog.bankPlacementShort")}</span>
+                  <span className="h-4 w-14 rounded-full bg-slate-200/80 animate-pulse" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              role="status"
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-700"
+            >
+              <span className="h-2 w-2 rounded-full bg-indigo-500 animate-ping" />
+              <span>{t("assessments:live.loading")}</span>
+            </div>
+          </div>
+
+          <div className="mt-2 text-xs text-slate-500">
+            {bankType === "Practice"
+              ? t("assessments:catalog.bankPracticeSubtitle")
+              : t("assessments:catalog.bankPlacementSubtitle")}
+          </div>
+        </header>
+
+        {/* 2-Column Master-Detail Skeleton */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Taxonomy Sidebar Skeleton */}
+          <div className="hidden lg:block lg:col-span-3">
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-4">
+              <div className="space-y-1.5">
+                <div className="h-2.5 w-24 rounded bg-slate-200 animate-pulse mx-2 mb-2" />
+                {[1, 2, 3].map((item) => (
+                  <div
+                    key={item}
+                    className="flex items-center justify-between rounded-xl px-2.5 py-2"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-7 w-7 rounded-lg bg-slate-100 animate-pulse" />
+                      <div className="h-3.5 w-28 rounded bg-slate-200/90 animate-pulse" />
+                    </div>
+                    <div className="h-4 w-8 rounded-full bg-slate-100 animate-pulse" />
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-t border-slate-100 pt-3 space-y-2">
+                <div className="h-2.5 w-28 rounded bg-slate-200 animate-pulse mx-2 mb-2" />
+                {[1, 2, 3, 4, 5, 6].map((skill) => (
+                  <div
+                    key={skill}
+                    className="flex items-center justify-between rounded-xl px-2.5 py-2"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-7 w-7 rounded-lg bg-slate-100 animate-pulse" />
+                      <div className="space-y-1.5">
+                        <div className="h-3.5 w-24 rounded bg-slate-200/90 animate-pulse" />
+                        <div className="h-2 w-16 rounded bg-slate-100 animate-pulse" />
+                      </div>
+                    </div>
+                    <div className="h-4 w-7 rounded-full bg-slate-100 animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Content Area Skeleton */}
+          <div className="lg:col-span-9 space-y-4">
+            {/* CEFR Coverage Banner Skeleton */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="h-4 w-44 rounded bg-slate-200 animate-pulse" />
+                  <div className="h-3 w-64 rounded bg-slate-100 animate-pulse" />
+                </div>
+                <div className="h-6 w-24 rounded-full bg-slate-100 animate-pulse" />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                {ALL_CEFR_BANDS.map((band) => (
+                  <div
+                    key={band}
+                    className="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-slate-400">
+                        {band}
+                      </span>
+                      <div className="h-3.5 w-8 rounded bg-slate-200/80 animate-pulse" />
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-200/70 animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Filter & Action Toolbar Skeleton */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="h-8 w-32 rounded-xl bg-indigo-100/80 animate-pulse" />
+                  <div className="h-8 w-36 rounded-xl bg-slate-100 animate-pulse" />
+                  <div className="h-8 w-36 rounded-xl bg-slate-100 animate-pulse" />
+                </div>
+                <div className="h-8 w-28 rounded-xl bg-slate-100 animate-pulse" />
+              </div>
+              <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
+                <div className="h-9 w-full rounded-xl bg-slate-100/90 animate-pulse" />
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
+                  {[1, 2, 3, 4, 5].map((filter) => (
+                    <div
+                      key={filter}
+                      className="h-8 rounded-xl bg-slate-100 animate-pulse"
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Question Card List Skeletons */}
+            <div className="space-y-3">
+              {[1, 2, 3].map((card) => (
+                <div
+                  key={card}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="h-4 w-4 rounded bg-slate-200 animate-pulse" />
+                      <div className="h-5 w-20 rounded-full bg-slate-100 animate-pulse" />
+                      <div className="h-5 w-10 rounded-full bg-indigo-50 animate-pulse" />
+                      <div className="h-5 w-24 rounded-full bg-slate-100 animate-pulse" />
+                    </div>
+                    <div className="h-5 w-20 rounded-full bg-emerald-50 animate-pulse" />
+                  </div>
+                  <div className="space-y-2 pl-6">
+                    <div className="h-4 w-4/5 rounded bg-slate-200/90 animate-pulse" />
+                    <div className="h-3.5 w-3/5 rounded bg-slate-100 animate-pulse" />
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 pl-6">
+                    <div className="h-3 w-36 rounded bg-slate-100 animate-pulse" />
+                    <div className="flex items-center gap-2">
+                      <div className="h-7 w-16 rounded-lg bg-slate-100 animate-pulse" />
+                      <div className="h-7 w-16 rounded-lg bg-slate-100 animate-pulse" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     );
   }
   return (
     <CatalogLookupContext.Provider value={lookups}>
-      <div className="min-h-screen bg-[#f8fafc] px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-[1440px] space-y-5">
-          {/* =========================================================
-            1. COMPACT WORKSPACE HEADER & INLINE SEGMENTED BANK SWITCHER
-        ========================================================= */}
-          {preview && (
-            <p className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm leading-6 text-indigo-900">
-              {t("assessments:authoring.previewNotice")}
+      <div className="space-y-5">
+        {/* =========================================================
+          1. COMPACT WORKSPACE HEADER & INLINE SEGMENTED BANK SWITCHER
+      ========================================================= */}
+        {preview && (
+          <p className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm leading-6 text-indigo-900">
+            {t("assessments:authoring.previewNotice")}
+          </p>
+        )}
+        {reviewFailures.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950"
+          >
+            <p className="font-semibold">
+              {t("assessments:live.reviewIncomplete")}
             </p>
-          )}
-          {reviewFailures.length > 0 && (
-            <div
-              role="alert"
-              className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950"
-            >
-              <p className="font-semibold">
-                {t("assessments:live.reviewIncomplete")}
-              </p>
-              <ul className="mt-2 list-disc pl-5">
-                {reviewFailures.map((failure) => (
-                  <li key={failure.entryId}>
-                    {failure.entryId}:{" "}
-                    {t(`assessments:live.errors.${failure.code}`, {
-                      defaultValue: t("assessments:live.errors.DEFAULT"),
-                    })}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <header className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-4">
-                <div className="min-w-0">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
-                    {t("assessments:catalog.eyebrow")}
-                  </div>
-                  <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
-                    {t("assessments:catalog.title")}
-                  </h1>
-                </div>
-
-                {/* Sleek inline segmented switcher replacing the 2 large hero cards */}
-                <div
-                  role="tablist"
-                  aria-label={t("assessments:catalog.bankSwitchLabel")}
-                  className="inline-flex max-w-full flex-col items-stretch rounded-xl border border-slate-200 bg-slate-100/90 p-1 sm:flex-row sm:items-center"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={bankType === "Practice"}
-                    onClick={() => handleSwitchBank("Practice")}
-                    className={cn(
-                      "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-bold transition-all",
-                      bankType === "Practice"
-                        ? "bg-white text-emerald-800 shadow-xs ring-1 ring-slate-200"
-                        : "text-slate-600 hover:text-slate-900",
-                    )}
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>{t("assessments:catalog.bankPracticeShort")}</span>
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.2 text-[10px] font-extrabold",
-                        bankType === "Practice"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-slate-200 text-slate-600",
-                      )}
-                    >
-                      {t("assessments:catalog.tabApprovedBadge", {
-                        count: practiceApproved,
-                        defaultValue: "{{count, number}} approved",
-                      })}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={bankType === "Placement"}
-                    onClick={() => handleSwitchBank("Placement")}
-                    className={cn(
-                      "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-bold transition-all",
-                      bankType === "Placement"
-                        ? "bg-white text-indigo-900 shadow-xs ring-1 ring-slate-200"
-                        : "text-slate-600 hover:text-slate-900",
-                    )}
-                  >
-                    <Lock className="h-3.5 w-3.5 text-indigo-600" />
-                    <span>{t("assessments:catalog.bankPlacementShort")}</span>
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.2 text-[10px] font-extrabold",
-                        bankType === "Placement"
-                          ? "bg-indigo-100 text-indigo-800"
-                          : "bg-slate-200 text-slate-600",
-                      )}
-                    >
-                      {t("assessments:catalog.tabApprovedBadge", {
-                        count: placementApproved,
-                        defaultValue: "{{count, number}} approved",
-                      })}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                {!preview && bankType === "Placement" && (
-                  <PlacementDeliverySettings />
-                )}
-                <Link
-                  to="/coordinator/assessments/results"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-50 transition-colors"
-                >
-                  <ClipboardCheck className="h-4 w-4 text-emerald-600" />
-                  <span>{t("assessments:catalog.viewCompetencyResults")}</span>
-                </Link>
-              </div>
-            </div>
-
-            <div className="mt-2 text-xs text-slate-500">
-              {bankType === "Practice"
-                ? t("assessments:catalog.bankPracticeSubtitle")
-                : t("assessments:catalog.bankPlacementSubtitle")}
-            </div>
-          </header>
-
-          {/* Mobile Scope Bar & Collapsible Taxonomy Tree */}
-          <div className="lg:hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  {t("assessments:catalog.activeScopeLabel", {
-                    defaultValue: "Active scope:",
+            <ul className="mt-2 list-disc pl-5">
+              {reviewFailures.map((failure) => (
+                <li key={failure.entryId}>
+                  {failure.entryId}:{" "}
+                  {t(`assessments:live.errors.${failure.code}`, {
+                    defaultValue: t("assessments:live.errors.DEFAULT"),
                   })}
-                </span>
-                <p className="truncate text-xs font-extrabold text-slate-900">
-                  {activeScopeLabel}
-                </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <header className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-4">
+              <div className="min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
+                  {t("assessments:catalog.eyebrow")}
+                </div>
+                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
+                  {t("assessments:catalog.title")}
+                </h1>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setMobileTaxonomyOpen((prev) => !prev)}
-                className="shrink-0 gap-1.5"
+
+              {/* Sleek inline segmented switcher replacing the 2 large hero cards */}
+              <div
+                role="tablist"
+                aria-label={t("assessments:catalog.bankSwitchLabel")}
+                className="inline-flex max-w-full flex-col items-stretch rounded-xl border border-slate-200 bg-slate-100/90 p-1 sm:flex-row sm:items-center"
               >
-                <FolderTree className="h-4 w-4 text-indigo-600" />
-                <span>
-                  {mobileTaxonomyOpen
-                    ? t("common:actions.close")
-                    : t("assessments:catalog.selectTaxonomyBtn", {
-                        defaultValue: "Select Skill/Topic",
-                      })}
-                </span>
-                {mobileTaxonomyOpen ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
-              </Button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={bankType === "Practice"}
+                  onClick={() => handleSwitchBank("Practice")}
+                  className={cn(
+                    "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-bold transition-all",
+                    bankType === "Practice"
+                      ? "bg-white text-emerald-800 shadow-xs ring-1 ring-slate-200"
+                      : "text-slate-600 hover:text-slate-900",
+                  )}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{t("assessments:catalog.bankPracticeShort")}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.2 text-[10px] font-extrabold",
+                      bankType === "Practice"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-slate-200 text-slate-600",
+                    )}
+                  >
+                    {t("assessments:catalog.tabApprovedBadge", {
+                      count: practiceApproved,
+                      defaultValue: "{{count, number}} approved",
+                    })}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={bankType === "Placement"}
+                  onClick={() => handleSwitchBank("Placement")}
+                  className={cn(
+                    "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-bold transition-all",
+                    bankType === "Placement"
+                      ? "bg-white text-indigo-900 shadow-xs ring-1 ring-slate-200"
+                      : "text-slate-600 hover:text-slate-900",
+                  )}
+                >
+                  <Lock className="h-3.5 w-3.5 text-indigo-600" />
+                  <span>{t("assessments:catalog.bankPlacementShort")}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.2 text-[10px] font-extrabold",
+                      bankType === "Placement"
+                        ? "bg-indigo-100 text-indigo-800"
+                        : "bg-slate-200 text-slate-600",
+                    )}
+                  >
+                    {t("assessments:catalog.tabApprovedBadge", {
+                      count: placementApproved,
+                      defaultValue: "{{count, number}} approved",
+                    })}
+                  </span>
+                </button>
+              </div>
             </div>
 
-            {mobileTaxonomyOpen && (
-              <div className="pt-2 border-t border-slate-100">
-                <CatalogTaxonomySidebar
-                  taxonomy={taxonomy}
-                  selection={selection}
-                  onSelect={(nextSel) => {
-                    handleSelectTaxonomyView(nextSel);
-                    setMobileTaxonomyOpen(false);
-                  }}
-                />
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!preview && bankType === "Placement" && (
+                <PlacementDeliverySettings />
+              )}
+              <Link
+                to="/coordinator/assessments/results"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-50 transition-colors"
+              >
+                <ClipboardCheck className="h-4 w-4 text-emerald-600" />
+                <span>{t("assessments:catalog.viewCompetencyResults")}</span>
+              </Link>
+            </div>
           </div>
 
-          {/* =========================================================
-            2. MASTER–DETAIL WORKSPACE (LEFT TAXONOMY + RIGHT CONTENT)
-        ========================================================= */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Taxonomy Tree (3 Cols) - Desktop */}
-            <div className="hidden lg:block lg:col-span-3">
+          <div className="mt-2 text-xs text-slate-500">
+            {bankType === "Practice"
+              ? t("assessments:catalog.bankPracticeSubtitle")
+              : t("assessments:catalog.bankPlacementSubtitle")}
+          </div>
+        </header>
+
+        {/* Mobile Scope Bar & Collapsible Taxonomy Tree */}
+        <div className="lg:hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {t("assessments:catalog.activeScopeLabel", {
+                  defaultValue: "Active scope:",
+                })}
+              </span>
+              <p className="truncate text-xs font-extrabold text-slate-900">
+                {activeScopeLabel}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMobileTaxonomyOpen((prev) => !prev)}
+              className="shrink-0 gap-1.5"
+            >
+              <FolderTree className="h-4 w-4 text-indigo-600" />
+              <span>
+                {mobileTaxonomyOpen
+                  ? t("common:actions.close")
+                  : t("assessments:catalog.selectTaxonomyBtn", {
+                      defaultValue: "Select Skill/Topic",
+                    })}
+              </span>
+              {mobileTaxonomyOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </Button>
+          </div>
+
+          {mobileTaxonomyOpen && (
+            <div className="pt-2 border-t border-slate-100">
               <CatalogTaxonomySidebar
                 taxonomy={taxonomy}
                 selection={selection}
-                onSelect={(nextSel) => handleSelectTaxonomyView(nextSel)}
+                activeCefr={cefrFilter}
+                onSelect={(nextSel, nextCefr) => {
+                  handleSelectTaxonomyView(nextSel, nextCefr);
+                  setMobileTaxonomyOpen(false);
+                }}
               />
             </div>
+          )}
+        </div>
 
-            {/* Right Content Area (9 Cols) */}
-            <div className="lg:col-span-9 space-y-4">
-              {/* Group Coverage Banner with 1-click CEFR toggle */}
-              {selection.mode === "archived" ? (
-                <section className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <h2 className="text-lg font-bold text-slate-900">
-                    {t("assessments:reviewFlow.archiveTitle")}
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">
-                    {t("assessments:reviewFlow.archiveHelp")}
-                  </p>
-                </section>
-              ) : (
-                <GroupCoverageBanner
-                  taxonomy={taxonomy}
-                  selection={selection}
-                  activeCefrFilter={cefrFilter}
-                  onSelectGroupAndCefr={handleSelectTaxonomyView}
-                />
-              )}
+        {/* =========================================================
+            2. MASTER–DETAIL WORKSPACE (LEFT TAXONOMY + RIGHT CONTENT)
+        ========================================================= */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Taxonomy Tree (3 Cols) - Desktop */}
+          <div className="hidden lg:block lg:col-span-3">
+            <CatalogTaxonomySidebar
+              taxonomy={taxonomy}
+              selection={selection}
+              activeCefr={cefrFilter}
+              onSelect={(nextSel, nextCefr) =>
+                handleSelectTaxonomyView(nextSel, nextCefr)
+              }
+            />
+          </div>
 
-              {/* Authoring & Actions Toolbar */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* Contextual primary button */}
+          {/* Right Content Area (9 Cols) */}
+          <div className="lg:col-span-9 space-y-4">
+            {/* Group Coverage Banner with 1-click CEFR toggle */}
+            {selection.mode === "archived" ? (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5">
+                <h2 className="text-lg font-bold text-slate-900">
+                  {t("assessments:reviewFlow.archiveTitle")}
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  {t("assessments:reviewFlow.archiveHelp")}
+                </p>
+              </section>
+            ) : (
+              <GroupCoverageBanner
+                taxonomy={taxonomy}
+                selection={selection}
+                activeCefrFilter={cefrFilter}
+                onSelectGroupAndCefr={handleSelectTaxonomyView}
+              />
+            )}
+
+            {/* Authoring & Actions Toolbar */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Contextual primary button */}
+                  <Button
+                    size="sm"
+                    variant={isStimulusSkillSelected ? "outline" : "primary"}
+                    onClick={() =>
+                      openEditor({
+                        open: true,
+                        mode: "question",
+                        editingEntry: null,
+                      })
+                    }
+                  >
+                    <Plus className="h-4 w-4 mr-1" />
+                    {t("assessments:catalog.actions.addQuestion")}
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    variant={isStimulusSkillSelected ? "primary" : "outline"}
+                    onClick={() =>
+                      openEditor({
+                        open: true,
+                        mode: "questionSet",
+                        editingEntry: null,
+                      })
+                    }
+                  >
+                    <Layers className="h-4 w-4 mr-1.5" />
+                    {t("assessments:catalog.actions.addStimulusSet")}
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openAiWorkspace()}
+                  >
+                    <Sparkles className="h-4 w-4 mr-1.5 text-indigo-600" />
+                    {t("assessments:live.addFromDocument")}
+                  </Button>
+
+                  {latestAiRun && (
                     <Button
                       size="sm"
-                      variant={isStimulusSkillSelected ? "outline" : "primary"}
-                      onClick={() =>
-                        openEditor({
-                          open: true,
-                          mode: "question",
-                          editingEntry: null,
-                        })
-                      }
+                      variant="ghost"
+                      onClick={() => openAiWorkspace(true)}
                     >
-                      <Plus className="h-4 w-4 mr-1" />
-                      {t("assessments:catalog.actions.addQuestion")}
+                      {t("assessments:aiWorkspace.resume")}
                     </Button>
+                  )}
+                </div>
 
-                    <Button
-                      size="sm"
-                      variant={isStimulusSkillSelected ? "primary" : "outline"}
-                      onClick={() =>
-                        openEditor({
-                          open: true,
-                          mode: "questionSet",
-                          editingEntry: null,
-                        })
-                      }
-                    >
-                      <Layers className="h-4 w-4 mr-1.5" />
-                      {t("assessments:catalog.actions.addStimulusSet")}
-                    </Button>
-
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openAiWorkspace()}
-                    >
-                      <Sparkles className="h-4 w-4 mr-1.5 text-indigo-600" />
-                      {t("assessments:live.addFromDocument")}
-                    </Button>
-
-                    {latestAiRun && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => openAiWorkspace(true)}
+                {/* Batch Actions & Fast-Approve */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedEntryIds.length > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedEntryIds([])}
+                        className="text-xs font-semibold text-slate-500 hover:text-slate-800"
                       >
-                        {t("assessments:aiWorkspace.resume")}
-                      </Button>
-                    )}
-                  </div>
+                        {t("assessments:catalog.actions.clearSelection")}
+                      </button>
 
-                  {/* Batch Actions & Fast-Approve */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {selectedEntryIds.length > 0 ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedEntryIds([])}
-                          className="text-xs font-semibold text-slate-500 hover:text-slate-800"
-                        >
-                          {t("assessments:catalog.actions.clearSelection")}
-                        </button>
-
-                        {/* Delete drafts batch button */}
-                        {selectedDraftIds.length > 0 && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setBatchDeleteConfirmOpen(true)}
-                            className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:border-rose-300"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 mr-1.5 text-rose-600" />
-                            {t(
-                              preview
-                                ? "assessments:catalog.actions.deleteSelectedDrafts"
-                                : "assessments:live.removeSelected",
-                              { count: selectedDraftIds.length },
-                            )}
-                          </Button>
-                        )}
-
-                        <Button
-                          size="sm"
-                          disabled={!selectedApprovalIds.length}
-                          onClick={() => void openApproval(selectedApprovalIds)}
-                        >
-                          <ShieldCheck className="h-4 w-4 mr-1.5" />
-                          {t(
-                            "assessments:catalog.actions.fastApproveSelected",
-                            {
-                              count: selectedApprovalIds.length,
-                            },
-                          )}
-                        </Button>
-                      </>
-                    ) : (
-                      unapprovedEntriesInView.length > 0 && (
+                      {/* Delete drafts batch button */}
+                      {selectedDraftIds.length > 0 && (
                         <Button
                           size="sm"
                           variant="outline"
-                          title={t(
-                            "assessments:directory.approveDisplayedHelp",
-                          )}
-                          onClick={() =>
-                            void openApproval(
-                              unapprovedEntriesInView.map((e) => e.id),
-                            )
-                          }
+                          onClick={() => setBatchDeleteConfirmOpen(true)}
+                          className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:border-rose-300"
                         >
-                          <ShieldCheck className="h-4 w-4 mr-1.5 text-amber-600" />
-                          {t("assessments:directory.approveDisplayed", {
-                            count: unapprovedEntriesInView.length,
-                          })}
+                          <Trash2 className="h-3.5 w-3.5 mr-1.5 text-rose-600" />
+                          {t(
+                            preview
+                              ? "assessments:catalog.actions.deleteSelectedDrafts"
+                              : "assessments:live.removeSelected",
+                            { count: selectedDraftIds.length },
+                          )}
                         </Button>
-                      )
-                    )}
-                  </div>
-                </div>
+                      )}
 
-                {/* Search & Secondary Filter Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1fr)_9rem_11rem_9rem] gap-2.5 pt-2 border-t border-slate-100 text-xs">
-                  <div className="min-w-0 relative">
+                      <Button
+                        size="sm"
+                        disabled={!selectedApprovalIds.length}
+                        onClick={() => void openApproval(selectedApprovalIds)}
+                      >
+                        <ShieldCheck className="h-4 w-4 mr-1.5" />
+                        {t("assessments:catalog.actions.fastApproveSelected", {
+                          count: selectedApprovalIds.length,
+                        })}
+                      </Button>
+                    </>
+                  ) : (
+                    unapprovedEntriesInView.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        title={t("assessments:directory.approveDisplayedHelp")}
+                        onClick={() =>
+                          void openApproval(
+                            unapprovedEntriesInView.map((e) => e.id),
+                          )
+                        }
+                      >
+                        <ShieldCheck className="h-4 w-4 mr-1.5 text-amber-600" />
+                        {t("assessments:directory.approveDisplayed", {
+                          count: unapprovedEntriesInView.length,
+                        })}
+                      </Button>
+                    )
+                  )}
+                </div>
+              </div>
+
+              {/* Unified Search & Filter Controls */}
+              <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
+                <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                  <div className="min-w-0 relative flex-1">
                     <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       data-catalog-bank-search
@@ -1231,6 +1552,43 @@ export function QuestionBankWorkspacePage() {
                       className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
                     />
                   </div>
+                  {hasFilters && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={resetDirectoryFilters}
+                      className="shrink-0 text-xs text-slate-600 hover:text-slate-900"
+                    >
+                      {t("assessments:catalog.filters.reset")}
+                    </Button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 text-xs">
+                  <div className="min-w-0">
+                    <select
+                      value={formatFilter}
+                      onChange={(e) =>
+                        changeFormat(e.target.value as CatalogFormat)
+                      }
+                      aria-label={t("assessments:directory.contentType")}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
+                    >
+                      <option value="all">
+                        {t("assessments:directory.format.all")}
+                      </option>
+                      <option value="question">
+                        {t("assessments:directory.format.question")}
+                      </option>
+                      <option value="reading">
+                        {t("assessments:directory.format.reading")}
+                      </option>
+                      <option value="listening">
+                        {t("assessments:directory.format.listening")}
+                      </option>
+                    </select>
+                  </div>
 
                   <div className="min-w-0">
                     <select
@@ -1239,7 +1597,7 @@ export function QuestionBankWorkspacePage() {
                         setCefrFilter(e.target.value as CefrBand | "All");
                       }}
                       aria-label={t("assessments:catalog.filters.allCefr")}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 font-semibold text-slate-700"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
                     >
                       <option value="All">
                         {t("assessments:catalog.filters.allCefr")}
@@ -1264,7 +1622,7 @@ export function QuestionBankWorkspacePage() {
                       aria-label={t(
                         "assessments:catalog.filters.allReviewStatus",
                       )}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 font-semibold text-slate-700"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
                     >
                       <option value="All">
                         {t("assessments:catalog.filters.allReviewStatus")}
@@ -1286,7 +1644,7 @@ export function QuestionBankWorkspacePage() {
                         );
                       }}
                       aria-label={t("assessments:catalog.filters.allOrigins")}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 font-semibold text-slate-700"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
                     >
                       <option value="All">
                         {t("assessments:catalog.filters.allOrigins")}
@@ -1309,77 +1667,15 @@ export function QuestionBankWorkspacePage() {
                       )}
                     </select>
                   </div>
-                </div>
-              </div>
 
-              <div
-                data-catalog-results
-                className="space-y-3"
-                aria-busy={entriesQuery.isFetching || batch.loading}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm">
-                  <div>
-                    <p className="font-semibold text-slate-900">
-                      {entriesQuery.isPending
-                        ? t("assessments:live.loading")
-                        : t("assessments:directory.resultsCount", {
-                            count: totalCount,
-                          })}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {t("assessments:directory.searchScope", {
-                        bank: t(
-                          bankType === "Practice"
-                            ? "assessments:catalog.bankPracticeTitle"
-                            : "assessments:catalog.bankPlacementTitle",
-                        ),
-                        scope: activeScopeLabel,
-                      })}
-                    </p>
-                  </div>
-                  {hasFilters && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={resetDirectoryFilters}
-                    >
-                      {t("assessments:catalog.filters.reset")}
-                    </Button>
-                  )}
-                </div>
-                <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
-                  <label className="min-w-0 text-xs font-semibold text-slate-600">
-                    {t("assessments:directory.contentType")}
+                  <div className="min-w-0 col-span-2 sm:col-span-1">
                     <select
-                      className="mt-1 h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal"
-                      value={formatFilter}
-                      onChange={(e) =>
-                        changeFormat(e.target.value as CatalogFormat)
-                      }
-                    >
-                      <option value="all">
-                        {t("assessments:directory.format.all")}
-                      </option>
-                      <option value="question">
-                        {t("assessments:directory.format.question")}
-                      </option>
-                      <option value="reading">
-                        {t("assessments:directory.format.reading")}
-                      </option>
-                      <option value="listening">
-                        {t("assessments:directory.format.listening")}
-                      </option>
-                    </select>
-                  </label>
-                  <label className="min-w-0 text-xs font-semibold text-slate-600">
-                    {t("assessments:directory.sortLabel")}
-                    <select
-                      className="mt-1 h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal"
                       value={sortFilter}
                       onChange={(e) =>
                         updateDirectoryParams({ sort: e.target.value })
                       }
+                      aria-label={t("assessments:directory.sortLabel")}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
                     >
                       <option value="recent">
                         {t("assessments:directory.sort.recent")}
@@ -1391,189 +1687,340 @@ export function QuestionBankWorkspacePage() {
                         {t("assessments:directory.sort.code")}
                       </option>
                     </select>
-                  </label>
+                  </div>
                 </div>
-                {highlightOutside && (
-                  <div
-                    role="status"
-                    className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm leading-6 text-sky-900"
+              </div>
+            </div>
+
+            <div
+              data-catalog-results
+              className="space-y-3"
+              aria-busy={entriesQuery.isFetching || batch.loading}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-slate-500">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-slate-800 text-sm">
+                    {entriesQuery.isPending
+                      ? t("assessments:live.loading")
+                      : t("assessments:directory.resultsCount", {
+                          count: totalCount,
+                        })}
+                  </span>
+                  <span>·</span>
+                  <span className="truncate">
+                    {t("assessments:directory.searchScope", {
+                      bank: t(
+                        bankType === "Practice"
+                          ? "assessments:catalog.bankPracticeTitle"
+                          : "assessments:catalog.bankPlacementTitle",
+                      ),
+                      scope: activeScopeLabel,
+                    })}
+                  </span>
+                </div>
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={resetDirectoryFilters}
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline"
                   >
-                    {t("assessments:directory.openEntryOutside")}{" "}
-                    <button
+                    {t("assessments:catalog.filters.reset")}
+                  </button>
+                )}
+              </div>
+              {highlightOutside && (
+                <div
+                  role="status"
+                  className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm leading-6 text-sky-900"
+                >
+                  {t("assessments:directory.openEntryOutside")}{" "}
+                  <button
+                    type="button"
+                    className="font-semibold underline"
+                    onClick={() => {
+                      const entry = catalogPreviewStore
+                        .getInitialEntriesSnapshot({ bankType })
+                        .find((e) => e.id === batch.highlightId);
+                      if (entry) previewEntry(entry);
+                      else
+                        toast.error(
+                          <UiNotice
+                            message={{
+                              key: "assessments:directory.entryUnavailable",
+                            }}
+                          />,
+                        );
+                    }}
+                  >
+                    {t("assessments:directory.viewEntry")}
+                  </button>
+                </div>
+              )}
+              {deferredSearch !== searchQuery && (
+                <p role="status" className="text-xs text-slate-500">
+                  {t("assessments:directory.filtering")}
+                </p>
+              )}
+              {entriesQuery.isPending && (
+                <div role="status" className="space-y-3">
+                  <span className="sr-only">
+                    {t("assessments:live.loading")}
+                  </span>
+                  {[1, 2, 3].map((card) => (
+                    <div
+                      key={card}
+                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="h-4 w-4 rounded bg-slate-200 animate-pulse" />
+                          <div className="h-5 w-20 rounded-full bg-slate-100 animate-pulse" />
+                          <div className="h-5 w-10 rounded-full bg-indigo-50 animate-pulse" />
+                          <div className="h-5 w-24 rounded-full bg-slate-100 animate-pulse" />
+                        </div>
+                        <div className="h-5 w-20 rounded-full bg-emerald-50 animate-pulse" />
+                      </div>
+                      <div className="space-y-2 pl-6">
+                        <div className="h-4 w-4/5 rounded bg-slate-200/90 animate-pulse" />
+                        <div className="h-3.5 w-3/5 rounded bg-slate-100 animate-pulse" />
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 pl-6">
+                        <div className="h-3 w-36 rounded bg-slate-100 animate-pulse" />
+                        <div className="flex items-center gap-2">
+                          <div className="h-7 w-16 rounded-lg bg-slate-100 animate-pulse" />
+                          <div className="h-7 w-16 rounded-lg bg-slate-100 animate-pulse" />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {entriesQuery.isError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                >
+                  {t("assessments:directory.loadError")}{" "}
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() =>
+                      void (entriesQuery.isFetchNextPageError
+                        ? entriesQuery.fetchNextPage()
+                        : entriesQuery.refetch())
+                    }
+                  >
+                    {t("common:actions.retry")}
+                  </button>
+                </div>
+              )}
+              {!entriesQuery.isError &&
+                !entriesQuery.isPending &&
+                allEntries.length === 0 &&
+                (hasFilters ? (
+                  <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+                    <h2 className="font-semibold text-slate-800">
+                      {t("assessments:directory.noResults")}
+                    </h2>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">
+                      {t("assessments:directory.noResultsHint")}
+                    </p>
+                    <Button
                       type="button"
-                      className="font-semibold underline"
+                      className="mt-4"
+                      variant="outline"
+                      onClick={resetDirectoryFilters}
+                    >
+                      {t("assessments:catalog.filters.reset")}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 sm:p-8 text-center">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 shadow-2xs mb-3">
+                      <Sparkles className="h-6 w-6" />
+                    </div>
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                      {t("assessments:catalog.onboardingTitle")}
+                    </h2>
+                    <p className="mx-auto mt-1 max-w-lg text-xs sm:text-sm text-slate-500">
+                      {t("assessments:catalog.onboardingSubtitle")}
+                    </p>
+
+                    <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-left">
+                      <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 flex flex-col justify-between space-y-3">
+                        <div>
+                          <div className="flex items-center gap-1.5 text-indigo-700 font-bold text-xs uppercase tracking-wider">
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>
+                              {t("assessments:catalog.onboardingDocumentTitle")}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs leading-5 text-slate-600">
+                            {t("assessments:catalog.onboardingDocumentDesc")}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          className="w-full bg-indigo-600 text-white hover:bg-indigo-700 font-semibold"
+                          onClick={() => openAiWorkspace()}
+                        >
+                          <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                          {t("assessments:catalog.onboardingDocumentAction")}
+                        </Button>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between space-y-3 shadow-2xs">
+                        <div>
+                          <div className="flex items-center gap-1.5 text-slate-800 font-bold text-xs uppercase tracking-wider">
+                            <Layers className="h-3.5 w-3.5 text-slate-600" />
+                            <span>
+                              {t("assessments:catalog.onboardingSetTitle")}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs leading-5 text-slate-600">
+                            {t("assessments:catalog.onboardingSetDesc")}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="w-full font-semibold"
+                          onClick={() =>
+                            openEditor({
+                              open: true,
+                              mode: "questionSet",
+                              editingEntry: null,
+                            })
+                          }
+                        >
+                          <Layers className="h-3.5 w-3.5 mr-1.5" />
+                          {t("assessments:catalog.onboardingSetAction")}
+                        </Button>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between space-y-3 shadow-2xs">
+                        <div>
+                          <div className="flex items-center gap-1.5 text-slate-800 font-bold text-xs uppercase tracking-wider">
+                            <Plus className="h-3.5 w-3.5 text-slate-600" />
+                            <span>
+                              {t("assessments:catalog.onboardingQuestionTitle")}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs leading-5 text-slate-600">
+                            {t("assessments:catalog.onboardingQuestionDesc")}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="w-full font-semibold"
+                          onClick={() =>
+                            openEditor({
+                              open: true,
+                              mode: "question",
+                              editingEntry: null,
+                            })
+                          }
+                        >
+                          <Plus className="h-3.5 w-3.5 mr-1" />
+                          {t("assessments:catalog.onboardingQuestionAction")}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              {batch.visibleEntries.map((entry) => (
+                <CatalogEntryRow
+                  key={entry.id}
+                  entry={entry}
+                  selected={selectedEntryIds.includes(entry.id)}
+                  highlighted={batch.highlightId === entry.id}
+                  match={
+                    searchQuery.trim()
+                      ? searchCatalogEntry(entry, deferredSearch, filterParams)
+                      : undefined
+                  }
+                  onPreview={(questionId) => previewEntry(entry, questionId)}
+                  onEdit={(questionId) => editEntry(entry, questionId)}
+                  onUpdateDetailLabel={handleUpdateQuestionDetailLabel}
+                  onSelect={() => toggleSelectEntry(entry.id)}
+                  onApprove={() => void openApproval([entry.id])}
+                  onArchive={() =>
+                    preview ? setArchiving(entry) : setDeletingDraftEntry(entry)
+                  }
+                  onDelete={() => setDeletingDraftEntry(entry)}
+                />
+              ))}
+              <div
+                ref={sentinel}
+                data-catalog-batch-sentinel
+                aria-hidden="true"
+                className="h-px [overflow-anchor:none]"
+              />
+              {totalCount > 0 && (
+                <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 [overflow-anchor:none]">
+                  <div
+                    data-catalog-progress
+                    data-visible-count={batch.visibleCount}
+                    data-total-count={totalCount}
+                  >
+                    <p
+                      className="text-sm font-medium text-slate-700"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {t("assessments:directory.progress", {
+                        shown: batch.visibleCount,
+                        total: totalCount,
+                      })}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {t(
+                        batch.hasMore
+                          ? "assessments:directory.autoLoadHint"
+                          : "assessments:directory.endOfResults",
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
                       onClick={() => {
-                        const entry = catalogPreviewStore
-                          .getInitialEntriesSnapshot({ bankType })
-                          .find((e) => e.id === batch.highlightId);
-                        if (entry) previewEntry(entry);
-                        else
-                          toast.error(
-                            <UiNotice
-                              message={{
-                                key: "assessments:directory.entryUnavailable",
-                              }}
-                            />,
-                          );
+                        const search = document.querySelector<HTMLInputElement>(
+                          "[data-catalog-bank-search]",
+                        );
+                        search?.scrollIntoView({
+                          block: "center",
+                          behavior: "smooth",
+                        });
+                        search?.focus({ preventScroll: true });
                       }}
                     >
-                      {t("assessments:directory.viewEntry")}
-                    </button>
-                  </div>
-                )}
-                {deferredSearch !== searchQuery && (
-                  <p role="status" className="text-xs text-slate-500">
-                    {t("assessments:directory.filtering")}
-                  </p>
-                )}
-                {entriesQuery.isPending && (
-                  <p role="status" className="p-5 text-sm text-slate-600">
-                    {t("assessments:live.loading")}
-                  </p>
-                )}
-                {entriesQuery.isError && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-                  >
-                    {t("assessments:directory.loadError")}{" "}
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() =>
-                        void (entriesQuery.isFetchNextPageError
-                          ? entriesQuery.fetchNextPage()
-                          : entriesQuery.refetch())
-                      }
-                    >
-                      {t("common:actions.retry")}
-                    </button>
-                  </div>
-                )}
-                {!entriesQuery.isError &&
-                  !entriesQuery.isPending &&
-                  allEntries.length === 0 && (
-                    <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
-                      <h2 className="font-semibold text-slate-800">
-                        {t("assessments:directory.noResults")}
-                      </h2>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        {t("assessments:directory.noResultsHint")}
-                      </p>
-                      {hasFilters && (
-                        <Button
-                          type="button"
-                          className="mt-4"
-                          variant="outline"
-                          onClick={resetDirectoryFilters}
-                        >
-                          {t("assessments:catalog.filters.reset")}
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                {batch.visibleEntries.map((entry) => (
-                  <CatalogEntryRow
-                    key={entry.id}
-                    entry={entry}
-                    selected={selectedEntryIds.includes(entry.id)}
-                    highlighted={batch.highlightId === entry.id}
-                    match={
-                      searchQuery.trim()
-                        ? searchCatalogEntry(
-                            entry,
-                            deferredSearch,
-                            filterParams,
-                          )
-                        : undefined
-                    }
-                    onPreview={(questionId) => previewEntry(entry, questionId)}
-                    onEdit={(questionId) => editEntry(entry, questionId)}
-                    onSelect={() => toggleSelectEntry(entry.id)}
-                    onApprove={() => void openApproval([entry.id])}
-                    onArchive={() =>
-                      preview
-                        ? setArchiving(entry)
-                        : setDeletingDraftEntry(entry)
-                    }
-                    onDelete={() => setDeletingDraftEntry(entry)}
-                  />
-                ))}
-                <div
-                  ref={sentinel}
-                  data-catalog-batch-sentinel
-                  aria-hidden="true"
-                  className="h-px [overflow-anchor:none]"
-                />
-                {totalCount > 0 && (
-                  <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 [overflow-anchor:none]">
-                    <div
-                      data-catalog-progress
-                      data-visible-count={batch.visibleCount}
-                      data-total-count={totalCount}
-                    >
-                      <p
-                        className="text-sm font-medium text-slate-700"
-                        role="status"
-                        aria-live="polite"
-                      >
-                        {t("assessments:directory.progress", {
-                          shown: batch.visibleCount,
-                          total: totalCount,
-                        })}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {t(
-                          batch.hasMore
-                            ? "assessments:directory.autoLoadHint"
-                            : "assessments:directory.endOfResults",
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
+                      {t("assessments:directory.backToSearch")}
+                    </Button>
+                    {batch.hasMore && (
                       <Button
                         type="button"
                         size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          const search =
-                            document.querySelector<HTMLInputElement>(
-                              "[data-catalog-bank-search]",
-                            );
-                          search?.scrollIntoView({
-                            block: "center",
-                            behavior: "smooth",
-                          });
-                          search?.focus({ preventScroll: true });
-                        }}
+                        variant="outline"
+                        disabled={
+                          batch.loading ||
+                          entriesQuery.isFetching ||
+                          overlayOpen
+                        }
+                        isLoading={batch.loading}
+                        onClick={() => batch.loadMore()}
                       >
-                        {t("assessments:directory.backToSearch")}
+                        {t("assessments:directory.loadMore", {
+                          count: Math.min(20, totalCount - batch.visibleCount),
+                        })}
                       </Button>
-                      {batch.hasMore && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={
-                            batch.loading ||
-                            entriesQuery.isFetching ||
-                            overlayOpen
-                          }
-                          isLoading={batch.loading}
-                          onClick={() => batch.loadMore()}
-                        >
-                          {t("assessments:directory.loadMore", {
-                            count: Math.min(
-                              20,
-                              totalCount - batch.visibleCount,
-                            ),
-                          })}
-                        </Button>
-                      )}
-                    </div>
-                  </footer>
-                )}
-              </div>
+                    )}
+                  </div>
+                </footer>
+              )}
             </div>
           </div>
         </div>
@@ -1619,6 +2066,7 @@ export function QuestionBankWorkspacePage() {
             initialQuestionId={previewState.questionId}
             onClose={() => setPreviewState(null)}
             onEdit={(questionId) => editEntry(previewState.entry, questionId)}
+            onUpdateDetailLabel={handleUpdateQuestionDetailLabel}
           />
         )}
         {editorState.open && (
@@ -1627,7 +2075,6 @@ export function QuestionBankWorkspacePage() {
             mode={editorState.mode}
             bankType={bankType}
             defaultSkillCode={selection.skillCode}
-            defaultGroupKey={selection.groupKey}
             defaultCefr={cefrFilter === "All" ? null : cefrFilter}
             editingEntry={editorState.editingEntry}
             onClose={() =>
@@ -1719,6 +2166,22 @@ export function QuestionBankWorkspacePage() {
             cleanCount={fastApproveStats.clean}
             warningCount={fastApproveStats.warnings}
             blockedCount={fastApproveStats.blocked}
+            pendingCount={fastApproveStats.pending}
+            failedItems={fastApproveStats.failedItems.map((entry) => ({
+              id: entry.id,
+              title: entry.title,
+              reason: t(
+                `assessments:live.errors.${entry.errorCode ?? "CATALOG_CHECK_FAILED"}`,
+                {
+                  defaultValue: t(
+                    "assessments:live.errors.CATALOG_CHECK_FAILED",
+                  ),
+                },
+              ),
+            }))}
+            onRetryChecks={() =>
+              void openApproval(fastApproveModalState.entryIds, true)
+            }
             warningItems={fastApproveStats.warningItems.map((entry) => ({
               id: entry.id,
               title: entry.title,
@@ -1736,28 +2199,60 @@ export function QuestionBankWorkspacePage() {
                     : undefined,
                 })),
             }))}
-            blockedItems={fastApproveStats.blockedItems.map((entry) => ({
-              id: entry.id,
-              title:
-                entry.title.trim() ||
-                t("assessments:catalog.table.emptyPrompt"),
-              reasons: entry.issues
-                .filter((issue) => issue.severity === "blocker")
-                .map((issue) =>
-                  t(issue.i18nKey, {
-                    defaultValue: t(
-                      "assessments:authoring.validation.checkField",
-                    ),
-                    ...issue.params,
-                  }),
-                ),
-              canEdit: entry.canEdit,
-            }))}
+            blockedItems={fastApproveStats.blockedItems.map((entry) => {
+              const dupIssue = entry.issues.find(
+                (issue) =>
+                  issue.code === "CATALOG_DUPLICATE_IN_BANK" ||
+                  issue.code === "CATALOG_DUPLICATE_OTHER_BANK",
+              );
+              const duplicateId = dupIssue?.params?.evidence
+                ? String(dupIssue.params.evidence)
+                : undefined;
+              return {
+                id: entry.id,
+                title:
+                  entry.title.trim() ||
+                  t("assessments:catalog.table.emptyPrompt"),
+                reasons: entry.issues
+                  .filter((issue) => issue.severity === "blocker")
+                  .map((issue) =>
+                    t(issue.i18nKey, {
+                      defaultValue: t(
+                        "assessments:authoring.validation.checkField",
+                      ),
+                      ...issue.params,
+                    }),
+                  ),
+                canEdit: entry.canEdit,
+                duplicateId,
+                canDiscard: fastApproveModalState.entryIds.length > 1,
+                discardLabelKey:
+                  "assessments:reviewCheck.removeBlockedFromBatch",
+              };
+            })}
             onEditBlocked={(id) => {
               const entry = allEntries.find((item) => item.id === id);
               if (!entry) return;
               setFastApproveModalState({ open: false, entryIds: [] });
               editEntry(entry);
+            }}
+            onDiscardBlocked={(id) => {
+              setSelectedEntryIds((prev) => prev.filter((item) => item !== id));
+              setFastApproveModalState((prev) => {
+                const nextIds = prev.entryIds.filter((item) => item !== id);
+                return { open: nextIds.length > 0, entryIds: nextIds };
+              });
+            }}
+            onViewDuplicate={(duplicateId) => {
+              setFastApproveModalState({ open: false, entryIds: [] });
+              const existing = allEntries.find(
+                (item) => item.id === duplicateId,
+              );
+              if (existing) {
+                void previewEntry(existing);
+              } else {
+                updateDirectoryParams({ status: "Approved", q: duplicateId });
+              }
             }}
             singleItemSummary={
               singleItemSummary

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+
 import {
   ArrowLeft,
   FileText,
@@ -8,36 +9,49 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+
 import { Button, Modal } from "@/components/ui";
+
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+
 import { useTranslation } from "@/shared/i18n";
-import { controlClass } from "../editor/AuthoringFields";
+
+import { AiDocumentUpload } from "./AiDocumentUpload";
+
 import { aiWorkspaceStore as store } from "./aiWorkspaceStore";
-import { normalizeApiError } from "@/shared/api/apiError";
-import type { AiRun } from "./aiWorkspaceModel";
+
+import { catalogSourceLocation } from "../directory/catalogLabels";
+import { inputsLocked, type AiRun } from "./aiWorkspaceModel";
 
 export function AiSourcePanel({ run }: { run: AiRun }) {
   const { t } = useTranslation();
+
   const [add, setAdd] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+
   const [remove, setRemove] = useState<string | null>(null);
+
   const region = useRef<HTMLDivElement>(null);
+
   const heading = useRef<HTMLHeadingElement>(null);
-  const locked =
-    run.busy || run.status === "processing" || Boolean(run.live && run.jobId);
+
+  // A cancelled or failed job without results no longer locks the sources.
+  const locked = inputsLocked(run);
+
   const source =
     run.sourceSnapshot.find((s) => s.id === run.view.sourceId) ??
     run.sources.find((s) => s.id === run.view.sourceId);
 
   useEffect(() => {
     if (!run.view.segmentId) return;
+
     const node = [
       ...(region.current?.querySelectorAll<HTMLElement>(
         "[data-source-segment]",
       ) ?? []),
     ].find((el) => el.dataset.sourceSegment === run.view.segmentId);
+
     node?.scrollIntoView({ block: "nearest" });
+
     node?.focus({ preventScroll: true });
   }, [run.view.sourceId, run.view.segmentId, run.view.sourceReveal]);
 
@@ -46,7 +60,9 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
   }, [run.view.segmentId]);
 
   const activeSources = run.sources.filter((s) => !s.removed);
+
   const selectableSources = activeSources.filter((s) => s.kind !== "local");
+
   const allSelected =
     selectableSources.length > 0 && selectableSources.every((s) => s.selected);
 
@@ -60,6 +76,7 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100">
             <FileText size={15} />
           </span>
+
           <h2
             ref={heading}
             tabIndex={-1}
@@ -71,6 +88,7 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
             </span>
           </h2>
         </div>
+
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -83,6 +101,7 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
           >
             <Columns2 size={16} />
           </button>
+
           <Button
             size="sm"
             variant="ghost"
@@ -90,9 +109,12 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
             aria-label={t("assessments:aiWorkspace.hideSources")}
             onClick={() => {
               store.view(run.id, { sourceOpen: false });
+
               requestAnimationFrame(() =>
                 document
+
                   .querySelector<HTMLElement>("[data-ai-source-trigger]")
+
                   ?.focus(),
               );
             }}
@@ -107,34 +129,70 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
         className="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3.5 scrollbar-thin scrollbar-thumb-slate-200"
       >
         {source ? (
-          <div className="space-y-3.5">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-8 px-2 text-xs font-semibold text-slate-700 hover:text-sky-700"
-              onClick={() =>
-                store.view(run.id, { sourceId: null, segmentId: null })
-              }
-            >
-              <ArrowLeft size={14} className="mr-1" />
-              {t("assessments:aiWorkspace.sourceList")}
-            </Button>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 px-2 text-xs font-semibold text-slate-700 hover:text-sky-700"
+                onClick={() =>
+                  store.view(run.id, { sourceId: null, segmentId: null })
+                }
+              >
+                <ArrowLeft size={14} className="mr-1" />
 
-            <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs">
-              <h3 className="break-words text-sm font-bold text-slate-900">
-                {source.name}
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                {t(
-                  source.kind === "remote"
-                    ? "assessments:live.sourceRead"
-                    : source.kind === "sample"
-                      ? "assessments:aiWorkspace.sampleSource"
-                      : "assessments:aiWorkspace.localSource",
-                )}
-                {" · "}
-                {Math.ceil(source.size / 1024)} KB
-              </p>
+                {t("assessments:aiWorkspace.sourceList")}
+              </Button>
+
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={locked}
+                className="h-8 px-2 text-xs font-semibold text-slate-700"
+                onClick={() => setAdd(true)}
+              >
+                <Plus size={13} className="mr-1" />
+
+                {t("assessments:aiWorkspace.addSource")}
+              </Button>
+            </div>
+
+            <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <h3 className="break-words text-sm font-bold text-slate-900">
+                    {source.name}
+                  </h3>
+
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {t(
+                      source.kind === "remote"
+                        ? "assessments:live.sourceRead"
+                        : source.kind === "sample"
+                          ? "assessments:aiWorkspace.sampleSource"
+                          : "assessments:aiWorkspace.localSource",
+                    )}
+                    {" · "}
+                    {Math.ceil(source.size / 1024)} KB
+                  </p>
+                </div>
+              </div>
+
+              {/* Source selection toggle */}
+
+              <label className="flex items-center gap-2 pt-2 border-t border-slate-100 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  disabled={locked}
+                  checked={source.selected}
+                  onChange={(e) =>
+                    store.selectSource(run.id, source.id, e.target.checked)
+                  }
+                  className="rounded text-indigo-600 focus:ring-indigo-500"
+                />
+
+                <span>{t("assessments:live.toggleSourceSelection")}</span>
+              </label>
             </div>
 
             {source.warnings && source.warnings.length > 0 && (
@@ -147,6 +205,7 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                     <li key={w}>
                       {t(`assessments:live.sourceWarnings.${w.split(":")[0]}`, {
                         page: w.split(":")[1],
+
                         defaultValue: t(
                           "assessments:live.sourceWarnings.checkOriginal",
                         ),
@@ -156,19 +215,13 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                 </ul>
               </div>
             )}
-            {/* AI Source Guide & Summary Card (NotebookLM Inspired) */}
-            <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3.5 shadow-2xs space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
-                <Sparkles size={14} className="text-indigo-600" />
-                <span>
-                  {t(
-                    run.live
-                      ? "assessments:live.documentSourceGuide"
-                      : "assessments:aiWorkspace.sourceSummaryTitle",
-                  )}
-                </span>
-              </div>
-              <p className="text-xs leading-5 text-indigo-950/85">
+
+            {/* Compact AI Source Guide Banner */}
+
+            <div className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs text-indigo-950 shadow-2xs">
+              <Sparkles size={14} className="shrink-0 text-indigo-600" />
+
+              <span className="leading-snug">
                 {source.kind === "remote"
                   ? t("assessments:live.sourceTextHelp", {
                       count: source.segments.length,
@@ -178,29 +231,7 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                     : source.template === "language"
                       ? t("assessments:aiWorkspace.sourceSummaryLanguage")
                       : t("assessments:aiWorkspace.sourceSummaryLocal")}
-              </p>
-              {source.kind === "sample" && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 border border-indigo-200/70 shadow-2xs">
-                    {source.template === "reading"
-                      ? t("assessments:catalog.skillName.Reading")
-                      : source.template === "language"
-                        ? `${t("assessments:catalog.skillName.Grammar")} · ${t("assessments:catalog.skillName.Vocabulary")}`
-                        : t("assessments:aiWorkspace.allSkills")}
-                  </span>
-                  <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 border border-indigo-200/70 shadow-2xs">
-                    {source.template === "reading" ||
-                    source.template === "language"
-                      ? "CEFR A2 – B1"
-                      : "CEFR A1 – C1"}
-                  </span>
-                  <span className="text-[11px] font-medium text-indigo-600 ml-auto tabular-nums">
-                    {t("assessments:aiWorkspace.segmentsCount", {
-                      count: source.segments.length || 1,
-                    })}
-                  </span>
-                </div>
-              )}
+              </span>
             </div>
 
             {source.kind !== "local" && source.segments.length > 0 && (
@@ -210,10 +241,29 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                     count: source.segments.length,
                   })}
                 </summary>
-                <ul className="mt-2 space-y-1.5 text-slate-600 pl-2 border-l-2 border-indigo-200">
+
+                <ul className="mt-2 space-y-1 text-slate-600 pl-2 border-l-2 border-indigo-200">
                   {source.segments.map((segment) => (
-                    <li key={segment.id} className="truncate">
-                      {segment.location}
+                    <li key={segment.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const el = document.querySelector(
+                            `[data-source-segment="${segment.id}"]`,
+                          );
+
+                          el?.scrollIntoView({
+                            behavior: "smooth",
+
+                            block: "center",
+                          });
+
+                          store.view(run.id, { segmentId: segment.id });
+                        }}
+                        className="truncate block w-full text-left text-xs text-indigo-600 hover:text-indigo-800 hover:underline"
+                      >
+                        {catalogSourceLocation(t, segment.location)}
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -233,8 +283,9 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                   }`}
                 >
                   <h4 className="mb-1.5 text-xs font-bold text-sky-800">
-                    {segment.location}
+                    {catalogSourceLocation(t, segment.location)}
                   </h4>
+
                   <p className="whitespace-pre-wrap break-words text-slate-700 font-normal">
                     {segment.text}
                   </p>
@@ -262,11 +313,11 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
               className="w-full justify-center border-sky-200 bg-sky-50/70 text-sky-700 hover:bg-sky-100/80 font-semibold"
               disabled={locked}
               onClick={() => {
-                setError(null);
                 setAdd(true);
               }}
             >
               <Plus size={16} className="mr-1" />
+
               {t("assessments:aiWorkspace.addSource")}
             </Button>
 
@@ -278,12 +329,14 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                     : "assessments:aiWorkspace.sourceSelectionHelp",
                 )}
               </span>
+
               <button
                 type="button"
                 className="font-medium text-sky-700 hover:underline disabled:opacity-50 select-none"
                 disabled={locked || !selectableSources.length}
                 onClick={() => {
                   const targetState = !allSelected;
+
                   for (const s of selectableSources) {
                     store.selectSource(run.id, s.id, targetState);
                   }
@@ -299,6 +352,7 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                       run.live
                         ? "assessments:live.documentSelectSources"
                         : "assessments:aiWorkspace.selectSampleSources",
+
                       {
                         count: selectableSources.length,
                       },
@@ -329,6 +383,7 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                         store.selectSource(run.id, s.id, e.target.checked)
                       }
                     />
+
                     <button
                       type="button"
                       className="min-w-0 flex-1 break-words text-left text-xs font-semibold leading-5 text-slate-800 hover:text-sky-700"
@@ -338,8 +393,10 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                     >
                       <div className="flex items-center gap-1.5 text-slate-900">
                         <FileText size={14} className="shrink-0 text-sky-600" />
+
                         <span className="truncate">{s.name}</span>
                       </div>
+
                       <p className="mt-1 text-[11px] font-normal text-slate-500">
                         {Math.ceil(s.size / 1024)} KB ·{" "}
                         {t(
@@ -353,6 +410,7 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
                           ` · ${t("assessments:aiWorkspace.segmentsCount", { count: s.segments.length })}`}
                       </p>
                     </button>
+
                     <button
                       type="button"
                       disabled={locked}
@@ -385,63 +443,9 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
       <Modal
         open={add}
         title={t("assessments:aiWorkspace.addSource")}
-        onClose={pending ? undefined : () => setAdd(false)}
-        footer={
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => setAdd(false)}
-          >
-            {t("common:actions.close")}
-          </Button>
-        }
+        onClose={run.busy ? undefined : () => setAdd(false)}
       >
-        <p className="mb-4 text-sm leading-6 text-slate-600">
-          {t(
-            run.live
-              ? "assessments:live.documentUploadHelp"
-              : "assessments:aiWorkspace.uploadHelp",
-          )}
-        </p>
-        <input
-          className={`${controlClass} h-auto py-3`}
-          type="file"
-          disabled={pending}
-          accept=".pdf,.docx,.txt,.md"
-          aria-label={t("assessments:aiWorkspace.chooseFile")}
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (!file || pending) return;
-            setPending(true);
-            setError(null);
-            try {
-              await store.addFile(run.id, file);
-              setAdd(false);
-            } catch (ex) {
-              setError(
-                run.live
-                  ? normalizeApiError(ex).code ||
-                      (ex instanceof Error ? ex.message : "fileInvalid")
-                  : ex instanceof Error && ex.message === "fileDuplicate"
-                    ? "fileDuplicate"
-                    : "fileInvalid",
-              );
-            } finally {
-              setPending(false);
-            }
-          }}
-        />
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
-            {t(
-              error.startsWith("CATALOG_")
-                ? `assessments:live.errors.${error}`
-                : `assessments:aiWorkspace.${error}`,
-              { defaultValue: t("assessments:aiWorkspace.fileInvalid") },
-            )}
-          </p>
-        )}
+        <AiDocumentUpload run={run} onUploaded={() => setAdd(false)} />
       </Modal>
 
       <ConfirmDialog
@@ -452,6 +456,7 @@ export function AiSourcePanel({ run }: { run: AiRun }) {
         onCancel={() => setRemove(null)}
         onConfirm={() => {
           if (remove) store.removeSource(run.id, remove);
+
           setRemove(null);
         }}
       />

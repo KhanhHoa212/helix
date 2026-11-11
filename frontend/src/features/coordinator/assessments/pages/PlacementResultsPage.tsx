@@ -1,3 +1,4 @@
+import { PlacementResultDetails } from "@/features/assessments/components/PlacementResultDetails";
 import { AdaptivePlacementResult } from "@/features/assessments/components/AdaptivePlacementResult";
 import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
 import { useEffect, useState } from "react";
@@ -282,7 +283,12 @@ export function PlacementResultsPage() {
             {historyItems?.map((item) => (
               <option key={item.attemptId} value={item.attemptId}>
                 {formatDateTime(item.testedAt)} · {item.assessmentTitle} ·{" "}
-                {formatPercentageValue(item.percent)}
+                {item.isAdaptive
+                  ? (item.estimatedCefr ??
+                    t("assessments:adaptive.notEnoughEvidence"))
+                  : item.percent !== null
+                    ? formatPercentageValue(item.percent)
+                    : "—"}
               </option>
             ))}
           </select>
@@ -747,7 +753,12 @@ export function PlacementResultsPage() {
                   />
                 )}
                 {adaptiveDetail.data ? (
-                  <AdaptivePlacementResult result={adaptiveDetail.data} />
+                  <>
+                    <AdaptivePlacementResult result={adaptiveDetail.data} />
+                    <PlacementResultDetails
+                      attemptId={adaptiveDetail.data.attemptId}
+                    />
+                  </>
                 ) : adaptiveDetail.isError ? (
                   <RetryNotice
                     text={t("assessments:resultsDetailFailed")}

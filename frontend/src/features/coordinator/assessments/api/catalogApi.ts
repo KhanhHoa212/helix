@@ -74,6 +74,35 @@ async function check(bank: CatalogBankType, id: string, signal?: AbortSignal) {
     )
   ).data;
 }
+async function checkBatch(
+  bank: CatalogBankType,
+  entryIds: string[],
+  signal?: AbortSignal,
+): Promise<Record<string, CatalogQualityCheck>> {
+  if (entryIds.length === 0) return {};
+  if (entryIds.length === 1) {
+    const id = entryIds[0];
+    return { [id]: await check(bank, id, signal) };
+  }
+  try {
+    return (
+      await client.post<Record<string, CatalogQualityCheck>>(
+        `${base}/${bank}/entries/checks-batch`,
+        { entryIds },
+        { signal },
+      )
+    ).data;
+  } catch (error) {
+    if (normalizeApiError(error).status !== 404) throw error;
+    return Object.fromEntries(
+      await Promise.all(
+        entryIds.map(
+          async (id) => [id, await check(bank, id, signal)] as const,
+        ),
+      ),
+    );
+  }
+}
 async function approve(
   bank: CatalogBankType,
   entry: CatalogEntryDto,
@@ -137,11 +166,8 @@ export const catalogApi = {
             pageNumber: page,
             pageSize: 20,
             search: filters.search || undefined,
-            skillCode: ["skill", "group"].includes(filters.viewMode ?? "")
-              ? filters.skillCode
-              : undefined,
-            groupKey:
-              filters.viewMode === "group" ? filters.groupKey : undefined,
+            skillCode:
+              filters.viewMode === "skill" ? filters.skillCode : undefined,
             cefr: filters.cefr === "All" ? undefined : filters.cefr,
             reviewStatus:
               filters.viewMode === "needsReview"
@@ -153,7 +179,6 @@ export const catalogApi = {
               filters.originKind === "All" ? undefined : filters.originKind,
             format: filters.format,
             sort: filters.sort,
-            uncategorized: filters.viewMode === "uncategorized" || undefined,
           },
         },
       )
@@ -166,6 +191,7 @@ export const catalogApi = {
       )
     ).data || null,
   check,
+  checkBatch,
   approve,
   saveQuestionDraft: async (
     draft: CatalogQuestionDraftPayload,
@@ -188,6 +214,20 @@ export const catalogApi = {
     ).data;
     return finishSave(draft.bankType, saved, options);
   },
+  updateQuestionDetailLabel: async (
+    bank: CatalogBankType,
+    questionId: number,
+    detailLabel: string | null,
+  ) =>
+    (
+      await client.put<{
+        questionId: number;
+        detailLabel: string | null;
+        updatedAt: string;
+      }>(`${base}/${bank}/questions/${questionId}/detail-label`, {
+        detailLabel,
+      })
+    ).data,
   deleteEntry: async (bank: CatalogBankType, entry: CatalogEntryDto) => {
     await client.delete(
       `${base}/${bank}/entries/${encodeURIComponent(entry.id)}`,

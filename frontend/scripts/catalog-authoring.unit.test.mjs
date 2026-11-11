@@ -34,21 +34,21 @@ const sourceSet = () =>
       (e) => e.entryKind === "questionSet" && e.set.skillCode === "Reading",
     );
 
-test("new forms do not invent CEFR, taxonomy or a correct answer", () => {
+test("new forms do not invent CEFR, detail label or a correct answer", () => {
   const q = model.createEditorDraft("question", "Practice").questions[0];
   assert.equal(q.targetCefr, null);
-  assert.equal(q.primaryObjectiveId, null);
-  assert.deepEqual(q.topicIds, []);
+  assert.equal(q.detailLabel, null);
   assert.ok(q.options.every((o) => !o.isCorrect));
   const contextual = model.createEditorDraft(
     "question",
     "Practice",
     null,
     "Grammar",
-    "GRM-COND",
+    "B1",
   ).questions[0];
-  assert.equal(contextual.primaryObjectiveId, 102);
-  assert.equal(contextual.groupKey, "GRM-COND");
+  assert.equal(contextual.skillCode, "Grammar");
+  assert.equal(contextual.targetCefr, "B1");
+  assert.equal(contextual.detailLabel, null);
 });
 
 test("draft validation permits incomplete content but blocks malformed numbers and excessive titles", () => {
@@ -141,40 +141,44 @@ test("multiple answers survive option addition/removal and unrelated changes", (
   assert.notEqual(model.duplicateQuestion(q).clientId, q.clientId);
 });
 
-test("set defaults never overwrite question classification and child objectives are valid", () => {
+test("set defaults never overwrite question classification and detailLabel is trimmed", () => {
   const draft = model.createEditorDraft("questionSet", "Practice", sourceSet());
   const original = structuredClone(draft.questions);
   draft.defaultCefr = "C1";
-  draft.defaultObjectiveId = 301;
+  draft.defaultDetailLabel = "Main idea";
   assert.deepEqual(draft.questions, original);
   const payload = model.setPayload(draft);
   assert.equal(payload.questions[0].targetCefr, original[0].targetCefr);
+  assert.equal(
+    payload.questions[0].detailLabel,
+    original[0].detailLabel?.trim() || null,
+  );
   const single = model.createEditorDraft(
     "question",
     "Practice",
     sourceQuestion(),
   );
-  single.questions[0].primaryObjectiveId = 1011;
-  assert.ok(
-    !model
-      .editorIssues(single, "review")
-      .some((i) => i.code === "objectiveMismatch"),
+  single.questions[0].detailLabel = "  Past simple  ";
+  assert.equal(
+    model.questionPayload(single.questions[0]).detailLabel,
+    "Past simple",
   );
+  single.questions[0].detailLabel = "   ";
+  assert.equal(model.questionPayload(single.questions[0]).detailLabel, null);
 });
 
 test("changing shared skill normalizes children, preserves recoverable source and never invents audio", () => {
   const draft = model.createEditorDraft("questionSet", "Practice", sourceSet());
+  draft.questions[0].detailLabel = "Supporting detail";
   const changed = model.changeSetSkill(draft, "Listening");
   assert.equal(changed.text, draft.text);
   assert.equal(changed.audio, null);
   assert.ok(
     changed.questions.every(
-      (q) =>
-        q.skillCode === "Listening" &&
-        q.skillAreaId === 1 &&
-        q.primaryObjectiveId === null,
+      (q) => q.skillCode === "Listening" && q.skillAreaId === 1,
     ),
   );
+  assert.equal(changed.questions[0].detailLabel, "Supporting detail");
   assert.equal(model.setPayload(changed).stimulus.text, null);
   assert.equal(model.setPayload(changed).stimulus.audioStorageKey, null);
   assert.ok(
@@ -214,19 +218,17 @@ test("preview versions keep aggregate IDs, increment beyond v2 and preserve opti
   assert.equal(edited.item.versionNumber, saved.item.versionNumber);
 });
 
-test("CEFR/group filters and coverage use each question, independently of set defaults", async () => {
+test("CEFR filters and skill coverage use each question, independently of set defaults", async () => {
   const draft = model.createEditorDraft("questionSet", "Practice", sourceSet());
   draft.source = null;
   draft.defaultCefr = null;
-  draft.defaultObjectiveId = null;
-  draft.defaultTopicIds = [];
+  draft.defaultDetailLabel = null;
   draft.title = "Mixed levels regression fixture";
   draft.questions.forEach((q, i) => {
     q.id = null;
     q.supersedesVersionId = null;
     q.targetCefr = i === 0 ? "A1" : "C1";
-    q.primaryObjectiveId = i === 0 ? 301 : 302;
-    q.groupKey = i === 0 ? "RDG-MAIN" : "RDG-DETAIL";
+    q.detailLabel = i === 0 ? "Main idea" : "Specific detail";
   });
   const saved = await preview.catalogPreviewStore.saveQuestionSetDraft(
     model.setPayload(draft),
@@ -241,19 +243,14 @@ test("CEFR/group filters and coverage use each question, independently of set de
       ).some((e) => e.id === saved.id),
     );
   const taxonomy = seed.computeTaxonomySummaryFromEntries("Practice", [saved]);
-  const groups = taxonomy.skills.find((s) => s.skillCode === "Reading").groups;
-  assert.equal(groups.find((g) => g.groupKey === "RDG-MAIN").cefrCounts.A1, 1);
-  assert.equal(
-    groups.find((g) => g.groupKey === "RDG-DETAIL").cefrCounts.C1,
-    1,
-  );
-  assert.equal(taxonomy.uncategorizedCount, 0);
+  const reading = taxonomy.skills.find((s) => s.skillCode === "Reading");
+  assert.equal(reading.cefrCounts.A1, 1);
+  assert.equal(reading.cefrCounts.C1, 1);
   const wrongCombination = await preview.catalogPreviewStore.getEntries({
     bankType: "Practice",
-    viewMode: "group",
+    viewMode: "skill",
     skillCode: "Reading",
-    groupKey: "RDG-MAIN",
-    cefr: "C1",
+    cefr: "B2",
   });
   assert.ok(!wrongCombination.some((e) => e.id === saved.id));
 });
@@ -302,5 +299,95 @@ test("audio duration fits the API millisecond range", () => {
   draft.audio.durationSeconds += 0.001;
   assert.ok(
     model.editorIssues(draft, "draft").some((issue) => issue.field === "audio"),
+  );
+});
+
+test("detail label is optional and rejects trimmed values over 60 characters", () => {
+  const codes = (detailLabel) => {
+    const draft = model.createEditorDraft(
+      "question",
+      "Practice",
+      sourceQuestion(),
+    );
+    draft.questions[0].detailLabel = detailLabel;
+    return model.editorIssues(draft, "review").map((i) => i.code);
+  };
+  assert.ok(!codes(null).includes("detailLabelLength"));
+  assert.ok(!codes("").includes("detailLabelLength"));
+  assert.ok(!codes(`  ${"a".repeat(60)}  `).includes("detailLabelLength"));
+  assert.ok(codes("a".repeat(61)).includes("detailLabelLength"));
+});
+
+test("taxonomy summary aggregates Skill -> CEFR counts and top detail labels", () => {
+  const summary = seed.computeTaxonomySummaryFromEntries(
+    "Practice",
+    seed.buildInitialCatalogEntries("Practice"),
+  );
+  const grammar = summary.skills.find((s) => s.skillCode === "Grammar");
+  assert.ok(grammar);
+  assert.equal(grammar.totalCount, 3);
+  assert.equal(grammar.approvedCount, 2);
+  assert.equal(grammar.cefrCounts.A2, 1);
+  assert.equal(grammar.approvedCefrCounts.A2, 1);
+  assert.equal(grammar.cefrCounts.B1, 2);
+  assert.equal(grammar.approvedCefrCounts.B1, 1);
+  assert.ok(
+    grammar.detailLabels.some((item) => item.label === "Present continuous"),
+  );
+});
+
+test("updating detailLabel on an approved question edits it in place without creating a new version", async () => {
+  const entries = preview.catalogPreviewStore.getInitialEntriesSnapshot({
+    bankType: "Practice",
+  });
+  const approvedEntry = entries.find(
+    (e) => e.entryKind === "question" && e.item.reviewStatus === "Approved",
+  );
+  assert.ok(approvedEntry);
+  const questionId = approvedEntry.item.questionId;
+  const beforeVersion = approvedEntry.item.versionNumber;
+  const beforeCount = entries.filter(
+    (e) => e.entryKind === "question" && e.item.questionId === questionId,
+  ).length;
+
+  const updated = await preview.catalogPreviewStore.updateQuestionDetailLabel(
+    "Practice",
+    questionId,
+    "  Past simple vs continuous  ",
+  );
+  assert.equal(updated.detailLabel, "Past simple vs continuous");
+
+  const afterEntries = preview.catalogPreviewStore.getInitialEntriesSnapshot({
+    bankType: "Practice",
+  });
+  const matching = afterEntries.filter(
+    (e) => e.entryKind === "question" && e.item.questionId === questionId,
+  );
+  assert.equal(matching.length, beforeCount);
+  const updatedApproved = matching.find(
+    (e) => e.item.id === approvedEntry.item.id,
+  );
+  assert.ok(updatedApproved);
+  assert.equal(updatedApproved.item.versionNumber, beforeVersion);
+  assert.equal(updatedApproved.item.reviewStatus, "Approved");
+  assert.equal(updatedApproved.item.detailLabel, "Past simple vs continuous");
+
+  await assert.rejects(
+    () =>
+      preview.catalogPreviewStore.updateQuestionDetailLabel(
+        "Practice",
+        questionId,
+        "a".repeat(61),
+      ),
+    /CATALOG_DETAIL_LABEL_TOO_LONG/,
+  );
+  await assert.rejects(
+    () =>
+      preview.catalogPreviewStore.updateQuestionDetailLabel(
+        "Practice",
+        questionId,
+        "--- !!! ---",
+      ),
+    /CATALOG_DETAIL_LABEL_INVALID/,
   );
 });

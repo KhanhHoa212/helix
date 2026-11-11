@@ -1,5 +1,4 @@
 import {
-  flattenCatalogObjectives,
   previewCatalogLookups,
   type CatalogEditorLookups,
 } from "./catalogLookups";
@@ -16,9 +15,7 @@ export function editorPreviewEntry(
   lookups: CatalogEditorLookups = previewCatalogLookups,
 ): CatalogEntryDto {
   const questions: CatalogQuestionVersionDto[] = draft.questions.map((q, i) => {
-    const objective = flattenCatalogObjectives(lookups.objectives).find(
-      (o) => o.id === q.primaryObjectiveId,
-    );
+    const label = q.detailLabel?.trim() || null;
     return {
       ...q,
       id: i + 1,
@@ -32,12 +29,7 @@ export function editorPreviewEntry(
       contentJobId: q.contentJobId ?? null,
       sourceDocumentName: q.sourceDocumentName ?? null,
       sourceSegmentSnippet: q.sourceSegmentSnippet ?? null,
-      groupName: objective?.name ?? "",
-      primaryObjectiveCode: objective?.code ?? null,
-      primaryObjectiveName: objective?.name ?? null,
-      topicNames: q.topicIds.map(
-        (id) => lookups.topics.find((t) => t.id === id)?.name ?? "",
-      ),
+      detailLabel: label,
       options: q.options.map((o, n) => ({ ...o, id: n + 1 })),
       contentHash: null,
       sealedAt: null,
@@ -67,18 +59,7 @@ export function editorPreviewEntry(
       title: draft.title,
       skillAreaId: areaId(draft.skillCode, lookups),
       skillCode: draft.skillCode as "Reading" | "Listening",
-      groupKey: "",
-      groupName: "",
       targetCefr: questions[0]?.targetCefr ?? draft.defaultCefr ?? null,
-      primaryObjectiveId:
-        questions[0]?.primaryObjectiveId ?? draft.defaultObjectiveId ?? null,
-      primaryObjectiveCode: null,
-      primaryObjectiveName: null,
-      topicIds:
-        questions[0]?.topicIds && questions[0].topicIds.length > 0
-          ? questions[0].topicIds
-          : (draft.defaultTopicIds ?? []),
-      topicNames: [],
       reviewStatus: "Draft",
       eligibilityStatus: "Unvalidated",
       originKind: source?.originKind ?? "Manual",

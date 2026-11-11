@@ -48,6 +48,9 @@ export function AdaptivePlacementEntry({
           <p className="mt-2 text-sm leading-6 text-slate-600">
             {t("assessments:adaptive.optionalIntro")}
           </p>
+          <p className="mt-2 text-sm text-slate-600">
+            {t("assessments:adaptive.retakesHelp")}
+          </p>
           {availability.policy && (
             <p className="mt-2 text-sm text-sky-800">
               {t("assessments:adaptive.policySummary", {
@@ -69,7 +72,9 @@ export function AdaptivePlacementEntry({
               {t(
                 availability.resumeAttemptId
                   ? "assessments:adaptive.resume"
-                  : "assessments:adaptive.start",
+                  : availability.latestResultAttemptId
+                    ? "assessments:adaptive.retake"
+                    : "assessments:adaptive.start",
               )}
             </Button>
           )}

@@ -3,31 +3,27 @@ import {
   type CatalogDocumentJob,
   type CatalogDocumentSource,
 } from "../api/catalogDocumentApi";
-import { catalogApi } from "../api/catalogApi";
+import { catalogApi, type CatalogQualityCheck } from "../api/catalogApi";
 import { normalizeApiError } from "@/shared/api/apiError";
-import {
-  flattenCatalogObjectives,
-  type CatalogEditorLookups,
-} from "../editor/catalogLookups";
-import {
-  buildSampleAiIngestionJob,
-  SEED_LEARNING_OBJECTIVES,
-} from "../catalogSeedData";
+import { type CatalogEditorLookups } from "../editor/catalogLookups";
+import { buildSampleAiIngestionJob } from "../catalogSeedData";
 import {
   catalogPreviewStore,
   retainWorkspaceAudio,
   releaseWorkspaceAudio,
 } from "../preview/catalogPreviewStore";
 import {
-  objectiveGroup,
   createEditorDraft,
   type CatalogEditorDraft,
 } from "../editor/catalogEditorModel";
 import type { CatalogBankType, CefrBand } from "../types/catalog";
 import {
+  canReconfigure,
   draftFromProposal,
+  inputsLocked,
   isSaved,
   proposalIssues,
+  proposalReviewIssues,
   proposalPayload,
   sampleSources,
   type AiProposal,
@@ -42,6 +38,7 @@ const runs = new Map<string, AiRun>(),
   locked = new Set<string>();
 const aliases = new Map<string, string>();
 const generating = new Set<string>();
+const generationControllers = new Map<string, AbortController>();
 const resolve = (id: string) => aliases.get(id) ?? id;
 let nextId = 0;
 const notify = () => listeners.forEach((fn) => fn());
@@ -87,6 +84,7 @@ export const aiWorkspaceStore = {
       live,
       lookups: previous?.lookups,
       jobId: null,
+      startKey: live ? crypto.randomUUID() : undefined,
       sources: previous
         ? structuredClone(previous.sources)
         : live
@@ -96,8 +94,14 @@ export const aiWorkspaceStore = {
       settings: previous
         ? structuredClone(previous.settings)
         : {
-            skills: ["Grammar", "Vocabulary", "Reading", "Listening"],
-            levels: ["A2", "B1", "B2"],
+            // Skills and levels are honoured unless the Coordinator explicitly lets AI classify.
+            autoClassify: false,
+            skills: live
+              ? ["Grammar", "Vocabulary", "Reading"]
+              : ["Grammar", "Vocabulary", "Reading", "Listening"],
+            levels: live
+              ? ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"]
+              : ["A2", "B1", "B2"],
             mode: "GenerateQuestions",
             count: 10,
             instruction: "",
@@ -114,7 +118,6 @@ export const aiWorkspaceStore = {
         segmentId: null,
         proposalId: null,
         query: "",
-        filter: "all",
         skill: "all",
         level: "all",
         sourceFilter: "all",
@@ -141,9 +144,12 @@ export const aiWorkspaceStore = {
   view(id: string, patch: Partial<AiRun["view"]>) {
     return update(id, (r) => ({ ...r, view: { ...r.view, ...patch } }));
   },
+  setError(id: string, error: string | null) {
+    return update(id, (run) => ({ ...run, error }));
+  },
   settings(id: string, patch: Partial<AiSettings>) {
     return update(id, (r) =>
-      r.busy || r.status === "processing" || (r.live && r.jobId !== null)
+      inputsLocked(r)
         ? r
         : {
             ...r,
@@ -185,16 +191,23 @@ export const aiWorkspaceStore = {
   },
   async addFile(id: string, file: File) {
     if (
-      !/\.(pdf|docx|txt|md)$/i.test(file.name) ||
+      !/\.(pdf|docx|txt|md|markdown)$/i.test(file.name) ||
       !file.size ||
       file.size > 20 * 1024 * 1024
     )
       throw failure("fileInvalid");
     const run = runs.get(resolve(id))!;
     if (run.live) {
+      if (inputsLocked(run)) throw failure("settingsInvalid");
       if (run.sources.filter((s) => !s.removed).length >= 5)
         throw failure("CATALOG_DOCUMENT_COUNT");
-      const uploaded = await catalogDocumentApi.upload(run.bank, file);
+      update(id, (r) => ({ ...r, busy: true, error: null }));
+      let uploaded: CatalogDocumentSource;
+      try {
+        uploaded = await catalogDocumentApi.upload(run.bank, file);
+      } finally {
+        update(id, (r) => ({ ...r, busy: false }));
+      }
       if (run.sources.some((s) => !s.removed && s.id === String(uploaded.id)))
         throw failure("fileDuplicate");
       const source = remoteSource(uploaded);
@@ -217,7 +230,7 @@ export const aiWorkspaceStore = {
       )
     )
       throw failure("fileDuplicate");
-    const text = /\.(txt|md)$/i.test(file.name)
+    const text = /\.(txt|md|markdown)$/i.test(file.name)
       ? (await file.text()).slice(0, 50000)
       : "";
     const source: AiSource = {
@@ -248,20 +261,62 @@ export const aiWorkspaceStore = {
   async cancel(id: string) {
     const run = runs.get(resolve(id))!;
     if (run.live && run.jobId !== null) {
+      if (run.busy) return run;
+      update(id, (current) => ({ ...current, busy: true }));
       try {
-        await catalogDocumentApi.cancel(run.bank, run.jobId);
+        try {
+          await catalogDocumentApi.cancel(run.bank, run.jobId);
+        } catch (error) {
+          if (normalizeApiError(error).code !== "CATALOG_JOB_FINISHED")
+            throw error;
+        }
+        epochs.set(run.id, (epochs.get(run.id) ?? 0) + 1);
+        generationControllers.get(run.id)?.abort();
+        await hydrateLive(
+          run.id,
+          await catalogDocumentApi.get(run.bank, run.jobId),
+          run.lookups!,
+        );
       } catch (error) {
         update(id, (r) => ({
           ...r,
           error: normalizeApiError(error).code || "saveFailed",
+          busy: false,
         }));
         return run;
       }
+      return runs.get(resolve(id))!;
     }
     epochs.set(id, (epochs.get(id) ?? 0) + 1);
     return update(id, (r) => ({ ...r, status: "cancelled", dirty: true }));
   },
-  async generate(id: string, delay = 450) {
+  async generate(id: string, delay = 450, continueProcessing = false) {
+    const stale = runs.get(resolve(id));
+    if (
+      stale &&
+      !continueProcessing &&
+      !stale.busy &&
+      !generating.has(stale.id) &&
+      canReconfigure(stale)
+    ) {
+      // The earlier job was cancelled or failed without results: begin a fresh job with its own request key
+      // instead of re-running a job that can no longer change, so edited settings really apply.
+      if (stale.status === "failed" && stale.jobId !== null)
+        await catalogDocumentApi
+          .cancel(stale.bank, stale.jobId)
+          .catch(() => undefined);
+      update(id, (r) => ({
+        ...r,
+        jobId: null,
+        leaseUntil: null,
+        status: "setup",
+        partial: false,
+        sourceProgress: undefined,
+        generation: undefined,
+        error: null,
+        startKey: crypto.randomUUID(),
+      }));
+    }
     const run = runs.get(resolve(id))!;
     if (
       generating.has(run.id) ||
@@ -273,6 +328,10 @@ export const aiWorkspaceStore = {
     )
       return;
     if (run.live) {
+      const controller = new AbortController();
+      const liveEpoch = (epochs.get(run.id) ?? 0) + 1;
+      epochs.set(run.id, liveEpoch);
+      generationControllers.set(run.id, controller);
       generating.add(run.id);
       update(id, (r) => ({ ...r, busy: r.jobId === null, error: null }));
       try {
@@ -283,15 +342,16 @@ export const aiWorkspaceStore = {
             .map((s) => Number(s.id));
           if (
             !sourceIds.length ||
-            !run.settings.skills.length ||
-            !run.settings.levels.length ||
+            (!run.settings.autoClassify &&
+              (!run.settings.skills.length || !run.settings.levels.length)) ||
             !Number.isInteger(run.settings.count) ||
             run.settings.count < 1 ||
-            run.settings.count > 20
+            run.settings.count > 40
           )
             throw failure("settingsInvalid");
           const started = await catalogDocumentApi.start(run.bank, {
             mode: run.settings.mode ?? "GenerateQuestions",
+            autoClassify: run.settings.autoClassify ?? false,
             documentIds: sourceIds,
             skills: run.settings.skills,
             levels: run.settings.levels,
@@ -299,12 +359,16 @@ export const aiWorkspaceStore = {
             instruction: run.settings.instruction,
             acknowledgePartialSources:
               run.settings.acknowledgePartialSources ?? false,
-            idempotencyKey: run.id,
+            idempotencyKey: run.startKey ?? run.id,
           });
           const canonical = `job-${started.id}`;
           generating.add(canonical);
+          generationControllers.set(canonical, controller);
+          epochs.set(canonical, liveEpoch);
           aliases.set(id, canonical);
+          if (run.id !== id) aliases.set(run.id, canonical);
           runs.delete(id);
+          runs.delete(run.id);
           runs.set(canonical, {
             ...run,
             id: canonical,
@@ -323,10 +387,16 @@ export const aiWorkspaceStore = {
         const result = await catalogDocumentApi.run(
           current.bank,
           current.jobId!,
+          continueProcessing
+            ? current.sourceProgress?.completedBatches
+            : undefined,
+          controller.signal,
         );
-        await hydrateLive(current.id, result, current.lookups!);
+        if (epochs.get(current.id) === liveEpoch)
+          await hydrateLive(current.id, result, current.lookups!);
       } catch (error) {
         const current = runs.get(resolve(id))!;
+        if (epochs.get(current.id) !== liveEpoch) return;
         if (
           normalizeApiError(error).code === "CATALOG_JOB_PROCESSING" &&
           current.jobId &&
@@ -347,9 +417,14 @@ export const aiWorkspaceStore = {
           }));
         }
       } finally {
-        generating.delete(run.id);
-        generating.delete(resolve(id));
-        update(id, (r) => ({ ...r, busy: false }));
+        if (generationControllers.get(resolve(id)) === controller) {
+          generating.delete(run.id);
+          generating.delete(resolve(id));
+          generationControllers.delete(run.id);
+          generationControllers.delete(resolve(id));
+        }
+        if (epochs.get(resolve(id)) === liveEpoch)
+          update(id, (r) => ({ ...r, busy: false }));
       }
       return;
     }
@@ -473,6 +548,7 @@ export const aiWorkspaceStore = {
           ...p,
           draft: structuredClone(draft),
           revision: p.revision + 1,
+          approvalFailure: undefined,
         };
       });
       return { ...r, proposals, dirty: true };
@@ -498,26 +574,50 @@ export const aiWorkspaceStore = {
           },
     );
   },
-  remove(id: string, proposalId: string) {
-    return update(id, (r) =>
-      r.busy
-        ? r
-        : {
-            ...r,
-            dirty: true,
-            proposals: r.proposals.filter((p) => p.id !== proposalId),
-            view: {
-              ...r.view,
-              proposalId:
-                r.view.proposalId === proposalId ? null : r.view.proposalId,
-            },
-          },
-    );
+  async remove(id: string, proposalId: string) {
+    const initial = runs.get(resolve(id))!;
+    if (initial.busy || initial.status === "processing") return;
+    if (initial.live && initial.jobId !== null) {
+      update(id, (run) => ({ ...run, busy: true, error: null }));
+      try {
+        await catalogDocumentApi.discard(
+          initial.bank,
+          initial.jobId,
+          proposalId,
+        );
+      } catch (error) {
+        update(id, (run) => ({
+          ...run,
+          error: normalizeApiError(error).code || "saveFailed",
+        }));
+        throw error;
+      } finally {
+        update(id, (run) => ({ ...run, busy: false }));
+      }
+    }
+    return update(id, (run) => ({
+      ...run,
+      discardedProposalCount: (run.discardedProposalCount ?? 0) + 1,
+      proposals: run.proposals.filter((proposal) => proposal.id !== proposalId),
+      dirty: initial.live
+        ? run.proposals.some(
+            (proposal) =>
+              proposal.id !== proposalId &&
+              proposal.revision > 1 &&
+              !isSaved(proposal),
+          )
+        : true,
+      view: {
+        ...run.view,
+        proposalId:
+          run.view.proposalId === proposalId ? null : run.view.proposalId,
+      },
+    }));
   },
   batch(
     id: string,
     ids: string[],
-    patch: { cefr?: CefrBand; objectiveId?: number },
+    patch: { cefr?: CefrBand; detailLabel?: string | null },
   ) {
     const run = runs.get(resolve(id))!;
     const targets = run.proposals.filter((p) => ids.includes(p.id));
@@ -527,30 +627,18 @@ export const aiWorkspaceStore = {
       !targets.length
     )
       throw failure("batchIncompatible");
-    const objective = (
-      run.lookups
-        ? flattenCatalogObjectives(run.lookups.objectives)
-        : SEED_LEARNING_OBJECTIVES
-    )
-      .flatMap((o) => [o, ...(o.children ?? [])])
-      .find((o) => o.id === patch.objectiveId);
-    if (
-      patch.objectiveId &&
-      targets.some((p) => objective?.skillCode !== p.draft.skillCode)
-    )
+    const trimmedLabel =
+      patch.detailLabel !== undefined
+        ? patch.detailLabel?.trim() || null
+        : undefined;
+    if (trimmedLabel && trimmedLabel.length > 60)
       throw failure("batchIncompatible");
     for (const p of targets) {
       const draft = structuredClone(p.draft);
       draft.questions = draft.questions.map((q) => ({
         ...q,
         targetCefr: patch.cefr ?? q.targetCefr,
-        primaryObjectiveId: patch.objectiveId ?? q.primaryObjectiveId,
-        groupKey: objectiveGroup(
-          q.skillCode,
-          patch.objectiveId ?? q.primaryObjectiveId,
-          q.topicIds,
-          run.lookups,
-        ),
+        detailLabel: trimmedLabel === undefined ? q.detailLabel : trimmedLabel,
       }));
       this.edit(id, p.id, draft);
     }
@@ -562,6 +650,7 @@ export const aiWorkspaceStore = {
     onlyClean = false,
     reviewComment = "",
     expectedRevisions?: Record<string, number>,
+    qualityChecks?: Record<string, CatalogQualityCheck>,
   ) {
     if (locked.has(id)) return { saved: 0, skipped: 0 };
     locked.add(id);
@@ -619,84 +708,131 @@ export const aiWorkspaceStore = {
               : p,
           ),
         }));
-        throw failure(mode === "draft" ? "draftInvalid" : "reviewRequired");
+        if (!(initial.live && mode === "approve"))
+          throw failure(mode === "draft" ? "draftInvalid" : "reviewRequired");
       }
       const targets = changed.filter(
         (p) =>
+          !invalid.includes(p) &&
+          !(
+            initial.live &&
+            mode === "approve" &&
+            (!qualityChecks?.[p.id] ||
+              qualityChecks[p.id].executionStatus !== "Succeeded" ||
+              proposalReviewIssues(
+                p,
+                initial.lookups!,
+                qualityChecks[p.id],
+              ).some((issue) => issue.severity === "blocker"))
+          ) &&
           !(
             mode === "approve" &&
             onlyClean &&
-            proposalIssues(p, "review", initial.lookups).some(
-              (i) => i.severity === "warning",
-            )
+            proposalReviewIssues(
+              p,
+              initial.lookups!,
+              qualityChecks?.[p.id],
+            ).some((i) => i.severity === "warning")
           ),
       );
       if (!targets.length) return { saved: 0, skipped: changed.length };
       update(id, (r) => ({ ...r, busy: true, error: null }));
       let saved = 0;
+      const failures: string[] = [];
       for (const p of targets) {
-        if (initial.live && mode !== "draft")
-          throw failure("CATALOG_DRAFT_REVIEW_REQUIRED");
-        if (initial.live && p.draft.audio?.local && p.draft.audio.file) {
-          const audio = await catalogApi.uploadAudio(
-            initial.bank,
-            p.draft.audio.file,
-          );
-          p.draft.audio = {
-            ...p.draft.audio,
-            local: false,
-            storageKey: audio.storageKey,
-            url: audio.url,
-            file: undefined,
-          };
-        }
-        const payload = proposalPayload(p, initial);
-        const entry = initial.live
-          ? await catalogDocumentApi.save(
+        try {
+          if (initial.live && p.draft.audio?.local && p.draft.audio.file) {
+            const audio = await catalogApi.uploadAudio(
               initial.bank,
-              initial.jobId!,
-              p.id,
-              payload,
-            )
-          : payload.kind === "question"
-            ? await catalogPreviewStore.saveQuestionDraft(payload.value, {
-                fastApprove: mode === "approve",
-                placementTargetEligibility: "Eligible",
-                reviewNotes: reviewComment,
-              })
-            : await catalogPreviewStore.saveQuestionSetDraft(payload.value, {
-                fastApprove: mode === "approve",
-                placementTargetEligibility: "Eligible",
-                reviewNotes: reviewComment,
-              });
-        update(id, (r) => ({
-          ...r,
-          proposals: r.proposals.map((current) =>
-            current.id === p.id
-              ? {
-                  ...current,
-                  savedRevision: p.revision,
-                  savedEntry: entry,
-                  savedChildren:
-                    entry.entryKind === "questionSet"
-                      ? Object.fromEntries(
-                          p.draft.questions.map((q, i) => [
-                            q.clientId,
-                            entry.set.questions[i].id,
-                          ]),
-                        )
-                      : undefined,
-                }
-              : current,
-          ),
-        }));
-        saved++;
+              p.draft.audio.file,
+            );
+            p.draft.audio = {
+              ...p.draft.audio,
+              local: false,
+              storageKey: audio.storageKey,
+              url: audio.url,
+              file: undefined,
+            };
+          }
+          const payload = proposalPayload(p, initial);
+          let entry =
+            initial.live && isSaved(p) && p.savedEntry
+              ? p.savedEntry
+              : initial.live
+                ? await catalogDocumentApi.save(
+                    initial.bank,
+                    initial.jobId!,
+                    p.id,
+                    payload,
+                  )
+                : payload.kind === "question"
+                  ? await catalogPreviewStore.saveQuestionDraft(payload.value, {
+                      fastApprove: mode === "approve",
+                      placementTargetEligibility: "Eligible",
+                      reviewNotes: reviewComment,
+                    })
+                  : await catalogPreviewStore.saveQuestionSetDraft(
+                      payload.value,
+                      {
+                        fastApprove: mode === "approve",
+                        placementTargetEligibility: "Eligible",
+                        reviewNotes: reviewComment,
+                      },
+                    );
+          if (initial.live && mode === "approve")
+            entry = await catalogApi.approve(
+              initial.bank,
+              entry,
+              qualityChecks![p.id],
+              reviewComment,
+            );
+          update(id, (r) => ({
+            ...r,
+            proposals: r.proposals.map((current) =>
+              current.id === p.id
+                ? {
+                    ...current,
+                    savedRevision: p.revision,
+                    savedEntry: entry,
+                    selected:
+                      (entry.entryKind === "question" ? entry.item : entry.set)
+                        .reviewStatus === "Approved"
+                        ? false
+                        : current.selected,
+                    approvalFailure: undefined,
+                    savedChildren:
+                      entry.entryKind === "questionSet"
+                        ? Object.fromEntries(
+                            p.draft.questions.map((q, i) => [
+                              q.clientId,
+                              entry.set.questions[i].id,
+                            ]),
+                          )
+                        : undefined,
+                  }
+                : current,
+            ),
+          }));
+          saved++;
+        } catch (error) {
+          if (!(initial.live && mode === "approve")) throw error;
+          const code = normalizeApiError(error).code || "DEFAULT";
+          failures.push(p.id);
+          update(id, (r) => ({
+            ...r,
+            proposals: r.proposals.map((current) =>
+              current.id === p.id
+                ? { ...current, approvalFailure: code }
+                : current,
+            ),
+          }));
+        }
       }
       update(id, (r) => ({
         ...r,
         dirty: r.proposals.some((p) => !isSaved(p)),
       }));
-      return { saved, skipped: changed.length - targets.length };
+      return { saved, skipped: changed.length - saved, failures };
     } catch (error) {
       update(id, (r) => ({
         ...r,
@@ -734,81 +870,93 @@ async function hydrateLive(
 ) {
   const sources = job.sources.map(remoteSource);
   const existing = runs.get(resolve(id));
+  if (
+    (job.manifest.completedBatches ?? 0) <
+    (existing?.sourceProgress?.completedBatches ?? 0)
+  )
+    return;
   const run =
     existing ?? aiWorkspaceStore.create(job.bankType, undefined, true);
   if (!existing) runs.delete(run.id);
   const proposals = await Promise.all(
-    job.manifest.proposals.map(async (stored) => {
-      const p = stored.proposal;
-      const draft = draftFromProposal(
-        {
-          entryKind: p.entryKind,
-          questionDraft: p.question ?? undefined,
-          setDraft: p.set ?? undefined,
-        },
-        job.bankType,
-        lookups,
-      );
-      const saved = stored.savedEntryId
-        ? await catalogApi
-            .getEntry(job.bankType, stored.savedEntryId)
-            .catch((error) => {
-              if (normalizeApiError(error).status === 404) return null;
-              throw error;
-            })
-        : null;
-      if (saved) {
-        const savedDraft = createEditorDraft(
-          saved.entryKind,
+    job.manifest.proposals
+      .filter((stored) => !stored.discarded)
+      .map(async (stored) => {
+        const p = stored.proposal;
+        const draft = draftFromProposal(
+          {
+            entryKind: p.entryKind,
+            questionDraft: p.question ?? undefined,
+            setDraft: p.set ?? undefined,
+          },
           job.bankType,
-          saved,
-          draft.skillCode,
-          null,
-          null,
           lookups,
         );
-        Object.assign(draft, savedDraft);
-      }
-      return {
-        id: p.id,
-        jobId: job.id,
-        draft,
-        references: p.references.map((ref) => {
-          const source = sources.find((s) =>
-            s.segments.some((segment) => segment.id === String(ref.segmentId)),
-          )!;
-          return {
-            sourceId: source.id,
-            version: source.version,
-            segmentId: String(ref.segmentId),
-            location: source.segments.find(
-              (s) => s.id === String(ref.segmentId),
-            )!.location,
-            quote: ref.quote,
-          };
-        }),
-        revision: 1,
-        selected: false,
-        showIssues: false,
-        savedRevision: saved ? 1 : null,
-        savedEntry: saved,
-        removedFromBank: Boolean(stored.savedEntryId && !saved),
-        savedChildren:
-          saved?.entryKind === "questionSet"
-            ? Object.fromEntries(
-                draft.questions.map((q, i) => [
-                  q.clientId,
-                  saved.set.questions[i].id,
-                ]),
-              )
-            : undefined,
-        warnings: p.warnings,
-        originalSuggestion: {
+        const saved = stored.savedEntryId
+          ? await catalogApi
+              .getEntry(job.bankType, stored.savedEntryId)
+              .catch((error) => {
+                if (normalizeApiError(error).status === 404) return null;
+                throw error;
+              })
+          : null;
+        const originalSuggestion = {
           skill: draft.skillCode,
           cefr: draft.questions[0]?.targetCefr ?? null,
-        },
-      } satisfies AiProposal;
-    }),
+        };
+        if (saved) {
+          const savedDraft = createEditorDraft(
+            saved.entryKind,
+            job.bankType,
+            saved,
+            draft.skillCode,
+            null,
+            lookups,
+          );
+          Object.assign(draft, savedDraft);
+        }
+        const previous = existing?.proposals.find((item) => item.id === p.id);
+        if (previous && !isSaved(previous) && previous.revision > 1)
+          return { ...previous, savedEntry: saved ?? previous.savedEntry };
+        return {
+          id: p.id,
+          jobId: job.id,
+          draft,
+          references: p.references.map((ref) => {
+            const source = sources.find((s) =>
+              s.segments.some(
+                (segment) => segment.id === String(ref.segmentId),
+              ),
+            )!;
+            return {
+              sourceId: source.id,
+              version: source.version,
+              segmentId: String(ref.segmentId),
+              location: source.segments.find(
+                (s) => s.id === String(ref.segmentId),
+              )!.location,
+              quote: ref.quote,
+            };
+          }),
+          revision: 1,
+          selected: previous?.selected ?? false,
+          showIssues: false,
+          savedRevision: saved ? 1 : null,
+          savedEntry: saved,
+          removedFromBank: Boolean(stored.savedEntryId && !saved),
+          savedChildren:
+            saved?.entryKind === "questionSet"
+              ? Object.fromEntries(
+                  draft.questions.map((q, i) => [
+                    q.clientId,
+                    saved.set.questions[i].id,
+                  ]),
+                )
+              : undefined,
+          warnings: p.warnings,
+          originalSuggestion,
+        } satisfies AiProposal;
+      }),
   );
   runs.set(id, {
     ...run,
@@ -820,6 +968,9 @@ async function hydrateLive(
     leaseUntil: job.leaseUntil,
     sources,
     sourceSnapshot: sources,
+    view: existing
+      ? existing.view
+      : { ...run.view, sourceOpen: !proposals.length },
     settings: { ...job.settings },
     status:
       job.status === "Review" || job.status === "Completed"
@@ -832,9 +983,29 @@ async function hydrateLive(
               ? "processing"
               : "setup",
     proposals,
-    dirty: false,
+    dirty: proposals.some(
+      (proposal) => proposal.revision > 1 && !isSaved(proposal),
+    ),
     busy: false,
     partial: job.manifest.partial,
+    discardedProposalCount: job.manifest.proposals.filter(
+      (proposal) => proposal.discarded,
+    ).length,
+    generation:
+      (job.manifest.aiCalls ?? 0) > 0
+        ? {
+            calls: job.manifest.aiCalls ?? 0,
+            generated: job.manifest.generatedProposals ?? 0,
+            rejected: job.manifest.rejectedProposals ?? 0,
+            reasons: job.manifest.rejectionReasons ?? {},
+          }
+        : undefined,
+    sourceProgress: {
+      processedSegments: job.manifest.processedSegments ?? 0,
+      totalSegments: job.manifest.totalSegments ?? 0,
+      completedBatches: job.manifest.completedBatches ?? 0,
+      hasMoreSources: job.manifest.hasMoreSources ?? false,
+    },
     error: job.errorCode,
   });
   notify();

@@ -24,7 +24,7 @@ before(async () => {
 });
 after(async () => vite?.close());
 function validQuestion(bank = "Practice") {
-  const q = model.blankQuestion(bank, "Grammar", 1011, "A2", [1]);
+  const q = model.blankQuestion(bank, "Grammar", "A2");
   q.prompt = "Choose the correct answer for this temporary arrangement.";
   q.options.forEach((o, i) => {
     o.content = ["meet", "are meeting", "met", "have met"][i];
@@ -417,8 +417,6 @@ test("save-and-approve applies full fresh validation and never inserts an invali
     ...reading,
     skillCode: "Listening",
     skillAreaId: 4,
-    groupKey: "LST-DETAIL",
-    primaryObjectiveId: 402,
     stimulus: {
       ...reading.stimulus,
       kind: "Listening",
@@ -431,8 +429,6 @@ test("save-and-approve applies full fresh validation and never inserts an invali
       ...q,
       skillCode: "Listening",
       skillAreaId: 4,
-      groupKey: "LST-DETAIL",
-      primaryObjectiveId: 402,
     })),
   };
   await assert.rejects(
@@ -539,8 +535,6 @@ test("legacy AI set approval cannot approve an audio key without playable audio"
   const audio = structuredClone(original);
   audio.suggestedSkillCode = "Listening";
   audio.suggestedSkillAreaId = 4;
-  audio.suggestedObjectiveId = 402;
-  audio.suggestedGroupKey = "LIS-DETAIL";
   audio.setDraft.stimulus = {
     ...audio.setDraft.stimulus,
     kind: "Listening",
@@ -552,8 +546,6 @@ test("legacy AI set approval cannot approve an audio key without playable audio"
   audio.setDraft.questions.forEach((question) => {
     question.skillCode = "Listening";
     question.skillAreaId = 4;
-    question.primaryObjectiveId = 402;
-    question.groupKey = "LIS-DETAIL";
   });
   audio.linterIssues = [];
   const result = await preview.commitAiJobProposals({
@@ -592,4 +584,14 @@ test("stale deleted draft IDs cannot resurrect content or bypass a new version",
   );
   assert.equal(preview.getEntryById("Practice", draft.id), null);
   assert.equal(preview.getEntryById("Practice", set.id), null);
+});
+
+test("fast approval needs only skill and level: detailLabel is optional", async () => {
+  const unlabeled = {
+    ...validQuestion(),
+    detailLabel: null,
+  };
+  await assert.doesNotReject(
+    preview.saveQuestionDraft(unlabeled, { fastApprove: true }),
+  );
 });

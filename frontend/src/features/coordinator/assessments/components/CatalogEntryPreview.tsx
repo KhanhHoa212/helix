@@ -15,11 +15,16 @@ export function CatalogEntryPreview({
   initialQuestionId,
   onClose,
   onEdit,
+  onUpdateDetailLabel,
 }: {
   entry: CatalogEntryDto;
   initialQuestionId?: number;
   onClose: () => void;
   onEdit: (questionId?: number) => void;
+  onUpdateDetailLabel?: (
+    questionId: number,
+    detailLabel: string | null,
+  ) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const questions =
@@ -100,6 +105,7 @@ export function CatalogEntryPreview({
           entry={entry}
           bankType={record.bankType}
           focusedQuestionId={activeId}
+          onUpdateDetailLabel={onUpdateDetailLabel}
         />
       </div>
     </Modal>

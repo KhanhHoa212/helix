@@ -70,12 +70,6 @@ const summary = structuredClone(
   fixtures.getInitialTaxonomySnapshot("Placement"),
 );
 summary.skills.forEach((s) => (s.skillAreaId += 1000));
-const patchObjectives = (nodes) =>
-  nodes.forEach((n) => {
-    n.skillAreaId += 1000;
-    if (n.children) patchObjectives(n.children);
-  });
-patchObjectives(summary.objectives);
 let entries = [sourceEntry],
   job = null,
   schemaUnavailable = false,
@@ -98,7 +92,12 @@ const source = {
 const calls = [],
   errors = [],
   checks = [];
-let browser, page;
+let browser,
+  page,
+  blockSecondDocument = false,
+  continuedBatchQuery,
+  reviewFailure = true,
+  secondReviewFailure = false;
 const note = (text) => {
   checks.push(text);
   console.log("PASS " + text);
@@ -199,22 +198,56 @@ try {
         updatedAt: next.item.updatedAt,
       });
     }
+    if (
+      p.endsWith("/checks") &&
+      secondReviewFailure &&
+      p.includes("/q-60002/")
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return send({
+        id: 73,
+        executionStatus: "Failed",
+        contentFingerprint: "synthetic-check",
+        findings: [],
+        errorCode: "CATALOG_AI_RATE_LIMITED",
+      });
+    }
+    if (p.endsWith("/checks") && reviewFailure) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return send({
+        id: 71,
+        executionStatus: "Failed",
+        contentFingerprint: "synthetic-check",
+        findings: [],
+        errorCode: "CATALOG_AI_UNAVAILABLE",
+      });
+    }
     if (p.endsWith("/checks"))
       return send({
         id: 72,
         executionStatus: "Succeeded",
         contentFingerprint: "synthetic-check",
         errorCode: null,
-        findings: [
-          {
-            code: "AI_EXPLANATION_UNSUPPORTED",
-            severity: "warning",
-            message: "Check the rule",
-            evidence:
-              "Synthetic evidence: verify this grammar rule before approval.",
-            field: "explanation",
-          },
-        ],
+        findings:
+          blockSecondDocument && p.includes("/q-60002/")
+            ? [
+                {
+                  code: "AI_AMBIGUOUS_QUESTION",
+                  severity: "blocker",
+                  message: "Synthetic ambiguous question",
+                  field: "prompt",
+                },
+              ]
+            : [
+                {
+                  code: "AI_EXPLANATION_UNSUPPORTED",
+                  severity: "warning",
+                  message: "Check the rule",
+                  evidence:
+                    "Synthetic evidence: verify this grammar rule before approval.",
+                  field: "explanation",
+                },
+              ],
       });
     if (p.endsWith("/approve")) {
       const entry = entries.find((e) => p.includes(`/entries/${e.id}/`));
@@ -254,6 +287,25 @@ try {
       return send(job);
     }
     if (p.endsWith("/document-jobs/11/run")) {
+      if (url.searchParams.has("expectedCompletedBatches")) {
+        continuedBatchQuery = url.searchParams.get("expectedCompletedBatches");
+        const next = structuredClone(job.manifest.proposals[0]);
+        next.proposal.id = "p2";
+        next.proposal.question.prompt =
+          "Question from the remaining source section.";
+        next.proposal.references = [
+          { segmentId: 2002, quote: "The next source section." },
+        ];
+        next.savedEntryId = null;
+        job.manifest.proposals.push(next);
+        Object.assign(job.manifest, {
+          processedSegments: 2,
+          totalSegments: 2,
+          completedBatches: 2,
+          hasMoreSources: false,
+        });
+        return send(job);
+      }
       job.status = "Review";
       job.manifest.proposals = [
         {
@@ -284,23 +336,35 @@ try {
       return send(job);
     }
     if (p.endsWith("/document-jobs/11")) return send(job);
-    if (p.endsWith("/proposals/p1/draft")) {
+    const discarded = p.match(/\/proposals\/(p\d+)$/);
+    if (discarded && m === "DELETE") {
+      job.manifest.proposals.find(
+        (item) => item.proposal.id === discarded[1],
+      ).discarded = true;
+      return send(null, 204);
+    }
+    const proposalMatch = p.match(/\/proposals\/p(\d+)\/draft$/);
+    if (proposalMatch) {
+      const number = Number(proposalMatch[1]);
       const payload = req.postDataJSON().question;
       const entry = {
         entryKind: "question",
-        id: "q-60001",
+        id: "q-" + (60000 + number),
         item: {
           ...sourceEntry.item,
           ...payload,
-          id: 60001,
+          id: 60000 + number,
           contentJobId: 11,
           reviewStatus: "Draft",
           originKind: "AI",
           updatedAt: "2026-11-06T00:00:02Z",
         },
       };
+      entries = entries.filter((item) => item.id !== entry.id);
       entries.push(entry);
-      job.manifest.proposals[0].savedEntryId = entry.id;
+      job.manifest.proposals.find(
+        (item) => item.proposal.id === "p" + number,
+      ).savedEntryId = entry.id;
       return send(entry);
     }
     return send({ message: "Unhandled isolated test endpoint" }, 404);
@@ -348,6 +412,67 @@ try {
   const dialog = page.getByRole("dialog");
   await dialog
     .getByText(
+      en.assessments.reviewCheck.progress
+        .replace("{{completed, number}}", "0")
+        .replace("{{total, number}}", "1"),
+    )
+    .waitFor();
+  assert.equal(
+    await dialog
+      .getByRole("button", {
+        name: en.assessments.reviewCheck.checkingButton,
+        exact: true,
+      })
+      .isDisabled(),
+    true,
+  );
+  await dialog
+    .getByText(en.assessments.reviewCheck.failedTitle, { exact: true })
+    .waitFor();
+  await dialog
+    .getByText(en.assessments.live.errors.CATALOG_AI_UNAVAILABLE, {
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(
+    await dialog
+      .getByRole("button", {
+        name: en.assessments.authoring.reviewEditBlocked,
+        exact: true,
+      })
+      .count(),
+    0,
+  );
+  assert.equal(await dialog.getByRole("button").last().isDisabled(), true);
+  await page.screenshot({ path: path.join(out, "ai-check-outage-en.png") });
+  await page.evaluate(() => window.liveTest.changeLanguage("vi"));
+  await dialog
+    .getByText(vi.assessments.live.errors.CATALOG_AI_UNAVAILABLE, {
+      exact: true,
+    })
+    .waitFor();
+  await page.screenshot({ path: path.join(out, "ai-check-outage-vi.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  );
+  await page.screenshot({
+    path: path.join(out, "ai-check-outage-mobile-vi.png"),
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.liveTest.changeLanguage("en"));
+  reviewFailure = false;
+  await dialog
+    .getByRole("button", {
+      name: en.assessments.reviewCheck.retry,
+      exact: true,
+    })
+    .click();
+  note(
+    "unfinished checks cannot be approved and provider outages show a retry action without asking to edit content",
+  );
+  await dialog
+    .getByText(
       "Synthetic evidence: verify this grammar rule before approval.",
       { exact: true },
     )
@@ -376,29 +501,45 @@ try {
     .click();
   await page.locator("[data-ai-workspace]").waitFor();
   assert.equal(await page.locator('aside input[type="checkbox"]').count(), 0);
+  assert.equal(await page.getByRole("radio").count(), 0);
+  await page.getByLabel(en.assessments.aiWorkspace.chooseFile).setInputFiles({
+    name: "grammar.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(source.segments[0].text),
+  });
   await page
     .getByRole("button", {
-      name: en.assessments.aiWorkspace.addSource,
-      exact: true,
+      name: new RegExp(en.assessments.live.generateMode),
     })
-    .click();
-  await page
-    .getByRole("dialog")
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: "grammar.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from(source.segments[0].text),
-    });
-  await page.getByRole("dialog").waitFor({ state: "detached" });
-  for (const skill of ["Grammar", "Vocabulary", "Reading", "Listening"]) {
+    .waitFor();
+  assert.equal(
     await page
-      .getByRole("button", {
-        name: en.assessments.aiWorkspace[`skill${skill}`],
-        exact: true,
-      })
-      .click();
-  }
+      .getByRole("combobox", { name: en.assessments.aiWorkspace.levels })
+      .count(),
+    0,
+  );
+  assert.equal(
+    await page.getByLabel(en.assessments.live.autoClassifyLabel).isChecked(),
+    false,
+  );
+  const readingChip = page.getByRole("button", {
+    name: en.assessments.aiWorkspace.skillReading,
+    exact: true,
+  });
+  assert.equal(await readingChip.isDisabled(), false);
+  await page.getByLabel(en.assessments.live.autoClassifyLabel).check();
+  assert.equal(await readingChip.isDisabled(), true);
+  await page.getByLabel(en.assessments.live.autoClassifyLabel).uncheck();
+  assert.equal(await readingChip.isDisabled(), false);
+  assert.equal(
+    await page.getByText(en.assessments.live.modeHintExtract).count(),
+    0,
+  );
+  await page
+    .getByRole("spinbutton", {
+      name: en.assessments.live.requestedQuestions,
+    })
+    .fill("0");
   await page
     .getByRole("button", {
       name: en.assessments.live.documentGenerate,
@@ -416,11 +557,10 @@ try {
     0,
   );
   await page
-    .getByRole("button", {
-      name: en.assessments.aiWorkspace.skillGrammar,
-      exact: true,
+    .getByRole("spinbutton", {
+      name: en.assessments.live.requestedQuestions,
     })
-    .click();
+    .fill("10");
   await page
     .getByRole("button", {
       name: en.assessments.aiWorkspace.retry,
@@ -440,11 +580,22 @@ try {
   assert.equal(
     await page
       .getByRole("button", {
-        name: en.assessments.aiWorkspace.approveSelected,
+        name: en.assessments.documentFlow.checkAndApprove,
         exact: true,
       })
       .count(),
-    0,
+    1,
+  );
+  assert.equal(job.settings.autoClassify, false);
+  assert.deepEqual(job.settings.skills, ["Grammar", "Vocabulary", "Reading"]);
+  assert.equal(job.settings.levels.length, 7);
+  await page
+    .locator("[data-ai-proposal]")
+    .getByRole("button", { name: /grammar.txt/ })
+    .click();
+  await page.locator("[data-source-segment]:focus").waitFor();
+  note(
+    "document upload keeps the Coordinator's own skill and level selection; result cards open exact source evidence",
   );
   await page.locator('[data-ai-proposal] input[type="checkbox"]').check();
   await page
@@ -461,10 +612,58 @@ try {
         ?.textContent.includes("Saved"),
   );
   assert.equal(job.manifest.proposals[0].savedEntryId, "q-60001");
-  await page.goto(url + "?job=11");
-  await page.locator("[data-ai-proposal]").waitFor();
+  reviewFailure = true;
+  await page.locator("[data-ai-proposal]").locator("[data-ai-approve]").click();
+  await page
+    .locator("[data-ai-proposal]")
+    .getByText(en.assessments.reviewCheck.failedTitle, { exact: true })
+    .waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  assert.equal(
+    await page
+      .locator("[data-ai-proposal]")
+      .getByRole("button", {
+        name: en.assessments.live.errors.CATALOG_AI_UNAVAILABLE,
+        exact: true,
+      })
+      .count(),
+    0,
+  );
+  await page
+    .locator("[data-ai-proposal]")
+    .getByText(en.assessments.reviewCheck.retryApprove, { exact: true })
+    .waitFor();
+  reviewFailure = false;
+  await page.locator("[data-ai-proposal]").locator("[data-ai-approve]").click();
   note(
-    "document upload/generation/save are API calls; a fresh page restores the persisted job and generated drafts",
+    "per-question approval distinguishes provider outages from editable content errors and offers retry",
+  );
+  await page
+    .getByRole("dialog")
+    .getByText(
+      "Synthetic evidence: verify this grammar rule before approval.",
+      { exact: true },
+    )
+    .waitFor();
+  await page.getByRole("dialog").getByRole("checkbox").last().check();
+  assert.ok(
+    await page.getByRole("dialog").getByRole("button").last().isDisabled(),
+  );
+  await page
+    .getByRole("dialog")
+    .locator("textarea")
+    .fill("Source and explanation checked in the document workspace.");
+  await page.getByRole("dialog").getByRole("button").last().click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.locator("[data-ai-review-complete]").waitFor();
+  assert.equal(await page.locator("[data-ai-proposal]").count(), 0);
+  note(
+    "approved document results leave the waiting queue after recording warning evidence and a required review note",
+  );
+  await page.goto(url + "?job=11");
+  await page.locator("[data-ai-review-complete]").waitFor();
+  note(
+    "a fresh page restores the persisted approval and shows completion without repeating approved proposals",
   );
   await page.evaluate(() => window.liveTest.changeLanguage("vi"));
   await page
@@ -473,11 +672,24 @@ try {
       exact: true,
     })
     .waitFor();
+  await page
+    .getByText(vi.assessments.reviewQueue.complete, { exact: true })
+    .waitFor();
   await page.screenshot({
     path: path.join(out, "document-workspace-vi.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  const hideSources = page.getByRole("button", {
+    name: vi.assessments.aiWorkspace.hideSources,
+    exact: true,
+  });
+  if (await hideSources.isVisible()) await hideSources.click();
+  await page.locator("[data-ai-review-complete]").waitFor({ state: "visible" });
+  await page.screenshot({
+    path: path.join(out, "document-workspace-mobile-vi.png"),
+    fullPage: true,
+  });
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
@@ -552,6 +764,169 @@ try {
     .waitFor();
   note(
     "bulk deletion calls approved content selected items rather than drafts",
+  );
+  source.segments.push({
+    id: 2002,
+    pageNumber: null,
+    location: "Next section",
+    text: "The next source section.",
+  });
+  const initialProposal = {
+    proposal: {
+      id: "p1",
+      entryKind: "question",
+      question: {
+        ...structuredClone(sourceEntry.item),
+        prompt: "Original question before continuing.",
+        id: null,
+        originKind: "AI",
+      },
+      set: null,
+      references: [{ segmentId: 2001, quote: source.segments[0].text }],
+      warnings: [],
+    },
+    savedEntryId: null,
+  };
+  job.status = "Review";
+  job.errorCode = null;
+  Object.assign(job.manifest, {
+    proposals: [initialProposal],
+    processedSegments: 1,
+    totalSegments: 2,
+    completedBatches: 1,
+    hasMoreSources: true,
+  });
+  await page.goto(url + "?job=11");
+  const firstProposal = page.locator('[data-ai-proposal="p1"]');
+  await firstProposal
+    .getByRole("button", {
+      name: en.assessments.documentFlow.editProposal,
+      exact: true,
+    })
+    .click();
+  await page
+    .locator('[data-field="questions.0.prompt"]')
+    .fill("Coordinator edit before processing the remaining source.");
+  await page
+    .getByRole("button", {
+      name: en.assessments.aiWorkspace.backToResults,
+      exact: true,
+    })
+    .click();
+  await firstProposal.getByRole("checkbox").check();
+  await page
+    .getByRole("button", {
+      name: en.assessments.documentFlow.continue,
+      exact: true,
+    })
+    .click();
+  await page.locator('[data-ai-proposal="p2"]').waitFor();
+  await firstProposal
+    .getByText("Coordinator edit before processing the remaining source.", {
+      exact: true,
+    })
+    .waitFor();
+  assert.ok(await firstProposal.getByRole("checkbox").isChecked());
+  assert.equal(continuedBatchQuery, "1");
+  assert.equal(
+    await page
+      .getByRole("button", {
+        name: en.assessments.documentFlow.continue,
+        exact: true,
+      })
+      .count(),
+    0,
+  );
+  note(
+    "processing remaining source sections appends results and retains edits and selection",
+  );
+  blockSecondDocument = true;
+  secondReviewFailure = true;
+  await page.locator('[data-ai-proposal="p2"]').getByRole("checkbox").check();
+  await page
+    .getByRole("button", {
+      name: en.assessments.documentFlow.checkAndApprove,
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByText(en.assessments.live.errors.CATALOG_AI_RATE_LIMITED, {
+      exact: true,
+    })
+    .waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", {
+      name: en.assessments.reviewCheck.retry,
+      exact: true,
+    })
+    .waitFor();
+  const successfulChecksBeforeRetry = calls.filter(
+    (call) =>
+      call === "POST /api/QuestionCatalog/Placement/entries/q-60001/checks",
+  ).length;
+  secondReviewFailure = false;
+  await page
+    .getByRole("dialog")
+    .getByRole("button", {
+      name: en.assessments.reviewCheck.retry,
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByText(en.assessments.live.findings.AI_AMBIGUOUS_QUESTION, {
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(
+    calls.filter(
+      (call) =>
+        call === "POST /api/QuestionCatalog/Placement/entries/q-60001/checks",
+    ).length,
+    successfulChecksBeforeRetry,
+  );
+  note(
+    "retrying a mixed batch preserves successful AI checks and only rechecks interrupted items",
+  );
+  await page.getByRole("dialog").getByRole("checkbox").first().uncheck();
+  await page.getByRole("dialog").getByRole("checkbox").last().check();
+  await page
+    .getByRole("dialog")
+    .locator("textarea")
+    .fill(
+      "Checked the supported question; the other question remains blocked.",
+    );
+  await page.getByRole("dialog").getByRole("button").last().click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await firstProposal.getByText("Approved", { exact: true }).waitFor();
+  await page
+    .locator('[data-ai-proposal="p2"]')
+    .getByText("Draft", { exact: true })
+    .waitFor();
+  await page
+    .locator('[data-ai-proposal="p2"]')
+    .getByText(en.assessments.live.findings.AI_AMBIGUOUS_QUESTION, {
+      exact: true,
+    })
+    .waitFor();
+  note(
+    "mixed approval completes valid items and leaves blocked drafts with visible reasons",
+  );
+  await page
+    .locator('[data-ai-proposal="p2"]')
+    .getByRole("button", { name: /Remove proposal/ })
+    .click();
+  await page.getByRole("dialog").getByRole("button").last().click();
+  await page.locator('[data-ai-proposal="p2"]').waitFor({ state: "detached" });
+  await page.goto(url + "?job=11");
+  await page.locator("[data-ai-review-complete]").waitFor();
+  assert.equal(await page.locator('[data-ai-proposal="p1"]').count(), 0);
+  assert.equal(await page.locator('[data-ai-proposal="p2"]').count(), 0);
+  assert.ok(entries.some((entry) => entry.id === "q-60002"));
+  note(
+    "discarded proposals stay removed after reload while their saved bank entries remain available",
   );
   await page.evaluate(() => window.liveTest.changeLanguage("vi"));
   schemaUnavailable = true;

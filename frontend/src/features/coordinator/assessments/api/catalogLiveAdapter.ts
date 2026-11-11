@@ -9,6 +9,7 @@ type Adapter = Pick<
   | "getDraftSuccessor"
   | "saveQuestionDraft"
   | "saveQuestionSetDraft"
+  | "updateQuestionDetailLabel"
   | "fastApproveBatch"
   | "deleteEntry"
   | "deleteEntriesBatch"
@@ -37,6 +38,8 @@ export function createCatalogLiveAdapter(
       catalogApi.saveQuestionDraft(draft, options),
     saveQuestionSetDraft: (draft, options) =>
       catalogApi.saveQuestionSetDraft(draft, options),
+    updateQuestionDetailLabel: (bank, questionId, detailLabel) =>
+      catalogApi.updateQuestionDetailLabel(bank, questionId, detailLabel),
     deleteEntry: async (bank, id) => {
       await catalogApi.deleteEntry(bank, find(id));
     },

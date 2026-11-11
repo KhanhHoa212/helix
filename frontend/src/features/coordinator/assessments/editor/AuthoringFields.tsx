@@ -26,6 +26,7 @@ export function AuthoringField({
   label,
   hint,
   labelTrailing,
+  required,
   className,
   children,
 }: {
@@ -33,6 +34,7 @@ export function AuthoringField({
   label: string;
   hint?: string;
   labelTrailing?: ReactNode;
+  required?: boolean;
   className?: string;
   children: (attributes: InputA11y) => ReactNode;
 }) {
@@ -44,12 +46,7 @@ export function AuthoringField({
   const message = issues[0];
   const description = message ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
-    <div
-      className={cn(
-        "min-w-0 space-y-1.5 flex flex-col justify-between h-full",
-        className,
-      )}
-    >
+    <div className={cn("min-w-0 space-y-1.5", className)}>
       <div className="flex items-center justify-between gap-2 min-h-[1.375rem]">
         <label
           htmlFor={id}
@@ -57,10 +54,15 @@ export function AuthoringField({
           title={label}
         >
           {label}
+          {required && (
+            <span className="ml-1 text-red-500 font-bold" aria-hidden="true">
+              *
+            </span>
+          )}
         </label>
         {labelTrailing}
       </div>
-      <div className="mt-auto">
+      <div>
         {children({
           id,
           "data-field": name,

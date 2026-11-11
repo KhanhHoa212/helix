@@ -18,7 +18,7 @@ import'@fontsource/inter/400.css';import'@fontsource/inter/500.css';import'@font
 for(let i=1;i<=1000;i++){
  const d=createEditorDraft('question','Practice',null,'Grammar');
  const q=d.questions[0];q.prompt='Batch fixture question '+String(i).padStart(4,'0')+': choose the correct sentence.';
- q.targetCefr=i%2?'A2':'B1';q.primaryObjectiveId=1011;q.topicIds=[1];
+ q.targetCefr=i%2?'A2':'B1';q.detailLabel=i===1?'Inline editable tag':'Present continuous';
  q.options.forEach((o,j)=>{o.content='Answer choice '+(j+1);o.isCorrect=j===0});q.explanation.rationale='Fixture explanation';
  if(i===2){q.type='MultipleChoice';q.options[1].isCorrect=true;q.options.push(...Array.from({length:3},(_,j)=>({optionKey:String.fromCharCode(69+j),content:j===2?'ExtendedAnswer'.repeat(60):'Additional answer'+String.fromCharCode(10)+'with a second line',isCorrect:false})));} 
  await store.saveQuestionDraft({...questionPayload(q),sourceDocumentName:i===777?'Unique-reference-777.pdf':'Fixture Grammar Workbook.pdf'});
@@ -27,7 +27,7 @@ const d=createEditorDraft('questionSet','Practice',null,'Listening');
 d.title='Listening fixture: campus orientation, study routines and joining international student activities';
 d.transcript='The students meet the coordinator in the library. They discuss the orientation timetable and how to join the new study groups.';
 d.questions=Array.from({length:80},(_,i)=>{
- const q=blankQuestion('Practice','Listening',401,i===12?null:'B1',[1]);
+ const q=blankQuestion('Practice','Listening',i===12?null:'B1');
  q.prompt='Listening task '+(i+1)+(i===74?' orchid-cipher-075':' identify the main purpose of this conversation.');
  q.options.forEach((o,j)=>{o.content='Response '+(j+1);o.isCorrect=j===0});q.explanation.rationale='The speaker states the purpose in the first sentence.';return q;
 });
@@ -212,9 +212,21 @@ try {
     .first()
     .locator("[data-catalog-classification]")
     .innerText();
-  assert.equal(classification, "Ngữ pháp · Thì và thể của động từ");
+  assert.equal(classification, "Ngữ pháp · Inline editable tag");
   assert.ok(
     (await rows().first().innerText()).includes("Batch fixture question 0001:"),
+  );
+  // Inline detail label edit & search by detailLabel work directly from the card.
+  await rows().first().locator("[data-edit-detail-label]").click();
+  const inlineInput = rows()
+    .first()
+    .locator("[data-detail-label-editor] input");
+  await inlineInput.fill("Present continuous");
+  await inlineInput.press("Enter");
+  await page.waitForFunction(() =>
+    document
+      .querySelector("[data-catalog-classification]")
+      ?.textContent?.includes("Present continuous"),
   );
   assert.equal(
     await rows()
@@ -227,22 +239,22 @@ try {
     name: "Phân loại nội dung",
     exact: true,
   });
-  await page
-    .getByPlaceholder("Tìm chủ đề hoặc kỹ năng…", { exact: true })
-    .fill("cau dieu kien");
-  assert.equal(
-    await sidebar
-      .getByRole("button", { name: /Câu điều kiện và câu ước/ })
-      .count(),
-    1,
+  const grammarA2 = sidebar.locator('[data-sidebar-skill-cefr="Grammar:A2"]');
+  assert.equal(await grammarA2.count(), 1);
+  assert.match(await grammarA2.innerText(), /A2\s+\d+\s*\/\s*\d+/);
+  await grammarA2.click();
+  await page.waitForFunction(() => {
+    const q = window.catalogTest.router.state.location.search;
+    return q.includes("skill=Grammar") && q.includes("cefr=A2");
+  });
+  assert.ok((await rows().count()) > 0);
+  note(
+    "sidebar lists Skill -> CEFR counts and narrows results cleanly on click",
   );
-  assert.equal(
-    await sidebar.getByRole("button", { name: /Thì và thể/ }).count(),
-    0,
-  );
-  await page
-    .getByPlaceholder("Tìm chủ đề hoặc kỹ năng…", { exact: true })
-    .fill("");
+  await sidebar
+    .getByRole("button", { name: "Tất cả nội dung" })
+    .first()
+    .click();
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await multiRow.scrollIntoViewIfNeeded();

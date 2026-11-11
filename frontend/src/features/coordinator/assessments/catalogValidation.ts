@@ -50,24 +50,6 @@ export function validateCatalogQuestionDraft(
     });
   }
 
-  if (!draft.primaryObjectiveId || draft.primaryObjectiveId <= 0) {
-    issues.push({
-      code: "PRIMARY_OBJECTIVE_REQUIRED",
-      severity: "blocker",
-      field: "primaryObjectiveId",
-      i18nKey: "assessments:catalog.linter.primaryObjectiveRequired",
-    });
-  }
-
-  if (!draft.topicIds || draft.topicIds.length === 0) {
-    issues.push({
-      code: "TOPIC_REQUIRED",
-      severity: "blocker",
-      field: "topicIds",
-      i18nKey: "assessments:catalog.linter.topicRequired",
-    });
-  }
-
   if (!Number.isFinite(draft.maxPoints) || draft.maxPoints <= 0) {
     issues.push({
       code: "POINTS_POSITIVE",

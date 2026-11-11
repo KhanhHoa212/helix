@@ -25,11 +25,8 @@ const emptySummary = (
   inReviewCount: 0,
   draftCount: 0,
   needsChangesCount: 0,
-  uncategorizedCount: 0,
   studentVisibilityReady: false,
   skills: [],
-  objectives: [],
-  topics: [],
 });
 
 export function useCatalogData(
@@ -48,6 +45,7 @@ export function useCatalogData(
     initialData: preview
       ? () => catalogPreviewStore.getInitialTaxonomySnapshot(bank)
       : undefined,
+    staleTime: preview ? undefined : 15_000,
   });
   const other = bank === "Placement" ? "Practice" : "Placement";
   const otherTaxonomyQuery = useQuery({
@@ -59,6 +57,7 @@ export function useCatalogData(
     initialData: preview
       ? () => catalogPreviewStore.getInitialTaxonomySnapshot(other)
       : undefined,
+    staleTime: preview ? undefined : 30_000,
   });
   const entriesQuery = useInfiniteQuery({
     queryKey: ["question-catalog", mode, "entries", filters],
@@ -94,7 +93,7 @@ export function useCatalogData(
           return { pages: [page], pageParams: [1] };
         }
       : undefined,
-    enabled: preview || Boolean(taxonomyQuery.data),
+    enabled: preview || !taxonomyQuery.isError,
   });
   // Empty values support hook calculations only. The live page renders loading/error
   // until data exists; failed requests are never presented as zero records or sample data.

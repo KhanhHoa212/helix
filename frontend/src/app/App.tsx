@@ -173,15 +173,10 @@ const PlacementIntroPage = lazy(() =>
 const AdaptivePlacementPage = lazy(
   () => import("@/features/student/placement/pages/AdaptivePlacementPage"),
 );
-const PlacementTakePage = lazy(() =>
-  import("@/features/student/placement/pages/PlacementTakePage").then(
-    ({ PlacementTakePage: page }) => ({ default: page }),
-  ),
-);
-const PlacementResultPage = lazy(() =>
-  import("@/features/student/placement/pages/PlacementResultPage").then(
-    ({ PlacementResultPage: page }) => ({ default: page }),
-  ),
+const HistoricalPlacementResultPage = lazy(() =>
+  import(
+    "@/features/student/placement/pages/HistoricalPlacementResultPage"
+  ).then(({ HistoricalPlacementResultPage: page }) => ({ default: page })),
 );
 const AssessmentsManagementPage = lazy(() =>
   import(
@@ -752,18 +747,10 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/student/placement/take/:attemptId"
-        element={
-          <Guarded allow={roles.student} view="student-placement-take">
-            <PlacementTakePage />
-          </Guarded>
-        }
-      />
-      <Route
         path="/student/placement/attempt/:attemptId/result"
         element={
           <Guarded allow={roles.student} view="student-placement-result">
-            <PlacementResultPage />
+            <HistoricalPlacementResultPage />
           </Guarded>
         }
       />

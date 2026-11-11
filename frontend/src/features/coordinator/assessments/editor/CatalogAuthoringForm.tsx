@@ -705,14 +705,27 @@ export function CatalogAuthoringForm({
                       <div className="mb-3.5 flex items-center gap-2.5">
                         <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky-200/80 bg-sky-50 text-sky-600 shadow-2xs">
                           {draft.skillCode === "Listening" ? (
-                            <Headphones size={14} />
+                            <Headphones size={15} />
                           ) : (
-                            <BookOpen size={14} />
+                            <BookOpen size={15} />
                           )}
                         </span>
-                        <h2 className="text-sm font-bold tracking-tight text-slate-900">
-                          {t("assessments:authoring.sourceContent")}
-                        </h2>
+                        <div className="min-w-0">
+                          <h2 className="text-sm font-bold tracking-tight text-slate-900 truncate">
+                            {t(
+                              draft.skillCode === "Listening"
+                                ? "assessments:authoring.listeningSharedContent"
+                                : "assessments:authoring.readingSharedContent",
+                            )}
+                          </h2>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {t(
+                              draft.skillCode === "Listening"
+                                ? "assessments:authoring.listeningSubtitle"
+                                : "assessments:authoring.readingSubtitle",
+                            )}
+                          </p>
+                        </div>
                       </div>
                       <StimulusFields
                         draft={draft}
@@ -744,16 +757,13 @@ export function CatalogAuthoringForm({
                             const q = blankQuestion(
                               draft.bankType,
                               draft.skillCode,
-                              lastQuestion?.primaryObjectiveId ??
-                                draft.defaultObjectiveId ??
-                                null,
                               lastQuestion?.targetCefr ??
                                 draft.defaultCefr ??
                                 null,
-                              lastQuestion?.topicIds ??
-                                draft.defaultTopicIds ??
-                                [],
                               lookups,
+                              lastQuestion?.detailLabel ??
+                                draft.defaultDetailLabel ??
+                                null,
                             );
                             update({ questions: [...draft.questions, q] });
                             setActiveId(q.clientId);
@@ -783,6 +793,8 @@ export function CatalogAuthoringForm({
                               question={activeQuestion}
                               index={activeIndex}
                               grouped
+                              defaultCefr={draft.defaultCefr}
+                              defaultDetailLabel={draft.defaultDetailLabel}
                               onChange={updateQuestion}
                             />
                             <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 shadow-2xs">

@@ -15,7 +15,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { Button } from "@/components/ui";
-import { CEFR_LABEL, type CefrLevel } from "@/features/student/placement/types";
+import {
+  CEFR_LABEL,
+  type CefrLevel,
+} from "@/features/assessments/types/proficiency";
 import type {
   PracticeCategory,
   SkillFocus,
@@ -133,7 +136,8 @@ export function AiPracticeHubView({
                   Your 3-minute challenge
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-xl">
-                  A personalized activity based on your learning progress and recent practice.
+                  A personalized activity based on your learning progress and
+                  recent practice.
                 </p>
               </div>
 
@@ -442,7 +446,10 @@ export function AiPracticeHubView({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                          <CheckCircle2 size={13} className="text-emerald-500" />
+                          <CheckCircle2
+                            size={13}
+                            className="text-emerald-500"
+                          />
                           {context.strongestSkill.name}
                         </span>
                         <span className="font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded text-[10px]">
@@ -463,7 +470,8 @@ export function AiPracticeHubView({
               ) : (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center space-y-2">
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    No skill assessment data yet. Complete the Placement Test to unlock detailed skill analytics.
+                    No skill assessment data yet. Complete the Placement Test to
+                    unlock detailed skill analytics.
                   </p>
                   <Button
                     variant="outline"

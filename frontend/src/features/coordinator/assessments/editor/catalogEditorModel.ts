@@ -2,7 +2,6 @@ import { isMutableCatalogDraft } from "../review/catalogReviewModel";
 import { z } from "zod";
 import {
   previewCatalogLookups,
-  flattenCatalogObjectives,
   type CatalogEditorLookups,
 } from "./catalogLookups";
 import {
@@ -32,9 +31,8 @@ export interface CatalogEditorDraft {
   stimulusTitle: string;
   useSetTitle: boolean;
   skillCode: CatalogSkillCode;
-  defaultObjectiveId: number | null;
+  defaultDetailLabel: string | null;
   defaultCefr: CefrBand | null;
-  defaultTopicIds: number[];
   text: string;
   transcript: string;
   allowedPlays: number;
@@ -54,42 +52,24 @@ export const areaId = (
   skill: CatalogSkillCode,
   lookups: CatalogEditorLookups = previewCatalogLookups,
 ) => lookups.skills.find((s) => s.skillCode === skill)?.skillAreaId ?? 0;
-export const objectiveGroup = (
-  skill: CatalogSkillCode,
-  objective: number | null,
-  topics: number[],
-  lookups: CatalogEditorLookups = previewCatalogLookups,
-) => {
-  const node = flattenCatalogObjectives(lookups.objectives).find(
-    (o) => o.id === objective,
-  );
-  return skill === "Vocabulary"
-    ? (lookups.topics.find((t) => t.id === topics[0])?.code ?? "")
-    : (lookups.objectives.find((o) => o.id === (node?.parentId ?? objective))
-        ?.code ?? "");
-};
 
 export function blankQuestion(
   bankType: CatalogBankType,
   skillCode: CatalogSkillCode,
-  objectiveId: number | null = null,
   cefr: CefrBand | null = null,
-  topics: number[] = [],
   lookups: CatalogEditorLookups = previewCatalogLookups,
+  detailLabel: string | null = null,
 ): EditorQuestion {
   return {
     clientId: editorId(),
     bankType,
     skillAreaId: areaId(skillCode, lookups),
     skillCode,
-    groupKey: objectiveGroup(skillCode, objectiveId, topics, lookups),
     type: "SingleChoice",
     prompt: "",
     maxPoints: 1,
     targetCefr: cefr,
-    primaryObjectiveId: objectiveId,
-    secondaryObjectiveIds: [],
-    topicIds: [...topics],
+    detailLabel,
     options: ["A", "B", "C", "D"].map((optionKey, i) => ({
       optionKey,
       content: "",
@@ -106,7 +86,6 @@ export function createEditorDraft(
   bank: CatalogBankType,
   source: CatalogEntryDto | null = null,
   skill?: CatalogSkillCode | null,
-  group?: string | null,
   cefr: CefrBand | null = null,
   lookups: CatalogEditorLookups = previewCatalogLookups,
 ): CatalogEditorDraft {
@@ -122,16 +101,10 @@ export function createEditorDraft(
       : skill === "Listening"
         ? skill
         : "Reading");
-  const objective =
-    lookups.objectives.find(
-      (o) => o.skillCode === selectedSkill && o.code === group,
-    )?.id ?? null;
-  const topics = lookups.topics
-    .filter((t) => t.code === group)
-    .map((t) => t.id);
   const mapQuestion = (q: NonNullable<typeof item>): EditorQuestion => ({
     ...structuredClone(q),
     clientId: editorId(),
+    detailLabel: q.detailLabel ?? null,
     sourceQuestionId: q.questionId,
     sourceVersionNumber: q.versionNumber,
     expectedUpdatedAt: q.updatedAt,
@@ -154,12 +127,11 @@ export function createEditorDraft(
     title: set?.title ?? "",
     stimulusTitle: set?.stimulus.title ?? "",
     useSetTitle: !set || set.stimulus.title === set.title,
-    defaultObjectiveId: set?.primaryObjectiveId ?? objective,
+    defaultDetailLabel: set?.questions[0]?.detailLabel ?? null,
     defaultCefr: set?.targetCefr ?? cefr,
-    defaultTopicIds: [...(set?.topicIds ?? topics)],
     text: set?.stimulus.text ?? "",
     transcript: set?.stimulus.transcript ?? "",
-    allowedPlays: set?.stimulus.allowedPlays ?? 0,
+    allowedPlays: set?.stimulus.allowedPlays ?? (bank === "Placement" ? 2 : 0),
     audio: set?.stimulus.audioStorageKey
       ? {
           name:
@@ -175,16 +147,7 @@ export function createEditorDraft(
       ? [mapQuestion(item)]
       : set
         ? set.questions.map(mapQuestion)
-        : [
-            blankQuestion(
-              bank,
-              selectedSkill,
-              objective,
-              cefr,
-              topics,
-              lookups,
-            ),
-          ],
+        : [blankQuestion(bank, selectedSkill, cefr, lookups, null)],
   };
 }
 
@@ -193,17 +156,10 @@ export function setQuestionSkill(
   skill: CatalogSkillCode,
   lookups: CatalogEditorLookups = previewCatalogLookups,
 ): EditorQuestion {
-  const validObjective = flattenCatalogObjectives(lookups.objectives).some(
-    (o) => o.skillCode === skill && o.id === q.primaryObjectiveId,
-  );
-  const objective = validObjective ? q.primaryObjectiveId : null;
   return {
     ...q,
     skillCode: skill,
     skillAreaId: areaId(skill, lookups),
-    primaryObjectiveId: objective,
-    secondaryObjectiveIds: [],
-    groupKey: objectiveGroup(skill, objective, q.topicIds, lookups),
   };
 }
 export function changeSetSkill(
@@ -214,7 +170,6 @@ export function changeSetSkill(
   return {
     ...draft,
     skillCode: skill,
-    defaultObjectiveId: null,
     questions: draft.questions.map((q) => setQuestionSkill(q, skill, lookups)),
   };
 }
@@ -266,7 +221,7 @@ export function addOption(q: EditorQuestion): EditorQuestion {
 
 export function questionPayload(
   q: EditorQuestion,
-  lookups: CatalogEditorLookups = previewCatalogLookups,
+  _lookups: CatalogEditorLookups = previewCatalogLookups,
 ): CatalogQuestionDraftPayload {
   return {
     id: q.id,
@@ -275,19 +230,11 @@ export function questionPayload(
     bankType: q.bankType,
     skillAreaId: q.skillAreaId,
     skillCode: q.skillCode,
-    groupKey: objectiveGroup(
-      q.skillCode,
-      q.primaryObjectiveId,
-      q.topicIds,
-      lookups,
-    ),
     type: q.type,
     prompt: q.prompt,
     maxPoints: q.maxPoints,
     targetCefr: q.targetCefr,
-    primaryObjectiveId: q.primaryObjectiveId,
-    secondaryObjectiveIds: q.secondaryObjectiveIds,
-    topicIds: [...q.topicIds],
+    detailLabel: q.detailLabel?.trim() || null,
     options: q.options.map((o, i) => ({ ...o, displayOrder: i + 1 })),
     explanation: { ...q.explanation },
     originKind: q.originKind,
@@ -305,12 +252,6 @@ export function setPayload(
     draft.source?.entryKind === "questionSet" ? draft.source.set : null;
   const primaryQuestion = draft.questions[0];
   const targetCefr = primaryQuestion?.targetCefr ?? draft.defaultCefr ?? null;
-  const primaryObjectiveId =
-    primaryQuestion?.primaryObjectiveId ?? draft.defaultObjectiveId ?? null;
-  const topicIds =
-    primaryQuestion?.topicIds && primaryQuestion.topicIds.length > 0
-      ? primaryQuestion.topicIds
-      : (draft.defaultTopicIds ?? []);
   return {
     id: source && isMutableCatalogDraft(source) ? source.id : null,
     supersedesVersionId: source
@@ -323,15 +264,7 @@ export function setPayload(
     title: draft.title,
     skillAreaId: areaId(draft.skillCode, lookups),
     skillCode: draft.skillCode as "Reading" | "Listening",
-    groupKey: objectiveGroup(
-      draft.skillCode,
-      primaryObjectiveId,
-      topicIds,
-      lookups,
-    ),
     targetCefr,
-    primaryObjectiveId,
-    topicIds: [...topicIds],
     stimulus: {
       kind: draft.skillCode as "Reading" | "Listening",
       title: draft.useSetTitle ? draft.title : draft.stimulusTitle,
@@ -402,22 +335,8 @@ export function editorIssues(
       (draft.kind === "questionSet" && q.skillCode !== draft.skillCode)
     )
       add(`${p}.skillCode`, "skillMismatch");
-    if (
-      q.primaryObjectiveId != null &&
-      !flattenCatalogObjectives(lookups.objectives).some(
-        (o) =>
-          o.id === q.primaryObjectiveId &&
-          o.skillCode === q.skillCode &&
-          o.isActive,
-      )
-    )
-      add(`${p}.primaryObjectiveId`, "objectiveMismatch");
-    if (
-      q.topicIds.some(
-        (id) => !lookups.topics.some((t) => t.id === id && t.isActive),
-      )
-    )
-      add(`${p}.topicIds`, "topicMismatch");
+    if ((q.detailLabel?.trim().length ?? 0) > 60)
+      add(`${p}.detailLabel`, "detailLabelLength");
   });
   if (intent === "review") {
     if (
@@ -429,9 +348,6 @@ export function editorIssues(
     if (draft.kind === "questionSet") {
       const raw = validateCatalogQuestionSetDraft(setPayload(draft, lookups));
       for (const issue of raw) {
-        // The top defaults are for new questions, not mandatory properties of the set.
-        if (issue.field === "primaryObjectiveId" || issue.field === "topicIds")
-          continue;
         let field = issue.field.replace(/\[(\d+)\]/g, ".$1");
         if (field === "stimulus.text") field = "text";
         if (field.startsWith("stimulus."))

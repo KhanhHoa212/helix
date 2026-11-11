@@ -162,6 +162,8 @@ try {
     if (!localStorage.getItem("helix.ui.language.v1"))
       localStorage.setItem("helix.ui.language.v1", "en");
   });
+  let perItemMode = false;
+  const feedbackLanguages = new Set();
   await context.route("**/api/**", async (route) => {
     const request = route.request(),
       url = new URL(request.url()),
@@ -184,6 +186,22 @@ try {
       return reply(route, state);
     }
     if (p.endsWith("/901/next")) {
+      if (perItemMode) {
+        assert.equal(
+          body.answers.length,
+          1,
+          "Per-item submission sent another question's answer.",
+        );
+        assert.equal(body.answers[0].itemId, 705);
+        state = {
+          ...state,
+          revision: state.revision + 1,
+          submittedItems: 1,
+          deliveredItems: 2,
+          block: { ...state.block, questions: [question(706, 6)] },
+        };
+        return reply(route, state);
+      }
       if (failNext) {
         failNext = false;
         return reply(
@@ -214,6 +232,63 @@ try {
         },
       };
       return reply(route, state);
+    }
+    if (p.endsWith("/901/feedback")) {
+      assert.notEqual(
+        state.status,
+        "Running",
+        "AI feedback was requested during the test.",
+      );
+      const language = url.searchParams.get("language") ?? "en";
+      if (request.method() === "POST") feedbackLanguages.add(language);
+      return reply(route, {
+        status: feedbackLanguages.has(language) ? "Completed" : "Pending",
+        language,
+        model: "browser-fixture",
+        errorCode: null,
+        content: feedbackLanguages.has(language)
+          ? {
+              summary: "This observation is grounded in your saved response.",
+              strengths: ["One supported strength."],
+              practiceSuggestions: ["Review the tested verb form."],
+              evidence: [
+                {
+                  itemId: 701,
+                  observation: "Your saved example can be reviewed.",
+                },
+              ],
+            }
+          : null,
+      });
+    }
+    if (p.endsWith("/901/review")) {
+      assert.notEqual(
+        state.status,
+        "Running",
+        "Answer review was requested during the test.",
+      );
+      return reply(
+        route,
+        [701, 702].map((itemId, index) => ({
+          itemId,
+          blockId: 601,
+          skillCode: "Grammar",
+          prompt: question(itemId, index + 1).prompt,
+          type: "SingleChoice",
+          targetCefr: "A1",
+          options: question(itemId, index + 1).options,
+          selectedKeys: ["A"],
+          correctKeys: ["A"],
+          explanation: {
+            rationale: "An approved explanation grounded in the grammar rule.",
+          },
+          earned: 1,
+          maximum: 1,
+          passage: null,
+          hasAudio: false,
+          transcript: null,
+        })),
+      );
     }
     if (p.endsWith("/901/audio")) {
       if (body.requestKey !== state.block.lastAudioRequestKey)
@@ -400,12 +475,87 @@ try {
   );
   assert.equal(await page.getByText(en.noEvidence, { exact: true }).count(), 2);
   assert.equal(await page.getByText(/official CEFR certificate/i).count(), 0);
+  await page
+    .getByText("This observation is grounded in your saved response.", {
+      exact: true,
+    })
+    .waitFor();
+  await page
+    .getByRole("button", { name: en.viewEvidence, exact: true })
+    .click();
+  await page.locator("#placement-review-701").waitFor();
+  assert.equal(
+    await page
+      .getByText(en.correctAnswer + " · " + en.yourAnswer, { exact: true })
+      .count(),
+    2,
+  );
+  await page.evaluate(() => window.adaptiveTest.changeLanguage("vi"));
+  await page.getByRole("heading", { name: vi.aiTitle, exact: true }).waitFor();
+  await page.waitForFunction(() =>
+    document.body.textContent.includes(
+      "This observation is grounded in your saved response.",
+    ),
+  );
+  assert.equal(feedbackLanguages.has("vi"), true);
+  await page.setViewportSize({ width: 390, height: 900 });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+    true,
+  );
+  await page.screenshot({
+    path: path.join(output, "review-vi-mobile.png"),
+    fullPage: true,
+  });
+  await page.evaluate(() => window.adaptiveTest.changeLanguage("en"));
+  await page.setViewportSize({ width: 1366, height: 900 });
+  note(
+    "Post-completion AI feedback keeps evidence links, language-specific results and approved answer explanations.",
+  );
   await page.screenshot({
     path: path.join(output, "insufficient-evidence-result.png"),
     fullPage: true,
   });
   note(
     "Early completion shows insufficient evidence and leaves unmeasured skills empty.",
+  );
+  perItemMode = true;
+  state = {
+    ...state,
+    status: "Running",
+    submittedItems: 0,
+    deliveredItems: 1,
+    revision: 100,
+    expiresAt: new Date(Date.now() + 30 * 60000).toISOString(),
+    block: {
+      id: 604,
+      sequenceNo: 1,
+      skillCode: "Grammar",
+      passage: null,
+      hasAudio: false,
+      audioGrantsUsed: 0,
+      audioGrantsAllowed: 2,
+      lastAudioRequestKey: null,
+      questions: [question(705, 5)],
+    },
+  };
+  await page.goto(base);
+  await page.locator('[name="answer-705"]').first().waitFor();
+  assert.equal(await page.getByRole("radio").count(), 2);
+  await page.getByRole("radio").first().check();
+  await page.getByRole("button", { name: en.next, exact: true }).click();
+  await page.locator('[name="answer-706"]').first().waitFor();
+  assert.equal(await page.locator('[name="answer-705"]').count(), 0);
+  assert.equal(await page.getByRole("radio").first().isChecked(), false);
+  assert.equal(await page.getByText("A1", { exact: true }).count(), 0);
+  assert.equal(
+    await page.getByText(en.correctAnswer, { exact: true }).count(),
+    0,
+  );
+  note(
+    "A single answer advances within the same group, resets answer state and keeps CEFR/correctness hidden.",
   );
   await page.goto(base + "?configuration=1");
   await page

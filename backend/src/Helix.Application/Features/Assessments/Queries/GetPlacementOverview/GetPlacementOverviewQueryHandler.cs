@@ -49,7 +49,7 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
             .Where(r=>legacyIds.Contains(r.AttemptId) && r.UsedForMatching)
             .ToDictionaryAsync(r=>r.AttemptId,r=>r.SkillScores,cancellationToken);
         var adaptiveSkills=adaptiveIds.Length==0 ? new Dictionary<long,string>() : await _context.ResultEstimates.AsNoTracking()
-            .Where(r=>adaptiveIds.Contains(r.AttemptId) && r.IsCurrent && r.MethodVersion==AdaptivePlacementPolicy.Algorithm)
+            .Where(r=>adaptiveIds.Contains(r.AttemptId) && r.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(r.MethodVersion))
             .ToDictionaryAsync(r=>r.AttemptId,r=>r.EvidenceSummaryJson,cancellationToken);
         var normalized=items.Select(row=>row with { CefrLevel=row.IsAdaptive?null:row.CefrLevel,
             SuggestedLevel=row.IsAdaptive?null:row.SuggestedLevel,SkillScores=row.AttemptId is not long id ? null : row.IsAdaptive
@@ -98,7 +98,7 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         if(request.ProgramId.HasValue)
             attempts=includeAdaptive ? attempts.Where(t=>t.Assessment.ProgramId==request.ProgramId ||
                 context.AssessmentDeliveryConfigs.Any(c=>c.AssessmentId==t.AssessmentId &&
-                    context.PlacementBlueprintVersions.Any(b=>b.Id==c.BlueprintVersionId && b.AlgorithmVersion==AdaptivePlacementPolicy.Algorithm)))
+                    context.PlacementBlueprintVersions.Any(b=>b.Id==c.BlueprintVersionId && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(b.AlgorithmVersion))))
                 : attempts.Where(t=>t.Assessment.ProgramId==request.ProgramId);
         var results=BuildResultsQuery(context,request,includeAdaptive);
         var rows = from student in students
@@ -148,14 +148,16 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         {
             var adaptive=from result in context.ResultEstimates.AsNoTracking()
                          join attempt in context.AssessmentAttempts.AsNoTracking() on result.AttemptId equals attempt.Id
-                         where result.IsCurrent && result.MethodVersion==AdaptivePlacementPolicy.Algorithm &&
+                         where result.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(result.MethodVersion) &&
                             attempt.Assessment.Purpose==AssessmentPurpose.Placement &&
                             (!request.ProgramId.HasValue || attempt.Assessment.ProgramId==request.ProgramId ||
                                 context.Enrollments.Any(e=>e.StudentId==attempt.StudentId && e.Status==EnrollmentStatus.Active && e.Class.Course.ProgramId==request.ProgramId)) &&
                             (attempt.Status==AttemptStatus.Graded || attempt.Status==AttemptStatus.Expired) &&
-                            result.MaxPoints>0 && result.EarnedPoints>=0 && result.EarnedPoints<=result.MaxPoints
+                            ((result.MaxPoints == null && result.EarnedPoints == null) ||
+                             result.MaxPoints > 0 && result.EarnedPoints >= 0 && result.EarnedPoints <= result.MaxPoints)
                          select new PlacementScoreFact{StudentId=attempt.StudentId,AttemptId=attempt.Id,AssessmentId=attempt.AssessmentId,AssessmentTitle=attempt.Assessment.Title,
-                            Percent=Math.Round(100m*result.EarnedPoints!.Value/result.MaxPoints!.Value,2),TotalScore=result.EarnedPoints!.Value,MaxScore=result.MaxPoints!.Value,SuggestedLevel=null,CefrLevel=null,
+                            Percent=result.MaxPoints > 0 ? Math.Round(100m*result.EarnedPoints!.Value/result.MaxPoints.Value,2) : (decimal?)null,
+                            TotalScore=result.EarnedPoints,MaxScore=result.MaxPoints,SuggestedLevel=null,CefrLevel=null,
                             CreatedAt=result.CreatedAt,IsAdaptive=true,EstimatedCefr=result.EstimatedCefr,EstimationStatus=result.EstimationStatus};
             results=results.Concat(adaptive);
         }

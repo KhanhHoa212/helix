@@ -14,7 +14,7 @@ internal static class PlacementConfigurationReader
     internal const string Code="HELIX-ADAPTIVE-PLACEMENT";
     internal static Task<PlacementBlueprintVersion?> CurrentAsync(IApplicationDbContext db,long bank,CancellationToken ct)=>
         db.PlacementBlueprintVersions.AsNoTracking().SingleOrDefaultAsync(p=>p.BankId==bank && p.ScopeKey=="global" &&
-            p.Status=="Published" && p.Code==Code && p.AlgorithmVersion==AdaptivePlacementPolicy.Algorithm,ct);
+            p.Status=="Published" && p.Code==Code && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(p.AlgorithmVersion),ct);
     internal static PlacementPolicyInput Policy(PlacementBlueprintVersion p)=>AdaptivePlacementPolicy.FromSnapshot(AdaptivePlacementPolicy.Write(new
     {
         routing=JsonSerializer.Deserialize<JsonElement>(p.RoutingJson),stopping=JsonSerializer.Deserialize<JsonElement>(p.StoppingPolicyJson),
@@ -61,7 +61,7 @@ public sealed class PublishPlacementPolicyHandler(IApplicationDbContext db,ICurr
             if(old is null && await db.PlacementBlueprintVersions.AnyAsync(p=>p.BankId==bank.BankId && p.ScopeKey=="global" && p.Status=="Published",token))
                 throw AdaptivePlacementPolicy.Error("ADAPTIVE_POLICY_UNSUPPORTED");
             if(old?.Id!=r.ExpectedPublishedId) throw AdaptivePlacementPolicy.Error("ADAPTIVE_POLICY_CHANGED");
-            if(old is not null && AdaptivePlacementPolicy.Equivalent(PlacementConfigurationReader.Policy(old),r.Policy)) return;
+            if(old?.AlgorithmVersion==AdaptivePlacementPolicy.Algorithm && AdaptivePlacementPolicy.Equivalent(PlacementConfigurationReader.Policy(old),r.Policy)) return;
             await AdaptivePlacementPool.RequireReadyAsync(db,bank.BankId,r.Policy,token);
             if(old is not null)
             {

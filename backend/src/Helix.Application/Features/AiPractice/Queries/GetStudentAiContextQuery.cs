@@ -194,8 +194,8 @@ public sealed class GetStudentAiContextQueryHandler
         {
             var json=await (from e in _context.ResultEstimates.AsNoTracking()
                 join attempt in _context.AssessmentAttempts.AsNoTracking() on e.AttemptId equals attempt.Id
-                where attempt.StudentId==studentId && e.IsCurrent && e.MethodVersion==AdaptivePlacementPolicy.Algorithm
-                orderby e.CreatedAt descending,e.Id descending select e.EvidenceSummaryJson).FirstOrDefaultAsync(cancellationToken);
+                where attempt.StudentId==studentId && e.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(e.MethodVersion)
+                orderby e.EstimationStatus == "InsufficientEvidence", e.CreatedAt descending,e.Id descending select e.EvidenceSummaryJson).FirstOrDefaultAsync(cancellationToken);
             if(json is not null) placementEvidence=DeserializeSafe<AdaptivePlacementResult>(json);
         }
         // Structured, attributable evidence is read from immutable results. Do not overwrite

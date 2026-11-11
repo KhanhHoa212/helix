@@ -94,10 +94,10 @@ public class AssessmentCreationAtomicityTests
     [InlineData(true)]
     public async Task AddQuestion_WithOptions_SavesQuestionAndAssessmentLinkTogether(bool failSave)
     {
-        var (context, user) = Context(UserRole.Coordinator);
+        var (context, user) = Context(UserRole.Student);
         context.SetupGet(c => c.Assessments).Returns(MockDbSetFactory.Create(new List<Assessment>
         {
-            new() { Id = 3, BankId = 5, Purpose = AssessmentPurpose.Placement, Status = AssessmentStatus.Draft }
+            new() { Id = 3, BankId = 5, Purpose = AssessmentPurpose.Practice, Status = AssessmentStatus.Draft }
         }).Object);
         context.SetupGet(c => c.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea> { new() { Id = 1 } }).Object);
         var links = new List<AssessmentQuestion>();
@@ -119,7 +119,7 @@ public class AssessmentCreationAtomicityTests
                 .ThrowsAsync(new DbUpdateException("Simulated link failure"));
         var handler = new AddQuestionCommandHandler(context.Object, user.Object);
         var command = new AddQuestionCommand(3, 1, CourseLevel.Beginner, QuestionType.SingleChoice,
-            " New question ", 1, QuestionVisibility.PlacementOnly, false, 3, null, null, 0,
+            " New question ", 1, QuestionVisibility.Private, false, 1, null, null, 0,
             new[] { new QuestionOptionInput(" A ", true), new QuestionOptionInput(" B ", false) });
 
         if (failSave)
@@ -127,6 +127,25 @@ public class AssessmentCreationAtomicityTests
         else
             await handler.Handle(command, CancellationToken.None);
         context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddQuestion_ToTheRetiredPlacementTest_IsRejectedWithoutSaving()
+    {
+        var (context, user) = Context(UserRole.Coordinator);
+        context.SetupGet(c => c.Assessments).Returns(MockDbSetFactory.Create(new List<Assessment>
+        {
+            new() { Id = 3, BankId = 5, Purpose = AssessmentPurpose.Placement, Status = AssessmentStatus.Draft }
+        }).Object);
+        var handler = new AddQuestionCommandHandler(context.Object, user.Object);
+        var command = new AddQuestionCommand(3, 1, CourseLevel.Beginner, QuestionType.SingleChoice,
+            "New question", 1, QuestionVisibility.PlacementOnly, false, 3, null, null, 0,
+            new[] { new QuestionOptionInput("A", true), new QuestionOptionInput("B", false) });
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(command, CancellationToken.None));
+
+        Assert.Equal("CATALOG_LEGACY_PLACEMENT_RETIRED", error.Code);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private static (Mock<IApplicationDbContext> Context, Mock<ICurrentUserService> User) Context(UserRole role)

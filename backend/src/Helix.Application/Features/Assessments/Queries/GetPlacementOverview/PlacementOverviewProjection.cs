@@ -31,9 +31,9 @@ internal struct PlacementScoreFact
     public long AttemptId { get; init; }
     public long AssessmentId { get; init; }
     public string? AssessmentTitle { get; init; }
-    public decimal Percent { get; init; }
-    public decimal TotalScore { get; init; }
-    public decimal MaxScore { get; init; }
+    public decimal? Percent { get; init; }
+    public decimal? TotalScore { get; init; }
+    public decimal? MaxScore { get; init; }
     public CourseLevel? SuggestedLevel { get; init; }
     public CefrLevel? CefrLevel { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

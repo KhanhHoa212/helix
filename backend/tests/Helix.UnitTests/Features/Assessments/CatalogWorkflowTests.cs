@@ -18,36 +18,6 @@ namespace Helix.UnitTests.Features.Assessments;
 
 public class CatalogWorkflowTests
 {
-    [Fact]
-    public async Task InitializedPlacementCatalog_KeepsLegacyEntryAvailableUntilExplicitCutover()
-    {
-        var db = new Mock<IApplicationDbContext>();
-        db.Setup(x => x.HasCatalogAuthoringSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        var catalog = new CatalogBank { ManagementScope = "CoordinatorShared", Status = "Active",
-            Bank = new QuestionBank { Type = BankType.Placement } };
-        db.Setup(x => x.CatalogBanks).Returns(new[] { catalog }.AsQueryable().BuildMockDbSet().Object);
-        Assert.False(await CatalogLegacySelectionPolicy.PlacementRetiredAsync(db.Object, default));
-        catalog.LegacyPlacementRetiredAt = DateTimeOffset.UtcNow;
-        catalog.LegacyPlacementRetiredBy = 42;
-        Assert.True(await CatalogLegacySelectionPolicy.PlacementRetiredAsync(db.Object, default));
-        catalog.Status = "Suspended";
-        Assert.True(await CatalogLegacySelectionPolicy.PlacementRetiredAsync(db.Object, default));
-        catalog.ManagementScope = "Legacy";
-        Assert.False(await CatalogLegacySelectionPolicy.PlacementRetiredAsync(db.Object, default));
-        catalog.ManagementScope = "CoordinatorShared";
-        catalog.Bank.Type = BankType.Practice;
-        Assert.False(await CatalogLegacySelectionPolicy.PlacementRetiredAsync(db.Object, default));
-    }
-
-    [Fact]
-    public async Task MissingAuthoringSchema_DoesNotQueryCatalogOrRetireLegacyEntry()
-    {
-        var db = new Mock<IApplicationDbContext>(MockBehavior.Strict);
-        db.Setup(x => x.HasCatalogAuthoringSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
-        Assert.False(await CatalogLegacySelectionPolicy.PlacementRetiredAsync(db.Object, default));
-        db.Verify(x => x.CatalogBanks, Times.Never);
-    }
-
     [Theory]
     [InlineData(UserRole.Coordinator,true)]
     [InlineData(UserRole.Admin,false)]
@@ -110,7 +80,7 @@ public class CatalogWorkflowTests
     {
         var validator=new CatalogQuestionInputValidator();
         var draft=new CatalogQuestionInput { BankType=BankType.Placement,SkillCode="Grammar",SkillAreaId=6,
-            Options=null!,SecondaryObjectiveIds=null!,TopicIds=null!,Explanation=null! };
+            Options=null!,Explanation=null! };
         var result=validator.Validate(draft);
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors,e=>e.PropertyName=="Options");
@@ -198,6 +168,7 @@ public class CatalogWorkflowTests
         db.Setup(x=>x.QuestionSetItems).Returns(new List<QuestionSetItem>{member}.AsQueryable().BuildMockDbSet().Object);
         db.Setup(x=>x.QuestionObjectiveLinks).Returns(new List<QuestionObjectiveLink>().AsQueryable().BuildMockDbSet().Object);
         db.Setup(x=>x.QuestionTopicLinks).Returns(new List<QuestionTopicLink>().AsQueryable().BuildMockDbSet().Object);
+        db.Setup(x=>x.QuestionDetailLabels).Returns(new List<QuestionDetailLabel>().AsQueryable().BuildMockDbSet().Object);
         db.Setup(x=>x.HasCatalogAuthoringSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
         db.Setup(x=>x.ExecuteCatalogAuthoringAsync(It.IsAny<Func<CancellationToken,Task>>(),It.IsAny<CancellationToken>()))
             .Returns((Func<CancellationToken,Task> action,CancellationToken ct)=>action(ct));

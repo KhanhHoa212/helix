@@ -63,10 +63,11 @@ public class QuestionVersionTests
     {
         var question = new Question {Id = 5, BankId = 3, IsActive = true, UpdatedAt = QuestionVersion};
         var context = new Mock<IApplicationDbContext>();
-        context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create<User>([new() {Id = 1, Role = UserRole.Coordinator, Status = UserStatus.Active}]).Object);
+        context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create<User>([new() {Id = 1, Role = UserRole.Mentor, Status = UserStatus.Active}]).Object);
+        context.SetupGet(c => c.Classes).Returns(MockDbSetFactory.Create<Class>([new() {Id = 7, MentorId = 1}]).Object);
         context.SetupGet(c => c.Questions).Returns(MockDbSetFactory.Create<Question>([question]).Object);
-        context.SetupGet(c => c.QuestionBanks).Returns(MockDbSetFactory.Create<QuestionBank>([new() {Id = 3, Type = BankType.Placement}]).Object);
-        context.SetupGet(c => c.Assessments).Returns(MockDbSetFactory.Create<Assessment>([new() {Id = 10, BankId = 3, Purpose = AssessmentPurpose.Placement, Status = status, UpdatedAt = AssessmentVersion}]).Object);
+        context.SetupGet(c => c.QuestionBanks).Returns(MockDbSetFactory.Create<QuestionBank>([new() {Id = 3, Type = BankType.Class, ClassId = 7}]).Object);
+        context.SetupGet(c => c.Assessments).Returns(MockDbSetFactory.Create<Assessment>([new() {Id = 10, BankId = 3, Purpose = AssessmentPurpose.ClassTest, ClassId = 7, Status = status, UpdatedAt = AssessmentVersion}]).Object);
         context.SetupGet(c => c.AssessmentQuestions).Returns(MockDbSetFactory.Create<AssessmentQuestion>([new() {AssessmentId = 10, QuestionId = 5}]).Object);
         context.SetupGet(c => c.QuestionOptions).Returns(MockDbSetFactory.Create<QuestionOption>([]).Object);
         var actor = new Mock<ICurrentUserService>();

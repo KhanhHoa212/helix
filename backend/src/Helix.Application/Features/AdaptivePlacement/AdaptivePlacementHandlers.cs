@@ -39,17 +39,17 @@ public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContex
         var actor=await CurrentActorResolver.GetRequiredAsync(db,user,ct);
         if(actor.Role!=UserRole.Student) throw new ForbiddenAccessException();
         if(!await db.HasCatalogAuthoringSchemaAsync(ct)) return new(false,"CATALOG_SCHEMA_REQUIRED",null,null,null);
+        if (!await db.HasPlacementCompletionSchemaAsync(ct)) return new(false,"ADAPTIVE_SCHEMA_REQUIRED",null,null,null);
         var resume=await (from s in db.AttemptDeliverySnapshots.AsNoTracking() join a in db.AssessmentAttempts.AsNoTracking() on s.AttemptId equals a.Id
-            where a.StudentId==actor.Id && a.Status==AttemptStatus.InProgress && s.AlgorithmVersion==Algorithm
+            where a.StudentId==actor.Id && a.Status==AttemptStatus.InProgress && SupportedAlgorithms.Contains(s.AlgorithmVersion)
             orderby a.StartedAt descending,a.Id descending select new{a.Id,s.PolicySnapshotJson}).FirstOrDefaultAsync(ct);
         var last=await (from e in db.ResultEstimates.AsNoTracking() join a in db.AssessmentAttempts.AsNoTracking() on e.AttemptId equals a.Id
-            where a.StudentId==actor.Id && e.IsCurrent && e.MethodVersion==Algorithm orderby e.CreatedAt descending,e.Id descending select (long?)a.Id).FirstOrDefaultAsync(ct);
+            where a.StudentId==actor.Id && e.IsCurrent && SupportedAlgorithms.Contains(e.MethodVersion) orderby e.CreatedAt descending,e.Id descending select (long?)a.Id).FirstOrDefaultAsync(ct);
         var bank=await db.CatalogBanks.AsNoTracking().SingleOrDefaultAsync(b=>b.ManagementScope==CatalogWorkflowPolicy.SharedScope && b.Status=="Active" && b.Bank.Type==BankType.Placement,ct);
         var policy=bank is null?null:await PlacementConfigurationReader.CurrentAsync(db,bank.BankId,ct);
         var live=bank?.LegacyPlacementRetiredAt is not null && policy is not null && await db.AssessmentDeliveryConfigs.AnyAsync(c=>c.BlueprintVersionId==policy.Id &&
             db.Assessments.Any(a=>a.Id==c.AssessmentId && a.Status==AssessmentStatus.Published),ct);
-        var used=live && await db.AssessmentAttempts.AnyAsync(a=>a.StudentId==actor.Id && db.AssessmentDeliveryConfigs.Any(c=>c.AssessmentId==a.AssessmentId && c.BlueprintVersionId==policy!.Id),ct);
-        return new(live&&!used,live?(used?"ADAPTIVE_ATTEMPTS_USED":null):"ADAPTIVE_NOT_AVAILABLE",resume?.Id,last,
+        return new(live, live ? null : "ADAPTIVE_NOT_AVAILABLE", resume?.Id, last,
             resume is not null?Summary(FromSnapshot(resume.PolicySnapshotJson)):policy is null?null:Summary(PlacementConfigurationReader.Policy(policy)),live);
     }
 }
@@ -63,7 +63,7 @@ public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurr
         {
             var engine=new AdaptivePlacementSession(db);
             var existing=await (from s in db.AttemptDeliverySnapshots.AsNoTracking() join a in db.AssessmentAttempts.AsNoTracking() on s.AttemptId equals a.Id
-                where a.StudentId==student && a.Status==AttemptStatus.InProgress && s.AlgorithmVersion==Algorithm
+                where a.StudentId==student && a.Status==AttemptStatus.InProgress && SupportedAlgorithms.Contains(s.AlgorithmVersion)
                 orderby a.StartedAt descending,a.Id descending select (long?)a.Id).FirstOrDefaultAsync(token);
             if(existing is long ongoing)
             {
@@ -79,11 +79,13 @@ public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurr
             var assessment=await db.AssessmentDeliveryConfigs.AsNoTracking().Where(c=>c.BlueprintVersionId==policy.Id &&
                 db.Assessments.Any(a=>a.Id==c.AssessmentId && a.Status==AssessmentStatus.Published)).Select(c=>(long?)c.AssessmentId).SingleOrDefaultAsync(token)
                 ?? throw Error("ADAPTIVE_NOT_AVAILABLE");
-            if(await db.AssessmentAttempts.AnyAsync(a=>a.AssessmentId==assessment && a.StudentId==student,token)) throw Error("ADAPTIVE_ATTEMPTS_USED");
+            var nextNumber = (await db.AssessmentAttempts.Where(a => a.AssessmentId == assessment && a.StudentId == student)
+                .MaxAsync(a => (int?)a.AttemptNumber, token) ?? 0) + 1;
+            if (nextNumber > short.MaxValue) throw Error("ADAPTIVE_ATTEMPT_LIMIT");
             await AdaptivePlacementPool.RequireReadyAsync(db,bank.BankId,input,token);
-            var attempt=new AssessmentAttempt { AssessmentId=assessment,StudentId=student,StartedAt=DateTimeOffset.UtcNow,MaxScore=0 };
+            var attempt=new AssessmentAttempt { AssessmentId=assessment,StudentId=student,AttemptNumber=(short)nextNumber,StartedAt=DateTimeOffset.UtcNow,MaxScore=0 };
             db.AssessmentAttempts.Add(attempt);await db.SaveChangesAsync(token);id=attempt.Id;
-            var snapshot=new AttemptDeliverySnapshot { AttemptId=id,BlueprintVersionId=policy.Id,AlgorithmVersion=Algorithm,
+            var snapshot=new AttemptDeliverySnapshot { AttemptId=id,BlueprintVersionId=policy.Id,AlgorithmVersion=policy.AlgorithmVersion,
                 PolicySnapshotJson=Snapshot(input,await AdaptivePlacementPool.SkillsAsync(db,token)) };
             db.AttemptDeliverySnapshots.Add(snapshot);await db.SaveChangesAsync(token);
             if(!await engine.AllocateAsync(new(attempt,snapshot,input),token)) throw Error("ADAPTIVE_POOL_EXHAUSTED");
@@ -129,10 +131,24 @@ public sealed class SubmitAdaptivePlacementBlockHandler(IApplicationDbContext db
             if(AdaptivePlacementSession.Expired(context)){await engine.FinishAsync(context,"TimeExpired",token);return;}
             var previous=await db.DeliveryBlocks.AsNoTracking().SingleOrDefaultAsync(b=>b.Id==r.BlockId && b.AssessmentAttemptId==r.AttemptId,token);
             if(previous?.Status=="Submitted") return; // lost response: never apply an old batch to the new group
+            if (context.PerItem && r.Answers.Length == 1 && await db.DeliveryResponses.AnyAsync(response =>
+                response.DeliveryItemId == r.Answers[0].ItemId && db.DeliveryItems.Any(item => item.Id == response.DeliveryItemId &&
+                    db.DeliveryBlocks.Any(parent => parent.Id == item.BlockId && parent.AssessmentAttemptId == r.AttemptId)), token)) return;
             AdaptivePlacementSession.Revision(context,r.ExpectedRevision);
             var block=await engine.CurrentAsync(r.AttemptId,token);
             if(block?.Id!=r.BlockId) throw Error("ADAPTIVE_BLOCK_CHANGED");
-            await engine.SaveDraftsAsync(block,r.Answers,token);await engine.GradeAsync(block,true,token);
+            if (context.PerItem && r.Answers.Length != 1) throw Error("ADAPTIVE_ANSWERS_INVALID");
+            await engine.SaveDraftsAsync(block,r.Answers,token);
+            if (context.PerItem)
+            {
+                await engine.SubmitItemAsync(context, block, token);
+                if (block.Status == "Delivered")
+                {
+                    await engine.PresentNextAsync(context, block, token);
+                    return;
+                }
+            }
+            else await engine.GradeAsync(block,true,token);
             var history=await engine.HistoryAsync(r.AttemptId,token);
             if(history.Count>=context.Policy.MaximumItems) await engine.FinishAsync(context,"MaximumItems",token);
             else if(CanStop(context.Policy,history)) await engine.FinishAsync(context,"StableEvidence",token);

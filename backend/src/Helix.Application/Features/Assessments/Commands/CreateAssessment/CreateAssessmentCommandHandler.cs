@@ -44,13 +44,7 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
         switch (request.Purpose)
         {
             case AssessmentPurpose.Placement:
-                AssessmentAccess.RequireCoordinator(actor);
-                if (bank.Type != BankType.Placement)
-                {
-                    throw new ValidationException("Bank", "Placement assessments must use a placement bank.");
-                }
-
-                break;
+                throw AssessmentAccess.LegacyPlacementRetired();
             case AssessmentPurpose.ClassTest:
                 if (request.ClassId is null)
                 {
@@ -144,10 +138,10 @@ public class CreateAssessmentCommandHandler : IRequestHandler<CreateAssessmentCo
             ClassId = request.ClassId,
             ProgramId = request.ProgramId,
             TimeLimitMinutes = request.TimeLimitMinutes,
-            MaxAttempts = request.Purpose == AssessmentPurpose.Placement ? 1 : request.MaxAttempts,
+            MaxAttempts = request.MaxAttempts,
             ElementaryThreshold = request.ElementaryThreshold,
             IntermediateThreshold = request.IntermediateThreshold,
-            IsStaged = request.Purpose != AssessmentPurpose.Placement && request.IsStaged,
+            IsStaged = request.IsStaged,
             BranchThreshold = request.BranchThreshold,
             Deadline = request.Deadline,
             CreatedBy = actor.Id

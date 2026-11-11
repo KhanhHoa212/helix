@@ -88,8 +88,7 @@ public class StartAttemptCommandHandler : IRequestHandler<StartAttemptCommand, S
 
         if (inProgress is null)
         {
-            if(assessment.Purpose==AssessmentPurpose.Placement && await CatalogLegacySelectionPolicy.PlacementRetiredAsync(_context,cancellationToken))
-                throw new ConflictException("This older Placement test no longer accepts new attempts. Previous answers and results are kept.","CATALOG_LEGACY_PLACEMENT_RETIRED");
+            if (assessment.Purpose == AssessmentPurpose.Placement) throw AssessmentAccess.LegacyPlacementRetired();
             AssessmentTimePolicy.RequireAssessmentOpen(DateTimeOffset.UtcNow, assessment.Deadline);
         }
 

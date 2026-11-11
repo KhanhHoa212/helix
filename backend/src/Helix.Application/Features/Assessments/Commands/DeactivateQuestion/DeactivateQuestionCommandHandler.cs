@@ -42,7 +42,7 @@ public class DeactivateQuestionCommandHandler : IRequestHandler<DeactivateQuesti
 
         if (bank.Type == BankType.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (bank.Type == BankType.Class)
         {

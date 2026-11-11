@@ -28,8 +28,8 @@ public sealed record FinishAdaptivePlacementCommand(long AttemptId,long Expected
     PlacementAnswer[] Answers) : IRequest<AdaptivePlacementState>;
 public sealed record RequestAdaptivePlacementAudioCommand(long AttemptId,long BlockId,string RequestKey) : IRequest<PlacementAudioGrant>;
 public sealed record GetAdaptivePlacementResultQuery(long AttemptId) : IRequest<AdaptivePlacementResult>;
-public sealed record PlacementHistoryRow(long AttemptId,long AssessmentId,string AssessmentTitle,decimal TotalScore,
-    decimal MaxScore,decimal Percent,string? SuggestedLevel,string? CefrLevel,DateTimeOffset TestedAt,
+public sealed record PlacementHistoryRow(long AttemptId,long AssessmentId,string AssessmentTitle,decimal? TotalScore,
+    decimal? MaxScore,decimal? Percent,string? SuggestedLevel,string? CefrLevel,DateTimeOffset TestedAt,
     bool IsAdaptive,string? EstimatedCefr,string? EstimationStatus);
 public sealed record GetPlacementHistoryQuery(long StudentId,long? ProgramId=null,int PageNumber=1,int PageSize=10)
     : IRequest<PagedResponse<PlacementHistoryRow>>;
@@ -45,4 +45,4 @@ public sealed record PlacementSkillEvidence(int SkillAreaId,string SkillCode,int
     string? SupportedQuestionLevel,IReadOnlyList<PlacementBandEvidence> Bands);
 public sealed record AdaptivePlacementResult(long AttemptId,long StudentId,DateTimeOffset CompletedAt,string Status,
     string CompletionReason,string EstimationStatus,string? EstimatedCefr,decimal? Earned,decimal? Maximum,
-    string MethodVersion,IReadOnlyList<PlacementSkillEvidence> Skills);
+    string MethodVersion,IReadOnlyList<PlacementSkillEvidence> Skills,int RepeatedItems=0);

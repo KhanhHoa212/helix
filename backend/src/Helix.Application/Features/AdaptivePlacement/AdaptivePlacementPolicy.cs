@@ -6,7 +6,9 @@ namespace Helix.Application.Features.AdaptivePlacement;
 
 public static class AdaptivePlacementPolicy
 {
-    public const string Algorithm="adaptive-placement-rule-v1";
+    public const string Algorithm = "adaptive-placement-rule-v2";
+    public const string PreviousAlgorithm = "adaptive-placement-rule-v1";
+    public static readonly string[] SupportedAlgorithms = [PreviousAlgorithm, Algorithm];
     public static readonly string[] Skills=["Grammar","Vocabulary","Reading","Listening"];
     public static readonly string[] Levels=["PreA1","A1","A2","B1","B2","C1","C2"];
     internal static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
@@ -31,13 +33,14 @@ public static class AdaptivePlacementPolicy
         Write(b with{AllowedLevels=b.AllowedLevels.OrderBy(Rank).ToArray()});
     public static string Snapshot(PlacementPolicyInput p,IReadOnlyDictionary<string,int> skills)=>Write(new
     {
-        schemaVersion=1,
+        schemaVersion=2,
         coverage=new{skillAreaIds=Skills.Select(s=>skills[s]).ToArray(),skillCodes=Skills},
         routing=new{startingLevel=p.StartingLevel,allowedLevels=p.AllowedLevels,windowItems=p.RoutingWindowItems,
             upThresholdPercent=p.UpThresholdPercent,downThresholdPercent=p.DownThresholdPercent,minimumItemsPerBand=p.MinimumItemsPerBand},
         stopping=new{minItems=p.MinimumItems,maxItems=p.MaximumItems,minItemsPerSkill=p.MinimumItemsPerSkill},
         time=new{minutes=p.Minutes,audio=new{allowedPlays=p.AudioGrants}},
-        release=new{showAnswers=false,showResultOnCompletion=true}
+        delivery=new{mode="SingleItem",retakesAllowed=true},
+        release=new{showAnswersAfterCompletion=true,showResultOnCompletion=true}
     });
     public static PlacementPolicyInput FromSnapshot(string json)
     {

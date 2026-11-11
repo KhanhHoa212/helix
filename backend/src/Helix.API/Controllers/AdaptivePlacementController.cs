@@ -36,4 +36,14 @@ public sealed class AdaptivePlacementController(IMediator mediator) : BaseApiCon
     [HttpGet("students/{id:long}/history"),Authorize(Roles=Roles.Student+","+Roles.Coordinator)]
     public Task<PagedResponse<PlacementHistoryRow>> History(long id,[FromQuery] long? programId=null,[FromQuery] int pageNumber=1,[FromQuery] int pageSize=10,CancellationToken ct=default)=>
         mediator.Send(new GetPlacementHistoryQuery(id,programId,pageNumber,pageSize),ct);
+    [HttpGet("attempts/{id:long}/review"), Authorize(Roles = Roles.Student + "," + Roles.Coordinator)]
+    public Task<IReadOnlyList<PlacementReviewItem>> Review(long id, CancellationToken ct) => mediator.Send(new GetPlacementReviewQuery(id), ct);
+    [HttpGet("attempts/{id:long}/review/audio/{blockId:long}"), Authorize(Roles = Roles.Student + "," + Roles.Coordinator)]
+    public Task<string> ReviewAudio(long id, long blockId, CancellationToken ct) => mediator.Send(new GetPlacementReviewAudioQuery(id, blockId), ct);
+    [HttpGet("attempts/{id:long}/feedback"), Authorize(Roles = Roles.Student + "," + Roles.Coordinator)]
+    public Task<PlacementFeedbackView> Feedback(long id, [FromQuery] string language = "en", CancellationToken ct = default) =>
+        mediator.Send(new GetPlacementFeedbackQuery(id, language), ct);
+    [HttpPost("attempts/{id:long}/feedback"), Authorize(Roles = Roles.Student + "," + Roles.Coordinator)]
+    public Task<PlacementFeedbackView> GenerateFeedback(long id, [FromQuery] string language = "en", CancellationToken ct = default) =>
+        mediator.Send(new GeneratePlacementFeedbackCommand(id, language), ct);
 }

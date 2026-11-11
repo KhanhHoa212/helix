@@ -13,7 +13,6 @@ using Helix.Application.Features.Assessments.Commands.SubmitAttempt;
 using Helix.Application.Features.Assessments.Commands.SubmitStage;
 using Helix.Application.Features.Assessments.Commands.UpdateAssessment;
 using Helix.Application.Features.Assessments.Commands.UpdateQuestion;
-using Helix.Application.Features.Assessments.Queries.GetActiveAssessments;
 using Helix.Application.Features.Assessments.Queries.GetAssessmentDetail;
 using Helix.Application.Features.Assessments.Queries.GetAssessments;
 using Helix.Application.Features.Assessments.Queries.GetBanks;
@@ -61,10 +60,6 @@ public class AssessmentsController : BaseApiController
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
     public async Task<IActionResult> GetAssessments([FromQuery] GetAssessmentsQuery query, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(query, cancellationToken));
-
-    [HttpGet("active")]
-    public async Task<IActionResult> GetActive(CancellationToken cancellationToken) =>
-        Ok(await _mediator.Send(new GetActiveAssessmentsQuery(), cancellationToken));
 
     [HttpGet("{assessmentId:long}")]
     public async Task<IActionResult> GetDetail(long assessmentId, CancellationToken cancellationToken) =>

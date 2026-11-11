@@ -35,7 +35,7 @@ public class DeleteAssessmentCommandHandler : IRequestHandler<DeleteAssessmentCo
 
         if (assessment.Purpose == AssessmentPurpose.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (assessment.Purpose == AssessmentPurpose.ClassTest)
         {

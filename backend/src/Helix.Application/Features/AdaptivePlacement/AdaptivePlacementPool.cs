@@ -13,7 +13,7 @@ internal static class AdaptivePlacementPool
         if(skills.Count!=4) throw AdaptivePlacementPolicy.Error("ADAPTIVE_SKILLS_MISSING");
         return skills;
     }
-    internal static IQueryable<QuestionSetVersion> Eligible(IApplicationDbContext db,long bankId,PlacementPolicyInput policy,long? studentId=null)
+    internal static IQueryable<QuestionSetVersion> Eligible(IApplicationDbContext db,long bankId,PlacementPolicyInput policy,long? studentId=null,long? attemptId=null)
     {
         var query=db.QuestionSetVersions.AsNoTracking().Where(s=>s.BankId==bankId && s.DeletedAt==null && s.ReviewStatus=="Approved" &&
             s.EligibilityStatus=="Eligible" && s.IsCurrentForSelection && s.SealedAt!=null && s.Items.Any() && s.Items.Count<=policy.MaximumItems &&
@@ -21,11 +21,7 @@ internal static class AdaptivePlacementPool
                 i.QuestionVersion.EligibilityStatus!="Eligible" || i.QuestionVersion.SealedAt==null ||
                 !policy.AllowedLevels.Contains(i.QuestionVersion.TargetCefr!) ||
                 (i.QuestionVersion.Type!="SingleChoice" && i.QuestionVersion.Type!="MultipleChoice") ||
-                i.QuestionVersion.GradingPolicyVersion!="objective-v1" || i.QuestionVersion.Family.ProtectedPurpose!="Placement" ||
-                !db.QuestionObjectiveLinks.Any(o=>o.QuestionVersionId==i.QuestionVersionId && o.IsPrimary &&
-                    db.LearningObjectives.Any(t=>t.Id==o.ObjectiveId && t.IsActive)) ||
-                !db.QuestionTopicLinks.Any(o=>o.QuestionVersionId==i.QuestionVersionId &&
-                    db.ContentTopics.Any(t=>t.Id==o.TopicId && t.IsActive))))
+                i.QuestionVersion.GradingPolicyVersion!="objective-v1" || i.QuestionVersion.Family.ProtectedPurpose!="Placement"))
             .Where(s=>s.StimulusVersionId==null || db.ContentStimulusVersions.Any(v=>v.Id==s.StimulusVersionId && v.SealedAt!=null &&
                 db.ContentStimuli.Any(c=>c.Id==v.StimulusId && (c.Status=="Draft" || c.Status=="Active"))));
         if(studentId is long learner)
@@ -35,12 +31,23 @@ internal static class AdaptivePlacementPool
                 (s.StimulusVersionId==null || !db.ContentStimulusVersions.Where(v=>v.Id==s.StimulusVersionId)
                     .Any(v=>db.StudentContentExposures.Any(e=>e.StudentId==learner && e.StimulusId!=null &&
                         (e.StimulusId==v.StimulusId || db.ContentStimulusVersions.Any(p=>p.StimulusId==e.StimulusId && p.ContentHash==v.ContentHash))))));
+        if (attemptId is long attempt)
+            query = query.Where(set => !set.Items.Any(member => db.DeliveryItems.Any(item =>
+                db.DeliveryBlocks.Any(block => block.Id == item.BlockId && block.AssessmentAttemptId == attempt) &&
+                db.QuestionContentVersions.Any(previous => previous.Id == item.QuestionVersionId &&
+                    (previous.FamilyId == member.QuestionVersion.FamilyId ||
+                     member.QuestionVersion.DuplicateFingerprint != "" && previous.DuplicateFingerprint == member.QuestionVersion.DuplicateFingerprint)))) &&
+                (set.StimulusVersionId == null || !db.ContentStimulusVersions.Any(stimulus => stimulus.Id == set.StimulusVersionId &&
+                    db.DeliveryBlocks.Any(block => block.AssessmentAttemptId == attempt &&
+                        db.QuestionSetVersions.Any(previous => previous.Id == block.QuestionSetVersionId &&
+                            db.ContentStimulusVersions.Any(context => context.Id == previous.StimulusVersionId &&
+                                (context.StimulusId == stimulus.StimulusId || context.ContentHash == stimulus.ContentHash)))))));
         return query;
     }
-    internal static IQueryable<QuestionSetVersion> ForSkill(IApplicationDbContext db,long bankId,PlacementPolicyInput p,string skill,int skillId,long? student=null)
+    internal static IQueryable<QuestionSetVersion> ForSkill(IApplicationDbContext db,long bankId,PlacementPolicyInput p,string skill,int skillId,long? student=null,long? attemptId=null)
     {
-        var query=Eligible(db,bankId,p,student).Where(s=>s.Items.All(i=>i.QuestionVersion.SkillAreaId==skillId));
-        return skill is "Grammar" or "Vocabulary" ? query.Where(s=>s.StimulusVersionId==null) : query.Where(s=>
+        var query=Eligible(db,bankId,p,student,attemptId).Where(s=>s.Items.All(i=>i.QuestionVersion.SkillAreaId==skillId));
+        return skill is "Grammar" or "Vocabulary" ? query.Where(s=>s.StimulusVersionId==null && s.Items.Count==1) : query.Where(s=>
             db.ContentStimulusVersions.Any(v=>v.Id==s.StimulusVersionId && v.Kind==skill &&
                 (skill!="Listening" || v.AudioStorageKey!=null && v.AudioStorageKey!="")));
     }

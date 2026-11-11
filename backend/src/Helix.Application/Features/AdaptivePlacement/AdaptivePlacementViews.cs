@@ -15,6 +15,7 @@ internal static class AdaptivePlacementViews
         var actor=await CurrentActorResolver.GetRequiredAsync(db,user,ct);
         if(actor.Role!=UserRole.Student) throw new ForbiddenAccessException();
         if(!await db.HasCatalogAuthoringSchemaAsync(ct)) throw Error("CATALOG_SCHEMA_REQUIRED");
+        if (!await db.HasPlacementCompletionSchemaAsync(ct)) throw Error("ADAPTIVE_SCHEMA_REQUIRED");
         return actor.Id;
     }
     internal static async Task<AdaptivePlacementState> StateAsync(IApplicationDbContext db,long attempt,long student,CancellationToken ct)
@@ -25,7 +26,11 @@ internal static class AdaptivePlacementViews
         if(current is not null && context.Attempt.Status==AttemptStatus.InProgress)
         {
             var set=await db.QuestionSetVersions.AsNoTracking().SingleAsync(s=>s.Id==current.QuestionSetVersionId,ct);
-            var items=await db.DeliveryItems.AsNoTracking().Where(i=>i.BlockId==current.Id).OrderBy(i=>i.SequenceNo).ToArrayAsync(ct);
+            var allocated = db.DeliveryItems.AsNoTracking().Where(i => i.BlockId == current.Id);
+            if (context.PerItem)
+                allocated = allocated.Where(i => db.PlacementItemPresentations.Any(p => p.DeliveryItemId == i.Id) &&
+                    !db.DeliveryResponses.Any(r => r.DeliveryItemId == i.Id));
+            var items = await allocated.OrderBy(i => i.SequenceNo).ToArrayAsync(ct);
             var ids=items.Select(i=>i.QuestionVersionId).ToArray();
             var questions=await db.QuestionContentVersions.AsNoTracking().Include(q=>q.Options).Where(q=>ids.Contains(q.Id)).ToDictionaryAsync(q=>q.Id,ct);
             var itemIds=items.Select(i=>i.Id).ToArray();
@@ -45,13 +50,16 @@ internal static class AdaptivePlacementViews
         }
         var submitted=await (from b in db.DeliveryBlocks.AsNoTracking() join i in db.DeliveryItems.AsNoTracking() on b.Id equals i.BlockId
             join r in db.DeliveryResponses.AsNoTracking() on i.Id equals r.DeliveryItemId where b.AssessmentAttemptId==attempt select r.Id).CountAsync(ct);
-        var delivered=await db.DeliveryItems.AsNoTracking().CountAsync(i=>db.DeliveryBlocks.Any(b=>b.Id==i.BlockId && b.AssessmentAttemptId==attempt),ct);
+        var delivered = context.PerItem
+            ? await db.PlacementItemPresentations.CountAsync(p => db.DeliveryItems.Any(i => i.Id == p.DeliveryItemId &&
+                db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt)), ct)
+            : await db.DeliveryItems.CountAsync(i => db.DeliveryBlocks.Any(b => b.Id == i.BlockId && b.AssessmentAttemptId == attempt), ct);
         return new(attempt,context.Attempt.Status==AttemptStatus.InProgress?"Running":context.Attempt.Status==AttemptStatus.Expired?"Expired":"Completed",
             context.Snapshot.ProgressRevision,DateTimeOffset.UtcNow,context.Attempt.StartedAt.AddMinutes(context.Policy.Minutes),submitted,delivered,Summary(context.Policy),view);
     }
     internal static async Task<AdaptivePlacementResult> ResultAsync(IApplicationDbContext db,long attempt,CancellationToken ct)
     {
-        var json=await db.ResultEstimates.AsNoTracking().Where(r=>r.AttemptId==attempt && r.IsCurrent && r.MethodVersion==Algorithm)
+        var json=await db.ResultEstimates.AsNoTracking().Where(r=>r.AttemptId==attempt && r.IsCurrent && SupportedAlgorithms.Contains(r.MethodVersion))
             .Select(r=>r.EvidenceSummaryJson).SingleOrDefaultAsync(ct);
         return json is null?throw Error("ADAPTIVE_RESULT_PENDING"):Read<AdaptivePlacementResult>(json);
     }

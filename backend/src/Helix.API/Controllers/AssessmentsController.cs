@@ -13,7 +13,6 @@ using Helix.Application.Features.Assessments.Commands.SubmitAttempt;
 using Helix.Application.Features.Assessments.Commands.SubmitStage;
 using Helix.Application.Features.Assessments.Commands.UpdateAssessment;
 using Helix.Application.Features.Assessments.Commands.UpdateQuestion;
-using Helix.Application.Features.Assessments.Queries.GetActiveAssessments;
 using Helix.Application.Features.Assessments.Queries.GetAssessmentDetail;
 using Helix.Application.Features.Assessments.Queries.GetAssessments;
 using Helix.Application.Features.Assessments.Queries.GetBanks;
@@ -61,10 +60,6 @@ public class AssessmentsController : BaseApiController
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
     public async Task<IActionResult> GetAssessments([FromQuery] GetAssessmentsQuery query, CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(query, cancellationToken));
-
-    [HttpGet("active")]
-    public async Task<IActionResult> GetActive(CancellationToken cancellationToken) =>
-        Ok(await _mediator.Send(new GetActiveAssessmentsQuery(), cancellationToken));
 
     [HttpGet("{assessmentId:long}")]
     public async Task<IActionResult> GetDetail(long assessmentId, CancellationToken cancellationToken) =>
@@ -190,13 +185,14 @@ public class AssessmentsController : BaseApiController
         [FromQuery] long? programId,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
+        [FromQuery] bool? hasResult = null,
         CancellationToken cancellationToken = default) =>
-        Ok(await _mediator.Send(new GetPlacementOverviewQuery(level, search, status, pageNumber, pageSize, programId), cancellationToken));
+        Ok(await _mediator.Send(new GetPlacementOverviewQuery(level, search, status, pageNumber, pageSize, programId, hasResult), cancellationToken));
 
     [HttpGet("students/{studentId:long}/placement-history")]
     [Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor)]
-    public async Task<IActionResult> GetStudentPlacementHistory(long studentId, CancellationToken cancellationToken) =>
-        Ok(await _mediator.Send(new GetStudentPlacementHistoryQuery(studentId), cancellationToken));
+    public async Task<IActionResult> GetStudentPlacementHistory(long studentId, [FromQuery] long? programId, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetStudentPlacementHistoryQuery(studentId, programId), cancellationToken));
 }
 
 public record AssessmentStatusRequest(DateTimeOffset ExpectedUpdatedAt);

@@ -30,11 +30,3 @@ export function getClassNavigatorNotice({
     ? null
     : "outside";
 }
-
-export const classNavigatorNoticeMessages = {
-  checking: "Updating the class list. The selected workspace remains open.",
-  outside:
-    "The selected class is outside this page or filter. Its workspace remains open.",
-  unavailable:
-    "The class list could not be loaded. The selected workspace remains open.",
-} satisfies Record<NonNullable<ClassNavigatorNotice>, string>;

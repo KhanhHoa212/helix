@@ -15,24 +15,6 @@ export type CourseLevel = "Beginner" | "Elementary" | "Intermediate";
 export type BankType = "Placement" | "Class" | "Practice";
 export type CefrLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 
-export const CEFR_LABEL: Record<CefrLevel, string> = {
-  A1: "A1 · Beginner",
-  A2: "A2 · Elementary",
-  B1: "B1 · Intermediate",
-  B2: "B2 · Upper-Intermediate",
-  C1: "C1 · Advanced",
-  C2: "C2 · Proficient",
-};
-
-export const CEFR_DESCRIPTION: Record<CefrLevel, string> = {
-  A1: "Can understand and use familiar everyday expressions and very basic phrases.",
-  A2: "Can communicate in simple and routine tasks on familiar topics.",
-  B1: "Can deal with most situations likely to arise and express opinions.",
-  B2: "Can interact with a degree of fluency and understand complex text.",
-  C1: "Can use language flexibly and effectively for social, academic and professional purposes.",
-  C2: "Can understand virtually everything heard or read with native-like ease.",
-};
-
 export interface BankDto {
   id: number;
   name: string;
@@ -134,6 +116,17 @@ export interface PlacementOverviewRow {
   suggestedLevel: CourseLevel | null;
   cefrLevel: CefrLevel | null;
   testedAt: string | null;
+  skillScores?:
+    | string
+    | Record<string, { earned: number; max: number; percent: number }>
+    | null;
+  hasResult: boolean;
+  totalScore: number | null;
+  maxScore: number | null;
+  startedAt: string | null;
+  isAdaptive?: boolean;
+  estimatedCefr?: string | null;
+  estimationStatus?: string | null;
 }
 
 export interface PlacementOverviewSummary {
@@ -145,7 +138,9 @@ export interface PlacementOverviewSummary {
   beginnerCount: number;
   elementaryCount: number;
   intermediateCount: number;
-  averagePercent: number;
+  averagePercent: number | null;
+  resultCount: number;
+  adaptiveResultCount?: number;
 }
 
 export interface PlacementOverviewResponse {
@@ -168,3 +163,5 @@ export interface PlacementHistoryItem {
   cefrLevel: string;
   testedAt: string;
 }
+
+export * from "./catalog";

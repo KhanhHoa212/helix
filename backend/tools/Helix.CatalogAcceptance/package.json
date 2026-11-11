@@ -1,0 +1,11 @@
+{
+  "name": "helix-catalog-sql-check",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "node verify-sql.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.14"
+  }
+}

@@ -42,7 +42,7 @@ public class ReorderAssessmentQuestionsCommandHandler : IRequestHandler<ReorderA
 
         if (assessment.Purpose == AssessmentPurpose.Placement)
         {
-            AssessmentAccess.RequireCoordinator(actor);
+            throw AssessmentAccess.LegacyPlacementRetired();
         }
         else if (assessment.Purpose == AssessmentPurpose.ClassTest)
         {

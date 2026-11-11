@@ -143,7 +143,10 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         var systemPrompt = $"""
             You are an English assessment designer for Hope School (HELIX platform).
             Create 5 single-choice practice questions tailored to this student:
-            - CEFR Level: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Existing learning level setting: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
+            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
+            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
             - Target Weak Skill: {targetSkillName}
             - Student Interests/Goals: {string.Join(", ", context.LearningGoals)}
             - Recurring Mistakes to target: {string.Join("; ", context.ActiveWeaknesses)}
@@ -295,7 +298,10 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
         var systemPrompt = $"""
             You are an English assessment designer for Hope School (HELIX platform).
             Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
-            - CEFR Level: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Existing learning level setting: {context.EffectiveCefrLevel} ({context.EffectiveCourseLevel})
+            - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
+            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
+            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
             - Practice Mode: {mode} ({modeInstruction})
             - Target Mistakes to address:
             {(targetMistakes.Count > 0 ? string.Join("\n", mistakesContext) : "No previous mistakes recorded yet. Target general weaknesses: " + string.Join("; ", context.ActiveWeaknesses))}
@@ -538,4 +544,13 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             StatusCode = statusCode;
         }
     }
+    internal static string AdaptivePlacementPracticeContext(StudentAiContextSummaryDto context)
+    {
+        var evidence=context.PlacementEvidence;
+        if(evidence?.Skills is null) return "No structured adaptive-placement evidence is available.";
+        return JsonSerializer.Serialize(new { evidence.EstimationStatus, evidence.MethodVersion,
+            meaning="Provisional question-level evidence; never reuse protected Placement content for practice.",
+            skills=evidence.Skills.Select(s=>new {s.SkillCode,s.Count,s.SupportedQuestionLevel,s.Bands}) });
+    }
+
 }

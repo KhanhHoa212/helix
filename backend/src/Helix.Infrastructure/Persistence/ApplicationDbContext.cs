@@ -73,9 +73,107 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<OutboxEmailJob> OutboxEmailJobs => Set<OutboxEmailJob>();
 
+    // Versioned learning delivery; legacy assessment records remain readable.
+    public DbSet<PlacementBlueprintVersion> PlacementBlueprintVersions => Set<PlacementBlueprintVersion>();
+    public DbSet<StudySession> StudySessions => Set<StudySession>();
+    public DbSet<PlacementItemPresentation> PlacementItemPresentations => Set<PlacementItemPresentation>();
+    public DbSet<PlacementResultFeedback> PlacementResultFeedback => Set<PlacementResultFeedback>();
+    public DbSet<DeliveryBlock> DeliveryBlocks => Set<DeliveryBlock>();
+    public DbSet<DeliveryItem> DeliveryItems => Set<DeliveryItem>();
+    public DbSet<DeliveryResponseDraft> DeliveryResponseDrafts => Set<DeliveryResponseDraft>();
+    public DbSet<DeliveryResponse> DeliveryResponses => Set<DeliveryResponse>();
+    public DbSet<ResponseSelectedOption> ResponseSelectedOptions => Set<ResponseSelectedOption>();
+    public DbSet<ResponseEvaluation> ResponseEvaluations => Set<ResponseEvaluation>();
+    public DbSet<ContentAudioAccess> ContentAudioAccesses => Set<ContentAudioAccess>();
+    public DbSet<StudentContentExposure> StudentContentExposures => Set<StudentContentExposure>();
+
+    public DbSet<AssessmentDeliveryConfig> AssessmentDeliveryConfigs => Set<AssessmentDeliveryConfig>();
+    public DbSet<AttemptDeliverySnapshot> AttemptDeliverySnapshots => Set<AttemptDeliverySnapshot>();
+    public DbSet<ResultEstimate> ResultEstimates => Set<ResultEstimate>();
+
+    public DbSet<LearningActivityVersion> LearningActivityVersions => Set<LearningActivityVersion>();
+    public DbSet<LearningActivityStep> LearningActivitySteps => Set<LearningActivityStep>();
+    public DbSet<LearningActivityReviewDecision> LearningActivityReviewDecisions => Set<LearningActivityReviewDecision>();
+    public DbSet<StudentLearningPlan> StudentLearningPlans => Set<StudentLearningPlan>();
+    public DbSet<StudentPlanStep> StudentPlanSteps => Set<StudentPlanStep>();
+
     // Module 7: Audit
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     // Module 7: Assessments (Placement / ClassTest / Practice, 3 logical banks, 1 schema)
+    public DbSet<LearningObjective> LearningObjectives => Set<LearningObjective>();
+    public DbSet<ContentTopic> ContentTopics => Set<ContentTopic>();
+    public DbSet<CatalogBank> CatalogBanks => Set<CatalogBank>();
+    public DbSet<SourceDocumentVersion> SourceDocumentVersions => Set<SourceDocumentVersion>();
+    public DbSet<SourceSegment> SourceSegments => Set<SourceSegment>();
+    public DbSet<ContentStimulus> ContentStimuli => Set<ContentStimulus>();
+    public DbSet<ContentStimulusVersion> ContentStimulusVersions => Set<ContentStimulusVersion>();
+    public DbSet<QuestionFamily> QuestionFamilies => Set<QuestionFamily>();
+    public DbSet<ContentJob> ContentJobs => Set<ContentJob>();
+    public DbSet<ContentQualityCheck> ContentQualityChecks => Set<ContentQualityCheck>();
+    public DbSet<ContentJobSource> ContentJobSources => Set<ContentJobSource>();
+    public DbSet<ContentSourceReference> ContentSourceReferences => Set<ContentSourceReference>();
+
+    public Task<bool> HasPlacementCompletionSchemaAsync(CancellationToken cancellationToken = default) =>
+        Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('public.placement_item_presentations') IS NOT NULL
+               AND to_regclass('public.placement_result_feedback') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+
+    public Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default) =>
+        Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='question_content_versions' AND column_name='deleted_at')
+              AND to_regclass('public.content_quality_checks') IS NOT NULL
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'source_document_versions' AND column_name = 'byte_size')
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'catalog_banks' AND column_name = 'legacy_placement_retired_at')
+            AND to_regclass('public.question_detail_labels') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+
+    public Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default) =>
+        ExecuteInTransactionAsync(async token =>
+        {
+            // A shared lock also serializes cross-bank duplicate checks and first initialization.
+            // External AI/storage calls must complete before taking this short database lock.
+            await Database.ExecuteSqlRawAsync(
+                "SELECT pg_advisory_xact_lock(hashtextextended('helix:catalog-authoring', 0))", token);
+            await operation(token);
+        }, cancellationToken);
+
+    public async Task ReloadCatalogSealedContentAsync(long setVersionId, CancellationToken cancellationToken = default)
+    {
+        var set = QuestionSetVersions.Local.Single(x => x.Id == setVersionId);
+        await Entry(set).ReloadAsync(cancellationToken);
+        var questionIds = await QuestionSetItems.AsNoTracking().Where(i => i.SetVersionId == setVersionId)
+            .Select(i => i.QuestionVersionId).ToArrayAsync(cancellationToken);
+        foreach (var version in QuestionContentVersions.Local.Where(q => questionIds.Contains(q.Id)).ToArray())
+            await Entry(version).ReloadAsync(cancellationToken);
+    }
+
+    public async Task ExecutePlacementSessionAsync(long studentId,Func<CancellationToken,Task> operation,CancellationToken cancellationToken=default)
+    {
+        try
+        {
+            await ExecuteInTransactionAsync(async token=>
+            {
+                var key=FormattableString.Invariant($"adaptive-placement:student:{studentId}");
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))",token);
+                await operation(token);
+            },cancellationToken);
+        }
+        catch(DbUpdateException e) when(e.InnerException is PostgresException p &&
+            (p.SqlState is "23505" or "40001" or "40P01" || p.MessageText.StartsWith("DELIVERY_",StringComparison.Ordinal)))
+        {throw new ConflictException("The test or question bank changed. Refresh the current test state and retry.","ADAPTIVE_CONTENT_CHANGED");}
+    }
+    public DbSet<QuestionContentVersion> QuestionContentVersions => Set<QuestionContentVersion>();
+    public DbSet<QuestionDetailLabel> QuestionDetailLabels => Set<QuestionDetailLabel>();
+    public DbSet<QuestionVersionOption> QuestionVersionOptions => Set<QuestionVersionOption>();
+    public DbSet<QuestionObjectiveLink> QuestionObjectiveLinks => Set<QuestionObjectiveLink>();
+    public DbSet<QuestionTopicLink> QuestionTopicLinks => Set<QuestionTopicLink>();
+    public DbSet<QuestionReviewDecision> QuestionReviewDecisions => Set<QuestionReviewDecision>();
+    public DbSet<QuestionSetVersion> QuestionSetVersions => Set<QuestionSetVersion>();
+    public DbSet<QuestionSetItem> QuestionSetItems => Set<QuestionSetItem>();
+    public DbSet<QuestionSetReviewDecision> QuestionSetReviewDecisions => Set<QuestionSetReviewDecision>();
     public DbSet<QuestionBank> QuestionBanks => Set<QuestionBank>();
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<QuestionOption> QuestionOptions => Set<QuestionOption>();

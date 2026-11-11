@@ -111,9 +111,7 @@ if (args.Contains("--ai"))
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 10, 180)) };
         var generator = new GeminiCatalogQuestionGenerator(http, Options.Create(settings));
-        var lookups = new CatalogLookupDto([new(6, "Grammar", "Grammar", "Objective", "Question")],
-            [new(100, 6, "Grammar", "GRM-TENSE-PRES", "Present continuous", "Present continuous", "Hiện tại tiếp diễn", null, true)],
-            [new(200, "TOP-DAILY", "Daily life", "Daily life", "Đời sống hằng ngày", true)]);
+        var lookups = new CatalogLookupDto([new(6, "Grammar", "Grammar", "Question")]);
         var sources = new[] { new CatalogGenerationSource(1, 1, "Synthetic test text", sourceText) };
         foreach (var mode in new[] { "ExtractQuestions", "GenerateQuestions" })
         {

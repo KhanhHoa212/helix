@@ -42,24 +42,26 @@ public class CatalogFoundationTests
     [Fact]
     public void Publication_DoesNotPromoteUnknownLevelOrAmbiguousAnswerKey()
     {
-        var q = Valid(); Assert.Empty(QuestionContentPolicy.PublicationErrors(q, 1, 1));
+        var q = Valid(); Assert.Empty(QuestionContentPolicy.PublicationErrors(q));
         q.TargetCefr = null; q.Options.Last().IsCorrect = true;
-        var errors = QuestionContentPolicy.PublicationErrors(q, 1, 1);
+        var errors = QuestionContentPolicy.PublicationErrors(q);
         Assert.Contains(errors, e => e.Contains("CEFR")); Assert.Contains(errors, e => e.Contains("answer key"));
-        q = Valid(); Assert.NotEmpty(QuestionContentPolicy.PublicationErrors(q, 0, 1));
-        Assert.NotEmpty(QuestionContentPolicy.PublicationErrors(q, 1, 0));
+        q = Valid(); Assert.Empty(QuestionContentPolicy.PublicationErrors(q));
     }
     [Fact]
-    public void DraftFingerprint_ChangesForAnswersAndLearningObjectiveButNotReviewState()
+    public void DraftFingerprint_ChangesForAnswersSkillAndCefr_NotReviewStateOrLegacyObjectives()
     {
         var q = Valid(); var original = QuestionContentPolicy.DraftFingerprint(q); q.ReviewStatus = "Approved";
         Assert.Equal(original, QuestionContentPolicy.DraftFingerprint(q)); q.Options.First().Content = "Changed";
         Assert.NotEqual(original, QuestionContentPolicy.DraftFingerprint(q));
         q = Valid();
         q.Objectives.Add(new QuestionObjectiveLink { ObjectiveId = 9, IsPrimary = true });
-        Assert.NotEqual(original, QuestionContentPolicy.DraftFingerprint(q));
+        Assert.Equal(original, QuestionContentPolicy.DraftFingerprint(q));
         q = Valid();
         q.SkillAreaId = 2;
+        Assert.NotEqual(original, QuestionContentPolicy.DraftFingerprint(q));
+        q = Valid();
+        q.TargetCefr = "B2";
         Assert.NotEqual(original, QuestionContentPolicy.DraftFingerprint(q));
     }
 
@@ -73,7 +75,7 @@ public class CatalogFoundationTests
     {
         var q = Valid();
         q.ExplanationJson = explanation;
-        Assert.NotEmpty(QuestionContentPolicy.PublicationErrors(q, 1, 1));
+        Assert.NotEmpty(QuestionContentPolicy.PublicationErrors(q));
     }
 
     [Fact]
@@ -81,9 +83,9 @@ public class CatalogFoundationTests
     {
         var q = Valid();
         q.OriginKind = "AI";
-        Assert.Contains(QuestionContentPolicy.PublicationErrors(q, 1, 1), e => e.Contains("provenance"));
+        Assert.Contains(QuestionContentPolicy.PublicationErrors(q), e => e.Contains("provenance"));
         q.ContentJobId = 12;
-        Assert.Empty(QuestionContentPolicy.PublicationErrors(q, 1, 1));
+        Assert.Empty(QuestionContentPolicy.PublicationErrors(q));
     }
     [Fact]
     public void Model_NewCatalogTables_DoNotChangeLegacyQuestionColumns()
@@ -177,4 +179,16 @@ public class CatalogFoundationTests
     }
 
     private static QuestionContentVersion Valid() => new() { SkillAreaId = 1, Prompt = "Choose the correct tense.", TargetCefr = "A2", ExplanationJson = "{\"en\":\"Use the present perfect here.\"}", Options = [new() { OptionKey = "a", Content = "has gone", IsCorrect = true, DisplayOrder = 0 }, new() { OptionKey = "b", Content = "go", DisplayOrder = 1 }] };
+    [Theory]
+    [InlineData("Grammar")]
+    [InlineData("Vocabulary")]
+    [InlineData("Reading")]
+    [InlineData("Listening")]
+    public void Publication_ContextTopicAndObjectiveAreOptional(string skill)
+    {
+        _ = skill;
+        var errors = QuestionContentPolicy.PublicationErrors(Valid());
+        Assert.Empty(errors);
+    }
+
 }

@@ -17,7 +17,7 @@ public class CatalogReviewRegressionTests
     {
         var question = new QuestionContentVersion { Id = 11, StimulusVersionId = 40 };
         var stimulus = new ContentStimulusVersion { Id = 40, Kind = "Listening", ContentHash = "same-audio", Transcript = "In the library." };
-        var target = new ReviewTarget(new(), [question], null, stimulus, "");
+        var target = new ReviewTarget(new(), [question], null, stimulus);
         var original = target.Fingerprint;
         stimulus.Transcript = "In the hall.";
         Assert.NotEqual(original, target.Fingerprint);
@@ -29,7 +29,7 @@ public class CatalogReviewRegressionTests
     {
         var fixture = new Fixture();
         fixture.Set.StimulusVersionId = fixture.Stimulus.Id;
-        var target = new ReviewTarget(fixture.Set, [fixture.Question], null, fixture.Stimulus, "");
+        var target = new ReviewTarget(fixture.Set, [fixture.Question], null, fixture.Stimulus);
         var check = new ContentQualityCheck { Id = 80, SetVersionId = fixture.Set.Id,
             ContentFingerprint = target.Fingerprint, ExecutionStatus = "Succeeded" };
         fixture.Db.Setup(x => x.ContentQualityChecks).Returns(new[] { check }.BuildMockDbSet().Object);
@@ -103,6 +103,84 @@ public class CatalogReviewRegressionTests
         Assert.Equal("CATALOG_SAVED_ENTRY_REMOVED", error.Code);
     }
 
+    [Fact]
+    public async Task CheckCatalogEntry_UnchangedFingerprint_ReusesCachedAiReviewWithoutReinvokingProvider()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureValidPublishableQuestion(fixture.Question, fixture.Set);
+        var checks = new List<ContentQualityCheck>();
+        var checkSet = checks.BuildMockDbSet();
+        checkSet.Setup(x => x.Add(It.IsAny<ContentQualityCheck>())).Callback<ContentQualityCheck>(c =>
+        {
+            c.Id = checks.Count + 1;
+            checks.Add(c);
+        });
+        fixture.Db.Setup(x => x.ContentQualityChecks).Returns(checkSet.Object);
+
+        var reviewer = new Mock<ICatalogAiReviewer>();
+        reviewer.Setup(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CatalogAiCheckResult("Succeeded", "gemini-2.5-flash", "catalog-blind-v3",
+                [new CatalogQualityFinding("AI_LEVEL_DIFFERENCE", "warning", "Suggested B1", "B1", "questions.11.targetCefr")]));
+
+        var handler = new CheckCatalogEntryHandler(fixture.Db.Object, fixture.User.Object, reviewer.Object);
+        var first = await handler.Handle(new(BankType.Placement, "q-11"), default);
+        var second = await handler.Handle(new(BankType.Placement, "q-11"), default);
+
+        Assert.Equal(first.Id, second.Id);
+        Assert.Single(second.Findings, f => f.Code == "AI_LEVEL_DIFFERENCE");
+        reviewer.Verify(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CheckCatalogEntriesBatch_MultipleEntries_BatchesAiReviewIntoSingleProviderCall()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureValidPublishableQuestion(fixture.Question, fixture.Set);
+
+        var secondQuestion = new QuestionContentVersion
+        {
+            Id = 12, QuestionId = 22, BankId = 4, FamilyId = 32, SkillAreaId = 6,
+            Prompt = "They ____ finished the project before Friday.", TargetCefr = "B1",
+            ExplanationJson = """{"rationale":"Past perfect"}""", DuplicateFingerprint = "fp-12",
+            UpdatedAt = DateTimeOffset.UtcNow,
+            Options = [new() { OptionKey = "A", Content = "had", DisplayOrder = 0, IsCorrect = true },
+                       new() { OptionKey = "B", Content = "have", DisplayOrder = 1, IsCorrect = false }]
+        };
+        var secondSet = new QuestionSetVersion { Id = 51, BankId = 4, UpdatedAt = DateTimeOffset.UtcNow };
+        secondSet.Items.Add(new() { SetVersionId = 51, SetVersion = secondSet, QuestionVersionId = 12, QuestionVersion = secondQuestion, BankId = 4 });
+
+        fixture.Db.Setup(x => x.QuestionContentVersions).Returns(new[] { fixture.Question, secondQuestion }.BuildMockDbSet().Object);
+        fixture.Db.Setup(x => x.QuestionSetVersions).Returns(new[] { fixture.Set, secondSet }.BuildMockDbSet().Object);
+        fixture.Db.Setup(x => x.QuestionObjectiveLinks).Returns(new[]
+        {
+            new QuestionObjectiveLink { Id = 1, QuestionVersionId = 11, ObjectiveId = 70, IsPrimary = true },
+            new QuestionObjectiveLink { Id = 2, QuestionVersionId = 12, ObjectiveId = 70, IsPrimary = true }
+        }.BuildMockDbSet().Object);
+
+        var checks = new List<ContentQualityCheck>();
+        var checkSet = checks.BuildMockDbSet();
+        checkSet.Setup(x => x.Add(It.IsAny<ContentQualityCheck>())).Callback<ContentQualityCheck>(c =>
+        {
+            c.Id = checks.Count + 1;
+            checks.Add(c);
+        });
+        fixture.Db.Setup(x => x.ContentQualityChecks).Returns(checkSet.Object);
+
+        var reviewer = new Mock<ICatalogAiReviewer>();
+        reviewer.Setup(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<CatalogReviewQuestion> batch, CancellationToken _) =>
+                new CatalogAiCheckResult("Succeeded", "gemini-2.5-flash", "catalog-blind-v3",
+                    [new CatalogQualityFinding("AI_LEVEL_DIFFERENCE", "warning", "Suggested B2", "B2", $"questions.{batch[1].Id}.targetCefr")]));
+
+        var handler = new CheckCatalogEntriesBatchHandler(fixture.Db.Object, fixture.User.Object, reviewer.Object);
+        var result = await handler.Handle(new(BankType.Placement, ["q-11", "q-12"]), default);
+
+        Assert.Equal(2, result.Count);
+        Assert.Empty(result["q-11"].Findings);
+        Assert.Single(result["q-12"].Findings, f => f.Code == "AI_LEVEL_DIFFERENCE");
+        reviewer.Verify(x => x.ReviewAsync(It.Is<IReadOnlyList<CatalogReviewQuestion>>(q => q.Count == 2), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private sealed class Fixture
     {
         public Mock<IApplicationDbContext> Db { get; } = new();
@@ -114,6 +192,29 @@ public class CatalogReviewRegressionTests
         public List<ContentSourceReference> References { get; } = [new() { Id = 1, QuestionVersionId = 11, SourceSegmentId = 333, Quote = "Source evidence" }];
         public CatalogQuestionInput Input => new() { BankType = BankType.Placement, SkillCode = "Grammar", SkillAreaId = 6,
             OriginKind = "AI", ContentJobId = 5, Options = [new("A", "Yes", 0, true), new("B", "No", 1, false)] };
+
+        public void ConfigureValidPublishableQuestion(QuestionContentVersion question, QuestionSetVersion set)
+        {
+            set.StimulusVersionId = null;
+            question.SourceSegmentId = null;
+            question.Prompt = "She ____ to school every morning.";
+            question.TargetCefr = "A2";
+            question.ExplanationJson = """{"rationale":"Present simple routine"}""";
+            question.DuplicateFingerprint = "fp-11";
+            question.Options =
+            [
+                new() { OptionKey = "A", Content = "walks", DisplayOrder = 0, IsCorrect = true },
+                new() { OptionKey = "B", Content = "walk", DisplayOrder = 1, IsCorrect = false }
+            ];
+            Db.Setup(x => x.LearningObjectives).Returns(new[]
+            {
+                new LearningObjective { Id = 70, SkillAreaId = 6, Code = "GRM-PRES", LabelEn = "Present Simple", IsActive = true }
+            }.BuildMockDbSet().Object);
+            Db.Setup(x => x.QuestionObjectiveLinks).Returns(new[]
+            {
+                new QuestionObjectiveLink { Id = 1, QuestionVersionId = question.Id, ObjectiveId = 70, IsPrimary = true }
+            }.BuildMockDbSet().Object);
+        }
 
         public Fixture()
         {
@@ -137,6 +238,7 @@ public class CatalogReviewRegressionTests
             Db.Setup(x => x.ContentTopics).Returns(new List<ContentTopic>().BuildMockDbSet().Object);
             Db.Setup(x => x.QuestionObjectiveLinks).Returns(new List<QuestionObjectiveLink>().BuildMockDbSet().Object);
             Db.Setup(x => x.QuestionTopicLinks).Returns(new List<QuestionTopicLink>().BuildMockDbSet().Object);
+            Db.Setup(x => x.QuestionDetailLabels).Returns(new List<QuestionDetailLabel>().BuildMockDbSet().Object);
             Db.Setup(x => x.QuestionVersionOptions).Returns(new List<QuestionVersionOption>().BuildMockDbSet().Object);
             Db.Setup(x => x.ContentJobs).Returns(new[] { new ContentJob { Id = 5, BankId = 4 } }.BuildMockDbSet().Object);
             Db.Setup(x => x.SourceSegments).Returns(new List<SourceSegment>().BuildMockDbSet().Object);

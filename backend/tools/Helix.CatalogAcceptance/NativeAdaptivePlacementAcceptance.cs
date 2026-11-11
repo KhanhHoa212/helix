@@ -44,6 +44,20 @@ internal static class NativeAdaptivePlacementAcceptance
         public Task MarkFailedAndCleanupAsync(long id,string error,CancellationToken ct=default)=>Task.CompletedTask;
         public Task ReconcilePendingOrFailedLogsAsync(CancellationToken ct=default)=>Task.CompletedTask;
     }
+    private sealed class FeedbackProvider : IPlacementFeedbackGenerator
+    {
+        public int Calls { get; private set; }
+        public bool Fail { get; set; }
+        public Task<PlacementFeedbackGeneration> GenerateAsync(AdaptivePlacementResult result,
+            IReadOnlyList<PlacementReviewItem> questions, string language, CancellationToken cancellationToken)
+        {
+            Calls++;
+            if (Fail) return Task.FromResult(new PlacementFeedbackGeneration("engineering-fixture", null, "ADAPTIVE_AI_FAILED"));
+            var item = questions.First(q => q.Earned is not null);
+            return Task.FromResult(new PlacementFeedbackGeneration("engineering-fixture", new("Practice the tested skills.",
+                ["A supported observation."], ["Review the example."], [new(item.ItemId, "This response is present in the saved attempt.")]), null));
+        }
+    }
     private static void Require(bool condition,string text){if(!condition)throw new InvalidOperationException(text);}
     internal static async Task RunAsync(NpgsqlConnection admin)
     {
@@ -77,10 +91,8 @@ internal static class NativeAdaptivePlacementAcceptance
             foreach(var level in new[]{"A1","A2"})
             {
                 var area=lookups.Skills.Single(s=>s.SkillCode==skill);
-                var objective=lookups.Objectives.First(o=>o.SkillAreaId==area.SkillAreaId);
-                var topic=lookups.Topics.First();
                 CatalogQuestionInput Question(int number)=>new(){BankType=BankType.Placement,SkillCode=skill,SkillAreaId=area.SkillAreaId,
-                    TargetCefr=level,PrimaryObjectiveId=objective.Id,TopicIds=[topic.Id],
+                    TargetCefr=level,DetailLabel="Fixture detail",
                     Prompt=$"{skill} {level} fixture {number}: choose the stated opening time.",
                     Options=[new("A","Eight o'clock.",0,true),new("B","Nine o'clock.",1,false)],Explanation=new("The notice explicitly states eight o'clock.")};
                 if(skill is "Grammar" or "Vocabulary")
@@ -142,7 +154,8 @@ internal static class NativeAdaptivePlacementAcceptance
                 var assessment=await db.Assessments.SingleAsync(a=>a.Id==db.AssessmentAttempts.Where(t=>t.Id==attemptId).Select(t=>t.AssessmentId).Single());
                 try{await new Helix.Application.Features.Assessments.Commands.DeleteAssessment.DeleteAssessmentCommandHandler(db,actor).Handle(new(assessment.Id),default);
                     throw new InvalidOperationException("A legacy delete removed adaptive history.");}
-                catch(ConflictException e)when(e.Code=="ADAPTIVE_ATTEMPT_REQUIRED"){}
+                // Adaptive tests keep Purpose=Placement, so the retired fixed-paper guard answers before the adaptive guard.
+                catch(ConflictException e)when(e.Code=="CATALOG_LEGACY_PLACEMENT_RETIRED"){}
                 try{await new Helix.Application.Features.Assessments.Commands.ArchiveAssessment.ArchiveAssessmentCommandHandler(db,actor).Handle(new(assessment.Id,assessment.UpdatedAt),default);
                     throw new InvalidOperationException("A legacy archive disabled a published adaptive policy.");}
                 catch(ConflictException e)when(e.Code=="ADAPTIVE_ATTEMPT_REQUIRED"){}
@@ -155,6 +168,17 @@ internal static class NativeAdaptivePlacementAcceptance
             }
             await using(var db=Open())Require((await new StartAdaptivePlacementHandler(db,student).Handle(new(),default)).AttemptId==attemptId,"Double start duplicated an attempt.");
             var original=state;
+            await using (var db = Open())
+            {
+                try { await new GetPlacementReviewHandler(db, student).Handle(new(attemptId), default);
+                    throw new InvalidOperationException("Answer review opened before completion."); }
+                catch (ConflictException e) when (e.Code == "ADAPTIVE_RESULT_PENDING") {}
+                var prematureProvider = new FeedbackProvider();
+                try { await new GeneratePlacementFeedbackHandler(db, student, prematureProvider).Handle(new(attemptId, "en"), default);
+                    throw new InvalidOperationException("AI feedback opened before completion."); }
+                catch (ConflictException e) when (e.Code == "ADAPTIVE_RESULT_PENDING") {}
+                Require(prematureProvider.Calls == 0, "The provider received an in-progress test.");
+            }
             var answer=new PlacementAnswer(state.Block!.Questions[0].ItemId,["A"]);
             await using(var db=Open())state=await new SaveAdaptivePlacementAnswersHandler(db,student).Handle(new(attemptId,state.Block.Id,state.Revision,[answer]),default);
             await using(var db=Open())
@@ -192,6 +216,7 @@ internal static class NativeAdaptivePlacementAcceptance
                         catch(ConflictException e)when(e.Code=="ADAPTIVE_AUDIO_LIMIT"){}
                     }
                 }
+                Require(block.Questions.Count == 1, "A running per-item test exposed a future question.");
                 var answers=block.Questions.Select(q=>new PlacementAnswer(q.ItemId,["A"])).ToArray();
                 previousBlock=block.Id;previousRevision=state.Revision;previousAnswers=answers;
                 await using(var db=Open())state=await new SubmitAdaptivePlacementBlockHandler(db,student).Handle(new(attemptId,block.Id,state.Revision,answers),default);
@@ -232,8 +257,34 @@ internal static class NativeAdaptivePlacementAcceptance
                 Require(scopedHistory.TotalCount==1 && scopedHistory.Items.Single().IsAdaptive,"Program-filtered history disagreed with the overview.");
                 Require((await new GetPlacementHistoryHandler(db,actor).Handle(new(other,programId),default)).TotalCount==0,
                     "Program-filtered history included a result outside the selected program.");
-                try{await new StartAdaptivePlacementHandler(db,student).Handle(new(),default);throw new InvalidOperationException("A finished learner bypassed the per-policy attempt limit.");}
-                catch(ConflictException e)when(e.Code=="ADAPTIVE_ATTEMPTS_USED"){}
+                var review = await new GetPlacementReviewHandler(db, student).Handle(new(attemptId), default);
+                Require(review.Count == 16 && review.All(q => q.Earned is not null && q.CorrectKeys.Length == 1), "The final answer review lost immutable evidence.");
+                var provider = new FeedbackProvider { Fail = true };
+                var failedFeedback = await new GeneratePlacementFeedbackHandler(db, student, provider).Handle(new(attemptId, "en"), default);
+                Require(failedFeedback.Status == "Failed" && await db.ResultEstimates.AnyAsync(result => result.AttemptId == attemptId),
+                    "An AI failure damaged the scored result or could not be retried.");
+                provider.Fail = false;
+                var feedback = await new GeneratePlacementFeedbackHandler(db, student, provider).Handle(new(attemptId, "en"), default);
+                Require(feedback.Status == "Completed" && feedback.Content!.Evidence.All(e => review.Any(q => q.ItemId == e.ItemId)), "AI feedback lost its answer evidence.");
+                await new GeneratePlacementFeedbackHandler(db, student, provider).Handle(new(attemptId, "en"), default);
+                Require(provider.Calls == 2, "Refreshing a completed AI summary invoked the provider again.");
+                var translated = await new GeneratePlacementFeedbackHandler(db, student, provider).Handle(new(attemptId, "vi"), default);
+                Require(translated.Language == "vi" && provider.Calls == 3 && await db.PlacementResultFeedback.CountAsync() == 2,
+                    "Language-specific feedback was not stored independently.");
+                var retake = await new StartAdaptivePlacementHandler(db, student).Handle(new(), default);
+                Require(retake.AttemptId != attemptId && (await db.AssessmentAttempts.SingleAsync(a => a.Id == retake.AttemptId)).AttemptNumber == 2,
+                    "Retaking the test did not create an independent numbered attempt.");
+                Require((await new StartAdaptivePlacementHandler(db, student).Handle(new(), default)).AttemptId == retake.AttemptId,
+                    "Repeated start created concurrent retakes.");
+                await new FinishAdaptivePlacementHandler(db, student).Handle(new(retake.AttemptId, retake.Revision, retake.Block!.Id, []), default);
+                var emptyResult = await new GetAdaptivePlacementResultHandler(db, student).Handle(new(retake.AttemptId), default);
+                Require(emptyResult.Maximum is null && emptyResult.Earned is null && emptyResult.EstimationStatus == "InsufficientEvidence",
+                    "An early exit fabricated a zero score or counted unseen questions.");
+                var completeHistory = await new GetPlacementHistoryHandler(db, student).Handle(new(learner), default);
+                Require(completeHistory.TotalCount == 2 && completeHistory.Items.First().AttemptId == retake.AttemptId &&
+                    completeHistory.Items.First().Percent is null, "History lost an insufficient-evidence attempt or fabricated a percentage.");
+                Require((await new GetPlacementReviewHandler(db, student).Handle(new(retake.AttemptId), default)).Count == 1,
+                    "Early answer review exposed unpresented questions.");
                 var distinct=await db.StudentContentExposures.Where(e=>e.StudentId==learner && e.QuestionFamilyId!=null).Select(e=>e.QuestionFamilyId).Distinct().CountAsync();
                 Require(distinct==16,"A question family was delivered twice.");
                 db.StudentAiMemories.Add(new(){StudentId=learner,EffectiveCefrLevel="B1",EffectiveCourseLevel=CourseLevel.Elementary,
@@ -261,6 +312,7 @@ internal static class NativeAdaptivePlacementAcceptance
                 db.DeliveryBlocks.Add(block);await db.SaveChangesAsync();expiredBlock=block.Id;
                 var item=new DeliveryItem{BlockId=block.Id,QuestionVersionId=sampleItem.QuestionVersionId,SequenceNo=1,MaxPointsSnapshot=sampleItem.MaxPointsSnapshot,OptionOrderJson=sampleItem.OptionOrderJson};
                 db.DeliveryItems.Add(item);await db.SaveChangesAsync();block.Status="Delivered";await db.SaveChangesAsync();
+                db.PlacementItemPresentations.Add(new(){DeliveryItemId=item.Id});await db.SaveChangesAsync();
                 db.DeliveryResponseDrafts.Add(new(){DeliveryItemId=item.Id,ResponseJson="{\"selectedKeys\":[\"A\"]}"});await db.SaveChangesAsync();
             }
             await using(var db=Open())
@@ -271,7 +323,7 @@ internal static class NativeAdaptivePlacementAcceptance
                 Require(result.Status=="Expired" && result.CompletionReason=="TimeExpired" && result.Earned==1 && result.EstimatedCefr is null,
                     "Timeout accepted late answers or invented a level from insufficient evidence.");
             }
-            Console.WriteLine("PASS: adaptive Placement policy publication/activation, grouped selection, resume/drafts, no answer-key leak, stale/idempotent submissions, shared audio grants and provisional results on PostgreSQL. AI/storage are engineering fixtures.");
+            Console.WriteLine("PASS: per-item adaptive Placement; retained Reading/Listening groups; draft/resume/idempotency; completion-only answer review; AI failure/retry/cache per language; retakes; null-score history; Speaking memory preserved. AI/storage are engineering fixtures.");
         }
         finally{await new NpgsqlCommand($"DROP DATABASE \"{name}\" WITH (FORCE)",admin).ExecuteNonQueryAsync();}
     }

@@ -71,7 +71,7 @@ public class CatalogDocumentServiceTests
     public async Task ReviewAsync_BlindSolveThenExplanationCritique_KeepsKeyOutOfFirstPassAndFlagsUnsupportedReasoning()
     {
         var http = new Responses("""{"solutions":[{"questionId":1,"answerOptionKeys":["A"],"ambiguous":false,"rationale":"Present continuous","suggestedCefr":"A2"}]}""",
-            """{"checks":[{"questionId":1,"explanationSupported":false,"problem":"The proposed rule is not supported."}]}""");
+            """{"checks":[{"questionId":1,"explanationSupported":false,"problem":"The proposed rule is not supported.","classificationSupported":true,"classificationProblem":""}]}""");
         var service = new GeminiCatalogReviewer(new HttpClient(http), Options.Create(new GeminiOptions { ApiKey = "synthetic-test-only" }));
         var result = await service.ReviewAsync([new(1, "Today she ____ at home.", "Grammar", "A2",
             [new("A", "is studying"), new("B", "study")], ["A"], "SECRET_PROPOSED_EXPLANATION", null)]);
@@ -103,4 +103,65 @@ public class CatalogDocumentServiceTests
         Assert.Equal("CATALOG_AI_INVALID_REVIEW",result.ErrorCode);
         Assert.Empty(result.Findings);
     }
+    [Fact]
+    public async Task ReviewAsync_WrongSkill_ReportsClassificationWarning()
+    {
+        var http = new Responses(
+            """{"solutions":[{"questionId":1,"answerOptionKeys":["A"],"ambiguous":false,"rationale":"An earlier past event uses past perfect.","suggestedCefr":"B1"}]}""",
+            """{"checks":[{"questionId":1,"explanationSupported":true,"problem":"","classificationSupported":false,"classificationProblem":"The question asks for listening comprehension details, not Grammar."}]}""");
+        var service = new GeminiCatalogReviewer(new HttpClient(http), Options.Create(new GeminiOptions { ApiKey = "synthetic-test-only" }));
+        var result = await service.ReviewAsync([new(1, "By the time I arrived, the film ____.", "Grammar", "B1",
+            [new("A", "had started"), new("B", "has started")], ["A"], "The film started before arrival.", null)]);
+        Assert.Equal("Succeeded", result.ExecutionStatus);
+        Assert.Equal("catalog-blind-explanation-classification-v5", result.PromptVersion);
+        Assert.Contains("Grammar", http.Requests[1]);
+        Assert.DoesNotContain("Objective", http.Requests[1], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(result.Findings, finding => finding.Code == "AI_CLASSIFICATION_MISMATCH" &&
+            finding.Field == "questions.1.skillCode" && finding.Severity == "warning");
+    }
+
+    private sealed class ReviewHttpFailure(HttpStatusCode status, bool failCritique) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls++;
+            if (!failCritique || Calls == 2)
+                return Task.FromResult(new HttpResponseMessage(status));
+            var solution = """{"solutions":[{"questionId":1,"answerOptionKeys":["A"],"ambiguous":false,"rationale":"An action happening now."}]}""";
+            var body = System.Text.Json.JsonSerializer.Serialize(new { candidates = new[] {
+                new { content = new { parts = new[] { new { text = solution } } } } } });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+    }
+
+    [Theory]
+    [InlineData(429, "CATALOG_AI_RATE_LIMITED", false)]
+    [InlineData(429, "CATALOG_AI_RATE_LIMITED", true)]
+    [InlineData(503, "CATALOG_AI_UNAVAILABLE", false)]
+    [InlineData(503, "CATALOG_AI_UNAVAILABLE", true)]
+    [InlineData(500, "CATALOG_AI_UNAVAILABLE", false)]
+    [InlineData(500, "CATALOG_AI_UNAVAILABLE", true)]
+    [InlineData(401, "CATALOG_AI_ACCESS_DENIED", false)]
+    [InlineData(401, "CATALOG_AI_ACCESS_DENIED", true)]
+    [InlineData(403, "CATALOG_AI_ACCESS_DENIED", false)]
+    [InlineData(403, "CATALOG_AI_ACCESS_DENIED", true)]
+    [InlineData(404, "CATALOG_AI_MODEL_UNAVAILABLE", false)]
+    [InlineData(404, "CATALOG_AI_MODEL_UNAVAILABLE", true)]
+    [InlineData(400, "CATALOG_AI_REQUEST_FAILED", false)]
+    [InlineData(400, "CATALOG_AI_REQUEST_FAILED", true)]
+    public async Task ReviewAsync_ProviderHttpFailure_ReportsActionableFailureWithoutRetryingOrContentFindings(
+        int status, string expectedCode, bool failCritique)
+    {
+        var http = new ReviewHttpFailure((HttpStatusCode)status, failCritique);
+        var service = new GeminiCatalogReviewer(new HttpClient(http), Options.Create(new GeminiOptions { ApiKey = "synthetic-test-only" }));
+        var result = await service.ReviewAsync([new(1, "Look! She ____ now.", "Grammar", "A2",
+            [new("A", "is reading"), new("B", "reads")], ["A"], "An action happening now.", null)]);
+        Assert.Equal("Failed", result.ExecutionStatus);
+        Assert.Equal(expectedCode, result.ErrorCode);
+        Assert.Empty(result.Findings);
+        Assert.Equal(failCritique ? 2 : 1, http.Calls);
+    }
+
 }

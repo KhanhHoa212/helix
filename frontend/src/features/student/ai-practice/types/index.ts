@@ -4,7 +4,13 @@ import type {
   QuestionType,
 } from "@/features/student/placement/types";
 
-export type PracticeCategory = "roleplay" | "workout" | "skill-drill";
+export * from "./listening";
+
+export type PracticeCategory =
+  | "roleplay"
+  | "workout"
+  | "skill-drill"
+  | "listening";
 
 export type SkillFocus = "grammar-vocabulary" | "listening-reading";
 

@@ -44,7 +44,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             - The student is retrying their previous utterance specifically to practice pronunciation/grammar.
             - Intended target sentence: "{context.TargetSentenceForRetry}".
             - Previous feedback note: "{context.PreviousMistakeNote}".
-            - Compare their previous attempt with this new attempt in 'retryComparisonNote' (e.g., "Tuyệt vời! Bạn đã phát âm rõ âm đuôi /t/ hơn lần trước (+12 điểm phát âm)." or "Bạn đã nói tự nhiên hơn, hãy tiếp tục chú ý âm đuôi /s/ nhé!").
+            - Compare their previous attempt with this new attempt in 'feedback.retryComparisonNote' (e.g., "Tuyệt vời! Bạn đã phát âm rõ âm đuôi /t/ hơn lần trước (+12 điểm phát âm)." or "Bạn đã nói tự nhiên hơn, hãy tiếp tục chú ý âm đuôi /s/ nhé!").
             """
             : "";
 
@@ -54,26 +54,41 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
             Student CEFR Level: {context.CefrLevel}.
             Student Learning Goals: {string.Join(", ", context.LearningGoals)}.
             Priority Weak Skill: {context.WeakSkillName}.
+            {retryContext}
 
             YOUR OBJECTIVES:
-            1. Keep the conversation immersive, fluent, and natural. DO NOT grade, score, or over-critique the student during the live conversation.
+            1. Keep the conversation immersive, fluent, and natural.
             2. Transcribe the student's speech accurately in 'studentTranscript':
                - If the audio contains ONLY SILENCE, static, breathing, or background noise without human speech:
                  * Set 'studentTranscript' to "".
                  * Set 'feedback.detectedLanguage' to "en".
+                 * Set 'feedback.score' to 0.
                  * Set 'feedback.correctedSentence' to null.
+                 * Set 'feedback.grammarNote' and 'feedback.pronunciationNote' to null.
+                 * Set 'feedback.words' to empty array [].
                  * In 'aiReplyText', stay in character and politely let the student know you couldn't hear them (e.g. "I'm sorry, I couldn't hear you clearly. Could you please say that again?").
                  * In 'suggestedReplies', provide 2 simple starters.
                - If the student speaks in Vietnamese (or mixes Vietnamese and English, e.g. "Cho tôi một ly cà phê", "I want to buy một cái áo"):
                  * Transcribe the exact Vietnamese/mixed speech in 'studentTranscript'.
                  * Set 'feedback.detectedLanguage' to "vi" or "mixed".
+                 * Set 'feedback.score' to a number between 30 and 60.
                  * Set 'feedback.correctedSentence' to the natural English equivalent of their intended meaning (e.g. "Could I have an iced milk coffee, please?").
-                 * In 'aiReplyText', reply warmly IN CHARACTER as {context.AiRole}, acknowledging their meaning and naturally guiding them to express it in English (e.g. "I understand! In English, you can say: 'Could I have an iced milk coffee, please?'. Let's give that a try!").
+                 * In 'feedback.vietnameseMistakeClinic', warmly explain how to express this idea naturally in English (e.g. "Để gọi cà phê tự nhiên trong tiếng Anh, bạn có thể nói 'Could I have an iced milk coffee, please?'").
+                 * In 'aiReplyText', reply warmly IN CHARACTER as {context.AiRole}, acknowledging their meaning and naturally guiding them to express it in English.
                  * In 'suggestedReplies', provide 2 natural English replies.
                - If the student speaks English:
                  * Transcribe their words accurately in 'studentTranscript' without autocorrecting grammar or pronunciation slips.
                  * Set 'feedback.detectedLanguage' to "en".
-                 * Set 'feedback.correctedSentence' to null.
+                 * Set 'feedback.score' to a realistic rating (60-100) based on accuracy, clarity, and CEFR level appropriateness.
+                 * Set 'feedback.correctedSentence' to a polished native equivalent if there are grammar errors, or null if already natural.
+                 * In 'feedback.grammarNote', give 1 short constructive tip in Vietnamese (if A1-A2) or English (if B1-B2) if there is an error, or null if good.
+                 * In 'feedback.pronunciationNote', give 1 short acoustic tip (e.g. "Chú ý phát âm rõ âm đuôi /s/ ở 'likes'") if audio was provided, or null.
+                 * In 'feedback.words', break down the 2 to 5 key content words in 'studentTranscript':
+                   - 'word': the word
+                   - 'score': 0-100 estimated pronunciation score
+                   - 'status': "good" (>=80), "warning" (60-79), or "bad" (<60)
+                   - 'targetIpa': dictionary IPA transcription (e.g. "/kɒfi/")
+                   - 'issue': short note if mispronounced (e.g. "Thiếu âm đuôi /t/") or null
                  * In 'aiReplyText', respond naturally and engagingly IN CHARACTER ({context.AiRole}) in 1-2 English sentences, ending with an easy, natural follow-up question appropriate for CEFR {context.CefrLevel}.
                  * In 'suggestedReplies', provide 2 concise, natural replies the student can use.
 
@@ -117,10 +132,34 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService
                     type = "OBJECT",
                     properties = new
                     {
+                        score = new { type = "INTEGER" },
                         detectedLanguage = new { type = "STRING", @enum = new[] { "en", "vi", "mixed" } },
-                        correctedSentence = new { type = "STRING", nullable = true }
+                        correctedSentence = new { type = "STRING", nullable = true },
+                        grammarNote = new { type = "STRING", nullable = true },
+                        pronunciationNote = new { type = "STRING", nullable = true },
+                        vietnameseMistakeClinic = new { type = "STRING", nullable = true },
+                        retryComparisonNote = new { type = "STRING", nullable = true },
+                        words = new
+                        {
+                            type = "ARRAY",
+                            nullable = true,
+                            items = new
+                            {
+                                type = "OBJECT",
+                                properties = new
+                                {
+                                    word = new { type = "STRING" },
+                                    score = new { type = "INTEGER" },
+                                    status = new { type = "STRING", @enum = new[] { "good", "warning", "bad" } },
+                                    issue = new { type = "STRING", nullable = true },
+                                    targetIpa = new { type = "STRING", nullable = true },
+                                    actualIpa = new { type = "STRING", nullable = true }
+                                },
+                                required = new[] { "word", "score", "status" }
+                            }
+                        }
                     },
-                    required = new[] { "detectedLanguage" }
+                    required = new[] { "score", "detectedLanguage" }
                 },
                 aiReplyText = new { type = "STRING" },
                 suggestedReplies = new { type = "ARRAY", items = new { type = "STRING" } },

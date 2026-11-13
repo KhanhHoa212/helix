@@ -270,39 +270,38 @@ export function AiPracticeHubView({
                   </div>
                 </div>
 
-                {/* 4. Listening & Reading */}
+                {/* 4. Listening Quest (Segmented YouTube) */}
                 <div
                   role="button"
                   tabIndex={0}
-                  onClick={() =>
-                    onSelectCategory("skill-drill", {
-                      skillFocus: "listening-reading",
-                    })
-                  }
+                  onClick={() => onSelectCategory("listening")}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      onSelectCategory("skill-drill", {
-                        skillFocus: "listening-reading",
-                      });
+                      onSelectCategory("listening");
                     }
                   }}
                   className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-md cursor-pointer"
                 >
                   <div className="space-y-3">
-                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 text-teal-600 border border-teal-100 transition-transform group-hover:scale-105">
-                      <Headphones size={20} />
+                    <div className="flex items-center justify-between">
+                      <div className="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 text-teal-600 border border-teal-100 transition-transform group-hover:scale-105">
+                        <Headphones size={20} />
+                      </div>
+                      <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-extrabold text-teal-800">
+                        YOUTUBE INTERACTIVE
+                      </span>
                     </div>
 
                     <div className="space-y-1">
                       <h4 className="text-base font-extrabold text-slate-900 group-hover:text-teal-700 transition-colors">
-                        Listening & Reading
+                        Listening Quest
                       </h4>
                       <p className="text-xs text-slate-500">
-                        Comprehension practice
+                        Segmented YouTube · Dictation
                       </p>
                       <p className="text-xs text-slate-400">
-                        Audio cues & passages
+                        Checkpoint challenges & Shadowing
                       </p>
                     </div>
                   </div>

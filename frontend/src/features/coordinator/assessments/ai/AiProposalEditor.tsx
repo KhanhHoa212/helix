@@ -17,7 +17,9 @@ import {
 } from "../editor/catalogEditorModel";
 import { catalogSourceLocation } from "../directory/catalogLabels";
 import { editorPreviewEntry } from "../editor/previewEntry";
+import { AiAnswerConfirmation } from "./AiAnswerConfirmation";
 import {
+  groupReferences,
   proposalIssues,
   proposalApproval,
   type AiProposal,
@@ -105,20 +107,28 @@ export function AiProposalEditor({
           {t("assessments:aiWorkspace.sourceEvidence")}
         </h3>
         <div className="flex flex-wrap gap-2">
-          {proposal.references.map((r, i) => (
-            <button
-              type="button"
-              className="max-w-full break-words rounded-md border border-sky-200 bg-white px-2.5 py-1.5 text-left text-xs leading-5 text-sky-800 hover:bg-sky-100"
-              key={`${r.sourceId}:${r.segmentId}`}
-              onClick={() => onCitation(i)}
-            >
-              <span className="hidden sm:inline">
-                {run.sourceSnapshot.find((s) => s.id === r.sourceId)?.name}{" "}
-                ·{" "}
-              </span>
-              {catalogSourceLocation(t, r.location)}
-            </button>
-          ))}
+          {groupReferences(proposal.references).map((group) => {
+            const name =
+              run.sourceSnapshot.find((s) => s.id === group.sourceId)?.name ??
+              "";
+            return (
+              <button
+                type="button"
+                className="max-w-full break-words rounded-md border border-sky-200 bg-white px-2.5 py-1.5 text-left text-xs leading-5 text-sky-800 hover:bg-sky-100"
+                key={`${group.sourceId}:${group.segmentId}`}
+                title={[name, ...group.quotes].join("\n")}
+                onClick={() => onCitation(group.index)}
+              >
+                <span className="hidden sm:inline">{name} · </span>
+                {catalogSourceLocation(t, group.location)}
+                {group.quotes.length > 1 && (
+                  <span className="ml-1.5 rounded bg-sky-100 px-1 text-[10px] font-semibold">
+                    {group.quotes.length}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
         <p className="mt-2 hidden text-xs leading-5 text-slate-500 sm:block">
           {t("assessments:aiWorkspace.suggestionHelp", {
@@ -126,6 +136,11 @@ export function AiProposalEditor({
           })}
         </p>
       </section>
+      <AiAnswerConfirmation
+        run={run}
+        proposal={proposal}
+        disabled={run.busy || readOnly}
+      />
       {proposal.showIssues && issues.some((i) => i.severity === "blocker") && (
         <div
           role="alert"

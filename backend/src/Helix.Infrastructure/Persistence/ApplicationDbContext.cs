@@ -119,8 +119,14 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                AND to_regclass('public.placement_result_feedback') IS NOT NULL AS "Value"
             """).SingleAsync(cancellationToken);
 
-    public Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default) =>
-        Database.SqlQueryRaw<bool>("""
+    private static volatile bool catalogSchemaConfirmed;
+
+    public async Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // Columns and tables are only ever added, so once the probe reports a complete schema it stays complete until the
+        // application restarts. A negative answer is never cached, so deploying the upgrade is noticed without a restart.
+        if (catalogSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (SELECT 1 FROM information_schema.columns
               WHERE table_schema='public' AND table_name='question_content_versions' AND column_name='deleted_at')
               AND to_regclass('public.content_quality_checks') IS NOT NULL
@@ -128,6 +134,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'catalog_banks' AND column_name = 'legacy_placement_retired_at')
             AND to_regclass('public.question_detail_labels') IS NOT NULL AS "Value"
             """).SingleAsync(cancellationToken);
+        if (present) catalogSchemaConfirmed = true;
+        return present;
+    }
 
     public Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default) =>

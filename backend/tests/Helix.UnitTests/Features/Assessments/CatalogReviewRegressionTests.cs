@@ -131,6 +131,42 @@ public class CatalogReviewRegressionTests
         reviewer.Verify(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData("catalog-blind-v3", false)] // recorded before the tolerant quote check: the old warning is not reused
+    [InlineData("catalog-blind-explanation-classification-v6", true)] // recorded by the tolerant check: kept
+    public async Task CheckCatalogEntry_CachedQuoteWarning_IsReusedOnlyWhenTheTolerantCheckProducedIt(string promptVersion, bool keepsQuoteWarning)
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureValidPublishableQuestion(fixture.Question, fixture.Set);
+        var checks = new List<ContentQualityCheck>();
+        var checkSet = checks.BuildMockDbSet();
+        checkSet.Setup(x => x.Add(It.IsAny<ContentQualityCheck>())).Callback<ContentQualityCheck>(c =>
+        {
+            c.Id = checks.Count + 1;
+            checks.Add(c);
+        });
+        fixture.Db.Setup(x => x.ContentQualityChecks).Returns(checkSet.Object);
+
+        var reviewer = new Mock<ICatalogAiReviewer>();
+        reviewer.Setup(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CatalogAiCheckResult("Succeeded", "gemini-2.5-flash", promptVersion,
+            [
+                new CatalogQualityFinding("AI_UNVERIFIED_QUOTE", "warning", "quote", null, "questions.11.source"),
+                new CatalogQualityFinding("AI_LEVEL_DIFFERENCE", "warning", "Suggested B1", "B1", "questions.11.targetCefr")
+            ]));
+
+        var handler = new CheckCatalogEntryHandler(fixture.Db.Object, fixture.User.Object, reviewer.Object);
+        var fresh = await handler.Handle(new(BankType.Placement, "q-11"), default);
+        var reused = await handler.Handle(new(BankType.Placement, "q-11"), default);
+        var reusedAgain = await handler.Handle(new(BankType.Placement, "q-11"), default);
+
+        Assert.Contains(fresh.Findings, f => f.Code == "AI_UNVERIFIED_QUOTE"); // a fresh result is never filtered
+        Assert.Equal(keepsQuoteWarning, reused.Findings.Any(f => f.Code == "AI_UNVERIFIED_QUOTE"));
+        Assert.Single(reused.Findings, f => f.Code == "AI_LEVEL_DIFFERENCE");
+        Assert.Equal(reused.Id, reusedAgain.Id); // the cleaned check is stored, so it is stable from then on
+        reviewer.Verify(x => x.ReviewAsync(It.IsAny<IReadOnlyList<CatalogReviewQuestion>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task CheckCatalogEntriesBatch_MultipleEntries_BatchesAiReviewIntoSingleProviderCall()
     {

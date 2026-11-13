@@ -1000,9 +1000,9 @@ export function QuestionBankWorkspacePage() {
     }
 
     return (
-      <div className="space-y-5" aria-busy="true">
+      <div className="-mt-4 space-y-3.5" aria-busy="true">
         {/* Workspace Header App-Shell */}
-        <header className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
+        <header className="rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-4">
               <div className="min-w-0">
@@ -1202,7 +1202,7 @@ export function QuestionBankWorkspacePage() {
   }
   return (
     <CatalogLookupContext.Provider value={lookups}>
-      <div className="space-y-5">
+      <div className="-mt-4 space-y-3.5">
         {/* =========================================================
           1. COMPACT WORKSPACE HEADER & INLINE SEGMENTED BANK SWITCHER
       ========================================================= */}
@@ -1231,14 +1231,14 @@ export function QuestionBankWorkspacePage() {
             </ul>
           </div>
         )}
-        <header className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-4">
+        <header className="rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3.5">
               <div className="min-w-0">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 leading-tight">
                   {t("assessments:catalog.eyebrow")}
                 </div>
-                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
+                <h1 className="text-lg font-extrabold tracking-tight text-slate-900 leading-snug">
                   {t("assessments:catalog.title")}
                 </h1>
               </div>
@@ -1255,7 +1255,7 @@ export function QuestionBankWorkspacePage() {
                   aria-selected={bankType === "Practice"}
                   onClick={() => handleSwitchBank("Practice")}
                   className={cn(
-                    "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-bold transition-all",
+                    "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1 text-left text-xs font-bold transition-all",
                     bankType === "Practice"
                       ? "bg-white text-emerald-800 shadow-xs ring-1 ring-slate-200"
                       : "text-slate-600 hover:text-slate-900",
@@ -1284,7 +1284,7 @@ export function QuestionBankWorkspacePage() {
                   aria-selected={bankType === "Placement"}
                   onClick={() => handleSwitchBank("Placement")}
                   className={cn(
-                    "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-bold transition-all",
+                    "flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-3 py-1 text-left text-xs font-bold transition-all",
                     bankType === "Placement"
                       ? "bg-white text-indigo-900 shadow-xs ring-1 ring-slate-200"
                       : "text-slate-600 hover:text-slate-900",
@@ -1309,25 +1309,25 @@ export function QuestionBankWorkspacePage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              {!preview && bankType === "Placement" && (
-                <PlacementDeliverySettings />
-              )}
-              <Link
-                to="/coordinator/assessments/results"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-50 transition-colors"
-              >
-                <ClipboardCheck className="h-4 w-4 text-emerald-600" />
-                <span>{t("assessments:catalog.viewCompetencyResults")}</span>
-              </Link>
-            </div>
+            {bankType === "Placement" && (
+              <div className="flex flex-wrap items-center gap-2">
+                {!preview && <PlacementDeliverySettings />}
+                <Link
+                  to="/coordinator/assessments/results"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-50 transition-colors"
+                >
+                  <ClipboardCheck className="h-4 w-4 text-emerald-600" />
+                  <span>{t("assessments:catalog.viewCompetencyResults")}</span>
+                </Link>
+              </div>
+            )}
           </div>
 
-          <div className="mt-2 text-xs text-slate-500">
+          <p className="mt-1.5 text-xs text-slate-500 leading-4">
             {bankType === "Practice"
               ? t("assessments:catalog.bankPracticeSubtitle")
               : t("assessments:catalog.bankPlacementSubtitle")}
-          </div>
+          </p>
         </header>
 
         {/* Mobile Scope Bar & Collapsible Taxonomy Tree */}
@@ -1383,9 +1383,9 @@ export function QuestionBankWorkspacePage() {
         {/* =========================================================
             2. MASTER–DETAIL WORKSPACE (LEFT TAXONOMY + RIGHT CONTENT)
         ========================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Taxonomy Tree (3 Cols) - Desktop */}
-          <div className="hidden lg:block lg:col-span-3">
+          <div className="hidden lg:block lg:col-span-3 lg:sticky lg:top-[68px]">
             <CatalogTaxonomySidebar
               taxonomy={taxonomy}
               selection={selection}
@@ -1397,14 +1397,14 @@ export function QuestionBankWorkspacePage() {
           </div>
 
           {/* Right Content Area (9 Cols) */}
-          <div className="lg:col-span-9 space-y-4">
+          <div className="lg:col-span-9 space-y-3">
             {/* Group Coverage Banner with 1-click CEFR toggle */}
             {selection.mode === "archived" ? (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5">
+              <section className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
                 <h2 className="text-lg font-bold text-slate-900">
                   {t("assessments:reviewFlow.archiveTitle")}
                 </h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
+                <p className="mt-1.5 text-sm leading-6 text-slate-600">
                   {t("assessments:reviewFlow.archiveHelp")}
                 </p>
               </section>
@@ -1418,8 +1418,8 @@ export function QuestionBankWorkspacePage() {
             )}
 
             {/* Authoring & Actions Toolbar */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {/* Contextual primary button */}
                   <Button
@@ -1464,9 +1464,11 @@ export function QuestionBankWorkspacePage() {
                   {latestAiRun && (
                     <Button
                       size="sm"
-                      variant="ghost"
+                      variant="outline"
                       onClick={() => openAiWorkspace(true)}
+                      className="border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 font-semibold"
                     >
+                      <Sparkles className="h-3.5 w-3.5 mr-1.5 text-indigo-600" />
                       {t("assessments:aiWorkspace.resume")}
                     </Button>
                   )}
@@ -1535,10 +1537,10 @@ export function QuestionBankWorkspacePage() {
                 </div>
               </div>
 
-              {/* Unified Search & Filter Controls */}
-              <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
-                <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-                  <div className="min-w-0 relative flex-1">
+              {/* Unified Search & Collapsible Filters Row */}
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                  <div className="min-w-0 relative flex-1 basis-56">
                     <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       data-catalog-bank-search
@@ -1549,185 +1551,192 @@ export function QuestionBankWorkspacePage() {
                         setSearchQuery(e.target.value);
                       }}
                       placeholder={t("assessments:directory.searchHint")}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
                     />
                   </div>
-                  {hasFilters && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={resetDirectoryFilters}
-                      className="shrink-0 text-xs text-slate-600 hover:text-slate-900"
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {hasFilters && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={resetDirectoryFilters}
+                        className="shrink-0 text-xs text-indigo-600 hover:text-indigo-800"
+                      >
+                        {t("assessments:catalog.filters.reset")}
+                      </Button>
+                    )}
+
+                    <span
+                      className="inline-flex items-center gap-1.5 px-1 text-xs font-bold text-slate-700 tabular-nums"
+                      title={t("assessments:directory.searchScope", {
+                        bank: t(
+                          bankType === "Practice"
+                            ? "assessments:catalog.bankPracticeTitle"
+                            : "assessments:catalog.bankPlacementTitle",
+                        ),
+                        scope: activeScopeLabel,
+                      })}
                     >
-                      {t("assessments:catalog.filters.reset")}
-                    </Button>
-                  )}
+                      {entriesQuery.isPending
+                        ? t("assessments:live.loading")
+                        : t("assessments:directory.resultsCount", {
+                            count: totalCount,
+                          })}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 text-xs">
-                  <div className="min-w-0">
-                    <select
-                      value={formatFilter}
-                      onChange={(e) =>
-                        changeFormat(e.target.value as CatalogFormat)
-                      }
-                      aria-label={t("assessments:directory.contentType")}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
-                    >
-                      <option value="all">
-                        {t("assessments:directory.format.all")}
-                      </option>
-                      <option value="question">
-                        {t("assessments:directory.format.question")}
-                      </option>
-                      <option value="reading">
-                        {t("assessments:directory.format.reading")}
-                      </option>
-                      <option value="listening">
-                        {t("assessments:directory.format.listening")}
-                      </option>
-                    </select>
-                  </div>
-
-                  <div className="min-w-0">
-                    <select
-                      value={cefrFilter}
-                      onChange={(e) => {
-                        setCefrFilter(e.target.value as CefrBand | "All");
-                      }}
-                      aria-label={t("assessments:catalog.filters.allCefr")}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
-                    >
-                      <option value="All">
-                        {t("assessments:catalog.filters.allCefr")}
-                      </option>
-                      {ALL_CEFR_BANDS.map((band) => (
-                        <option key={band} value={band}>
-                          {band}
+                <div
+                  className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 pt-2 border-t border-slate-100 text-xs"
+                >
+                    <div className="min-w-0 space-y-1">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {t("assessments:catalog.filters.filterTypeLabel")}
+                      </span>
+                      <select
+                        value={formatFilter}
+                        onChange={(e) =>
+                          changeFormat(e.target.value as CatalogFormat)
+                        }
+                        aria-label={t("assessments:directory.contentType")}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
+                      >
+                        <option value="all">
+                          {t("assessments:directory.format.all")}
                         </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="min-w-0">
-                    <select
-                      value={statusFilter}
-                      disabled={selection.mode === "archived"}
-                      onChange={(e) => {
-                        setStatusFilter(
-                          e.target.value as CatalogReviewStatus | "All",
-                        );
-                      }}
-                      aria-label={t(
-                        "assessments:catalog.filters.allReviewStatus",
-                      )}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
-                    >
-                      <option value="All">
-                        {t("assessments:catalog.filters.allReviewStatus")}
-                      </option>
-                      {CATALOG_REVIEW_STATES.map((status) => (
-                        <option key={status} value={status}>
-                          {t(`assessments:catalog.reviewStatus.${status}`)}
+                        <option value="question">
+                          {t("assessments:directory.format.question")}
                         </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="min-w-0">
-                    <select
-                      value={originFilter}
-                      onChange={(e) => {
-                        setOriginFilter(
-                          e.target.value as CatalogOriginKind | "All",
-                        );
-                      }}
-                      aria-label={t("assessments:catalog.filters.allOrigins")}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
-                    >
-                      <option value="All">
-                        {t("assessments:catalog.filters.allOrigins")}
-                      </option>
-                      <option value="Manual">
-                        {t("assessments:catalog.originKind.Manual")}
-                      </option>
-                      <option value="AI">
-                        {t("assessments:catalog.originKind.AI")}
-                      </option>
-                      <option value="Import">
-                        {t("assessments:catalog.originKind.Import")}
-                      </option>
-                      {preview && (
-                        <option value="LegacyReconstructed">
-                          {t(
-                            "assessments:catalog.originKind.LegacyReconstructed",
-                          )}
+                        <option value="reading">
+                          {t("assessments:directory.format.reading")}
                         </option>
-                      )}
-                    </select>
-                  </div>
+                        <option value="listening">
+                          {t("assessments:directory.format.listening")}
+                        </option>
+                      </select>
+                    </div>
 
-                  <div className="min-w-0 col-span-2 sm:col-span-1">
-                    <select
-                      value={sortFilter}
-                      onChange={(e) =>
-                        updateDirectoryParams({ sort: e.target.value })
-                      }
-                      aria-label={t("assessments:directory.sortLabel")}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
-                    >
-                      <option value="recent">
-                        {t("assessments:directory.sort.recent")}
-                      </option>
-                      <option value="relevance">
-                        {t("assessments:directory.sort.relevance")}
-                      </option>
-                      <option value="code">
-                        {t("assessments:directory.sort.code")}
-                      </option>
-                    </select>
+                    <div className="min-w-0 space-y-1">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {t("assessments:catalog.filters.filterCefrLabel")}
+                      </span>
+                      <select
+                        value={cefrFilter}
+                        onChange={(e) => {
+                          setCefrFilter(e.target.value as CefrBand | "All");
+                        }}
+                        aria-label={t("assessments:catalog.filters.allCefr")}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
+                      >
+                        <option value="All">
+                          {t("assessments:catalog.filters.allCefrOption")}
+                        </option>
+                        {ALL_CEFR_BANDS.map((band) => (
+                          <option key={band} value={band}>
+                            {band}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="min-w-0 space-y-1">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {t("assessments:catalog.filters.filterStatusLabel")}
+                      </span>
+                      <select
+                        value={statusFilter}
+                        disabled={selection.mode === "archived"}
+                        onChange={(e) => {
+                          setStatusFilter(
+                            e.target.value as CatalogReviewStatus | "All",
+                          );
+                        }}
+                        aria-label={t(
+                          "assessments:catalog.filters.allReviewStatus",
+                        )}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
+                      >
+                        <option value="All">
+                          {t("assessments:catalog.filters.allReviewStatus")}
+                        </option>
+                        {CATALOG_REVIEW_STATES.map((status) => (
+                          <option key={status} value={status}>
+                            {t(`assessments:catalog.reviewStatus.${status}`)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="min-w-0 space-y-1">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {t("assessments:catalog.filters.filterOriginLabel")}
+                      </span>
+                      <select
+                        value={originFilter}
+                        onChange={(e) => {
+                          setOriginFilter(
+                            e.target.value as CatalogOriginKind | "All",
+                          );
+                        }}
+                        aria-label={t("assessments:catalog.filters.allOrigins")}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
+                      >
+                        <option value="All">
+                          {t("assessments:catalog.filters.allOrigins")}
+                        </option>
+                        <option value="Manual">
+                          {t("assessments:catalog.originKind.Manual")}
+                        </option>
+                        <option value="AI">
+                          {t("assessments:catalog.originKind.AI")}
+                        </option>
+                        <option value="Import">
+                          {t("assessments:catalog.originKind.Import")}
+                        </option>
+                        {preview && (
+                          <option value="LegacyReconstructed">
+                            {t(
+                              "assessments:catalog.originKind.LegacyReconstructed",
+                            )}
+                          </option>
+                        )}
+                      </select>
+                    </div>
+
+                    <div className="min-w-0 col-span-2 sm:col-span-1 space-y-1">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {t("assessments:catalog.filters.filterSortLabel")}
+                      </span>
+                      <select
+                        value={sortFilter}
+                        onChange={(e) =>
+                          updateDirectoryParams({ sort: e.target.value })
+                        }
+                        aria-label={t("assessments:directory.sortLabel")}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 text-xs"
+                      >
+                        <option value="recent">
+                          {t("assessments:directory.sort.recent")}
+                        </option>
+                        <option value="relevance">
+                          {t("assessments:directory.sort.relevance")}
+                        </option>
+                        <option value="code">
+                          {t("assessments:directory.sort.code")}
+                        </option>
+                      </select>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
             <div
               data-catalog-results
               className="space-y-3"
               aria-busy={entriesQuery.isFetching || batch.loading}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-slate-500">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-slate-800 text-sm">
-                    {entriesQuery.isPending
-                      ? t("assessments:live.loading")
-                      : t("assessments:directory.resultsCount", {
-                          count: totalCount,
-                        })}
-                  </span>
-                  <span>·</span>
-                  <span className="truncate">
-                    {t("assessments:directory.searchScope", {
-                      bank: t(
-                        bankType === "Practice"
-                          ? "assessments:catalog.bankPracticeTitle"
-                          : "assessments:catalog.bankPlacementTitle",
-                      ),
-                      scope: activeScopeLabel,
-                    })}
-                  </span>
-                </div>
-                {hasFilters && (
-                  <button
-                    type="button"
-                    onClick={resetDirectoryFilters}
-                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline"
-                  >
-                    {t("assessments:catalog.filters.reset")}
-                  </button>
-                )}
-              </div>
               {highlightOutside && (
                 <div
                   role="status"

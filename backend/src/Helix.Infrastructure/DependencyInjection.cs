@@ -109,16 +109,9 @@ public static class DependencyInjection
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
         services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
-        services.AddHttpClient<ICatalogQuestionGenerator, GeminiCatalogQuestionGenerator>((sp, client) =>
-        {
-            // Generating several questions takes longer than a quality check, so it has its own budget.
-            var gemini = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
-            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(Math.Max(gemini.TimeoutSeconds, gemini.GenerationTimeoutSeconds), 30, 180));
-        });
-        services.AddHttpClient<IPlacementFeedbackGenerator, GeminiPlacementFeedbackGenerator>((sp, client) =>
-            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds, 10, 180)));
-        services.AddHttpClient<ICatalogAiReviewer, GeminiCatalogReviewer>((sp, client) =>
-            client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));
+        // Catalog and placement run on one provider, chosen by Ai:Provider (DeepSeek by default). AI Practice stays on
+        // Gemini because it sends the student's recorded speech, which only that integration accepts.
+        AiTextProviderRegistration.Add(services, configuration);
         services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>(
             (sp, client) =>
             {

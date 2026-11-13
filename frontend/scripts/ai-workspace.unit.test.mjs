@@ -288,8 +288,11 @@ test("local preview and removed documents cannot be selected for generation", as
   );
 });
 
+const DEFAULT_LIVE_PROSE =
+  "Source evidence about English grammar and reading comprehension in daily university classrooms. Instructors prepare varied examples to build clear understanding across tense usage, contextual vocabulary, sentence transformation, and structured paragraph reasoning for placement assessment so learners demonstrate practical communication skills consistently in academic situations.";
+
 let liveJobId = 600;
-async function withLiveDocuments(action) {
+async function withLiveDocuments(action, sourceText = DEFAULT_LIVE_PROSE) {
   const originalDocuments = { ...documents },
     originalApi = { ...api };
   const lookups = {
@@ -321,7 +324,7 @@ async function withLiveDocuments(action) {
         id: 81,
         pageNumber: null,
         location: "Document text",
-        text: "Source evidence.",
+        text: sourceText,
       },
     ],
   });
@@ -398,6 +401,10 @@ async function withLiveDocuments(action) {
     job.manifest.proposals.find((item) => item.proposal.id === id).discarded =
       true;
   };
+  documents.complete = async () => {
+    job.manifest.completionStatus = "Done";
+    return structuredClone(job);
+  };
   api.getEntry = async (_bank, id) =>
     structuredClone([...saved.values()].find((entry) => entry.id === id));
   api.approve = async (_bank, entry) => ({
@@ -415,11 +422,14 @@ async function withLiveDocuments(action) {
   }
 }
 
-test("live document generation infers classification only when the Coordinator chooses automatic classification", async () => {
+test("live document generation defaults to automatic classification and supports Coordinator restrictions", async () => {
   await withLiveDocuments(async (run, request) => {
-    assert.equal(store.get(run.id).settings.autoClassify, false);
-    assert.ok(store.get(run.id).sources[0].selected);
-    store.settings(run.id, { autoClassify: true, skills: [], levels: [] });
+    const initial = store.get(run.id);
+    assert.equal(initial.settings.autoClassify, true);
+    assert.deepEqual(initial.settings.skills, []);
+    assert.deepEqual(initial.settings.levels, []);
+    assert.equal(initial.settings.mode, "GenerateQuestions");
+    assert.ok(initial.sources[0].selected);
     await store.generate(run.id, 0);
     assert.equal(request().autoClassify, true);
     assert.deepEqual(request().skills, []);
@@ -537,18 +547,16 @@ test("reload retains AI's original CEFR suggestion alongside the Coordinator's r
   });
 });
 
-test("a new live run keeps the previous classification choice and otherwise honours the selection", () => {
+test("a new live run resets classification overrides to automatic defaults", () => {
   const previous = store.create("Placement", undefined, true);
-  assert.equal(previous.settings.autoClassify, false);
-  store.settings(previous.id, { autoClassify: true });
-  assert.equal(
-    store.create("Placement", store.get(previous.id)).settings.autoClassify,
-    true,
-  );
-  store.settings(previous.id, { autoClassify: false, levels: ["B1"] });
+  assert.equal(previous.settings.autoClassify, true);
+  assert.deepEqual(previous.settings.skills, []);
+  assert.deepEqual(previous.settings.levels, []);
+  store.settings(previous.id, { levels: ["B1"] });
+  assert.equal(store.get(previous.id).settings.autoClassify, false);
   const next = store.create("Placement", store.get(previous.id));
-  assert.equal(next.settings.autoClassify, false);
-  assert.deepEqual(next.settings.levels, ["B1"]);
+  assert.equal(next.settings.autoClassify, true);
+  assert.deepEqual(next.settings.levels, []);
 });
 
 test("an older in-flight source response cannot remove a completed batch", async () => {
@@ -660,7 +668,7 @@ test("approval queue excludes confirmed approvals but can retain the brief succe
   );
 });
 
-test("manual classification sends the Coordinator's skill and level choices and needs both", async () => {
+test("single-axis skill or level restriction bridges cleanly to the backend request", async () => {
   await withLiveDocuments(async (run, request) => {
     store.settings(run.id, { skills: ["Reading"], levels: ["B1"] });
     await store.generate(run.id, 0);
@@ -668,8 +676,27 @@ test("manual classification sends the Coordinator's skill and level choices and 
     assert.deepEqual(request().skills, ["Reading"]);
     assert.deepEqual(request().levels, ["B1"]);
   });
+  await withLiveDocuments(async (run, request) => {
+    store.settings(run.id, { skills: ["Reading"], levels: [] });
+    await store.generate(run.id, 0);
+    assert.equal(request().autoClassify, false);
+    assert.deepEqual(request().skills, ["Reading"]);
+    assert.equal(request().levels.length, 7);
+  });
+  await withLiveDocuments(async (run, request) => {
+    store.settings(run.id, { skills: [], levels: ["B1"] });
+    await store.generate(run.id, 0);
+    assert.equal(request().autoClassify, false);
+    assert.deepEqual(request().skills, [
+      "Grammar",
+      "Vocabulary",
+      "Reading",
+      "Listening",
+    ]);
+    assert.deepEqual(request().levels, ["B1"]);
+  });
   await withLiveDocuments(async (run) => {
-    store.settings(run.id, { skills: [] });
+    store.settings(run.id, { mode: null, count: 0 });
     await store.generate(run.id, 0);
     const current = store.get(run.id);
     assert.equal(current.status, "failed");
@@ -828,4 +855,361 @@ test("a run keeps what the AI returned and why proposals were dropped", async ()
       reasons: { QUOTE_NOT_IN_SOURCE: 3 },
     });
   });
+});
+
+test("analyzeSource and estimateGenerateCount classify worksheets, prose, ambiguous sources, and mixed batches", () => {
+  assert.equal(model.estimateGenerateCount(300), 5);
+  assert.equal(model.estimateGenerateCount(620), 5);
+  assert.equal(model.estimateGenerateCount(1500), 10);
+  assert.equal(model.estimateGenerateCount(6000), 20);
+
+  const prefixed = model.analyzeSource(
+    "Question 41. A. consign B. import C. consume D. remove\nQuestion 42. A. form B. way C. type D. kind",
+  );
+  assert.equal(prefixed.kind, "questions");
+  assert.equal(prefixed.estimatedQuestions, 2);
+  assert.equal(prefixed.confidence, "high");
+
+  const numeric = model.analyzeSource(
+    "41)\nA) one\nB) two\nC) three\nD) four\n42)\nA) alpha\nB) beta\nC) gamma\nD) delta",
+  );
+  assert.equal(numeric.kind, "questions");
+  assert.equal(numeric.estimatedQuestions, 2);
+
+  const singleCluster = model.analyzeSource(
+    "1. Choose one option\nA. Alpha\nB. Beta",
+  );
+  assert.equal(singleCluster.kind, "ambiguous");
+  assert.equal(singleCluster.confidence, "low");
+
+  const prose = model.analyzeSource(DEFAULT_LIVE_PROSE);
+  assert.equal(prose.kind, "prose");
+  assert.equal(prose.confidence, "high");
+
+  const mixed = model.summarizeSourcesDetection([
+    {
+      id: "1",
+      version: 1,
+      name: "q.txt",
+      size: 100,
+      kind: "remote",
+      selected: true,
+      removed: false,
+      text: "Question 1. A. one B. two\nQuestion 2. A. three B. four",
+      segments: [],
+    },
+    {
+      id: "2",
+      version: 1,
+      name: "p.txt",
+      size: 100,
+      kind: "remote",
+      selected: true,
+      removed: false,
+      text: DEFAULT_LIVE_PROSE,
+      segments: [],
+    },
+  ]);
+  assert.equal(mixed.hasConflict, true);
+  assert.equal(mixed.suggestedMode, null);
+});
+
+test("splitSourcesToNewRun separates conflicting sources so each run has one unanimous mode", async () => {
+  await withLiveDocuments(async (run) => {
+    let uploadId = 900;
+    const prevUpload = documents.upload;
+    documents.upload = async (_bank, file) => ({
+      id: ++uploadId,
+      name: file.name,
+      size: file.size,
+      extractionStatus: "Completed",
+      warnings: [],
+      segments: [
+        {
+          id: uploadId * 10,
+          pageNumber: null,
+          location: "Page 1",
+          text: "Question 41. A. one B. two C. three D. four\nQuestion 42. A. five B. six C. seven D. eight",
+        },
+      ],
+    });
+    try {
+      await store.addFile(run.id, { name: "quiz.txt", size: 200 });
+      assert.equal(store.get(run.id).settings.mode, null);
+      const next = store.splitSourcesToNewRun(
+        run.id,
+        [String(uploadId)],
+        "ExtractQuestions",
+      );
+      assert.ok(next);
+      assert.equal(store.get(run.id).settings.mode, "GenerateQuestions");
+      assert.equal(store.get(next.id).settings.mode, "ExtractQuestions");
+    } finally {
+      documents.upload = prevUpload;
+    }
+  });
+});
+
+test("groupProposalIssues collapses duplicate validation blockers on question sets", () => {
+  const issues = Array.from({ length: 5 }, (_, index) => ({
+    code: "MISSING_CEFR",
+    severity: "blocker",
+    field: `questions.${index}.targetCefr`,
+    i18nKey: "assessments:authoring.validation.targetCefrRequired",
+  }));
+  const grouped = model.groupProposalIssues(issues);
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].count, 5);
+  assert.equal(grouped[0].issue.field, "questions.0.targetCefr");
+});
+
+test("live workspace auto-runs completion when Pending and recovers via retry after failure", async () => {
+  await withLiveDocuments(async (run) => {
+    let completeCalls = 0;
+    const prevRun = documents.run;
+    const prevComplete = documents.complete;
+    documents.run = async (...args) => {
+      const job = await prevRun(...args);
+      job.manifest.completionStatus = "Pending";
+      return job;
+    };
+    documents.complete = async () => {
+      completeCalls += 1;
+      if (completeCalls === 1) throw new Error("Temporary timeout");
+      const job = await documents.get();
+      job.manifest.completionStatus = "Done";
+      job.manifest.proposals[0].proposal.completion = [
+        {
+          questionIndex: 0,
+          filledFields: ["explanation", "cefr"],
+          sourceKeyDisagrees: false,
+        },
+      ];
+      return job;
+    };
+    try {
+      await store.generate(run.id, 0);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      assert.equal(completeCalls, 1);
+      assert.equal(store.get(run.id).status, "ready");
+      assert.equal(store.get(run.id).completionStatus, "Failed");
+      assert.ok(store.get(run.id).proposals.length > 0);
+
+      await store.complete(run.id);
+      assert.equal(completeCalls, 2);
+      assert.equal(store.get(run.id).completionStatus, "Done");
+      assert.deepEqual(
+        store.get(run.id).proposals[0].completion[0].filledFields,
+        ["explanation", "cefr"],
+      );
+    } finally {
+      documents.run = prevRun;
+      documents.complete = prevComplete;
+    }
+  });
+});
+
+const sampleQuestionProposal = async () => {
+  const r = await generated();
+  return {
+    run: r,
+    proposal: structuredClone(
+      r.proposals.find((item) => item.draft.kind === "question"),
+    ),
+  };
+};
+const aiAnswerNote = (key) => ({
+  questionIndex: 0,
+  filledFields: ["answer"],
+  sourceKeyDisagrees: false,
+  aiAnswerKeys: [key],
+});
+const unconfirmedBlockers = (proposal, intent = "review") =>
+  model
+    .proposalIssues(proposal, intent)
+    .filter((issue) => issue.code === "AI_ANSWER_UNCONFIRMED");
+
+test("an answer the AI filled in blocks approval until it is confirmed or the answer is changed", async () => {
+  const { run, proposal } = await sampleQuestionProposal();
+  const options = proposal.draft.questions[0].options;
+  options.forEach((option, index) => (option.isCorrect = index === 1));
+  proposal.completion = [aiAnswerNote(options[1].optionKey)];
+  proposal.aiAnswersConfirmed = false;
+
+  const blockers = unconfirmedBlockers(proposal);
+  assert.equal(blockers.length, 1);
+  assert.equal(blockers[0].severity, "blocker");
+  assert.equal(blockers[0].field, "questions.0.options");
+  assert.deepEqual(model.unconfirmedAiAnswerQuestions(proposal), [0]);
+  // Saving a draft is still allowed; only approval needs the confirmation.
+  assert.equal(unconfirmedBlockers(proposal, "draft").length, 0);
+
+  assert.equal(
+    unconfirmedBlockers({ ...proposal, aiAnswersConfirmed: true }).length,
+    0,
+  );
+
+  // Choosing a different answer is the Coordinator's own decision.
+  const changed = structuredClone(proposal);
+  changed.draft.questions[0].options.forEach(
+    (option, index) => (option.isCorrect = index === 2),
+  );
+  assert.equal(unconfirmedBlockers(changed).length, 0);
+
+  // Explanation and level suggestions alone never ask for an answer confirmation.
+  const levelOnly = structuredClone(proposal);
+  levelOnly.completion = [
+    {
+      questionIndex: 0,
+      filledFields: ["explanation", "cefr"],
+      sourceKeyDisagrees: false,
+    },
+  ];
+  assert.equal(unconfirmedBlockers(levelOnly).length, 0);
+
+  // The store records the confirmation without touching the draft revision.
+  const live = store.get(run.id).proposals[0];
+  store.confirmAiAnswers(run.id, live.id);
+  const confirmed = store.get(run.id).proposals[0];
+  assert.equal(confirmed.aiAnswersConfirmed, true);
+  assert.equal(confirmed.revision, live.revision);
+});
+
+test("completion fills only first-time, still-empty fields of a draft the Coordinator already edited", async () => {
+  const { proposal } = await sampleQuestionProposal();
+  const emptyLocal = () => {
+    const local = structuredClone(proposal.draft);
+    local.questions[0].options.forEach((option) => (option.isCorrect = false));
+    local.questions[0].explanation.rationale = "";
+    local.questions[0].targetCefr = null;
+    return local;
+  };
+  const server = structuredClone(proposal.draft);
+  server.questions[0].options.forEach(
+    (option, index) => (option.isCorrect = index === 1),
+  );
+  server.questions[0].explanation.rationale = "AI explanation";
+  server.questions[0].targetCefr = "B1";
+  const note = {
+    questionIndex: 0,
+    filledFields: ["answer", "explanation", "cefr"],
+    sourceKeyDisagrees: false,
+    aiAnswerKeys: [server.questions[0].options[1].optionKey],
+  };
+
+  const local = emptyLocal();
+  const merged = model.mergeCompletionIntoDraft(local, server, undefined, [
+    note,
+  ]);
+  assert.equal(merged.changed, true);
+  const question = merged.draft.questions[0];
+  assert.deepEqual(
+    question.options
+      .filter((option) => option.isCorrect)
+      .map((o) => o.optionKey),
+    [note.aiAnswerKeys[0]],
+  );
+  assert.equal(question.explanation.rationale, "AI explanation");
+  assert.equal(question.targetCefr, "B1");
+
+  // What the Coordinator typed or chose is never overwritten.
+  const edited = emptyLocal();
+  edited.questions[0].options[2].isCorrect = true;
+  edited.questions[0].explanation.rationale = "My own explanation";
+  edited.questions[0].targetCefr = "C1";
+  const kept = model.mergeCompletionIntoDraft(edited, server, undefined, [
+    note,
+  ]);
+  assert.equal(kept.changed, false);
+  assert.equal(kept.draft, edited);
+
+  // A fill that was already applied earlier is not applied again after the Coordinator cleared it.
+  const cleared = emptyLocal();
+  const again = model.mergeCompletionIntoDraft(cleared, server, [note], [note]);
+  assert.equal(again.changed, false);
+  assert.equal(again.draft, cleared);
+
+  // Different question counts mean the indexes no longer line up, so nothing is merged.
+  const resized = emptyLocal();
+  resized.questions.push(structuredClone(resized.questions[0]));
+  assert.equal(
+    model.mergeCompletionIntoDraft(resized, server, undefined, [note]).changed,
+    false,
+  );
+});
+
+test("analyzeSource recognises worksheets whose options are labelled A/ B/ C/ D/ and questions numbered 21)", () => {
+  const worksheet = [
+    "21) What is the author's main point?",
+    "A/ Noise may pose a serious threat to our",
+    "physical and psychological health.",
+    "B/ Loud noises signal danger.",
+    "C/ The ear is not like the eye.",
+    "D/ Hearing loss is America's number one",
+    "nonfatal health problem.",
+    "22) According to the passage, people respond to loud noises in the same way that they respond to ...",
+    "A/ Annoyance",
+    "B/ danger",
+    "C/ damage",
+    "D/ disease",
+    "23) It can be inferred from this passage that the eye ...",
+    "A/ responds to fear",
+    "B/ enjoys greater protection than the ear.",
+    "C/ increases functions.",
+    "D/ is damaged by noise.",
+  ].join("\n");
+  const analysis = model.analyzeSource(worksheet);
+  assert.equal(analysis.kind, "questions");
+  assert.equal(analysis.confidence, "high");
+  assert.equal(analysis.estimatedQuestions, 3);
+
+  // Options written on one line are counted the same way.
+  const inline = [
+    "1) She ____ here since 2020.  A/ lives  B/ has lived  C/ lived  D/ living",
+    "2) Water ____ at 100 degrees.  A/ boil  B/ boils  C/ boiled  D/ boiling",
+    "3) I have never ____ sushi.  A/ eat  B/ ate  C/ eaten  D/ eating",
+  ].join("\n");
+  const inlineAnalysis = model.analyzeSource(inline);
+  assert.equal(inlineAnalysis.kind, "questions");
+  assert.equal(inlineAnalysis.estimatedQuestions, 3);
+
+  // The new delimiter must not turn prose that merely mentions "and/or" into a question bank.
+  const prose =
+    "Students and/or parents may attend the meeting. " +
+    "The committee will decide, and/or delegate, who reads each report. ".repeat(
+      8,
+    );
+  assert.equal(model.analyzeSource(prose).kind, "prose");
+});
+
+test("groupReferences shows one chip per place in the source, however often a reading set cites it", () => {
+  const cite = (segmentId, quote, sourceId = "1") => ({
+    sourceId,
+    version: 1,
+    segmentId,
+    location: `Page ${segmentId}`,
+    quote,
+  });
+  const groups = model.groupReferences([
+    cite("10", "Noise is part of modern life."),
+    cite("10", "Loud sound can damage hearing."),
+    cite("10", "Noise is part of modern life."),
+    cite("10", "   "),
+    cite("20", "A quote in another segment."),
+    cite("10", "Quiet helps children learn.", "2"),
+  ]);
+  assert.equal(groups.length, 3);
+  assert.deepEqual(
+    groups.map((g) => [g.sourceId, g.segmentId, g.quotes.length, g.index]),
+    [
+      ["1", "10", 2, 0],
+      ["1", "20", 1, 4],
+      ["2", "10", 1, 5],
+    ],
+  );
+  assert.deepEqual(groups[0].quotes, [
+    "Noise is part of modern life.",
+    "Loud sound can damage hearing.",
+  ]);
+  assert.deepEqual(model.groupReferences([]), []);
 });

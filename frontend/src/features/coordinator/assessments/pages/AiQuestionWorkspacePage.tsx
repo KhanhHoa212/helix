@@ -1,10 +1,14 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   useBlocker,
@@ -15,9 +19,10 @@ import {
 } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertTriangle,
   ArrowLeft,
   FileText,
-  PanelLeftClose,
+  Loader2,
   PanelLeftOpen,
   Plus,
   Search,
@@ -66,6 +71,24 @@ import {
 } from "../editor/catalogLookups";
 import type { CatalogDirectorySnapshot } from "../directory/catalogDirectoryModel";
 import { ALL_CEFR_BANDS, type CefrBand } from "../types/catalog";
+import {
+  readNumericLayoutPreference,
+  writeNumericLayoutPreference,
+} from "@/shared/ui/layoutPreferences";
+
+const SOURCE_WIDTH_STORAGE_KEY = "helix.aiSourceWidth";
+const DEFAULT_SOURCE_WIDTH = 360;
+const MIN_SOURCE_WIDTH = 280;
+const MAX_SOURCE_WIDTH = 680;
+
+function readStoredSourceWidth(): number {
+  return readNumericLayoutPreference(
+    SOURCE_WIDTH_STORAGE_KEY,
+    DEFAULT_SOURCE_WIDTH,
+    MIN_SOURCE_WIDTH,
+    MAX_SOURCE_WIDTH,
+  );
+}
 
 export default function AiQuestionWorkspacePage() {
   const { runId = "" } = useParams();
@@ -96,6 +119,15 @@ export default function AiQuestionWorkspacePage() {
             )
           : null,
     [previewMode, summary.data, i18n.resolvedLanguage, i18n.language],
+  );
+  const missingLevels = useMemo(
+    () =>
+      summary.data?.approvedCefrCounts
+        ? ALL_CEFR_BANDS.filter(
+            (band) => (summary.data?.approvedCefrCounts?.[band] ?? 0) === 0,
+          )
+        : [],
+    [summary.data],
   );
   useEffect(() => {
     if (previewMode || !lookups || run || !runId.startsWith("job-")) return;
@@ -155,6 +187,64 @@ export default function AiQuestionWorkspacePage() {
   const [batchError, setBatchError] = useState(false);
   const [remove, setRemove] = useState<string | null>(null);
   const [approveError, setApproveError] = useState(false);
+  const [sourceWidth, setSourceWidth] = useState<number>(readStoredSourceWidth);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window === "undefined" ? 1440 : window.innerWidth,
+  );
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const maxSourceWidth = Math.max(
+    MIN_SOURCE_WIDTH,
+    Math.min(MAX_SOURCE_WIDTH, Math.floor(viewportWidth * 0.55)),
+  );
+  const clampedSourceWidth = Math.min(
+    maxSourceWidth,
+    Math.max(MIN_SOURCE_WIDTH, sourceWidth),
+  );
+  const updateSourceWidth = useCallback(
+    (next: number) => {
+      const clamped = Math.round(
+        Math.min(maxSourceWidth, Math.max(MIN_SOURCE_WIDTH, next)),
+      );
+      setSourceWidth(clamped);
+      writeNumericLayoutPreference(SOURCE_WIDTH_STORAGE_KEY, clamped);
+      if (run) {
+        store.view(run.id, { sourceWide: clamped >= 440 });
+      }
+    },
+    [maxSourceWidth, run],
+  );
+  const handleResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const initial = clampedSourceWidth;
+    const onMove = (ev: PointerEvent) =>
+      updateSourceWidth(initial + (ev.clientX - startX));
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+  const handleResizeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      updateSourceWidth(clampedSourceWidth - 24);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      updateSourceWidth(clampedSourceWidth + 24);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      updateSourceWidth(MIN_SOURCE_WIDTH);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      updateSourceWidth(maxSourceWidth);
+    }
+  };
   const main = useRef<HTMLElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const queue = useApprovalQueue(main, run?.id ?? runId);
@@ -279,6 +369,18 @@ export default function AiQuestionWorkspacePage() {
     // user confirms leaving, then allow that one navigation past the blocker.
     allowConfirmedNavigation.current = true;
     const next = store.create(run.bank, run);
+    void navigate(
+      `/coordinator/question-bank/ai/${next.id}?bank=${run.bank}${previewMode ? "&preview=1" : ""}`,
+      { state },
+    );
+  };
+  const splitSources = (
+    sourceIds: string[],
+    targetMode?: "ExtractQuestions" | "GenerateQuestions",
+  ) => {
+    const next = store.splitSourcesToNewRun(run.id, sourceIds, targetMode);
+    if (!next) return;
+    allowConfirmedNavigation.current = true;
     void navigate(
       `/coordinator/question-bank/ai/${next.id}?bank=${run.bank}${previewMode ? "&preview=1" : ""}`,
       { state },
@@ -452,34 +554,19 @@ export default function AiQuestionWorkspacePage() {
             (issue) => issue.severity === "blocker",
           ),
       );
-      const chunkSize = 6;
-      for (let i = 0; i < pendingProposals.length; i += chunkSize) {
-        if (controller.signal.aborted) return;
-        const chunk = pendingProposals.slice(i, i + chunkSize);
-        const unsavedIds = chunk.filter((p) => !isSaved(p)).map((p) => p.id);
-        if (unsavedIds.length > 0) {
-          try {
-            await store.commit(run.id, unsavedIds, "draft");
-          } catch (error) {
-            if (controller.signal.aborted) return;
-            const code = normalizeApiError(error).code || "DEFAULT";
-            for (const p of chunk) {
-              reports = {
-                ...reports,
-                [p.id]: {
-                  id: 0,
-                  contentFingerprint: "",
-                  executionStatus: "Failed",
-                  findings: [],
-                  errorCode: code,
-                },
-              };
-            }
-            setQualityChecks({ ...reports });
-            continue;
-          }
-        }
-        if (controller.signal.aborted) return;
+      // Saving drafts waits on the database and the AI check waits on the model; they hardly compete, so the check of one
+      // group runs while the next group is being saved instead of after it. At most two checks are in flight, which
+      // keeps the provider's rate limits safe. Groups of eight match the reviewer's own batch size.
+      const chunkSize = 8;
+      const maxParallelChecks = 2;
+      const failedReport = (errorCode: string): CatalogQualityCheck => ({
+        id: 0,
+        contentFingerprint: "",
+        executionStatus: "Failed",
+        findings: [],
+        errorCode,
+      });
+      const checkSaved = async (chunk: AiProposal[]) => {
         const latestRun = store.get(run.id);
         if (!latestRun) return;
         const savedMap = new Map<string, AiProposal>();
@@ -492,7 +579,7 @@ export default function AiQuestionWorkspacePage() {
           }
         }
         const entryIds = Array.from(savedMap.keys());
-        if (entryIds.length === 0) continue;
+        if (entryIds.length === 0) return;
 
         if (entryIds.length === 1) {
           const entryId = entryIds[0];
@@ -508,56 +595,59 @@ export default function AiQuestionWorkspacePage() {
               checkedRevisions.current[prop.id] = prop.revision;
           } catch (error) {
             if (controller.signal.aborted) return;
-            report = {
-              id: 0,
-              contentFingerprint: "",
-              executionStatus: "Failed",
-              findings: [],
-              errorCode: normalizeApiError(error).code || "DEFAULT",
-            };
+            report = failedReport(normalizeApiError(error).code || "DEFAULT");
           }
           reports = { ...reports, [prop.id]: report };
           setQualityChecks({ ...reports });
-        } else {
+          return;
+        }
+        try {
+          const batchResult = await catalogApi.checkBatch(
+            run.bank,
+            entryIds,
+            controller.signal,
+          );
+          if (controller.signal.aborted) return;
+          for (const [entryId, prop] of savedMap.entries()) {
+            const report = batchResult[entryId] ?? failedReport("DEFAULT");
+            if (report.executionStatus === "Succeeded")
+              checkedRevisions.current[prop.id] = prop.revision;
+            reports = { ...reports, [prop.id]: report };
+          }
+          setQualityChecks({ ...reports });
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          const code = normalizeApiError(error).code || "DEFAULT";
+          for (const prop of savedMap.values())
+            reports = { ...reports, [prop.id]: failedReport(code) };
+          setQualityChecks({ ...reports });
+        }
+      };
+      const inFlight = new Set<Promise<void>>();
+      for (let i = 0; i < pendingProposals.length; i += chunkSize) {
+        if (controller.signal.aborted) return;
+        const chunk = pendingProposals.slice(i, i + chunkSize);
+        const unsavedIds = chunk.filter((p) => !isSaved(p)).map((p) => p.id);
+        if (unsavedIds.length > 0) {
           try {
-            const batchResult = await catalogApi.checkBatch(
-              run.bank,
-              entryIds,
-              controller.signal,
-            );
-            if (controller.signal.aborted) return;
-            for (const [entryId, prop] of savedMap.entries()) {
-              const report = batchResult[entryId] ?? {
-                id: 0,
-                contentFingerprint: "",
-                executionStatus: "Failed",
-                findings: [],
-                errorCode: "DEFAULT",
-              };
-              if (report.executionStatus === "Succeeded")
-                checkedRevisions.current[prop.id] = prop.revision;
-              reports = { ...reports, [prop.id]: report };
-            }
-            setQualityChecks({ ...reports });
+            await store.commit(run.id, unsavedIds, "draft");
           } catch (error) {
             if (controller.signal.aborted) return;
             const code = normalizeApiError(error).code || "DEFAULT";
-            for (const prop of savedMap.values()) {
-              reports = {
-                ...reports,
-                [prop.id]: {
-                  id: 0,
-                  contentFingerprint: "",
-                  executionStatus: "Failed",
-                  findings: [],
-                  errorCode: code,
-                },
-              };
-            }
+            for (const p of chunk)
+              reports = { ...reports, [p.id]: failedReport(code) };
             setQualityChecks({ ...reports });
+            continue;
           }
         }
+        if (controller.signal.aborted) return;
+        const check: Promise<void> = checkSaved(chunk).finally(() =>
+          inFlight.delete(check),
+        );
+        inFlight.add(check);
+        if (inFlight.size >= maxParallelChecks) await Promise.race(inFlight);
       }
+      await Promise.all(inFlight);
       if (controller.signal.aborted || !singleId) return;
       const current = store
         .get(run.id)!
@@ -659,29 +749,35 @@ export default function AiQuestionWorkspacePage() {
         className="flex h-full min-h-0 min-w-0 flex-col bg-white"
         data-ai-workspace
       >
-        <header className="shrink-0 border-b border-slate-200 bg-white px-3 py-3 sm:px-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
+        <header className="shrink-0 border-b border-slate-200 bg-white px-3 py-2.5 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
-                className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 transition-colors disabled:opacity-50"
                 disabled={run.busy}
                 onClick={back}
               >
-                <ArrowLeft size={14} />
-                {t("assessments:authoring.backToBank")}
+                <ArrowLeft size={14} className="text-slate-500" />
+                <span>{t("assessments:authoring.backToBank")}</span>
               </button>
-              <h1 className="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
-                <Sparkles className="shrink-0 text-indigo-600" size={21} />
-                {t(
-                  run.live
-                    ? "assessments:live.addFromDocument"
-                    : "assessments:aiWorkspace.title",
-                )}
+              <span
+                className="hidden sm:block h-5 w-px bg-slate-200"
+                aria-hidden="true"
+              />
+              <h1 className="flex items-center gap-2 text-base font-extrabold text-slate-900 sm:text-lg min-w-0">
+                <Sparkles className="shrink-0 text-indigo-600" size={19} />
+                <span className="truncate">
+                  {t(
+                    run.live
+                      ? "assessments:live.addFromDocument"
+                      : "assessments:aiWorkspace.title",
+                  )}
+                </span>
               </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">
+              <span className="rounded-full border border-sky-200/70 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-900">
                 {t(
                   run.bank === "Placement"
                     ? "assessments:aiWorkspace.placementBank"
@@ -703,7 +799,7 @@ export default function AiQuestionWorkspacePage() {
             </div>
           </div>
           {!run.live && (
-            <p className="mt-2 text-xs leading-5 text-indigo-800">
+            <p className="mt-1.5 text-xs leading-5 text-indigo-800">
               <span className="hidden sm:inline">
                 {t("assessments:aiWorkspace.previewNotice")}
               </span>
@@ -715,11 +811,42 @@ export default function AiQuestionWorkspacePage() {
         </header>
         <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
           {sourcePanelOpen ? (
-            <div
-              className={`h-full w-full shrink-0 lg:w-[300px] ${run.view.sourceWide ? "xl:w-[480px]" : "xl:w-[320px]"}`}
-            >
-              <AiSourcePanel run={run} />
-            </div>
+            <>
+              <div
+                data-ai-source-pane
+                style={
+                  {
+                    "--ai-source-w": `${clampedSourceWidth}px`,
+                  } as CSSProperties
+                }
+                className="h-full w-full shrink-0 lg:w-[var(--ai-source-w)]"
+              >
+                <AiSourcePanel
+                  run={run}
+                  isWide={clampedSourceWidth >= 440}
+                  onToggleWide={() =>
+                    updateSourceWidth(
+                      clampedSourceWidth >= 440 ? DEFAULT_SOURCE_WIDTH : 480,
+                    )
+                  }
+                />
+              </div>
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={t("assessments:aiWorkspace.resizeSource")}
+                aria-valuemin={MIN_SOURCE_WIDTH}
+                aria-valuemax={maxSourceWidth}
+                aria-valuenow={clampedSourceWidth}
+                tabIndex={0}
+                onPointerDown={handleResizePointerDown}
+                onDoubleClick={() => updateSourceWidth(DEFAULT_SOURCE_WIDTH)}
+                onKeyDown={handleResizeKeyDown}
+                className="hidden lg:flex w-1.5 shrink-0 cursor-col-resize items-center justify-center border-r border-slate-200 bg-slate-100/80 hover:bg-indigo-100 focus:bg-indigo-200 focus:outline-none transition-colors select-none touch-none group"
+              >
+                <span className="h-9 w-0.5 rounded-full bg-slate-300 group-hover:bg-indigo-600 transition-colors" />
+              </div>
+            </>
           ) : run.sources.some((source) => !source.removed) ? (
             <aside
               aria-label={t("assessments:aiWorkspace.sources")}
@@ -766,53 +893,50 @@ export default function AiQuestionWorkspacePage() {
           <div
             className={`${sourcePanelOpen ? "hidden lg:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}
           >
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 sm:px-5">
-              <Button
-                data-ai-source-trigger
-                size="sm"
-                variant="ghost"
-                onClick={() => writeView({ sourceOpen: !run.view.sourceOpen })}
-              >
-                {sourcePanelOpen ? (
-                  <>
-                    <PanelLeftClose size={16} />
-                    <span>{t("assessments:aiWorkspace.collapseSources")}</span>
-                  </>
-                ) : (
-                  <>
+            {(!sourcePanelOpen || run.proposals.length > 0) && (
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 sm:px-5">
+                {!sourcePanelOpen ? (
+                  <Button
+                    data-ai-source-trigger
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => writeView({ sourceOpen: true })}
+                  >
                     <PanelLeftOpen size={16} />
                     <span>
                       {t("assessments:aiWorkspace.expandSources")} (
                       {run.sources.filter((source) => !source.removed).length})
                     </span>
-                  </>
+                  </Button>
+                ) : (
+                  <span />
                 )}
-              </Button>
-              {run.proposals.length > 0 && (
-                <p
-                  aria-live="polite"
-                  className="flex flex-wrap justify-end gap-x-3 text-xs leading-5 text-slate-500"
-                >
-                  <span>
-                    {t("assessments:documentFlow.resultsSummary", {
-                      items: run.proposals.length,
-                      questions: run.proposals.reduce(
-                        (sum, proposal) =>
-                          sum + proposal.draft.questions.length,
-                        0,
-                      ),
-                    })}
-                  </span>
-                  <span>
-                    {t("assessments:reviewQueue.progress", {
-                      pending: pendingCount,
-                      reviewed: approvedCount,
-                      total: run.proposals.length,
-                    })}
-                  </span>
-                </p>
-              )}
-            </div>
+                {run.proposals.length > 0 && (
+                  <p
+                    aria-live="polite"
+                    className="flex flex-wrap justify-end gap-x-3 text-xs leading-5 text-slate-500"
+                  >
+                    <span>
+                      {t("assessments:documentFlow.resultsSummary", {
+                        items: run.proposals.length,
+                        questions: run.proposals.reduce(
+                          (sum, proposal) =>
+                            sum + proposal.draft.questions.length,
+                          0,
+                        ),
+                      })}
+                    </span>
+                    <span>
+                      {t("assessments:reviewQueue.progress", {
+                        pending: pendingCount,
+                        reviewed: approvedCount,
+                        total: run.proposals.length,
+                      })}
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
             <main
               ref={main}
               tabIndex={-1}
@@ -861,7 +985,11 @@ export default function AiQuestionWorkspacePage() {
                     ) : pendingCount > 0 ||
                       queue.heldIds.length > 0 ||
                       approvedCount === 0 ? (
-                      <AiGenerationSettings run={run} />
+                      <AiGenerationSettings
+                        run={run}
+                        missingLevels={missingLevels}
+                        onSplitSources={splitSources}
+                      />
                     ) : null}
                     {run.live &&
                       run.sourceProgress &&
@@ -899,37 +1027,98 @@ export default function AiQuestionWorkspacePage() {
                           <p className="mt-1 text-xs leading-5 text-sky-800">
                             {t("assessments:documentFlow.scopeHelp")}
                           </p>
-                          {run.generation && (
-                            <p
-                              data-testid="generation-summary"
-                              className="mt-1 text-xs leading-5 text-sky-900"
-                            >
-                              {t("assessments:documentFlow.generationSummary", {
-                                generated: run.generation.generated,
-                                calls: run.generation.calls,
-                                kept:
-                                  run.proposals.length +
-                                  (run.discardedProposalCount ?? 0),
-                                rejected: run.generation.rejected,
-                              })}
-                              {Object.values(run.generation.reasons).some(
-                                (count) => count > 0,
-                              ) && (
-                                <>
-                                  {" "}
-                                  {Object.entries(run.generation.reasons)
-                                    .filter(([, count]) => count > 0)
-                                    .map(
-                                      ([code, count]) =>
-                                        `${t(`assessments:documentFlow.rejection.${code}`, { defaultValue: code })}: ${count}`,
-                                    )
-                                    .join(" · ")}
-                                </>
-                              )}
-                            </p>
-                          )}
+                          {run.generation &&
+                            (run.generation.rejected > 0 ||
+                              run.limitedByCount) && (
+                              <p
+                                data-testid="generation-summary"
+                                className="mt-1 text-xs leading-5 text-sky-900"
+                              >
+                                {t(
+                                  "assessments:documentFlow.generationSummary",
+                                  {
+                                    generated: run.generation.generated,
+                                    calls: run.generation.calls,
+                                    kept:
+                                      run.proposals.length +
+                                      (run.discardedProposalCount ?? 0),
+                                    rejected: run.generation.rejected,
+                                  },
+                                )}
+                                {Object.values(run.generation.reasons).some(
+                                  (count) => count > 0,
+                                ) && (
+                                  <>
+                                    {" "}
+                                    {Object.entries(run.generation.reasons)
+                                      .filter(([, count]) => count > 0)
+                                      .map(
+                                        ([code, count]) =>
+                                          `${t(`assessments:documentFlow.rejection.${code}`, { defaultValue: code })}: ${count}`,
+                                      )
+                                      .join(" · ")}
+                                  </>
+                                )}
+                              </p>
+                            )}
                         </section>
                       )}
+                    {run.live && run.completing && (
+                      <div
+                        role="status"
+                        data-testid="completion-status"
+                        className="flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-sm font-medium text-indigo-900"
+                      >
+                        <Loader2
+                          size={16}
+                          className="animate-spin shrink-0 text-indigo-600"
+                        />
+                        <span>
+                          {t("assessments:live.completingMissingDetails")}
+                        </span>
+                      </div>
+                    )}
+                    {run.live &&
+                      !run.completing &&
+                      run.completionStatus === "Failed" && (
+                        <div
+                          role="alert"
+                          data-testid="completion-failed"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
+                        >
+                          <div className="flex items-center gap-2">
+                            <AlertTriangle
+                              size={16}
+                              className="shrink-0 text-amber-600"
+                            />
+                            <span>
+                              {t("assessments:live.completionFailedHelp")}
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                              void store.complete(run.id);
+                            }}
+                          >
+                            {t("assessments:live.retryCompletion")}
+                          </Button>
+                        </div>
+                      )}
+                    {run.live && run.limitedByCount && (
+                      <p
+                        role="status"
+                        data-testid="limited-by-count-notice"
+                        className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
+                      >
+                        {t("assessments:live.limitedByCountNotice", {
+                          count: run.settings.count,
+                        })}
+                      </p>
+                    )}
                     {run.status === "cancelled" && (
                       <p
                         role="status"
@@ -939,6 +1128,7 @@ export default function AiQuestionWorkspacePage() {
                       </p>
                     )}
                     {run.partial &&
+                      !run.limitedByCount &&
                       run.status === "ready" &&
                       (pendingCount > 0 || queue.heldIds.length > 0) && (
                         <p

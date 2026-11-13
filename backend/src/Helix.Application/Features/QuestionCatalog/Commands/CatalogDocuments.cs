@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Responses;
+using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.QuestionCatalog.DTOs;
@@ -28,9 +29,12 @@ public sealed record CatalogStoredProposal(CatalogGeneratedProposal Proposal, st
 // The last four members are diagnostics: how many AI requests ran, how many proposals came back, and why some were dropped.
 public sealed record CatalogDocumentManifest(string Model, string PromptVersion, bool Partial,
     IReadOnlyList<CatalogStoredProposal> Proposals, int ProcessedSegments = 0, int TotalSegments = 0, int CompletedBatches = 0,
-    int AiCalls = 0, int GeneratedProposals = 0, int RejectedProposals = 0, IReadOnlyDictionary<string, int>? RejectionReasons = null)
+    int AiCalls = 0, int GeneratedProposals = 0, int RejectedProposals = 0, IReadOnlyDictionary<string, int>? RejectionReasons = null,
+    bool LimitedByCount = false, string CompletionStatus = "NotNeeded")
 {
     public bool HasMoreSources => ProcessedSegments < TotalSegments;
+    internal CatalogDocumentManifest WithDefaults() =>
+        CompletionStatus is null ? this with { CompletionStatus = "NotNeeded" } : this;
 }
 public sealed record CatalogDocumentJobDto(long Id, BankType BankType, string Status, string? ErrorCode,
     DateTimeOffset? LeaseUntil, CatalogDocumentSettings Settings, IReadOnlyList<CatalogDocumentDto> Sources,
@@ -39,9 +43,14 @@ public sealed record UploadCatalogDocumentCommand(BankType BankType, Stream Cont
 public sealed record StartCatalogDocumentJobCommand(BankType BankType, CatalogDocumentSettings Settings) : IRequest<CatalogDocumentJobDto>;
 public sealed record GetCatalogDocumentJobQuery(BankType BankType, long JobId) : IRequest<CatalogDocumentJobDto>;
 public sealed record RunCatalogDocumentJobCommand(BankType BankType, long JobId, int? ExpectedCompletedBatches = null) : IRequest<CatalogDocumentJobDto>;
+public sealed record CompleteCatalogDocumentJobCommand(BankType BankType, long JobId) : IRequest<CatalogDocumentJobDto>;
 public sealed record CancelCatalogDocumentJobCommand(BankType BankType, long JobId) : IRequest;
 public sealed record SaveCatalogDocumentProposalCommand(BankType BankType, long JobId, string ProposalId,
     CatalogQuestionInput? Question, CatalogSetInput? Set) : IRequest<CatalogEntryDto>;
+public sealed record CatalogProposalSaveItem(string ProposalId, CatalogQuestionInput? Question, CatalogSetInput? Set);
+public sealed record CatalogProposalSaveResult(string ProposalId, CatalogEntryDto Entry);
+public sealed record SaveCatalogDocumentProposalsBatchCommand(BankType BankType, long JobId,
+    IReadOnlyList<CatalogProposalSaveItem> Items) : IRequest<IReadOnlyList<CatalogProposalSaveResult>>;
 public sealed record DiscardCatalogDocumentProposalCommand(BankType BankType, long JobId, string ProposalId) : IRequest;
 
 public sealed class StartCatalogDocumentJobValidator : AbstractValidator<StartCatalogDocumentJobCommand>
@@ -86,14 +95,7 @@ internal static class CatalogDocumentJobs
     internal static readonly TimeSpan MinimumFollowUp = TimeSpan.FromSeconds(45);
     // Tolerant text comparison for source evidence: ignores case, spacing, quote and dash styles, numbered blanks and
     // punctuation, but never the words themselves, so a quotation or copied passage must still come from the source.
-    internal static string NormalizeForMatch(string text)
-    {
-        var folded = text.Normalize(NormalizationForm.FormKC);
-        var builder = new StringBuilder(folded.Length);
-        foreach (var ch in folded)
-            if (char.IsLetterOrDigit(ch)) builder.Append(char.ToLowerInvariant(ch));
-        return builder.ToString();
-    }
+    internal static string NormalizeForMatch(string text) => CatalogEvidenceText.Normalize(text);
     internal static IEnumerable<string> Stems(CatalogGeneratedProposal p) =>
         (p.Question is not null ? new[] { p.Question } : p.Set?.Questions ?? [])
             .Where(q => q is not null && !string.IsNullOrWhiteSpace(q.Prompt))
@@ -119,6 +121,8 @@ internal static class CatalogDocumentJobs
     { PropertyNameCaseInsensitive = true, Converters = { new JsonStringEnumConverter() } };
     internal static CatalogDocumentManifest Empty => new("", "", false, []);
     internal static T Read<T>(string text) => JsonSerializer.Deserialize<T>(text, Json) ?? throw new InvalidOperationException("Invalid catalog document data.");
+    internal static CatalogDocumentManifest ReadManifest(string text) =>
+        string.IsNullOrWhiteSpace(text) || text == "{}" ? Empty : Read<CatalogDocumentManifest>(text).WithDefaults();
     internal static string Write<T>(T value) => JsonSerializer.Serialize(value, Json);
     internal static string Normalize(string text) => Regex.Replace(text.Normalize(NormalizationForm.FormKC), @"\s+", " ").Trim();
     internal static async Task<ContentJob> JobAsync(IApplicationDbContext db, long bankId, long id, CancellationToken ct, bool track = false)
@@ -141,7 +145,7 @@ internal static class CatalogDocumentJobs
         var dtos = new List<CatalogDocumentDto>();
         foreach (var id in sourceIds) dtos.Add(await SourceAsync(db, sources[id], ct));
         return new(job.Id, bank, job.Status, job.ErrorCode, job.LeaseUntil, Read<CatalogDocumentSettings>(job.ParametersJson), dtos,
-            job.ResultManifestJson == "{}" ? Empty : Read<CatalogDocumentManifest>(job.ResultManifestJson), job.UpdatedAt);
+            ReadManifest(job.ResultManifestJson), job.UpdatedAt);
     }
     internal static async Task<CatalogEntryDto> EntryAsync(IApplicationDbContext db, QuestionBank bank, string id, CancellationToken ct)
     {
@@ -248,7 +252,7 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
         await db.ExecuteCatalogAuthoringAsync(async token =>
         {
             job = await CatalogDocumentJobs.JobAsync(db, bank.BankId, r.JobId, token, track: true);
-            var previous = job.ResultManifestJson == "{}" ? CatalogDocumentJobs.Empty : CatalogDocumentJobs.Read<CatalogDocumentManifest>(job.ResultManifestJson);
+            var previous = CatalogDocumentJobs.ReadManifest(job.ResultManifestJson);
             if (job.Status is "Completed" or "Cancelled") return;
             if (r.ExpectedCompletedBatches is int expected && expected != previous.CompletedBatches) return;
             if (job.Status == "Review" && (r.ExpectedCompletedBatches is null || !previous.HasMoreSources)) return;
@@ -310,15 +314,18 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
         var alreadyProposed = previousManifest.Proposals.Where(p => !p.Discarded).SelectMany(p => CatalogDocumentJobs.Stems(p.Proposal)).ToList();
         string model = "", promptVersion = ""; string? errorCode = null;
         var anyPartial = false; var generatedCount = 0; var calls = 0;
+        var isExtract = settings.Mode == "ExtractQuestions";
+        // A rationale taken from the source must be found in it; one the model wrote itself is not an extracted explanation.
+        var sourceCorpus = isExtract ? string.Join("\n", sources.Select(s => s.Text)) : "";
         var clock = Stopwatch.StartNew();
-        // Count is a target number of questions. One AI request is kept small enough to finish in time, so a
-        // short result is topped up with further requests while there is time left and each one makes progress.
+        // ExtractRequests ask once with the full ceiling (up to MaxQuestionsPerRun) so existing questions aren't silently
+        // chopped at QuestionsPerCall; GenerateRequests still ask in smaller chunks and top up when time allows.
         for (var attempt = 0; attempt < CatalogDocumentJobs.MaxGenerationCalls && totalQuestions < settings.Count; attempt++)
         {
             var left = CatalogDocumentJobs.GenerationBudget - clock.Elapsed;
             if (attempt > 0 && left < CatalogDocumentJobs.MinimumFollowUp) break;
             var wanted = settings.Count - totalQuestions;
-            var ask = Math.Min(wanted, CatalogDocumentJobs.QuestionsPerCall);
+            var ask = isExtract ? wanted : Math.Min(wanted, CatalogDocumentJobs.QuestionsPerCall);
             // No network call is made while holding the database authoring lock. The shared budget keeps the whole
             // request below the browser and hosting time limits.
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -344,7 +351,11 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
             anyPartial |= generated.Partial;
             generatedCount += generated.Proposals.Count;
             var acceptedBefore = accepted.Count;
-            var candidateFingerprints = generated.Proposals
+            // Labels are removed before fingerprints are taken, so duplicate detection sees the text that will be saved.
+            IReadOnlyList<CatalogGeneratedProposal> proposals = isExtract
+                ? generated.Proposals.Select(StripOptionLabels).ToArray()
+                : generated.Proposals;
+            var candidateFingerprints = proposals
                 .Where(p => p is not null && (p.Question is not null || p.Set?.Questions is not null))
                 .SelectMany(p => (p.Question is not null ? [p.Question] : p.Set!.Questions)
                     .Where(q => q?.Options is not null)
@@ -359,11 +370,11 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
                     .GroupBy(v => v.DuplicateFingerprint, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.Any(x => x.BankId == bank.BankId) ? bank.BankId : g.First().BankId, StringComparer.Ordinal);
 
-            foreach (var rawProposal in generated.Proposals)
+            foreach (var rawProposal in proposals)
             {
                 // A reading/listening set is kept whole, so the total may pass the target by at most one set.
                 if (totalQuestions >= settings.Count) { Reject("COUNT_LIMIT"); continue; }
-                var proposal = SanitizeProposalDetailLabel(rawProposal, existingLabelKeysBySkillId);
+                var proposal = SanitizeProposalDetailLabel(NormalizeProposal(rawProposal, lookups), existingLabelKeysBySkillId);
                 var reason = ProposalRejection(proposal, settings, sources, lookups);
                 if (reason is not null) { Reject(reason); continue; }
                 if (!seen.Add(ProposalKey(proposal))) { Reject("DUPLICATE"); continue; }
@@ -371,17 +382,31 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
                 if (totalQuestions + questions.Length > CatalogDocumentJobs.MaxQuestionsPerRun) { Reject("COUNT_LIMIT"); continue; }
                 totalQuestions += questions.Length;
                 var reviewed = proposal;
-                if (settings.Mode == "ExtractQuestions")
+                if (isExtract)
                 {
                     var evidence = proposal.AnswerEvidenceQuote;
                     var hasSourceKey = evidence is { Length: > 0 } && Regex.IsMatch(evidence, @"\b(answers?|key|correct)\b", RegexOptions.IgnoreCase) &&
                         CatalogDocumentJobs.NormalizeForMatch(evidence) is { Length: >= 3 } normalizedEvidence &&
                         sources.Any(s => CatalogDocumentJobs.NormalizeForMatch(s.Text).Contains(normalizedEvidence, StringComparison.Ordinal));
-                    CatalogQuestionInput Extract(CatalogQuestionInput q) => q with { Explanation = new(""),
-                        Options = q.Options.Select(o => o with { IsCorrect = hasSourceKey && o.IsCorrect }).ToArray() };
-                    reviewed = proposal with { Question = proposal.Question is null ? null : Extract(proposal.Question),
-                        Set = proposal.Set is null ? null : proposal.Set with { Questions = proposal.Set.Questions.Select(Extract).ToArray() },
-                        Warnings = proposal.Warnings.Append(hasSourceKey ? "SOURCE_ANSWER_REVIEW_REQUIRED" : "MISSING_SOURCE_ANSWER").Append("EXPLANATION_REVIEW_REQUIRED").ToArray() };
+                    CatalogQuestionInput Extract(CatalogQuestionInput q) => q with
+                    {
+                        Explanation = new(hasSourceKey && !string.IsNullOrWhiteSpace(q.Explanation.Rationale) &&
+                            CatalogEvidenceText.IsSupportedBy(sourceCorpus, q.Explanation.Rationale.Trim())
+                            ? q.Explanation.Rationale.Trim() : ""),
+                        Options = q.Options.Select(o => o with { IsCorrect = hasSourceKey && o.IsCorrect }).ToArray()
+                    };
+                    var extractedQuestion = proposal.Question is null ? null : Extract(proposal.Question);
+                    var extractedSet = proposal.Set is null ? null : proposal.Set with { Questions = proposal.Set.Questions.Select(Extract).ToArray() };
+                    var extractedWarnings = proposal.Warnings.ToList();
+                    void AddExtractWarning(string code)
+                    {
+                        if (!extractedWarnings.Contains(code, StringComparer.Ordinal)) extractedWarnings.Add(code);
+                    }
+                    AddExtractWarning(hasSourceKey ? "SOURCE_ANSWER_REVIEW_REQUIRED" : "MISSING_SOURCE_ANSWER");
+                    var extractedQuestions = extractedQuestion is not null ? [extractedQuestion] : extractedSet!.Questions;
+                    if (extractedQuestions.Any(q => string.IsNullOrWhiteSpace(q.Explanation.Rationale)))
+                        AddExtractWarning("EXPLANATION_REVIEW_REQUIRED");
+                    reviewed = proposal with { Question = extractedQuestion, Set = extractedSet, Warnings = extractedWarnings.ToArray() };
                 }
                 if (reviewed.Set?.SkillCode == "Listening") reviewed = reviewed with { Warnings = reviewed.Warnings.Append("AUDIO_REQUIRED").ToArray() };
                 var proposalFingerprints = questions.Select(q => CatalogWorkflowPolicy.Fingerprint(
@@ -403,7 +428,14 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
         var rejectedTotal = rejections.Where(x => x.Key != "COUNT_LIMIT").Sum(x => x.Value);
         var reasons = new Dictionary<string, int>(previousManifest.RejectionReasons ?? new Dictionary<string, int>(), StringComparer.Ordinal);
         foreach (var (reason, count) in rejections) reasons[reason] = reasons.GetValueOrDefault(reason) + count;
-        var partial = previousManifest.Partial || anyPartial || rejectedTotal > 0 || totalQuestions < settings.Count;
+        var hitExtractLimit = isExtract && rejections.GetValueOrDefault("COUNT_LIMIT") > 0;
+        var limitedByCount = previousManifest.LimitedByCount || hitExtractLimit;
+        var shortOfTarget = !isExtract && totalQuestions < settings.Count;
+        var partial = previousManifest.Partial || anyPartial || rejectedTotal > 0 || limitedByCount || shortOfTarget;
+        var combinedProposals = previousManifest.Proposals.Concat(accepted).ToArray();
+        var completionStatus = isExtract && CatalogCompletionPlanner.AnyNeedsCompletion(combinedProposals)
+            ? "Pending"
+            : previousManifest.CompletionStatus == "Done" ? "Done" : "NotNeeded";
         // Complete with a bounded independent token: disconnected clients must not leave a false processing state.
         using var finish = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await db.ExecuteCatalogAuthoringAsync(async token =>
@@ -413,9 +445,10 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
             job.Status = errorCode is null ? "Review" : "Failed"; job.ErrorCode = errorCode;
             job.ResultManifestJson = errorCode is not null ? CatalogDocumentJobs.Write(previousManifest)
                 : CatalogDocumentJobs.Write(new CatalogDocumentManifest(model, promptVersion, partial,
-                    previousManifest.Proposals.Concat(accepted).ToArray(), previousManifest.ProcessedSegments + sources.Length,
+                    combinedProposals, previousManifest.ProcessedSegments + sources.Length,
                     allSources.Length, previousManifest.CompletedBatches + 1, previousManifest.AiCalls + calls,
-                    previousManifest.GeneratedProposals + generatedCount, previousManifest.RejectedProposals + rejectedTotal, reasons));
+                    previousManifest.GeneratedProposals + generatedCount, previousManifest.RejectedProposals + rejectedTotal, reasons,
+                    limitedByCount, completionStatus));
             job.LeaseUntil = null; job.FinishedAt = DateTimeOffset.UtcNow; job.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(token);
         }, finish.Token);
@@ -453,14 +486,114 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
         return p;
     }
 
+    // Repairs what is unambiguous in the model's wrapper instead of rejecting the whole proposal: a set's skill follows its
+    // passage, every question in a set follows the set, identifiers and audio keys belong to the server, and an omitted
+    // note is empty. Evidence quotes, options, verbatim copying, the selected skills and levels, and a skill id that does
+    // not match the skill the model named are still checked afterwards.
+    internal static CatalogGeneratedProposal NormalizeProposal(CatalogGeneratedProposal p, CatalogLookupDto lookups)
+    {
+        if (p is null) return p!;
+        var result = p with { Warnings = (p.Warnings ?? []).Where(w => w is not null).ToArray(), References = CompactReferences(p.References) };
+        int SkillId(string? code, int current) => lookups.Skills.FirstOrDefault(s => s.SkillCode == code)?.SkillAreaId ?? current;
+        CatalogQuestionInput Repair(CatalogQuestionInput q, string? forcedSkill)
+        {
+            var code = forcedSkill ?? q.SkillCode;
+            return q with
+            {
+                Id = null, SupersedesVersionId = null, ExpectedUpdatedAt = null,
+                SkillCode = code, SkillAreaId = forcedSkill is null ? q.SkillAreaId : SkillId(code, q.SkillAreaId),
+                Options = q.Options ?? [],
+                Explanation = q.Explanation is null ? new CatalogExplanation("") : q.Explanation with { Rationale = q.Explanation.Rationale ?? "" }
+            };
+        }
+        if (result.Set is null)
+            return result.Question is null ? result : result with { EntryKind = "question", Question = Repair(result.Question, null) };
+        if (result.Question is not null) return result;
+        var set = result.Set;
+        var setSkill = SetSkill(set);
+        return result with
+        {
+            EntryKind = "questionSet",
+            Set = set with
+            {
+                Id = null, SupersedesVersionId = null, ExpectedUpdatedAt = null,
+                SkillCode = setSkill ?? set.SkillCode,
+                SkillAreaId = setSkill is null || setSkill == set.SkillCode ? set.SkillAreaId : SkillId(setSkill, set.SkillAreaId),
+                Stimulus = set.Stimulus is null ? null! : set.Stimulus with { Kind = setSkill ?? set.Stimulus.Kind, AudioStorageKey = null },
+                Questions = set.Questions?.Select(q => q is null ? q : Repair(q, setSkill)).ToArray()!
+            }
+        };
+    }
+
+    // The model often cites the same passage once per question. Every reference is later attached to every question of the
+    // set, so repeats multiply into dozens of stored rows and identical source chips. Exact repeats are dropped and one
+    // segment keeps at most three quotations; each was already verified against its segment. Anything malformed is left
+    // alone so validation still rejects it.
+    internal const int MaxQuotesPerSegment = 3;
+
+    internal static IReadOnlyList<CatalogGeneratedReference> CompactReferences(IReadOnlyList<CatalogGeneratedReference>? references)
+    {
+        if (references is null || references.Any(r => r is null || r.Quote is null)) return references!;
+        var seen = new HashSet<(long SegmentId, string Quote)>();
+        var perSegment = new Dictionary<long, int>();
+        var kept = new List<CatalogGeneratedReference>();
+        foreach (var reference in references)
+        {
+            if (!seen.Add((reference.SegmentId, CatalogEvidenceText.Normalize(reference.Quote)))) continue;
+            var count = perSegment.GetValueOrDefault(reference.SegmentId);
+            if (count >= MaxQuotesPerSegment) continue;
+            perSegment[reference.SegmentId] = count + 1;
+            kept.Add(reference);
+        }
+        return kept;
+    }
+
+    // Extracted options keep the source's own label ("A/ involved"), but the label already lives in OptionKey and would be
+    // shown twice ("A. A/ involved"). Only a label that repeats the option's own key is removed and the words are untouched,
+    // so the verbatim check against the source still passes.
+    private static readonly Regex OptionLabel = new(@"^\s*\(?(?<label>[A-Za-z])[.):/]\s+(?=\S)", RegexOptions.Compiled);
+
+    internal static CatalogGeneratedProposal StripOptionLabels(CatalogGeneratedProposal p)
+    {
+        if (p is null) return p!;
+        CatalogOptionInput StripOption(CatalogOptionInput o)
+        {
+            if (o?.Content is null || o.OptionKey?.Length != 1) return o!;
+            var match = OptionLabel.Match(o.Content);
+            return match.Success && string.Equals(match.Groups["label"].Value, o.OptionKey, StringComparison.OrdinalIgnoreCase)
+                ? o with { Content = o.Content[match.Length..] }
+                : o;
+        }
+        CatalogQuestionInput StripQuestion(CatalogQuestionInput q) =>
+            q?.Options is null ? q! : q with { Options = q.Options.Select(StripOption).ToArray() };
+        return p with
+        {
+            Question = p.Question is null ? null : StripQuestion(p.Question),
+            Set = p.Set?.Questions is null ? p.Set : p.Set with { Questions = p.Set.Questions.Select(StripQuestion).ToArray() }
+        };
+    }
+
+    // A set is Reading or Listening: take the model's own answer, then the passage kind, then whichever text it filled in.
+    private static string? SetSkill(CatalogSetInput set)
+    {
+        static string? Canonical(string? value) =>
+            string.Equals(value, "Reading", StringComparison.OrdinalIgnoreCase) ? "Reading" :
+            string.Equals(value, "Listening", StringComparison.OrdinalIgnoreCase) ? "Listening" : null;
+        return Canonical(set.SkillCode) ?? Canonical(set.Stimulus?.Kind)
+            ?? (set.Stimulus is null ? null : !string.IsNullOrWhiteSpace(set.Stimulus.Text) ? "Reading"
+                : !string.IsNullOrWhiteSpace(set.Stimulus.Transcript) ? "Listening" : null);
+    }
+
     // Returns why a proposal cannot be shown to the Coordinator, or null when it is acceptable. The reason codes are
     // stored in the job so the user can see what was dropped instead of an unexplained short result.
-    private static string? ProposalRejection(CatalogGeneratedProposal p, CatalogDocumentSettings settings, CatalogGenerationSource[] sources, CatalogLookupDto lookups)
+    internal static string? ProposalRejection(CatalogGeneratedProposal p, CatalogDocumentSettings settings, CatalogGenerationSource[] sources, CatalogLookupDto lookups)
     {
-        const string Shape = "SHAPE_INVALID", Quote = "QUOTE_NOT_IN_SOURCE", Skill = "SKILL_NOT_SELECTED", Level = "LEVEL_NOT_SELECTED",
+        const string NoEvidence = "SHAPE_NO_EVIDENCE", Entry = "SHAPE_ENTRY", SetShape = "SHAPE_SET", QuestionShape = "SHAPE_QUESTION",
+            Quote = "QUOTE_NOT_IN_SOURCE", Skill = "SKILL_NOT_SELECTED", Level = "LEVEL_NOT_SELECTED",
             SkillInvalid = "SKILL_INVALID", Options = "OPTIONS_INVALID", Verbatim = "NOT_VERBATIM";
-        if (p is null || p.References is null || p.References.Count == 0 || p.References.Count > 20 || p.Warnings is null || p.Warnings.Any(w=>w is null)) return Shape;
-        if (p.References.Any(r => r is null || string.IsNullOrWhiteSpace(r.Quote))) return Shape;
+        if (p is null || p.Warnings is null || p.Warnings.Any(w=>w is null)) return Entry;
+        if (p.References is null || p.References.Count == 0 || p.References.Count > 20) return NoEvidence;
+        if (p.References.Any(r => r is null || string.IsNullOrWhiteSpace(r.Quote))) return NoEvidence;
         // Evidence must still come from the cited segment, but case, spacing, quote styles and blanks are ignored.
         foreach (var reference in p.References)
         {
@@ -470,37 +603,178 @@ public sealed class RunCatalogDocumentJobHandler(IApplicationDbContext db, ICurr
         }
         var questions = p.EntryKind == "question" && p.Question is not null && p.Set is null ? [p.Question]
             : p.EntryKind == "questionSet" && p.Set is not null && p.Question is null ? p.Set.Questions : null;
-        if (questions is null || questions.Length is < 1 or > 20) return Shape;
+        if (questions is null || questions.Length is < 1 or > 20) return Entry;
         if (p.Set is not null)
         {
             if (p.Set.Stimulus is null || p.Set.Questions is null || p.Set.Title is null || p.Set.Title.Length > 300 ||
-                p.Set.SkillCode is not ("Reading" or "Listening")) return Shape;
+                p.Set.SkillCode is not ("Reading" or "Listening")) return SetShape;
             if (!lookups.Skills.Any(s => s.SkillCode == p.Set.SkillCode && s.SkillAreaId == p.Set.SkillAreaId)) return SkillInvalid;
-            if (p.Set.Stimulus.Kind != p.Set.SkillCode || p.Set.Questions.Any(q => q is null || q.SkillCode != p.Set.SkillCode) ||
-                p.Set.Stimulus.AudioStorageKey is not null) return Shape;
+            if (p.Set.Questions.Any(q => q is null)) return QuestionShape;
+            if (p.Set.Stimulus.Kind != p.Set.SkillCode || p.Set.Questions.Any(q => q.SkillCode != p.Set.SkillCode) ||
+                p.Set.Stimulus.AudioStorageKey is not null) return SetShape;
         }
-        if (p.Question is not null && p.Question.SkillCode is not ("Grammar" or "Vocabulary")) return Shape;
+        if (p.Question is not null && p.Question.SkillCode is not ("Grammar" or "Vocabulary")) return Entry;
         var allText = CatalogDocumentJobs.NormalizeForMatch(string.Join("\n", sources.Select(s => s.Text)));
         var allowedSkills = settings.AutoClassify ? CatalogDocumentJobs.Skills : settings.Skills;
         var allowedLevels = settings.AutoClassify ? CatalogDocumentJobs.Levels : settings.Levels;
         foreach (var q in questions)
         {
-            if (q is null) return Shape;
+            if (q is null) return QuestionShape;
             if (q.Type is not (QuestionType.SingleChoice or QuestionType.MultipleChoice)) return Options;
             if (!allowedSkills.Contains(q.SkillCode)) return Skill;
             if (q.TargetCefr is not null && !allowedLevels.Contains(q.TargetCefr)) return Level;
-            if (q.Id is not null || q.SupersedesVersionId is not null || q.Options is null || q.Explanation is null) return Shape;
+            if (q.Id is not null || q.SupersedesVersionId is not null || q.Explanation is null) return QuestionShape;
+            if (q.Options is null) return Options;
             if (q.Options.Length is < 2 or > 8 || string.IsNullOrWhiteSpace(q.Prompt) || q.Prompt.Length > 20000 ||
                 q.Options.Any(o => o is null || string.IsNullOrWhiteSpace(o.OptionKey) || o.Content is null || o.Content.Length > 10000)) return Options;
             if (!lookups.Skills.Any(s=>s.SkillCode==q.SkillCode && s.SkillAreaId==q.SkillAreaId)) return SkillInvalid;
             if (q.MaxPoints is <=0 or >1000 || q.Options.Select(o=>o.OptionKey).Distinct(StringComparer.Ordinal).Count()!=q.Options.Length) return Options;
-            if (q.Explanation.Rationale is null || q.Explanation.Rationale.Length>20000) return Shape;
+            if (q.Explanation.Rationale is null || q.Explanation.Rationale.Length>20000) return QuestionShape;
             if (settings.Mode == "ExtractQuestions" && (!allText.Contains(CatalogDocumentJobs.NormalizeForMatch(q.Prompt), StringComparison.Ordinal) ||
                 q.Options.Any(o => !allText.Contains(CatalogDocumentJobs.NormalizeForMatch(o.Content), StringComparison.Ordinal)))) return Verbatim;
         }
         if (settings.Mode == "ExtractQuestions" && p.Set?.Stimulus.Text is { Length: > 0 } passage &&
             !allText.Contains(CatalogDocumentJobs.NormalizeForMatch(passage), StringComparison.Ordinal)) return Verbatim;
         return null;
+    }
+}
+
+public sealed class CompleteCatalogDocumentJobHandler(IApplicationDbContext db, ICurrentUserService user, ICatalogQuestionCompleter completer)
+    : IRequestHandler<CompleteCatalogDocumentJobCommand, CatalogDocumentJobDto>
+{
+    // Completion batches of up to 20 questions each. Three at once keeps a document of 60 questions inside one round of
+    // model latency without flooding a rate-limited provider.
+    private const int MaxParallelCompletionBatches = 3;
+
+    public async Task<CatalogDocumentJobDto> Handle(CompleteCatalogDocumentJobCommand r, CancellationToken ct)
+    {
+        await CatalogAuthoringAccess.RequireAsync(db, user, ct);
+        var bank = await CatalogAuthoringAccess.BankAsync(db, r.BankType, ct);
+        ContentJob job = null!;
+        DateTimeOffset? lease = null;
+        await db.ExecuteCatalogAuthoringAsync(async token =>
+        {
+            job = await CatalogDocumentJobs.JobAsync(db, bank.BankId, r.JobId, token, track: true);
+            if (job.Status is "Completed" or "Cancelled") return;
+            if (job.Status == "Processing" && job.LeaseUntil > DateTimeOffset.UtcNow)
+                throw new ConflictException("This document is already being processed.", "CATALOG_JOB_PROCESSING");
+            var previous = CatalogDocumentJobs.ReadManifest(job.ResultManifestJson);
+            if (!CatalogCompletionPlanner.AnyNeedsCompletion(previous.Proposals))
+            {
+                var settled = previous.CompletionStatus == "Done" ? "Done" : "NotNeeded";
+                if (previous.CompletionStatus != settled)
+                {
+                    job.ResultManifestJson = CatalogDocumentJobs.Write(previous with { CompletionStatus = settled });
+                    job.UpdatedAt = DateTimeOffset.UtcNow;
+                    await db.SaveChangesAsync(token);
+                }
+                return;
+            }
+            if (previous.CompletionStatus is "Done" or "NotNeeded") return;
+            var now = DateTimeOffset.UtcNow;
+            lease = new DateTimeOffset(now.Ticks - now.Ticks % 10, TimeSpan.Zero).AddMinutes(5);
+            job.LeaseUntil = lease;
+            job.Status = "Processing";
+            job.ErrorCode = null;
+            job.FinishedAt = null;
+            job.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(token);
+        }, ct);
+
+        if (lease is null) return await CatalogDocumentJobs.DtoAsync(db, job, r.BankType, ct);
+
+        var dto = await CatalogDocumentJobs.DtoAsync(db, job, r.BankType, ct);
+        var segmentToDocumentId = dto.Sources
+            .SelectMany(d => d.Segments.Select(s => new { s.Id, DocumentId = d.Id }))
+            .ToDictionary(x => x.Id, x => x.DocumentId);
+        var sourcesByDocumentId = dto.Sources.ToDictionary(
+            d => d.Id,
+            d => (IReadOnlyList<CatalogGenerationSource>)d.Segments
+                .Select(s => new CatalogGenerationSource(s.Id, d.Id, s.Location, s.Text))
+                .ToArray());
+        var batches = CatalogCompletionPlanner.SelectBatches(
+            dto.Manifest.Proposals, segmentToDocumentId, sourcesByDocumentId);
+        IReadOnlySet<string>? allowedLevels = dto.Settings.AutoClassify
+            ? null
+            : dto.Settings.Levels.ToHashSet(StringComparer.Ordinal);
+
+        var completedByItemKey = new Dictionary<string, CatalogCompletionItemResult>(StringComparer.Ordinal);
+        var failedItemKeys = new HashSet<string>(StringComparer.Ordinal);
+        var anyBatchFailed = false;
+        string? errorCode = null;
+        var calls = 0;
+        var clock = Stopwatch.StartNew();
+
+        // The batches do not depend on each other, so a few run at once instead of one after another. They share one time
+        // budget: a batch only starts while enough of it is left, and every request ends when it runs out. A batch that does
+        // not finish is reported as failed and can be retried without repeating the batches that did.
+        using var gate = new SemaphoreSlim(MaxParallelCompletionBatches);
+        using var budgetEnd = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budgetEnd.CancelAfter(CatalogDocumentJobs.GenerationBudget);
+
+        async Task<(CatalogCompletionResult Result, bool Called)> CompleteBatchAsync(CatalogCompletionBatch batch)
+        {
+            try { await gate.WaitAsync(budgetEnd.Token); }
+            catch (OperationCanceledException) { return (Interrupted(), false); }
+            try
+            {
+                if (CatalogDocumentJobs.GenerationBudget - clock.Elapsed < TimeSpan.FromSeconds(5))
+                    return (new CatalogCompletionResult("", "", [], "CATALOG_AI_GENERATION_TIMEOUT"), false);
+                try
+                {
+                    return (await completer.CompleteAsync(
+                        new CatalogCompletionRequest(batch.DocumentId, batch.Sources, batch.Items), budgetEnd.Token), true);
+                }
+                catch (OperationCanceledException) { return (Interrupted(), true); }
+            }
+            finally { gate.Release(); }
+        }
+
+        // The budget ending is a timeout; the caller giving up is an interruption.
+        CatalogCompletionResult Interrupted() => new("", "", [],
+            ct.IsCancellationRequested ? "CATALOG_AI_REQUEST_INTERRUPTED" : "CATALOG_AI_GENERATION_TIMEOUT");
+
+        var outcomes = await Task.WhenAll(batches.Select(CompleteBatchAsync));
+        for (var i = 0; i < batches.Count; i++)
+        {
+            var (result, called) = outcomes[i];
+            if (called) calls++;
+            if (result.ErrorCode is not null)
+            {
+                anyBatchFailed = true;
+                errorCode ??= result.ErrorCode;
+                foreach (var item in batches[i].Items) failedItemKeys.Add(item.ItemKey);
+                continue;
+            }
+            foreach (var item in result.Items) completedByItemKey[item.ItemKey] = item;
+        }
+
+        using var finish = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await db.ExecuteCatalogAuthoringAsync(async token =>
+        {
+            var fresh = await CatalogDocumentJobs.JobAsync(db, bank.BankId, r.JobId, token);
+            if (fresh.Status != "Processing" || fresh.LeaseUntil != lease) return;
+
+            var currentManifest = CatalogDocumentJobs.ReadManifest(fresh.ResultManifestJson);
+            var updatedProposals = currentManifest.Proposals
+                .Select(p => CatalogCompletionPlanner.ApplyResults(p, completedByItemKey, failedItemKeys, allowedLevels))
+                .ToArray();
+
+            job.Status = "Review";
+            job.ErrorCode = anyBatchFailed ? errorCode : null;
+            job.ResultManifestJson = CatalogDocumentJobs.Write(currentManifest with
+            {
+                Proposals = updatedProposals,
+                AiCalls = currentManifest.AiCalls + calls,
+                CompletionStatus = anyBatchFailed ? "Failed" : "Done"
+            });
+            job.LeaseUntil = null;
+            job.FinishedAt = DateTimeOffset.UtcNow;
+            job.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(token);
+        }, finish.Token);
+
+        return await CatalogDocumentJobs.DtoAsync(db, await CatalogDocumentJobs.JobAsync(db, bank.BankId, r.JobId, finish.Token), r.BankType, finish.Token);
     }
 }
 
@@ -514,11 +788,70 @@ public sealed class CancelCatalogDocumentJobHandler(IApplicationDbContext db, IC
         {
             var job = await CatalogDocumentJobs.JobAsync(db, bank.BankId, r.JobId, token, true);
             if (job.Status is "Review" or "Completed") throw new ConflictException("This job has already finished.", "CATALOG_JOB_FINISHED");
-            var manifest = job.ResultManifestJson == "{}" ? CatalogDocumentJobs.Empty : CatalogDocumentJobs.Read<CatalogDocumentManifest>(job.ResultManifestJson);
+            var manifest = CatalogDocumentJobs.ReadManifest(job.ResultManifestJson);
             job.Status = manifest.CompletedBatches > 0 ? "Review" : "Cancelled";
             job.LeaseUntil = null; job.FinishedAt = DateTimeOffset.UtcNow; job.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(token);
         }, ct);
+    }
+}
+
+// Writes one proposal as a draft inside the authoring transaction. The single and the batch save both use it, so they validate
+// and store exactly the same way. The caller owns the job row: it writes the returned manifest (once per request) and
+// loads the saved entries. An unchanged payload returns the same manifest instance and writes nothing.
+internal static class CatalogProposalSaver
+{
+    internal static async Task<(string SavedId, CatalogDocumentManifest Manifest)> SaveAsync(IApplicationDbContext db,
+        AuthenticatedActor actor, CatalogBank bank, BankType bankType, ContentJob job, CatalogDocumentManifest manifest,
+        Func<Task<long[]>> sourceIdsAsync, string proposalId, CatalogQuestionInput? question, CatalogSetInput? set, CancellationToken token)
+    {
+        string savedId;
+        var stored = manifest.Proposals.SingleOrDefault(p => p.Proposal.Id == proposalId) ?? throw new NotFoundException("Proposal", proposalId);
+        if (stored.Discarded) throw new ConflictException("This proposal was removed from the document run.", "CATALOG_PROPOSAL_DISCARDED");
+        var existing = stored.SavedEntryId is null ? null : await CatalogDocumentJobs.EntryAsync(db, bank.Bank, stored.SavedEntryId, token);
+        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(CatalogDocumentJobs.Write(new { Question = question, Set = set }))));
+        if (stored.SavedEntryId is not null && stored.SavedPayloadFingerprint == fingerprint) return (stored.SavedEntryId, manifest);
+        var sourceIds = await sourceIdsAsync();
+        var references = stored.Proposal.References;
+        if (!await db.SourceSegments.AnyAsync(s => s.Id == references[0].SegmentId && sourceIds.Contains(s.DocumentVersionId), token))
+            throw new ForbiddenAccessException("The proposal source is not part of this job.");
+        if (existing is not null && (existing.Item?.ReviewStatus ?? existing.Set!.ReviewStatus) != "Draft")
+            throw new ConflictException("Edit approved content from the bank to create a new version.", "CATALOG_VERSION_SEALED");
+        var origin = CatalogDocumentJobs.Read<CatalogDocumentSettings>(job.ParametersJson).Mode == "ExtractQuestions" ? "Import" : "AI";
+        CatalogQuestionInput Prepare(CatalogQuestionInput q) => q with { BankType = bankType, OriginKind = origin, ContentJobId = job.Id,
+            SourceSegmentId = references[0].SegmentId, SupersedesVersionId = null };
+        long[] questionIds; long? stimulusId = null;
+        if (stored.Proposal.EntryKind == "question" && question is not null && set is null)
+        {
+            var input = Prepare(question) with { Id = existing?.Item?.Id };
+            if (existing is not null) CatalogDraftWriter.CheckRevision(existing.Item!.UpdatedAt, question.ExpectedUpdatedAt);
+            var validation = await new CatalogQuestionInputValidator().ValidateAsync(input, token);
+            if (!validation.IsValid) throw new Common.Exceptions.ValidationException(validation.Errors);
+            if (input.SkillCode is not ("Grammar" or "Vocabulary")) throw new Common.Exceptions.ValidationException("SkillCode", "Use Grammar or Vocabulary for a standalone question.");
+            var saved = await CatalogDraftWriter.SaveStandaloneAsync(db, input, actor.Id, token); savedId = $"q-{saved.Id}"; questionIds = [saved.Id];
+        }
+        else if (stored.Proposal.EntryKind == "questionSet" && set is not null && question is null)
+        {
+            var input = set with { Id = existing?.Set?.Id, SupersedesVersionId = null, BankType = bankType, OriginKind = origin,
+                ContentJobId = job.Id, Questions = set.Questions.Select(Prepare).ToArray() };
+            if (existing is null && input.Questions.Any(q => q.Id is not null)) throw new Common.Exceptions.ValidationException("Questions", "New proposals cannot overwrite existing questions.");
+            var validation = await new SaveCatalogSetValidator().ValidateAsync(new SaveCatalogSetCommand(input), token);
+            if (!validation.IsValid) throw new Common.Exceptions.ValidationException(validation.Errors);
+            var saved = await CatalogDraftWriter.SaveSetAsync(db, input, actor.Id, token); savedId = $"set-{saved.Id}";
+            questionIds = await db.QuestionSetItems.Where(i => i.SetVersionId == saved.Id).Select(i => i.QuestionVersionId).ToArrayAsync(token); stimulusId = saved.StimulusVersionId;
+        }
+        else throw new Common.Exceptions.ValidationException("Proposal", "The content type differs from the generated proposal.");
+        var priorRefs = await db.ContentSourceReferences.Where(x => questionIds.Contains(x.QuestionVersionId ?? 0) || x.StimulusVersionId == stimulusId && stimulusId != null).ToArrayAsync(token);
+        db.ContentSourceReferences.RemoveRange(priorRefs);
+        foreach (var reference in references)
+        {
+            foreach (var id in questionIds) db.ContentSourceReferences.Add(new ContentSourceReference { QuestionVersionId = id,
+                SourceSegmentId = reference.SegmentId, Quote = reference.Quote });
+            if (stimulusId is long sid) db.ContentSourceReferences.Add(new ContentSourceReference { StimulusVersionId = sid,
+                SourceSegmentId = reference.SegmentId, Quote = reference.Quote });
+        }
+        return (savedId, manifest with { Proposals = manifest.Proposals.Select(p => p.Proposal.Id == proposalId
+            ? p with { SavedEntryId = savedId, SavedPayloadFingerprint = fingerprint } : p).ToArray() });
     }
 }
 
@@ -533,58 +866,76 @@ public sealed class SaveCatalogDocumentProposalHandler(IApplicationDbContext db,
         {
             var job = await CatalogDocumentJobs.JobAsync(db, bank.BankId, r.JobId, token, true);
             if (job.Status is not ("Review" or "Completed")) throw new ConflictException("Wait for the document results before saving.", "CATALOG_JOB_NOT_READY");
-            var manifest = CatalogDocumentJobs.Read<CatalogDocumentManifest>(job.ResultManifestJson);
-            var stored = manifest.Proposals.SingleOrDefault(p => p.Proposal.Id == r.ProposalId) ?? throw new NotFoundException("Proposal", r.ProposalId);
-            if (stored.Discarded) throw new ConflictException("This proposal was removed from the document run.", "CATALOG_PROPOSAL_DISCARDED");
-            var existing = stored.SavedEntryId is null ? null : await CatalogDocumentJobs.EntryAsync(db, bank.Bank, stored.SavedEntryId, token);
-            var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(CatalogDocumentJobs.Write(new { r.Question, r.Set }))));
-            if (stored.SavedEntryId is not null && stored.SavedPayloadFingerprint == fingerprint) { savedId = stored.SavedEntryId; return; }
-            var sourceIds = await db.ContentJobSources.Where(s => s.ContentJobId == job.Id).Select(s => s.DocumentVersionId).ToArrayAsync(token);
-            var references = stored.Proposal.References;
-            if (!await db.SourceSegments.AnyAsync(s => s.Id == references[0].SegmentId && sourceIds.Contains(s.DocumentVersionId), token))
-                throw new ForbiddenAccessException("The proposal source is not part of this job.");
-            if (existing is not null && (existing.Item?.ReviewStatus ?? existing.Set!.ReviewStatus) != "Draft")
-                throw new ConflictException("Edit approved content from the bank to create a new version.", "CATALOG_VERSION_SEALED");
-            var origin = CatalogDocumentJobs.Read<CatalogDocumentSettings>(job.ParametersJson).Mode == "ExtractQuestions" ? "Import" : "AI";
-            CatalogQuestionInput Prepare(CatalogQuestionInput q) => q with { BankType = r.BankType, OriginKind = origin, ContentJobId = job.Id,
-                SourceSegmentId = references[0].SegmentId, SupersedesVersionId = null };
-            long[] questionIds; long? stimulusId = null;
-            if (stored.Proposal.EntryKind == "question" && r.Question is not null && r.Set is null)
-            {
-                var input = Prepare(r.Question) with { Id = existing?.Item?.Id };
-                if (existing is not null) CatalogDraftWriter.CheckRevision(existing.Item!.UpdatedAt, r.Question.ExpectedUpdatedAt);
-                var validation = await new CatalogQuestionInputValidator().ValidateAsync(input, token);
-                if (!validation.IsValid) throw new Common.Exceptions.ValidationException(validation.Errors);
-                if (input.SkillCode is not ("Grammar" or "Vocabulary")) throw new Common.Exceptions.ValidationException("SkillCode", "Use Grammar or Vocabulary for a standalone question.");
-                var saved = await CatalogDraftWriter.SaveStandaloneAsync(db, input, actor.Id, token); savedId = $"q-{saved.Id}"; questionIds = [saved.Id];
-            }
-            else if (stored.Proposal.EntryKind == "questionSet" && r.Set is not null && r.Question is null)
-            {
-                var input = r.Set with { Id = existing?.Set?.Id, SupersedesVersionId = null, BankType = r.BankType, OriginKind = origin,
-                    ContentJobId = job.Id, Questions = r.Set.Questions.Select(Prepare).ToArray() };
-                if (existing is null && input.Questions.Any(q => q.Id is not null)) throw new Common.Exceptions.ValidationException("Questions", "New proposals cannot overwrite existing questions.");
-                var validation = await new SaveCatalogSetValidator().ValidateAsync(new SaveCatalogSetCommand(input), token);
-                if (!validation.IsValid) throw new Common.Exceptions.ValidationException(validation.Errors);
-                var saved = await CatalogDraftWriter.SaveSetAsync(db, input, actor.Id, token); savedId = $"set-{saved.Id}";
-                questionIds = await db.QuestionSetItems.Where(i => i.SetVersionId == saved.Id).Select(i => i.QuestionVersionId).ToArrayAsync(token); stimulusId = saved.StimulusVersionId;
-            }
-            else throw new Common.Exceptions.ValidationException("Proposal", "The content type differs from the generated proposal.");
-            var priorRefs = await db.ContentSourceReferences.Where(x => questionIds.Contains(x.QuestionVersionId ?? 0) || x.StimulusVersionId == stimulusId && stimulusId != null).ToArrayAsync(token);
-            db.ContentSourceReferences.RemoveRange(priorRefs);
-            foreach (var reference in references)
-            {
-                foreach (var id in questionIds) db.ContentSourceReferences.Add(new ContentSourceReference { QuestionVersionId = id,
-                    SourceSegmentId = reference.SegmentId, Quote = reference.Quote });
-                if (stimulusId is long sid) db.ContentSourceReferences.Add(new ContentSourceReference { StimulusVersionId = sid,
-                    SourceSegmentId = reference.SegmentId, Quote = reference.Quote });
-            }
-            job.ResultManifestJson = CatalogDocumentJobs.Write(manifest with { Proposals = manifest.Proposals.Select(p => p.Proposal.Id == r.ProposalId
-                ? p with { SavedEntryId = savedId, SavedPayloadFingerprint = fingerprint } : p).ToArray() });
+            var manifest = CatalogDocumentJobs.ReadManifest(job.ResultManifestJson);
+            long[]? sourceIds = null;
+            var (id, next) = await CatalogProposalSaver.SaveAsync(db, actor, bank, r.BankType, job, manifest,
+                async () => sourceIds ??= await db.ContentJobSources.Where(s => s.ContentJobId == job.Id).Select(s => s.DocumentVersionId).ToArrayAsync(token),
+                r.ProposalId, r.Question, r.Set, token);
+            savedId = id;
+            if (ReferenceEquals(next, manifest)) return;
+            job.ResultManifestJson = CatalogDocumentJobs.Write(next);
             job.UpdatedAt = DateTimeOffset.UtcNow; await db.SaveChangesAsync(token);
         }, ct);
         return await CatalogDocumentJobs.EntryAsync(db, bank.Bank, savedId, ct);
     }
 }
+
+public sealed class SaveCatalogDocumentProposalsBatchValidator : AbstractValidator<SaveCatalogDocumentProposalsBatchCommand>
+{
+    public const int MaxItems = 20;
+
+    public SaveCatalogDocumentProposalsBatchValidator()
+    {
+        RuleFor(x => x.JobId).GreaterThan(0);
+        RuleFor(x => x.Items).Must(items => items is { Count: >= 1 and <= MaxItems })
+            .WithMessage($"Save between 1 and {MaxItems} proposals per request.");
+        RuleFor(x => x.Items).Must(items => items is null || items.All(i => i is not null && !string.IsNullOrWhiteSpace(i.ProposalId) && i.ProposalId.Length <= 100))
+            .WithMessage("Every proposal needs an id.");
+        RuleFor(x => x.Items).Must(items => items is null || items.Where(i => i is not null).Select(i => i.ProposalId).Distinct(StringComparer.Ordinal).Count() == items.Count)
+            .WithMessage("Each proposal can be saved once per request.");
+    }
+}
+
+// Saves several proposals of one job in a single request: one authorization, one lock, one transaction, one write of the
+// manifest of the job and one read-back of every saved entry, instead of repeating all of that per proposal. It is all or
+// nothing, so a proposal that cannot be saved fails the request and the caller falls back to saving one at a time to
+// find which one.
+public sealed class SaveCatalogDocumentProposalsBatchHandler(IApplicationDbContext db, ICurrentUserService user)
+    : IRequestHandler<SaveCatalogDocumentProposalsBatchCommand, IReadOnlyList<CatalogProposalSaveResult>>
+{
+    public async Task<IReadOnlyList<CatalogProposalSaveResult>> Handle(SaveCatalogDocumentProposalsBatchCommand r, CancellationToken ct)
+    {
+        var actor = await CatalogAuthoringAccess.RequireAsync(db, user, ct); var bank = await CatalogAuthoringAccess.BankAsync(db, r.BankType, ct);
+        var saved = new List<(string ProposalId, string EntryId)>();
+        await db.ExecuteCatalogAuthoringAsync(async token =>
+        {
+            saved.Clear();
+            var job = await CatalogDocumentJobs.JobAsync(db, bank.BankId, r.JobId, token, true);
+            if (job.Status is not ("Review" or "Completed")) throw new ConflictException("Wait for the document results before saving.", "CATALOG_JOB_NOT_READY");
+            var manifest = CatalogDocumentJobs.ReadManifest(job.ResultManifestJson);
+            var changed = false;
+            long[]? sourceIds = null;
+            foreach (var item in r.Items)
+            {
+                var (id, next) = await CatalogProposalSaver.SaveAsync(db, actor, bank, r.BankType, job, manifest,
+                    async () => sourceIds ??= await db.ContentJobSources.Where(s => s.ContentJobId == job.Id).Select(s => s.DocumentVersionId).ToArrayAsync(token),
+                    item.ProposalId, item.Question, item.Set, token);
+                saved.Add((item.ProposalId, id));
+                if (!ReferenceEquals(next, manifest)) { manifest = next; changed = true; }
+            }
+            if (!changed) return;
+            job.ResultManifestJson = CatalogDocumentJobs.Write(manifest);
+            job.UpdatedAt = DateTimeOffset.UtcNow; await db.SaveChangesAsync(token);
+        }, ct);
+
+        var now = DateTimeOffset.UtcNow;
+        var rows = saved.Select(s => { var (kind, versionId) = CatalogReader.ParseId(s.EntryId); return new DirectoryRow(kind, versionId, versionId, now); }).ToArray();
+        var entries = (await CatalogReader.EntriesAsync(db, bank.Bank, rows, ct)).ToDictionary(e => e.Id, StringComparer.Ordinal);
+        return saved.Select(s => new CatalogProposalSaveResult(s.ProposalId, entries.GetValueOrDefault(s.EntryId) ?? throw new ConflictException(
+            "This saved content was removed from the bank. Start a new document run to create a new draft.", "CATALOG_SAVED_ENTRY_REMOVED"))).ToArray();
+    }
+}
+
 
 public sealed class DiscardCatalogDocumentProposalHandler(IApplicationDbContext db, ICurrentUserService user)
     : IRequestHandler<DiscardCatalogDocumentProposalCommand>
@@ -597,7 +948,7 @@ public sealed class DiscardCatalogDocumentProposalHandler(IApplicationDbContext 
         {
             var job = await CatalogDocumentJobs.JobAsync(db, bank.BankId, r.JobId, token, true);
             if (job.Status == "Processing") throw new ConflictException("Wait for document processing to finish.", "CATALOG_JOB_PROCESSING");
-            var manifest = job.ResultManifestJson == "{}" ? CatalogDocumentJobs.Empty : CatalogDocumentJobs.Read<CatalogDocumentManifest>(job.ResultManifestJson);
+            var manifest = CatalogDocumentJobs.ReadManifest(job.ResultManifestJson);
             var proposal = manifest.Proposals.SingleOrDefault(p => p.Proposal.Id == r.ProposalId) ?? throw new NotFoundException("Proposal", r.ProposalId);
             if (proposal.Discarded) return;
             job.ResultManifestJson = CatalogDocumentJobs.Write(manifest with { Proposals = manifest.Proposals.Select(p => p.Proposal.Id == r.ProposalId ? p with { Discarded = true } : p).ToArray() });

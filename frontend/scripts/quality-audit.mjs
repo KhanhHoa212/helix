@@ -65,11 +65,12 @@ const generalRules = [
   },
 ];
 
-// Auth session metadata (user id + role, never tokens) is a cross-tab
-// transport, not business state.
+// Auth session metadata (user id + role, never tokens) and UI-only preferences
+// are cross-tab/layout state, never business data.
 const sessionTransportFiles = new Set([
   "features/auth/sessionChannel.ts",
   "shared/i18n/preferences.ts",
+  "shared/ui/layoutPreferences.ts",
 ]);
 
 for (const file of [...sourceFiles, ...documentationFiles]) {

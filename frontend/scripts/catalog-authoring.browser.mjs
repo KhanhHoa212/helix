@@ -422,10 +422,7 @@ try {
   await click("Change content type");
   assert.equal(await page.locator("audio[src]").count(), 0);
   await openProperties();
-  assert.equal(
-    await field("questions.1.detailLabel").inputValue(),
-    "Specific detail",
-  );
+  assert.equal(await field("questions.1.detailLabel").inputValue(), "Specific detail");
   const n = 16000,
     wav = Buffer.alloc(44 + n * 2);
   wav.write("RIFF", 0);

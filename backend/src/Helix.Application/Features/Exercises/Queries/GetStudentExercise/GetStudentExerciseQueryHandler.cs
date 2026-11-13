@@ -30,7 +30,9 @@ public class GetStudentExerciseQueryHandler(IApplicationDbContext context, ICurr
         var now = new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc));
         var remaining = submission is null || submission.AttemptNumber < (assignment.AllowResubmission ? 1 + assignment.MaxResubmissionCount : 1);
         var acceptingAnswers = !submitted && remaining && assignment.Status != AssignmentStatus.Closed && now < assignment.Deadline;
-        var revealAnswers = submitted || !acceptingAnswers;
+        var isReturned = submission?.Status == SubmissionStatus.Returned;
+        var scoreVisible = assignment.ShowScoreImmediately || isReturned;
+        var revealAnswers = (submitted || !acceptingAnswers) && scoreVisible;
         return new(assignment.Id, assignment.Title, assignment.Instructions, assignment.Deadline,
             acceptingAnswers,
             questions.Select(q => ExerciseRules.ForStudent(q, revealAnswers)).ToList(), urls,
@@ -38,6 +40,8 @@ public class GetStudentExerciseQueryHandler(IApplicationDbContext context, ICurr
             submitted ? submission!.Id : null, submitted ? submission!.Status.ToString() : null,
             submitted ? submission!.UpdatedAt : null, now,
             submission is { Status: SubmissionStatus.Submitted or SubmissionStatus.Late } &&
-            remaining && assignment.AllowResubmission && assignment.Status != AssignmentStatus.Closed && now < assignment.Deadline);
+            remaining && assignment.AllowResubmission && assignment.Status != AssignmentStatus.Closed && now < assignment.Deadline,
+            assignment.ShowScoreImmediately,
+            assignment.ShowFeedbackImmediately);
     }
 }

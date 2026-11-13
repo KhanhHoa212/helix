@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   SlidersHorizontal,
@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   AlertCircle,
   ChevronDown,
+  Minus,
+  Plus,
 } from "lucide-react";
 import {
   Button,
@@ -42,6 +44,8 @@ interface AssignmentForm {
   allowResubmission: boolean;
   maxResubmissionCount: string;
   maxSubmissionFiles: string;
+  showScoreImmediately: boolean;
+  showFeedbackImmediately: boolean;
 }
 
 const blank: AssignmentForm = {
@@ -56,12 +60,84 @@ const blank: AssignmentForm = {
   allowResubmission: false,
   maxResubmissionCount: "0",
   maxSubmissionFiles: "1",
+  showScoreImmediately: true,
+  showFeedbackImmediately: true,
 };
 
 const assignmentControlClassName = cn(
   fieldControlClassName,
   "rounded-xl py-2 text-base md:min-h-10 md:text-sm",
 );
+
+const MIN_RESUBMISSIONS = 1;
+const MAX_RESUBMISSIONS = 99;
+
+function clampResubmissionCount(value: number): number {
+  if (!Number.isFinite(value)) return MIN_RESUBMISSIONS;
+  return Math.min(MAX_RESUBMISSIONS, Math.max(MIN_RESUBMISSIONS, Math.trunc(value)));
+}
+
+interface SettingSwitchRowProps {
+  id: string;
+  label: string;
+  description?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+  children?: ReactNode;
+}
+
+function SettingSwitchRow({
+  id,
+  label,
+  description,
+  checked,
+  disabled = false,
+  onChange,
+  children,
+}: SettingSwitchRowProps) {
+  const labelId = `${id}-label`;
+  return (
+    <div className="px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <label
+          id={labelId}
+          htmlFor={id}
+          className="min-w-0 flex-1 cursor-pointer select-none"
+        >
+          <span className="block text-xs font-semibold text-ink">{label}</span>
+          {description && (
+            <span className="mt-0.5 block text-[11px] leading-4 text-ink-muted">
+              {description}
+            </span>
+          )}
+        </label>
+        <button
+          id={id}
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-labelledby={labelId}
+          disabled={disabled}
+          onClick={() => onChange(!checked)}
+          className={cn(
+            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+            checked ? "bg-brand-600" : "bg-slate-300",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm ring-0 transition-transform duration-200 ease-in-out",
+              checked ? "translate-x-5" : "translate-x-0",
+            )}
+          />
+        </button>
+      </div>
+      {children}
+    </div>
+  );
+}
 
 interface AssignmentFormDialogProps {
   assignment?: Assignment;
@@ -104,6 +180,8 @@ export default function AssignmentFormDialog({
           allowResubmission: assignment.allowResubmission,
           maxResubmissionCount: String(assignment.maxResubmissionCount),
           maxSubmissionFiles: String(assignment.maxSubmissionFiles),
+          showScoreImmediately: assignment.showScoreImmediately ?? true,
+          showFeedbackImmediately: assignment.showFeedbackImmediately ?? true,
         }
       : {
           ...blank,
@@ -124,7 +202,6 @@ export default function AssignmentFormDialog({
     Boolean(
       assignment &&
         (assignment.instructions ||
-          assignment.allowResubmission ||
           assignment.maxScore !== 10 ||
           assignment.maxSubmissionFiles !== 1),
     ),
@@ -146,6 +223,11 @@ export default function AssignmentFormDialog({
     questionCount: 0,
   });
   const autoCreatedAssignmentRef = useRef<Assignment | null>(null);
+  const lastResubmissionCountRef = useRef<string>(
+    assignment?.allowResubmission && assignment.maxResubmissionCount >= MIN_RESUBMISSIONS
+      ? String(assignment.maxResubmissionCount)
+      : String(MIN_RESUBMISSIONS),
+  );
   const pollingTimerRef = useRef<number | null>(null);
   const importing = useRef(false);
   const pollGeneration = useRef(0);
@@ -304,8 +386,12 @@ export default function AssignmentFormDialog({
           latePenaltyPercent: 0,
           allowLateSubmission: false,
           allowResubmission: form.allowResubmission,
-          maxResubmissionCount: Number(form.maxResubmissionCount || "0"),
+          maxResubmissionCount: form.allowResubmission
+            ? clampResubmissionCount(Number(form.maxResubmissionCount || MIN_RESUBMISSIONS))
+            : 0,
           maxSubmissionFiles: Number(form.maxSubmissionFiles || "1"),
+          showScoreImmediately: form.showScoreImmediately,
+          showFeedbackImmediately: form.showFeedbackImmediately,
           instructions: form.instructions || null,
         };
 
@@ -540,8 +626,12 @@ export default function AssignmentFormDialog({
         skillAreaId: Number(effectiveSkillAreaId),
         maxScore: Number(form.maxScore || "10"),
         latePenaltyPercent: Number(form.latePenaltyPercent || "0"),
-        maxResubmissionCount: Number(form.maxResubmissionCount || "0"),
+        maxResubmissionCount: form.allowResubmission
+          ? clampResubmissionCount(Number(form.maxResubmissionCount || MIN_RESUBMISSIONS))
+          : 0,
         maxSubmissionFiles: Number(form.maxSubmissionFiles || "1"),
+        showScoreImmediately: form.showScoreImmediately,
+        showFeedbackImmediately: form.showFeedbackImmediately,
         deadline:
           editing &&
           editing !== "new" &&
@@ -1080,121 +1170,256 @@ export default function AssignmentFormDialog({
                 </p>
               </>
             )}
-            {/* Progressive Disclosure: Additional Settings */}
+            {/* Progressive Disclosure: Submission & Visibility Switches + Additional Settings */}
             {!publishedEditing && (
-              <div className="pt-2 border-t border-line/60">
-                <button
-                  type="button"
-                  aria-expanded={showAdvanced}
-                  onClick={() => setShowAdvanced((v) => !v)}
-                  className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>
-                    {showAdvanced
-                      ? "Hide additional options"
-                      : "Additional options"}
-                  </span>
-                </button>
-
-                {showAdvanced && (
-                  <div className="mt-3 space-y-3.5 p-3.5 rounded-xl border border-line bg-surface-muted animate-in fade-in">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <Field
-                        label="Maximum score"
-                        hint="Question points will scale to this total."
-                      >
-                        <input
-                          required
-                          type="number"
-                          min="0.01"
-                          max="9999.99"
-                          step="0.01"
-                          value={form.maxScore}
-                          onChange={(e) =>
-                            setForm({ ...form, maxScore: e.target.value })
-                          }
-                          className={assignmentControlClassName}
-                        />
-                      </Field>
-
-                      <Field
-                        label="Max submission files"
-                        hint="Limit files students can upload (1-5)."
-                      >
-                        <input
-                          required
-                          type="number"
-                          min="1"
-                          max="5"
-                          step="1"
-                          value={form.maxSubmissionFiles}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              maxSubmissionFiles: e.target.value,
-                            })
-                          }
-                          className={assignmentControlClassName}
-                        />
-                      </Field>
-                    </div>
-
-                    <Field
-                      label="Instructions (Optional)"
-                      hint="General guidance or notes for students."
+              <>
+                <div className="pt-2 border-t border-line/60">
+                  <div className="rounded-xl border border-line bg-surface-2/70 divide-y divide-line/70">
+                    <SettingSwitchRow
+                      id="assignment-allow-resubmission"
+                      label="Allow resubmission before deadline"
+                      description="Students can replace their submission before the deadline."
+                      checked={form.allowResubmission}
+                      onChange={(checked) =>
+                        setForm({
+                          ...form,
+                          allowResubmission: checked,
+                          maxResubmissionCount: checked
+                            ? lastResubmissionCountRef.current
+                            : "0",
+                        })
+                      }
                     >
-                      <textarea
-                        rows={2}
-                        placeholder="What should students focus on?"
-                        value={form.instructions || ""}
-                        onChange={(e) =>
-                          setForm({ ...form, instructions: e.target.value })
-                        }
-                        className={assignmentControlClassName}
-                      />
-                    </Field>
-
-                    <div className="space-y-2 pt-2 border-t border-line/60">
-                      <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
-                        <input
-                          type="checkbox"
-                          checked={form.allowResubmission}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              allowResubmission: e.target.checked,
-                              maxResubmissionCount: e.target.checked
-                                ? "1"
-                                : "0",
-                            })
-                          }
-                          className="rounded border-line text-brand-600 focus:ring-brand-500"
-                        />
-                        <span>Allow resubmission before deadline</span>
-                      </label>
-
                       {form.allowResubmission && (
-                        <Field label="Maximum resubmissions">
-                          <select
-                            value={form.maxResubmissionCount}
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-2">
+                          <label
+                            htmlFor="assignment-max-resubmissions"
+                            className="text-xs font-medium text-ink"
+                          >
+                            Maximum resubmissions
+                            <span className="ml-1.5 text-[11px] font-normal text-ink-muted">
+                              ({MIN_RESUBMISSIONS}–{MAX_RESUBMISSIONS})
+                            </span>
+                          </label>
+                          <div className="inline-flex items-center overflow-hidden rounded-lg border border-line-dark bg-white shadow-2xs">
+                            <button
+                              type="button"
+                              aria-label="Decrease maximum resubmissions"
+                              disabled={
+                                Number(
+                                  form.maxResubmissionCount || MIN_RESUBMISSIONS,
+                                ) <= MIN_RESUBMISSIONS
+                              }
+                              onClick={() => {
+                                const next = String(
+                                  clampResubmissionCount(
+                                    Number(
+                                      form.maxResubmissionCount ||
+                                        MIN_RESUBMISSIONS,
+                                    ) - 1,
+                                  ),
+                                );
+                                lastResubmissionCountRef.current = next;
+                                setForm({
+                                  ...form,
+                                  maxResubmissionCount: next,
+                                });
+                              }}
+                              className="flex h-8 w-8 cursor-pointer items-center justify-center text-ink-2 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <input
+                              id="assignment-max-resubmissions"
+                              aria-label="Maximum resubmissions"
+                              required
+                              type="number"
+                              min={MIN_RESUBMISSIONS}
+                              max={MAX_RESUBMISSIONS}
+                              step={1}
+                              value={form.maxResubmissionCount}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (raw === "") {
+                                  setForm({
+                                    ...form,
+                                    maxResubmissionCount: "",
+                                  });
+                                  return;
+                                }
+                                const parsed = Number.parseInt(raw, 10);
+                                if (Number.isNaN(parsed)) return;
+                                const next = String(
+                                  Math.min(
+                                    MAX_RESUBMISSIONS,
+                                    Math.max(0, parsed),
+                                  ),
+                                );
+                                if (parsed >= MIN_RESUBMISSIONS) {
+                                  lastResubmissionCountRef.current = String(
+                                    clampResubmissionCount(parsed),
+                                  );
+                                }
+                                setForm({
+                                  ...form,
+                                  maxResubmissionCount: next,
+                                });
+                              }}
+                              onBlur={() => {
+                                const clamped = String(
+                                  clampResubmissionCount(
+                                    Number.parseInt(
+                                      form.maxResubmissionCount,
+                                      10,
+                                    ),
+                                  ),
+                                );
+                                lastResubmissionCountRef.current = clamped;
+                                setForm((prev) => ({
+                                  ...prev,
+                                  maxResubmissionCount: clamped,
+                                }));
+                              }}
+                              className="h-8 w-12 border-x border-line bg-transparent text-center text-sm font-semibold text-ink focus:bg-brand-50/40 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Increase maximum resubmissions"
+                              disabled={
+                                Number(
+                                  form.maxResubmissionCount || MIN_RESUBMISSIONS,
+                                ) >= MAX_RESUBMISSIONS
+                              }
+                              onClick={() => {
+                                const next = String(
+                                  clampResubmissionCount(
+                                    Number(
+                                      form.maxResubmissionCount ||
+                                        MIN_RESUBMISSIONS,
+                                    ) + 1,
+                                  ),
+                                );
+                                lastResubmissionCountRef.current = next;
+                                setForm({
+                                  ...form,
+                                  maxResubmissionCount: next,
+                                });
+                              }}
+                              className="flex h-8 w-8 cursor-pointer items-center justify-center text-ink-2 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </SettingSwitchRow>
+
+                    <SettingSwitchRow
+                      id="assignment-show-score-immediately"
+                      label="Show score immediately after submission"
+                      description="Students see their score and answer key right away."
+                      checked={form.showScoreImmediately}
+                      onChange={(checked) =>
+                        setForm({ ...form, showScoreImmediately: checked })
+                      }
+                    />
+
+                    <SettingSwitchRow
+                      id="assignment-show-feedback-immediately"
+                      label="Show feedback immediately (if available)"
+                      description="Students see approved explanations and AI feedback after submitting."
+                      checked={form.showFeedbackImmediately}
+                      onChange={(checked) =>
+                        setForm({ ...form, showFeedbackImmediately: checked })
+                      }
+                    >
+                      {!form.showScoreImmediately &&
+                        form.showFeedbackImmediately && (
+                          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] text-amber-800">
+                            Per-question explanations also wait until grade
+                            return while scores are hidden.
+                          </p>
+                        )}
+                    </SettingSwitchRow>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-line/60">
+                  <button
+                    type="button"
+                    aria-expanded={showAdvanced}
+                    onClick={() => setShowAdvanced((v) => !v)}
+                    className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span>
+                      {showAdvanced
+                        ? "Hide additional options"
+                        : "Additional options"}
+                    </span>
+                  </button>
+
+                  {showAdvanced && (
+                    <div className="mt-3 space-y-3.5 p-3.5 rounded-xl border border-line bg-surface-muted animate-in fade-in">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Field
+                          label="Maximum score"
+                          hint="Question points will scale to this total."
+                        >
+                          <input
+                            required
+                            type="number"
+                            min="0.01"
+                            max="9999.99"
+                            step="0.01"
+                            value={form.maxScore}
+                            onChange={(e) =>
+                              setForm({ ...form, maxScore: e.target.value })
+                            }
+                            className={assignmentControlClassName}
+                          />
+                        </Field>
+
+                        <Field
+                          label="Max submission files"
+                          hint="Limit files students can upload (1-5)."
+                        >
+                          <input
+                            required
+                            type="number"
+                            min="1"
+                            max="5"
+                            step="1"
+                            value={form.maxSubmissionFiles}
                             onChange={(e) =>
                               setForm({
                                 ...form,
-                                maxResubmissionCount: e.target.value,
+                                maxSubmissionFiles: e.target.value,
                               })
                             }
                             className={assignmentControlClassName}
-                          >
-                            <option value="1">1 resubmission</option>
-                            <option value="2">2 resubmissions</option>
-                          </select>
+                          />
                         </Field>
-                      )}
+                      </div>
+
+                      <Field
+                        label="Instructions (Optional)"
+                        hint="General guidance or notes for students."
+                      >
+                        <textarea
+                          rows={2}
+                          placeholder="What should students focus on?"
+                          value={form.instructions || ""}
+                          onChange={(e) =>
+                            setForm({ ...form, instructions: e.target.value })
+                          }
+                          className={assignmentControlClassName}
+                        />
+                      </Field>
                     </div>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              </>
             )}
           </fieldset>
         )}

@@ -29,6 +29,14 @@ public static class RateLimitingExtensions
         var sessionWindowSeconds = configuration.GetValue("RateLimiting:AuthSession:WindowSeconds", 60);
         var sessionSegmentsPerWindow = configuration.GetValue("RateLimiting:AuthSession:SegmentsPerWindow", 3);
 
+        var aiPermitLimit = configuration.GetValue("RateLimiting:AiGeneration:PermitLimit", 15);
+        var aiWindowSeconds = configuration.GetValue("RateLimiting:AiGeneration:WindowSeconds", 60);
+        var aiSegmentsPerWindow = configuration.GetValue("RateLimiting:AiGeneration:SegmentsPerWindow", 3);
+
+        var submitPermitLimit = configuration.GetValue("RateLimiting:SubmissionSubmit:PermitLimit", 10);
+        var submitWindowSeconds = configuration.GetValue("RateLimiting:SubmissionSubmit:WindowSeconds", 60);
+        var submitSegmentsPerWindow = configuration.GetValue("RateLimiting:SubmissionSubmit:SegmentsPerWindow", 3);
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -39,6 +47,12 @@ public static class RateLimitingExtensions
 
             options.AddPolicy(RateLimitingPolicies.AuthSession, httpContext =>
                 CreateSessionPartition(httpContext, sessionPermitLimit, sessionWindowSeconds, sessionSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.AiGeneration, httpContext =>
+                CreateAiGenerationPartition(httpContext, aiPermitLimit, aiWindowSeconds, aiSegmentsPerWindow));
+
+            options.AddPolicy(RateLimitingPolicies.SubmissionSubmit, httpContext =>
+                CreateSubmissionSubmitPartition(httpContext, submitPermitLimit, submitWindowSeconds, submitSegmentsPerWindow));
         });
 
         return services;
@@ -68,6 +82,36 @@ public static class RateLimitingExtensions
         var partitionKey = !string.IsNullOrWhiteSpace(refreshCookie)
             ? "session:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshCookie)))[..32]
             : "ip:" + ResolveClientIp(httpContext);
+
+        return CreateSlidingWindowPartition(partitionKey, permitLimit, windowSeconds, segmentsPerWindow);
+    }
+
+    public static RateLimitPartition<string> CreateAiGenerationPartition(
+        HttpContext httpContext,
+        int permitLimit,
+        int windowSeconds,
+        int segmentsPerWindow)
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? "user:" + userId
+            : "ip:" + ResolveClientIp(httpContext);
+
+        return CreateSlidingWindowPartition(partitionKey, permitLimit, windowSeconds, segmentsPerWindow);
+    }
+
+    public static RateLimitPartition<string> CreateSubmissionSubmitPartition(
+        HttpContext httpContext,
+        int permitLimit,
+        int windowSeconds,
+        int segmentsPerWindow)
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? "submit_user:" + userId
+            : "submit_ip:" + ResolveClientIp(httpContext);
 
         return CreateSlidingWindowPartition(partitionKey, permitLimit, windowSeconds, segmentsPerWindow);
     }

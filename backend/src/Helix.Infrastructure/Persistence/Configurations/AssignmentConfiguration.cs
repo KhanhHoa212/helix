@@ -14,7 +14,7 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
             table.HasCheckConstraint("ck_assignments_status", "status IN ('draft', 'published', 'past_due', 'closed')");
             table.HasCheckConstraint("ck_assignments_max_score", "max_score >= 0");
             table.HasCheckConstraint("ck_assignments_late_penalty", "allow_late_submission = FALSE AND late_penalty_percent = 0");
-            table.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count BETWEEN 0 AND 2");
+            table.HasCheckConstraint("ck_assignments_max_resubmissions", "max_resubmission_count BETWEEN 0 AND 99");
             table.HasCheckConstraint("ck_assignments_resubmission_policy", "allow_resubmission = TRUE OR max_resubmission_count = 0");
             table.HasCheckConstraint("ck_assignments_max_submission_files", "max_submission_files BETWEEN 1 AND 5");
         });
@@ -53,6 +53,8 @@ public class AssignmentConfiguration : IEntityTypeConfiguration<Assignment>
         builder.Property(a => a.AllowResubmission).HasColumnName("allow_resubmission").HasDefaultValue(false);
         builder.Property(a => a.MaxResubmissionCount).HasColumnName("max_resubmission_count").HasDefaultValue((short)0);
         builder.Property(a => a.MaxSubmissionFiles).HasColumnName("max_submission_files").HasDefaultValue((short)1);
+        builder.Property(a => a.ShowScoreImmediately).HasColumnName("show_score_immediately").HasDefaultValue(true);
+        builder.Property(a => a.ShowFeedbackImmediately).HasColumnName("show_feedback_immediately").HasDefaultValue(true);
         builder.Property(a => a.CreatedBy).HasColumnName("created_by").IsRequired();
         builder.Property(a => a.IdempotencyKey)
             .HasColumnName("idempotency_key")

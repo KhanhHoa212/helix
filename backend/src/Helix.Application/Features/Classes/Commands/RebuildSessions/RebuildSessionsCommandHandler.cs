@@ -50,12 +50,19 @@ public class RebuildSessionsCommandHandler(IApplicationDbContext context, IDateT
             if (!sameTimetable) context.Sessions.RemoveRange(upcoming);
             ClassSessionPlan.AdvanceVersion(item, clock.UtcNow);
             // Both saves belong to ExecuteClassScheduleAsync's transaction, including its locked rechecks.
-            await context.SaveChangesAsync(token);
-            if (!sameTimetable)
+            try
             {
-                context.Sessions.AddRange(sessions);
                 await context.SaveChangesAsync(token);
-                result = new(upcoming.Count, sessions.Count);
+                if (!sameTimetable)
+                {
+                    context.Sessions.AddRange(sessions);
+                    await context.SaveChangesAsync(token);
+                    result = new(upcoming.Count, sessions.Count);
+                }
+            }
+            catch (DbUpdateConcurrencyException error)
+            {
+                throw new ConflictException("A session changed while the schedule was being rebuilt. Refresh and try again.", error);
             }
         }, cancellationToken);
         return result;

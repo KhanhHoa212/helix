@@ -22,19 +22,22 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
     private readonly IDateTimeService _clock;
     private readonly IFileStorageService _storage;
     private readonly IAppNotificationPublisher _publisher;
+    private readonly ISubmissionAiFeedbackNotifier _aiNotifier;
 
     public CreateSubmissionCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
         IFileStorageService storage,
-        IAppNotificationPublisher publisher)
+        IAppNotificationPublisher publisher,
+        ISubmissionAiFeedbackNotifier? aiNotifier = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _storage = storage;
         _publisher = publisher;
+        _aiNotifier = aiNotifier ?? new NoOpSubmissionAiFeedbackNotifier();
     }
 
     public async Task<SubmissionDto> Handle(CreateSubmissionCommand request, CancellationToken cancellationToken)
@@ -225,6 +228,19 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
             }).ToList()
         };
 
+        var hasEssay = exerciseQuestions?.Any(q => q.Kind is "Essay") == true;
+        if (exerciseQuestions is not null)
+        {
+            submission.AiFeedback = hasEssay
+                ? new SubmissionAiFeedback { GenerationStatus = AiFeedbackGenerationStatus.Pending }
+                : new SubmissionAiFeedback
+                {
+                    GenerationStatus = AiFeedbackGenerationStatus.Generated,
+                    SuggestedScore = evaluation?.EarnedPoints,
+                    GeneratedAt = now
+                };
+        }
+
         try
         {
             await _context.ExecuteSubmissionAsync(assignment.Id, actor.Id, async token =>
@@ -272,6 +288,10 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
                 await _context.SaveChangesAsync(token);
             }, cancellationToken);
             await _publisher.DispatchQueuedRealtimeAsync(cancellationToken);
+            if (hasEssay)
+            {
+                _aiNotifier.Notify();
+            }
         }
         catch (DbUpdateConcurrencyException exception)
         {
@@ -319,5 +339,11 @@ public class CreateSubmissionCommandHandler : IRequestHandler<CreateSubmissionCo
         if (answers is not null) parts.Add(ExerciseJson.Write(answers));
         parts.AddRange(files.Select(file => $"{file.FileName}|{file.ContentType}|{file.FileSize}|{file.ContentHash}"));
         return legacy == Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', parts))));
+    }
+
+    private sealed class NoOpSubmissionAiFeedbackNotifier : ISubmissionAiFeedbackNotifier
+    {
+        public void Notify() { }
+        public Task WaitForNotificationAsync(TimeSpan timeout, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

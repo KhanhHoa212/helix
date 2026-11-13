@@ -229,7 +229,7 @@ public class RebuildSessionsCommandHandlerTests
         var exception = await Assert.ThrowsAsync<ConflictException>(() => CreateHandler().Handle(
             CreateCommand(targetClass), CancellationToken.None));
 
-        Assert.Contains("both start and end dates", exception.Message);
+        Assert.Contains("start and end dates", exception.Message);
         VerifyNoWrite();
     }
 

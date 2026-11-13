@@ -150,6 +150,72 @@ public class RateLimitingExtensionsTests
     }
 
     [Fact]
+    public void CreateAiGenerationPartition_WithAuthenticatedUser_PartitionsByUserId()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        var claims = new[]
+        {
+            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, "42")
+        };
+        context.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(claims, "TestAuth"));
+        context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.100");
+
+        // Act
+        var partition = RateLimitingExtensions.CreateAiGenerationPartition(context, 15, 60, 3);
+
+        // Assert — User ID must be used so different mentors on the same NAT don't share quota
+        Assert.Equal("user:42", partition.PartitionKey);
+    }
+
+    [Fact]
+    public void CreateAiGenerationPartition_WhenUnauthenticated_FallsBackToClientIp()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.100");
+
+        // Act
+        var partition = RateLimitingExtensions.CreateAiGenerationPartition(context, 15, 60, 3);
+
+        // Assert
+        Assert.Equal("ip:192.168.1.100", partition.PartitionKey);
+    }
+
+    [Fact]
+    public void CreateSubmissionSubmitPartition_WithAuthenticatedUser_PartitionsByUserId()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        var claims = new[]
+        {
+            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, "99")
+        };
+        context.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(claims, "TestAuth"));
+        context.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.5");
+
+        // Act
+        var partition = RateLimitingExtensions.CreateSubmissionSubmitPartition(context, 10, 60, 3);
+
+        // Assert — Student submissions partitioned by user
+        Assert.Equal("submit_user:99", partition.PartitionKey);
+    }
+
+    [Fact]
+    public void CreateSubmissionSubmitPartition_WhenUnauthenticated_FallsBackToClientIp()
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.5");
+
+        // Act
+        var partition = RateLimitingExtensions.CreateSubmissionSubmitPartition(context, 10, 60, 3);
+
+        // Assert
+        Assert.Equal("submit_ip:10.0.0.5", partition.PartitionKey);
+    }
+
+    [Fact]
     public async Task HandleOnRejected_WritesStandardHelixErrorEnvelope()
     {
         // Arrange

@@ -81,4 +81,15 @@ public sealed class GeminiOptions
             }
         }
     }
+
+    /// <summary>
+    /// Dedicated API key for assignment feedback generation if configured separately from main ApiKey.
+    /// </summary>
+    public string? FeedbackApiKey { get; set; }
+
+    /// <summary>
+    /// Dedicated model for assignment feedback generation (e.g. gemini-2.5-flash or gemini-2.5-pro).
+    /// Defaults to Model if null or empty.
+    /// </summary>
+    public string? FeedbackModel { get; set; }
 }

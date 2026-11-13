@@ -36,6 +36,7 @@ import { matchesExerciseAnswer } from "@/components/common/exerciseAnswerFeedbac
 import SourceCropPreview from "@/components/common/SourceCropPreview";
 import ExerciseText from "@/components/common/ExerciseText";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
+import { aiFeedbackApi } from "@/features/exercises/api/aiFeedbackApi";
 import {
   cropRegion,
   editQuestion,
@@ -49,6 +50,7 @@ import type {
 } from "@/features/exercises/types";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { cn } from "@/shared/utils/cn";
+import { AiFeedbackPanel } from "@/features/exercises/components/AiFeedbackPanel";
 
 const control =
   "min-w-0 w-full max-w-full rounded-lg border border-line bg-surface p-2.5 text-sm";
@@ -383,6 +385,14 @@ function Editor({
     (manualWordLayout || draft.questions.length === 0);
   const question = draft.questions[selected];
   const page = data.pages.find((p) => p.number === pageNumber);
+  const feedbackStatusQuery = useQuery({
+    queryKey: ["exercise-ai-feedback-status", data.assignmentId],
+    queryFn: ({ signal }) => aiFeedbackApi.getStatus(data.assignmentId, signal),
+    enabled:
+      data.assignmentStatus === "Draft" &&
+      ["review", "approved"].includes((data.status ?? "").toLowerCase()),
+    staleTime: 1000 * 30,
+  });
   const navigation = useUnsavedChanges(dirty || busy);
   // Let the blocker see the committed, idle state before leaving the editor.
   useEffect(() => {
@@ -429,8 +439,8 @@ function Editor({
     change({ ...draft, questions: [...draft.questions, next] });
     setSelected(draft.questions.length);
   }
-  async function save() {
-    if (busy || readOnly || preview || writeBlocked) return;
+  async function saveDraft(silent = false): Promise<boolean> {
+    if (busy || readOnly || preview || writeBlocked) return false;
     setBusy(true);
     setMessage("");
     try {
@@ -453,7 +463,7 @@ function Editor({
         ].join("\n"),
       );
       setBusy(false);
-      return;
+      return false;
     }
 
     try {
@@ -462,7 +472,10 @@ function Editor({
       setAssignmentVersion(refreshed.assignmentUpdatedAt);
       setDraft(refreshed.draft);
       setSyncError(false);
-      toast.success("Draft saved successfully.");
+      if (!silent) {
+        toast.success("Draft saved successfully.");
+      }
+      return true;
     } catch {
       setSyncError(true);
       setMessage(
@@ -471,9 +484,25 @@ function Editor({
       toast.warning(
         "Questions saved to server, but refreshing status failed. Please reload to sync.",
       );
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  async function save() {
+    await saveDraft(false);
+  }
+
+  async function ensureSavedForFeedback(): Promise<boolean> {
+    if (!dirty && data.status !== "none") {
+      return !syncError && !staleVersion;
+    }
+    if (draft.questions.length === 0) {
+      toast.error("Please add at least one question before managing AI feedback.");
+      return false;
+    }
+    return await saveDraft(true);
   }
 
   async function handlePublish() {
@@ -524,11 +553,15 @@ function Editor({
           current
             ? {
                 ...current,
+                status: "approved",
                 assignmentStatus: published.status,
                 assignmentUpdatedAt: published.updatedAt,
               }
             : current,
       );
+      void cache
+        .invalidateQueries({ queryKey: ["exercise-review", data.assignmentId] })
+        .catch(() => {});
       setDirty(false);
       setConfirmPublish(false);
       // Publishing is committed. A failed background refresh must not report it as failed.
@@ -702,6 +735,58 @@ function Editor({
           Once published, the exercise questions and answer keys will be locked
           for grading integrity once student submissions begin.
         </p>
+        {(() => {
+          const questionIds = new Set(draft.questions.map((q) => q.id));
+          const feedbackItems = (feedbackStatusQuery.data?.items ?? []).filter(
+            (item) => questionIds.has(item.questionId),
+          );
+          const approvedCount = feedbackItems.filter(
+            (item) => item.status === "Approved",
+          ).length;
+          const pendingOrReviewCount = feedbackItems.filter(
+            (item) =>
+              item.status === "Pending" || item.status === "NeedsReview",
+          ).length;
+
+          if (pendingOrReviewCount > 0) {
+            return (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <strong>Feedback reminder:</strong>{" "}
+                {pendingOrReviewCount} AI feedback item(s) are still awaiting
+                your approval and will not be shown to students yet. You can
+                publish now anyway or click <strong>Keep reviewing</strong> to
+                approve them first.
+              </div>
+            );
+          }
+
+          if (
+            draft.questions.length > 0 &&
+            feedbackItems.length > 0 &&
+            approvedCount < draft.questions.length
+          ) {
+            return (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <strong>Feedback coverage:</strong>{" "}
+                {approvedCount} of {draft.questions.length} question(s) have
+                approved feedback. Questions without approved feedback will not
+                show pre-generated explanations to students.
+              </div>
+            );
+          }
+
+          if (draft.questions.length > 0 && feedbackItems.length === 0) {
+            return (
+              <div className="mt-3 rounded-xl border border-line bg-surface-muted p-3 text-xs text-ink-muted">
+                Tip: No approved AI feedback is attached yet. You can publish
+                now or click <strong>Keep reviewing</strong> to generate and
+                approve explanations first.
+              </div>
+            );
+          }
+
+          return null;
+        })()}
       </Modal>
       <Modal
         open={confirmUnpublish}
@@ -1608,6 +1693,19 @@ function Editor({
                   </div>
                 )}
               </fieldset>
+            )}
+
+            {question && (
+              <AiFeedbackPanel
+                assignmentId={data.assignmentId}
+                currentQuestionId={question.id}
+                readOnly={preview || syncError || staleVersion}
+                exerciseStatus={data.status}
+                questionKind={question.kind}
+                availableOptions={question.options}
+                acceptedAnswers={question.acceptedAnswers}
+                onEnsureSaved={ensureSavedForFeedback}
+              />
             )}
           </section>
           <section

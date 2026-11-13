@@ -82,6 +82,6 @@ public class DeploymentConfigurationTests
         using var provider = services.BuildServiceProvider();
         var workers = provider.GetServices<IHostedService>()
             .Where(service => service.GetType().Namespace == typeof(ExerciseImportWorker).Namespace).ToArray();
-        Assert.Equal(expected ? 5 : 0, workers.Length);
+        Assert.Equal(expected ? 6 : 0, workers.Length);
     }
 }

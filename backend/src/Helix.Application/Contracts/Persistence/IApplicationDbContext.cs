@@ -39,6 +39,9 @@ public interface IApplicationDbContext
     DbSet<SubmissionFile> SubmissionFiles { get; }
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
+    DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks { get; }
+    DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions { get; }
+    DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks { get; }
     DbSet<Notification> Notifications { get; }
     DbSet<LearningObjective> LearningObjectives { get; }
     DbSet<ContentTopic> ContentTopics { get; }
@@ -210,6 +213,32 @@ public interface IApplicationDbContext
     /// failed jobs are untouched.
     /// </summary>
     Task<int> ReleaseOutboxClaimsAsync(string claimantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Extends the claim timestamp of a submission AI feedback job still held by <paramref name="claimantId"/>.
+    /// Called between essay question evaluations so long essay responses cannot let another instance
+    /// reclaim the job while it is actively being evaluated.
+    /// Returns the number of affected rows (1 if still held, 0 if lost).
+    /// </summary>
+    Task<int> HeartbeatSubmissionAiFeedbackClaimAsync(long feedbackId, string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Releases a processing claim only if it is still owned by <paramref name="claimantId"/>.
+    /// Used during graceful shutdown to return the job to pending without overwriting a newer claim.
+    /// The reserved attempt is decremented only when the conditional release succeeds.
+    /// </summary>
+    Task<int> ReleaseSubmissionAiFeedbackClaimAsync(long feedbackId, string claimantId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically claims up to <paramref name="batchSize"/> pending submission AI feedback generation jobs
+    /// for one worker instance. Expired leases are recovered first, then due rows are marked 'processing'
+    /// with FOR UPDATE SKIP LOCKED, so multiple replicas never process the same submission concurrently.
+    /// Returns the SubmissionIds claimed by <paramref name="claimantId"/>.
+    /// </summary>
+    Task<IReadOnlyList<long>> ClaimPendingSubmissionAiFeedbacksAsync(string claimantId, int batchSize,
+        TimeSpan lease, DateTimeOffset now, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Atomically claims up to <paramref name="batchSize"/> due file-deletion rows by pushing

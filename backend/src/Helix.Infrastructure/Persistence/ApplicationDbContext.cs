@@ -1,4 +1,5 @@
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.AiFeedback;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Domain.Common;
@@ -68,6 +69,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<SubmissionFile> SubmissionFiles => Set<SubmissionFile>();
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<GradeComment> GradeComments => Set<GradeComment>();
+    public DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks => Set<ExerciseQuestionFeedback>();
+    public DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions => Set<ExerciseQuestionFeedbackVersion>();
+    public DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks => Set<SubmissionAiFeedback>();
 
     // Module 6: Notifications & Outbox
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -524,6 +528,103 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             """, cancellationToken);
     }
 
+    public Task<int> HeartbeatSubmissionAiFeedbackClaimAsync(
+        long feedbackId,
+        string claimantId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET claimed_at = {timestamp}
+            WHERE ai_feedback_id = {feedbackId}
+              AND claimed_by = {claimantId}
+              AND generation_status = 'processing'
+            """, cancellationToken);
+    }
+
+    public Task<int> ReleaseSubmissionAiFeedbackClaimAsync(
+        long feedbackId,
+        string claimantId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET generation_status = 'pending',
+                attempt_count = GREATEST(attempt_count - 1, 0),
+                claimed_at = NULL,
+                claimed_by = NULL,
+                next_attempt_at = NULL,
+                updated_at = {timestamp}
+            WHERE ai_feedback_id = {feedbackId}
+              AND claimed_by = {claimantId}
+              AND generation_status = 'processing'
+            """, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<long>> ClaimPendingSubmissionAiFeedbacksAsync(
+        string claimantId,
+        int batchSize,
+        TimeSpan lease,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default)
+    {
+        var timestamp = PersistenceTimestamp.ToDatabasePrecision(now.ToUniversalTime());
+        var maxAttempts = SubmissionEssayEvaluationPolicy.MaxAttempts;
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET generation_status = CASE
+                    WHEN attempt_count >= {maxAttempts} AND per_question_json IS NOT NULL AND per_question_json <> '[]'::jsonb THEN 'generated'
+                    WHEN attempt_count >= {maxAttempts} THEN 'failed'
+                    ELSE 'pending'
+                END,
+                failure_reason = CASE
+                    WHEN attempt_count >= {maxAttempts} AND per_question_json IS NOT NULL AND per_question_json <> '[]'::jsonb THEN 'Some essay questions could not be evaluated after the maximum number of attempts.'
+                    WHEN attempt_count >= {maxAttempts} THEN 'AI essay evaluation failed after the maximum number of attempts.'
+                    ELSE failure_reason
+                END,
+                generated_at = CASE
+                    WHEN attempt_count >= {maxAttempts} AND per_question_json IS NOT NULL AND per_question_json <> '[]'::jsonb THEN COALESCE(generated_at, {timestamp})
+                    ELSE generated_at
+                END,
+                claimed_at = NULL,
+                claimed_by = NULL
+            WHERE generation_status = 'processing'
+              AND claimed_at < {timestamp} - make_interval(secs => {lease.TotalSeconds})
+            """, cancellationToken);
+
+        await Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE submission_ai_feedbacks
+            SET generation_status = 'processing',
+                claimed_at = {timestamp},
+                claimed_by = {claimantId},
+                attempt_count = attempt_count + 1,
+                next_attempt_at = NULL
+            WHERE ai_feedback_id IN (
+                SELECT ai_feedback_id
+                FROM submission_ai_feedbacks
+                WHERE generation_status = 'pending'
+                  AND attempt_count < {maxAttempts}
+                  AND (next_attempt_at IS NULL OR next_attempt_at <= {timestamp})
+                ORDER BY created_at, ai_feedback_id
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """, cancellationToken);
+
+        return await SubmissionAiFeedbacks
+            .Where(f => f.ClaimedBy == claimantId &&
+                        f.ClaimedAt == timestamp &&
+                        f.GenerationStatus == AiFeedbackGenerationStatus.Processing)
+            .OrderBy(f => f.CreatedAt)
+            .ThenBy(f => f.Id)
+            .Select(f => f.SubmissionId)
+            .ToListAsync(cancellationToken);
+    }
+
     // The claim is the UPDATE itself: pushing RetryAt forward by the lease gives every row
     // a visibility timeout, and the read-back matches the exact claimed timestamp so an
     // instance only ever processes rows it just won.
@@ -731,6 +832,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             conflict.ConstraintName is "uq_submission_attempt" or "uq_submission_idempotency" or "uq_grades_one_current")
         {
             throw new ConflictException("A competing submission or grade changed this record. Refresh and try again.", exception);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } conflict &&
+            conflict.ConstraintName is "uq_exercise_question_feedbacks_assignment_question" or "uq_eqfv_feedback_version")
+        {
+            throw new ConflictException("A feedback record or version changed concurrently. Refresh and try again.", exception);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException

@@ -227,6 +227,8 @@ export function SessionExercisesTab({
         allowResubmission: assignment.allowResubmission,
         maxResubmissionCount: assignment.maxResubmissionCount,
         maxSubmissionFiles: assignment.maxSubmissionFiles,
+        showScoreImmediately: assignment.showScoreImmediately ?? true,
+        showFeedbackImmediately: assignment.showFeedbackImmediately ?? true,
         expectedUpdatedAt: assignment.updatedAt,
         sessionId: sessionId,
       });

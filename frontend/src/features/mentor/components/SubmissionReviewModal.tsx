@@ -15,6 +15,7 @@ import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDateTime } from "@/shared/utils/date";
 import { canPreviewFile } from "@/shared/utils/filePreview";
 import { downloadFile } from "@/shared/utils/downloadFile";
+import { MentorEssayGradingPanel } from "@/features/mentor/components/MentorEssayGradingPanel";
 
 function getFileExtensionBadge(fileName: string) {
   const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
@@ -425,18 +426,44 @@ function ReviewForm({
             <h3 className="text-base font-semibold text-ink">
               {submission.currentGrade ? "Correct grade" : "Grade submission"}
             </h3>
-            {submission.exerciseSuggestedScore != null && (
-              <div className="rounded-xl border border-line bg-brand-50 p-3 text-sm text-brand-900">
-                <strong>
-                  Suggested score: {submission.exerciseSuggestedScore} /{" "}
-                  {assignment.maxScore}
-                </strong>
-                <p className="mt-1 text-xs leading-5">
-                  Automatic questions only. Review written answers before
-                  entering the official score.
-                </p>
-              </div>
-            )}
+            {(() => {
+              const questions = exerciseReview.data?.draft?.questions ?? [];
+              const hasEssayQuestions = questions.some((q) => q.kind === "Essay");
+              const hasManualQuestions = questions.some(
+                (q) => q.kind === "Essay" || q.kind === "FillBlank",
+              );
+
+              return (
+                <>
+                  {assignment.hasInteractiveExercise && hasEssayQuestions && (
+                    <MentorEssayGradingPanel
+                      submissionId={submission.id}
+                      onApplyScore={(val) => setScore(String(val))}
+                      onAppendFeedback={(text) =>
+                        setFeedback((prev) => (prev ? `${prev}\n\n${text}` : text))
+                      }
+                    />
+                  )}
+                  {submission.exerciseSuggestedScore != null && (
+                    <div className="rounded-xl border border-line bg-brand-50 p-3 text-sm text-brand-900">
+                      <strong>
+                        Suggested score: {submission.exerciseSuggestedScore} /{" "}
+                        {assignment.maxScore}
+                      </strong>
+                      <p className="mt-1 text-xs leading-5">
+                        {!exerciseReview.data
+                          ? "Review submitted answers before entering the official score."
+                          : hasEssayQuestions
+                            ? "Includes auto-graded items and provisional AI essay scoring. Review written answers before entering the official score."
+                            : hasManualQuestions
+                              ? "Automatic questions only. Review written answers before entering the official score."
+                              : "Auto-graded total for objective questions. Confirm before saving the official grade."}
+                      </p>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
             {!gradable && (
               <p role="status" className="text-sm text-ink-muted">
                 This attempt has not been submitted and cannot be graded.

@@ -960,6 +960,35 @@ public class ExerciseWorkflowTests
         f.Storage.Verify(s => s.DeleteFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task StudentGet_ShowScoreImmediatelyFalse_HidesAcceptedAnswersUntilReturned()
+    {
+        var f = new Fixture(UserRole.Student); f.Publish();
+        f.Assignment.ShowScoreImmediately = false;
+        f.Assignment.ShowFeedbackImmediately = false;
+        var submission = new Submission
+        {
+            AssignmentId = 10,
+            StudentId = 2,
+            AttemptNumber = 1,
+            Status = SubmissionStatus.Submitted,
+            ExerciseAnswersJson = ExerciseJson.Write(new[] { new ExerciseAnswerDto("q1", "A") })
+        };
+        f.Submissions.Add(submission);
+
+        var handler = new GetStudentExerciseQueryHandler(f.Context.Object, f.User.Object, f.Storage.Object, f.Clock.Object);
+        var beforeReturn = await handler.Handle(new(10), CancellationToken.None);
+
+        Assert.False(beforeReturn.ShowScoreImmediately);
+        Assert.False(beforeReturn.ShowFeedbackImmediately);
+        Assert.Empty(beforeReturn.Questions[0].AcceptedAnswers ?? []);
+
+        submission.Status = SubmissionStatus.Returned;
+        var afterReturn = await handler.Handle(new(10), CancellationToken.None);
+
+        Assert.Equal(["A"], afterReturn.Questions[0].AcceptedAnswers);
+    }
+
     private class Fixture
     {
         public DateTimeOffset Version { get; } = new(2026, 9, 29, 0, 0, 0, TimeSpan.Zero);
@@ -989,6 +1018,8 @@ public class ExerciseWorkflowTests
             Context.SetupGet(c => c.ExerciseResponseDrafts).Returns(MockDbSetFactory.Create(Responses).Object);
             Context.SetupGet(c => c.Submissions).Returns(MockDbSetFactory.Create(Submissions).Object);
             Context.SetupGet(c => c.Enrollments).Returns(MockDbSetFactory.Create(Enrollments).Object);
+            Context.SetupGet(c => c.ExerciseQuestionFeedbacks).Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedback>()).Object);
+            Context.SetupGet(c => c.ExerciseQuestionFeedbackVersions).Returns(MockDbSetFactory.Create(new List<ExerciseQuestionFeedbackVersion>()).Object);
             Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
             Context.Setup(c => c.ExecuteAssignmentRevisionAsync(It.IsAny<long>(),
                     It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))

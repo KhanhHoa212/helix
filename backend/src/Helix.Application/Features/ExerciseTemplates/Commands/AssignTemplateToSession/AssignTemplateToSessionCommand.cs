@@ -144,6 +144,8 @@ public class AssignTemplateToSessionCommandHandler : IRequestHandler<AssignTempl
             AllowResubmission = false,
             MaxResubmissionCount = 0,
             MaxSubmissionFiles = 1,
+            ShowScoreImmediately = true,
+            ShowFeedbackImmediately = true,
             CreatedBy = actor.Id,
             CreatedAt = now,
             UpdatedAt = now
